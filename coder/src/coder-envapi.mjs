@@ -3,11 +3,11 @@
  * the cloud environment tools it first served, which were deleted on 2026-12-05, the owner: "delete the cloud stuff. Delete it.").
  *   handleLocalEnv: a local chat's runner, with the person's sign-in and the desktop app's credential: pages (artifact, page
  *     comments), connector resources, an installed plugin's files, and the plugin, skill and guide lists.
- *   handleEnvApi: a cloud job, with its job's pass (cloud chats are paused): the same, and its pull request calls.
+ *   handleEnvApi: a cloud job, with its job's pass: the same, and its pull request calls (GitHub is the cloud chats' only).
  * Nothing here looks up or changes a cloud environment any more.
  */
 import { modelPass } from "./coder-model-gate.mjs";
-import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt, repoAccess, gh, ghTrouble, prFiles, GH_BODY_MAX, GITHUB_UNREACHED } from "./coder-github.mjs";
+import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt, gh, ghTrouble, prFiles, GH_BODY_MAX, GITHUB_UNREACHED } from "./coder-github.mjs";
 import { chatLinkFor, madeWith, prStillOpen, noPrNote } from "./coder-routes.mjs";
 import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
@@ -15,9 +15,8 @@ import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.mjs";
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
-import { appJwt } from "./coder-mentions.mjs";
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
-import { setChatAutofix, canPush } from "./coder-ghlocal.mjs";
+import { canPush } from "./coder-ghcloud.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -98,6 +97,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   // CODER'S pr_update and pr_comments, NOW (2026-11-17, like Claude Code: ready, draft, resolve, reply and comments posted at once).
   if (body.action === "pr_update") return answer(await prUpdateNow(env, bucket, uid, meta, body));
   if (body.action === "pr_review") return answer(await prReviewNow(env, bucket, uid, meta, body));
+  // (THE REVIEW OF A PULL REQUEST BY ITS NUMBER, 2026-12-24: its diff, read here as pr_read's comments are.)
+  if (body.action === "pr_diff") return answer(await prRead(env, bucket, uid, meta, body, { read: readPullRequestDiff }));
   // CODER'S artifact, list_mcp_resources, read_mcp_resource AND wait_for_mcp_servers (2026-11-23, Claude Code's Artifact,
   // ListMcpResourcesTool, ReadMcpResourceTool and WaitForMcpServers): kept or asked now; never from GitHub.
   if (body.action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id }));
@@ -129,9 +130,13 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
  * a page. Only what needs no Coder machine and no GitHub: pages (artifact, page comments), connector resources, and the
  * plugin, skill and guide lists. Pull requests are the person's own `gh` in a local chat.
  */
-export const LOCAL_ENV_REFUSED = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "mcp_wait"]);
-/** And in a private chat: pages and pull requests (2026-12-19), and a shared guide (2026-12-22), which is kept on the server. */
-export const PRIVATE_ENV_REFUSED = Object.freeze(["artifact", "artifact_comments", "pull_request", "pr_read", "pr_update", "pr_review", "guide_share"]);
+export const LOCAL_ENV_REFUSED = Object.freeze(["mcp_wait"]);
+/** GitHub's actions, a cloud chat's only since 2026-12-24. The runner of an installed app from before may still ask for one in a local
+ * chat: it gets a plain answer, and does its git with the computer's own (gh_status and git_token, below). */
+export const LOCAL_GITHUB_ACTIONS = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "pr_diff", "pr_own", "autofix"]);
+export const LOCAL_GITHUB_SAID = "error: Coder's GitHub works in cloud chats only. In a chat on this computer, use the computer's own git and gh.";
+/** And in a private chat: pages (2026-12-19), and a shared guide (2026-12-22), which is kept on the server. */
+export const PRIVATE_ENV_REFUSED = Object.freeze(["artifact", "artifact_comments", "guide_share"]);
 export async function handleLocalEnv(request, env, deps, { now = Date.now() } = {}) {
   // (`deps.cloudPaused`, the Worker's, always: a page published from a local chat queues no wake for a cloud chat. 2026-12-05.)
   const cloudPaused = !!(deps && deps.cloudPaused === true);
@@ -146,7 +151,7 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   const id = String(request.headers.get("x-coder-local-chat") || "");
   if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(id)) return answer({ error: "not a local chat" }, 403);
   // (A PRIVATE CHAT, 2026-12-19, container/coder-private.mjs: no record, and nothing of it is written here (privateView).
-  // Pages and pull requests, which would be kept with the chat, are refused in it.)
+  // Pages, which would be kept with the chat, are refused in it.)
   const priv = isPrivateChat(id);
   const meta = priv ? privateMeta(id) : await getJson(bucket, metaKey(uid, id), null);
   if (!meta || meta.where !== "local") return answer({ error: "not a local chat" }, 403);
@@ -154,19 +159,14 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   const action = String(body.action || "");
   if (priv) {
-    if (PRIVATE_ENV_REFUSED.includes(action) || LOCAL_PR_ACTIONS.includes(action)) return answer({ error: "error: that is not available in a private chat. " + PRIVATE_NOT_KEPT }, 400);
+    if (PRIVATE_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a private chat. " + PRIVATE_NOT_KEPT }, 400);
     bucket = privateView(bucket, uid, id);
   }
-  // (A LOCAL GITHUB CHAT'S PULL REQUEST, a draft when asked, 2026-12-10: opened here with the person's GitHub sign-in; no token leaves.)
-  if (action === "pull_request" && typeof body.localRepo === "string") return answer(await localPrOpen(env, bucket, uid, id, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
-  // (A LOCAL GITHUB CHAT'S PUSH, PULL AND FETCH, 2026-12-10: a short-lived token for the one repository, for one git command.)
-  // (A GITHUB WORKSPACE'S CONNECTOR TOOLS, 2026-12-11: whether GitHub is connected (they are offered only then), and pr_read
-  // and pr_update on the workspace's own repository, with the person's GitHub sign-in; no token leaves.)
-  if (action === "gh_status") return answer({ connected: !!(await userToken(env, bucket, uid, { fetchFn: (deps && deps.fetchFn) || fetch })) });
-  // (And, the same day, the Connectors page's three that were the cloud's only: review reads a pull request's diff (pr_diff),
-  // pr_comments posts a review with comments on its lines (pr_review), auto_fix watches it (autofix).)
-  if (LOCAL_PR_ACTIONS.includes(action) && typeof body.localRepo === "string") return answer(await localPrCall(env, bucket, uid, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch, chat: id }));
-  if (action === "git_token") return answer(await localGitToken(env, bucket, uid, body, { fetchFn: (deps && deps.fetchFn) || fetch, appJwtFn: (deps && deps.appJwtFn) || appJwt }));
+  // (Asked by an app from before 2026-12-24: GitHub is not connected for a local chat, and there is no token for its git, which then
+  // goes with the person's own sign-in.)
+  if (action === "gh_status") return answer({ connected: false });
+  if (action === "git_token") return answer({ none: true });
+  if (LOCAL_GITHUB_ACTIONS.includes(action)) return answer({ error: LOCAL_GITHUB_SAID }, 400);
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
@@ -185,9 +185,9 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
 
 /**
  * pr_read's answer: `body.pr` (a number, or a pull request's address) or this chat's own pull request, in `body.repo` (one of
- * this chat's repositories) or the chat's own. Not in a job started from GitHub. → { text } or { error }.
+ * this chat's repositories) or the chat's own. `read`: what is read of it (its diff, for a review), else its comments. Not in a job started from GitHub. → { text } or { error }.
  */
-export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch } = {}) {
+export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch, read = null } = {}) {
   if (meta.jobFromGithub === true || meta.kind === "gloopy") return { error: "error: pull requests are read from a chat on gofarther.dev, not in a job started from GitHub" };
   const repos = chatRepos(meta);
   let repo = typeof body.repo === "string" ? body.repo.trim() : "";
@@ -203,7 +203,10 @@ export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch } =
   if (!(Number.isInteger(n) && n > 0)) return { error: "error: this chat has no pull request yet; give its number" };
   const t = await userToken(env, bucket, uid, { fetchFn });
   if (!t) return { error: "error: the owner's GitHub connection has ended; they sign in to GitHub again on gofarther.dev" };
-  try { return await readPullRequestComments(t.token, known, n, { fetchFn }); } catch { return { error: "error: GitHub could not be reached" }; }
+  // (IN A TURN AUTO-FIX STARTED, only the comments of those who can push are read: the owner's decision, 2026-12-22.)
+  const login = body.pushersOnly === true ? String(((await getJson(bucket, "coder/" + uid + "/github.json", null)) || {}).login || "").toLowerCase() : "";
+  const only = body.pushersOnly === true ? async (x) => (!!login && x.toLowerCase() === login) || canPush(t.token, known, x, fetchFn) : null;
+  try { return read ? await read(t.token, known, n, fetchFn) : await readPullRequestComments(t.token, known, n, { fetchFn, only }); } catch { return { error: "error: GitHub could not be reached" }; }
 }
 
 /** The pull request a pr_* call means, for writing: one of the chat's repositories it may write to, and a number. */
@@ -250,99 +253,8 @@ async function reviewNow(token, repo, n, body, fetchFn) {
 }
 const postedReview = (x, n) => (x.error ? { error: x.error } : x.ok ? { ok: true, text: "Review posted on pull request #" + n + (x.inline ? "" : " (as one comment: GitHub took no line comments" + (x.left ? "; the last " + x.left + " findings did not fit and were left out" : "") + ")") + ": " + String(x.url || "") } : { error: "error: GitHub did not post the review on pull request #" + n + ": " + (x.why || "no reason given") });
 
-/** The person's GitHub sign-in for a local chat's call: { token }, or { error } saying whether it ended or GitHub is out of reach. */
-async function localToken(env, bucket, uid, fetchFn) {
-  let kind = "auth";
-  const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { kind = k; } });
-  return t ? { token: t.token } : { error: "error: " + (kind === "network" ? GITHUB_UNREACHED : "the owner's GitHub connection has ended; they connect GitHub again in Coder") };
-}
-/** Why a repository can't be used now, by its own name (GH7): GitHub's trouble, else that this account isn't shown it. */
-const repoWhy = (acc, repo) => "error: " + (acc.why || "GitHub shows the owner no repository " + repo + "; is Coder's GitHub App installed on it?");
-
 /**
- * A LOCAL GITHUB CHAT'S pull_request (2026-12-10, the cloud's tool brought back): the runner pushed the chat's own branch with
- * the person's git; here, with the person's GitHub sign-in (held encrypted, never sent out), a pull request is opened (`draft` as asked)
- * from it into the repository's default branch (or the base asked for), or the chat's open one updated. Refused: a repository
- * the person may not push to, a head that is the default branch or a protected branch. The number is saved on the chat
- * (meta.pr), so Recents shows it. Never merges. → prOpenNow's answer, or { error }.
- */
-export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = fetch } = {}) {
-  const repo = String(body.localRepo || "").trim();
-  if (!REPO_NAME.test(repo)) return { error: "error: this folder's GitHub repository could not be read" };
-  const head = branchNameOk(body.head);
-  if (!head) return { error: "error: the chat's branch is not on GitHub yet" };
-  const t = await localToken(env, bucket, uid, fetchFn);
-  if (t.error) return t;
-  const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
-  if (!acc.ok) return { error: repoWhy(acc, repo) };
-  if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
-  const def = String((acc.data && acc.data.default_branch) || "");
-  if (head === def) return { error: "error: " + head + " is the default branch; Coder never opens a pull request from it or pushes to it" };
-  const b = await gh(t.token, "/repos/" + repo + "/branches/" + encodeURIComponent(head), { fetchFn }).catch(() => null);
-  if (b && b.ok && b.data && b.data.protected === true) return { error: "error: " + head + " is a protected branch; Coder never pushes to it or merges into it" };
-  const mine = meta.pr && meta.prRepo === repo && meta.prHead === head ? meta.pr : null;
-  const r = await prOpenNow(env, bucket, uid, id, { ...meta, repo, branch: head, base: def, repos: [], readOnly: false, pr: mine }, { ...body, repo: "", branch: "", draft: body.draft === true }, { fetchFn, token: t.token });
-  if (r && Number.isInteger(r.number) && r.number > 0) {
-    const cur = (await getJson(bucket, metaKey(uid, id), null)) || meta;
-    await bucket.put(metaKey(uid, id), JSON.stringify({ ...cur, pr: { number: r.number, url: r.url }, prRepo: repo, prHead: head }), { httpMetadata: { contentType: "application/json" } });
-  }
-  return r;
-}
-const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
-export const LOCAL_PR_ACTIONS = Object.freeze(["pr_read", "pr_update", "pr_diff", "pr_review", "autofix", "pr_own"]);
-
-/**
- * A GITHUB WORKSPACE'S pr_read AND pr_update (2026-12-11): on the workspace's own repository only (`body.localRepo`), a pull
- * request by number or address, else the chat's own (meta.pr, saved by localPrOpen). pr_update's ops are ready, draft,
- * resolve, reply and comment: never a merge, a branch or tag delete. A repository the person can only read is refused for
- * pr_update. → { text } (pr_read), { ok, text } (pr_update) or { error }.
- */
-export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetch, chat = "" } = {}) {
-  const repo = String(body.localRepo || "").trim();
-  if (!REPO_NAME.test(repo)) return { error: "error: this workspace's GitHub repository could not be read" };
-  // (One that can't be read is refused, never taken for the chat's own: GH1, 2026-12-22.)
-  const ref = pullRefOf(body.pr);
-  if (ref.error) return { error: ref.error };
-  if (ref.repo && ref.repo.toLowerCase() !== repo.toLowerCase()) return { error: "error: " + ref.repo + " is not this workspace's repository (" + repo + ")" };
-  if (typeof body.repo === "string" && body.repo.trim() && body.repo.trim().toLowerCase() !== repo.toLowerCase()) return { error: "error: " + body.repo.trim().slice(0, 140) + " is not this workspace's repository (" + repo + ")" };
-  const n = ref.none ? (meta.pr && meta.prRepo === repo ? Number(meta.pr.number) : 0) : ref.n;
-  if (!(Number.isInteger(n) && n > 0)) return { error: "error: this chat has no pull request yet; give its number" };
-  // (WHICH ONE THE CHAT'S OWN IS, for the card that asks before a post: GH25, 2026-12-22. From the chat's record; GitHub isn't asked.)
-  if (body.action === "pr_own") return { ok: true, text: String(n) };
-  const t = await localToken(env, bucket, uid, fetchFn);
-  if (t.error) return t;
-  const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
-  if (!acc.ok) return { error: repoWhy(acc, repo) };
-  try {
-    if (body.action === "pr_read") {
-      // (IN A TURN AUTO-FIX STARTED, only those who can push are read: the owner's decision, 2026-12-22.)
-      const login = body.pushersOnly === true ? String(((await getJson(bucket, "coder/" + uid + "/github.json", null)) || {}).login || "").toLowerCase() : "";
-      const only = body.pushersOnly === true ? async (x) => (!!login && x.toLowerCase() === login) || canPush(t.token, repo, x, fetchFn) : null;
-      return await readPullRequestComments(t.token, repo, n, { fetchFn, only });
-    }
-    if (body.action === "pr_diff") return await readPullRequestDiff(t.token, repo, n, fetchFn);
-    if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
-    if (body.action === "pr_review") return postedReview(await reviewNow(t.token, repo, n, body, fetchFn), n);
-    if (body.action === "autofix") {
-      if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return { error: "error: not a local chat" };
-      const on = body.on !== false;
-      const pr = await gh(t.token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
-      if (!pr || !pr.ok || !pr.data) return { error: "error: " + (ghTrouble(pr) || "GitHub shows no pull request #" + n + " in " + repo) };
-      const head = pr.data.head || {}, branch = String(head.ref || "");
-      if (on && pr.data.state !== "open") return { error: "error: pull request #" + n + " is " + (pr.data.merged ? "merged" : pr.data.state) + ", so there is nothing to watch" };
-      if (on && !(head.repo && String(head.repo.full_name || "").toLowerCase() === repo.toLowerCase())) return { error: "error: pull request #" + n + " comes from a fork; Coder can't push fixes to it" };
-      await setChatAutofix(bucket, uid, chat, { repo, branch, pr: n, on });
-      return { ok: true, text: on ? "Auto-fix is on for pull request #" + n + " (" + branch + "): while the desktop app is open, Coder looks every 2 minutes at its checks and at review comments by you or by teammates who can push to the repository, and fixes them in this chat, with your Grok (at most 6 fixes an hour, and 3 in a row without you writing here). Comments by anyone else are ignored." : "Auto-fix is off for pull request #" + n + "." };
-    }
-    const op = String(body.op || "");
-    if (!["ready", "draft", "resolve", "reply", "comment"].includes(op)) return { error: "error: op is ready, draft, resolve, reply or comment" };
-    return await updatePullRequest(t.token, repo, n, { op, commentId: body.comment_id, body: body.body }, { fetchFn });
-  } catch { return { error: "error: " + GITHUB_UNREACHED }; }
-}
-
-/**
- * A pull request's title, description and diff (every file GitHub gives, 3,000 at most; its patches bounded), for the review tool
- * in a GitHub workspace. What is left out is said, by name, and a list GitHub failed to give is an error (GH5, 2026-12-22: the
+ * A pull request's title, description and diff (every file GitHub gives, 3,000 at most; its patches bounded), for the review tool. What is left out is said, by name, and a list GitHub failed to give is an error (GH5, 2026-12-22: the
  * first 100 files were read as all of them, and a failed list as "0 file(s) changed").
  */
 export const DIFF_MAX = 200_000;
@@ -370,66 +282,11 @@ export async function readPullRequestDiff(token, repo, n, fetchFn = fetch) {
 }
 
 /**
- * CLONING A GITHUB REPOSITORY FOR A LOCAL CHAT (owner, 2026-12-10): POST DESKTOP_GIT_PATH from the desktop app's MAIN PROCESS
- * (desktop/local.js gitToken), before any chat exists, so a private repository clones with the GitHub connection made in Coder,
- * not the computer's own git sign-in. The same checks as a local chat's calls except the chat (signed in, in CODER_USERS, the
- * app's credential, no Origin: a web page can never send this), and a READ token only (localGitToken, write never), for the
- * one repository the person's connection can see. → { token, kind } | { none: true } | { error }. Never logged or kept.
+ * A TOKEN FOR THE COMPUTER'S GIT: NONE SINCE 2026-12-24. An installed desktop app from before asks for one before it clones a
+ * repository or lists its branches (POST DESKTOP_GIT_PATH). It is told there is none, and uses the computer's own git sign-in.
  */
 export const DESKTOP_GIT_PATH = "/api/coder/desktop/git-token";
-export async function handleDesktopGitToken(request, env, deps) {
-  if (request.method !== "POST") return answer({ error: "method" }, 405);
-  const bucket = env && env.CODER_BUCKET;
-  if (!bucket) return answer({ error: "storage is not available" }, 503);
-  if (request.headers.get("origin") !== null) return answer({ error: "only the desktop app can do this" }, 403);
-  const who = await signedIn(request, env, deps);
-  if (who.res) return who.res;
-  const uid = who.user.id;
-  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return answer({ error: "only the desktop app can do this" }, 403);
-  let body = null;
-  try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
-  if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
-  return answer(await localGitToken(env, bucket, uid, { repo: body.repo, write: false }, { fetchFn: (deps && deps.fetchFn) || fetch, appJwtFn: (deps && deps.appJwtFn) || appJwt }));
-}
-
-/**
- * A LOCAL CHAT'S GIT TOKEN (owner, 2026-12-10: "Yes bro bring it back pls"): a local chat pushes, pulls and fetches with the
- * GitHub connection the person made in Coder, as the old cloud chats did, not the computer's own git sign-in. Asked by the
- * desktop app's runner (handleLocalEnv's checks: signed in, in CODER_USERS, the app's credential, one of their local chats),
- * for ONE repository, only when their GitHub connection can see it (and push to it, for `write`). The token is Coder's GitHub
- * App's installation token limited to that one repository, Contents only (read, or read and write), lasting an hour; where
- * the App can't make one (not installed on it, no App key), the person's own GitHub connection token. The runner uses it for
- * one git command, through git's environment (container/local-git.mjs gitAuth); it is never logged or kept here.
- * → { token, kind, expires? } | { none: true } (no GitHub connection: the computer's own git) | { error }.
- */
-export async function localGitToken(env, bucket, uid, body, { fetchFn = fetch, appJwtFn = appJwt } = {}) {
-  const repo = String((body && body.repo) || "").trim();
-  if (!REPO_NAME.test(repo)) return { error: "error: this folder's GitHub repository could not be read" };
-  const write = !!(body && body.write === true);
-  let kind = "auth";
-  const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { kind = k; } });
-  // (GitHub out of reach while the sign-in is renewed: said, not read as "no GitHub connection". GH7, 2026-12-22.)
-  if (!t) return kind === "network" ? { error: "error: " + GITHUB_UNREACHED } : { none: true };
-  const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
-  if (!acc.ok) return { error: "error: " + (acc.why || "your GitHub connection can't reach " + repo + ". Is Coder's GitHub App installed on it? (Repositories)") };
-  if (write && acc.readOnly) return { error: "error: your GitHub connection can read " + repo + " but not push to it" };
-  const fn = String((acc.data && acc.data.full_name) || "");
-  const name = REPO_NAME.test(fn) ? fn : repo;
-  const jwt = await Promise.resolve().then(() => appJwtFn(env)).catch(() => null);
-  if (jwt) {
-    const h = { authorization: "Bearer " + jwt, accept: "application/vnd.github+json", "user-agent": "gofarther-coder" };
-    try {
-      const i = await fetchFn("https://api.github.com/repos/" + name + "/installation", { headers: h });
-      const ij = i.ok ? await i.json().catch(() => null) : null;
-      if (ij && Number(ij.id) > 0) {
-        const r = await fetchFn("https://api.github.com/app/installations/" + Number(ij.id) + "/access_tokens", { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ repositories: [name.split("/")[1]], permissions: { contents: write ? "write" : "read" } }) });
-        const j = r.ok ? await r.json().catch(() => null) : null;
-        if (j && typeof j.token === "string" && j.token) return { token: j.token, kind: "app", ...(typeof j.expires_at === "string" ? { expires: j.expires_at } : {}) };
-      }
-    } catch { /* the person's own connection instead */ }
-  }
-  return { token: t.token, kind: "user" };
-}
+export const handleDesktopGitToken = (request) => (request.method === "POST" ? answer({ none: true }) : answer({ error: "method" }, 405));
 
 /**
  * pull_request's answer, mid-turn (2026-11-16): the chat's pull request in `body.repo` (one of its other repositories) or its

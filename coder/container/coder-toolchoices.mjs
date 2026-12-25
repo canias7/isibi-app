@@ -37,8 +37,7 @@ export const DEF_WORDS = Object.freeze({ allow: "Always allow", ask: "Ask", deny
  * shown as a built-in connector, GitHub, on the Connectors page, one row per tool. Their choices are kept with the Tools
  * page's (ids "github:<tool>") and applied by the same code below. Defaults are what Coder did before.
  */
-// (`hidden`, "Reply to a review comment", 2026-12-22: only the paused cloud chats have that tool, so its row is not shown; its code and a
-// saved choice stay.)
+// (`hidden`, "Reply to a review comment", 2026-12-22: only cloud chats have that tool; shown where there are any, CLOUD_GITHUB_ROWS.)
 export const GITHUB_ROWS = Object.freeze([
   {"id": "github:push_branch", "group": "GitHub", "connector": "github", "tool": "push_branch", "name": "Push branch", "line": "Push to the chat's branch", "tip": "Lets Coder send its work to the chat's own branch on GitHub in the middle of a turn. It never touches your main branch.", "rules": ["push_branch"], "def": "ask"},
   {"id": "github:pull_request", "group": "GitHub", "connector": "github", "tool": "pull_request", "name": "Create or update pull request", "line": "Open a pull request, mark it ready or draft, reply or comment", "tip": "Lets Coder open a pull request for its branch (a normal one when you ask for it in the chat, a draft when Coder works without you), or change one: mark it ready or draft, resolve a thread, reply or comment.", "rules": ["pull_request", "pr_update"], "def": "ask"},
@@ -47,7 +46,7 @@ export const GITHUB_ROWS = Object.freeze([
   {"id": "github:reply_review", "hidden": true, "group": "GitHub", "connector": "github", "tool": "reply_review", "name": "Reply to a review comment", "line": "Answer the review comment an auto-fix job was started for", "tip": "Lets Coder answer, in its thread on GitHub, the review comment that started an auto-fix job.", "rules": ["reply_review"], "def": "ask"},
   {"id": "github:auto_fix", "group": "GitHub", "connector": "github", "tool": "auto_fix", "name": "Auto-fix a pull request", "line": "Fix a pull request on its own", "tip": "Lets Coder fix its pull request by itself when a check fails, or you or a teammate who can push leaves a review comment. Teammates' comments use your Grok too. At most 6 an hour and 3 in a row.", "rules": ["auto_fix"], "def": "ask"},
   {"id": "github:review", "group": "GitHub", "connector": "github", "tool": "review", "name": "Review a pull request", "line": "Review the branch's changes (code or security)", "tip": "Lets Coder read the changes on its branch to review them for bugs or security problems. It changes nothing.", "rules": ["review"], "def": "allow"},
-  {"id": "github:pull", "group": "GitHub", "connector": "github", "tool": "pull", "name": "Pull from GitHub", "line": "Bring GitHub's newer commits into this copy", "tip": "Lets Coder fetch from GitHub and bring a branch's newer commits into the repository's copy on this computer. It never pushes.", "rules": ["pull"], "def": "ask"},
+  {"id": "github:pull", "group": "GitHub", "connector": "github", "tool": "pull", "name": "Pull from GitHub", "line": "Bring GitHub's newer commits into this copy", "tip": "Lets Coder fetch from GitHub and bring a branch's newer commits into the chat's copy of the repository. It never pushes.", "rules": ["pull"], "def": "ask"},
 ].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
 /** The old Tools page's GitHub rows, and the connector's rows each one's choice moves to. */
 const OLD_GITHUB_ROWS = Object.freeze({ "push": ["github:push_branch"], "pull-request": ["github:pull_request"], "review-comments": ["github:pr_comments", "github:pr_read", "github:reply_review"], "auto-fix": ["github:auto_fix"] });
@@ -191,9 +190,21 @@ export const TOOL_ROWS = Object.freeze([
 // Cards name a tool the way its row does (live check, 2026-12-06: the Ask card said rename_chat, not Rename chat).
 setRowNames(TOOL_ROWS.flatMap((r) => r.rules.filter((t) => (/^[A-Za-z]\w*_\w*$/.test(t) || (r.name.startsWith("Browser ") && /^\w+$/.test(t)))).map((t) => [t, r.name])));
 export const SHOWN_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden));
+/**
+ * WHERE A ROW COUNTS (2026-12-24): one list of choices for the chats on the person's computer and in the cloud. "local": only a
+ * chat on the computer has it; "cloud": only a cloud chat; a row not named here counts in both and shows no sign. Read off
+ * coder-agent.mjs (LOCAL_OFF_TOOLS, cloudGhOff, the REPL's isLocal) and server.mjs (chatTools and the sandbox are the desktop app's).
+ */
+const LOCAL_ROWS = new Set(["repl", "readchat", "renamepeerchat", "stopchat", "opensplitview", "listscheduledtasks", "createscheduledtask", "updatescheduledtask"]);
+const CLOUD_ROWS = new Set(["undo"]);
+export const rowPlace = (r) => (LOCAL_ROWS.has(r.id) || r.shell === "PowerShell" ? "local" : CLOUD_ROWS.has(r.id) || r.connector === "github" ? "cloud" : "");
+/** The page's rows for an account with cloud chats: the shown ones, and those hidden while there were none, in their own order. */
+export const PLACED_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden || CLOUD_ROWS.has(r.id)));
 export const SHOWN_TOOL_GROUPS = Object.freeze(TOOL_CHOICE_GROUPS.filter((g) => SHOWN_TOOL_ROWS.some((r) => r.group === g)));
 /** Every row with a choice: the Tools page's and the GitHub connector's. */
 export const SHOWN_GITHUB_ROWS = Object.freeze(GITHUB_ROWS.filter((r) => !r.hidden));
+/** The GitHub rows of a cloud chat: all of them (Pull from GitHub too, since the tools moved there, 2026-12-24). */
+export const CLOUD_GITHUB_ROWS = GITHUB_ROWS;
 export const ALL_ROWS = Object.freeze([...TOOL_ROWS, ...GITHUB_ROWS]);
 const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));
 /** Shell tools whose Ask the machine checks itself, for every command (read-only ones too). */

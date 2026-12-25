@@ -38,7 +38,7 @@ export const DEFAULTS = Object.freeze({
   // ── The link ──
   listen: "127.0.0.1",     // only this machine: the Cloudflare tunnel connects to it from here
   port: 8790,
-  workerUrl: "https://coder.gofarther.dev", // where the every-minute tick goes
+  workerUrl: "https://coder.gofarther.dev", // the website: where the every-minute tick goes, and where Coder's computers get their newest code
   tickSeconds: 60,
   // ── Backups ──
   backupDir: "",           // another disk; empty: none unless the command names a folder

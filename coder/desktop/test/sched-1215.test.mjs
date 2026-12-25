@@ -137,11 +137,6 @@ test("SD5 Always allowed: a run's saved approvals are kept for its folder, hande
   } finally { x.done(); }
 });
 
-test("SD6 a run for someone else's GitHub event gets none of the task's approvals", () => {
-  const sc = read("scheduled.js");
-  assert.match(sc, /allowed: !stranger \? allowedOf\(t\)\.slice\(\) : \[\]/);
-});
-
 test("SD5b by folder: two tasks in one folder share the list (either page adds or removes); a task elsewhere has its own; old per-task lists move to their folder", () => {
   const x = setup();
   try {

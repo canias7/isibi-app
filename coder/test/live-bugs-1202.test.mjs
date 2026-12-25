@@ -102,9 +102,7 @@ test("LB12-9 a schedule step, and every job's end, has the chat's schedules aske
 
 // 6. Delete token removes the webhook trigger: Claude Code's routines docs, "Turn off API access: click Delete token ... This
 // removes the API trigger". Coder already does that; kept.
-// (2026-12-04, Coder is local only: the cloud task form, with its webhook token controls, is gone from the page; the
-// server's route still removes a trigger's hook.)
-test("LB12-10 the cloud task form's token controls are gone with the form", () => {
-  assert.equal(page.includes("data-sc-tokdel"), false);
-  assert.equal(page.includes("form.trigs"), false);
+// (Back on 2026-12-24 with cloud tasks: a task that a web address starts has its token's controls, in words.)
+test("LB12-10 a cloud task's form can make a token, make it again and delete it", () => {
+  for (const x of ["data-sc-tok>Generate token<", "data-sc-tok>Regenerate<", "data-sc-tokdel>Delete token<"]) assert.ok(page.includes(x), x);
 });

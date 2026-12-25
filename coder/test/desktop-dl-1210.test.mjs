@@ -110,11 +110,44 @@ test("DD7 build-desktop.yml copies the installers to storage on publish and keep
   assert.match(pub, /r2 object put "\$BUCKET\/desktop\/\$VERSION\/GoFarther-windows\.exe"[^\n]*--remote/);
   assert.match(pub, /r2 object put "\$BUCKET\/desktop\/\$VERSION\/GoFarther-mac\.dmg"[^\n]*--remote/);
   assert.match(pub, /r2 object put "\$BUCKET\/desktop\/latest\.json"[^\n]*--remote/);
-  assert.match(pub, /all\.slice\(0, 2\)/);
+  assert.match(pub, /latest-json\.js windows "\$VERSION" prev\.json latest\.json old\.txt/);
+  assert.match(pub, /latest-json\.js mac "\$VERSION" prev\.json latest\.json old\.txt/);
   assert.match(pub, /r2 object delete "\$BUCKET\/desktop\/\$old\/\$f" --remote/);
   assert.match(pub, /BUCKET: gofarther-coder/);
   assert.match(pub, /VERSION: "0\.1\.\$\{\{ github\.run_number \}\}"/);
   // After the GitHub release, which the in-app updater keeps reading.
   assert.ok(pub.indexOf("gh release create") < pub.indexOf("r2 object put"));
   assert.match(pub, /out\/latest\.yml/);
+});
+
+test("DD8 Windows first (2026-12-24): its part waits for no Mac, the Mac app joins the same release, and its update file goes last", () => {
+  const wf = readFileSync(new URL("../../.github/workflows/build-desktop.yml", import.meta.url), "utf8");
+  const part = (n) => { const a = wf.indexOf("\n  " + n + ":\n"); assert.ok(a > 0, n); const r = wf.slice(a + 1), e = r.slice(1).search(/\n  [a-z][a-z-]*:\n/); return e > 0 ? r.slice(0, e + 1) : r; };
+  assert.match(part("publish"), /\n    needs: build-windows\n/);
+  assert.doesNotMatch(part("publish"), /build-mac/);
+  assert.match(part("publish-mac"), /\n    needs: \[publish, build-mac\]\n/);
+  assert.match(part("build-mac"), /\n    steps: \*build-steps\n/);
+  assert.match(part("publish"), /gh release download [^\n]*GoFarther-mac\.\*[^\n]*latest-mac\.yml/, "the Mac files of the release before go along");
+  const m = part("publish-mac");
+  assert.ok(m.indexOf("out/GoFarther-mac.zip ") > 0 && m.indexOf("out/GoFarther-mac.zip ") < m.indexOf("upload \"$TAG\" out/latest-mac.yml"));
+  assert.doesNotMatch(wf.slice(0, wf.indexOf("\njobs:\n")), /\nconcurrency:/, "a build that waits for a Mac holds up no other build");
+});
+
+test("DD9 each system has its own newest version; a late Mac never goes back; files in use are kept", async () => {
+  const { createRequire } = await import("node:module");
+  const { nextLatest } = createRequire(import.meta.url)("../desktop/latest-json.js");
+  const a = nextLatest("windows", "0.1.98", { version: "0.1.97", versions: ["0.1.97", "0.1.96"] });
+  assert.deepEqual([a.latest.now, a.latest.versions, a.old], [{ windows: "0.1.98", mac: "0.1.97" }, ["0.1.98", "0.1.97"], ["0.1.96"]]);
+  const b = nextLatest("windows", "0.1.100", nextLatest("windows", "0.1.99", a.latest).latest);
+  assert.deepEqual([b.latest.now, b.latest.versions, b.old], [{ windows: "0.1.100", mac: "0.1.97" }, ["0.1.100", "0.1.99", "0.1.97"], ["0.1.98"]], "Macs still download 0.1.97");
+  const c = nextLatest("mac", "0.1.100", b.latest);
+  assert.deepEqual([c.latest.now, c.old], [{ windows: "0.1.100", mac: "0.1.100" }, ["0.1.97"]]);
+  assert.deepEqual(nextLatest("mac", "0.1.98", c.latest).latest.now, c.latest.now);
+  assert.deepEqual(nextLatest("windows", "0.1.1", {}).latest.now, { windows: "0.1.1" });
+  assert.throws(() => nextLatest("linux", "0.1.1", {})); assert.throws(() => nextLatest("mac", "../x", {}));
+  const where = async (j, p) => (await handleDesktopDownload(req(p), { CODER_BUCKET: { get: async () => ({ text: async () => JSON.stringify(j) }) } })).headers.get("location");
+  const W = "/api/desktop/win32/x64/setup/latest/redirect", M = "/api/desktop/darwin/universal/dmg/latest/redirect";
+  assert.equal(await where(a.latest, W), "/download/files/0.1.98/GoFarther-windows.exe");
+  assert.equal(await where(a.latest, M), "/download/files/0.1.97/GoFarther-mac.dmg");
+  assert.equal(await where({ version: "0.1.97" }, M), "/download/files/0.1.97/GoFarther-mac.dmg", "the record from before");
 });

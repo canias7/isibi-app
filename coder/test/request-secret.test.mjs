@@ -285,9 +285,9 @@ test("RS8 the Worker keeps the card's key as Claude Code's form would: a token i
   assert.equal(X.headerValue(all[3].headers[0]), "Basic " + Buffer.from("api:key-123").toString("base64"));
   // A host that already has a secret: refused, pointing to it (the one saved stays).
   r = await save({ host: "api.stripe.com", value: "sk_test_NEW" });
-  assert.deepEqual([r.status, r.data.error], [409, "This environment already has a secret for api.stripe.com. To change it, delete it in Environment → Network secrets, then save this one again."]);
+  assert.deepEqual([r.status, r.data.error], [409, "This environment already has a key for api.stripe.com. To change it, delete it under Edit environment, Saved keys, and add it again."]);
   r = await save({ host: "api.okta.example", value: "00NEW" });
-  assert.match(r.data.error, /already has a secret for api\.okta\.example \(Okta\)\./);
+  assert.match(r.data.error, /already has a key for api\.okta\.example \(Okta\)\./);
   assert.equal((await keys()).find((k) => k.hosts[0] === "api.stripe.com").headers[0].value, "sk_test_ABC");
   // Deleted, it can be saved again.
   await w.go("projects/" + w.id + "/secret?host=api.stripe.com", { method: "DELETE" });

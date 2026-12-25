@@ -191,7 +191,7 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
   assert.equal(await p.$$eval("button, a", (xs) => xs.filter((x) => /connect\s+(your\s+)?github/i.test(x.textContent)).length), 0);
   await shot(p, "2-github-after-disconnect-new-chat");
   // The words on the way there promise no way back: there is none on the page.
-  assert.match(card, /Used in GitHub workspaces\./);
+  assert.match(card, /Used in cloud chats that work on a repository\./);
   assert.match(ask, /Disconnect GitHub\?/);
   assert.doesNotMatch(ask, /until you connect again/);
   assert.match(ask, /You can connect it again on the Connectors page\./);

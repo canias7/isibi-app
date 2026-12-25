@@ -6,7 +6,7 @@
  *   GET /api/desktop/darwin/universal/dmg/latest/redirect 302 to /download/files/<version>/GoFarther-mac.dmg
  *   GET /download/files/<version>/<file>                  the installer, streamed from storage (Range works)
  * The build's "publish" (.github/workflows/build-desktop.yml) puts the files in the bucket under desktop/<version>/ and
- * writes desktop/latest.json {version, files, versions}. Public (an installer needs no sign-in), but only these exact
+ * writes desktop/latest.json {version, files, now: {windows, mac}, versions}. Public (an installer needs no sign-in), but only these exact
  * paths: the version must look like 0.1.123 and the file name is one of two, so nothing else in the bucket is reachable,
  * and nothing is listed. Until the first publish there is no latest.json, and the links fall back to GitHub's release.
  * The in-app updater is not touched: it keeps reading GitHub's latest.yml.
@@ -123,7 +123,8 @@ export async function handleDesktopDownload(request, env) {
   const kind = Object.hasOwn(DESKTOP_REDIRECTS, path) ? DESKTOP_REDIRECTS[path] : null;
   if (kind) {
     const l = await latest(bucket);
-    const to = l ? `/download/files/${l.version}/${DESKTOP_FILES[kind].file}` : GITHUB_FALLBACK + DESKTOP_FILES[kind].file;
+    const own = l && l.now && l.now[kind]; // each system's own newest: Windows comes out first, the Mac app follows (2026-12-24)
+    const to = l ? `/download/files/${typeof own === "string" && VERSION.test(own) ? own : l.version}/${DESKTOP_FILES[kind].file}` : GITHUB_FALLBACK + DESKTOP_FILES[kind].file;
     return new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } });
   }
   const m = DESKTOP_FILE_PATH.exec(path);

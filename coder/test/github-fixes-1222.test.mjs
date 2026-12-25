@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pullRefOf, prShown, ghWords, ghPost, ghCommands, GH_TEXT_MAX } from "../container/coder-prref.mjs";
-import { inputCheckFor, GH_TOOL_PARAMS, GH_LOCAL_PR_PARAMS } from "../container/coder-inputs.mjs";
-import { CODER_TOOLS, localTool, reviewScript } from "../container/coder-agent.mjs";
-import { pushFailed, fetchFailed, gitWords, localPushNow, localPullNow, localGit, runIn } from "../container/local-git.mjs";
+import { inputCheckFor, GH_TOOL_PARAMS } from "../container/coder-inputs.mjs";
+import { CODER_TOOLS, reviewScript } from "../container/coder-agent.mjs";
+import { runIn } from "../container/local-git.mjs";
 import * as GH from "../src/coder-github.mjs";
 
 const J = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers });
@@ -24,21 +24,17 @@ test("GF1 (GH1) a pull request is read one way, or refused: never taken for anot
   assert.equal(prShown("#7"), "#7"); assert.equal(prShown(""), "this chat's pull request");
 });
 
-test("GF2 (GH13) each GitHub tool's input check is its definition's own parameters, in a local chat too", () => {
+test("GF2 (GH13) each GitHub tool's input check is its definition's own parameters", () => {
   const shape = (p) => ({ keys: Object.keys(p.properties).sort(), types: Object.fromEntries(Object.entries(p.properties).map(([k, v]) => [k, v.type + (v.enum ? ":" + v.enum.join("|") : "")])), required: [...(p.required || [])].sort() });
   for (const [name, [properties, required]] of Object.entries(GH_TOOL_PARAMS)) {
     const def = CODER_TOOLS.find((t) => t.function.name === name);
     assert.deepEqual(shape({ properties, required }), shape(def.function.parameters), name);
   }
-  const local = localTool(CODER_TOOLS.find((t) => t.function.name === "pull_request")).function.parameters;
-  assert.deepEqual(shape({ properties: GH_LOCAL_PR_PARAMS, required: ["title", "body"] }), shape(local));
   const no = (n, a, re, ctx) => assert.match(inputCheckFor(n)(a, ctx).error || "", re, n + JSON.stringify(a));
   no("auto_fix", { pr: "7", on: "false" }, /`on` type is expected as `boolean` but provided as `string`/);
   no("review", { kind: "speed" }, /kind/);
   no("pr_comments", { summary: "s", comments: [{ path: "a", line: 1, body: "b", side: "LEFT" }] }, /comments\[0\]\.side/);
   no("report_findings", { findings: [{ file: "a", summary: "s", failure_scenario: "f", colour: "red" }] }, /findings\[0\]\.colour/);
-  assert.deepEqual(inputCheckFor("pull_request")({ title: "T", body: "b", draft: false }, { local: true }).args, { title: "T", body: "b", draft: false });
-  assert.deepEqual(inputCheckFor("pull_request")({ title: "T", body: "b", draft: true }, { local: true }).args, { title: "T", body: "b", draft: true });
   assert.deepEqual(inputCheckFor("pr_read")({ pr: 7 }).args, { pr: "7" });
 });
 
@@ -58,22 +54,6 @@ test("GF4 (GH12) the commands a tool stands for hold none of the call's own word
   assert.deepEqual(ghCommands("auto_fix", { pr: "7" }), []);
 });
 
-test("GF5 (GH7 to GH9) a refused push, a failed fetch and a hook's words, each by its own cause", () => {
-  const f = (t, o = {}) => pushFailed(t, { repo: "ana/shop", branch: "coder/x", ...o });
-  assert.equal(f("remote: error: GH006: Protected branch update failed\n ! [remote rejected] HEAD -> coder/x (protected branch hook declined)").kind, "protected");
-  const r = f("remote: error: GH013: Repository rule violations found for refs/heads/coder/x.\nremote: - Commits must have verified signatures.\nTo https://github.com/ana/shop.git\n ! [remote rejected] HEAD -> coder/x (push declined due to repository rule violations)\nerror: failed to push some refs to 'https://github.com/ana/shop.git'");
-  assert.equal(r.kind, "rule"); assert.match(r.why, /Commits must have verified signatures/); assert.doesNotMatch(r.why, /failed to push some refs|newer commits/);
-  assert.match(f(" ! [remote rejected] HEAD -> coder/x (refusing to allow a GitHub App to create or update workflow `.github/workflows/a.yml` without `workflows` permission)").why, /without `workflows` permission/);
-  assert.equal(f(" ! [rejected] HEAD -> coder/x (fetch first)").kind, "behind");
-  assert.equal(f("fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com").kind, "offline");
-  assert.equal(f("remote: Permission to ana/shop.git denied to ana.\nfatal: unable to access: The requested URL returned error: 403").why, "You can't push to ana/shop. It isn't your repository.");
-  assert.match(f("fatal: Authentication failed for 'https://github.com/ana/shop.git/'").why, /refused the sign-in/);
-  assert.match(f("fatal: Authentication failed", { mine: false }).why, /^Connect GitHub/);
-  assert.match(fetchFailed("fatal: Authentication failed for 'x'", { repo: "ana/shop" }), /refused the sign-in/);
-  assert.equal(fetchFailed("", {}), "GitHub couldn't be reached");
-  assert.equal(gitWords("hint: x\n\nerror: LINT src/a.js:3\n"), "LINT src/a.js:3");
-});
-
 const GIT = ["-c", "user.name=Ana", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"];
 function repo() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "ghfix-"))), dir = join(top, "r"), home = join(top, "home");
@@ -82,26 +62,6 @@ function repo() {
   spawnSync("git", ["init", "-q", "-b", "main", dir], { env }); writeFileSync(join(dir, "a.txt"), "one\n"); git("add", "-A"); git("commit", "-qm", "first");
   return { top, dir, env, git, put: (f, t) => writeFileSync(join(dir, f), t), read: (f) => readFileSync(join(dir, f), "utf8"), run: runIn(dir, env), done: () => rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) };
 }
-const inConflict = (r) => { r.git("switch", "-qc", "x"); r.put("a.txt", "x\n"); r.git("commit", "-qam", "x"); r.git("switch", "-q", "main"); r.put("a.txt", "m\n"); r.git("commit", "-qam", "m"); r.git("remote", "add", "origin", "https://github.com/ana/shop.git"); };
-
-test("GF6 (GH2) a merge, rebase or cherry-pick of the person's own is left as it is by pull, and files in conflict are never pushed", async () => {
-  for (const [what, start, ref] of [["merge", ["merge", "x"], "MERGE_HEAD"], ["rebase", ["rebase", "x"], ""], ["cherry-pick", ["cherry-pick", "x"], "CHERRY_PICK_HEAD"]]) {
-    const r = repo();
-    try {
-      inConflict(r); r.git(...start); r.put("a.txt", "HALF RESOLVED\n");
-      const before = r.git("status", "--porcelain=v2").stdout;
-      const auth = async () => { throw new Error("nothing is asked of GitHub"); };
-      const p = await localPullNow(r.run, { auth });
-      assert.equal(p.ok, false); assert.match(p.why, new RegExp("a " + what + " is already under way.*a\\.txt.*nothing was pulled"));
-      const q = await localPushNow(r.run, { chat: "c1", auth });
-      assert.equal(q.ok, false); assert.match(q.why, /nothing was pushed: this folder has files still in conflict \(a\.txt\)/);
-      const b = await localGit("/git/push", {}, { cwd: r.dir, run: r.run, auth });
-      assert.match(b.body.error, what === "rebase" ? /isn.t on a branch/ : /files still in conflict \(a\.txt\)/);
-      assert.equal(r.read("a.txt"), "HALF RESOLVED\n"); assert.equal(r.git("status", "--porcelain=v2").stdout, before);
-      if (ref) assert.equal(r.git("rev-parse", "-q", "--verify", ref).status, 0);
-    } finally { r.done(); }
-  }
-});
 
 test("GF7 (GH6) review's look at the chat's own changes: commits against the default branch by any name, staged and new files; nothing at all when there is none", { skip: process.platform === "win32" ? "the Windows button runs it in the suite github-dry" : false }, () => {
   const r = repo();

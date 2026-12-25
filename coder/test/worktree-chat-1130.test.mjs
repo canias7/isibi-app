@@ -210,12 +210,12 @@ async function openApp(browser, events, { parked = null } = {}) {
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#gfRecents [data-chat='c1']", { timeout: 15000, state: "attached" });
   await page.evaluate(() => document.querySelector("#gfRecents [data-chat='c1']").click());
-  await page.waitForSelector(".cd-head .cd-branch", { timeout: 15000 });
+  await page.waitForSelector("#cdGhLine", { timeout: 15000 });
   return { page, errors, posts, ctx };
 }
 
 const WT = "/data/work/c1/.coder/worktrees/fix";
-test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree tag while inside, the chat's branch after; a helper's row shows its worktree; the keep-or-remove card lists the work", { skip: !chromium && "playwright not installed" }, async () => {
+test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree tag while inside, the chat's branch under the box after; a helper's row shows its worktree; the keep-or-remove card lists the work", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const base = [{ type: "user", text: "Fix it in a worktree" }, { type: "bash", id: "w1", tool: "worktree", verb: "Entered a worktree", command: "fix" }, { type: "result", id: "w1", code: 0, output: "Created worktree", label: "Created worktree fix" }, { type: "worktree", name: "fix", branch: "worktree-fix", path: WT },
@@ -251,7 +251,9 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     await a.ctx.close();
     // Answered Keep, and out of the worktree: the chat's own branch again.
     a = await openApp(browser, [...base, { type: "bash", id: "x1", tool: "worktree", verb: "Removed the worktree", command: "remove" }, card, { type: "permanswer", pid: "p1", choice: "no" }, { type: "result", id: "x1", code: 0, output: "Exited", label: "Left the worktree (kept)" }, { type: "worktree", name: "", branch: "", path: "" }, { type: "answer", text: "Kept it." }]);
-    assert.equal((await a.page.locator(".cd-head .cd-branch").first().innerText()).trim(), "coder/c1");
+    // (Under the box, not in the top bar, 2026-12-24.)
+    assert.equal((await a.page.locator("#cdGhBranch").innerText()).trim(), "coder/c1");
+    assert.equal(await a.page.locator(".cd-head .cd-branch").count(), 0);
     assert.equal(await a.page.locator(".cd-head .cd-wt-tag").count(), 0);
     // (An answered ask leaves nothing in the chat since it became a window, owner-approved 2026-12-12: the step says it.)
     assert.equal(await a.page.locator('.cd-pl[data-perm="p1"], .cd-permin').count(), 0);

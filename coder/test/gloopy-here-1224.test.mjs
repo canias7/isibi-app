@@ -50,3 +50,10 @@ test("GP5 Coder's lists, search, split view and Schedule page leave a Mate out, 
   for (const s of ["live = coderChats().filter(", "kept = coderChats().filter(", "pinned = coderChats().filter(", "const vmChats = () => coderChats()", "const splitAskChats = (self) => coderChats()", "const chatPeerList = (self) => coderChats()", "const openAny = (id) => (isGloopyChat(id) ? ghOpen(id) : openProject(id));", ".filter(lscMine)"]) assert.ok(PAGE.includes(s), s);
   assert.doesNotMatch(PAGE, /gloopyLocalStart|ghRows|ghContacts/);
 });
+test("GP6 a choice on the Permissions page reaches the Mates at work on this computer at once, and only once it is kept", async () => {
+  const sent = [], S = { projects: [G("local-a", "Money", 1), G("local-b", "Post", 2)], localQ: [] }, LT = new Map([["local-a", { running: true }]]);
+  const H = w.makeGloopyHere({ S, LT, ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED: null, load: async () => {}, asking: () => false, goingOut: () => false, known: () => {}, ltCall: async (...a) => { sent.push(a); return { status: 200, body: {} }; } });
+  const r = await H.perms(Promise.resolve({ status: 200, data: { permissions: { t_bash: "deny" } } }));
+  assert.equal(r.status, 200); same(sent, [["local-a", "POST", "/permissions", { permissions: { t_bash: "deny" } }]]);
+  await H.perms(Promise.resolve({ status: 500, data: {} })); assert.equal(sent.length, 1);
+});

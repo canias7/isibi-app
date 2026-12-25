@@ -14,6 +14,12 @@ import { newKey } from "./store.mjs";
 
 /** Memory this machine can give out now, without swapping (Linux's own estimate). */
 export const freeMemoryMb = (text = readFileSync("/proc/meminfo", "utf8")) => Math.floor(Number(/^MemAvailable:\s+(\d+)/m.exec(text)[1]) / 1024);
+/** What the computers' kernel can do: a TUN device (Full internet and Docker in a chat), looked for in the kernel itself. */
+export function kernelSay(file) {
+  let k; try { k = readFileSync(file); } catch { throw new Error("there is none yet: run sudo ./image/build-rootfs.sh"); }
+  if (!k.includes("Universal TUN/TAP device driver")) throw new Error("it has no TUN device, so chats with Full internet reach websites only, and Docker in a chat has no network: run sudo ./image/build-rootfs.sh, which builds one that has it");
+  return ((/Linux version (\S+)/.exec(k.subarray(Math.max(0, k.indexOf("Linux version ")), k.indexOf("Linux version ") + 80).toString("latin1")) || [])[1] || "ready") + ", with a TUN device";
+}
 export const gb = (mb) => Math.round(mb / 102.4) / 10;
 /** The two secrets in the service's own file, only to say whether each is set: never printed. */
 const secretsIn = (text) => Object.fromEntries(Object.values(SECRETS).map((k) => [k, (new RegExp("^" + k + "=(.*)$", "m").exec(text) || [])[1]]).filter(([, v]) => v).map(([k, v]) => [k, v.trim().replace(/^(["'])(.*)\1$/, "$2")]));
@@ -69,6 +75,8 @@ export async function look({ config, driver, env = process.env, run = realRun, f
     await tries("Docker", async () => (await run("docker", ["version", "--format", "{{.Server.Version}}"])).out.trim());
     add(config.ownerAccounts.length > 0, "Owner's accounts", config.ownerAccounts.length ? config.ownerAccounts.length + " may use containers; everybody else is refused" : "ownerAccounts is empty: nobody can use a container");
   }
+  // (Without a TUN device a chat with Full internet has no direct link: it goes through the gate, websites only.)
+  if (config.driver === "microvm") await tries("The computers' kernel", async () => kernelSay(join(config.dataDir, "system", "vmlinux")));
   await tries("The computers' system", async () => { await driver.ready(); return driver.image().slice(0, 40); });
   await tries("The clock and the Worker", async () => {
     const r = await fetchFn(config.workerUrl + "/health", { signal: AbortSignal.timeout(10_000) });
@@ -118,7 +126,9 @@ async function bootOne({ config, driver, kind, log }) {
       const d = await ask("POST", "/drop", '{"chat":"check-a"}'); add(d.ok === true, "Deleting a chat", d.ok ? "its files are gone" : String(d.error));
     }
     t = Date.now(); await driver.sleep(m); add(!(await driver.alive(m)), "Sleep", Date.now() - t + " ms");
-    t = Date.now(); const two = await driver.start(m); add(true, "Wake", Date.now() - t + " ms, " + (two.how || ""));
+    t = Date.now(); const two = await driver.start(m);
+    // (From its disk, the programs that ran in it are gone: its sleep did not keep them.)
+    const kept = two.how !== "from its disk"; add(kept, "Wake", Date.now() - t + " ms, " + (two.how || "") + (kept ? "" : ": its sleep was not kept, the reason is in the lines above"));
     const well = await fetch(two.url + "/busy", { headers: { "x-coder-key": m.key } }).then((x) => x.status, () => 0);
     add(well === 200, "After waking", well === 200 ? "answers" : "answered " + well);
   } catch (e) { add(false, "A real computer", String(e.message || e).slice(0, 400)); }

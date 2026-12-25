@@ -146,8 +146,8 @@ async function answer(request, env, ctx) {
       // (A LOCAL CHAT, 2026-11-30: from the desktop app's runner, with the person's sign-in and the app's credential.)
       res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalModel(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleModel(request, env);
     } else if (url.pathname === DESKTOP_GIT_PATH) {
-      // A READ TOKEN FOR CLONING ONE REPOSITORY (2026-12-10): the desktop app's main process only (no Origin, its credential).
-      res = await handleDesktopGitToken(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
+      // (Asked by desktop apps from before 2026-12-24: there is no token for the computer's git any more.)
+      res = handleDesktopGitToken(request);
     } else if (url.pathname === DESKTOP_PATH) {
       // THE DESKTOP APP'S OWN CREDENTIAL (2026-11-30): only its main process can ask (no Origin), never a page.
       res = await handleDesktopRegister(request, env, { authUser: (r) => authUser(r, env), coderAllowed });

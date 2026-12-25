@@ -349,8 +349,8 @@ test("BL7 the round Browser button never covers the folder's path under Environm
 const BANG_POPUP = "Runs a command on this computer yourself; Coder then answers what it printed. For example: ! npm test";
 test("BL9 the page's words: the \"!\" popup and the line under the box agree, and the old \"without the AI\" is gone", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
-  assert.ok(js.includes('<b>! command</b><span>' + BANG_POPUP + '</span>'), "the popup's words");
-  assert.match(js, /Shell mode: runs this command on this computer, then Coder answers what it printed/);
+  assert.ok(js.includes("<b>! command</b><span>" + BANG_POPUP.replace("on this computer", "' + bangWhere() + '") + "</span>") && /const bangWhere = [^\n]*'on this computer'/.test(js), "the popup's words");
+  assert.match(js, /Shell mode: runs this command ' \+ bangWhere\(\) \+ ', then Coder answers what it printed/);
   assert.doesNotMatch(js, /yourself, without the AI/);
 });
 test("BL10 in the browser: \"!\" alone shows the popup with the new words above the same promise under the box; with a command after it the line under the box stays", skip, async () => {

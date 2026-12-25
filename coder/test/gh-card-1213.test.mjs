@@ -1,3 +1,4 @@
+// (Since 2026-12-24 in a new CLOUD chat only: a chat on this computer has no GitHub picker.)
 // THE CONNECT GITHUB CARD ON THE NEW-CHAT PAGE (owner, 2026-12-13): with GitHub not connected and "GitHub repository" chosen,
 // a white card (GitHub mark, "Connect your GitHub account", a grey line, a black Connect GitHub button) takes the greyed row's place.
 import { test } from "node:test";
@@ -39,6 +40,7 @@ async function site(browser, st, { width = 1280, height = 820, dark = false } = 
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, serviceWorkers: "block" });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   await ctx.addInitScript(DESK);
+  await ctx.addInitScript(() => { try { localStorage.setItem("gf_runs_on", '{"coder":"cloud"}'); } catch (e) {} });
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -49,6 +51,7 @@ async function site(browser, st, { width = 1280, height = 820, dark = false } = 
       if (m === "POST" && u.pathname === "/api/coder/github/disconnect") { st.connected = false; return j({ ok: true }); }
       if (u.pathname === "/api/coder/github") return j(st.connected ? { ok: true, connected: true, login: "ana" } : { ok: true, connected: false });
       if (u.pathname === "/api/coder/github/repos") return j({ repos: [{ repo: "ana/shop" }] });
+      if (u.pathname === "/api/coder/projects") return j({ projects: [], cloud: true });
       if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
       return j({});
     }
@@ -82,7 +85,7 @@ test("GK3 browser: not connected shows the card; its text; the button starts the
     assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub");
     const w = await p.evaluate(() => [document.querySelector("#cdNlGhCard").getBoundingClientRect().width, document.querySelector(".cd-nl-ptabs").getBoundingClientRect().width]);
     assert.ok(Math.abs(w[0] - w[1]) < 1, "same width as the tabs: " + w);
-    assert.equal(await p.$("[data-clone]"), null);
+    assert.equal(await p.$("[data-cl-repo]"), null);
     await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdNlGhOff")]);
     assert.equal(st.started, 1, "one sign-in, not two");
     assert.deepEqual(errors, []);

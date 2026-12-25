@@ -95,7 +95,7 @@ root. Use `sudo`.
 ```
 git clone https://github.com/canias7/isibi-app && cd isibi-app/coder/host
 sudo ./image/build.sh           # about 7 GB and half an hour the first time
-sudo ./image/build-rootfs.sh    # the computers' disk, their kernel and Firecracker, each checked by its checksum
+sudo ./image/build-rootfs.sh    # the computers' disk, Firecracker and their kernel (built from kernel.org's source, the first time)
 sudo ./install.sh               # users, folders and services; starts nothing
 ```
 
@@ -197,8 +197,38 @@ less than twice `diskHardFloorGb` free, the computer that took the most since it
 night (seven are kept). Then let the program write there: `sudo systemctl edit gloopy-host`, and add `[Service]` and
 `ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks.
 
-**A new version:** `git pull`, then step 3 again and `sudo systemctl restart gloopy-host`. Computers take the new system the
-next time they start.
+### New versions
+
+**Coder's code comes by itself.** Each deploy of the website also publishes Coder's code, signed. Coder's computers look for it when they
+start, soon after they wake, and once an hour, and check the signature with the public key in their image. One practice start later, the next jobs
+use it. A job that runs is never cut short: its chat moves to the new code once it is idle. Code that is tampered with, older, or
+doesn't start is not used, and the code that works stays. `sudo gloopy-host status` shows for each computer:
+
+- `image`: the system it last started with; `newerImage` when a newer one waits for its next start;
+- `code.version`: what the next job runs; `code.image`: the code its image came with; `code.running`: how many chats run which;
+- `code.note`: why the website's newest is not used, when it isn't. The host's log says it too.
+
+**To get this, once.** The code you build from must have a signing key in it (`AGENT_PUBLIC_KEY` in
+`coder/desktop/agent-signing-key.js` is not empty; `coder/README.md`, "Signed agent updates", says how it is made). **Without it the
+computers take nothing**, and `build.sh` says so at its end. Then:
+
+```
+cd isibi-app && git pull && cd coder/host
+sudo ./image/build.sh
+sudo ./image/build-rootfs.sh
+sudo ./install.sh
+sudo systemctl restart gloopy-host
+sudo gloopy-host status                    # each computer's "id": Coder's ends in :coder
+sudo gloopy-host update <account>:coder    # only for one that is awake; the others take it when they next start
+```
+
+`update` answers `busy` while a job runs: do it again later. Each chat keeps its project, its git and its memory. Programs that were
+installed with `apt` inside a chat are not kept over a new image.
+
+**What still needs these commands again:** the system's own programs (`container/Dockerfile`, `image/Dockerfile`), how a computer starts
+(`image/guest/`), the program that starts each chat (`container/coder-hub.mjs`), the signing key, Gloopy's computers, and this host
+program itself (for that alone: `git pull`, `install.sh` and the restart). When new code needs a newer image, `code.note` says to
+build it again.
 
 ## Later: Linux on its own disk
 
@@ -218,6 +248,8 @@ each have a computer for the same account.
 - Whatever answers inside a computer is not trusted: this program follows it nowhere and reads only so much of it.
 - No account key, AI key or Vault secret is kept in a computer. A job gets passes that end with it. A password or card the
   person approves goes straight into the page's field.
+- Newer code is checked by the image's own programs, which newer code never replaces. It belongs to the computer's root, and a chat's commands
+  can't write it.
 - Requests between the website and the host are signed, last two minutes and work once. So are the answers.
 - The host runs as its own user without admin rights, and each computer as another. Only the network rules are loaded by root.
 
@@ -230,10 +262,18 @@ each have a computer for the same account.
 
 **Known limits**
 
-- The kernel used by the computers is the Firecracker project's test kernel (`image/build-rootfs.sh` holds its address and checksum).
-  Firecracker is version 1.19.0, supported until June 2027 (`image/firecracker.sh`; look for a newer one before then).
-- The walls between one account's chats need parts of the kernel (user and network namespaces, cgroups) that this test kernel may
-  lack. `check --boot` tries them. The walls between accounts don't need them: each account has a computer of its own.
+- The computers' kernel is Linux 6.1 from kernel.org with the Firecracker project's guest settings and a few more
+  (`image/kernel/gofarther.config`): the TUN device, which a chat's Full internet and Docker need, and the packet rules Docker
+  uses. It is built on this machine by `image/build-kernel.sh`, from a source with a fixed checksum. Firecracker's own ready-made
+  test kernel has no TUN device: with it, Full internet reaches websites only. Firecracker is version 1.19.0,
+  supported until June 2027 (`image/firecracker.sh` holds the version and its checksums; look for a newer one before then).
+  **From an older install**, in `isibi-app/coder/host` after `git pull` (`check` says "The computers' kernel: NO" until then):
+  1. `sudo ./image/build.sh`
+  2. `sudo ./image/build-rootfs.sh` (builds the kernel too, once: about 10 minutes on 8 cores)
+  3. `sudo ./install.sh && sudo systemctl restart gloopy-host`
+  4. `sudo gloopy-host update <account>` for each account, else a sleeping computer may wake with the kernel it had
+  5. `sudo gloopy-host check --boot`
+- The walls between one account's chats need parts of the kernel (user and network namespaces, cgroups). `check --boot` tries them. The walls between accounts don't need them: each account has a computer of its own.
 - A sleeping computer's memory is saved on this disk, unencrypted, readable only by root and that computer's user. Encrypt
   the disk (BitLocker, or LUKS on Linux).
 - Nested virtualization in WSL is slower than Linux on its own disk.
@@ -243,7 +283,7 @@ each have a computer for the same account.
 
 `main.mjs` the commands · `config.mjs` settings · `pool.mjs` who is awake and who waits · `store.mjs` records ·
 `server.mjs` the signed door · `ticker.mjs` the every-minute tick · `net.mjs` the network rules · `backup.mjs` ·
-`check.mjs` the self-check · `driver-microvm.mjs`, `driver-container.mjs` · `image/` the computer's system · `systemd/`.
+`check.mjs` the self-check · `driver-microvm.mjs`, `driver-container.mjs` · `image/` the computer's system (`image/guest/code-updates.mjs`: Coder's newest code) · `systemd/`.
 
 Two trials without any AI call, run from `coder/` after `image/build.sh`:
 
@@ -257,10 +297,10 @@ docker run --rm --shm-size=1g -v "$PWD":/src:ro gloopy-computer:latest bash -c '
 An account may have computers of several kinds (`machines` in the settings), each with its own size, disk and link: `gloopy` and `coder`. Inside Coder's, `container/coder-hub.mjs` starts a service for each chat behind its
 walls and `container/coder-boxcheck.mjs` tries them.
 
-`node host/trial-coder.mjs` is Coder's whole run: a practice GitHub, two chats at once, sleep, delete. With `--here` it needs no
+`node host/trial-coder.mjs` is Coder's whole run: a practice GitHub, two chats at once, sleep, newer code, delete. With `--here` it needs no
 Docker (as root, on a computer you can throw away).
 
 Tests: `test/gloopy-host-1224.test.mjs`, `test/gloopy-cloud-1224.test.mjs`, `test/coder-hub-1224.test.mjs`,
-`test/coder-cloud-1224.test.mjs`. A whole run with a real container and a
+`test/coder-cloud-1224.test.mjs`, `test/cloud-code-updates-1224.test.mjs`. A whole run with a real container and a
 scripted stand-in for the model (needs Docker and the image): `node trial.mjs --measure`; `TRIAL_MEMORY_MB=4096` on a small
 machine.

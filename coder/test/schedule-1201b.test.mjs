@@ -109,8 +109,7 @@ test("SE6 the chat tool says environment_id; the page's picker is real (no fixed
   // a task edited keeps the environment it had.)
   assert.doesNotMatch(js, /id="cdScfEnv"/);
   assert.doesNotMatch(js, /envName\(x\.environment_id\)/);
-  // (Later the same day: the whole cloud task form is gone from the page; tasks are made on this computer.)
-  assert.doesNotMatch(js, /environment_id/);
+  // (The cloud task form is back since 2026-12-24, with no picker: gh-cloud-page-1224.test.mjs. The environment is only passed through.)
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /body\.envId === e\.id|e\.id === body\.envId && !e\.archived\)\) meta\.envId = body\.envId/);
 });

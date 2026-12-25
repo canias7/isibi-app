@@ -80,8 +80,8 @@ export function bootCalls(m, { kernel, system, dir, limits = {} }) {
   ];
 }
 /** The page of settings its own root reads. */
-export function settingsPage(m, { system, dns }) {
-  const s = JSON.stringify({ key: m.key, ...(m.kind && m.kind !== "gloopy" ? { kind: m.kind } : {}), system, dns, renew: m.renewId || "none", keep: m.renewKeep || "all", check: m.check === true });
+export function settingsPage(m, { system, dns, site = "" }) {
+  const s = JSON.stringify({ key: m.key, ...(m.kind && m.kind !== "gloopy" ? { kind: m.kind } : {}), ...(m.kind === "coder" && site ? { site } : {}), system, dns, renew: m.renewId || "none", keep: m.renewKeep || "all", check: m.check === true });
   if (Buffer.byteLength(s) > SETTINGS_BYTES) throw new Error("the computer's settings are too long");
   return Buffer.concat([Buffer.from(s), Buffer.alloc(SETTINGS_BYTES - Buffer.byteLength(s))]);
 }
@@ -128,7 +128,7 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
     return snap;
   }
   async function boot(m, dir, id) {
-    putPlain(join(dir, "settings.img"), settingsPage(m, { system: id, dns: config.dns }));
+    putPlain(join(dir, "settings.img"), settingsPage(m, { system: id, dns: config.dns, site: config.workerUrl }));
     await processUp(m);
     for (const [method, path, body] of bootCalls(m, { kernel, system: systemFile(id), dir, limits: config })) await api(sock(m.slot), method, path, body);
     await well(urlOf(m.slot), { ms: 70_000, stillThere: still(m) });

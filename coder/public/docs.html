@@ -85,8 +85,10 @@
       <a class="dc-sub" href="#oc-split">Two chats side by side</a>
       <a href="#while-working">Writing while Coder works</a>
       <a href="#github">Working with GitHub</a>
+      <a class="dc-sub" href="#gh-where">Cloud chats and this computer</a>
       <a class="dc-sub" href="#gh-pr">Pull requests</a>
       <a class="dc-sub" href="#gh-autofix">Auto-fix</a>
+      <a class="dc-sub" href="#gh-mention">@coder and code review</a>
       <a href="#own">Your own instructions and helpers</a>
       <a class="dc-sub" href="#own-files">Instruction files</a>
       <a class="dc-sub" href="#own-imports">Imports, links and long files</a>
@@ -107,12 +109,14 @@
       <a href="#cloud-chats">Local and cloud chats</a>
       <a class="dc-sub" href="#cl-choose">Choosing where a chat runs</a>
       <a class="dc-sub" href="#cl-code">What a cloud chat works on</a>
+      <a class="dc-sub" href="#cl-env">Cloud environments</a>
       <a class="dc-sub" href="#cl-computer">The computer it runs on</a>
       <a href="#keep-chats">Keeping chats</a>
       <a class="dc-sub" href="#keep-where">Where your chats are kept</a>
       <a class="dc-sub" href="#keep-what">What is deleted, and what never is</a>
       <a class="dc-sub" href="#keep-first">The first time</a>
       <a href="#scheduled">Scheduled tasks</a>
+      <a class="dc-sub" href="#st-cloud">Cloud tasks</a>
       <a class="dc-sub" href="#st-ask">Asking Coder</a>
       <a class="dc-sub" href="#st-options">A task's options</a>
       <a class="dc-sub" href="#st-awake">Keeping the computer awake</a>
@@ -355,6 +359,7 @@
             </ul>
           </li>
           <li><b>Permissions</b> (in Settings, or type <code>/permissions</code>; on the website, in the sidebar under <b>More</b>): a <b>Manual | Auto</b> switch at the top picks which list you are editing (it changes no chat). Then the sections, each with a button at the top that jumps to it: <b>Files</b> (with <b>Folders</b>); <b>Commands</b>: <b>Bash commands</b> and <b>PowerShell commands</b>, each as <b>Everyday commands</b> (git commit, npm, rm, docker…, with <b>Any other command</b> for the rest) and <b>Risky commands</b>, then <b>Running and stopping</b> and the <b>Sandbox</b>; <b>Web and browser</b>; <b>Helpers and other chats</b>; <b>Scheduling</b>; <b>Pages and sharing</b>; <b>Side copies</b>; <b>Skills, plugins and connectors</b>, with one group per connector (one choice per connector tool for every mode; a tool its maker marks always-confirm can't be Always allow); <b>Other</b>; and <b>Special permissions</b>. Each group is folded to one line that says how many rows it has and how many are on Ask or Never; click it to open it. The page remembers which groups you opened.</li>
+          <li>The page is one list for all your chats. If your account has cloud chats, a small <b>Local</b> sign marks what only chats on your computer have (PowerShell, your other chats, the sandbox), and <b>Cloud</b> what only cloud chats have (the built-in GitHub tools). No sign: it counts in both.</li>
           <li>Risky commands (sudo, download-and-run, git push --force, git reset --hard, disk wiping, shutdown, scheduled jobs, changing who can open system files, installing packages) are <b>Ask</b> or <b>Never</b> only. Ask waits for you, in Auto too. They start on Ask in Manual and Never in Auto.</li>
           <li><b>git push</b> starts on <b>Ask</b> in both lists, so Coder asks before it pushes (the card says where to, like <i>Pushing to github.com asks first.</i>). Set it to <b>Always allow</b> and Coder pushes without asking, its GitHub tool's Push branch too (in Auto, the safety checker still looks first); <b>Never</b> stops every push. A force push is its own risky row. Secrets are still checked before any push.</li>
           <li><b>Special permissions</b>, Ask or Never only: the <b>Safety checker</b> (it now looks at anything that would run without you saying yes, in every mode; Ask shows you its reason, Never refuses), with a switch <b>Check every Always allow command</b> (on: every command row on Always allow is checked; off: only Any other command); <b>Password and key folders</b> (<code>~/.ssh</code>, <code>~/.aws</code>, <code>~/.config/gcloud</code>, <code>~/.azure</code>, <code>~/.okta</code>, <code>~/.vault-token</code>, Terraform credentials, <code>~/.gnupg</code>); <b>Changing files outside this chat's folders</b> (Ask in both lists to start, so Coder asks before it writes or edits anywhere else, in Auto too); <b>Editing safety hook scripts</b> (Ask in both lists to start); <b>Deleting important folders</b>. Commands that only look always run without a check.</li>
@@ -665,10 +670,18 @@
 
       <section id="github">
         <h2>Working with GitHub</h2>
-        <p class="dc-lead">In a chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.</p>
+        <p class="dc-lead">In a cloud chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.</p>
+
+        <h3 id="gh-where">Cloud chats and this computer</h3>
+        <ul>
+          <li>Your GitHub connection (Plugins, Connectors, GitHub) is for <b>cloud chats</b>. Everything on this part of the page happens there.</li>
+          <li>A chat on this computer works in a folder. It uses the Git on your computer: ask it to commit or push, and it does so with your own Git sign-in. It asks before it pushes.</li>
+          <li>Chats on this computer that began on a GitHub project still open, with their files and commits, and work like any other folder.</li>
+        </ul>
 
         <h3 id="gh-pr">Pull requests</h3>
         <ul>
+          <li>The line at the end of a cloud chat has <b>Create PR</b>, with a <b>Draft</b> switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the <b>Auto-fix</b> switch.</li>
           <li>Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.</li>
           <li>A pull request you ask for is a normal one, ready for review. For a draft, say so: "Open a draft pull request." The card tells you when it is a draft.</li>
           <li>When Coder works without you, in a scheduled task, after a background command or in auto-fix, it opens a <b>draft</b>, so nobody is asked to review work you haven't seen. If you write in the chat while it works, it counts you as there.</li>
@@ -677,12 +690,19 @@
 
         <h3 id="gh-autofix">Auto-fix</h3>
         <ul>
-          <li>Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, or ask in the chat: "Watch this pull request and fix what fails."</li>
+          <li>Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, with the switch in the chat, or ask: "Watch this pull request and fix what fails." It also fixes a merge conflict.</li>
           <li>It answers review comments by you, and by teammates who can push to the project. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.</li>
           <li><b>Teammates' comments use your Grok,</b> just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.</li>
           <li>A teammate's comment counts only as a request about that pull request's code. It can't change your settings, rules, secrets or other branches, and the chat's mode still decides what Coder asks you about. Coder's answer says whose comment it was.</li>
           <li>Only review comments count: those on a line, and a review's own text. An approval, or a comment in the pull request's conversation, starts nothing.</li>
-          <li>It works while the desktop app is open, and looks every 2 minutes. Comments that were there before you turned it on are left alone.</li>
+          <li>It works in the cloud, with your computer off too. It starts within a minute or so of GitHub's news. When the cloud computer is busy, the work waits and starts by itself.</li>
+        </ul>
+
+        <h3 id="gh-mention">@coder and code review</h3>
+        <ul>
+          <li>Write <code>@coder</code> and what you want in a comment on a pull request or an issue. Coder works on it in a cloud chat and answers there. It must be you, or someone who can push to the project.</li>
+          <li><code>@coder review</code> asks for a review of a pull request. With <b>Code review</b> on for a project (Plugins, Connectors, GitHub), each pull request is reviewed when it is opened and when it changes. Coder leaves comments; it never approves or blocks one.</li>
+          <li>In a cloud chat, "Review pull request 12" reviews that one.</li>
         </ul>
       </section>
 
@@ -832,9 +852,20 @@
 
         <h3 id="cl-code">What a cloud chat works on</h3>
         <ul>
-          <li><b>A GitHub project:</b> choose it, and the branch to start from, under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.</li>
-          <li><b>Start from scratch:</b> an empty folder. GitHub isn't needed. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.</li>
+          <li><b>A GitHub repository:</b> choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.</li>
+          <li><b>Start from scratch:</b> an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.</li>
           <li>Each cloud chat has its own folder, so two chats never change each other's files.</li>
+        </ul>
+
+        <h3 id="cl-env">Cloud environments</h3>
+        <ul>
+          <li>An environment is what a cloud chat starts with: its network access, its variables, its setup script and its saved keys. Every account has <b>Default</b>. Pick another with the button beside <b>Cloud</b> under the message box; its menu has a pencil to edit each one, and <b>New environment</b>. You can have 30.</li>
+          <li><b>Network access</b>: <b>None</b>, <b>Limited</b> (the websites you list, one per line, with <code>*.</code> for all of a website's subdomains, and, with <b>Allow package managers</b> on, places like npm, PyPI and GitHub) or <b>Full</b>. It is about the commands Coder runs.</li>
+          <li><b>Environment variables</b>: one <code>NAME=value</code> per line. Commands can read them, so don't put passwords there.</li>
+          <li><b>Setup script</b>: runs as admin in a new chat, before its first message, for at most 5 minutes, for example to install a program. What it installs is kept for about two days, so the next chats start with it and it doesn't run again. It does run again when you change the script or the network access. The kept result is not used when the script failed or wrote into the project's own folder.</li>
+          <li><b>Saved keys</b>: a key for one website. It is added to requests to that website on their way out; commands and Coder never see it, and it is never shown again. To change one, delete it and add it again. Coder can also ask you for a key with a card in the chat.</li>
+          <li>To change the environment of a chat you already have, open the chat's <b>⋯</b> menu in the list, then <b>Edit environment</b>. Network and key changes reach a working chat in about a minute, variables with its next message, and a changed setup script only new chats. The change is for every chat with that environment.</li>
+          <li><b>Archive</b> takes an environment out of the menu. The chats that use it go on with it.</li>
         </ul>
 
         <h3 id="cl-computer">The computer it runs on</h3>
@@ -843,7 +874,8 @@
           <li>It sleeps when nothing is running and wakes with your next message. Files stay; a server a chat was running has to be started again.</li>
           <li>When all the computers are busy, your message waits in line and goes out by itself. The chat says so.</li>
           <li>Deleting a cloud chat deletes its folder there. A branch on GitHub stays.</li>
-          <li><b>Auto</b> mode and private chats are for local chats only.</li>
+          <li><b>Manual</b>, <b>Plan</b> and <b>Auto</b> work as in a local chat, with the same lists on the Permissions page. In Auto the safety checker looks at Coder's actions there too.</li>
+          <li>Private chats are for local chats only.</li>
           <li>Your connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.</li>
         </ul>
       </section>
@@ -881,7 +913,15 @@
 
       <section id="scheduled">
         <h2>Scheduled tasks</h2>
-        <p class="dc-lead">The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake.</p>
+        <p class="dc-lead">The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake. Cloud tasks run without your computer.</p>
+
+        <h3 id="st-cloud">Cloud tasks</h3>
+        <ul>
+          <li>In the desktop app, a new task's form has <b>Where it runs</b>: This computer or Cloud. On the website and in the phone app every task is a cloud task. A cloud task works on a GitHub project instead of a folder.</li>
+          <li>It can start on a schedule, once at a set time, when something happens on GitHub (such as a new pull request), or when another program calls its web address. <b>Run now</b> starts it at once.</li>
+          <li>Each run is a cloud chat you can open from the task. When the cloud computer is busy, the run waits and starts by itself.</li>
+          <li>Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; <b>Make it a cloud task</b> fills in the cloud form for you.</li>
+        </ul>
 
         <h3 id="st-ask">Asking Coder</h3>
         <ul>

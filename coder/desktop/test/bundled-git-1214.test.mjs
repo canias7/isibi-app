@@ -13,7 +13,7 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const G = require("../git-path.js");
-const { makeFolders, githubAuthEnv, CONNECT_GITHUB, GIT_MISSING, runGit } = require("../folders.js");
+const { runGit } = require("../folders.js");
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const tmp = (n) => realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "coder-bg-" + n + "-")));
 const W = path.win32;
@@ -95,74 +95,17 @@ test("BG7 the runner: started with the carried copy first on PATH and CODER_GIT_
   assert.equal(n.Path, "C:\\Windows");
 });
 
-// ---- What a failed clone says ----
-const failing = (err) => async (args) => { if (args[0] === "clone" || args[0] === "ls-remote" || args[0] === "fetch") throw err; return ""; };
-const errWith = (stderr, extra = {}) => Object.assign(new Error("Command failed: git clone\n" + stderr), { stderr, code: 128 }, extra);
-
-test("BG8 no git at all: the clone says git is missing, never \"Connect GitHub\" (with or without a GitHub connection)", async () => {
-  const home = tmp("home");
-  for (const auth of [async () => ({ token: "ghs_x" }), async () => ({ none: true }), null]) {
-    const f = makeFolders({ file: path.join(home, "app", "f.json"), home, git: failing(G.missingError()) });
-    const r = await f.clone("ana/shop", "", { auth });
-    assert.equal(r.error, GIT_MISSING);
-    assert.equal(r.gitMissing, true);
-  }
-  // (execFile's own "not found", from the real runGit with no git to choose: the same.)
-  const f2 = makeFolders({ file: path.join(home, "app", "f.json"), home, git: (a, c, e) => runGit(a, c, e, { choose: () => ({ kind: "none", path: "" }) }) });
-  assert.equal((await f2.clone("ana/shop")).error, GIT_MISSING);
-  assert.equal((await f2.branches("ana/shop")).error, GIT_MISSING, "the branch list says so too");
-  const f3 = makeFolders({ file: path.join(home, "app", "f.json"), home, git: failing(Object.assign(new Error("spawn git ENOENT"), { code: "ENOENT" })) });
-  assert.equal((await f3.clone("ana/shop")).error, GIT_MISSING);
-});
-
-test("BG9 git ran and GitHub refused: \"Connect GitHub\" only with no connection in the app; with one, GitHub's refusal", async () => {
-  const home = tmp("home");
-  const refused = errWith("fatal: could not read Username for 'https://github.com': terminal prompts disabled");
-  const f = makeFolders({ file: path.join(home, "app", "f.json"), home, git: failing(refused) });
-  assert.equal((await f.clone("ana/priv", "", { auth: async () => ({ none: true }) })).error, "The repository could not be cloned. " + CONNECT_GITHUB);
-  const notFound = errWith("remote: Repository not found.\nfatal: repository 'https://github.com/ana/priv.git/' not found");
-  const f2 = makeFolders({ file: path.join(home, "app", "f.json"), home, git: failing(notFound) });
-  const r = await f2.clone("ana/priv", "", { auth: async () => ({ token: "ghs_x" }) });
-  assert.equal(r.error, "The repository could not be cloned: GitHub refused access (remote: Repository not found. repository 'https://github.com/ana/priv.git/' not found).");
-});
-
-test("BG10 any other failure: git's own reason, trimmed", async () => {
-  const home = tmp("home");
-  const f = makeFolders({ file: path.join(home, "app", "f.json"), home, git: failing(errWith("Cloning into 'x'...\nfatal: unable to access 'https://github.com/ana/shop.git/': Could not resolve host: github.com")) });
-  const r = await f.clone("ana/shop", "", { auth: async () => ({ token: "ghs_x" }) });
-  assert.equal(r.error, "The repository could not be cloned: unable to access 'https://github.com/ana/shop.git/': Could not resolve host: github.com.");
-  const long = makeFolders({ file: path.join(home, "app", "f.json"), home, git: failing(errWith("fatal: " + "x".repeat(900))) });
-  assert.ok((await long.clone("ana/shop")).error.length < 340, "trimmed");
-  assert.equal(G.gitReason(errWith("fatal: bad\nhint: try this")), "bad");
-});
-
 // ---- No sign-in window from any of Coder's own git commands ----
-function origin() {
-  const src = tmp("src");
-  const g = (...a) => execFileSync("git", a, { cwd: src, env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@b", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@b" } });
-  g("init", "-q", "-b", "main"); writeFileSync(path.join(src, "a.txt"), "one\n"); g("add", "."); g("commit", "-qm", "one");
-  const bare = tmp("bare");
-  execFileSync("git", ["clone", "-q", "--bare", src, bare]);
-  return bare;
-}
-
-test("BG11 every git command a clone runs has Credential Manager told never to ask; token commands turn every helper off", async () => {
-  const bare = origin(), home = tmp("home");
-  const calls = [];
+// (BG8 to BG10, what a failed clone said, went with the clone, 2026-12-24.)
+test("BG11 every git command Coder runs in a folder has Credential Manager told never to ask; no git at all is said as that", async () => {
+  const d = tmp("repo"), calls = [];
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
   const exec = (file, args, opts, cb) => { calls.push({ args, env: opts.env }); return execFile("git", args, opts, cb); };
-  const choose = () => ({ kind: "bundled", path: "git", dir: "" });
-  const f = makeFolders({ file: path.join(home, "app", "f.json"), home, remote: () => bare, git: (a, c, e) => runGit(a, c, e, { choose, exec }) });
-  const r = await f.clone("ana/shop", "", { auth: async () => ({ token: "ghs_x" }) });
-  assert.ok(r.path, JSON.stringify(r));
-  await f.clone("ana/shop", "", { auth: async () => ({ token: "ghs_x" }) });
-  await f.branches("ana/shop", { auth: async () => ({ token: "ghs_x" }) });
-  await f.clone("ana/shop", "", { auth: async () => ({ none: true }) });
-  assert.ok(calls.length >= 8, "clone, fetch, set-head, symbolic-ref, rev-parse, worktree, ls-remote …");
-  for (const c of calls) assert.ok(G.noLoginWindow(c.env), "no window: " + c.args.join(" "));
-  const tokenCalls = calls.filter((c) => c.env.GIT_CONFIG_VALUE_1 && /^Authorization: Basic /.test(c.env.GIT_CONFIG_VALUE_1));
-  assert.ok(tokenCalls.some((c) => c.args[0] === "clone") && tokenCalls.some((c) => c.args[0] === "fetch") && tokenCalls.some((c) => c.args[0] === "ls-remote"));
-  for (const c of tokenCalls) assert.ok(G.noLoginWindow(c.env, { token: true }), "credential.helper= on " + c.args.join(" "));
-  assert.deepEqual(G.coderGitEnv(githubAuthEnv("t")).GIT_CONFIG_KEY_0, "credential.helper");
+  await runGit(["status", "--porcelain"], d, { choose: () => ({ kind: "bundled", path: "git", dir: "" }), exec });
+  assert.equal(calls.length, 1); assert.ok(G.noLoginWindow(calls[0].env));
+  assert.equal(calls[0].env.GIT_CONFIG_COUNT, process.env.GIT_CONFIG_COUNT, "and no token of Coder's");
+  await assert.rejects(runGit(["status"], d, { choose: () => ({ kind: "none", path: "" }) }), (e) => e.message === G.GIT_MISSING);
+  assert.equal(G.gitReason(Object.assign(new Error("x"), { stderr: "fatal: bad\nhint: try this" })), "bad");
 });
 
 test("BG12 the Changes pane's and the environments' git commands: the chosen git, never a sign-in window", async () => {

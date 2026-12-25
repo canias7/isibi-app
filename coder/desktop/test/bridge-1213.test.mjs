@@ -112,7 +112,7 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   const paths = new Set(["/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors"]);
   for (const k of ["skills", "commands", "helpers", "hooks"]) paths.add("/plugins/" + k);
   assert.match(page, /\['skills', 'commands', 'helpers', 'hooks'\]\.forEach\(\(k\) => \{ PATHS\[k\] = '\/plugins\/' \+ k; \}\);/);
-  assert.match(page, /const PATHS = \{ pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
+  assert.match(page, /const PATHS = \{ pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions', 'mate-permissions': '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
   const menu = /const SET_MENU = \[([\s\S]*?)\n    \];/.exec(page)[1];
   // (A Settings section mounts under its own key and lives at /settings/<slug>: Activity, 2026-12-19.)
   const setKeys = new Set();

@@ -13,16 +13,11 @@ import { schedulesRoute, GH_EVENT_GONE } from "../src/coder-schedules.mjs";
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const T0 = Date.UTC(2026, 11, 4, 10, 0, 0);
 
-test("NG1 the page: subtitle says time only; no GitHub-event picker, event list, event sending or repository rule", () => {
+test("NG1 the page: tasks on this computer start on a time or by Run now; an old GitHub-event one says it no longer runs here", () => {
   // (Later the same day: tasks are made on this computer; the cloud form is gone. test/local-everything-1204.test.mjs.)
-  // (BACK FOR LOCAL, owner 2026-12-10: a local task can start on a GitHub event again; the desktop's scheduler runs it and
-  // the Worker only queues the event. test/gh-auto-1210.test.mjs. The cloud form's picker and addGithub stay gone.)
-  assert.match(page, /Tasks start a new chat in a folder on this computer, on a time or a GitHub event\./);
-  assert.match(page, /\['github', 'GitHub event'\]/);
-  assert.match(page, /'On GitHub: '/);
-  assert.doesNotMatch(page, /data-sc-tev/);
-  assert.doesNotMatch(page, /addGithub/);
-  assert.doesNotMatch(page, /A GitHub event needs a repository/);
+  // (Since 2026-12-24 a GitHub event starts cloud tasks only: gh-cloud-page-1224.test.mjs. One on this computer never starts on it.)
+  assert.match(page, /on a time or when you press Run now\./);
+  assert.match(page, /No longer runs here/);
   assert.match(page, /GitHub event \(no longer runs\)/);
 });
 

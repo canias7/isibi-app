@@ -107,7 +107,7 @@ test("RO5 the runner: set from init, said in ready; no connector, push, pull, ! 
   assert.match(src, /Commands don't run in a read-only folder/);
   assert.match(src, /Bypass permissions is not allowed in a read-only folder/);
   const L = readFileSync(new URL("../container/coder-local.mjs", import.meta.url), "utf8");
-  for (const p of ["/git/push", "/git/pull", "/git/pr", "/git/merge"]) assert.ok(L.includes('"' + p + '"'), p);
+  for (const p of ["/git/push", "/git/pull", "/git/pr", "/git/merge"]) assert.ok(!L.includes('"' + p + '"'), p + ": no such path in any chat on this computer (2026-12-24)");
   const srv = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(srv, /const pluginMons = LOCAL && !readOnlyChat\(\) && pluginMonitorsAllowed\(/);
 });

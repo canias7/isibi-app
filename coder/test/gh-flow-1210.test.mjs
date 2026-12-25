@@ -19,15 +19,6 @@ const AGENT = readFileSync(new URL("../container/coder-agent.mjs", import.meta.u
 const LOCAL_SRC = readFileSync(new URL("../container/coder-local.mjs", import.meta.url), "utf8");
 const git = (cwd, ...args) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "init.defaultBranch=main", ...args], { cwd, stdio: "pipe" }).toString();
 
-test("GF1 githubRepoOf: owner/repo from github.com addresses only", () => {
-  assert.equal(G.githubRepoOf("https://github.com/ana/shop.git"), "ana/shop");
-  assert.equal(G.githubRepoOf("https://github.com/ana/shop"), "ana/shop");
-  assert.equal(G.githubRepoOf("https://x-access-token:abc@github.com/ana/my.app.git\n"), "ana/my.app");
-  assert.equal(G.githubRepoOf("git@github.com:ana/shop.git"), "ana/shop");
-  assert.equal(G.githubRepoOf("ssh://git@github.com/ana/shop.git"), "ana/shop");
-  for (const bad of ["", "/tmp/origin.git", "https://gitlab.com/ana/shop.git", "https://github.com.evil.dev/ana/shop", "https://github.com/ana", null]) assert.equal(G.githubRepoOf(bad), "", String(bad));
-});
-
 // (Since 2026-12-21, the owner's "B": a plain push asks only while the Permissions page's git push row is on Ask, its default;
 // push-row-1221.test.mjs. A pull request still always asks.)
 test("GF2 the AI's push and pull request ask: aiPushWhy, wired before the checker for local chats, Auto too", () => {
@@ -42,100 +33,8 @@ test("GF2 the AI's push and pull request ask: aiPushWhy, wired before the checke
   assert.match(AGENT, /const once = !!\(rmWhy \|\| ask \|\|/);
 });
 
-test("GF3 the paths: the runner and the desktop app allow /git/push and /git/pull", () => {
-  assert.deepEqual(G.GIT_PATHS, ["/git/changes", "/git/diff", "/git/push", "/git/pull"]);
-  for (const p of G.GIT_PATHS) assert.ok(PATHS.has(p), p);
-  assert.match(LOCAL_SRC, /\.\.\.GIT_PATHS\]/);
-});
-
-// ── Real git: a bare "GitHub" and the person's clone. The runner sees a github.com origin (its get-url answered so); every
-// other git command runs for real against the bare repository. ───────────────────────────────────────────────────────────
-function setup() {
-  const d = realpathSync.native(mkdtempSync(path.join(tmpdir(), "coder-gf-")));
-  const origin = path.join(d, "origin.git"), work = path.join(d, "work"), other = path.join(d, "other");
-  git(d, "init", "--bare", origin);
-  git(d, "clone", origin, work);
-  writeFileSync(path.join(work, "a.txt"), "1\n"); git(work, "add", "."); git(work, "commit", "-m", "one"); git(work, "push", "-u", "origin", "HEAD:main");
-  git(work, "remote", "set-head", "origin", "main");
-  git(d, "clone", origin, other);
-  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-  const runFor = (cwd) => { const real = G.runIn(cwd, env); return (cmd, args, o) => (cmd === "git" && args[0] === "remote" && args[1] === "get-url" ? Promise.resolve({ code: 0, out: "https://github.com/ana/shop.git\n", err: "" }) : real(cmd, args, o)); };
-  const call = (cwd, p, body) => G.localGit(p, body || null, { cwd, run: runFor(cwd) }).then((r) => r.body);
-  return { d, origin, work, other, call };
-}
-
-test("GF4 clean, then changes not on GitHub (uncommitted + unpushed), Push sends them, then up to date", async () => {
-  const { d, origin, work, call } = setup();
-  try {
-    let c = await call(work, "/git/changes");
-    assert.deepEqual(c.gh, { repo: "ana/shop", upstream: "origin/main", ahead: 0, behind: 0, dirty: 0 });
-    writeFileSync(path.join(work, "b.txt"), "new\n"); git(work, "add", "b.txt"); git(work, "commit", "-m", "two");
-    writeFileSync(path.join(work, "a.txt"), "edited\n");
-    c = await call(work, "/git/changes");
-    assert.equal(c.gh.ahead, 1); assert.equal(c.gh.dirty, 1);
-    const r = await call(work, "/git/push", {});
-    assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.branch, "main"); assert.equal(r.url, undefined);
-    assert.equal(git(origin, "log", "-1", "--format=%s", "main").trim(), "Changes from Coder");
-    c = await call(work, "/git/changes");
-    assert.deepEqual([c.gh.ahead, c.gh.behind, c.gh.dirty, c.files.length], [0, 0, 0, 0]);
-  } finally { rmSync(d, { recursive: true, force: true }); }
-});
-
-test("GF5 Pull request on the default branch: a branch of its own, pushed, and GitHub's compare page", async () => {
-  const { d, origin, work, call } = setup();
-  try {
-    writeFileSync(path.join(work, "a.txt"), "pr\n");
-    const r = await call(work, "/git/push", { pr: true });
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.match(r.branch, /^coder\/\d{8}-\d{6}$/);
-    assert.equal(r.url, "https://github.com/ana/shop/compare/main..." + encodeURIComponent(r.branch) + "?expand=1");
-    assert.match(git(origin, "branch", "--list", r.branch), /coder\//);
-    assert.equal(git(origin, "rev-parse", "main").trim(), git(work, "rev-parse", "HEAD~1").trim(), "main untouched");
-  } finally { rmSync(d, { recursive: true, force: true }); }
-});
-
-test("GF6 GitHub has newer changes: seen after a fetch, Pull fast-forwards; never over local work", async () => {
-  const { d, work, other, call } = setup();
-  try {
-    writeFileSync(path.join(other, "a.txt"), "theirs\n"); git(other, "commit", "-am", "theirs"); git(other, "push", "origin", "HEAD:main");
-    let c = await call(work, "/git/changes", { fetch: true });
-    assert.equal(c.gh.behind, 1);
-    // A local edit to the same file: nothing is pulled, the edit stays.
-    writeFileSync(path.join(work, "a.txt"), "mine\n");
-    let r = await call(work, "/git/pull");
-    assert.equal(r.ok, false); assert.match(r.error, /touch files you changed here/);
-    assert.equal(readFileSync(path.join(work, "a.txt"), "utf8"), "mine\n");
-    git(work, "checkout", "--", "a.txt");
-    r = await call(work, "/git/pull");
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(readFileSync(path.join(work, "a.txt"), "utf8"), "theirs\n");
-    c = await call(work, "/git/changes");
-    assert.equal(c.gh.behind, 0);
-    // Both sides with new commits: said plainly, nothing changed.
-    writeFileSync(path.join(other, "c.txt"), "x\n"); git(other, "add", "."); git(other, "commit", "-m", "c"); git(other, "push", "origin", "HEAD:main");
-    writeFileSync(path.join(work, "d.txt"), "y\n"); git(work, "add", "."); git(work, "commit", "-m", "d");
-    const head = git(work, "rev-parse", "HEAD").trim();
-    r = await call(work, "/git/pull");
-    assert.equal(r.ok, false); assert.match(r.error, /both have new commits/);
-    assert.equal(git(work, "rev-parse", "HEAD").trim(), head);
-    // And a push now: GitHub's newer changes first.
-    r = await call(work, "/git/push", {});
-    assert.equal(r.ok, false); assert.match(r.error, /Pull them first/);
-  } finally { rmSync(d, { recursive: true, force: true }); }
-});
-
-test("GF7 a folder whose origin isn't GitHub: no GitHub line, and Push refuses", async () => {
-  const { d, work } = setup();
-  try {
-    const c = (await G.localGit("/git/changes", null, { cwd: work })).body;
-    assert.equal(c.repo, true); assert.equal(c.gh, undefined);
-    const r = (await G.localGit("/git/push", {}, { cwd: work })).body;
-    assert.equal(r.ok, false); assert.match(r.error, /no GitHub repository/);
-  } finally { rmSync(d, { recursive: true, force: true }); }
-});
-
 test("GF8 the page: no reference app's names in the new words", () => {
-  const a = PAGE.indexOf("  // WHAT TO WORK ON (2026-12-10"), b = PAGE.indexOf("  // THE BRANCH STEP (2026-12-11;");
+  const a = PAGE.indexOf("  // WHAT TO WORK ON (2026-12-10"), b = PAGE.indexOf("  function newLocalHTML(");
   const c = PAGE.indexOf("  // (NO GITHUB BUTTONS ON THE CARD, owner 2026-12-11"), e = PAGE.indexOf("  function lprDiffLines");
   assert.ok(a > 0 && c > 0);
   assert.doesNotMatch(PAGE.slice(a, b) + PAGE.slice(c, e), /Claude|Anthropic|\.claude/);
@@ -207,61 +106,31 @@ const REPOS = ["ana/shop", "ana/blog", "ana/api", "ana/web", "ana/docs", "ana/cl
 const SHOTS = process.env.GF_SHOTS || "";
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
 
-test("GF9 browser: what to work on: the repositories as rows with a search box, and the folder box beside the GitHub tab", skip, async () => {
+// (GF9 and GF10, the repositories on this computer's new-chat screen, left on 2026-12-24: they are Cloud's, runs-on-1224.)
+test("GF9 browser: a new chat on this computer picks a folder; no repositories, connected to GitHub or not", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await site(browser);
-    assert.equal(await p.$("[data-nl-side]"), null, "no Folder | GitHub switch");
-    assert.equal(await p.$("#cdNlCard"), null, "no Choose a folder to work in");
-    assert.equal(await p.$("#cdNlAddRepo"), null, "no + Repository (owner, 2026-12-11: one chat, one repository)");
-    await p.waitForSelector("#cdNlRepoQ");
-    assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
-    assert.deepEqual(await p.$$eval("[data-clone]", (b) => b.map((x) => x.dataset.clone)), REPOS);
-    // (2026-12-11: the folder is a small box beside the GitHub repository tab.)
-    assert.equal(await p.getAttribute("#cdNlOpenFolder", "aria-label"), "Open a folder on this computer");
-    assert.equal(await p.$("#cdNlNoFolder"), null, "no No folder button (owner, 2026-12-10)");
-    await shot(p, "picker1-connected.png");
-    await p.fill("#cdNlRepoQ", "bl");
-    await p.waitForFunction(() => document.querySelectorAll("[data-clone]").length === 1);
-    assert.equal(await p.$eval("#cdNlRepoQ", (x) => x === document.activeElement), true, "typing keeps the box");
-    await p.fill("#cdNlRepoQ", "");
-    await p.click('[data-clone="ana/shop"]');
-    // (Owner, 2026-12-12: the pick closes the list and shows "owner/repo · branch"; nothing is cloned yet.)
-    await p.waitForSelector("#cdNlGhPicked");
-    assert.match(await p.textContent("#cdNlGhPicked"), /ana\/shop/);
-    assert.equal(await p.$("#cdNlAddRepo"), null, "no + Repository in a GitHub chat either");
-    await shot(p, "picker1-chosen.png");
-    assert.equal(await p.evaluate(() => Object.keys(localStorage).filter((k) => /nlSide/.test(k)).length), 0, "nothing remembered");
-    assert.deepEqual(errors, []);
+    for (const connected of [true, false]) {
+      const { p, ctx, errors } = await site(browser, { connected });
+      await p.waitForSelector("#cdNlOpenFolder");
+      assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
+      assert.equal(await p.$("#cdNlRepoQ, #cdNlRepoList, #cdNlGhTab, #cdNlGhCard, [data-clone]"), null);
+      assert.deepEqual(errors, []); await ctx.close();
+    }
   } finally { await browser.close(); }
 });
 
-test("GF10 browser: not connected, the Connect GitHub card takes the list's place; folders still work", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser, { connected: false });
-    await p.waitForSelector("#cdNlGhCard #cdNlGhOff");
-    assert.equal(await p.$("#cdNlGhConnect"), null);
-    assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub");
-    assert.equal(await p.$("[data-clone]"), null);
-    assert.ok(await p.$("#cdNlOpenFolder"));
-    await shot(p, "picker1-not-connected.png");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("GF11 browser: owner/repo shows under the chat box; no Push, Create PR, Pull or GitHub row on the card (owner, 2026-12-11)", skip, async () => {
+test("GF11 browser: no repository line, Push, Create PR, Pull or GitHub row on the card (owner, 2026-12-11)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, ctx, errors } = await site(browser);
-    await p.waitForSelector('[data-clone="ana/shop"]');
-    await p.click('[data-clone="ana/shop"]');
-    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlGhPicked") || {}).textContent || ""));
+    // (The copy of a repository that an earlier chat made, opened as a folder.)
+    await p.evaluate(() => { window.gofartherDesktop.local.choose = async () => ({ path: "/home/ana/.coder/repos/ana__shop", label: "ana__shop", name: "ana__shop", trusted: true }); });
+    await p.click("#cdNlOpenFolder"); await p.waitForSelector("#cdNlPickFolder");
     await p.fill("#cdNlIn", "Fix the thing"); await p.press("#cdNlIn", "Enter");
-    // (2026-12-11: owner/repo moved from the header to under the chat box.)
-    await p.waitForSelector("#cdGhLine", { timeout: 15000 });
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn"), null, { timeout: 15000 });
     assert.equal(await p.$("#cdNlPick"), null, "the list goes once the chat starts");
-    assert.match(await p.textContent("#cdGhLine"), /^ana\/shop/);
+    assert.equal(await p.$("#cdGhLine"), null, "a folder chat: no repository line (2026-12-24)");
     assert.equal(await p.$('.cd-head .cd-repo-bar[data-kind="github"]'), null);
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/changes"), null, { timeout: 15000 });
     await p.evaluate(() => { window.__gh = { ...window.__gh, ahead: 1, behind: 2 }; });

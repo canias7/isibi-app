@@ -122,7 +122,7 @@ test("AU6 Manual and Plan: no checker call for a helper (Plan's behaviour unchan
 
 test("AU7 the page (2026-12-15, Manual back): the dropdown offers Manual, Plan and Auto, and Ctrl/Cmd+Shift+M switches them", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /setChatMode\(isLocalChat\(\) \? nextLocalMode\(chatMode\(\)\)/);
+  assert.match(js, /setChatMode\(nextLocalMode\(chatMode\(\)\)\)/);
   assert.equal(/Claude|Anthropic/.test(js), false, "no vendor names on the page");
 });
 
@@ -264,18 +264,16 @@ test("AU10 browser (dark): the dropdown open", skip, async () => {
   } finally { await browser.close(); }
 });
 
-test("AU11 browser (2026-12-11): a local GitHub chat shows owner/repo and its branch with a status icon under the box, not in the top bar", skip, async () => {
+test("AU11 browser (2026-12-11): a chat on this computer that began on a repository shows its folder under the box, and no repository line (2026-12-24)", skip, async () => {
   const keep = { ...LOCALP };
   Object.assign(LOCALP, { folder: "/home/ana/.coder/repos/ana__shop", kind: "github", branch: "coder/fix-cart" });
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.waitForSelector("#cdGhLine");
-    assert.match(await p.textContent("#cdGhLine"), /ana\/shop\s*coder\/fix-cart/);
-    assert.equal(await p.getAttribute("#cdGhBranch [data-pr]", "data-pr"), "none");
-    assert.equal(await p.$("#cdDirChip"), null);
+    await p.waitForSelector("#cdDirChip");
+    assert.equal((await p.textContent("#cdDirChip")).trim(), "shop");
+    assert.equal(await p.$("#cdGhLine"), null);
     assert.equal(await p.$('.cd-head .cd-repo-bar[data-kind="github"]'), null);
-    await shot(p, "open-chat-ghline.png", ".cd-picks");
     await p.setViewportSize({ width: 1280, height: 800 }); await shot(p, "combined-chat.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); Object.keys(LOCALP).forEach((k) => delete LOCALP[k]); Object.assign(LOCALP, keep); }

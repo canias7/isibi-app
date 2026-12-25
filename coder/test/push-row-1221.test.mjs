@@ -6,8 +6,7 @@
 //        (toolChoices.gitPush); an old Bash row on Always allow no longer turns git push on when moved over
 //   PR2  the card's words: the remote's host (github.com, gitlab.com, a company's own), "Pushing asks first." when unknown;
 //        a pull request keeps its own words; which pushes the row decides (no force, no pull request)
-//   PR3  push_branch follows the git push row, end to end with the real local runner and a real bare repository: Ask asks
-//        (a no pushes nothing), Always allow pushes with no card, Never refuses; push_branch's own Always allow still works
+//   (PR3, push_branch on a computer, went with that tool on 2026-12-24.)
 //   PR4  the wiring: the push card only while the row is on Ask; a force push and the secret scan unchanged
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -102,43 +101,6 @@ const has = (bare, b) => { try { git(bare, "rev-parse", "--verify", b); return t
 const page = (x) => ({ allow: [], toolsPage: { ...startingChoices(), guardAll: "off", write: "allow", "auto:write": "allow", ...x } });
 const cards = (j) => j.events.filter((e) => e.type === "permission");
 
-test("PR3 push_branch follows the git push row: Ask asks, Always allow pushes with no card, Never refuses", { timeout: 300_000 }, async () => {
-  const run = (folder, rules, extra = {}) => harness({ folder, turn: { kind: "github" }, ghConnected: true, mode: "default", rules, answer: false, waitMs: 8000, calls: [{ name: "write", args: { path: "c.txt", content: "hi\n" } }, { name: "push_branch", args: { message: "Add c" } }], ...extra });
-  // Ask (the default): one card (push_branch's own row's, which stands for the push card); answered no, nothing pushed.
-  const a = clone();
-  const ask = await run(a.work, page({}));
-  assert.equal(cards(ask).length, 1, JSON.stringify(cards(ask)));
-  assert.equal(has(a.bare, "coder/local-bugs1"), false);
-  // With no Permissions page sent: the push card, naming the remote's host.
-  const a2 = clone();
-  const ask2 = await run(a2.work, { allow: [] }, { mode: "acceptEdits" });
-  assert.deepEqual(cards(ask2).map((e) => e.why), ["Pushing to github.com asks first."]);
-  assert.equal(has(a2.bare, "coder/local-bugs1"), false);
-  // Always allow: no card, pushed.
-  const b = clone();
-  const yes = await run(b.work, page({ "cmd:bash:git-push": "allow" }));
-  assert.deepEqual(cards(yes), [], JSON.stringify(cards(yes)));
-  assert.equal(has(b.bare, "coder/local-bugs1"), true, JSON.stringify(yes.replies));
-  assert.equal(has(b.bare, "main") && git(b.bare, "log", "-1", "--format=%s", "main"), "first", "main untouched");
-  // Never: refused, whatever push_branch's own row says.
-  const c = clone();
-  const never = await run(c.work, page({ "cmd:bash:git-push": "deny", "github:push_branch": "allow" }));
-  assert.deepEqual(cards(never), []);
-  assert.equal(has(c.bare, "coder/local-bugs1"), false);
-  assert.match(String(never.replies[1].output), /"git push" is set to Never/);
-  // push_branch's own row on Always allow still lets it go with git push on Ask.
-  const d = clone();
-  const own = await run(d.work, page({ "github:push_branch": "allow" }));
-  assert.deepEqual(cards(own), []);
-  assert.equal(has(d.bare, "coder/local-bugs1"), true);
-  // Auto with git push on Always allow: no push card; the safety checker looks first (here it gives no verdict, so the person
-  // is asked on the checker's card, and a no pushes nothing).
-  const e = clone();
-  const au = await run(e.work, page({ "auto:cmd:bash:git-push": "allow" }), { mode: "auto" });
-  assert.ok(!cards(au).some((x) => /^Pushing/.test(String(x.why))), JSON.stringify(cards(au)));
-  assert.ok(cards(au).every((x) => /checker/i.test(String(x.why))), JSON.stringify(cards(au)));
-});
-
 test("PR4 the wiring: the push card only on Ask; a force push, a pull request and the secret scan unchanged", () => {
   const AGENT = readFileSync(path.join(ROOT, "container/coder-agent.mjs"), "utf8");
   assert.match(AGENT, /if \(!ask && onLocal && !c\.rerun && !\(plainGitPush\(command\) && pushRowOf\(c\.ps \? "PowerShell" : "Bash"\) === "allow"\)\)/);
@@ -146,9 +108,6 @@ test("PR4 the wiring: the push card only on Ask; a force push, a pull request an
   // (The secret scan comes after, for every push: an Always allow push is scanned too, BV7.)
   const wire = AGENT.indexOf("pushRowOf(c.ps ? \"PowerShell\" : \"Bash\") === \"allow\"");
   assert.ok(wire > 0 && AGENT.indexOf("const sc = await secretScan(command);", wire) > wire);
-  // (push_branch: the secret scan first, then the row.)
-  const gate = AGENT.indexOf("const pushGate = async");
-  assert.ok(AGENT.indexOf("const sc = await secretScan(\"\", true);", gate) < AGENT.indexOf("const pushRow = kind === \"push_branch\" ? pushRowOf(\"Bash\") : \"ask\";", gate));
   assert.doesNotMatch(AGENT, /Pushing to GitHub always asks first/);
   // (The page's rows come from the same module: the Auto list's Ask for git push is offered there.)
   assert.match(readFileSync(path.join(ROOT, "src/coder-routes.mjs"), "utf8"), /offer: Object\.fromEntries\(LISTS\.map\(\(l\) => \[l, rowChoices\(r, l\)\]\)\)/);

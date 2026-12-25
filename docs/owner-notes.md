@@ -9,6 +9,86 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate chooses how hard to think, by itself
+
+- Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
+  contracts, or after something went wrong) and lowers it again. The app also raises it one level after two steps in a row that failed or were
+  the same, and to at least medium for a step that buys, books, signs up, deletes or changes an account.
+- The level lasts for the whole job, its cards included. The next message starts on low again. Scheduled runs, web address calls, helpers and Mate
+  on a computer do the same. The small safety checks stay on low. There is no picker and nothing about it on the page. Coder's picker is as it was.
+- One line at the top of `coder/container/gloopy-effort.mjs` switches it off and runs one fixed level.
+- Each AI call's effort is kept with what it used and how much of it came from the cache, to compare in a live test. The AI company's pages don't
+  say whether changing the effort loses the cache: that needs one live look. Tests: `mate-effort-1225`, `gloopy-local-1224`.
+
+## 2026-12-25: Mate's Permissions page alone decides, and lists everything it can do
+
+- **The page is the only rule.** Always allow does it with no question, also in a scheduled run, a wake-up or a web address's call. Ask always
+  shows a card first. Never doesn't do it. Before, a purchase or a message in a run you didn't start always waited for you, and a step the
+  checker wasn't sure of asked by itself. What a web page, an email or a call to its address says is still information, never an order. Your own
+  written rules and sites still count, and passwords, card numbers and closing an account are still handed to you.
+- **What Mate does for you comes first** (buy, book, send, post...), then its tools, then each connected plugin with a row for each of its tools.
+- **New rows:** Change or remove schedules, Upload files, Download files, Search files, Change files, Commands in the background, Stop a running
+  command, Get files you sent it, Ask you questions, Checklist, Hand you the browser, Remember things about you. Choices you saved on a row that
+  was split hold on both. All new ones start on Always allow. A row is one line of code, easy to take out.
+- A plugin's choice is the same one Coder uses for it. One you never set is on Always allow for Mate. A tool whose service always asks keeps asking.
+- A choice changed while Mate works counts from its next step, plugins too. A test fails if Mate ever gets a tool with no row.
+- Checked with a pretend AI, not live. Tests: `mate-perms-1224`, `mate-cloud-e2e-1224`, `gloopy-connectors`, `gloopy`.
+
+## 2026-12-25: Each message gets its own answer in cloud chats
+
+Found by using Mate on the live site: a message disappeared, and after that each message showed the answer to the one before.
+When a message was sent more than about a minute after the last one, and the page looked for news at the same moment, the
+cloud computer's last answer was taken for the new one. Now an answer counts only when it belongs to the message just sent.
+Coder's cloud chats had the same mistake and have the same fix. It is tested, and not live yet.
+
+## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
+
+Going to sleep saves the computer's whole memory to a file. Coder's computer, the bigger one, had too little room for that,
+so Linux closed it half way: it still woke, but from its disk, and programs left running in it were gone. It now has room.
+The check used to say ok to this; it says NO now when a sleep was not kept.
+
+## 2026-12-24: The home address block starts on Windows too
+
+The small service that keeps the cloud computers away from the home's own internet address could not start inside Windows:
+it hid all of Windows' files, and one of them says where names are looked up. Now only that one file can be read.
+
+## 2026-12-24: Mate tried from end to end, and what was missing on its page
+
+- **Permissions really hold.** Every tool and every kind of step was tried on Always allow, Ask and Never. Fixed: an OK for a tool was
+  forgotten at the job's next question; Windows commands and Skills were not on the list; a Mate on the computer ignored the choices for
+  schedules and wake-ups, and could ask twice for one command. A change now counts from the Mate's very next step, not its next message.
+  The page and the Vault also open for someone who only has Mates on their computer.
+- **New on the page:** Settings, Computer shows how Mate's computer is, with Update, Restart and Reset (each asks first). Settings, Files also
+  lists the pages it made. The Vault has a Keys tab to remove a key. Schedule lists the web addresses that start a job: copy the address or
+  the key, or stop it.
+- **Smaller:** the list shows sooner that another Mate is done; Mate's switches are black and white; an oversized call to a web address is
+  turned away as it arrives.
+- What every tool starts on was not changed, and Mate's switches on the server were not touched. All of this was checked with a pretend AI in
+  a real browser, not live. Tests: `mate-page-1224`, `mate-cloud-e2e-1224`, `mate-perms-1224`, `gloopy-local-1224`, `gloopy-here-1224`.
+
+After the first try of Mate on the live website (2026-12-25):
+
+- When Mate's computer stops in the middle of a job, the chat says so within seconds (it took up to 8 minutes), keeps your message, and shows Try again, or Resume when something was done already. A message that was waiting goes out by itself.
+- While a message is on its way, the chat shows Thinking and Stop, and a second message can be sent: it waits its turn.
+- Mates made before the new name show "Mate" everywhere, not "Gloopy".
+- When Mate's computer can't run commands, the line says that in plain words, below your message, once in a chat.
+- A step that did not run keeps its whole title, with the whole reason on its own line.
+- The picture of a page shows once, under the answer.
+- The page no longer asks Mate for something only Coder has (it got a refusal at each load).
+- Mate's computer no longer ends its jobs when a small part of its screen fails to start.
+
+## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
+
+- **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and
+  starting on GitHub events run on the account's cloud computer, with your own computer off. When it is full or can't be reached, the work waits.
+- **Schedule has cloud tasks:** at a time, once, on a GitHub event, from a web address, or with Run now. The desktop app offers This computer or
+  Cloud; the website and the phone have Cloud.
+- **A cloud chat on a repository shows its pull request in one line:** Create PR, Draft, its checks, and an Auto-fix switch.
+- **Chats on your computer work on a folder.** Your computer's own git still works there. Old chats on a repository open as folder chats, with a
+  folder chat's rules. Nothing was deleted. Old tasks here that started from GitHub say they no longer run here and offer Cloud.
+- Not tried live yet: it needs the GitHub App's events checked. Tests: `gh-cloud-1224`, `sched-cloud-1224`, `gh-cloud-tools-1224`,
+  `gh-cloud-page-1224`, `local-folders-only-1224`.
+
 ## 2026-12-24: the cloud computers are harder to misuse
 
 - **Each has limits** on its connections and on how much of the home's line and disk it may use, so one can't slow or stop the others.
@@ -16,6 +96,24 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The program that runs them, Firecracker, is now 1.19.0**, checked by its checksum, with the one before kept to go back to.
 - To count, this needs a website deploy and one update of the host (`install.sh` and a restart; `coder/host/README.md`, "Limits for each
   computer"). Tests: `host-hardening-1224`.
+
+## 2026-12-24: Mate's Permissions page
+
+- **Permissions is in Mate's sidebar**, under Plugins: every tool, then the steps that matter (buying, sending, deleting…), each
+  Always allow, Ask or Never. Mate has no Manual or Plan in the cloud: it goes by this page. Everything starts on Always allow.
+- **Ask shows a card before anything runs.** For a command or a file change the OK is for that one; for the browser, search and
+  reading files it lasts until the job ends. Never refuses the tool. Helpers follow the same choices.
+- The cloud machines need the next host update before they follow the tools' choices. Tests: `mate-perms-1224`.
+
+## 2026-12-24: cloud environments, the cloud computers' kernel, Local and Cloud signs
+
+- **A new cloud chat has an environment button** beside "Cloud": pick one, edit it with the pencil, or make a new one. An
+  environment holds the network access (None, Limited, Full), variables, a setup script and saved keys. "Edit environment"
+  is also in a cloud chat's menu. What a setup script installs is kept for two days, so the next chats start with it.
+- **The cloud computers get a kernel of our own** with a network part the old one lacked. The host must be rebuilt once for it
+  (steps in `coder/host/README.md`); not yet tried on the real host.
+- **Settings, Permissions** shows a small "Local" or "Cloud" beside what only one of them has. PowerShell is never offered in
+  cloud chats. Tests: `cloud-env-1224`, `cloud-env-page-1224`.
 
 ## 2026-12-24: Gloopy is called Mate now
 
@@ -31,11 +129,33 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **An empty chat** shows the icon, the name and one short fun line, in the middle; the line changes each time you open it. The hello message and the three ready questions under it are gone.
 - One made by asking Gloopy in the chat gets a critter too. Gloopy itself is still off.
 
+## 2026-12-24: GitHub is for cloud chats, folders are for local ones; cloud chats have Manual, Plan and Auto
+
+- **A new cloud chat** shows your GitHub repositories in the middle of the screen: search yours, open any public one, or add repositories on GitHub. "Start from scratch" is beside them, and is also what you get by just typing. The branch is picked under the box.
+- **A new local chat** only offers a folder. The message box stays in the same place when you switch between Local and Cloud.
+- **An open cloud chat** shows its repository and branch under the box, not in the top bar.
+- **Manual, Plan and Auto in the cloud** like in local chats. In Auto the safety checker looks at Coder's actions, with your Auto list from the Permissions page. The agent's part needs the cloud computers' next image or update; until then they treat Auto as Manual.
+- **Older local chats** that began on a repository still open and work. Not tried live yet.
+
+## 2026-12-24: the Windows app comes out first
+
+- **Windows no longer waits for a Mac.** A new app for Windows is published as soon as it is built. The Mac app joins the same release when a Mac was free to build it; until then Macs keep the version they have and every download link works.
+- **No Mac free?** "Re-run failed jobs" builds only the Mac app again.
+- **Before the next release** the site must be updated once, so the download page knows each system's own version (DD8, DD9).
+
 ## 2026-12-24: Gloopy's screens show in the app, still switched off
 
 - **The first place in the desktop app** shows Gloopy's real screens instead of "Coming soon": the sidebar, its chat, New Gloopy, Schedule and Plugins. Each can be opened and looked at.
 - **Gloopy itself is still off:** a small line under the message box says so, and anything that would need it answers "Gloopy isn't switched on yet", keeps what was typed and sends nothing. The website and the phone app still don't show Gloopy.
 - **Also fixed:** in a small window the three squares covered Gloopy's name.
+
+## 2026-12-24: Cloud computers get Coder's fixes by themselves
+
+- **Before:** each fix to Coder's code needed the cloud computers' image built again by hand on the host.
+- **Now:** each deploy's signed code is picked up by Coder's cloud computers on their own: when they start, soon after they wake, and once an hour. It is checked with our public key, tried once, and used for the next jobs. A job that runs is never cut short.
+- **Tampered, older or broken code is refused** and the working code stays. `gloopy-host status` shows each computer's image and code.
+- **Needed once:** the signing key, then one last rebuild of the image (steps in `coder/host/README.md`, "New versions"). System programs, the start-up and the program that starts each chat still need a rebuild after that, and so do Gloopy's computers.
+- **Tested** with a whole practice run (51 checks, no AI call), which also proves that a chat from scratch no longer tries to push to GitHub. Not yet tried on the real host.
 
 ## 2026-12-24: 0.1.97 on its way out, and the cloud computer's guide corrected
 
@@ -56,7 +176,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The first real cloud chat worked** (the desktop app, from scratch). Its title showed a GitHub and a branch icon with nothing beside
   them: gone for a chat that has neither (RO2). Each answer also began with "1 failed": Coder tried to push a chat from scratch to
   GitHub, where it has no project. It no longer tries (the whole practice run, `coder/host/trial-coder.mjs`, checks it). Both go
-  out with the next site update.
+  out in two steps: the icons with the next site update, the push with the next rebuild of the cloud computers' image.
 
 ## 2026-12-24: three delete buttons did not start
 

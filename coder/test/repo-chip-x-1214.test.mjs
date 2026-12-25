@@ -141,90 +141,16 @@ const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
 
-// The new-chat screen with ana/shop · dev picked.
-async function picked(browser) {
-  const s = await site(browser, 1280, 800, false);
-  const { p } = s;
-  await p.click("#cdSideNew");
-  await p.waitForSelector('#cdNlRepoList [data-clone="ana/shop"]', { timeout: 15000 });
-  assert.equal(await p.locator("#cdNlGhX").count(), 0, "no ✕ while nothing is picked");
-  await p.click('[data-clone="ana/shop"]');
-  await p.click('.cd-nl-br-row[data-nl-br="dev"]');
-  await p.waitForSelector("#cdNlGhPicked");
-  return s;
-}
-
+// (RX2 to RX4, the ✕ on a repository picked for a chat on this computer, left with that picker on 2026-12-24; the ✕ on Cloud's
+// chosen repository: runs-on-1224 RO10.)
 test("RX1 source: the ✕ is a labelled button, clears every part of the pick, and its CSS is scoped", () => {
   assert.match(JS, /nlXHTML\('cdNlGhX', 'Remove repository'\)/);
   assert.match(JS, /nlXHTML\('cdNlFolderX', 'Remove folder'\)/);
   const i = JS.indexOf("function nlClearPick("), f = JS.slice(i, JS.indexOf("\n  }\n", i));
-  assert.match(f, /pickGh = null; S\.local\.pick = ''; S\.local\.pickRepo = ''; S\.local\.pickBranch = ''/);
-  assert.match(JS, /on\(x, 'click', \(e\) => \{ e\.preventDefault\(\); e\.stopPropagation\(\); nlClearPick\(\); \}\)/);
+  assert.match(f, /S\.local\.pick = '';/);
+  assert.match(JS, /on\('#cdNlFolderX', 'click', \(e\) => \{ e\.preventDefault\(\); e\.stopPropagation\(\); nlClearPick\(\); \}\)/);
   for (const l of CSS.split("\n").filter((x) => /cd-nl-x|cd-nl-fwrap/.test(x) && /\{/.test(x))) assert.match(l.trim(), /^#gfApp /, l);
   assert.doesNotMatch(JS.slice(JS.indexOf("const NL_X_IC"), JS.indexOf("const NL_X_IC") + 600), /Claude|Anthropic/);
-});
-
-test("RX2 browser: the ✕ shows only when a repository is picked; a click clears it without opening the picker", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await picked(browser);
-    const x = p.locator("#cdNlGhX");
-    assert.equal(await x.getAttribute("aria-label"), "Remove repository");
-    assert.equal(await x.evaluate((el) => el.tagName + ":" + el.tabIndex), "BUTTON:0");
-    const st = await x.evaluate((el) => { const c = getComputedStyle(el); return [c.width, c.color]; });
-    assert.deepEqual(st, ["20px", "rgb(112, 108, 101)"], "small and muted");
-    await shot(p, "repox-1-picked.png");
-    await x.hover();
-    assert.equal(await x.evaluate((el) => getComputedStyle(el).color), "rgb(61, 58, 53)", "darker on hover");
-    await shot(p, "repox-1b-hover.png");
-    const br0 = (await p.evaluate(() => window.__branches)).length;
-    await x.click();
-    await p.waitForFunction(() => !document.querySelector("#cdNlGhPicked"));
-    assert.equal(await p.locator("#cdNlGhX").count(), 0);
-    assert.equal(await p.locator("#cdNlBr").count(), 0, "the branch step did not open");
-    assert.equal((await p.evaluate(() => window.__branches)).length, br0, "no branches asked for");
-    assert.match(await txt(p.locator("#cdNlGhTab")), /GitHub repository/);
-    assert.equal(await p.locator('#cdNlRepoList .cd-nl-prow.is-on').count(), 0, "no repository ticked");
-    await p.mouse.move(0, 0);
-    await shot(p, "repox-2-cleared.png");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("RX3 browser: the keyboard reaches the ✕, Enter clears the pick, and a reload keeps it cleared", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await picked(browser);
-    await p.focus("#cdNlGhX");
-    await p.keyboard.press("Enter");
-    await p.waitForFunction(() => !document.querySelector("#cdNlGhPicked"));
-    assert.equal(await p.locator("#cdNlBr").count(), 0);
-    await p.reload({ waitUntil: "domcontentloaded" });
-    await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
-    await p.click("#cdSideNew");
-    await p.waitForSelector("#cdNlGhTab");
-    assert.equal(await p.locator("#cdNlGhPicked").count(), 0, "the cleared pick is not brought back");
-    assert.equal(await p.locator("#cdNlGhX").count(), 0);
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("RX4 browser: a chat started after the ✕ gets no repository; it starts in a scratch folder", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors, posts } = await picked(browser);
-    await p.click("#cdNlGhX");
-    await p.waitForFunction(() => !document.querySelector("#cdNlGhPicked"));
-    await p.fill("#cdNlIn", "Say hi");
-    await p.click("#cdNlForm .cd-send");
-    await p.waitForFunction(() => window.__scratch.length === 1, null, { timeout: 10000 });
-    await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn"), null, { timeout: 10000 }).catch(() => {});
-    assert.deepEqual(await p.evaluate(() => window.__clones), [], "nothing cloned");
-    assert.equal(posts.length, 1);
-    assert.equal(posts[0].kind, "folder");
-    assert.equal(posts[0].folder, "/home/ana/.coder/chats/new-1");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
 });
 
 test("RX5 browser: a picked folder's chip has the ✕ too; it clears the folder without opening the folder picker", skip, async () => {
