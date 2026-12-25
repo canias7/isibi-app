@@ -1,4 +1,4 @@
-import { PLAN, PLANS, YEAR_PAYS, money, priceOf } from "./plan-config.mjs";
+import { PLAN, PLANS, TEAM, YEAR_PAYS, money, priceOf, seatBy } from "./plan-config.mjs";
 /**
  * THE PRIVACY POLICY AND TERMS OF SERVICE (2026-12-13): two plain public pages, /privacy and /terms, that Google's
  * sign-in consent screen links to. No sign-in, no scripts, the app's light look with system fonts.
@@ -105,11 +105,33 @@ const PAID = {
 <p>Payments are handled by Stripe, which may be the seller named on your receipt.</p>
 `,
 };
-const paid = (key) => { const at = PAGES[key].indexOf("<h2>Changes"); return PAGES[key].slice(0, at) + PAID[key] + PAGES[key].slice(at); };
+/**
+ * THE LINES ABOUT TEAMS (2026-12-25), only while teams are switched on. A DRAFT FOR A LAWYER to read before that: who may read whose
+ * chats, the yes that is asked for, and the company's own duty to tell the people who work for it (README.md, "Teams").
+ */
+const TEAMS = {
+  privacy: `<h2 id="teams">Teams</h2>
+<p>If you join a team, you have a place in it that is apart from your Personal one. The team's work is kept for the team, and the person who owns the team decides about it.</p>
+<p><b>Who can read your AI chats in a team.</b> The team's owner can read what people with a Premium or a Standard seat ask Coder and Mate in the team's cloud chats, and the answers. People with a Premium seat can read the same of people with a Standard seat. Nobody can read the owner's. Before the first message you are told who can read, by name, and nothing can be written or read until you press "I agree". If you don't, you can use your Personal place. You are asked again when that changes. You can see each time somebody opened a chat of yours, and who.</p>
+<p><b>What nobody in the team can read:</b> your Personal place, chats that run on your own computer, messages between people, passwords, saved logins and your Vault. The team can see that a chat on your computer exists and when, not its words. We hide keys and passwords we recognise in a chat, but don't write one in a chat that others can read.</p>
+<p><b>What the team sees about you:</b> the name, picture and "what you do" you choose for the team, your email address, your seat, when you last worked, the names of your chats, and to the owner how much of your use is gone.</p>
+<p><b>If you leave or are removed,</b> you lose the team's place at once and the chats made there stay with the team. You can save a copy of your chats before that. If the owner deletes the team, its chats and files are deleted for good after 14 days.</p>
+<p><b>If your company runs the team,</b> it decides why and how people's work in it is looked at, and we handle that data for it. It must have a lawful reason, tell the people who work for it before they start, and ask them where the law says so. In parts of the United States an employer must give written notice before it monitors electronic work, for example in New York, Connecticut and Delaware. Our question in the app doesn't take the place of that.</p>
+`,
+  terms: `<h2 id="teams">Teams</h2>
+<p><b>The owner.</b> The person who buys a team owns it: they pay for it, invite and remove people, choose their seats, and set what the team shares and can use. They can hand it to somebody with a Premium seat, who then has all of that.</p>
+<p><b>Paying.</b> A team starts at ${money(seatBy(TEAM.owner).cents)} a month, with the owner's own seat in it. Each person who joins is added to the bill from that day, for the days that are left, and then with each renewal: ${TEAM.seats.map((x, i) => money(x.cents) + " a month for a " + x.name + " seat" + (i > 1 ? " with more use" : "")).join(", ").replace(/, (?=[^,]*$)/, " or ")}. A year costs ${YEAR_PAYS} months' price. Plus tax where it applies. A seat of somebody who leaves can be given to somebody else until the paid time ends, and then comes off the bill; it isn't paid back. A team is up to ${TEAM.maxPeople} people.</p>
+<p><b>Use.</b> Each seat has its own amount of use each month. When it is used up, that person's new work waits. Only the owner can give more, and sees the price first; nothing is charged by itself.</p>
+<p><b>If a payment fails or the plan ends.</b> The team works for ${PLAN.graceDays} days more after a failed payment, then it is read only until it is paid. After a cancelled plan's last day it is read only, and people can save a copy of their chats.</p>
+<p><b>Work belongs to the team.</b> Between you and the team, what is made in the team's place is the team's, unless you agreed otherwise with it.</p>
+<p><b>If you own a team,</b> you promise that you may read what its people write to the AI, that you tell them so before they use it, in writing where the law asks for that, and that you ask for their agreement where it is needed. You don't use it to look into things you have no right to know, such as health, a union or private life.</p>
+`,
+};
+const paid = (key, plans, teams) => { const at = PAGES[key].indexOf("<h2>Changes"); return PAGES[key].slice(0, at) + (plans ? PAID[key] : "") + (teams ? TEAMS[key] : "") + PAGES[key].slice(at); };
 
-export function handleLegal(request, pathname, { plans = false } = {}) {
+export function handleLegal(request, pathname, { plans = false, teams = false } = {}) {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
-  const html = plans ? paid(LEGAL_PATHS[pathname]) : PAGES[LEGAL_PATHS[pathname]];
+  const html = plans || teams ? paid(LEGAL_PATHS[pathname], plans, teams) : PAGES[LEGAL_PATHS[pathname]];
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

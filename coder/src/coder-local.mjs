@@ -11,6 +11,7 @@
 //    and only xAI's answer goes back.
 // 3. A LOCAL CHAT'S RECORD: made marked where: "local", with the computer's id and name and the folder; its steps saved by the
 //    page after each turn (local-save), the same events and messages files as a cloud chat's.
+import { localWork } from "./team-chats.mjs";
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { cacheKeyFor, MODEL_BODY_MAX, modelCallBody } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
@@ -196,6 +197,9 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   const models = new Set([...CODER_MODELS.map((m) => m.id), coderModel(env)]);
   const made = modelCallBody(body, { models, cacheKey: await cacheKeyFor(uid + "/" + chat) });
   if (made.error) return err(made.error, made.status);
+  // (In a team's place: whether work may go on there, and that this chat is being worked on; never its words. src/team-chats.mjs.)
+  const no = await localWork(env, who.user, chat, now);
+  if (no) return err(no.error, 403);
   let left;
   try { left = await takeCall(env, bucket, uid, now); } catch (e) { return storageDown(e); }
   // (Trying again can't help before tomorrow: marked so, else the runner took it for a busy moment and the turn seemed to hang. 2026-12-24.)

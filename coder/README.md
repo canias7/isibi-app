@@ -5053,6 +5053,46 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 `team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
+
+## Teams (2026-12-25, off)
+
+A company's own place in Go Farther. **All of it is off** until `CODER_TEAMS` in `wrangler.jsonc` is `on`; while it is off the Plans page says
+"Coming soon", and the page and the apps are as they were. It is sold only while `CODER_PLANS` is `on` too and `STRIPE_PRICES` has the team's prices
+(`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`, `team_premium_plus_month`, `team_premium_plus_year`). With
+plans off, the accounts on the free list can make a free team to try it.
+
+**A place of its own.** Everything Coder and Mate keep is kept under an account's id. A person in a team has one more id there, their *place* (a UUID
+version 8 whose first twelve letters are the team's), so every record, chat, memory, connector, schedule, machine and page of the team is apart from
+Personal without any feature knowing about teams. The page says which place it is in by adding `~<team>` to its proof (`x-coder-proof`). The Worker then
+asks the team, on every request, whether this person is in it: `memberNow` in `src/team-place.mjs` is **the one check**; a sign-in rule for a team
+(SAML SSO, two steps) goes there, as a `PlaceStop`. What was signed earlier (links, webhooks, machines' passes, voice) asks `placeShut`.
+
+**Owner, Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`. The Owner reads the cloud chats of Premium and Standard
+seats, a Premium seat those of Standard ones, nobody the Owner's; only chats begun after their person pressed "I agree" to being read by those people
+(`teamRead` on the chat), never a local one's words, and each opening is listed for that person.
+
+**Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
+are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. Seats are paid for when somebody joins; fewer count from the next renewal.
+"Give more once" is a paid pack for one person and one month, inside the monthly most the Owner set for the team and for each person.
+
+**What the team can use.** Owner's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
+by address, plugins people install, Mates' computer use, voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
+a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person's own computer from their own files is out of the Worker's reach.
+
+| File | What it does |
+|---|---|
+| `src/team-config.mjs` | the numbers of a team that aren't prices: people, invites, days |
+| `src/team-ledger.mjs` | one record a team, in its Durable Object (`TEAM`): people, invites, seats, bill, asks, who opened what |
+| `src/team-place.mjs` | places, the one check, and when a place is shut |
+| `src/team-routes.mjs` | `/api/coder/team…`; `src/team-parts.mjs`, `src/team-mail.mjs` help it |
+| `src/team-stripe.mjs` | paying: checkout, seats, yearly, packs, what Stripe says now |
+| `src/team-chats.mjs`, `src/team-profile.mjs`, `src/team-shared.mjs` | reading chats; name and picture (`teammate` gives one to a teammate); what is shared and what is off |
+| `public/team.js`, `public/team-pages.js`, `public/team.css` | the switch, the yes, invites and making a team; the team's pages. `gfTeam.security` draws Settings > Security |
+| `desktop/account.js` `setPlace` | the whole app goes to one place, local chats too |
+
+Tests: `test/team-seats.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
+Privacy and Terms show only while teams are on, and are a draft for a lawyer.
+
 ## Deploy
 
 The **deploy coder** button (`.github/workflows/deploy-coder.yml`), pressed by

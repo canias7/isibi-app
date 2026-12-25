@@ -50,8 +50,8 @@ export function cleanMate(raw) {
   return { mate: { name: f.set.name, look, job: f.set.job || "", skills, schedules } };
 }
 
-/** `chats`: the account's Mates' records; `coder(request, who)`: the API as this person. */
-export async function shareRoutes({ request, parts, bucket, user, chats, coder, origin }) {
+/** `chats`: the account's Mates' records; `coder(request, who)`: the API as this person; `shut(uid)`: what was shared from there is over (a team that is gone, or whose owner stopped it). */
+export async function shareRoutes({ request, parts, bucket, user, chats, coder, origin, shut = async () => false }) {
   const uid = user.id, method = request.method, url = new URL(request.url), id = parts[2] || "";
   const b = method === "POST" ? await request.json().then((x) => (x && typeof x === "object" ? x : {})).catch(() => ({})) : {};
   const out = (rec) => (rec ? { id: rec.id, url: origin + "/?mate=" + rec.id, at: rec.at, updated: rec.updated, mate: rec.mate } : null);
@@ -76,7 +76,7 @@ export async function shareRoutes({ request, parts, bucket, user, chats, coder, 
     if (!was) await updateJson(bucket, mineKey(uid), (m) => ({ ...(m || {}), [chat]: rec.id }));
     return json({ ok: true, link: out(rec) });
   }
-  const rec = LINK_ID.test(id) ? await getJson(bucket, linkKey(id), null) : null, c = rec && rec.id === id ? cleanMate(rec.mate) : null;
+  const rec = LINK_ID.test(id) ? await getJson(bucket, linkKey(id), null) : null, c = rec && rec.id === id && !(await shut(rec.uid)) ? cleanMate(rec.mate) : null;
   if (!c || !c.mate) return json({ error: LINK_GONE }, 404);
   if (parts.length === 3 && method === "GET") return json({ ok: true, mate: c.mate, mine: rec.uid === uid });
   if (parts.length !== 4 || parts[3] !== "add" || method !== "POST") return json({ error: "not found" }, 404);

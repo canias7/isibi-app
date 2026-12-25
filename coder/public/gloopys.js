@@ -229,7 +229,7 @@
       const p = cur(), U = PHU();
       if (U) return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + U.ic('back', 25, 2.2) + '</button>' + (p ? fig(32, shapeOf(p)) + '<span class="ph-who"><b>' + esc(nowName()) + '</b><small role="status">' + (S.project ? state() : '') + '</small></span><button type="button" class="ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 23, 2.6) + '</button>' : '') + '</div>';
       return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Your Mates">☰</button>' +
-        (p ? '<button type="button" class="gls-me" data-gl-edit data-tip="Name, icon and job" aria-label="' + esc(nowName()) + ': change its name, icon or job">' + fig(28, shapeOf(p)) + '<b>' + esc(nowName()) + '</b></button><small role="status">' + (S.project ? state() : '') + '</small>' : '<small></small>') +
+        (p ? '<button type="button" class="gls-me" data-gl-edit data-tip="Name, icon and job" aria-label="' + esc(nowName()) + ': change its name, icon or job">' + fig(28, shapeOf(p)) + '<b>' + esc(nowName()) + '</b></button><small role="status">' + (S.project ? state() : '') + '</small>' : '<small></small>') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
         (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 17) + '</button>' : '') + '</div>';
     }
     const where = () => '<div class="gls-wh">' + (isLocal(cur()) ? ic('local', 15) + 'Local' : ic('cloud', 15) + 'Cloud') + (S.glOff ? '<span class="gls-off">' + OFF + '</span>' : '') + '</div>';
@@ -469,6 +469,7 @@
       };
     }
     // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
+    const STEP = { allow: 0, ask: 1, deny: 2 }; // (in a team a choice can be stricter than its owner's, never looser: 2026-12-25)
     const PERM_WORDS = [['allow', 'Always allow'], ['ask', 'Ask'], ['deny', 'Never']];
     async function permissions() {
       shutSide();
@@ -477,8 +478,8 @@
       let d = null, bad = '';
       const on = (k) => ({ local: 'Local', cloud: 'Cloud' })[(d.on || {})[k]] || ''; // (which rows only one kind of Mate has)
       // (`x.at`: a plugin's tool, { plugin, tool }; `x.always`: its service asks every time, so it is never on Always allow.)
-      const row = (x) => '<li><div><b>' + esc(x.label) + (on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '') + '</b>' + (x.off ? '<small class="gls-notyet">' + esc(x.off) + '</small>' : '') + '<small>' + esc(x.hint) + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div><fieldset class="gls-perm"' + (x.at ? ' data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '') + '><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
-        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + ((x.at ? x.mode : d.permissions[x.key]) === m[0] ? ' checked' : '') + (x.always && m[0] === 'allow' ? ' disabled' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
+      const row = (x) => '<li><div><b>' + esc(x.label) + (on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '') + '</b>' + (x.off ? '<small class="gls-notyet">' + esc(x.off) + '</small>' : '') + '<small>' + esc(x.hint) + (!x.at && d.team && d.team[x.key] ? ' Your team’s owner set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '') + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div><fieldset class="gls-perm"' + (x.at ? ' data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '') + '><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
+        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + ((x.at ? x.mode : d.permissions[x.key]) === m[0] ? ' checked' : '') + ((x.always && m[0] === 'allow') || (!x.at && STEP[(d.team || {})[x.key]] > STEP[m[0]]) || (d.team && x.off && /team/.test(x.off)) ? ' disabled' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
       const group = (t, l) => '<h2 class="gls-h2">' + esc(t) + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
       const plug = (c) => group(c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
       const plugs = () => (d.plugins && d.plugins.length ? d.plugins.map(plug).join('') : '<h2 class="gls-h2">Plugins</h2><p class="gls-sub">No plugins connected yet. <button type="button" class="gls-lnk" data-plugins>Open Plugins</button></p>');

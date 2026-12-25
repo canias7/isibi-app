@@ -19,6 +19,7 @@
  * THE MACHINE'S QUESTIONS come through Coder's environment API (coder-envapi.mjs: pluginsApi), with the job's pass; THE
  * PAGE'S through /api/coder/plugins and /api/coder/owner-skills (handlePluginRoutes).
  */
+import { sharedFor, offHere } from "./team-shared.mjs";
 import { readConnectors, readConnectorSettings, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
 import { isPrivateChat } from "../container/coder-private.mjs";
@@ -662,8 +663,11 @@ export function withPluginVars(p, text) {
  */
 // (`commands: false`: without the plugins' commands, which are made for a repository: Gloopy's. 2026-12-24.)
 export async function ownerSkills(bucket, uid, { off = false, commands = true } = {}) {
+  const shared = await sharedFor(bucket, uid);
   const out = off ? [] : (await readSavedSkills(bucket, uid)).map((s) => ({ name: s.name, description: s.description, body: s.body, ...(s.asks ? { asks: s.asks } : {}), source: "saved" }));
-  for (const p of loadOrder(await readPlugins(bucket, uid))) {
+  // (A TEAM'S OWN SKILLS, 2026-12-25: everybody in it has them; one's own of the same name comes first.)
+  if (shared && !off) for (const s of shared.skills) { const c = s.on !== false && cleanSkill(s); if (c && !out.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) out.push({ name: c.name, description: c.description, body: c.body, source: "team" }); }
+  for (const p of shared && shared.off.plugins === true ? [] : loadOrder(await readPlugins(bucket, uid))) {
     if (p.notLoaded || isEnabled(p) === off) continue;
     for (const s of [...(p.skills || []), ...(commands ? p.commands || [] : [])]) {
       const c = cleanSkill({ ...s, body: withPluginVars(p, s.body) });
@@ -689,7 +693,7 @@ export async function ownerPluginParts(bucket, uid, env = null) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("plugins:" + uid)));
   const out = { account: Array.from(digest.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join(""), hooks: [], agents: [], files: [], keepData: await readKeptData(bucket, uid).catch(() => []) };
   const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
-  for (const p of loadOrder(await readPlugins(bucket, uid))) {
+  for (const p of (await offHere(bucket, uid)).plugins === true ? [] : loadOrder(await readPlugins(bucket, uid))) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};

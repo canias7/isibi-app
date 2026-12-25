@@ -30,12 +30,16 @@ import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
 import { controlKeySync } from "./src/coder-control.mjs";
 import { StoreError, STORE_TROUBLE } from "./src/coder-store.mjs";
 import { voiceLine, VOICE_LINE_PATH } from "./src/plan-voice.mjs";
-import { plansOn } from "./src/plan-config.mjs";
+import { plansOn, teamsOn } from "./src/plan-config.mjs";
 import { handlePlan, PLAN_PATH, PLAN_DONE_PATH, donePage } from "./src/plan-routes.mjs";
+import { PlaceStop, stopAnswer } from "./src/team-place.mjs";
+import { handleTeam, TEAM_PATH } from "./src/team-routes.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
 
 /** Each account's plan and use, one object an account (2026-12-25, src/plan-ledger.mjs; the binding PLAN_ACCOUNT). */
 export { PlanAccount } from "./src/plan-ledger.mjs";
+/** Each team, one object a team (2026-12-25, src/team-ledger.mjs; the binding TEAM). */
+export { Team } from "./src/team-ledger.mjs";
 
 /** The key that locked Coder's cloud machine's control panel (src/coder-control.mjs); kept for the code that still imports it. */
 export { controlKeySync };
@@ -98,6 +102,8 @@ export default {
 /** The answer for an error no route caught: 400 for a broken address, 503 "try again" for storage, 500 for anything else. */
 export function wentWrong(e, request, env) {
   const headers = { "content-type": "application/json", "cache-control": "no-store", ...(PAGE_RUNTIME_PATH.test(new URL(request.url).pathname) ? { "access-control-allow-origin": "*" } : corsHeaders(request, env)) };
+  // (A team's place this person can't use now, or not any more: said as it is, never as a sign-out.)
+  if (e instanceof PlaceStop) { const r = stopAnswer(e); for (const [k, v] of Object.entries(headers)) r.headers.set(k, v); return r; }
   if (e instanceof URIError) return new Response(JSON.stringify({ error: "That address is not one of Coder's." }), { status: 400, headers });
   const store = e instanceof StoreError || /^R2|\bR2\b|internal error|storage/i.test(String((e && e.message) || ""));
   console.log("coder: " + new URL(request.url).pathname.slice(0, 120) + " failed: " + String((e && e.stack) || e).slice(0, 600));
@@ -174,6 +180,9 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === LIVE_PIC_PATH) {
       // A CODER CHAT'S PICTURES, KEPT APART FROM ITS SAVED CHAT (2026-11-14, the Worker's memory): the job's own pass too.
       res = await handleLivePic(request, env);
+    } else if (url.pathname === TEAM_PATH || url.pathname.startsWith(TEAM_PATH + "/")) {
+      // TEAMS (2026-12-25, src/team-routes.mjs): as the person themselves, whichever place the page is in.
+      res = await handleTeam(request, env, ctx, { authUser: (r) => authUser(r, env, { own: true }), coderAllowed });
     } else if (url.pathname.startsWith("/api/coder/")) {
       const m = machinesFor(env, ctx);
       res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, cloudPaused: true });
@@ -187,7 +196,7 @@ async function answer(request, env, ctx) {
       res = donePage();
     } else if (isLegalPath(url.pathname)) {
       // THE PRIVACY POLICY AND TERMS (2026-12-13, src/coder-legal.mjs): public, for Google's sign-in consent screen.
-      res = handleLegal(request, url.pathname, { plans: plansOn(env) });
+      res = handleLegal(request, url.pathname, { plans: plansOn(env), teams: teamsOn(env) });
     } else if (isGitSource(url.pathname)) {
       // THE SOURCE OF THE GIT THE WINDOWS APP CARRIES (owner, 2026-12-14, src/coder-git-source.mjs): the list and the written
       // offer at /download/git-source, each file a redirect to our own release; GPLv2 needs it from us once Coder is sold.

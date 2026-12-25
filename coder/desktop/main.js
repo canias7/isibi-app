@@ -697,7 +697,7 @@ const GH = require("./gloopy-home.js");
 const GLOOPY_LOCAL = GH.isOn({ env: process.env, file: path.join(app.getPath("userData"), "gloopy-local.json") });
 let gloopyCtl = null;
 const gloopyGuard = () => [app.getPath("userData")];
-const gloopyHome = () => gloopyCtl || (gloopyCtl = GH.makeGloopyHome({ on: GLOOPY_LOCAL, file: path.join(app.getPath("userData"), "gloopy-folders.json"), home: os.homedir(), documents: () => { try { return app.getPath("documents"); } catch { return ""; } },
+const gloopyHome = () => gloopyCtl || (gloopyCtl = GH.makeGloopyHome({ on: GLOOPY_LOCAL, file: path.join(app.getPath("userData"), "gloopy-folders.json"), home: os.homedir(), owner: () => { const s = account().pageSession(), uid = s && s.user && s.user.id; return uid ? { id: require("./account-data.js").nameOf(uid), place: !!s.place } : null; }, documents: () => { try { return app.getPath("documents"); } catch { return ""; } },
   // (Not a folder that is, or holds, one of the places Gloopy never opens: container/gloopy-local.mjs, asked here too.)
   check: async (d) => { const m = await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "gloopy-local.mjs")).href); return m.folderToAllow(d, { home: os.homedir(), places: m.neverPlaces({ home: os.homedir(), guard: gloopyGuard() }) }) !== ""; } }));
 const gloopyForLocal = { on: () => GLOOPY_LOCAL, is: (f) => gloopyHome().is(f), ready: () => { const f = gloopyHome().ensure(); if (f) fold().gloopy(f); return f; }, allowed: () => gloopyHome().allowed(), allow: async (d) => { const ok = await gloopyHome().allow(d); if (ok && win && !win.isDestroyed()) win.webContents.send("local:gloopyFolders"); return ok; }, guard: gloopyGuard };
@@ -1338,6 +1338,9 @@ const account = () => accountCtl || (accountCtl = makeAccount({ server: HOME, fi
 /** The page is told of every change (a renewed token, signed in, signed out); signed out, Coder goes and the card shows. */
 function accountChanged(kind) {
   if (kind === "in" || kind === "mfa") { ownDataFor(); signinNote = ""; }
+  // (PERSONAL AND A TEAM, KEPT APART, 2026-12-25: another place is another account to everything kept on this computer. The page loads
+  //  itself again; chats that are working go on, each with the sign-in it was started with.)
+  if (kind === "place") { voiceEnd(); ownDataFor(); if (localRun) localRun.signedOut(); if (!ONE) toVoice("voice:account", account().view()); return; }
   try { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("account:changed", account().pageSession()); } catch { /* gone */ }
   if (kind === "out") { coderSignedOut(); toVoice("voice:account", account().view()); }
   // (THE ACCOUNT WAS DELETED, 2026-12-19: signed out everywhere, Coder's window goes, and the card says so. Files and chat
@@ -1414,6 +1417,7 @@ ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "term
 ipcMain.on("account:focus", (e) => { if (fromVoice(e)) { try { voiceWin.focus(); } catch { /* gone */ } } });
 // (Coder's page: the session, a renewal, signing out. Only gofarther.dev's own pages in Coder's window: links.js fromAppFrame.)
 ipcMain.handle("account:page", allowed(() => account().pageSession()));
+ipcMain.handle("account:pagePlace", allowed((id) => account().setPlace(String(id || "").slice(0, 40))));
 ipcMain.handle("account:pageRefresh", allowed(async (refused) => { await account().refresh(String(refused || "")); return account().pageSession(); }));
 ipcMain.handle("account:pageSignOut", allowed(async () => { const ok = await account().signOut(); if (ONE && ok === false && !account().signedIn()) signinTell({ signedIn: false, note: "unconfirmed" }); return ok; }));
 // (Coder's page was refused for two-factor: this process checks, and asks for the code on the card when it is needed.)

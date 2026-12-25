@@ -53,6 +53,7 @@ import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLi
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, cleanSound, lastLine, SHAPES, nextShape, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
+import { profileInPlace } from "./team-profile.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
 import { metered, gate, startsWork } from "./plan-meter.mjs";
@@ -366,6 +367,10 @@ import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
+import { leaveAll } from "./team-routes.mjs";
+import { placeShut, placeStop, stopAnswer } from "./team-place.mjs";
+import { permsHere, sharedFor, partStop, connectorOff, TEAM_OFF } from "./team-shared.mjs";
+import { markChat } from "./team-chats.mjs";
 import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share.mjs";
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
@@ -999,7 +1004,9 @@ const gloopyNotesKey = (uid) => ["coder", uid, "gloopy", GLOOPY_ID + ".md"].join
 const gloopyPermsKey = (uid) => ["coder", uid, "gloopy", "permissions.json"].join("/");
 /** What the owner changed in Gloopy's settings since its last message (changedNote), kept apart from the chat's own record so a run ending at the same moment is never written over. */
 const gloopyChangedKey = (uid) => ["coder", uid, "gloopy", "changed.json"].join("/");
-export const readPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+const ownPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+/** (In a team's place: as strict as the team asks, src/team-shared.mjs.) */
+export const readPermissions = async (bucket, uid) => permsHere(bucket, uid, await getJson(bucket, gloopyPermsKey(uid), {}));
 /** THE OWNER'S CUSTOM RULES FOR GLOOPY (2026-11-09: Always allow, Ask first or Never, in their own words), kept here. */
 const gloopyRulesKey = (uid) => ["coder", uid, "gloopy", "rules.json"].join("/");
 const newRuleId = () => "r" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
@@ -1996,6 +2003,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "gloopy-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
   // ── ONE OF CODER'S ARTIFACTS (2026-11-23; src/coder-artifacts.mjs): from its signed 10-minute address (the owner's Open),
   // or from its public link while it is marked public. ──
+  // (From a team's place that is shut: none of them, 2026-12-25; src/team-place.mjs.)
+  if (/^artifact(?:-page|-db|-files|-asset)?$/.test(parts[0]) && parts.length >= 3 && (await placeShut(env, decodeURIComponent(parts[1]), { shared: true }))) return json({ error: "not found" }, 404);
   if (parts[0] === "artifact-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, decodeURIComponent(parts[1]), parts[2], url, Date.now(), "artifacts");
   if (parts[0] === "artifact-db" && parts.length === 3) return serveArtifactDb(request, env, bucket, decodeURIComponent(parts[1]), parts[2], url);
   // (A page's files beside it, its assets, and a public link to a page with files: src/coder-artifact-files.mjs, 2026-11-30.)
@@ -2168,6 +2177,12 @@ export async function handleCoder(request, env, ctx, deps) {
   // only the emails in CODER_USERS may use it; `everyone` on it: any account. Empty list = nobody.
   if (!coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
   const uid = user.id;
+  // IN A TEAM'S PLACE (2026-12-25; src/team-place.mjs): asked for every call, also a schedule's, a webhook's or GitHub's: still in
+  // the team, may write now, has agreed to be read. And a new chat is marked with the yes it was made under.
+  const stop = await placeStop(env, user, request.method, parts);
+  if (stop) return stopAnswer(stop);
+  if (user.place) await markChat(env, bucket, user, request.method, parts, url);
+  { const no = await partStop(bucket, uid, request.method, parts); if (no) return no; } // (what the team's Owner switched off for everybody)
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
 
@@ -2180,6 +2195,10 @@ export async function handleCoder(request, env, ctx, deps) {
   // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
   // with "DELETE" typed. Only this signed-in account's own data; it can't sign in again afterwards.
   if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) {
+    // (Asked from a team's place, or by a team's owner: nothing is deleted. A member's teams keep what was made in them.)
+    if (user.place) return json({ error: "Go to your Personal place to delete your account." }, 409);
+    const no = request.method === "POST" ? await leaveAll(env, bucket, user) : null;
+    if (no) return json({ error: no }, 409);
     const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn });
     // (Its Gloopy's computer goes too, at the host's next tick; asked for even while the switch is off, for when it is on.)
     if (gone.status === 200 && env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }).catch(() => {});
@@ -2296,10 +2315,12 @@ export async function handleCoder(request, env, ctx, deps) {
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE PLATFORM (owner, 2026-11-10): list, add (with a key, none, or its own
   // sign-in), check again, remove. Never shows a sign-in or key.
   if (parts[0] === "connectors") {
-    const cid = parts[1] || "";
+    const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
+    // (In a team: what it shares comes first in the list, and what its Owner has off can't be added or switched on.)
+    const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
-    if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
@@ -2312,6 +2333,10 @@ export async function handleCoder(request, env, ctx, deps) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
+    if (shared && (body.disabled === false || !parts[2])) {
+      const at = cid ? ((await readConnectors(bucket, uid)).find((x) => x.id === cid) || {}).url : String(body.url || "");
+      if (at && connectorOff(shared, at, !!catalogEntryOf(at))) return json({ error: TEAM_OFF, teamOff: "connector" }, 403);
+    }
     if (cid && parts[2] === "state") {
       const c = await setConnectorState(bucket, uid, cid, { disabled: typeof body.disabled === "boolean" ? body.disabled : undefined, seen: body.seen === true });
       return c ? json({ ok: true, connector: connectorOut(c) }) : json({ error: "no such connector" }, 404);
@@ -2402,6 +2427,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   // THE PROFILE'S OWN NAME AND PHOTO (owner, 2026-12-12; src/coder-profile.mjs): the signed-in user's own, nobody else's.
+  if (parts[0] === "profile" && parts.length <= 2 && user.place) return profileInPlace(env, request, bucket, user.place, parts);
   if (parts[0] === "profile" && parts.length <= 2) return profileRoute(request, bucket, uid, parts);
   // THE MODEL LIST AND THE USER'S PICK (kept on their account).
   if (parts[0] === "settings") {
@@ -2606,7 +2632,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if (parts.length !== 2 || request.method !== "POST") return json({ error: "not found" }, 404);
       const r = await answerRoutine(bucket, user, await request.json().then((x) => x || {}).catch(() => ({}))); return json(r.body, r.status);
     }
-    if (parts[1] === "share") return shareRoutes({ request, parts, bucket, user, chats: (await gloopyChats(bucket, uid)).map((c) => ({ ...c, name: gloopyEntry(c).name })), origin: new URL(request.url).origin, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+    if (parts[1] === "share") return shareRoutes({ request, parts, bucket, user, chats: (await gloopyChats(bucket, uid)).map((c) => ({ ...c, name: gloopyEntry(c).name })), origin: new URL(request.url).origin, shut: (u) => placeShut(env, u, { shared: true }), coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
     return groupRoutes({ request, parts, bucket, user, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), mates: await matesOf(bucket, uid), filesOf: () => readFiles(bucket, uid), goOn: (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => {})); return p; } });
   }
 
@@ -5762,7 +5788,7 @@ async function gloopyCard(g, action) {
     const t = TOOL_PERMISSIONS.find((x) => x.key === p.tool.key), decision = ["once", "always"].includes(body.decision) ? body.decision : "deny";
     if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step; }
     else {
-      if (decision === "always") await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await readPermissions(bucket, uid)), [t.key]: "allow" }));
+      if (decision === "always") await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await ownPermissions(bucket, uid)), [t.key]: "allow" }));
       grant = p.tool.grant;
       note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " this tool from now on" : t.job ? " this tool for this job" : ", this once") + ": " + p.step + ". It has not run yet: make " + (t.job || decision === "always" ? "the call you were about to make" : "that same call again, exactly as it was") + " now, and go on with the job.)";
       said = (decision === "always" ? "Always allow: " : "Allowed: ") + p.step;
@@ -6044,13 +6070,15 @@ async function tellPermissions(g, permissions) {
  */
 async function gloopyPermissions(g) {
   const { request, bucket, uid } = g;
+  // (`team`: what a team asks at least, for each row it set; a choice looser than that can't be picked.)
+  const team = await sharedFor(bucket, uid);
   const now = await readPermissions(bucket, uid);
   // (Each plugin connected, with its tools: the choices are the connector's own, the same Coder has; one nobody set is on Always
   // allow for Mate. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
   const plugins = async () => (await readConnectors(bucket, uid)).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = unsetPerm(c, t) ? "allow" : permOf(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : asks ? "ask" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
-  const off = linesOff(g.env, g.user), row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
-  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
+  const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
+  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: team.perms } : {}) });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -6064,8 +6092,8 @@ async function gloopyPermissions(g) {
   const set = body.set && typeof body.set === "object" ? body.set : {};
   const bad = Object.entries(set).find(([k, v]) => !ALL_KEYS.includes(k) || !GLOOPY_MODES.includes(v));
   if (bad || !Object.keys(set).length) return json({ error: "Give set: one or more of " + ALL_KEYS.join(", ") + ", each ask, allow or deny." }, 400);
-  const next = cleanPermissions({ ...now, ...set });
-  await putJson(bucket, gloopyPermsKey(uid), next);
+  await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await ownPermissions(bucket, uid)), ...set }));
+  const next = await readPermissions(bucket, uid);
   const diff = Object.fromEntries(ALL_KEYS.filter((k) => next[k] !== now[k]).map((k) => [k, next[k]]));
   const before = Object.keys(diff).length ? await getJson(bucket, keyOf(uid, g.id, "meta.json"), g.meta) : null;
   const meta = before ? await closeForSettings(bucket, uid, g.id, before) : null;
@@ -6472,7 +6500,7 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   const no = (status, error) => json({ error }, status);
   if (!HOOK_ID.test(String(hook || ""))) return no(404, "There is no webhook at this address.");
   const rec = await getJson(bucket, HOOK_PREFIX + hook + ".json", null);
-  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid)) return no(404, "There is no webhook at this address.");
+  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid) || (await placeShut(env, rec.uid))) return no(404, "There is no webhook at this address.");
   // (Read only as far as its limit: nobody has shown the webhook's key yet.)
   const raw = await bodyUpTo(request, HOOK_BODY_MAX);
   if (!raw) return no(413, "The call's body is over 64 KB.");

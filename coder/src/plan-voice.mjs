@@ -3,6 +3,7 @@
 // app gets a pass for this address instead of a key, and each minute of the open line is counted as it goes (and each text
 // sent into it), so a talk can be neither free nor longer than the plan. Nothing said is read or kept: sound and words are
 // handed on as they come; only the kind of each message from the app is looked at.
+import { placeShut } from "./team-place.mjs";
 import { VOICE_MINUTE, VOICE_TEXT, SEARCH_TICKS, plansOn } from "./plan-config.mjs";
 import { hold, stopWords } from "./plan-meter.mjs";
 
@@ -32,7 +33,7 @@ export async function readPass(env, token, now = Date.now()) {
   if (!m) return null;
   let words = ""; try { words = atob(m[1].replace(/-/g, "+").replace(/_/g, "/")); } catch { return null; }
   const mark = await sign(env, words), p = /^([\w-]{1,100})\.(\d{13})\.([\w.-]{1,60})$/.exec(words);
-  if (!mark || !p || !same(mark, m[2]) || Number(p[2]) <= now) return null;
+  if (!mark || !p || !same(mark, m[2]) || Number(p[2]) <= now || (await placeShut(env, p[1]))) return null;
   return { uid: p[1], model: p[3] };
 }
 

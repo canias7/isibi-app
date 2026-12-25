@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Teams (built, switched off)
+
+- **Nothing changes yet.** The Plans page still says "Coming soon" for Team until the switch is turned on.
+- **A team is a place of its own.** Bottom left, a person goes from Personal to the team and back. Chats, memory, connectors, Mates, schedules and
+  files of one never show in the other, on every device. The desktop app's local chats too.
+- **Making one:** Plans, Business, Create a team, name, people, monthly or yearly, pay. The team opens by itself once it is really paid.
+- **Three kinds of people.** The Owner (one) has the money, the people, the seats and the settings. Premium has more usage and can read what Standard people ask the
+  AI. Standard uses Coder and Mate. The Owner reads both; nobody reads the Owner.
+- **Everybody is told first.** Before writing in a team a person sees who can read, by name, and presses "I agree". They see each time a chat was opened.
+  Personal, chats on their own computer, passwords and saved logins can never be read.
+- **Seats:** $100 to start (your seat), then $30, $100 or $200 a person, a year for ten months' price. A person is added to the bill when they join. Up to 100 people.
+- **When somebody runs out** only they stop. They ask you, and you give a bigger seat, more once, or let them wait. Nothing is ever charged by itself.
+- **The team's pages:** Overview, People, Usage, Shared (connectors, skills, what Mate may do), Billing and Settings. In Settings you can switch parts off for
+  everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
+- **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
+- **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
+- Not in it yet: signing in with the company's account and two steps for everybody (a place is ready in Settings), and messages between people.
 ## 2026-12-25: The new first page of gofarther.dev
 
 - Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and

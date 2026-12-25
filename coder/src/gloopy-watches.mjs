@@ -10,7 +10,8 @@
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readConnectors, callTool, permOf, unsetPerm, asksAlways } from "./coder-mcp.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
-import { cleanPermissions } from "../container/gloopy-permissions.mjs";
+import { permsHere } from "./team-shared.mjs";
+import { placeShut } from "./team-place.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, hasWords, pageDiff, itemsOf, newItems, findTool, argsFor } from "../container/gloopy-watch.mjs";
 import { readSchedules, writeSchedules, logRun, runsLeft, queueEvent, cardHolds, noteInChat } from "./gloopy-schedules.mjs";
@@ -138,7 +139,7 @@ async function told(env, { uid, email, coder, w, data, now }) {
 async function lookAll(env, { uid, email }, { coder, fetchFn, now, mine }) {
   const bucket = env.CODER_BUCKET, out = { looked: 0, found: 0 };
   // PAUSED, OR NEVER on the Permissions page: nothing is looked at. What changed meanwhile is seen at the next look.
-  const off = cleanPermissions(await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null))[PERM] === "deny" || (await readSchedules(bucket, uid)).paused === true;
+  const off = (await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null)))[PERM] === "deny" || (await readSchedules(bucket, uid)).paused === true;
   const over = [];
   // (Taken before looking: two ticks can't both look at the same one.)
   const due = (await change(bucket, uid, email, (l) => {
@@ -170,6 +171,8 @@ export async function watchTick(env, { coder, fetchFn = fetch, only }, now = Dat
     const rec = await getJson(bucket, key, null);
     if (!rec || typeof rec.uid !== "string") { await bucket.delete(key).catch(() => {}); return; }
     if (!(Number(rec.next) <= now) || !only(rec)) return;
+    // (A team's place its person left: nothing is looked at for it any more.)
+    if (await placeShut(env, rec.uid)) { await bucket.delete(key).catch(() => {}); return; }
     const r = await lookAll(env, rec, { coder, fetchFn, now, mine: (w) => !isLocalChat(w.chat) }).catch((e) => { console.log("mate watch failed: " + String((e && e.message) || e).slice(0, 200)); return null; });
     if (r) { out.looked += r.looked; out.found += r.found; }
   });
@@ -214,9 +217,10 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
   if (!news.length || isOwnText((p.comment && p.comment.body) || (p.review && p.review.body) || "")) return out;
   const idx = await getJson(bucket, ghKey(repo), null), keep = [];
   for (const rec of (Array.isArray(idx) ? idx : []).slice(0, 200)) {
+    if (await placeShut(env, rec.uid)) continue;
     const l = (await readWatches(bucket, rec.uid, now)).filter((w) => w.kind === "github" && live(w) && same(w.repo, repo));
     if (l.length) keep.push(rec); else continue;
-    if (cleanPermissions(await getJson(bucket, "coder/" + rec.uid + "/gloopy/permissions.json", null))[PERM] === "deny") continue;
+    if ((await permsHere(bucket, rec.uid, await getJson(bucket, "coder/" + rec.uid + "/gloopy/permissions.json", null)))[PERM] === "deny") continue;
     let sees = null;
     for (const w of l) {
       const n = news.find((x) => w.on.includes(x.on) && (!w.number || w.number === x.number) && (!w.by || same(w.by, x.by)) && (!w.branch || same(w.branch, x.branch)) && (!w.text || githubData(event, p).toLowerCase().includes(w.text.toLowerCase())));
@@ -256,7 +260,7 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
     await bucket.delete(pageKey(uid, was.id)).catch(() => {}); return { ok: true, watch: shownWatch(was) };
   }
   if (b.action === "pause") { await change(bucket, uid, email, (l) => { const w = l.find((x) => x.id === was.id); if (!w || w.ended) return false; w.paused = true; }, now); return { ok: true, watch: shownWatch({ ...was, paused: true }) }; }
-  if (cleanPermissions(await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null))[PERM] === "deny") return no("“Watch for changes” is set to Never on the Permissions page.");
+  if ((await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null)))[PERM] === "deny") return no("“Watch for changes” is set to Never on the Permissions page.");
   if (!["add", "edit", "resume"].includes(b.action)) return no("action is add, list, edit, pause, resume or remove");
   let w;
   try { w = b.action === "resume" ? { ...was, until: was.until > now ? was.until : now + 30 * DAY } : checkWatch(b, { now, okHost, was }); } catch (e) { return no(String((e && e.message) || e)); }

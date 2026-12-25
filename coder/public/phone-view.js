@@ -111,8 +111,9 @@
   }
   const MENU = { gloopy: [['clock', 'Schedule', 'schedule'], ['plug', 'Plugins', 'skills'], ['shield', 'Permissions', 'permissions'], ['gear', 'Settings', '']], coder: [['pages', 'Pages', 'pages'], ['clock', 'Schedule', 'schedule'], ['plug', 'Plugins', 'skills'], ['book', 'Memory', 'memory'], ['shield', 'Permissions', 'permissions'], ['gear', 'Settings', '']] };
   function menu() {
-    const a = agent(), who = $('gfEmail') ? $('gfEmail').textContent : '';
-    const p = panel('ph-draw', a === 'gloopy' ? 'Mate' : 'Coder', '<h2>' + (a === 'gloopy' ? 'Mate' : 'Coder') + '</h2>' + MENU[a].map((x) => '<button type="button" data-go="' + x[2] + '">' + ic(x[0], 23) + '<b>' + x[1] + '</b></button>').join('') + '<button type="button" class="ph-who" data-go="" aria-label="' + esc(who) + ', Settings"><span class="gf-meav">' + ($('gfMeAv') ? $('gfMeAv').innerHTML : '') + '</span><b>' + esc(who) + '</b></button>');
+    const a = agent(), who = $('gfEmail') ? $('gfEmail').textContent : '', T = window.gfTeam, w = T && T.where ? T.where() : null; // (Personal and teams: team.js, 2026-12-25)
+    const p = panel('ph-draw', a === 'gloopy' ? 'Mate' : 'Coder', '<h2>' + (a === 'gloopy' ? 'Mate' : 'Coder') + '</h2>' + MENU[a].map((x) => '<button type="button" data-go="' + x[2] + '">' + ic(x[0], 23) + '<b>' + x[1] + '</b></button>').join('') + (w && w.team ? '<button type="button" data-team>' + w.icon + '<b>Team</b>' + w.asks + '</button>' : '') + '<button type="button" class="ph-who" ' + (w ? 'data-places aria-haspopup="menu" aria-label="' + esc(who + ', ' + w.words) + '. Personal and teams' : 'data-go="" aria-label="' + esc(who) + ', Settings') + '"><span class="gf-meav">' + ($('gfMeAv') ? $('gfMeAv').innerHTML : '') + '</span>' + (w ? '<span class="ph-two"><b>' + esc(who) + '</b><small>' + esc(w.words) + '</small></span>' + w.updown : '<b>' + esc(who) + '</b>') + '</button>');
+    if (w) { const t = p.box.querySelector('[data-team]'); if (t) t.onclick = () => { p.close(); T.show('team'); }; p.box.querySelector('[data-places]').onclick = () => T.menu(p.box.parentNode, p.close); }
     p.box.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { p.close(); armed = Date.now() + 4000; window.dispatchEvent(b.dataset.go ? new CustomEvent('gf:route', { detail: b.dataset.go }) : new CustomEvent('gf:settings')); }; });
   }
 

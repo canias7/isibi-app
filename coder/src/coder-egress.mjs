@@ -15,6 +15,7 @@
 //     x-coder-method   its method
 //     x-coder-headers  its headers, as base64url JSON
 //     body             its body
+import { chatShut } from "./team-place.mjs";
 import { termAlive } from "./coder-termkeys.mjs";
 import { okHost, hostMatches, keyAllowed, headerValue, REPO_NOT_ENABLED, API_PATH_NOT_AVAILABLE } from "../container/coder-secrets.mjs";
 import { readEnvData, envIdOf } from "./coder-environments.mjs";
@@ -109,7 +110,7 @@ export async function githubApi(request, env, bucket, uid, meta, target, { fetch
 /** This job's pass: only the Worker can make it (CODER_TOKEN_KEY), only for one chat and one turn. */
 export async function egressPass(env, chat, turn) {
   const raw = String((env && env.CODER_TOKEN_KEY) || "");
-  if (raw.length < 32) return "";
+  if (raw.length < 32 || (await chatShut(env, chat))) return "";
   const k = await crypto.subtle.importKey("raw", enc.encode("coder-egress-v1|" + raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64url(await crypto.subtle.sign("HMAC", k, enc.encode("egress:" + chat + ":" + turn)));
 }
