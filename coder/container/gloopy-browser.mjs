@@ -26,6 +26,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, chownSync, chmodSync, openSync, closeSync, readdirSync, lstatSync } from "node:fs";
 import { mkdir, rm, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { cookieForSite, originForSite } from "./gloopy-check.mjs";
+import { fitName } from "./coder-text.mjs";
 import { okZone } from "./gloopy-schedule.mjs";
 import { addFrame, buildGif, GIF_TICK_MS } from "./coder-gif.mjs";
 import { join } from "node:path";
@@ -60,10 +61,12 @@ export const uploadMaxOf = (raw) => { const n = Number(raw); return Number.isInt
 /** SCREENSHOTS AS FILES (fix 1): PNG, or JPEG when a whole page's PNG would be bigger than this. */
 export const SHOT_FILE_MAX = 8 * 1024 * 1024;
 const STAGED_RE = /^u[0-9a-f]{12}$/;
+/** The most one `type` step puts in a field (it goes in at once; before 2026-12-25 what was past 5,000 was left out, unsaid). */
+export const TYPE_MAX = 50_000;
 /** A file's name from a site or a folder, safe to save: no folders, no hidden characters, no leading dot. */
 export function fileNameOf(raw, fallback = "download") {
-  const s = String(raw == null ? "" : raw).replace(/[\p{Cf}\p{Cc}]/gu, "").replace(/[\/\\]/g, "_").replace(/^[\s.]+/, "").trim().slice(0, 120).trim();
-  return s || fallback;
+  const s = String(raw == null ? "" : raw).replace(/[\p{Cf}\p{Cc}]/gu, "").replace(/[\/\\]/g, "_").replace(/^[\s.]+/, "").trim();
+  return fitName(s) || fallback;
 }
 /** The most of a page's outline one answer carries (a big page's goes on past it; the screenshot shows what is in view). */
 export const OUTLINE_MAX = 20000;
@@ -91,6 +94,7 @@ export const CARD_REFUSED = "that is a payment card field: you never type card d
  */
 export const CARD_FIELDS = ['input[autocomplete~="cc-number" i]', 'input[autocomplete~="cc-csc" i]', 'input[autocomplete~="cc-exp" i]', 'input[autocomplete~="cc-exp-month" i]', 'input[autocomplete~="cc-exp-year" i]', 'input[name*="cardnumber" i]', 'input[name*="card-number" i]', 'input[name*="card_number" i]', 'input[name*="ccnumber" i]', 'input[name*="cc-number" i]', 'input[name*="cvc" i]', 'input[name*="cvv" i]', 'input[name*="securitycode" i]', 'input[name*="security_code" i]', 'input[name*="verification_value" i]', 'input[id*="cardnumber" i]', 'input[id*="card-number" i]', 'input[id*="card_number" i]', 'input[id*="cvc" i]', 'input[id*="cvv" i]', 'input[data-fieldtype^="encrypted" i]', "[data-gloopy-card]"].join(", ");
 /** Said when the machine has no browser (Coder's small image, on Cloudflare's backup machines). */
+export const NO_BACK = "there is no page to go back to: this is the first page in this tab";
 export const NO_BROWSER = "there is no browser on this computer (it is a small backup machine): use web_search and web_fetch instead, and tell the owner the browser was not available.";
 /** What a password field holds, as every outline shows it. */
 export const BLANKED = "••••••";
@@ -156,7 +160,7 @@ export function checkAsk(a) {
   if (action === "screenshot") out.full = x.full === true;
   if (x.confirm === true && CONFIRM_ACTIONS.includes(action)) out.confirm = true;
   if (x.keep === true) out.keep = true;
-  if (action === "type") { if (typeof x.text !== "string") throw new Error("give text: what to type"); out.text = x.text.slice(0, 5000); out.submit = x.submit === true; }
+  if (action === "type") { if (typeof x.text !== "string") throw new Error("give text: what to type"); if (x.text.length > TYPE_MAX) throw new Error("the text is over " + TYPE_MAX.toLocaleString("en-US") + " characters: nothing was typed. Shorten it, or upload it as a file if the page takes one"); out.text = x.text; out.submit = x.submit === true; }
   if (action === "press") {
     const key = String(x.key || "").trim();
     if (!KEY_RE.test(key)) throw new Error("give key: one key like Enter, Escape, Tab, ArrowDown or PageDown (Control+A for a shortcut)");
@@ -436,7 +440,7 @@ export async function serve(dir) {
       const timer = setInterval(() => { if (!over && sizeNow() > DOWNLOAD_MAX) { over = true; d.cancel().catch(() => {}); } }, 250);
       try {
         const failure = await d.failure();
-        if (over) { dl.notes.push(quote(name) + " was stopped: downloads are at most " + DOWNLOAD_MAX / 1048576 + " MB"); return; }
+        if (over) { dl.notes.push(quote(name) + " was stopped: downloads are at most " + DOWNLOAD_MAX / 1048576 + " MB" + (dl.going.size > 1 ? " at once: download the files one at a time" : "")); return; }
         if (failure) { dl.notes.push(quote(name) + " did not download (" + String(failure).slice(0, 100) + ")"); return; }
         const path = await d.path();
         const size = (await stat(path)).size;
@@ -807,7 +811,7 @@ export async function serve(dir) {
     return { ...(passwords.length ? { passwords } : {}), ...(heading ? { heading } : {}) };
   };
   const aroundOf = async (ref, L = L0) => { try { return await (ref ? target(ref, L) : L.page.locator(":focus").first()).evaluate(AROUND_JS, null, { timeout: 1000 }); } catch { return {}; } };
-  const aboutPage = (ref, L = L0) => target(ref, L).evaluate((n) => {
+  const ABOUT_JS = (n) => {
     const c = n instanceof HTMLLabelElement && n.control ? n.control : n;
     const field = (c instanceof HTMLInputElement && !/^(submit|button|reset|image)$/i.test(c.type)) || c instanceof HTMLTextAreaElement || c instanceof HTMLSelectElement;
     const labels = c.labels ? [...c.labels].map((l) => l.innerText).join(" ") : "";
@@ -834,7 +838,16 @@ export async function serve(dir) {
       password: c instanceof HTMLInputElement && c.type === "password", card,
       form: !!(c.form || (c.closest && c.closest("form"))), formAction: String((c.form && c.form.action) || ""), href: String(n.href || ""),
     };
-  }, null, { timeout: 8000 });
+  };
+  const aboutPage = (ref, L = L0) => target(ref, L).evaluate(ABOUT_JS, null, { timeout: 8000 });
+  // (A password or a card is no more pressed in key by key than typed: what has the focus, in whichever frame. 2026-12-25.)
+  const noSecretKeys = async (page) => {
+    for (const f of page.frames()) {
+      const el = await f.locator(":focus").first().evaluate(ABOUT_JS, null, { timeout: 500 }).catch(() => null);
+      if (el && el.password) throw new Error(PASSWORD_REFUSED);
+      if (el && ["number", "cvc", "exp"].includes(el.card)) throw new Error(CARD_REFUSED);
+    }
+  };
   const siteOf = (origin) => { try { const u = new URL(origin); return /^https?:$/.test(u.protocol) ? u.host : ""; } catch { return ""; } };
   const secureUrl = (u) => { try { const x = new URL(u); return x.protocol === "https:" || (x.protocol === "http:" && /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(x.hostname)); } catch { return false; } };
   const quote = (t, max = 60) => "“" + String(t).replace(/\s+/g, " ").trim().slice(0, max) + (String(t).length > max ? "…" : "") + "”";
@@ -850,10 +863,10 @@ export async function serve(dir) {
       if (["number", "cvc", "exp"].includes(el.card)) throw new Error(CARD_REFUSED);
       await target_(ask.ref).fill(ask.text, { timeout: 8000 });
       if (ask.submit) await target_(ask.ref).press("Enter", { timeout: 8000 });
-    } else if (ask.action === "press") await page.keyboard.press(ask.key);
+    } else if (ask.action === "press") { if (/^(?:Shift\+)?(?:[A-Za-z0-9]|Space|Backspace|Delete)$/.test(ask.key)) await noSecretKeys(page); await page.keyboard.press(ask.key); }
     else if (ask.action === "select") await target_(ask.ref).selectOption({ label: ask.option }, { timeout: 8000 }).catch(() => target_(ask.ref).selectOption(ask.option, { timeout: 8000 }));
     else if (ask.action === "scroll") await page.mouse.wheel(0, ask.direction === "up" ? -700 : 700);
-    else if (ask.action === "back") await page.goBack({ waitUntil: "domcontentloaded", timeout: 20000 });
+    else if (ask.action === "back") { const was = page.url(); if (!(await page.goBack({ waitUntil: "domcontentloaded", timeout: 20000 })) && page.url() === was) throw new Error(NO_BACK); }
     else if (ask.action === "upload") {
       // A page's file field takes the file at once; a button that opens a file chooser is clicked, and the chooser given it.
       L.uploading = true;
@@ -1016,8 +1029,9 @@ export async function serve(dir) {
     return null;
   };
   const cc = async (x, L = L0) => {
-    if (!evalOn) throw new Error("that is not available in this browser");
     const op = String(x.op || "");
+    // (The page's words are for Mate's browser too: a checkout's total is read from them. It was refused there, and so was every order. 2026-12-25.)
+    if (!evalOn && op !== "words") throw new Error("that is not available in this browser");
     const p = L.page;
     if (op.startsWith("gif")) { const r = await gif(op, x, L); if (r) return r; }
     if (op === "console") {

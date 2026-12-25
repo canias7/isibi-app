@@ -75,9 +75,11 @@ async function getJson(bucket, key, fallback) {
 
 /** A person's pages: [{ id, title, version, at, updated, size }], newest first. */
 export async function readPages(bucket, uid, ns = "gloopy") {
-  const l = await getJson(bucket, listKey(uid, ns), []);
-  return (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
+  return cleanPages(await getJson(bucket, listKey(uid, ns), []), ns);
 }
+const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
+/** The list changed as it is at that moment (a page published, linked and deleted at once all hold. 2026-12-25). */
+const changePages = (bucket, uid, ns, fn) => updateJson(bucket, listKey(uid, ns), (l) => fn(cleanPages(l, ns)), { fallback: [], tries: 12 });
 
 /** The list as Gloopy is told of it with each message. */
 export const pagesForTurn = (list) => list.map((p) => ({ id: p.id, title: p.title, version: p.version }));
@@ -89,30 +91,33 @@ export const pagesForTurn = (list) => list.map((p) => ({ id: p.id, title: p.titl
 export async function keepPages(bucket, uid, requests, now = Date.now(), ns = "gloopy") {
   const reqs = (Array.isArray(requests) ? requests : []).filter((r) => r && PAGE_ID.test(r.id) && typeof r.html === "string" && words(r.title, 80)).slice(0, 5);
   if (!reqs.length) return 0;
-  const list = await readPages(bucket, uid, ns);
-  let kept = 0;
+  const have = await readPages(bucket, uid, ns), ids = new Set(have.map((p) => p.id)), put = [];
   for (const r of reqs) {
     const size = enc.encode(r.html).length;
-    if (size > PAGE_MAX) continue;
+    if (size > PAGE_MAX || (!ids.has(r.id) && ids.size >= PAGES_MAX)) continue;
+    ids.add(r.id);
+    await bucket.put(fileKey(uid, r.id, ns), r.html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
+    put.push({ r, size });
+  }
+  if (!put.length) return 0;
+  let kept = 0;
+  await changePages(bucket, uid, ns, (list) => { kept = 0; for (const { r, size } of put) {
     const old = list.find((p) => p.id === r.id);
     if (!old && list.length >= PAGES_MAX) continue;
-    await bucket.put(fileKey(uid, r.id, ns), r.html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
     if (old) Object.assign(old, { title: words(r.title, 80), version: old.version + 1, updated: now, size });
     else list.unshift({ id: r.id, title: words(r.title, 80), version: 1, at: now, updated: now, size });
     // (A public link, Coder's artifacts only: on or off as the request says; left as it was when it says nothing.)
     const page = old || list[0];
     if (typeof r.public === "boolean") { if (r.public) page.public = true; else delete page.public; }
     kept++;
-  }
-  await bucket.put(listKey(uid, ns), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
+  } return list; });
   return kept;
 }
 
 /** A page taken away: its file and its place in the list. */
 export async function removePage(bucket, uid, id, ns = "gloopy") {
-  const list = await readPages(bucket, uid, ns);
-  if (!list.some((p) => p.id === id)) return false;
-  await bucket.put(listKey(uid, ns), JSON.stringify(list.filter((p) => p.id !== id)), { httpMetadata: { contentType: "application/json" } });
+  const { wrote } = await changePages(bucket, uid, ns, (list) => (list.some((p) => p.id === id) ? list.filter((p) => p.id !== id) : undefined));
+  if (!wrote) return false;
   if (typeof bucket.delete === "function") await bucket.delete(fileKey(uid, id, ns));
   return true;
 }

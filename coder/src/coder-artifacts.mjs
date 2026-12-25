@@ -97,27 +97,29 @@ async function dropLink(bucket, p) { if (p && LINK_ID.test(String(p.link || ""))
  * new version keeps it (readPages carries it). -> the link id, or "" when the page is not there.
  */
 export async function ensureGloopyLink(bucket, uid, id) {
-  const key = pageListKey(uid, "gloopy");
-  const o = await bucket.get(key);
-  let list = []; try { list = o ? JSON.parse(await o.text()) : []; } catch { list = []; }
-  const p = Array.isArray(list) ? list.find((x) => x && x.id === id && PAGE_ID.test(String(x.id))) : null;
-  if (!p) return "";
-  if (LINK_ID.test(String(p.link || ""))) return p.link;
-  p.link = newLinkId();
-  await bucket.put(linkKey(p.link), JSON.stringify({ uid, id: p.id, ns: "gloopy" }), { httpMetadata: { contentType: "application/json" } });
-  await bucket.put(key, JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
-  return p.link;
+  // (On the list as it is: asked for twice at once, both get the same link. 2026-12-25.)
+  const was = (await readPages(bucket, uid, "gloopy")).find((x) => x.id === id);
+  if (!was || was.link) return was ? was.link : "";
+  const fresh = newLinkId(); let link = "";
+  await bucket.put(linkKey(fresh), JSON.stringify({ uid, id, ns: "gloopy" }), { httpMetadata: { contentType: "application/json" } });
+  await updateJson(bucket, pageListKey(uid, "gloopy"), (list) => {
+    const p = Array.isArray(list) ? list.find((x) => x && x.id === id && PAGE_ID.test(String(x.id))) : null;
+    link = !p ? "" : LINK_ID.test(String(p.link || "")) ? p.link : fresh;
+    if (!p || p.link === link) return undefined;
+    p.link = link; return list;
+  }, { fallback: [], tries: 12 });
+  if (link !== fresh) await dropLink(bucket, { link: fresh });
+  return link;
 }
 /** A Gloopy page made public or private again (its sharing box): -> true when it was there. */
 export async function setGloopyPublic(bucket, uid, id, on) {
-  const key = pageListKey(uid, "gloopy");
-  const o = await bucket.get(key);
-  let list = []; try { list = o ? JSON.parse(await o.text()) : []; } catch { list = []; }
-  const p = Array.isArray(list) ? list.find((x) => x && x.id === id) : null;
-  if (!p) return false;
-  if (on) p.public = true; else delete p.public;
-  await bucket.put(key, JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
-  return true;
+  const { wrote } = await updateJson(bucket, pageListKey(uid, "gloopy"), (list) => {
+    const p = Array.isArray(list) ? list.find((x) => x && x.id === id) : null;
+    if (!p) return undefined;
+    if (on) p.public = true; else delete p.public;
+    return list;
+  }, { fallback: [], tries: 12 });
+  return wrote;
 }
 /**
  * Whose page a link is, and the page's row: -> { uid, page, ns } | null. Gloopy's pages only with `gloopy: true` (the page

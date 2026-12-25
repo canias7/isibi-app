@@ -501,7 +501,7 @@ export const RUN_TOOLS = {
 // (2026-11-19: names built into JavaScript, constructor or toString, are no tool of this list.)
 Object.setPrototypeOf(RUN_TOOLS, null);
 /** GLOOPY'S PAGES (2026-11-09): an id like p1a2b3c4d5e; at most 5 published in one message. */
-export const PAGE_ID = /^p[a-z0-9]{10}$/, PAGES_PER_TURN = 5;
+export const PAGE_ID = /^p[a-z0-9]{10}$/, PAGES_PER_TURN = 5, PAGES_KEPT = 100;
 
 /**
  * A STEP ANNOUNCED, NOT TAKEN (live test, 2026-11-13: Gloopy ended its turn on "Pressing Pay once now. … You'll get a card
@@ -1567,6 +1567,8 @@ async function keepFromBrowser(deps, r, at, zone = "") {
     const path = f && typeof f.data === "string" ? await put(name, f.data) : "";
     lines.push(path ? "Downloaded “" + plain(name) + "” (" + sizeWords(Number(f.size) || 0) + ") into your work folder: " + path + "." : "Downloaded “" + plain(name) + "”, but it could not be put in your work folder.");
   }
+  const over = (r && Array.isArray(r.downloads) ? r.downloads : []).slice(10).map((f) => "“" + plain(fileNameOf(f && f.name)).slice(0, 100) + "”");
+  if (over.length) lines.push("Not kept, as at most 10 files are taken from one step: " + over.slice(0, 20).join(", ") + (over.length > 20 ? " and " + (over.length - 20) + " more" : "") + ". Download them again in smaller lots.");
   for (const n of (r && Array.isArray(r.downloadNotes) ? r.downloadNotes : []).slice(0, 10)) lines.push("Download: " + plain(n).slice(0, 300) + ".");
   return lines;
 }
@@ -6012,7 +6014,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
     const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
     if (up && (up.stop || up.decision === "block")) {
-      emit({ type: opening === "note" ? "note" : "user", text: typed, ...(replied && opening !== "note" ? { reply: replied } : {}), ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Mate" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
+      emit({ type: opening === "note" ? "note" : "user", text: typed, ...(replied && opening !== "note" ? { reply: replied } : {}), ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       const why = up.stop ? up.stop.reason : up.reason;
       emit({ type: "note", text: "UserPromptSubmit operation blocked by hook:\n" + scrub(String(why || "")).slice(0, 2000) + (up.suppressPrompt ? "" : "\n\nOriginal prompt: " + typed.slice(0, 2000)), hook: "UserPromptSubmit" });
       promptBlocked = why || "";
@@ -6069,7 +6071,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       if (fromVoice) emit({ type: "chatmsg", from: VOICE_NAME, ref: "voice", chat: "", kind: "voice", text: scrub(typed).slice(0, 4000) });
       else if (fromGloopy) emit({ type: "chatmsg", from: fromGloopy, ref: "gloopy", chat: "", kind: "gloopy", text: scrub(typed).slice(0, 4000) });
       else if (each) parts.forEach((x, k) => emit({ type: "user", text: x.trim(), ...(k ? { queued: true } : {}) }));
-      else emit({ type: opening === "note" ? "note" : "user", text: typed, ...(replied && opening !== "note" ? { reply: replied } : {}), ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Mate" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
+      else emit({ type: opening === "note" ? "note" : "user", text: typed, ...(replied && opening !== "note" ? { reply: replied } : {}), ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       // ULTRATHINK IN THE OWNER'S MESSAGE (2026-12-15, promptUltrathink): this turn only, raised to Extra high (never lowered),
       // with the in-context instruction; the chat's own effort setting stays as it is.
       if (!subagent && opening !== "note" && !github && !turnScheduled && promptUltrathink(typed)) {
@@ -6173,7 +6175,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // saved in the project's .coder-files folder, never saved to the branch, like the pictures; Coder is told where, why one
   // could not be saved (Claude Code tells Claude "the disk was full"), and how many past the first 20 were left out.)
   const forCoder = who !== "Mate";
-  const toAttach = Array.isArray(attached) ? attached.slice(0, forCoder ? 20 : 10) : [];
+  const toAttach = Array.isArray(attached) ? attached.slice(0, 20) : [];
   if (toAttach.length && deps.files && typeof deps.files.get === "function" && convo[jobStart] && convo[jobStart].role === "user") {
     const put = [], missed = [];
     for (const f of toAttach) {
@@ -8492,6 +8494,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
       if (forkRun && c.name === "exit_plan_mode") { reply(FORK_NO_PLAN_EXIT); continue; }
       if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { const here = localGloopy ? { webhook: NO_WEBHOOK, files: NO_CLOUD_FILES, page: "error: in a chat on this computer, write it as an .html file in your folder and tell the owner where it is", request_secret: "error: keys can't be added to requests in a chat on this computer: the owner needs a cloud chat with you for that", schedule: "error: here you set a schedule with create_scheduled_task" }[c.name] : ""; if (here) { reply(here); continue; } reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }
+      // (Mate's own tools: a list or an object where words are meant would be shown and used as "[object Object]". 2026-12-25.)
+      if (offered && offered.has(c.name)) {
+        const own2 = tools.find((t) => t && t.function && t.function.name === c.name), props = (own2 && own2.function.parameters && own2.function.parameters.properties) || {};
+        const wrong = Object.keys(props).find((k) => props[k] && props[k].type === "string" && c.args[k] !== null && typeof c.args[k] === "object");
+        if (wrong) { reply("error: " + wrong + " must be text"); continue; }
+      }
       // ITS TOOL'S CHOICE ON THE PERMISSIONS PAGE (2026-12-24): Never refuses it; Ask shows a card, before anything of the call runs.
       // (One that began ahead of its turn began while it was allowed. On this computer its schedules are the app's own tasks, so the
       // choices for repeating schedules and wake-ups are looked at here: hereTimes.)
@@ -9955,6 +9963,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (placing) { const p = await buying.place(placing.id, orderKind); if (p.no) { no(p.no); continue; } }
         let r;
         try { r = await hub.act(act); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700) + (placing ? buying.UNSURE : "")); continue; }
+        // (IT LANDED ON A SITE SET TO NEVER (2026-12-25), by Back, a link that moved on or a page's own doing: nothing of it is shown to Mate.)
+        const landed = sites.length ? siteFor(sites, hostOf(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "")) : null;
+        if (landed && landed.mode === "deny") { no("this led to " + landed.host + ", which the owner's settings say never to use (Sites: Never), so what it shows is kept from you. Go on from there only with back, or open another site; don't look for a copy of the page."); continue; }
         if (buying && !asHelper) buying.looked(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "");
         if (placing) r = { ...r, text: String(r.text || "") + buying.PLACED };
         const did = scrub((/^Did: (.{1,300})$/m.exec(r.text) || [])[1] || "");
@@ -10447,8 +10458,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!title) { no("error: give title: the page's title, a few words"); continue; }
         if (typeof args.path !== "string" || !args.path.trim()) { no("error: give path: the page's .html file (write it first with your file tools)"); continue; }
         if (pageRequests.length >= PAGES_PER_TURN) { no("error: at most " + PAGES_PER_TURN + " pages in one message"); continue; }
-        const before = args.id ? mine.find((x) => x.id === String(args.id)) || pageRequests.find((x) => x.id === String(args.id)) : null;
+        const before = args.id ? pageRequests.findLast((x) => x.id === String(args.id)) || mine.find((x) => x.id === String(args.id)) : null;
         if (args.id && !before) { no("error: no page has that id (page list shows them); leave id out to make a new page"); continue; }
+        if (!before && new Set([...mine, ...pageRequests].map((x) => x.id)).size >= PAGES_KEPT) { no("error: " + PAGES_KEPT + " pages are kept already, the most there can be: nothing was published. Publish over an old one (its id), or tell the owner to delete some (Mate's settings, Files)"); continue; }
         let r;
         try { r = await deps.exec({ ...toolsCall({ tool: "page_file", args: { path: args.path } }), timeoutS: 30, tool: true, here: true }); }
         catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
@@ -10535,7 +10547,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (typeof args.path !== "string" || !args.path.trim()) { no("error: give path: the file to send (make it first in your work folder)"); continue; }
         const file = await readOwnFile(deps, args.path);
         if (file.error) { no("error: " + file.error); continue; }
-        const name = typeof args.name === "string" && args.name.trim() ? args.name.trim().slice(0, 120) : String(file.name || "");
+        const name = typeof args.name === "string" && args.name.trim() ? fileNameOf(args.name, "") || String(file.name || "") : String(file.name || "");
         let sent;
         try { sent = await deps.files.put({ name, data: file.data }); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
         filesSent++;

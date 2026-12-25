@@ -82,14 +82,15 @@ export const loginList = (list) => list.map((x) => ({ id: x.id, site: x.site, us
 
 /**
  * A login kept for a site (one per site and username: saving again replaces it, keeping its id and, unless a new one is
- * given, its hint); the oldest goes past LOGINS_MAX. `made`: a password Gloopy's computer made for a new account.
+ * given, its hint); the oldest goes past LOGINS_MAX, or, with `room`, a new one is not kept (null) when the Vault is full. `made`: a password Gloopy's computer made for a new account.
  */
-export const saveLogin = (env, bucket, uid, { site, username = "", password, hint, nickname, made = false }, now = Date.now()) => changing(async (ver) => {
+export const saveLogin = (env, bucket, uid, { site, username = "", password, hint, nickname, made = false, room = false }, now = Date.now()) => changing(async (ver) => {
   const s = loginSite(site);
   if (!s || typeof password !== "string" || !password || password.length > PASSWORD_MAX) return null;
   const u = String(username == null ? "" : username).trim().slice(0, USERNAME_MAX);
   const all = await readLogins(env, bucket, uid, ver);
   const old = all.find((x) => loginSite(x.site) === s && x.username === u);
+  if (room && !old && all.length >= LOGINS_MAX) return null;
   const h = typeof hint === "string" ? cleanHint(hint) : old && old.hint ? old.hint : "";
   const nick = typeof nickname === "string" ? cleanNickname(nickname) : old && old.nickname ? old.nickname : "";
   const item = { id: old ? old.id : newId(), site: s, username: u, password, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(made ? { made: true } : {}), ...(made && old && old.password !== password ? { before: old.password } : {}), at: now };
@@ -253,10 +254,11 @@ const cleanCvc = (c) => (/^\d{3,4}$/.test(String(c == null ? "" : c).trim()) ? S
  * given), with its security code when one is given; the oldest goes past CARDS_MAX. `default`: the one Gloopy pays with
  * first (only one is).
  */
-export const saveCard = (env, bucket, uid, { number, month, year, name = "", postal = "", cvc = "", nickname, hint, default: dflt }, now = Date.now()) => changing(async (ver) => {
+export const saveCard = (env, bucket, uid, { number, month, year, name = "", postal = "", cvc = "", nickname, hint, default: dflt, room = false }, now = Date.now()) => changing(async (ver) => {
   const digits = String(number || "").replace(/\D/g, "");
   if (!/^\d{12,19}$/.test(digits) || !luhn(digits) || !(month >= 1 && month <= 12) || !(year >= 2000)) return null;
   const all = await readCards(env, bucket, uid, ver), old = all.find((x) => x.number === digits);
+  if (room && !old && all.length >= CARDS_MAX) return null; // (Never one of theirs pushed out by a tick on a form.)
   const nick = typeof nickname === "string" ? cleanNickname(nickname) : old && old.nickname ? old.nickname : "";
   const h = typeof hint === "string" ? cleanHint(hint) : old && old.hint ? old.hint : "";
   const code = cleanCvc(cvc) || (old && old.cvc) || "";

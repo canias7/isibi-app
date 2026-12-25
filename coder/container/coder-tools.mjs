@@ -26,7 +26,7 @@ import https from "node:https";
 import tls from "node:tls";
 import { gateStream } from "./coder-gatestream.mjs";
 import net, { isIP, BlockList } from "node:net";
-import { asText } from "./coder-text.mjs";
+import { asText, fitName } from "./coder-text.mjs";
 import { isMain, dropOwnNodeEnv } from "./coder-own.mjs";
 import { workflowStep } from "./coder-agents.mjs";
 
@@ -3175,9 +3175,10 @@ export const FILES_DIR = "files", FILE_SEND_MAX = 5 * 1024 * 1024;
 const fileName = (n) => typeof n === "string" && /^[^/\\\0\n\r]{1,120}$/.test(n) && !n.startsWith(".") && n.trim() === n;
 export async function toolSaveFile({ name, data }) {
   if (!fileName(name) || typeof data !== "string" || !/^[A-Za-z0-9+/]*=*$/.test(data)) fail("give a file: its name and data");
+  name = fitName(name); // (A long name in letters of 3 bytes each is more than a disk takes.)
   const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
-  for (let n = 1; n < 100; n++) {
-    const { abs, rel } = await inside(join(ROOT, FILES_DIR, n === 1 ? name : stem + " (" + n + ")" + ext));
+  for (let n = 1; n <= 100; n++) { // (The hundredth and on by the time: a phone calls every picture "image.jpg".)
+    const { abs, rel } = await inside(join(ROOT, FILES_DIR, n === 1 ? name : stem + " (" + (n < 100 ? n : Date.now()) + ")" + ext));
     await mkdir(dirname(abs), { recursive: true });
     let fh;
     try { fh = await openFile(abs, "wx"); } catch (e) { if (e && e.code === "EEXIST") continue; throw e; }
@@ -3194,9 +3195,10 @@ export async function toolSaveFile({ name, data }) {
 export const UPLOADS_DIR = ".coder-files";
 export async function toolSaveUpload({ name, data }) {
   if (!fileName(name) || typeof data !== "string" || !/^[A-Za-z0-9+/]*=*$/.test(data)) fail("give a file: its name and data");
+  name = fitName(name); // (A long name in letters of 3 bytes each is more than a disk takes.)
   const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
-  for (let n = 1; n < 100; n++) {
-    const { abs, rel } = await inside(join(ROOT, UPLOADS_DIR, n === 1 ? name : stem + " (" + n + ")" + ext));
+  for (let n = 1; n <= 100; n++) { // (The hundredth and on by the time: a phone calls every picture "image.jpg".)
+    const { abs, rel } = await inside(join(ROOT, UPLOADS_DIR, n === 1 ? name : stem + " (" + (n < 100 ? n : Date.now()) + ")" + ext));
     await mkdir(dirname(abs), { recursive: true });
     let fh;
     try { fh = await openFile(abs, "wx"); } catch (e) { if (e && e.code === "EEXIST") continue; throw e; }
