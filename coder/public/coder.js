@@ -4347,7 +4347,7 @@
     // (THIS COMPUTER, 2026-12-24: Manual or Auto and the folders of the Gloopys here. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
-    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || !['computer', 'files', 'memory'].includes(k)) : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
+    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || !['computer', 'files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
     if (!PAGES.length) { note(((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.'); return; }
     const st = {
       perms: (acct && pr.data.permissions) || {}, permList: (acct && pr.data.list) || [], permModes: (acct && pr.data.modes) || ['ask', 'allow', 'deny'],
@@ -4534,12 +4534,13 @@
         : st.page === 'vault' ? vaultHTML()
         : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2><div class="gls-pcs"></div>' + sec.browser() + voiceSetHTML()
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
+        : st.page === 'phone' ? '<h2 class="cd-gset-pt">' + window.gfPhoneTools.title + '</h2><div class="gls-set"></div>'
         : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
       box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
-      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
+      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own && st.page === 'phone') window.gfPhoneTools.settings(own, call); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
       if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -21249,6 +21250,18 @@
     heard: (id) => { if (!GLS()) return; if (id && S.project && S.project.id === id && S.phase === 'chat' && !S.running && !S.sending) reloadChat(id).catch(() => {}); if (S.root && !S.root.hidden) GL.refresh(); },
     onScreen: () => (S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur && !(PHU() && PHU().listOpen()) ? S.project.id : ''),
     show: (id) => { if (GLS()) return GL.openOne(id); try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ } },
+    // What came from another app, Siri or a shortcut (phone-tools.js): in that Mate's box; `send`: sent as well, unless something was being written there.
+    give: async (id, { text = '', files = [], send = false } = {}) => {
+      if (!GLOOPY || S.glOff) return false;
+      const on = () => S.phase === 'chat' && S.project && S.project.id === id && !S.opening && S.root && S.root.querySelector('#cdIn');
+      for (let i = 0; i < 100 && !on(); i++) { if (i === 0 || i === 40) Promise.resolve(view.show(id)).catch(() => {}); await new Promise((ok) => setTimeout(ok, 100)); }
+      if (!on()) return false;
+      const had = !!(S.draft || (S.pics || []).length || (S.attach || []).length); if (text) S.draft = S.draft ? S.draft + '\n' + text : text;
+      draw(); if (files.length) await addPics(files);
+      const box = S.root.querySelector('#cdIn'); if (!box) return false; if (text) box.value = S.draft; box.focus();
+      if (send && !had && !files.length) sendTyped(box);
+      return true;
+    },
     newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
     _state: S,
   };
