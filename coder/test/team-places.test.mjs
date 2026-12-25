@@ -10,6 +10,7 @@ import { eraseDue } from "../src/team-routes.mjs";
 import { ownerSkills, ownerPluginParts } from "../src/coder-plugins.mjs";
 import { readPermissions } from "../src/coder-routes.mjs";
 import { triggerHookCall } from "../src/coder-schedules.mjs";
+import { handleLegal } from "../src/coder-legal.mjs";
 import { chatPreview, handlePreview } from "../src/coder-apppreview.mjs";
 
 const DAY = 86400000;
@@ -243,4 +244,9 @@ run("a cloud chat's app preview: somebody removed is out of an address and a coo
   const later = await got(); await ana.post(url + "/remove", { uid: mia.id });
   assert.equal((await go(home, { cookie })).status, 403, "the cookie"); const c2 = ((await go(later)).headers.get("set-cookie") || "").split(";")[0]; assert.equal((await go(home, { cookie: c2 })).status, 403, "a fresh address");
   assert.equal((await mia.get("/projects/" + id + "/term", { team: t.id })).status, 403, "and its terminal");
+});
+test("Privacy and Terms speak of teams while teams are on, and only then", async () => {
+  const says = async (path, o) => (await handleLegal(new Request("https://gofarther.dev" + path), path, o)).text();
+  for (const path of ["/privacy", "/terms"]) { assert.ok(!(await says(path, {})).includes('id="teams"')); assert.ok(!(await says(path, { plans: true })).includes('id="teams"')); for (const plans of [true, false]) assert.match(await says(path, { plans, teams: true }), /id="teams"/); }
+  assert.match(await says("/privacy", { teams: true }), /can read what people with a Premium or a Standard seat ask/);
 });
