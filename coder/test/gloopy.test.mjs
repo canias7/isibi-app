@@ -3157,7 +3157,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   const P = await import("../container/gloopy-permissions.mjs");
   assert.equal(P.TESTING, true);
   assert.deepEqual(P.AFTER_TESTING, { buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-  assert.deepEqual(P.ALL_KEYS.filter((k) => (k === "t_outside" ? "ask" : P.DEFAULTS[k] !== "allow")), ["security", "close"], "while testing, everything else is allowed but files outside its folder on your own computer");
+  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["security", "close", "t_outside"], "while testing, everything else is allowed but files outside its folder on your own computer");
   const perms = await (await go("projects/" + GLOOPY_ID + "/permissions")).json();
   assert.deepEqual([perms.testing, perms.default, perms.defaults.send], [true, "allow", "allow"]);
 });
