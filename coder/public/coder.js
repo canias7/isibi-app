@@ -1177,21 +1177,11 @@
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
     const opened = openProject(S.many ? await GL.load(g.data) : g.data.gloopy.id);
     opened.then(() => desktopRouteSync()).catch(() => {});
-    gloopyWaitWatch();
     return opened;
   }
-  // A MESSAGE THAT WAITS FOR A COMPUTER (2026-12-24: Gloopy's is off, all are in use, or it works in another chat) goes out by
-  // itself: while one waits here the chat is looked at now and then, and loaded once it has gone.
-  function gloopyWaitWatch() {
-    if (S.gloopyWaitT) return;
-    S.gloopyWaitT = setInterval(async () => {
-      if (document.hidden || !S.root || S.root.hidden || !S.project || S.running || S.sending || !(S.queue || []).length) return;
-      const id = S.project.id, turn = Number(S.project.turn) || 0;
-      const r = await call('/projects/' + encodeURIComponent(id) + '/state?since=0');
-      const p = r.status === 200 && r.data ? r.data.project : null;
-      if (p && S.project && S.project.id === id && !S.running && !S.sending && (p.status === 'running' || (Number(p.turn) || 0) > turn)) reloadChat(id);
-    }, 8000);
-  }
+  // A MESSAGE THAT WAITS FOR A CLOUD COMPUTER shows its place in the line, and the chat loads once it has gone (wait-line.js, 2026-12-25).
+  let waitLn = null;
+  const waitLineHTML = () => ((waitLn = waitLn || (window.makeWaitLine ? window.makeWaitLine({ S, call, esc, reload: (id) => reloadChat(id), queued: queuedNow, cloud: (p) => (GLOOPY ? !p.here : isCloudChat(p)) }) : null)) ? waitLn.html() : '');
   // GLOOPY'S BROWSER, THROUGH THIS COMPUTER (the owner, 2026-11-11: "Yes do that"; Grok Bot's "Route traffic through
   // this computer"): only in the Go Farther app (its preload gives the page these four controls). While the switch is
   // on, the app keeps a link to Gloopy's computer, with a ticket the page gets for it: at load, and every 50 minutes
@@ -7491,7 +7481,7 @@
     // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
     if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
-    out.push(queueHTML());
+    out.push(queueHTML() + waitLineHTML());
     return chatAvatars(out).join('');
   }
   // CHAT AVATARS (owner-approved look, 2026-12-12): your messages on the right with your round picture beside them (the one
