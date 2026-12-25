@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: cloud chats can be archived, tell you when they finish, and work on several repositories
+
+- **Archive a cloud chat** from its ⋯ menu, at the top of the chat or in the list. It stops what it was doing and moves under Archived.
+  You can still read it; Unarchive brings it back with its files. Its timers don't run meanwhile.
+- **You are told when a cloud chat finishes, needs an answer or needs a yes** and you aren't looking at it, short jobs too: on the website
+  and in a phone's browser once it is turned on there, and in the desktop app while it is open. A chat that waits for you has a dot in the list.
+- **One cloud chat can work on up to four repositories.** Pick them when starting, or add and take out with the + and ✕ under the message box.
+  Each has its own branch, its own changes and its own pull request.
+- Not yet: notifications in the phone app itself (needs Apple's and Google's push keys), and Auto-fix on the added repositories' pull requests.
+- Not tried live yet: it needs a deploy and the host. Tests: `cloud-rest-1224`, `cloud-rest-page-1224`.
+
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 
 - **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and

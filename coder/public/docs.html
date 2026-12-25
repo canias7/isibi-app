@@ -109,6 +109,8 @@
       <a href="#cloud-chats">Local and cloud chats</a>
       <a class="dc-sub" href="#cl-choose">Choosing where a chat runs</a>
       <a class="dc-sub" href="#cl-code">What a cloud chat works on</a>
+      <a class="dc-sub" href="#cl-archive">Archiving a cloud chat</a>
+      <a class="dc-sub" href="#cl-told">Being told when it's done</a>
       <a class="dc-sub" href="#cl-env">Cloud environments</a>
       <a class="dc-sub" href="#cl-computer">The computer it runs on</a>
       <a href="#keep-chats">Keeping chats</a>
@@ -853,8 +855,25 @@
         <h3 id="cl-code">What a cloud chat works on</h3>
         <ul>
           <li><b>A GitHub repository:</b> choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.</li>
+          <li><b>Several repositories:</b> once one is chosen, <b>Add repository</b> puts up to three more in the same chat, each with the branch it starts from. Coder can change all of them in one go. Each has the chat's branch in its own repository, its own changes (<b>See changes</b> has a repository list) and its own pull request line.</li>
+          <li>In a chat that is going, the repositories are listed under the message box. The <b>+</b> adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The <b>✕</b> takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Auto-fix looks after the first repository's pull request only.</li>
           <li><b>Start from scratch:</b> an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.</li>
           <li>Each cloud chat has its own folder, so two chats never change each other's files.</li>
+        </ul>
+
+        <h3 id="cl-archive">Archiving a cloud chat</h3>
+        <ul>
+          <li>Open the chat's <b>⋯</b> menu, at the top right of the chat or on its row in the list, then <b>Archive</b>. The chat leaves the list and shows under <b>Archived</b>, at the end of it.</li>
+          <li>Archiving stops what the chat is doing, its background commands and its Auto-fix. Its own timers don't run while it is archived. A scheduled task whose run was in that chat shows that run as Cancelled; the task itself goes on, in new chats.</li>
+          <li>Its messages, files and branch are kept. You can read an archived chat, but not write in it. <b>Unarchive</b>, in its menu or in place of the message box, brings it back, and it goes on where it was.</li>
+        </ul>
+
+        <h3 id="cl-told">Being told when it's done</h3>
+        <ul>
+          <li>When a cloud chat finishes, asks you something, needs your approval or breaks off, and you aren't looking at it, you get a notification. A click on it opens the chat. In the list, a chat that waits for you has a dot.</li>
+          <li>On the website, turn it on once for each browser: Settings, General, <b>On for this computer</b> (or phone). It then works with the page closed. On an iPhone, add gofarther.dev to the Home Screen first.</li>
+          <li>The desktop app shows them while it is open; minimized is fine. The phone app has none yet: use the website in your phone's browser for them.</li>
+          <li>Two switches there choose what you are told, on all your devices: <b>When a job finishes</b> and <b>When Coder needs you</b>.</li>
         </ul>
 
         <h3 id="cl-env">Cloud environments</h3>
