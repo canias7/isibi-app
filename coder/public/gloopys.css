@@ -171,7 +171,6 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-seg input:checked + span { background: var(--gl-bx); color: var(--gl-tx); }
 .gls-ro { display: flex; align-items: center; justify-content: space-between; margin-top: 13px; }
 .gls-ro .gls-l { margin: 0; }
-.gls-ro .gf-ro-menu { left: auto; right: 0; }
 .gls-when { display: flex; gap: 8px; }
 .gls-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .gls-days label > span { display: block; padding: 5px 10px; border: 1px solid var(--gl-ln); border-radius: 99px; font-size: 13px; }
@@ -284,3 +283,11 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 #gfGloopyApp.gls .gls-coder .cd-secret-btns > button { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 /* (With its card open the title says it already; still there for a screen reader.) */
 #gfGloopyApp.gls .gls-coder-st.is-card { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* A big phone on its side: the row to type into the page stays in sight, whatever scrolls. (2026-12-25) */
+@media (max-height: 520px) {
+  #gfGloopyApp.gls .cd-scr-mid { justify-content: safe center; padding-bottom: 12px; }
+  #gfGloopyApp.gls .cd-scr:not(.ph-scr) .cd-scr-pic { max-width: max(160px, calc((100vh - 245px) * 1.6)); }
+  #gfGloopyApp.gls .cd-scr-mid > .cd-scr-touch { position: sticky; bottom: -12px; z-index: 1; padding: 6px 0; background: var(--gl-side); }
+  .cd-scr-touch .cd-web-in { flex: 1 1 160px; }
+}

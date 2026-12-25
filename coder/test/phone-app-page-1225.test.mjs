@@ -108,8 +108,8 @@ test("PA6 Android's back button closes one thing at a time, then leaves the app 
   for (const [id, k] of [["ctPane", "ct"], ["cvPane", "cv"]]) { await p.evaluate(([i, d]) => { const old = document.getElementById(i); if (old) old.remove(); const e = document.createElement("div"); e.id = i; e.style.cssText = "position:fixed;inset:0;z-index:99"; const b = document.createElement("button"); b.dataset[d] = "shut"; b.textContent = "x"; b.onclick = () => e.remove(); e.append(b); document.body.append(e); }, [id, k]); await back(); assert.equal(await p.locator("#" + id).isVisible(), false, id); await list(false); }
   await p.waitForSelector("#cdMenu"); await back(); await list(true); await p.tap("#phMenu"); await back(); assert.equal(await p.locator(".ph-draw").count(), 0); await list(true);
   await p.tap("#phMenu"); await p.tap('.ph-draw [data-go="pages"]'); await p.waitForFunction(() => window.CoderPage.cur); await back(); await p.waitForFunction(() => !window.CoderPage.cur); await list(true);
-  await p.tap("#phAdd"); await p.waitForSelector("[data-ro-btn]"); await p.click("[data-ro-btn]"); await p.waitForSelector('[role="menu"]:visible, [role="listbox"]:visible, [role="dialog"]:visible'); await back();
-  assert.equal(await p.locator("[data-ro-btn][aria-expanded=true]").count(), 0); assert.deepEqual(await a.calls("App.minimizeApp"), []);
+  await p.tap("#phAdd"); await p.waitForSelector("[data-ce-btn]"); await p.click("[data-ce-btn]"); await p.waitForSelector('[role="menu"]:visible, [role="listbox"]:visible, [role="dialog"]:visible'); await back();
+  assert.equal(await p.locator("[data-ce-btn][aria-expanded=true]").count(), 0); assert.deepEqual(await a.calls("App.minimizeApp"), []);
   await back(); await list(true); assert.deepEqual(await a.calls("App.minimizeApp"), []); await back(); assert.equal((await a.calls("App.minimizeApp")).length, 1); assert.equal(a.asked.some(([k]) => /\/stop$/.test(k)), false);
   assert.deepEqual(a.errors, []); await a.ctx.close();
 });

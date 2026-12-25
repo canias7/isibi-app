@@ -845,7 +845,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - In the desktop app, a new chat has a button under the message box that says Local or Cloud. It opens a small menu, Runs on. Choose before the first message: a chat stays where it started. The app remembers your last choice.
 
-- The website and the phone app have cloud chats only. On the website, Open desktop app beside Local opens the app, or its download page if it isn't installed.
+- The website and the phone app have cloud chats only, so there Cloud is a label, not a button. For chats on your computer, get the desktop app.
+
+- Each chat keeps its own message box: words, pictures and files you haven't sent stay there when you open another chat or a new one, and are back when you return.
 
 - A local chat shows only on its own computer. A cloud chat shows everywhere you sign in; in the desktop app's list it has a small cloud beside its name.
 

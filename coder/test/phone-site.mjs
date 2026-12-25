@@ -47,14 +47,14 @@ export function answers(over = {}) {
 }
 
 /** Opens the page. `api(key, body)`: an answer of the test's own ([status, body] or a body), before the stand-ins above. */
-export async function site(browser, { width = 390, height = 844, dark = false, ua = "", touch = true, start = "/", signedOut = false, init = "", api = null, ready = true, reduced = false, scale = 1, list = false } = {}) {
+export async function site(browser, { width = 390, height = 844, dark = false, ua = "", touch = true, start = "/", signedOut = false, init = "", api = null, ready = true, reduced = false, scale = 1, list = false, who = "" } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, serviceWorkers: "block", deviceScaleFactor: scale, ...(ua ? { userAgent: ua } : {}), ...(reduced ? { reducedMotion: "reduce" } : {}) });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) { /* none */ } });
   if (init) await ctx.addInitScript(init);
   const errors = [], posts = [], std = answers();
   await ctx.route(ORIGIN + "/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method(), key = m + " " + u.pathname;
-    if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: signedOut ? AUTH_OUT : AUTH_IN });
+    if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: signedOut ? AUTH_OUT : AUTH_IN + (who ? "window.Auth.userId = () => " + JSON.stringify(who) + ";" : "") });
     if (u.pathname.startsWith("/page/")) return route.fulfill({ contentType: "text/html", body: "<!doctype html><h1>A page</h1>" });
     if (u.pathname.startsWith("/api/")) {
       let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch { body = {}; }

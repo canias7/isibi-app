@@ -1200,6 +1200,7 @@
   }
   // GLOOPY'S TAB (owner, 2026-11-09): your one Gloopy, made the first time it is asked for; its chat opens at once.
   async function loadGloopy() {
+    if (!S.placeRead) { S.placeRead = true; placeBack(); }
     loadSettings().then(() => draw());
     S.phase = 'loading'; draw();
     // (NOT SWITCHED ON YET, IN THE DESKTOP APP'S OWN PLACE FOR IT, 2026-12-24: its real screens, and nothing is asked of the server. gloopys.js off.)
@@ -1269,11 +1270,12 @@
   function navMark(own) { S.navSeq = (S.navSeq || 0) + 1; if (own !== true) S.navAt = Date.now(); }
   // WHERE YOU ARE AND WHAT YOU TYPED, KEPT FOR A RELOAD OR A CRASH OF THIS PAGE (2026-12-22): it came back on the newest chat, with the
   // words typed in another chat gone or in that one's box. In this window only (sessionStorage), never a private chat.
-  const PLACE_KEY = 'gf_place', PLACE_MAX = 1000000;
+  // (Mate too since 2026-12-25: each Mate's words are back in its box; which one opens is Mate's own, gf_gloopy_last.)
+  const PLACE_KEY = GLOOPY ? 'gf_place_mate' : 'gf_place', PLACE_MAX = 1000000;
   let placeWas = '';
   function placeKeep() {
-    if (GLOOPY || PANE || !S.who || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
-    const priv = (id) => !!id && isPrivateId(id), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
+    if (PANE || !S.who || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
+    const priv = (id) => !!id && (isPrivateId(id) || (id === NEW_BOX && !!S.nlPrivate)), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
     if (S.phase === 'chat' && (!at || priv(at))) return;
     const box = (d) => (String(d.draft || '').trim() ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
     for (const [id, d] of Object.entries(S.drafts || {})) { const b = priv(id) || !d ? null : box(d); if (b) boxes[id] = b; }
@@ -1285,13 +1287,13 @@
   /** What was kept, once, for the same person: the boxes are filled again -> the chat it was on ('' the new-chat screen), or null. */
   function placeBack() {
     let k = null; try { k = JSON.parse(sessionStorage.getItem(PLACE_KEY) || 'null'); sessionStorage.removeItem(PLACE_KEY); } catch (e) { k = null; }
-    if (!k || GLOOPY || PANE || !S.who || k.who !== S.who || typeof k.at !== 'string') return null;
+    if (!k || PANE || !S.who || k.who !== S.who || typeof k.at !== 'string') return null;
     for (const [id, b] of Object.entries(k.boxes || {})) if (!S.drafts[id]) S.drafts[id] = { draft: String(b.draft || ''), pics: [], comments: [], attach: [], pastes: Array.isArray(b.pastes) ? b.pastes : [] };
     if (k.here && !S.draft) { S.draft = String(k.here.draft || ''); S.pastes = Array.isArray(k.here.pastes) ? k.here.pastes : []; }
     if (k.of && !S.draftOf) S.draftOf = k.of;
     return k.at;
   }
-  function placeWatch() { if (S.placeOn || GLOOPY || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); setInterval(placeKeep, 1000); }
+  function placeWatch() { if (S.placeOn || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); setInterval(placeKeep, 1000); }
   async function showPicker(mode, own) {
     navMark(own);
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
@@ -1300,7 +1302,7 @@
     sureCloseAll(); S.lpr = null;
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
-    stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; sideShut(own); draw();
+    stopPoll(); keepDraft(S, NEW_BOX); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; sideShut(own); draw();
     // (GitHub's status unknown or old here: asked first, so the picker never shows Connect GitHub by mistake. 2026-12-10.)
     if (ghStale()) { await ghEnsure(); draw(); }
     // (GITHUB IS ONLY ASKED WHEN IT IS CONNECTED, 2026-12-04: disconnected, the request could only answer 409, a red line
@@ -5238,6 +5240,8 @@
   // attached or commented stays with its chat; a new chat starts empty. The landing page's ask goes to the first.
   // (Filed under the chat whose draft is in the box, st.draftOf, not the open chat, which is empty while one loads or after
   // a failed open: so a draft never moves into another chat. the reference app never carries unsent text to another session.)
+  // (NEW CHAT IS A BOX OF ITS OWN TOO, 2026-12-25: the open chat's words and pictures went along into it, and away from their chat.)
+  const NEW_BOX = 'new';
   function keepDraft(st, id) {
     const was = st.draftOf || null;
     if (was === id) return;
@@ -5246,6 +5250,7 @@
     // next chat's box and was sent there, to another folder's Coder.)
     if (was) st.drafts[was] = { draft: st.draft, pics: st.pics, comments: st.comments, attach: st.attach || [], pastes: st.pastes || [] };
     const kept = st.drafts[id]; delete st.drafts[id];
+    if (kept && !was && st.draft && st.draft !== kept.draft) kept.draft = st.draft + (kept.draft ? '\n' + kept.draft : ''); // (the landing page's ask joins it)
     if (was || kept) { st.draft = kept ? kept.draft : ''; st.pics = kept ? kept.pics : []; st.comments = kept ? kept.comments : []; st.attach = kept && Array.isArray(kept.attach) ? kept.attach : []; st.pastes = kept && Array.isArray(kept.pastes) ? kept.pastes : []; st.mention = null; }
     // (Schedule's "Create with Coder": its start waits in the box of the next chat opened.)
     if (st.askNext && !kept) { st.draft = st.askNext; st.askNext = ''; }
@@ -8316,13 +8321,15 @@
         (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="Mate’s screen" draggable="false">') + '</div>';
     const asks = (w.control && w.chooser ? '<div class="cd-scr-ask"><span>The page asks for a file.</span><label class="cd-web-pick">Choose a file<input type="file" id="cdWebFile" hidden></label></div>' : '') +
         (w.control && w.key ? '<div class="cd-scr-ask"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') +
-        // (A phone or tablet, 2026-12-25: the picture brings no keyboard up and has no wheel, so typing and scrolling have their own row.)
-        (w.control && !w.none && TOUCH ? '<div class="cd-web-tools cd-scr-touch"><input id="cdWebType" class="cd-web-in" type="text" placeholder="Type into the page" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webBox || '') + '"><button type="button" id="cdWebSend">Type</button><button type="button" data-web-key="Enter">Enter</button><button type="button" data-web-key="Tab">Tab</button><button type="button" data-web-key="Backspace" aria-label="Backspace">⌫</button><button type="button" data-web-scroll="-600" aria-label="Scroll up">↑</button><button type="button" data-web-scroll="600" aria-label="Scroll down">↓</button></div>' : '');
+        '';
+    // (A phone or tablet, 2026-12-25: the picture brings no keyboard up and has no wheel, so typing and scrolling have their own row.)
+    // (In its own place on a phone, under what scrolls: with the phone on its side it was below the picture, out of sight.)
+    const tools = (w.control && !w.none && TOUCH ? '<div class="cd-web-tools cd-scr-touch"><input id="cdWebType" class="cd-web-in" type="text" placeholder="Type into the page" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webBox || '') + '"><button type="button" id="cdWebSend">Type</button><button type="button" data-web-key="Enter">Enter</button><button type="button" data-web-key="Tab">Tab</button><button type="button" data-web-key="Backspace" aria-label="Backspace">⌫</button><button type="button" data-web-scroll="-600" aria-label="Scroll up">↑</button><button type="button" data-web-scroll="600" aria-label="Scroll down">↓</button></div>' : '');
     if (PHU()) {
       const say = w.msg || (w.control && ho ? ho.task : phDoing()), name = GLS() ? GL.name() : 'Mate';
       return '<aside class="cd-scr ph-scr" id="cdScr" role="dialog" aria-label="' + esc(name) + '’s computer"><div class="ph-scr-top"><button type="button" id="cdPhX" aria-label="Close">' + PHU().ic('x', 25, 2.2) + '</button><span class="ph-who"><b>' + esc(name) + '’s computer</b><small role="status">' + (tag[0] === 'is-work' ? '<i class="ph-dot"></i>' : '') + tag[1] + '</small></span>' +
           (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') + '</div>' +
-        '<div class="ph-scr-mid">' + pic + '<p class="ph-cap" role="status">' + esc(say) + '</p>' + asks + '</div>' +
+        '<div class="ph-scr-mid">' + pic + '<p class="ph-cap" role="status">' + esc(say) + '</p>' + asks + '</div>' + tools +
         '<div class="ph-scr-btns">' + (w.control ? '<button type="button" class="ph-b1" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
           : '<button type="button" class="ph-b1" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>Take control</button>' + (S.running ? '<button type="button" class="ph-b2" id="cdPhStop"' + (S.stopping ? ' disabled' : '') + '>' + (S.stopping ? 'Stopping…' : 'Stop') + '</button>' : '')) + '</div></aside>';
     }
@@ -8330,7 +8337,7 @@
         (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') +
         '<button type="button" class="cd-scr-b" id="cdScrFull" aria-label="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" data-tip="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" aria-pressed="' + !!S.scrFull + '">' + FULL_IC + '</button>' +
         '<button type="button" class="cd-scr-b" id="cdWebClose" aria-label="Close" data-tip="Close">✕</button></div>' +
-      '<div class="cd-scr-mid">' + pic + asks +
+      '<div class="cd-scr-mid">' + pic + asks + tools +
         (w.control && ho ? '<p class="cd-scr-msg">' + esc(ho.task) + '</p>' : '') +
         (w.control ? '<button type="button" class="cd-scr-take" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
           : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>' + (busy ? 'Stop and take control' : 'Take control') + '</button>') +
@@ -14301,11 +14308,11 @@
     if (!S.cloudOn) { S.clErr = 'Cloud chats are not on yet.'; return draw(); }
     // (One name for this new chat until it is made: a request sent again never makes a second one.)
     c.cid = c.cid || 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
-    const carry = { pics: S.pics || [], attach: S.attach || [], pastes: (S.pastes || []).slice() }, typed0 = S.draft, draftOf0 = S.draftOf || null, nav0 = S.navSeq || 0;
+    const carry = { pics: S.pics || [], attach: S.attach || [], pastes: (S.pastes || []).slice() }, typed0 = S.draft, draftOf0 = S.draftOf || NEW_BOX, nav0 = S.navSeq || 0;
     const pend = S.nlPending = { text, at: Date.now(), pastes: carry.pastes.slice() };
     S.clErr = ''; c.menu = ''; draw();
     const back = (why) => {
-      S.nlPending = null; S.draft = userPastes(text).text; S.pastes = carry.pastes.slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
+      S.nlPending = null; keepDraft(S, draftOf0); S.draft = userPastes(text).text; S.pastes = carry.pastes.slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
       S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
       S.clErr = String(why || 'The chat could not be started.').replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
       draw();
@@ -14319,12 +14326,27 @@
     }
     c.cid = '';
     S.projects = [entryOf(p), ...(S.projects || []).filter((x) => x.id !== p.id)];
+    // (Files read on the new-chat screen go to the chat's own storage now that it has one.)
+    const putFiles = async () => {
+      const up = [];
+      for (const f of carry.attach) {
+        if (f.id) { up.push(f); continue; }
+        let blob = null; try { const b = atob(String(f.data || '')); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); blob = new File([a], f.name, { type: f.type || '' }); } catch (e) { blob = null; }
+        const u = blob ? await call('/projects/' + encodeURIComponent(p.id) + '/files', { method: 'PUT', raw: blob }) : null;
+        if (u && u.status === 200 && u.data && u.data.file) up.push({ id: u.data.file.id, name: u.data.file.name, size: u.data.file.size, type: f.type, ...(f.pages ? { pages: f.pages } : {}) });
+        else note((u && u.data && u.data.error) || f.name + ' could not be attached.');
+      }
+      return up;
+    };
     // (Another chat opened while this one was being made: it stays, and the message waits in the new chat's box.)
-    const aside = () => {
+    const aside = async () => {
       if (S.nlPending === pend) S.nlPending = null;
       S.drafts = S.drafts || {}; S.drafts[p.id] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: [], pastes: carry.pastes.slice() };
       if (S.phase === 'pick' && S.draft === typed0) { S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; }
+      else if (S.draftOf !== draftOf0 && S.drafts[draftOf0] && S.drafts[draftOf0].draft === typed0) delete S.drafts[draftOf0]; // (it is that chat's now, not New chat's)
       joinRecents(p, text); draw();
+      const up = await putFiles(); if (!up.length) return;
+      if (S.draftOf === p.id) { S.attach = [...up, ...(S.attach || [])]; draw(); } else if (S.drafts[p.id]) S.drafts[p.id].attach = [...up, ...(S.drafts[p.id].attach || [])];
     };
     if ((S.navSeq || 0) !== nav0) return aside();
     await openProject(p.id, true);
@@ -14332,15 +14354,7 @@
     const here = () => !!(S.project && S.project.id === p.id);
     if (!here()) return S.openFailed === p.id || S.phase === 'pick' ? back(S.error) : aside();
     if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
-    // (Files read on the new-chat screen go to the chat's own storage now that it has one.)
-    const up = [];
-    for (const f of carry.attach) {
-      if (f.id) { up.push(f); continue; }
-      let blob = null; try { const b = atob(String(f.data || '')); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); blob = new File([a], f.name, { type: f.type || '' }); } catch (e) { blob = null; }
-      const u = blob ? await call('/projects/' + encodeURIComponent(p.id) + '/files', { method: 'PUT', raw: blob }) : null;
-      if (u && u.status === 200 && u.data && u.data.file) up.push({ id: u.data.file.id, name: u.data.file.name, size: u.data.file.size, type: f.type, ...(f.pages ? { pages: f.pages } : {}) });
-      else note((u && u.data && u.data.error) || f.name + ' could not be attached.');
-    }
+    const up = await putFiles();
     if (pend.stopped) return draw();
     if (!here()) return aside();
     joinRecents(S.project, text);
@@ -14390,7 +14404,7 @@
     const pend2 = S.nlPending;
     // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
     const carry = { pics: S.pics || [], attach: S.attach || [] }, typed0 = S.draft, nav1 = S.navSeq || 0;
-    const pick0 = { pick: S.local.pick }, draftOf0 = S.draftOf || null;
+    const pick0 = { pick: S.local.pick }, draftOf0 = S.draftOf || NEW_BOX;
     // (THE CHAT JUST MADE AND NO OTHER, 2026-12-22: when it could not be made, the chat that was open before was still the page's, and
     // the new chat's first message went there, to another folder's Coder.)
     const madeP = await startLocalChat({ env: env ? env.id : '', private: !!S.nlPrivate }), made = (madeP && madeP.id) || '';
@@ -14419,7 +14433,7 @@
       const pnd = S.nlPending; S.nlPending = null;
       if (pend2.stopped) return draw();
       const why = S.local.error || S.error || 'The chat could not be started.';
-      S.draft = userPastes(text).text; S.pastes = ((pnd && pnd.pastes) || pend2.pastes || []).slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
+      keepDraft(S, draftOf0); S.draft = userPastes(text).text; S.pastes = ((pnd && pnd.pastes) || pend2.pastes || []).slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
       if (!S.local.pick) S.local.pick = pick0.pick;
       // (An environment's folder is not a pick of yours: it stayed as one once "This computer" was chosen again. 2026-12-22.)
       if (env) S.local.pick = pickWas === pick0.pick ? '' : pickWas;

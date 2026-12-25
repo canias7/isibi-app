@@ -86,6 +86,7 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-appwait-msg b { color: #edeceb }
 .gf-ro-btn { color: #d3d1cd }
 .gf-ro-btn:hover, .gf-ro-btn.is-open { border-color: #53514c; background: #252525 }
+.gf-ro-at { color: #aba69f }
 .gf-ro-caret { color: #a4a09a }
 .gf-ro-menu { background: #252525; border: 1px solid #4e4b46; box-shadow: 0 8px 28px rgba(25, 27, 30, 0.12) }
 .gf-ro-h { color: #aba69f }
@@ -93,8 +94,6 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-row.is-on { background: #302f2d }
 .gf-ro-t small { color: #a4a09a }
 .gf-ro-ck { color: #a4e6dc }
-.gf-ro-app { border: 1px solid #56534e; color: #ebedef }
-.gf-ro-app:hover { background: #302f2d }
 .cd { background: #2b2a27; color: #ebedef }
 .cd-tipbox { background: #252525; color: #e2e1df; border: 1px solid #4f4d48 }
 .cd-head { border-bottom: 1px solid #494642 }

@@ -10,7 +10,7 @@
 //   gfRunsOn.has(product)               the same, read
 //
 // In the desktop app both are there and the last choice is remembered for each product: Coder starts on Local, Gloopy on Cloud.
-// The website has cloud chats only: Local offers to open the desktop app. The phone app has cloud chats only, with no Local.
+// The website and the phone app have cloud chats only, so there is nothing to choose: "Cloud" is a plain label there, with no menu.
 (function () {
   'use strict';
   const D = window.gofartherDesktop, DESKTOP = !!(D && D.local);
@@ -47,18 +47,16 @@
   };
   function row(product, place, cur) {
     const h = has[product] || {}, on = place === cur;
-    if (place === 'local' && !DESKTOP) {
-      return '<div class="gf-ro-row gf-ro-away" role="none">' + IC.local(16) + '<span class="gf-ro-t"><b>Local</b><small>On your computer</small></span><button type="button" class="gf-ro-app" role="menuitem" data-ro-app>Open desktop app</button></div>';
-    }
     const off = h[place] !== true;
     return '<button type="button" class="gf-ro-row' + (on ? ' is-on' : '') + '" role="menuitemradio" aria-checked="' + on + '" data-ro-pick="' + place + '" data-ro-for="' + product + '"' + (off ? ' disabled' : '') + '>' + IC[place](16) +
       '<span class="gf-ro-t"><b>' + NAME[place] + '</b><small>' + (h[place] === false ? 'Not on yet' : place === 'local' ? 'On this computer' : 'Works with the app closed') + '</small></span><span class="gf-ro-ck" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
   }
-  /** The button and, while it is open, its menu. */
+  /** The button and, while it is open, its menu; where there is only the cloud, a label. */
   function html(product) {
+    if (!DESKTOP) return '<div class="gf-ro" data-ro="' + product + '"><span class="gf-ro-at">' + IC.cloud() + '<span>' + NAME.cloud + '</span></span></div>';
     const cur = now(product), isOpen = open === product;
     return '<div class="gf-ro" data-ro="' + product + '"><button type="button" class="gf-ro-btn' + (isOpen ? ' is-open' : '') + '" data-ro-btn="' + product + '" aria-haspopup="menu" aria-expanded="' + isOpen + '" aria-label="Runs on: ' + NAME[cur] + '" data-tip="Where this chat runs">' + IC[cur]() + '<span>' + NAME[cur] + '</span><i class="gf-ro-caret" aria-hidden="true">▾</i></button>' +
-      (isOpen ? '<div class="gf-ro-menu" role="menu" aria-label="Runs on"><div class="gf-ro-h" role="none">Runs on</div>' + (PHONE ? '' : row(product, 'local', cur)) + row(product, 'cloud', cur) + '</div>' : '') + '</div>';
+      (isOpen ? '<div class="gf-ro-menu" role="menu" aria-label="Runs on"><div class="gf-ro-h" role="none">Runs on</div>' + row(product, 'local', cur) + row(product, 'cloud', cur) + '</div>' : '') + '</div>';
   }
   function shut(focus) { if (!open) return; const p = open; open = ''; tell(p); if (focus) back(p); }
   const back = (p) => { const b = document.querySelector('[data-ro-btn="' + p + '"]'); if (b) b.focus(); };

@@ -4045,7 +4045,10 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
   #gfApp .cd-nl-row { flex-direction: column; align-items: stretch; }
   #gfApp .cd-nl-row > .cd-nl-left, #gfApp .cd-nl-row > .cd-nl-right { min-height: 32px; }
   #gfApp .cd-nl-ptitle { font-size: 21px; }
-  #gfApp .cd-nl-ptab { padding: 0 2px; font-size: 13px; }
+  /* (Two tabs that don't fit side by side, a small phone or large words, stand one above the other, whole. 2026-12-25.) */
+  #gfApp .cd-nl-ptabs { flex-wrap: wrap; }
+  #gfApp .cd-nl-ptab { flex: 1 1 auto; max-width: 100%; box-sizing: border-box; padding: 0 2px; font-size: 13px; }
+  #gfApp .cd-nl-ptab .cd-ell:not([id]) { white-space: normal; }
   #gfApp .cd-nl-ptab-b { gap: 6px; padding: 10px 4px; }
   #gfApp .cd-nl-ptab-b svg { width: 15px; height: 15px; }
   #gfApp .cd-nl-plist { max-height: clamp(112px, calc(100vh - 696px), 256px); }

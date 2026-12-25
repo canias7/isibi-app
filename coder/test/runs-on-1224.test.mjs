@@ -181,26 +181,19 @@ test("RO3 a chat that could not be made: the message is back in the box with the
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
-test("RO4 the website and the phone: cloud chats only; Local offers the desktop app on the website and is not there on the phone", { ...skip, timeout: 90000 }, async () => {
+/** Only the cloud: a plain label, nothing to press, no menu. */
+const label = async (p, at) => { const l = p.locator(at + ' [data-ro]'); assert.equal((await l.innerText()).trim(), "Cloud"); assert.equal(await l.locator("button").count(), 0); await l.click(); assert.equal(await p.locator(".gf-ro-menu").count(), 0); };
+test("RO4 the website and the phone: cloud chats only, so Cloud is a plain label with no menu", { ...skip, timeout: 90000 }, async () => {
   for (const dark of [false, true]) {
     const o = await open(await browser(), { where: "web", dark }), { p } = o;
     await o.newChat();
     assert.deepEqual(await p.$$eval(".gf-item[data-chat]", (xs) => xs.map((x) => x.dataset.chat)), ["shop-aaaa1"], "no chat of a computer");
-    await p.click('[data-ro-btn="coder"]');
-    assert.deepEqual((await ro(p)).rows, [["Local", null, false, "On your computer", "Open desktop app"], ["Cloud", "true", false, "Works with the app closed", ""]]);
-    await shot(p, "website-" + (dark ? "dark" : "light"));
-    // The app, and with no app there to answer, its download page.
-    await p.evaluate(() => { window.__went = []; window.gfRunsOn.go = (u) => window.__went.push(u); });
-    await p.click("[data-ro-app]"); assert.deepEqual(await p.evaluate(() => window.__went), ["gofarther://open"]);
-    await p.waitForFunction(() => window.__went.length === 2, null, { timeout: 5000 }); assert.equal(await p.evaluate(() => window.__went[1]), "/download");
-    await p.click('[data-ro-btn="coder"]'); await p.evaluate(() => { window.__went = []; }); await p.click("[data-ro-app]"); await p.evaluate(() => window.dispatchEvent(new Event("blur"))); await p.waitForTimeout(1900);
-    assert.deepEqual(await p.evaluate(() => window.__went), ["gofarther://open"], "the app came up: the page stays");
+    await label(p, ".cd-nl-left"); await shot(p, "website-" + (dark ? "dark" : "light"));
     assert.deepEqual(o.errors, []); await o.ctx.close();
 
     const f = await open(await browser(), { where: "phone", dark });
     await f.newChat();
-    await f.p.click('[data-ro-btn="coder"]');
-    assert.deepEqual((await ro(f.p)).rows.map((r) => [r[0], r[1]]), [["Cloud", "true"]]);
+    await label(f.p, ".cd-nl-left");
     assert.deepEqual(await inside(f.p), []);
     await shot(f.p, "phone-picker-" + (dark ? "dark" : "light"));
     await f.p.click(".cd-nl-ptitle"); await f.p.waitForSelector('[data-cl-repo="ana/shop"]'); assert.deepEqual(await inside(f.p), []);
@@ -219,6 +212,11 @@ test("RO5 cloud chats off: the website and the phone say so before anything is t
     assert.match(t, /Cloud chats are not on yet/); assert.equal(await o.p.$("#gfApp textarea"), null);
     assert.equal(!!(await o.p.$("#cdOpenApp")), where === "web");
     await shot(o.p, where + "-off");
+    if (where === "web") { // the app, and with no app there to answer, its download page
+      const p = o.p; await p.evaluate(() => { window.__went = []; window.gfRunsOn.go = (u) => window.__went.push(u); }); await p.click("#cdOpenApp"); assert.deepEqual(await p.evaluate(() => window.__went), ["gofarther://open"]);
+      await p.waitForFunction(() => window.__went.length === 2, null, { timeout: 5000 }); assert.equal(await p.evaluate(() => window.__went[1]), "/download");
+      await p.evaluate(() => { window.__went = []; }); await p.click("#cdOpenApp"); await p.evaluate(() => window.dispatchEvent(new Event("blur"))); await p.waitForTimeout(1900); assert.deepEqual(await p.evaluate(() => window.__went), ["gofarther://open"], "the app came up: the page stays");
+    }
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
   const o = await open(await browser(), { where: "desktop", cloud: false, kept: '{"coder":"cloud"}' }), { p } = o;
@@ -293,11 +291,7 @@ test("RO9 several Mates: New Mate asks where it runs. The app remembers it and l
     await p.evaluate(() => document.querySelector("#glsNew").click()); await p.waitForSelector(".gls-dlg");
     assert.equal(await p.locator(".gls-seg").count(), 0);
     if (where === "phone") { assert.equal(await p.locator('.gls-dlg [data-ro="gloopy"]').count(), 0); await shot(p, "phone-gloopy-new-" + (dark ? "dark" : "light")); } else {
-      await p.click('.gls-dlg [data-ro-btn="gloopy"]'); const rows = await p.$$eval(".gls-dlg .gf-ro-row", (l) => l.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
-      assert.match(rows[0], /^Local .*Open desktop app$/); assert.match(rows[1], /^Cloud .*✓$/);
-      const m = await p.locator(".gls-dlg .gf-ro-menu").boundingBox(); assert.ok(m.x >= 0 && m.x + m.width <= 1280 && m.y >= 0 && m.y + m.height <= 860);
-      await shot(p, "website-gloopy-new-" + (dark ? "dark" : "light"));
-      await p.evaluate(() => { window.gfRunsOn.go = (u) => { (window.__went = window.__went || []).push(u); }; }); await p.click(".gls-dlg [data-ro-app]"); assert.deepEqual(await p.evaluate(() => window.__went), ["gofarther://open"]);
+      await label(p, ".gls-dlg"); await shot(p, "website-gloopy-new-" + (dark ? "dark" : "light"));
     }
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
