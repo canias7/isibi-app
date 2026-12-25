@@ -79,7 +79,7 @@
     if (!v.on) return blank('<p>Go Farther is free for now. There is nothing to buy.</p>');
     if (/^(wait|back)-/.test(st.paid)) return blank('<h2>' + (st.paid.startsWith('wait') ? 'Finish paying in your browser' : 'Checking your payment…') + '</h2><p>' + (st.paid.startsWith('wait') ? 'The payment page is open in your browser. This page changes by itself when the payment is in.' : 'This takes a few seconds.') + '</p>' + (st.paid.startsWith('wait') ? btn('unwait', 'Back to plans') : ''));
     if (/^late-/.test(st.paid)) return blank('<h2>No payment yet</h2><p>If you paid, it can take a few minutes to show here. If you closed the payment page, nothing was charged.</p>' + btn('late', 'Look again') + btn('unwait', 'Back to plans'));
-    if (/^in-/.test(st.paid)) return blank('<h2>You’re in</h2><p>' + (st.paid === 'in-pack' ? 'Your pack is added. It’s used after your plan’s own amount, and doesn’t run out with the month.' : 'Your ' + esc(name()) + ' plan is on. It renews on ' + esc(day(v.end)) + '. Coder and Mate are ready.') + '</p>' + btn('start', 'Start', { main: 1 }) + btn('usage', 'Plan and usage'));
+    if (/^in-/.test(st.paid)) return blank('<h2>You’re in</h2><p>' + (st.paid === 'in-pack' ? 'Your pack is added. It’s used after your plan’s own amount, and doesn’t run out with the month.' : 'Your ' + esc(name()) + ' plan is on. It renews on ' + esc(day(v.end)) + '. Coder and your Mates are ready.') + '</p>' + btn('start', 'Start', { main: 1 }) + btn('usage', 'Plan and usage'));
     if (v.phone) return v.state === 'free' || running() ? blank('<h2>' + (v.state === 'free' ? 'This account is free to use' : 'You have the ' + esc(name()) + ' plan') + '</h2>' + btn('usage', 'Plan and usage')) : blank('<h2>No plan on this account</h2><p>Nothing new can be started. Your chats, files and settings are all here to read.</p><p>Plans can’t be bought in this app.</p>');
     if (st.form) return salesHTML();
     const S = v.state, mine = running(), every = st.every || (v.plan && v.plan.every) || 'month', team = st.side === 'business';
@@ -133,7 +133,7 @@
     h += '</section>';
     if (v.stopped && v.stopped.words && running()) h += '<p class="pl-warn" role="status">' + esc(v.stopped.words) + '</p>';
     if (v.month) {
-      h += '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. Bigger jobs, pictures, videos, voice, phone calls and meetings use more of it.</p>';
+      h += '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and your Mates share one amount. Bigger jobs, pictures, videos, voice, phone calls and meetings use more of it.</p>';
       const ps = Object.entries(v.parts || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
       if (ps.length) h += '<ul class="pl-parts">' + ps.map(([k, n]) => '<li><span>' + esc(PART[k] || 'Other') + '</span><span>' + n + '%</span></li>').join('') + '</ul>';
       h += '</section>';

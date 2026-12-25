@@ -31,12 +31,12 @@ export const yearSave = () => Math.round((1 - YEAR_PAYS / 12) * 100);
  * records); the names and the numbers may. The prices at the payment service must be the same (STRIPE_PRICES).
  */
 export const PLANS = Object.freeze([
-  { id: "pro", name: "Pro", cents: 2000, times: 1, head: "For everyday work", about: "Coder and Mate together.", use: "Usage for everyday work" },
+  { id: "pro", name: "Pro", cents: 2000, times: 1, head: "For everyday work", about: "Coder and your Mates together.", use: "Usage for everyday work" },
   { id: "max", name: "Max", cents: 10000, times: 5, head: "For heavy work", about: "When you use it most of the day.", best: true },
   { id: "ultra", name: "Ultra", cents: 20000, times: 10, head: "For all day, every day", about: "When you never want to stop." },
 ].map(Object.freeze));
 /** What every plan gives, the same for all, in the order its card lists it ([the name in bold, the rest]). Only what is really there. */
-export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mate", "does tasks for you"], ["Screen control", "uses your computer"]]);
+export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mates", "do tasks for you"], ["Screen control", "uses your computer"]]);
 /** Screen control's line is shown only once screen control itself is on for people who pay: then, and only then, this is true. */
 export const SCREEN_CONTROL_SHOWN = false;
 export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
