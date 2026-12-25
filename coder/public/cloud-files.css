@@ -16,7 +16,7 @@
 /* On a narrow window it covers the chat; on a phone one thing at a time: the files, or the file. */
 @media (max-width: 900px) { #gfApp .cf-pane { z-index: 90; } }
 @media (max-width: 640px) {
-  #gfApp .cf-btn { display: none; }
+  #gfApp .cd-head .cd-hbtn.cd-term-btn.cf-btn { display: none; }
   #gfApp .cd-title-menu .cf-item { display: block; }
   #gfApp .cf-pane { inset: 0; width: auto; border: 0; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); font-size: 15px; }
   #gfApp .cf-pane .cd-sp-head { padding: 14px 16px 8px; }
@@ -29,3 +29,4 @@
   #gfApp .cf-pane .cd-fv-head { flex-wrap: wrap; }
   #gfApp .cf-pane .cd-fv-act { padding: 8px 12px; font-size: 14px; }
 }
+#gfApp .cf-pane .cd-spin { display: inline-block; vertical-align: -1px; margin-right: 4px; }
