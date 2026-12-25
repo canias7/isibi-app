@@ -1,7 +1,8 @@
 // MATE'S PHONE CALLS AND MEETINGS, COUNTED (2026-12-25) on the same plan as everything else. src/gloopy-lines.mjs says when one starts
 // and what it came to; this keeps a guess of it while it goes and counts its real cost once, by its own id, when it is over.
 // Everything here does nothing while plans are off.
-import { dollars, plansMode, freeEmail, ABROAD_MINUTE } from "./plan-config.mjs";
+import { freeHere } from "./team-place.mjs";
+import { dollars, plansMode, ABROAD_MINUTE } from "./plan-config.mjs";
 import { stopWords } from "./plan-meter.mjs";
 import { usage } from "./plan-ledger.mjs";
 
@@ -14,14 +15,14 @@ export async function lineStart(env, r, seconds, now = Date.now()) {
   const mode = plansMode(env); if (mode === "off") return "";
   const wait = Math.max(0, (r.joinAt || 0) - now);
   try {
-    const x = await usage(env, r.uid, "open", { id: name(r.id), est: wait ? 0 : guess(r, seconds), whole: true, who: "lines", quiet: mode !== "on", free: freeEmail(env, r.email), lasts: wait + seconds * 1000 + 24 * HOUR }, now);
+    const x = await usage(env, r.uid, "open", { id: name(r.id), est: wait ? 0 : guess(r, seconds), whole: true, who: "lines", quiet: mode !== "on", free: freeHere(env, r.uid, r.email), lasts: wait + seconds * 1000 + 24 * HOUR }, now);
     return x.ok ? "" : stopWords(x.stop);
   } catch { return mode === "on" ? "the owner's plan could not be checked just now. Try again in a minute" : ""; }
 }
 /** A meeting booked before, about to be joined: "" or why it isn't now. */
 export async function lineDue(env, r, now = Date.now()) {
   if (plansMode(env) !== "on") return "";
-  const x = await usage(env, r.uid, "may", { free: freeEmail(env, r.email) }, now).catch(() => ({ ok: true }));
+  const x = await usage(env, r.uid, "may", { free: freeHere(env, r.uid, r.email) }, now).catch(() => ({ ok: true }));
   return x.ok ? "" : stopWords(x.stop);
 }
 /** What one that is over came to, in the billing unit. (A call abroad: its phone part isn't in the record's cost, so it is added here.) */

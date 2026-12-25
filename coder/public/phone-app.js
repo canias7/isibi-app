@@ -63,6 +63,7 @@
       const q = new URLSearchParams();
       for (const k of BACK) { const x = u.searchParams.get(k); if (x) q.set(k, x); }
       if (q.has('github') || q.has('connector') || q.has('pay')) location.href = '/?' + q.toString();
+      else window.dispatchEvent(new CustomEvent('gf:signin-closed')); // (a company's sign-in, or a try-out: team-security.js asks how it went)
       return true;
     }
     return true; // (any other gofarther:// link only opens the app)

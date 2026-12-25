@@ -14,10 +14,12 @@
 //
 // THE TICK: the host calls POST /api/coder/gloopy-host every minute, and at once when a computer gets free. The Worker has no
 // timer of its own for this, so with the host off nothing runs, and nothing is lost: what waits, waits.
+import { eraseDue } from "./team-routes.mjs";
 import { watchTick } from "./gloopy-watches.mjs";
 import { hostLink, waitingLine, flushChat, openTo, bodyUpTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { handedTick } from "./gloopy-coder.mjs";
+import { matesTick } from "./mate-groups.mjs";
 import { linesTick } from "./gloopy-lines.mjs";
 import { coderTick } from "./coder-cloud.mjs";
 import { runWatchedJobs } from "./coder-watch.mjs";
@@ -99,6 +101,8 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
   const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now, more) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
   // (What Gloopy handed to Coder: after both, so a job that just ended is told in the same minute.)
   if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed({ email: x.email }) && coderCloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
+  // (Deleted teams whose days are over: team-routes.mjs.)
+  await eraseDue(env, now, more).catch((e) => console.log("team erase: " + String(e.message).slice(0, 120)));
   // (And its calls and meetings: the ones that are over are told, gloopy-lines.mjs.)
   out.lines = await linesTick({ env, bucket, fetchFn: more.fetchFn || fetch }, coder, { only: (x) => !!cloud && cloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   return json({ ...out, ...g, ...(k ? { coder: k } : {}) }, 200);
@@ -112,6 +116,8 @@ async function gloopyTick(env, bucket, cloud, coder, back, now, more = {}) {
   let moved = 0;
   await some(await keysUnder(bucket, WAITING_PREFIX), async ({ key }) => { const d = await readJson(bucket, key); if (mine(d) && (await moveLine(bucket, coder, { id: d.uid, email: d.email })) === "sent") moved++; });
   out.sent = moved;
+  // (Group chats, and what one Mate handed another: mate-groups.mjs.)
+  await matesTick(bucket, coder, { only: mine });
   out.schedules = await runGloopySchedules(env, { coder }, now, { only: mine, back, once: true });
   // What it watches (gloopy-watches.mjs): pages and apps whose look is due.
   out.watches = await watchTick(env, { coder, fetchFn: more.fetchFn || fetch, only: mine }, now);

@@ -150,20 +150,26 @@ only protection"), a local chat's history is only on the computer it runs on. Co
   (`desktop/test/fixtures/real-app.mjs` starts the app; scripted model, no AI call, made-up home; pictures and `runs.log` in the
   artifact `own-dry-mac` or `own-dry-windows`).
 
-## Gloopy on the person's own computer (desktop app, 2026-12-24, off)
+## Mate on the person's own computer (desktop app, 2026-12-24; on since 2026-12-25)
 
-A chat with Gloopy that runs on the same local runner as Coder's chats. Off until it is released: `GOFARTHER_GLOOPY_LOCAL=1` (or
-`0`, which wins), or `gloopy-local.json` `{"on": true}` in the app's data folder (`desktop/gloopy-home.js isOn`).
-The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch of its own on the server: 404 unless the Worker's
-`GLOOPY_LOCAL` is `on`. It is not set, and nothing needs it until Gloopy is released; set both then.
+A chat with Mate (`gloopy-*` in the code) that runs on the same local runner as Coder's chats. On; `GOFARTHER_GLOOPY_LOCAL=0` or
+`gloopy-local.json` `{"on": false}` in the app's data folder turns it off (`desktop/gloopy-home.js isOn`). The Vault's address for the
+app (`/api/coder/desktop/gloopy-vault`) is on too, unless the Worker's `GLOOPY_LOCAL` is `off`; it still needs the person's sign-in and
+the desktop app's credential. An app from before this (0.1.97) answers that it has no local Mate, and the page asks to update it.
 
 - **Whose chat it is:** a local chat whose folder is Gloopy's own folder. The app's main process decides (`gloopy-home.js is`), never
   the page, and tells the runner in its first message (`init.gloopy`). A runner that does not answer `gloopy: true` is stopped,
   so an older copy of the agent never runs one without these checks.
-- **The folder:** `Documents/Gloopy`, or `~/Gloopy`. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
+- **The folder:** `Documents/Mate`, or `~/Mate`, made with the first local Mate. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
   a link, is left alone and the next name is used. It is never on Coder's lists of folders.
-- **Files elsewhere** ask with Coder's own cards for paths outside the project. The card also has `allowFolder`, the folder that may
-  be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`.
+- **The Permissions page decides** (`container/gloopy-permissions.mjs`), the same rows and saved choices as in the cloud: Always allow, Ask
+  (a card in the turn, `hereCard`) or Never, with no safety checker over it and no Manual or Auto. `ONLY` says which rows are for one place (a
+  Local or Cloud sign, `permissionOn`). A choice changed while it works reaches the turn at once (`POST /permissions`). Always allow on a card
+  sets the row it asked for. A helper can ask nobody, so on Ask it doesn't do it.
+- **Files outside its folder** (`t_outside`, Local) starts on Ask. The card also has `allowFolder`, the folder that may
+  be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`. On Never not even
+  those. A file sent to a plugin goes by the same row, a download by Download files, and its notes by Remember things about you, written
+  with a tool or a command.
 - **Never** (`container/gloopy-local.mjs`): `neverPlaces` lists the browsers' profiles, the systems' password stores, SSH, cloud and
   tool keys, and the app's data folder. Three layers use it:
   1. The file tools check the path as written and where it leads (`neverPlaceOf`); a search from above such a place is refused.
@@ -173,11 +179,11 @@ The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch
      The optional sandbox gets the same places as deny rules.
   **What gets around it.** On Windows there is no wall: a script that makes a path as it goes, a variable or encoded text is not seen.
   Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
-- **Modes:** Manual (`default`) and Auto. A safety-check "no" in Auto becomes a question. Commands have no "don't ask again".
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
   (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`), without the plugins' slash commands (`commands: false` on the request). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
-- **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`.
+- **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
+  was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
 - **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
   box itself, after checking the site, https and the kind of box twice. The runner and the AI get only whether it worked. A box the
   person types in is marked first, so it never shows in a look at the page.
@@ -190,12 +196,15 @@ The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch
   (`api`; first lines of `coder.js call`). The chat itself runs in Coder's view, which follows it but never shows it: Coder's
   Recents, search, split view, other-chat tools and Schedule page leave it out (`coderChats`), and opening one goes to Gloopy's page
   (`ghOpen`). Also there: the question bubble (`gloopyHereAsk`), its browser beside the chat (only on a press), both kinds of jobs in
-  one list (`schedules`), and Settings, "This computer" (Manual or Auto for all of them, the folders).
+  one list (`schedules`), and Settings, "This computer" (the folders, where its browser is signed in, and going on in the background).
 - **It greets first:** `POST /projects` with `gloopy` answers `hello` (`src/gloopy-hello.mjs`, `here: true`: it says it works on this computer in its own folder and asks before others) and stores none of it; the app keeps it as the chat's
   first messages. The oldest Local one has `new_gloopy`; the page makes what it asked for when the turn ends.
+- **With the window closed** (`desktop/background.js`, `background.json`): on Windows and Linux the app stays in the tray while there is a local
+  Mate or a scheduled task that is on (a switch, on), said once; a Mac stays by itself. Quit is on the tray icon. "Start when I log in"
+  is off to begin with, and starts it with no window.
 - **Keep chats for** skips them (`chat-store.js sweep`). Deleting one ends its runner, then removes its chat, memory, jobs and other files.
-- Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
-  The last runs on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
+- Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` and
+  `desktop/test/mate-local-1225.test.mjs` (the real app; the second uses it like a person, at its limits). These two run on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
   key by a path it makes as it goes. Commands that erase are never run by any test, only read as text (GH2).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
@@ -1125,6 +1134,21 @@ pushed to a turn at work (`POST /permissions` of the machine service and of the 
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
+
+**Mates together, and with the person's messages** (2026-12-25).
+- **The rules** are one file, `container/mate-core.mjs`, copied to `public/mate-core.js` by `node make-mate-core.mjs` (a test compares them):
+  who answers, whose turn is next, the limits (`TURNS_MAX` 6 turns in a group without the person, `HANDS_MAX` 5 hand-overs for one message outside).
+  Who answers is picked by words in the name and the job, with no AI call.
+- **Groups:** `src/mate-groups.mjs` (`/api/coder/gloopy/groups…`, records under `coder/<uid>/gloopy/`), `public/mate-groups.js` and `.css`. A
+  member's turn is an ordinary turn in its own chat, given what was said in the group since its last one; cards and secrets stay in that chat.
+- **The tools** `hand_over`, `suggest_routine` and `react` are `container/mate-social.mjs`; an offered routine is `src/mate-routines.mjs`.
+- **On this computer:** `public/mate-here.js` answers the same requests from what this computer keeps (localStorage, by account), and the page
+  runs the turns through `gloopy-here.js`. A group moves on only while the app runs.
+- **Sharing:** `src/mate-share.mjs`, `public/mate-share.js`. `coder-shared/mate-<id>.json` holds the copy made when the person pressed the button.
+  Text that looks like a key is refused; a skill goes without its settings. Bringing a memory over is `bring()` in the same page file.
+- **Live pages:** `container/mate-live.mjs`, `src/mate-live.mjs`, `public/mate-live.js`. The page's own code gets the saved values and can ask for a
+  button by name; the window around it, never the page, talks to the server and shows Run or Cancel. Only the owner's window can.
+- Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
 
 **Mate's pictures and videos** (2026-12-25; `container/gloopy-media.mjs`, `src/gloopy-media.mjs`, `public/gloopy-made.js`): the tools `create_image` and
 `create_video`. The Worker makes them with the app's own AI key (`XAI_API_KEY`); the machine asks at `POST /gloopy-media` with its job's pass, a local
@@ -5029,6 +5053,46 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 `team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
+
+## Teams (2026-12-25, off)
+
+A company's own place in Go Farther. **All of it is off** until `CODER_TEAMS` in `wrangler.jsonc` is `on`; while it is off the Plans page says
+"Coming soon", and the page and the apps are as they were. It is sold only while `CODER_PLANS` is `on` too and `STRIPE_PRICES` has the team's prices
+(`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`, `team_premium_plus_month`, `team_premium_plus_year`). With
+plans off, the accounts on the free list can make a free team to try it.
+
+**A place of its own.** Everything Coder and Mate keep is kept under an account's id. A person in a team has one more id there, their *place* (a UUID
+version 8 whose first twelve letters are the team's), so every record, chat, memory, connector, schedule, machine and page of the team is apart from
+Personal without any feature knowing about teams. The page says which place it is in by adding `~<team>` to its proof (`x-coder-proof`). The Worker then
+asks the team, on every request, whether this person is in it: `memberNow` in `src/team-place.mjs` is **the one check**; a sign-in rule for a team
+(SAML SSO, two steps) goes there, as a `PlaceStop`. What was signed earlier (links, webhooks, machines' passes, voice) asks `placeShut`.
+
+**Owner, Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`. The Owner reads the cloud chats of Premium and Standard
+seats, a Premium seat those of Standard ones, nobody the Owner's; only chats begun after their person pressed "I agree" to being read by those people
+(`teamRead` on the chat), never a local one's words, and each opening is listed for that person.
+
+**Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
+are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. Seats are paid for when somebody joins; fewer count from the next renewal.
+"Give more once" is a paid pack for one person and one month, inside the monthly most the Owner set for the team and for each person.
+
+**What the team can use.** Owner's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
+by address, plugins people install, Mates' computer use, voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
+a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person's own computer from their own files is out of the Worker's reach.
+
+| File | What it does |
+|---|---|
+| `src/team-config.mjs` | the numbers of a team that aren't prices: people, invites, days |
+| `src/team-ledger.mjs` | one record a team, in its Durable Object (`TEAM`): people, invites, seats, bill, asks, who opened what |
+| `src/team-place.mjs` | places, the one check, and when a place is shut |
+| `src/team-routes.mjs` | `/api/coder/team…`; `src/team-parts.mjs`, `src/team-mail.mjs` help it |
+| `src/team-stripe.mjs` | paying: checkout, seats, yearly, packs, what Stripe says now |
+| `src/team-chats.mjs`, `src/team-profile.mjs`, `src/team-shared.mjs` | reading chats; name and picture (`teammate` gives one to a teammate); what is shared and what is off |
+| `public/team.js`, `public/team-pages.js`, `public/team.css` | the switch, the yes, invites and making a team; the team's pages. `gfTeam.security` draws its Security (`team-security.js`) |
+| `desktop/account.js` `setPlace` | the whole app goes to one place, local chats too |
+
+Tests: `test/team-seats.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
+Privacy and Terms show only while teams are on, and are a draft for a lawyer.
+
 ## Deploy
 
 The **deploy coder** button (`.github/workflows/deploy-coder.yml`), pressed by
@@ -5229,6 +5293,49 @@ does the codes; only the Worker talks to Supabase (`src/coder-twofactor.mjs`, th
   and without the private key no pass can be made; a pass only works for its own session; turning two-factor off and on makes a
   new factor, which ends every old trust and pass. Without safeStorage the desktop app keeps no trust.
 
+## A team's security: company sign-in and two steps for everyone (2026-12-25, off)
+
+Off with the teams (`CODER_TEAMS`). Security in the team's own Settings, for its Owner alone; `public/team-security.js` draws it, through
+`gfTeam.security` (`team-pages.js`).
+
+**Where the rules are**
+
+- `src/team-secure.mjs`: the rules on the team's own record, inside its Durable Object. `gate()` is asked on **every** call in a team's place
+  (`team-place.mjs` memberNow), not only at sign-in. It keeps hashes of sessions, never a token.
+- `src/team-sso.mjs`: the sign-in itself (`/api/auth/sso/start` and `/callback`), and `admin()`, the only place the service key is used.
+- `src/team-domains.mjs`: domains (a TXT line, asked of two public name services) and reading a company's metadata safely.
+- `src/team-secure-routes.mjs`: the page's calls (`/api/coder/team/<id>/security/*`).
+
+**What holds**
+
+- Supabase checks the signed answer. The Worker then reads who it is from Supabase, never from the address or from what a person can edit. An
+  address outside the domains the team proved is refused, whatever the company says. One team has a domain at a time; public mail domains
+  are refused.
+- A company account and an email account with the same address are two accounts, and are never joined. The team's record knows both as one
+  person with one place. A company session comes with its team's place, and the server refuses it anywhere else, Personal too.
+- The company's own id for a person is pinned the first time. Another id at the same address is refused until the Owner lets it in.
+- A company sign-in lasts 12 hours (`SSO_MS`). Schedules go on for 7 days after a person's last one (`WORK_MS`). Being removed, switching it
+  off and disconnecting end access on the next call.
+- "Everyone uses it" needs a test that worked and a second step for the Owner, who keeps a way back in: an email code and
+  that step, so a set-up that went wrong never locks the team.
+- Deleting a team disconnects its company and frees its domains; brought back, its Owner sets them up again.
+- A second step asked to come off waits 24 hours (`RESET_MS`); its owner is told and can stop it, and using it stops it.
+- A metadata link must be https to a public address, each hop looked up again, at most 512 KB. XML is left to Supabase; a DOCTYPE is refused.
+
+**Setting it up (nothing is set yet)**
+
+1. Supabase on the Pro plan or above. Dashboard > Authentication > Sign In / Providers > SAML 2.0: on.
+2. Dashboard > Authentication > URL Configuration: add `https://gofarther.dev/api/auth/sso/callback**` to the redirect list, and the same
+   for each test copy. Without it people land on the first page instead.
+3. The Worker's secret `SUPABASE_SERVICE_KEY`: Supabase's service (secret) key. Without it the page says "Not switched on at Go Farther yet".
+4. The invites' email (the teams' own set-up): it also sends the word that a second step will come off.
+5. A new build of the desktop app. The phone app needs 1.1 or newer, whose sign-ins already come back (`public/phone-app.js`).
+
+The price is Supabase's: 50 people a month through company sign-in are included, then $0.015 each
+([their page](https://supabase.com/docs/guides/platform/manage-your-usage/monthly-active-users-sso)). Two-step sign-in with an app costs nothing.
+
+Tests: `team-secure-1225` (attacks, through the real Worker), `team-security-page-1225` (the page, end to end), with `secure-fakes.mjs`.
+
 ## The Permissions page (2026-12-15)
 
 Settings, Permissions (`showTools` in `public/coder.js`, rows in `container/coder-toolchoices.mjs`, route
@@ -5289,3 +5396,19 @@ Tests: `test/permissions-1215.test.mjs`.
 
   Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
 - Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).
+
+## The first page of gofarther.dev (2026-12-25)
+
+Someone signed out, in a browser, sees `#gfLanding` (`public/index.html`, `landing.css`, `landing.js`). `public/landing-boot.js` decides before the first
+paint: never in the desktop app, the phone app, an installed page or split view's pane, and never as a flash for someone signed in. **Sign in** and **Get
+started** open today's card (`app.js`), under the same top bar; Back and the browser's own Back return to the page. The phone app's own first page is still
+the older bar and ask box in `#gfGate`.
+
+- **Two parts wait behind a switch**, off until set to `on` on the Worker: `LANDING_TEAMS_ON` (Teams) and `LANDING_PLANS_ON` (Plans, with its prices), each
+  with its menu link. `src/coder-landing.mjs` writes the ones that are on into the page as it is served. To follow a feature's own switch, change its line
+  in `PARTS` there.
+- **The recordings** (`public/landing/`) are made by `node make-landing-clips.mjs` from the real page and the real agent with written answers in place of the
+  AI: no network, no cost. It needs ffmpeg, Playwright and the Inter font. It also writes the files' version into `landing.js`; the Worker lets browsers keep
+  them a year with that version, and answers in parts (`Range`), without which Safari plays no video.
+- Its font, DM Sans, is served from here; its licence is in `public/landing/dm-sans-LICENSE.txt` and the notices file.
+- Tests: `test/landing-1225.test.mjs` (`SHOTS=<folder>` saves a picture at each width).

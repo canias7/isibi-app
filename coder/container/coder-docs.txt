@@ -1135,6 +1135,74 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 - Click the Read only label, then Trust this folder. Coder can then run commands, change files and go online from your next message, as the chat's mode allows. The folder's hooks run from then on too.
 
+## Mate on your computer
+
+Mate is an assistant that does jobs for you: files, the web, research, forms, reminders. In the desktop app for Mac and Windows it can work on your own computer. Its chats, its files and what it remembers stay there.
+
+- To make one: press the Assistant icon, then New Mate, and choose Local. You can have several, each with its own name, job and chat. On the website and the phone, Mates in the cloud are the only choice.
+
+- Its folder. The first one makes a folder called Mate in your Documents. It works and saves there freely.
+
+- The rest of your computer. It asks first. Allow is for that one time; Always allow opens that folder to it for good. To take a folder back: Mate’s Settings, This computer.
+
+- Permissions. Press Permissions in Mate’s sidebar. Everything it can do has a row: Always allow does it, Ask asks you first, Never doesn’t do it. The choices are the same for Mates here and in the cloud; a row marked Local or Cloud is only for that one. Files outside its folder starts on Ask.
+
+- Never, whatever you choose: saved passwords and keys, and erasing a disk or your home folder.
+
+- Its browser is its own, apart from yours. You see it when you press Open its browser, for example to sign in. Settings, This computer, lists where it is signed in, with Sign out.
+
+- Schedules. Ask for one (“every morning at 9…”). They run while the app runs. With the window closed the app keeps going, by the clock on Windows or in the menu bar on a Mac; choose Quit there to stop it. Start when I log in is in Settings, This computer, and is off until you turn it on. When the computer is off or asleep, nothing runs.
+
+- Files and Memory are in its Settings: open what it made, or show it in its folder; read and change what it remembers.
+
+- It doesn’t use your mouse, your keyboard, your screen or your own browser.
+
+## Mates together, sharing and live pages
+
+What you can do with one Mate or several, in the cloud or on your computer.
+
+### Group chats
+
+- Press +, then New group: give it a name and pick 2 to 6 Mates. All of them are in the cloud, or all on this computer.
+
+- Write @ and a name to choose who answers. Without one, the Mate whose job fits answers. They can hand work to each other.
+
+- After 6 turns without you they stop and wait for your next message. Stop stops all of them.
+
+- When one needs your OK or a password, the group says so. You answer in that Mate’s own chat.
+
+- Press the group’s name to rename it, add or remove Mates, or delete it. Deleting it keeps the Mates.
+
+- Outside a group, ask a Mate to pass something to another by name. The other one answers in its own chat.
+
+### Replies and reactions
+
+- Point at a message, or hold it on a phone: Reply puts it above your next message, and an emoji goes under it. Mate can react to yours too, and sees your reactions with your next message.
+
+### Suggested routines
+
+- When you ask for the same thing again, Mate may show a card: Do this every Monday at 9 AM? Press Add to put it on Schedule, or Dismiss. It never adds one by itself, shows one at a time, and does not offer a dismissed one again.
+
+### Share a Mate
+
+- In a Mate’s Change window, press Share this Mate. You see all that is shared before the link is made: its name, figure and job, the skills you leave in, and its schedules, switched off. Chats, memory, files, logins and keys are never in it.
+
+- Whoever opens the link sees the same list and presses Add to get their own copy. They need an account.
+
+- The link stays as you made it until you press Update. Delete link ends it; copies already added stay.
+
+### Bring your memory over
+
+- Settings, Memory, Bring memory from another assistant: copy the text it gives you into the other assistant, then paste the answer back. Any text of your own works too. You see each line and can remove some before you save. All your Mates there will know it.
+
+### Live pages
+
+- Ask a Mate in the cloud for a page with live numbers or buttons, for example “a page with this week’s sales and a button that runs my report”. Numbers refresh while you look at it. A button runs one of your schedules or one step in a connected app, and asks Run or Cancel each time.
+
+- People you share the page with see the last saved numbers and no buttons.
+
+- Each of these has its own row on the Permissions page.
+
 ## The app's three places, and the voice
 
 Three square icons at the top left of the desktop app switch between its places: Mate, Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
@@ -1167,13 +1235,13 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- Mate is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer.
+- Mate is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer in the cloud, or on yours: see Mate on your computer.
 
 - Mate's phone calls and meetings, once they are set up for your account: ask “Call the restaurant and move my table to 8”, or paste a Google Meet, Zoom or Teams link (“join my 10 o'clock” works with your calendar connected). A call shows live in the chat, with Hang up and Take over; a meeting's notes come when it ends. Somebody in the meeting has to let Mate in, and some meetings refuse guests like it. Both have their own row in Permissions.
 
 - Your name and picture at the bottom left open your profile, and the gear opens Settings.
 
-- Closing the window quits the app on Windows; on a Mac the app stays in the Dock.
+- Closing the window quits the app on Windows, unless a Mate on your computer or a scheduled task needs it: then it keeps running by the clock. On a Mac the app stays in the Dock.
 
 - Quitting while Coder works: however you quit (the menu, Ctrl+Q or Cmd+Q, the window’s own close button on Windows, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. Keep working (Enter or Escape) leaves everything as it is; Quit stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.
 
@@ -1338,6 +1406,50 @@ Everything in Coder works with the keyboard alone, and with a screen reader.
 - Ctrl and plus, minus or 0 (⌘ on a Mac) make everything bigger, smaller, or its usual size again.
 
 - Coder follows your computer's settings for contrast themes (Windows) and for less motion.
+
+## A team's security
+
+For teams, once they are switched on. Only the team's owner can see and change it, in the team's Settings, under Security.
+
+### Two-step sign-in for everyone
+
+- Turn the switch on, and everybody in the team needs a code from an authenticator app when they sign in. The owner has to have it first.
+
+- Somebody without it is asked to set it up before the team opens. Their Personal place stays open.
+
+- Press the count under the switch to see who has it and who has not.
+
+- Lost it? next to a name turns that person's second step off after 24 hours. They are told at once and can stop it. When it comes off they are signed out everywhere and set up a new one.
+
+### Company sign-in
+
+- People sign in on your company's own page (SAML), with Okta, Microsoft, Google or another. Press Set up and follow the steps.
+
+- 1. Your web domain. Add the line shown to your domain's DNS settings, so nobody else can sign people in with your company's addresses. Addresses such as gmail.com can't be used.
+
+- 2. Your company's side. Copy our name and the answer address there. The steps for each are shown.
+
+- 3. Connect. Paste the metadata link from your company's side, or upload its file.
+
+- 4. Test. Sign in once. Nothing changes for your team until that has worked and you turn it on.
+
+- Everyone uses it: the team opens only after the company's sign-in, every 12 hours. The owner can always get back in with an email code and a second step, so a set-up that goes wrong never locks the team.
+
+- New people join by themselves: off at first, so only people you invite come in. On, anybody your company lets in joins on a Standard seat, and each new person can add a seat to your bill.
+
+- Disconnect signs out everybody who is in through the company. They sign in with an email code instead, and their work in the team is as they left it.
+
+### Signing in through your company
+
+- Type your work email as usual. If your company signs its people in, press Continue to your company. It works on the website, in the desktop app and in the phone app.
+
+- It opens your team and nothing else. Your Personal place belongs to your email: press Email me a code instead to open it. The two are never joined, so your company can't reach what is in Personal.
+
+- When you leave the team, or your company switches the sign-in off, the team closes for you at once.
+
+### What happened
+
+- See list shows who turned what on or off, sign-ins that were refused and why, and second steps that were turned off.
 
 ## Sending feedback
 

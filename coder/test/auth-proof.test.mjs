@@ -511,7 +511,7 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
   } });
   assert.equal(t.Auth.isSignedIn(), false);
   await t.Auth.sendCode("me@example.com");
-  assert.deepEqual(t.sent[0].body, { email: "me@example.com" }, "the email alone: no password");
+  assert.deepEqual(t.sent[0].body, { email: "me@example.com", company: true }, "the email alone: no password");
   await assert.rejects(t.Auth.verifyCode("me@example.com", "000000", "email"), /That code did not work/);
   assert.equal(t.Auth.isSignedIn(), false);
   await t.Auth.verifyCode("me@example.com", "123456", "email");

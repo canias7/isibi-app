@@ -6,11 +6,16 @@
 // reading, so news that comes twice, late or in the wrong order ends in the same place.
 import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
+import { teamNews } from "./team-stripe.mjs";
 
 const API = "https://api.stripe.com/v1", VERSION = "2026-04-22.dahlia";
 const word = (env, k) => String((env && env[k]) || "").trim();
 /** Stripe as the seller of record (it works out, collects and pays sales tax, and answers disputes): on unless told "off". */
 const managed = (env) => word(env, "STRIPE_MANAGED").toLowerCase() !== "off";
+/** Who sells and works out the tax, for a page to pay on. */
+// (Address and tax number: Managed Payments asks for them by itself, and takes none of these settings.)
+export const payWay = (env) => (managed(env) ? { managed_payments: { enabled: true } } : { billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { address: "auto", name: "auto" }, ...(word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true } } : {}) });
+export const stripePage = (url) => { if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(url))) throw new StripeError(200, "no page"); return url; };
 /** How long a checkout page can be paid on (Stripe's shortest is 30 minutes). */
 export const CHECKOUT_MS = 31 * 60 * 1000;
 
@@ -28,7 +33,7 @@ export async function stripe(env, method, path, params = null, { fetchFn = fetch
   return j;
 }
 /** Every page of a list, at most 1,000 rows. */
-async function all(env, path, params, o) {
+export async function all(env, path, params, o) {
   const out = [];
   for (let i = 0; i < 10; i++) {
     const j = await stripe(env, "GET", path, { ...params, limit: 100, ...(out.length ? { starting_after: out.at(-1).id } : {}) }, o);
@@ -126,7 +131,7 @@ async function customerFor(env, uid, email, o) {
 }
 // (The price at Stripe must be the one the page shows, or nothing is sold. Checked once for each price, by each running copy.)
 const checked = new Set();
-async function priceRight(env, id, cents, every, o) {
+export async function priceRight(env, id, cents, every, o) {
   if (!id) return false;
   if (checked.has(id + cents)) return true;
   const p = await stripe(env, "GET", "/prices/" + encodeURIComponent(id), null, o);
@@ -162,8 +167,7 @@ export async function checkout(env, uid, { kind, plan, every, email, app, origin
       line_items: { 0: { price, quantity: 1 } }, expires_at: Math.floor(t.until / 1000),
       success_url: app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/plan" : "/plans"),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { uid, plan } } }),
-      // (Address and tax number: Managed Payments asks for them by itself, and takes none of these settings.)
-      ...(managed(env) ? { managed_payments: { enabled: true } } : { billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { address: "auto", name: "auto" }, ...(word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true } } : {}) }),
+      ...payWay(env),
     }, { ...o, once: "checkout-" + uid + "-" + t.n });
     await account(env, uid, "bought", { n: t.n, session: s.id });
     if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url))) throw new StripeError(200, "no page");
@@ -177,7 +181,7 @@ export async function checkout(env, uid, { kind, plan, every, email, app, origin
  * from the year to the month, never go through it: change() below; its own rule for those is there in case somebody finds a way.)
  */
 const PAGES_V = "1", pages = new Map();
-async function pageSetUp(env, kind, o) {
+export async function pageSetUp(env, kind, o) {
   const p = pricesOf(env), ids = PLANS.flatMap((x) => EVERY.map((e) => p[x.id + "_" + e])), mark = [PAGES_V, kind, ...(kind === "change" ? ids.map((x) => x.slice(-8)) : [])].join("."), key = word(env, "STRIPE_SECRET_KEY").slice(-8) + mark;
   if (pages.has(key)) return pages.get(key);
   let c = (await all(env, "/billing_portal/configurations", { active: true }, o)).find((x) => x.metadata && x.metadata.go_farther === mark);
@@ -333,6 +337,8 @@ export async function webhook(request, env, { fetchFn = fetch, now = Date.now() 
     if (!customer && x.charge) customer = idOf((await stripe(env, "GET", "/charges/" + encodeURIComponent(idOf(x.charge)), null, o)).customer);
     if (!/^cus_\w{1,60}$/.test(String(customer))) return say(200);
     const c = await stripe(env, "GET", "/customers/" + customer, null, o), uid = c && c.metadata && String(c.metadata.uid || "");
+    // (A team's customer: src/team-stripe.mjs.)
+    if (c && !c.deleted && c.metadata && c.metadata.team) return say(200, (await teamNews(env, String(c.metadata.team), customer, String(ev.id), o)) ? { again: true } : {});
     if (!uid || !/^[\w-]{1,100}$/.test(uid) || c.deleted) return say(200);
     const who = await account(env, uid, "who");
     if (who.customer !== customer) return say(200);

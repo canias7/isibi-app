@@ -14,6 +14,7 @@
 // deleted); the one other push is the very first commit of an empty
 // repository's main branch, which Coder makes when it opens one. No tags.
 
+import { chatShut } from "./team-place.mjs";
 import { userToken } from "./coder-github.mjs";
 import { branchIn } from "./coder-prfix.mjs";
 
@@ -32,7 +33,7 @@ const text = (s, status = 400) => new Response(s + "\n", { status, headers: { "c
 /** The pass for one chat's git, for one turn, until a time: only the Worker can make it (CODER_TOKEN_KEY). */
 export async function gitPass(env, chat, turn, until) {
   const raw = String((env && env.CODER_TOKEN_KEY) || "");
-  if (raw.length < 32) return "";
+  if (raw.length < 32 || (await chatShut(env, chat))) return "";
   const k = await crypto.subtle.importKey("raw", enc.encode("coder-git-v1|" + raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64url(await crypto.subtle.sign("HMAC", k, enc.encode("git:" + chat + ":" + turn + ":" + until)));
 }

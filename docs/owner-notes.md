@@ -26,6 +26,67 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **A plugin's tool set to Never while its card waits** is not used by an Allow once pressed after that.
 - **The first hello's cards** no longer say Mate asks before it sends anything: that is up to you, in Permissions.
 - Tests: `mate-steady-1225`, `mate-as-a-person-1225`, `gloopy-connectors`.
+
+## 2026-12-25: Teams, a secure workspace: company sign-in and two steps for everyone (built, switched off)
+
+- **Off with the teams.** Nothing changes for anybody until teams are switched on.
+- **Security, in the team's Settings**, for the team's owner only. **Two-step sign-in for everyone:** one switch, and a list of who has it. Someone
+  without it sets it up before the team opens; their Personal place stays open.
+- **Company sign-in** with Google, Microsoft, Okta or another: prove the web domain, copy two values, connect, test, turn on. The owner keeps a
+  way back in, so nobody is locked out. New people come only when invited, unless the owner lets them join by themselves (each can add a seat).
+- **Signing in:** type the work email and press "Continue to your company". It works on the website, the desktop app and the phone app.
+- **Personal stays private.** The company's sign-in opens the team and nothing else, even when the email is the same.
+- **Leaving is at once:** removed from the team, or the company's sign-in off, and the next click is refused.
+- **Lost phone:** the owner can ask for someone's second step to come off. It takes 24 hours, and the person is told and can stop it.
+- **To switch it on:** Supabase's Pro plan with SAML on, one address on its list, one key on the Worker, a new desktop app build. The
+  steps and the price are in `coder/README.md`, "A team's security".
+- Tests: `team-secure-1225`, `team-security-page-1225`.
+
+## 2026-12-25: Teams (built, switched off)
+
+- **Nothing changes yet.** The Plans page still says "Coming soon" for Team until the switch is turned on.
+- **A team is a place of its own.** Bottom left, a person goes from Personal to the team and back. Chats, memory, connectors, Mates, schedules and
+  files of one never show in the other, on every device. The desktop app's local chats too.
+- **Making one:** Plans, Business, Create a team, name, people, monthly or yearly, pay. The team opens by itself once it is really paid.
+- **Three kinds of people.** The Owner (one) has the money, the people, the seats and the settings. Premium has more usage and can read what Standard people ask the
+  AI. Standard uses Coder and Mate. The Owner reads both; nobody reads the Owner.
+- **Everybody is told first.** Before writing in a team a person sees who can read, by name, and presses "I agree". They see each time a chat was opened.
+  Personal, chats on their own computer, passwords and saved logins can never be read.
+- **Seats:** $100 to start (your seat), then $30, $100 or $200 a person, a year for ten months' price. A person is added to the bill when they join. Up to 100 people.
+- **When somebody runs out** only they stop. They ask you, and you give a bigger seat, more once, or let them wait. Nothing is ever charged by itself.
+- **The team's pages:** Overview, People, Usage, Shared (connectors, skills, what Mate may do), Billing and Settings. In Settings you can switch parts off for
+  everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
+- **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
+- **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
+- Not in it yet: messages between people.
+
+## 2026-12-25: The new first page of gofarther.dev
+
+- Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and
+  Mates do, and "What will you make first?". **Sign in** and **Get started** open the same sign-in card as before; **Back** returns to the page. The two
+  downloads are under Sign in, icons only on a phone. Docs, Privacy and Terms are there too.
+- **The recordings** are the real page and the real Coder; only the AI's answers were written for it, so they cost nothing. Coder makes a small coffee shop
+  website, checks its menu and opens it. A Mate reads the inbox, says what matters, drafts a reply and does it again every morning. No shopping, as that isn't
+  switched on. To make them again: `node make-landing-clips.mjs` in `coder/`.
+- **Teams and Plans are hidden** until they are ready, each with its own switch on the server: `LANDING_TEAMS_ON` and `LANDING_PLANS_ON`.
+- The desktop app, the phone app and anyone signed in see what they saw before. The old "Ask Coder" box stays only in the phone app's first page.
+- Tests: `landing-1225`. The page also has a dark version, for someone who chose Dark.
+
+## 2026-12-25: Mates in a group, replies, sharing, live pages (built, not live yet)
+
+- **Group chats:** press +, New group, pick 2 to 6 Mates. @name chooses who answers; without it, the one whose job fits. They can hand work to
+  each other. After 6 turns without you they stop and wait. Stop stops all. A card or a password is answered in that Mate's own chat.
+- **Hand-over outside a group:** one Mate can pass work to another, 5 times at most for one message of yours.
+- **Reply and react** to a message, both ways: hover on a computer, hold on a phone.
+- **Suggested routines:** "Do this every Monday at 9:00?" with Add or Dismiss. One at a time; a dismissed one is not offered again.
+- **Share a Mate** with a link: its setup only, never chats, memory, files, logins or keys. Both sides see the list first.
+- **Bring memory from another assistant:** copy a text, paste its answer, remove lines, save.
+- **Live pages:** numbers that refresh, and buttons that ask Run or Cancel. Other people see the saved numbers and no buttons. Cloud Mates only.
+- Groups, hand-overs, replies, routines, sharing and memory work for Mates on this computer too; a local group moves on only while the app runs.
+- New rows on Permissions for what Mate does by itself, all on Always allow to begin with.
+- Tried with a pretend AI only. Not tried live with the real AI.
+- Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
+
 ## 2026-12-25: Mate can use your phone
 
 With the phone app (now 1.2.0, not sent out yet) open on your phone, a Mate can use some of it when you ask, from any device:
@@ -59,6 +120,7 @@ sideways, tablet and computer sizes, light and dark. Both offer cloud chats only
 - A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
 - While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
   picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- Mate's Settings fill the screen under Back: its pages are tabs in a row, and only the page below them scrolls. A Mate's phone steps have a small phone icon.
 - A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
 
 New in the phone apps:
@@ -97,6 +159,27 @@ What each store still needs is listed in `coder/mobile/README.md`.
   are in `coder/README.md`, "The app preview". Until then the pane says it isn't set up yet.
 - Tests: `cloud-term-1225`, `cloud-term-worker-1225`, `cloud-term-page-1225`, `cloud-walls-1225`, `cloud-handoff-1225`,
   `cloud-continue-page-1225`.
+
+## 2026-12-25: Mate on your own computer is finished and on (in the next app release)
+
+- **New Mate now offers Local and Cloud** in the desktop app, and remembers the last choice. Local works on the person's own computer; its chats,
+  files and memory stay there. The website and the phone offer the cloud only and point to the desktop app. An app that is not updated yet
+  says to update.
+- **The Permissions page decides, the same page and choices as in the cloud.** Manual and Auto are gone for local Mate, and no safety checker asks on
+  top. New row, only for local: **Files outside its folder**, on Ask to begin with. Its card can also always allow one folder.
+- **Never, whatever the page says:** saved passwords and keys, erasing a disk or the home folder.
+- **It goes on with the window closed**, so its jobs and schedules run: by the clock on Windows, in the menu bar on a Mac, with Quit there. A switch
+  turns that off on Windows. "Start when I log in" is there too, off until pressed.
+- **Settings, This computer:** its folder, the allowed folders with Remove, where its browser is signed in with Sign out, and the background
+  switches. Files (open, show in folder) and Memory (read and change) have their own pages there.
+- **Fixed on the way:** a download the page said to ask about was kept without asking; a plugin's step (send, buy, delete...) and a file sent to a
+  plugin did not go by the page here; notes written with a command went past their row; its helpers did not follow the new row; AI trouble
+  showed codes instead of plain words; Coder's words showed in some of Mate's cards; a moved Documents folder lost its Mate folder.
+- Tried in the real app on Linux with a pretend AI: several Mates at once, eight messages in a row and six waiting (each got its own answer), stop,
+  the window closed in the middle, its folder deleted and moved, big files and odd names. The Mac and Windows buttons (suite `own-dry`) run the
+  same; not pressed yet. Not tried live with the real AI.
+- Tests: `gloopy-local-1224`, `gloopy-here-1224`, `gloopys-page-1224`, and in the desktop app `gloopy-home-1224`, `gloopy-app-1224`, `mate-local-1225`.
+
 ## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
@@ -120,6 +203,7 @@ What each store still needs is listed in `coder/mobile/README.md`.
 - **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
   Privacy and Terms lines.
 - Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
+
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the

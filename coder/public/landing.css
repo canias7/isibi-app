@@ -1,0 +1,137 @@
+/* THE FIRST PAGE (2026-12-25; index.html #gfLanding, landing-boot.js, landing.js). Everything here is under #gfLanding or the
+   classes landing-boot.js puts on <html>: gf-front (the page itself), gf-signin-view (its top bar with the sign-in card). */
+@font-face { font-family: "DM Sans"; src: url("/landing/dm-sans.woff2?v=5.3.1") format("woff2"); font-weight: 100 1000; font-display: swap; }
+/* (Arial at DM Sans's size, for the moment before the font is there: no line moves when it comes.) */
+@font-face { font-family: "DM Sans wait"; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); size-adjust: 102%; ascent-override: 97%; descent-override: 30%; line-gap-override: 0%; }
+#gfLanding { display: none; --k: #151515; --g: #686868; --l: #dedede; --b: #fbfbfb; --card: #fff; --on: #fff; --pill: #e2e2e2; --pilltx: #5a5a5a; --pillon: #fff; --block: #151515; --blockline: #383838; --blockg: #b9b9b9;
+  color: var(--k); font: 400 17px/1.6 "DM Sans", "DM Sans wait", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+html[data-theme="dark"] #gfLanding { --k: #f3f2ee; --g: #aeaca6; --l: #3b3b39; --b: #1c1c1b; --card: #262625; --on: #151515; --pill: #30302e; --pilltx: #bab8b2; --pillon: #4a4a47; --block: #0e0e0e; --blockline: #333; --blockg: #b0aea8; }
+html.gf-front #gfLanding, html.gf-signin-view #gfLanding { display: block; }
+html.gf-front #gfGate { display: none !important; }
+html.gf-front .gf-skip, html.gf-signin-view .gf-skip { display: none; } /* ("Go to the message box": there is none here.) */
+html.gf-front, html.gf-front body, html.gf-signin-view body { background: #fbfbfb; }
+html[data-theme="dark"].gf-front, html[data-theme="dark"].gf-front body, html[data-theme="dark"].gf-signin-view body { background: #1c1c1b; }
+html.gf-front, html.gf-front body { height: auto; }
+html.gf-front { scroll-behavior: smooth; }
+/* Signing in: the same top bar, then today's card. Its own old bar and ask box are for the phone app. */
+html.gf-web #gfGate > .gf-top, html.gf-web #gfGate > .gf-ask { display: none; }
+html.gf-signin-view #gfLanding { flex: none; }
+html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav a[href^="#"], html.gf-signin-view .lp-top [data-signin], html:not(.gf-signin-view) #lpBack { display: none !important; }
+html.gf-signin-view #gfGate { padding-top: 12px; }
+/* (Waiting for the two-factor code, "Cancel and sign out" on the card is the way back.) */
+html.gf-signin-view:has(#gfStep3:not([hidden])) #lpBack { visibility: hidden; }
+
+#gfLanding a { color: inherit; text-decoration: none; }
+.lp-wrap { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
+.lp-logo { font-weight: 650; font-size: 30px; letter-spacing: -.055em; display: inline-flex; align-items: flex-end; gap: 5px; line-height: 1; color: var(--k); }
+.lp-logo svg { width: .95em; height: .95em; margin-bottom: .12em; }
+.lp-top { display: flex; align-items: center; justify-content: space-between; height: 112px; }
+.lp-nav { display: flex; gap: 40px; font-weight: 500; font-size: 15.5px; }
+.lp-nav a:hover, .lp-foot a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lp-nav a[href="#lp-teams"], .lp-nav a[href="#lp-plans"] { display: none; }
+html.lp-with-teams .lp-nav a[href="#lp-teams"], html.lp-with-plans .lp-nav a[href="#lp-plans"] { display: inline; }
+#gfLanding .lp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 16px; min-height: 56px; padding: 0 28px; border-radius: 8px; background: var(--k); color: var(--on); font: 500 16px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; border: 1px solid var(--k); cursor: pointer; transition: transform .2s, background .2s; }
+#gfLanding .lp-btn:hover { transform: translateY(-2px); }
+#gfLanding .lp-btn.o { background: var(--card); color: var(--k); border-color: var(--l); }
+#gfLanding .lp-btn.s { min-height: 46px; padding: 0 21px; font-size: 15px; }
+#gfLanding :is(a, button):focus-visible { outline: 2px solid var(--k); outline-offset: 3px; }
+.lp-ar { width: 14px; height: 14px; }
+.lp-side { position: relative; }
+.lp-dl { position: absolute; right: 0; top: 60px; }
+#gfLanding .dl-app { min-width: 215px; white-space: nowrap; background: var(--k); color: var(--on); border: 0; border-radius: 99px; padding: 11px 16px; box-shadow: none; }
+#gfLanding .dl-app:hover { transform: translateY(-1px); }
+#gfLanding :is(h1, h2, h3) { font-weight: 560; letter-spacing: -.055em; margin: 0; line-height: 1.05; text-wrap: balance; }
+.lp-hero { text-align: center; padding: 84px 0 92px; }
+#gfLanding .lp-hero h1 { font-size: clamp(52px, 8vw, 104px); line-height: 1.02; letter-spacing: -.07em; }
+.lp-un { position: relative; white-space: nowrap; }
+.lp-un svg { position: absolute; left: 0; bottom: .02em; width: 100%; height: .14em; }
+.lp-un path { stroke-dasharray: 420; animation: lp-draw 1.1s .35s ease-out both; }
+@keyframes lp-draw { from { stroke-dashoffset: 420; } }
+.lp-hero p { font-size: 20px; color: var(--g); margin: 40px auto 38px; max-width: 620px; line-height: 1.75; text-wrap: balance; }
+.lp-two { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.lp-hero .lp-small { font-size: 14px; line-height: 1.6; margin: 24px 0 0; max-width: none; }
+.lp-see { text-align: center; scroll-margin-top: 24px; }
+.lp-tabrow { position: relative; display: inline-flex; margin-bottom: 22px; }
+.lp-tabs { display: flex; background: var(--pill); border-radius: 99px; padding: 3px; }
+.lp-tabs button { border: 0; background: none; font: 500 15px/1.6 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--pilltx); padding: 9px 28px; border-radius: 99px; cursor: pointer; }
+.lp-tabs [aria-selected="true"] { background: var(--pillon); color: var(--k); }
+/* (Beside the tabs, so the tabs stay in the middle and nothing covers the recording.) */
+#lpPlay { position: absolute; left: calc(100% + 10px); top: 50%; width: 44px; height: 44px; margin-top: -22px; border: 0; border-radius: 50%; background: none; color: var(--g); display: grid; place-items: center; cursor: pointer; }
+#lpPlay:hover { background: var(--pill); color: var(--k); }
+#lpPlay svg { width: 18px; height: 18px; grid-area: 1 / 1; }
+#lpPlay .lp-p2, #lpPlay.on .lp-p1 { visibility: hidden; }
+#lpPlay.on .lp-p2 { visibility: visible; }
+.lp-win { border: 1px solid var(--l); border-radius: 16px; overflow: hidden; background: #fbfaf8; box-shadow: 0 34px 80px -46px rgba(0,0,0,.28); }
+.lp-win video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; background: #fbfaf8; }
+.lp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lp-sec { padding: 120px 0; scroll-margin-top: 0; }
+.lp-say { display: grid; grid-template-columns: 5fr 7fr; gap: 40px; border-bottom: 1px solid var(--l); }
+.lp-say p { margin: 0; font-size: 27px; line-height: 1.65; letter-spacing: -.02em; color: var(--g); }
+.lp-say p b { color: var(--k); font-weight: 500; }
+.lp-say > div { font-weight: 550; font-size: 18px; }
+#gfLanding h2 { font-size: clamp(38px, 4.7vw, 60px); }
+.lp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 58px; }
+.lp-card { border: 1px solid var(--l); border-radius: 16px; background: var(--card); padding: 40px; min-height: 480px; display: flex; flex-direction: column; }
+.lp-card.d { background: var(--block); border-color: var(--block); color: #fff; }
+#gfLanding .lp-card h3 { font-size: 44px; margin-top: auto; padding-top: 64px; }
+.lp-card p { color: var(--g); margin: 13px 0 24px; max-width: 420px; text-wrap: balance; }
+.lp-card.d p { color: var(--blockg); }
+.lp-card ul { list-style: none; margin: 0; padding: 0; font-size: 16px; }
+.lp-card li { border-top: 1px solid var(--l); padding: 11px 0; }
+.lp-card.d li { border-color: var(--blockline); }
+.lp-k { width: 64px; height: 64px; border-radius: 13px; border: 1px solid #474747; background: #151515; color: #fff; display: grid; place-items: center; font: 600 21px ui-monospace, Menlo, monospace; flex: none; }
+.lp-few { display: flex; gap: 20px; height: 64px; align-items: center; }
+.lp-few span { width: 60px; height: 60px; }
+.lp-dark { background: var(--block); color: #fff; text-align: center; }
+html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; }
+.lp-lead { color: var(--g); font-size: 18px; margin: 22px 0 0; }
+.lp-dark .lp-lead { color: var(--blockg); margin: 22px auto 0; max-width: 640px; }
+.lp-plans { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--l); border-radius: 16px; background: var(--card); margin-top: 54px; }
+.lp-plans > div { padding: 32px 28px; }
+.lp-plans > div + div { border-left: 1px solid var(--l); }
+#gfLanding .lp-plans h3 { font-weight: 550; font-size: 17px; letter-spacing: 0; line-height: 1.6; }
+.lp-price { font-size: 46px; letter-spacing: -.05em; font-weight: 520; line-height: 1.1; margin: 22px 0 8px; white-space: nowrap; }
+.lp-price small { font-size: 15px; letter-spacing: 0; color: var(--g); font-weight: 400; }
+.lp-plans p { margin: 0; color: var(--g); font-size: 15px; line-height: 1.5; }
+.lp-end { text-align: center; padding-top: 150px; padding-bottom: 150px; border-top: 1px solid var(--l); }
+#gfLanding .lp-end h2 { font-size: clamp(46px, 6.6vw, 86px); }
+.lp-end .lp-btn { margin-top: 44px; }
+.lp-end .lp-big { width: .78em; height: .78em; }
+.lp-foot { border-top: 1px solid var(--l); padding: 34px 0; color: var(--g); font-size: 15px; }
+.lp-foot .lp-wrap { display: flex; justify-content: space-between; align-items: center; }
+.lp-foot nav { display: flex; gap: 26px; }
+.lp-foot .lp-logo { font-size: 23px; }
+@media (max-width: 1250px) { .lp-plans > div { padding: 32px 20px; } .lp-price { font-size: 40px; } }
+@media (max-width: 1000px) and (min-width: 821px) { .lp-plans { grid-template-columns: repeat(2, 1fr); } .lp-plans > div:nth-child(3) { border-left: 0; } .lp-plans > div:nth-child(n+3) { border-top: 1px solid var(--l); } }
+@media (max-width: 1100px) { .lp-nav { display: none; } }
+@media (max-width: 820px) {
+  .lp-wrap { padding: 0 20px; }
+  .lp-top { height: auto; padding: 20px 0; align-items: flex-start; }
+  .lp-logo { font-size: 25px; }
+  .lp-side { display: flex; flex-direction: column; align-items: stretch; }
+  .lp-dl { position: static; margin-top: 10px; }
+  .lp-dl .dl-apps { display: flex; flex-direction: row; }
+  #gfLanding .dl-app { min-width: 0; flex: 1; padding: 11px; min-height: 37px; }
+  #gfLanding .dl-app span { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lp-hero { padding: 46px 0 56px; }
+  .lp-hero p { font-size: 18px; margin: 32px auto; }
+  .lp-two .lp-btn { width: 100%; max-width: 460px; }
+  .lp-win { max-width: 390px; margin: auto; }
+  .lp-win video { aspect-ratio: 39 / 70; }
+  .lp-sec { padding: 76px 0; }
+  .lp-say, .lp-cards { grid-template-columns: 1fr; gap: 24px; }
+  .lp-say p { font-size: 22px; }
+  .lp-card { padding: 28px; min-height: 380px; }
+  .lp-plans { grid-template-columns: 1fr; }
+  .lp-plans > div + div { border-left: 0; border-top: 1px solid var(--l); }
+  .lp-end { padding-top: 96px; padding-bottom: 96px; }
+  .lp-foot .lp-wrap { flex-direction: column; gap: 20px; align-items: flex-start; }
+}
+/* (A phone on its side: the card is in the middle, so the downloads are icons, clear of it.) */
+@media (min-width: 821px) and (max-height: 560px) {
+  html.gf-signin-view .lp-dl .dl-apps { flex-direction: row; }
+  html.gf-signin-view #gfLanding .dl-app { min-width: 44px; padding: 11px; min-height: 37px; }
+  html.gf-signin-view #gfLanding .dl-app span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 370px) { #gfLanding .lp-hero h1 { font-size: 44px; } .lp-tabs button { padding: 9px 20px; } .lp-foot nav { gap: 18px; } }
+@media (prefers-reduced-motion: reduce) { #gfLanding *, #gfLanding *::before { animation: none !important; transition: none !important; } html.gf-front { scroll-behavior: auto; } }

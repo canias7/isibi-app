@@ -126,7 +126,7 @@
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-coder-open]'); if (b) open(b.dataset.coderOpen); });
 
   // ── ON THIS COMPUTER ──
-  const KEY = 'coder.handed.v1', HANDED_MAX = 3, CHAIN_MAX = 5, KEEP = 60, TICK_MS = 3000, TELL_MAX_MS = 7 * 864e5; // (the two caps as in container/gloopy-coder.mjs)
+  const KEY = 'coder.handed.v1' + (window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : ''), HANDED_MAX = 3, CHAIN_MAX = 5, KEEP = 60, TICK_MS = 3000, TELL_MAX_MS = 7 * 864e5; // (the two caps as in container/gloopy-coder.mjs)
   /** `X`: what this needs of coder.js's Coder view (coder.js, where it is made). */
   window.makeGloopyCoder = function (X) {
     const { S, LT, ENDING, call } = X;

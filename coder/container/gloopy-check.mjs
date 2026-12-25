@@ -123,6 +123,7 @@ export function ownerWords(convo, most = 3) {
     if (!m || m.role !== "user" || m.appNote === true || m.summary === true || typeof m.content !== "string") continue;
     // Only the owner's own words: a note the app added to their message (a download's name, a part of a page they
     // marked, the steps they taught) is the app's and the sites', never theirs (the second docs check, 2026-11-10).
+    // (Nor what other Mates said in a group chat, or handed over: mate-core.mjs.)
     // Nor is what a call to a web address carried, Coder's outcome or a wake-up of Mate's own (2026-12-25).
     const own = ownPart(m.content);
     if (!own) continue;

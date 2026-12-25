@@ -102,7 +102,7 @@
   window.gfLineOver = (e) => (e.type === 'user' && !!e.byLine) || (e.type === 'note' && /^(Call with|Meeting) “.*” (ended|did not work)$/.test(e.text || ''));
 
   // ── ON THIS COMPUTER ──
-  const KEY = 'coder.mate-lines.v1';
+  const KEY = 'coder.mate-lines.v1' + (window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '');
   /** `X`: what this needs of coder.js's Coder view: { S, busy(id), free(id), call, turn, told }. */
   window.makeMateLines = function (X) {
     const { S, call } = X;

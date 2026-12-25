@@ -50,8 +50,10 @@ export const ARTIFACT_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
+import { placeShut } from "./team-place.mjs";
 import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath, dbConfigProblem, rulesOf, dbRuleGate, readableDocs } from "./coder-artifact-db.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { withLive } from "./mate-live.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -122,7 +124,8 @@ async function passKey(env) {
 }
 /** The signed part of a page's address: whose page, which, and until when. */
 export async function pagePass(env, uid, id, until, ns = "gloopy") {
-  const k = await passKey(env);
+  // (A team's place that is shut: only what was shared from it may stay open, if the team said so. src/team-place.mjs.)
+  const k = (await placeShut(env, uid, { shared: /^(?:link|files)/.test(String(id)) })) ? null : await passKey(env);
   return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode((nsOf(ns) === "gloopy" ? "page:" : "page:" + nsOf(ns) + ":") + uid + ":" + id + ":" + until))) : "";
 }
 /** The address that opens one of the owner's pages, for the next PAGE_PASS_MS (the page asks for it with their sign-in). */
@@ -149,7 +152,7 @@ export async function servePageFile(env, bucket, uid, id, url, now = Date.now(),
   if (diff) return nope();
   const o = await bucket.get(fileKey(uid, id, ns));
   if (!o) return nope();
-  const page = nsOf(ns) === "artifacts" ? await withCapabilities(env, bucket, uid, id, await o.text()) : { html: await o.text(), csp: PAGE_CSP };
+  const page = nsOf(ns) === "artifacts" ? await withCapabilities(env, bucket, uid, id, await o.text()) : await withLive(bucket, uid, id, await o.text());
   return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": page.csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
 }
 
@@ -157,7 +160,7 @@ export async function servePageFile(env, bucket, uid, id, url, now = Date.now(),
 
 /** The signed part of an artifact's public link: it works while the artifact is marked public, and never expires on its own. */
 export async function publicPass(env, uid, id) {
-  const k = await passKey(env);
+  const k = (await placeShut(env, uid, { shared: true })) ? null : await passKey(env);
   return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("public:artifacts:" + uid + ":" + id))) : "";
 }
 /** An artifact's public link (whole, with the site's address), or "" when Coder's key is not set. */
@@ -226,7 +229,7 @@ export async function artifactCapabilities(bucket, uid, id) {
 }
 /** The signed part of a page's database address (it works while the page declares db). */
 export async function dbPass(env, uid, id) {
-  const k = await passKey(env);
+  const k = (await placeShut(env, uid, { shared: true })) ? null : await passKey(env);
   return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("db:artifacts:" + uid + ":" + id))) : "";
 }
 /** The page with what its capabilities need: { html, csp } (always the artifacts' rules, ARTIFACT_CSP). */

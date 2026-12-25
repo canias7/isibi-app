@@ -37,6 +37,12 @@ const WHY = {
 export const isPhoneApp = (request) => /GoFartherApp\//.test(String(request.headers.get("user-agent") || ""));
 
 async function viewOf(env, user, phone) {
+  // IN A TEAM'S PLACE: what this person's seat holds and has used. The team's bill is its Owner's, on the team's own pages (team-routes.mjs).
+  if (user.place) {
+    const { view } = await account(env, user.id, "view"), t = user.place;
+    const { state, month, week, parts, stopped } = view;
+    return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, week } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, kind: t.kind, seat: (seatBy(t.kind) || {}).name || "" } } };
+  }
   const { view, late } = await account(env, user.id, "view", { free: freeEmail(env, user.email) });
   const v = { ...view, ...(view.stopped ? { stopped: { ...view.stopped, words: stopWords(view.stopped) } } : {}) };
   delete v.customer;
@@ -76,6 +82,7 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
     }
     if (m !== "POST") return json({ error: "method" }, 405);
     let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
+    if (user.place && what !== "contact") return json({ error: "Your team’s owner looks after that, on the team’s own pages." }, 403);
     if (what === "cancel" || what === "resume") { const r = await renew(env, uid, what === "resume", { fetchFn }); return r.why ? json({ error: WHY[r.why] }, 409) : await now_(); }
     if (phone) return json({ error: "That isn't available in this app." }, 403);
     if (what === "checkout") {

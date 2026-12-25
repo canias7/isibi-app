@@ -17,6 +17,7 @@
 // The steps are kept in parts of 200 (one stored object each), so a job never
 // needs more than a few dozen objects, read or deleted at once.
 
+import { chatShut } from "./team-place.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { pushesFor, notifyOwner, keepNews, closeNews } from "./coder-push.mjs";
 import { hiddenValues, changeRules, ruleStepsOf } from "./coder-routes.mjs";
@@ -43,7 +44,7 @@ const CHAT = /^([\w-]{1,100})\/([a-z0-9][a-z0-9-]{2,40})$/;
 /** This job's pass for saving its steps: only the Worker can make it (CODER_TOKEN_KEY), for one chat and one turn, and for nothing else. */
 export async function livePass(env, chat, turn) {
   const raw = String((env && env.CODER_TOKEN_KEY) || "");
-  if (raw.length < 32) return "";
+  if (raw.length < 32 || (await chatShut(env, chat))) return "";
   const k = await crypto.subtle.importKey("raw", enc.encode("coder-live-v1|" + raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64url(await crypto.subtle.sign("HMAC", k, enc.encode("live:" + chat + ":" + turn)));
 }

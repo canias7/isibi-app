@@ -13,6 +13,7 @@
 //
 // ANOTHER SITE CAN'T USE THE COOKIE: a request that comes from another address is answered only when it opens a page (the pane does).
 import { getJson } from "./coder-store.mjs";
+import { placeShut } from "./team-place.mjs";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const COOKIE = "__Host-gfpv", TICKET_MS = 60_000, COOKIE_MS = 8 * 60 * 60 * 1000, BODY_MAX = 10 * 1024 * 1024;
@@ -84,7 +85,8 @@ export async function handlePreview(request, env, { chatOf, now = Date.now } = {
     const c = await seal(env, "cookie", { u: o.u, c: o.c, p: o.p, x: now() + COOKIE_MS });
     return new Response(null, { status: 302, headers: { location: "/__preview/go?to=" + encodeURIComponent(path), "cache-control": "no-store", "referrer-policy": "no-referrer", "set-cookie": COOKIE + "=" + c + "; Path=/; Max-Age=" + COOKIE_MS / 1000 + "; Secure; HttpOnly; SameSite=None; Partitioned" } });
   }
-  const who = await open(env, "cookie", cookieOf(request), label, now());
+  let who = await open(env, "cookie", cookieOf(request), label, now());
+  if (who && (await placeShut(env, who.u))) who = null; // (in a team they are not in any more: the cookie is worth nothing. 2026-12-25)
   if (url.pathname === "/__preview/go") {
     if (!who) return says(env, 403, "This browser keeps the preview out", "It blocks what the preview needs inside another page. Use Open in a new tab above.");
     const to = String(url.searchParams.get("to") || "/"); return new Response(null, { status: 302, headers: { location: /^\/(?![/\\])[^\s\\]*$/.test(to) ? to : "/", "cache-control": "no-store" } });

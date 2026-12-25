@@ -257,7 +257,7 @@ test("CD377 a step auto mode's checker blocked shows why under it, as Claude Cod
   for (const other of [{ code: 1, output: blockedShown("X", "y") }, { code: -1, output: "Not run: you said no." }, { code: -1, output: "error: Blocked by the safety check · [X] y" }, { code: 0, output: "Blocked by the safety check · [X] y" }, null]) assert.equal(stepAutoBlock(other), "", JSON.stringify(other));
   // The step: "✕ blocked" on its right (for web_fetch too), and the reason under it, shown without opening the step.
   assert.match(src, /r\.timedOut \? 'timed out' : autoBlockOf\(r\) \? 'blocked' : hookBlockOf\(r\) \? 'blocked by hook' : r\.hookDenied === true \? 'denied by hook' : r\.denied === true \? 'refused' : r\.ran === false \? 'not run' : e\.tool \? 'error' : 'exit ' \+ esc\(r\.code\)/);
-  assert.match(src, /stepAutoBlock\(r\) \+\n[\s\S]{0,500}?\/\/ THE PICTURE A READ OPENED[^\n]*\n\s+stepPics\(r\) \+/);
+  assert.match(src, /stepAutoBlock\(r\) \+\n[\s\S]{0,800}?\/\/ THE PICTURE A READ OPENED[^\n]*\n[\s\S]{0,400}?stepPics\(r, S\.events\)/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-autoblock-head \{ color: #b3261e; font-weight: 600; \}/, "in the red the page uses for a failed step");
   // All of the checker's blocks (bash, web_fetch, a WebSocket watch, CD385c, and web_search since 2026-11-14, a helper's task since 2026-12-07) send it in this shape.

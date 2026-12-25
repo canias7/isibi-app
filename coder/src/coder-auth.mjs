@@ -26,6 +26,8 @@
 
 import { accountDeleted } from "./coder-account-scope.mjs";
 
+import { splitPlace, isPlace, enterPlace, placeShut, PlaceStop } from "./team-place.mjs";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 /** How long the ticket of a sent code lasts. */
@@ -88,7 +90,8 @@ export async function proofFor(env, sessionId) {
  * gets for this session (makePass below), or "". A proof without a pass is just the proof, as before.
  */
 export function proofParts(proof) {
-  const s = typeof proof === "string" ? proof : "";
+  // (After a "~": the team whose place the call is for, team-place.mjs. It is no part of the proof.)
+  const s = splitPlace(proof).proof;
   const i = s.indexOf(".");
   return i < 0 ? { base: s, pass: "" } : { base: s.slice(0, i), pass: s.slice(i + 1) };
 }
@@ -221,6 +224,7 @@ export async function readRouteTicket(env, ticket, now = Date.now()) {
   let p;
   try { p = JSON.parse(dec.decode(unb64url(m[1]))); } catch { return null; }
   if (!p || typeof p.u !== "string" || !p.u || !Number.isInteger(p.v) || !Number.isFinite(p.x) || !(now < p.x)) return null;
+  if (await placeShut(env, p.u)) return null;
   return { uid: p.u, ver: p.v, expires: p.x };
 }
 
@@ -243,7 +247,7 @@ export async function readTicket(env, ticket, now = Date.now()) {
  * `{ down: true }` (Supabase could not be asked, so nobody is signed out for it).
  * Only `id` means signed in.
  */
-export async function authUser(request, env, { fetchFn = fetch } = {}) {
+export async function authUser(request, env, { fetchFn = fetch, own = false } = {}) {
   const header = request.headers.get("Authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
@@ -269,7 +273,19 @@ export async function authUser(request, env, { fetchFn = fetch } = {}) {
   // through its code (Supabase's aal2), or this computer's trust for 30 days (a pass for this very session). Otherwise
   // `{ mfa: true }`: the app asks for the code.
   if (!(await twoFactorOk(env, u, token, proof, nowMs()))) return { mfa: true };
-  return { id: u.id, email: typeof u.email === "string" ? u.email : "" };
+  // (A place's id is never a sign-in's, 2026-12-25: one that looks like it is no account of ours.)
+  if (isPlace(u.id)) return null;
+  const company = companyOf(u, token);
+  // (A company account's address is only what a company said: the team knows its people's own, enterPlace. Never this one.)
+  const user = { id: u.id, email: typeof u.email === "string" && !company ? u.email : "" };
+  // HOW THEY SIGNED IN (2026-12-25, team-secure.mjs): for the teams that ask. Not listed with the user, so it is never passed on.
+  Object.defineProperty(user, "how", { value: { sid: sessionIdOf(token), two: verifiedTotp(u).length > 0, sso: company } });
+  // IN A TEAM'S PLACE (2026-12-25, team-place.mjs): the team is asked whether this person is in it now. Not in it: PlaceStop is
+  // thrown, so no route can go on as if it were their Personal place. (`own`: a route about the person themselves.)
+  const at = splitPlace(proof).team;
+  // (Signed in through a company: that opens its team only, never a Personal place, whichever address the account has.)
+  if (company && !at && !own) throw new PlaceStop("personal");
+  return at && !own ? enterPlace(env, user, at, request) : user;
 }
 
 // ── TWO-FACTOR AUTHENTICATION WITH AN AUTHENTICATOR APP (owner, 2026-12-19: optional, TOTP only; coder-twofactor.mjs) ──
@@ -299,6 +315,19 @@ export function claimsOf(token) {
 }
 /** The session's assurance level: "aal2" when it went through a second factor, else "aal1" (no claim means aal1). */
 export const aalOf = (token) => (claimsOf(token).aal === "aal2" ? "aal2" : "aal1");
+/** The company sign-in (its id at Supabase) an account or this session came from, or "". Read from what only Supabase writes. */
+export function companyOf(user, token) {
+  const of = (v) => (typeof v === "string" && v.startsWith("sso:") ? v.slice(4) : ""), m = (user && user.app_metadata) || {};
+  const id = of(m.provider) || of((Array.isArray(m.providers) ? m.providers : []).find((p) => of(p))) || of(((Array.isArray(user && user.identities) ? user.identities : []).find((i) => i && of(i.provider)) || {}).provider);
+  if (id) return id;
+  const amr = claimsOf(token).amr, saml = (Array.isArray(amr) ? amr : []).find((a) => a && a.method === "sso/saml");
+  return saml ? String(saml.provider || "unknown") : "";
+}
+/** One more of any other count kept in the bucket, by a name it hides: takeOne's answer. */
+export async function takeCount(env, folder, what, tries, windowMs, now = Date.now()) {
+  const key = await proofKey(env);
+  return takeOne(env, key && what ? "coder/" + folder + "/" + (await mac(key, folder + ":" + what)) + ".json" : "", tries, windowMs, now);
+}
 /** The account's verified authenticator-app factors, from Supabase's /user answer. */
 export function verifiedTotp(user) {
   const f = user && Array.isArray(user.factors) ? user.factors : [];

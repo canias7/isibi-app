@@ -11,7 +11,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/team", "/team/people", "/team/person", "/team/usage", "/team/shared", "/team/billing", "/team/settings", "/team/new", "/team/you", "/team-invite", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
@@ -39,6 +39,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     get: () => ipcRenderer.invoke("account:page"),
     refresh: (refused) => ipcRenderer.invoke("account:pageRefresh", String(refused || "")),
     signOut: () => ipcRenderer.invoke("account:pageSignOut"),
+    // (Personal or one of the person's teams, for the whole app: 2026-12-25.)
+    setPlace: (id) => ipcRenderer.invoke("account:pagePlace", String(id || "")),
     // (Refused for two-factor, 2026-12-19: the app checks, and asks for the code on its card when it is needed.)
     mfa: () => ipcRenderer.invoke("account:pageMfa"),
     onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
@@ -53,7 +55,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   ...(Array.isArray(process.argv) && process.argv.includes("--gf-one-view") ? {
     one: {
       // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
-      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
+      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), company: !!o && o.company === true, code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
       onSignin: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:signin", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {})); },
       place: () => ipcRenderer.invoke("one:place"),
       go: (to) => ipcRenderer.invoke("one:go", String(to || "")),
@@ -151,8 +153,15 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // (A local chat's cron_create jobs kept across a restart of the app, 2026-12-21: session-crons.js.)
     // GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): { on, folder, label, allowed: [{ path, label, missing }] }; { on: false } while it
     // is turned off. A folder is added only by a card's answer, never by the page; the page can take one away.
-    gloopy: () => ipcRenderer.invoke("local:gloopy"),
+    gloopy: (o) => ipcRenderer.invoke("local:gloopy", o && typeof o === "object" ? { make: o.make !== false } : undefined),
+    background: () => ipcRenderer.invoke("local:background"),
+    setBackground: (o) => ipcRenderer.invoke("local:setBackground", Object.fromEntries(["keep", "login"].filter((k) => o && typeof o[k] === "boolean").map((k) => [k, o[k]]))),
     gloopyRemove: (p) => ipcRenderer.invoke("local:gloopyRemove", String(p || "")),
+    gloopyFiles: () => ipcRenderer.invoke("local:gloopyFiles"),
+    gloopyFile: (o) => ipcRenderer.invoke("local:gloopyFile", { file: String((o && o.file) || ""), show: !!(o && o.show) }),
+    // Where its browser here is signed in: { ok, sites: [{ site, at, how }] }, and signing it out of one.
+    gloopySignins: () => ipcRenderer.invoke("local:gloopySignins"),
+    gloopySignOut: (site) => ipcRenderer.invoke("local:gloopySignOut", String(site || "")),
     gloopyOpen: () => ipcRenderer.invoke("local:gloopyOpen"),
     onGloopyFolders: (fn) => { if (typeof fn !== "function") return () => {}; const h = () => fn(); ipcRenderer.on("local:gloopyFolders", h); return () => ipcRenderer.removeListener("local:gloopyFolders", h); },
     cronsLoad: () => ipcRenderer.invoke("local:cronsLoad"),

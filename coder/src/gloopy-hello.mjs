@@ -20,18 +20,19 @@ export function jobSentence(job) {
   return said + (said.endsWith("…") ? "" : ".");
 }
 const NEEDS = [
-  { what: "email", like: /\b(?:e-?mails?|inbox|gmail|outlook)\b/i, title: "To start, I need your email", text: "What I may do with it is up to you, in Permissions.", yes: "Connect Gmail", other: "Other email", say: "I use another email, not Gmail. Help me connect it." },
-  { what: "calendar", like: /\b(?:calendar|meetings?|appointments?)\b/i, title: "To start, I need your calendar", text: "What I may do with it is up to you, in Permissions.", yes: "Connect Google Calendar", other: "Other calendar", say: "I use another calendar, not Google's. Help me connect it." },
+  { what: "email", like: /\b(?:e-?mails?|inbox|gmail|outlook)\b/i, title: "To start, I need your email", text: "Whether I ask before I send is yours to choose, on the Permissions page.", yes: "Connect Gmail", other: "Other email", say: "I use another email, not Gmail. Help me connect it." },
+  { what: "calendar", like: /\b(?:calendar|meetings?|appointments?)\b/i, title: "To start, I need your calendar", text: "Whether I ask before I change it is yours to choose, on the Permissions page.", yes: "Connect Google Calendar", other: "Other calendar", say: "I use another calendar, not Google's. Help me connect it." },
 ];
 const DAILY = /\b(?:every|each)\s+(?:day|morning|weekday)\b|\bdaily\b/i, HOUR = /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b/i;
 /**
  * The first messages of a new Gloopy: { events, note, last }. `person`: what to call them ("" for nobody); `has(what)`: whether
- * their email or calendar is connected already; `here`: it runs on their own computer, and says how it works there.
+ * their email or calendar is connected already; `here`: it runs on their own computer, and says how it works there
+ * (`outside`: their choice for "Files outside its folder").
  */
-export function hello({ name, job = "", person = "", has = () => false, now = Date.now(), here = false }) {
+export function hello({ name, job = "", person = "", has = () => false, now = Date.now(), here = false, outside = "ask" }) {
   const who = line(person, 40), does = jobSentence(job);
-  const text = "Hi" + (who ? " " + who : "") + "! I'm " + line(name, 40) + " 👋 " + (does || "Tell me what you need, and I'll get on it.") + (here ? " I work on this computer, in my own folder, and I ask before I open anything else." : "");
-  const need = NEEDS.find((n) => n.like.test(job) && !has(n.what)), when = DAILY.test(job) && !HOUR.test(job) ? "What time do you want to hear from me?" + (here ? " Keep this computer on and the app open for it." : "") : "";
+  const text = "Hi" + (who ? " " + who : "") + "! I'm " + line(name, 40) + " 👋 " + (does || "Tell me what you need, and I'll get on it.") + (here ? " I work on this computer, in my own folder" + (outside === "ask" ? ", and I ask before I open anything else." : outside === "allow" ? ", and in your other folders when a job needs it." : ", and nowhere else on it.") : "");
+  const need = NEEDS.find((n) => n.like.test(job) && !has(n.what)), when = DAILY.test(job) && !HOUR.test(job) ? "What time do you want to hear from me?" + (here ? " Keep this computer on and Go Farther running for it; its window can be closed." : "") : "";
   const events = [{ at: now, type: "text", text, hello: true },
     ...(need ? [{ at: now, type: "hello", kind: "connect", what: need.what, title: need.title, text: need.text, yes: need.yes, other: need.other, say: need.say }] : []),
     ...(when ? [{ at: now, type: "hello", kind: "pick", text: when, picks: ["7:00 AM", "8:00 AM", "9:00 AM"] }] : [])];

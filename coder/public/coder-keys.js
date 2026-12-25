@@ -11,7 +11,7 @@
   'use strict';
   if (window.gfKeys) return;
   const D = document;
-  const MENU = '[role="menu"], [role="listbox"]:not(.cd-mention)', DIALOG = '[role="dialog"], [role="alertdialog"]';
+  const MENU = '[role="menu"], [role="listbox"]:not(.cd-mention, .mg-at)', DIALOG = '[role="dialog"], [role="alertdialog"]';
   const FOCUSABLE = 'a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable="true"]';
   const seen = (e) => !!e && e.isConnected && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const usable = (e) => seen(e) && !e.disabled && !(e.closest && e.closest('[inert]'));

@@ -6,6 +6,7 @@
 // the pass, adds the key and passes the call on to xAI. A command on the
 // machine, even one with the master key, could at most make AI calls for its
 // own chat's job until the pass ends, never take the key itself.
+import { chatShut } from "./team-place.mjs";
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
 
@@ -212,7 +213,7 @@ const answer = (error, status) => new Response(JSON.stringify({ error: { message
 /** The pass for one chat's AI calls, for one turn, until a time: only the Worker can make it (CODER_TOKEN_KEY). */
 export async function modelPass(env, chat, turn, until) {
   const raw = String((env && env.CODER_TOKEN_KEY) || "");
-  if (raw.length < 32) return "";
+  if (raw.length < 32 || (await chatShut(env, chat))) return "";
   const k = await crypto.subtle.importKey("raw", enc.encode("coder-model-v1|" + raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64url(await crypto.subtle.sign("HMAC", k, enc.encode("model:" + chat + ":" + turn + ":" + until)));
 }

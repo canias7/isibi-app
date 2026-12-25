@@ -8,6 +8,8 @@
 // NO LOOPS: Coder has no way to give work to Gloopy; at most HANDED_MAX of these chats are open at once; and after CHAIN_MAX
 // requests with no word from the person (or a run of a schedule they approved) Gloopy has to wait for one.
 
+import { ownOf } from "./mate-core.mjs";
+
 import { PHONE_HEAD } from "./gloopy-phonetools.mjs";
 import { isLineReport } from "./gloopy-lines.mjs";
 
@@ -99,7 +101,7 @@ export const isGloopyNote = (t) => /^A message from [^\n]{1,40}, the owner's per
 
 /** A page's own address, as Coder's server makes them. */
 export const PAGE_LINK = /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/;
-const REPORT_HEAD = "(From Coder: ";
+export const REPORT_HEAD = "(From Coder: ";
 /** What Gloopy reads when Coder is done: { state, title, text }. The words inside are Coder's, as information. */
 export function coderReport({ chat, title, state, text, pages = [] }) {
   // (Only the names and addresses the page itself has, on lines of the app's own.)
@@ -120,7 +122,7 @@ export const reportShown = ({ title, state }) => (state === "done" ? "Coder fini
  * message is cut off.
  */
 export function ownPart(text) {
-  const t = String(text || "");
+  const t = ownOf(String(text || ""));
   if (t.startsWith(REPORT_HEAD) || isLineReport(t) || t.startsWith(PHONE_HEAD) || /^\(Note from /.test(t) || /^\(Scheduled run of “[^\n]*”: the wake-up you set /.test(t)) return "";
   return (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t).replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();
 }

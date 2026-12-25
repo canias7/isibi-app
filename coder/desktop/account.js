@@ -36,6 +36,8 @@ function fromWorker(d, name) {
     access_token: s.access_token, refresh_token: String(s.refresh_token || ""), expires_at: Number(s.expires_at) || 0,
     user: { id: String(u.id || ""), email: String(u.email || ""), ...(u.name ? { name: String(u.name).slice(0, 80) } : {}) },
     proof: String((d && d.proof) || ""), ...(name ? { name } : {}),
+    // (Signed in through a company: that opens one team, and the app is in it from the start.)
+    ...(d.place && /^[0-9a-f]{12}$/.test(d.place.id) && /^[0-9a-f-]{36}$/.test(String(d.place.uid || "")) ? { place: { id: d.place.id, uid: d.place.uid } } : {}),
   });
 }
 
@@ -155,6 +157,8 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
   function set(s, kind) {
     const was = session;
     session = usable(s);
+    // (The place goes on with the same person's renewed session, never with somebody else's.)
+    if (session && session.place === undefined && was && was.place && uidOf(was) === uidOf(session)) session = { ...session, place: was.place };
     persist();
     const k = kind || (!was && session ? "in" : was && !session ? "out" : session ? "renewed" : "");
     if (k) { try { onChange(k); } catch { /* the listener's own problem */ } }
@@ -174,11 +178,13 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
 
   // ── THE EMAIL AND ITS CODE ──
   /** A code is emailed (a new email's first code also makes its account). */
-  async function sendCode(email) {
+  // (`company`: the page knows the step where an address's company signs its people in, 2026-12-25; the voice view's card asks for a code.)
+  async function sendCode(email, company = false) {
     const e = SI.cleanEmail(email);
     if (!e) return { error: "Enter a valid email." };
     try {
-      const d = await post("/api/auth/signin", { email: e });
+      const d = await post("/api/auth/signin", { email: e, ...(company ? { company: true } : {}) });
+      if (d.step === "company") return { ok: true, email: e, step: "company", domain: String(d.domain || "") };
       pending = { email: e, ticket: String(d.ticket || ""), type: String(d.type || "email") };
       return { ok: true, email: e };
     } catch (err) { return fail(err); }
@@ -210,6 +216,16 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     oauth = { k, provider, x: now() + OAUTH_MS };
     const h = b64url(crypto.createHash("sha256").update(k).digest());
     return { url: base + "/api/auth/oauth/start?" + new URLSearchParams({ provider, h, from: "desktop" }).toString(), provider };
+  }
+  /** Their company's sign-in (2026-12-25): the server says where, for an address whose team signs in there; back as above. */
+  async function ssoStart(email) {
+    const e = SI.cleanEmail(email), k = b64url(random(32));
+    if (!e) return { error: "Enter a valid email." };
+    try {
+      const d = await post("/api/auth/sso/start", { email: e, h: b64url(crypto.createHash("sha256").update(k).digest()), from: "desktop" });
+      oauth = { k, provider: "company", x: now() + OAUTH_MS };
+      return { url: String(d.url || "") };
+    } catch (err) { return fail(err); }
   }
   function oauthCancel() { oauth = null; return { ok: true }; }
   const oauthWaiting = () => !!oauth && now() < oauth.x;
@@ -253,15 +269,17 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
    * A call to Coder's Worker with the session (the voice's token, its spoken lines, the profile's name). A refused token is
    * renewed once and the call tried again. → the Worker's answer, or { error, status? }.
    */
-  async function call(path, body, { method = "POST" } = {}) {
+  async function call(path, body, { method = "POST", own = false } = {}) {
+    const placeOf = (s) => (s && s.place ? s.place.id : ""), was = placeOf(session);
     let tok = await accessToken();
-    if (!tok) return { error: "Sign in first.", signin: true };
+    if (!tok || placeOf(session) !== was) return { error: "Sign in first.", signin: true };
+    // (The same between Personal and a team: 2026-12-25.)
     // (Asked for one account, never done or ended for another that signed in while it was on its way. 2026-12-22.)
-    const uid = uidOf(session), same = () => !!session && uidOf(session) === uid;
+    const uid = uidOf(session), same = () => !!session && uidOf(session) === uid && placeOf(session) === was;
     for (let i = 0; i < 2; i++) {
       let r;
       try {
-        r = await fetchFn(base + path, { method, headers: { authorization: "Bearer " + tok, "x-coder-proof": session ? session.proof : "", ...(method === "GET" ? {} : { "content-type": "application/json" }) }, ...(method === "GET" ? {} : { body: JSON.stringify(body || {}) }) });
+        r = await fetchFn(base + path, { method, headers: { authorization: "Bearer " + tok, "x-coder-proof": session ? (own || path.startsWith("/api/auth/") ? session.proof : wire(session)) : "", ...(method === "GET" ? {} : { "content-type": "application/json" }) }, ...(method === "GET" ? {} : { body: JSON.stringify(body || {}) }) });
       } catch { return { error: NET, offline: true }; }
       const d = await r.json().catch(() => ({}));
       if (r.status === 401 && i === 0 && d.signin !== true) { const s = await refresh(tok); if (!same()) return { error: "Sign in first.", signin: true }; if (s && s.access_token !== tok) { tok = s.access_token; continue; } }
@@ -273,6 +291,29 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
       return d && typeof d === "object" ? d : {};
     }
     return { error: "Something went wrong. Try again." };
+  }
+  /** The proof as calls send it: with the team's id when the app is in a team (src/team-place.mjs). */
+  const wire = (s) => String(s.proof) + (s.place ? "~" + s.place.id : "");
+  /**
+   * PERSONAL OR A TEAM (2026-12-25), for the whole app: `id` is one of this person's teams, "" is Personal. The Worker says which
+   * place is theirs there; from then on everything on this computer that is kept for the account signed in is kept for that place
+   * (pageSession below gives the place's id), so local chats, tasks and logins of one never show in the other. → { ok } or { error }.
+   */
+  async function setPlace(id) {
+    if (!session || session.mfa) return { error: "Sign in first.", signin: true };
+    const uid = uidOf(session);
+    let to = null;
+    if (id) {
+      const d = await call("/api/coder/team", null, { method: "GET", own: true });
+      if (d.error) return { error: d.error };
+      const t = (Array.isArray(d.teams) ? d.teams : []).find((x) => x && x.id === id);
+      if (!t || !/^[0-9a-f]{12}$/.test(t.id) || !/^[0-9a-f-]{36}$/.test(String(t.place || "")) || t.place === uid) return { error: "You are not in this team any more." };
+      to = { id: t.id, uid: t.place };
+    }
+    if (!session || uidOf(session) !== uid) return { error: "Sign in first.", signin: true };
+    const { name, ...rest } = session;
+    set({ ...rest, place: to }, "place");
+    return { ok: true };
   }
   /** The person's name: the profile's own (Settings, Profile), else the one the provider gave. Kept with the session. */
   async function loadName() {
@@ -345,8 +386,8 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
 
   const ready = () => !!session && !session.mfa;
   return {
-    sendCode, resend, back, verify, oauthStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut, deleteAccount,
-    mfaVerify, needCode, checkCode, twoFactor,
+    sendCode, resend, back, verify, oauthStart, ssoStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut, deleteAccount,
+    mfaVerify, needCode, checkCode, twoFactor, setPlace,
     signedIn: ready,
     /** Signed in, waiting for the two-factor code. */
     mfaPending: () => !!session && !!session.mfa,
@@ -354,7 +395,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     /** For the voice view: who is signed in, never a token (waiting for the two-factor code: `mfa`, and the app stays out). */
     view: () => (ready() ? { signedIn: true, email: session.user.email, name: session.name || session.user.name || "", first: SI.firstName(session.name || session.user.name || "") } : session ? { signedIn: false, mfa: true, email: session.user.email } : { signedIn: false }),
     /** For Coder's page: what it needs to call Coder (no renewal token: only this process renews). None until the code. */
-    pageSession: () => (ready() ? { access_token: session.access_token, expires_at: session.expires_at, user: { ...session.user }, proof: session.proof } : null),
+    pageSession: () => (ready() ? { access_token: session.access_token, expires_at: session.expires_at, user: { ...session.user, ...(session.place ? { id: session.place.uid } : {}) }, proof: wire(session), ...(session.place ? { place: { id: session.place.id, uid: session.place.uid, person: session.user.id } } : {}) } : null),
   };
 }
 

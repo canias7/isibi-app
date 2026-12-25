@@ -1,0 +1,451 @@
+// THE TEAM'S ADDRESSES (2026-12-25): /api/coder/team and what is under it. All of it answers as the signed-in PERSON, whichever place
+// the page is in; what they may do is the team's own record's to say (src/team-ledger.mjs), asked with every call. Every call about a
+// team first goes through memberNow (src/team-place.mjs), the one check of who is in it.
+//
+//   GET  /team                        { on, teams: [the person's] }; ?paid=1: just back from paying, so Stripe is asked first
+//   POST /team                        { name, emails, every } a new team: { url } to pay on. IT IS MADE BY BEING PAID FOR: until then it is
+//                                     a draft nobody sees, and a payment stopped half-way leaves nothing (src/team-ledger.mjs, `draft`)
+//   GET  /team/<id>                   everything the team's pages show this person
+//   GET  /team/<id>/usage             each person's use (the Owner; a Premium seat what it may read)
+//   GET  /team/<id>/person?uid=       one person's chats: titles and times (the Owner; a Premium seat what it may read)
+//   GET  /team/<id>/read?uid=&chat=   one chat's words, for the Owner, by the rules in src/team-chats.mjs
+//   GET  /team/<id>/bills             the card and the bills so far (Owner)
+//   GET  /team/<id>/export?at=        a member's own work in the team, chat by chat (also while the team is read only)
+//   POST /team/<id>/<what>            see the switch below
+//   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree }
+// THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
+import { CATALOG } from "./coder-catalog.mjs";
+import { teamPaid } from "./plan-stripe.mjs";
+import { freeEmail, plansOn, PLAN, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
+import { TEAM, KINDS, ONE, isPremium, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
+import { account } from "./plan-ledger.mjs";
+import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
+import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
+import { readShared, setSharedPerm, setPart, changeShared, shutKey, PARTS } from "./team-shared.mjs";
+import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
+import { chatLine, readChat } from "./team-chats.mjs";
+import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
+import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
+import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
+import { isPhoneApp } from "./plan-routes.mjs";
+import { planFor } from "./coder-account-delete.mjs";
+import { ERASE_PREFIX } from "./gloopy-cloud.mjs";
+import { MFA_NEEDED } from "./coder-routes.mjs";
+import { startProfile, photoOut, clearProfile } from "./team-profile.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
+import { getJson, putJson, updateJson } from "./coder-store.mjs";
+
+export const TEAM_PATH = "/api/coder/team";
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const hashOf = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("team-invite:" + s)));
+const newSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, "-").replace(/\//g, "_");
+const SECRET = /^[\w-]{32}$/, UID = /^[\w-]{16,80}$/;
+const listKey = (uid) => "coder/" + uid + "/teams.json";
+const WHY = {
+  two: ["They need to turn on two-step sign-in first. Your team asks for it.", 409], mailless: ["They sign in through your company only. The owner needs an email sign-in too.", 409],
+  role: ["You can’t do that in this team.", 403], gone: ["That is not there any more.", 404], name: ["Give the team a name.", 400], email: ["Check the email addresses.", 400], kind: ["Pick a kind of seat.", 400],
+  unpaid: ["This team is read only until its owner pays.", 409], full: ["This team is full.", 409], day: ["Too many invites today. Try again tomorrow.", 429], seat: ["There is no free seat of that kind. The team’s owner can add one.", 409],
+  premium: ["Give them a Premium seat first, then hand the team over.", 409], owner: ["Hand the team over to somebody else first.", 409], fixed: ["The owner’s seat is always Premium.", 409], amount: ["Pick one of the amounts.", 400], cap: ["That is over a limit set for packs.", 400], have: ["This team is paid for already, or a payment is being sorted out.", 409], plan: ["Packs are for a team with a running plan.", 409],
+  off: ["That is switched off.", 409], price: ["Teams can’t be bought just now. Nothing was charged.", 409], none: ["There is nothing to change here.", 409], card: ["The card was refused, so nothing was changed. Check the card under Billing.", 402], busy: ["Another change is being made just now. Try again in a moment.", 409],
+  old: ["That was asked anew. Read it again, then say that you agree.", 409], reader: ["You can’t read this person’s chats.", 403], before: ["This chat is from before they agreed, so it stays closed.", 403], local: ["This chat is on their own computer. Its words are never sent here.", 403],
+};
+const refuse = (why, more = {}) => json({ error: (WHY[why] || WHY.gone)[0], why, ...more }, (WHY[why] || WHY.gone)[1]);
+const INVITE_SAYS = { gone: "This invite doesn’t work any more. Ask for a new one.", used: "This invite was used already.", old: "This invite has run out. Ask for a new one.", other: "This invite is for another email address. Sign in with the address it was sent to.", unpaid: "This team can’t take anybody just now. Ask its owner.", seat: "This team has no free seat just now. Ask its owner.", card: "This team can’t take anybody just now. Ask its owner.", busy: "The team is busy just now. Try again in a moment.", full: "This team is full. Ask its owner.", inside: "You are in this team already." };
+const NOW_MS = 3 * 60_000, WEEK_MS = 7 * 86_400_000;
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+const listOf = async (bucket, uid) => { const d = await getJson(bucket, listKey(uid), null); return { teams: (d && Array.isArray(d.teams) && d.teams) || [], draft: (d && d.draft) || "" }; };
+/** The person's teams: which ids, from their own record; whether they are really in each, from the team. */
+async function teamsOf(env, bucket, user, request) {
+  const ids = (await listOf(bucket, user.id)).teams, out = [];
+  for (const id of ids) { try { out.push(await memberNow(env, id, { uid: user.id }, { user, request })); } catch (e) { if (!(e instanceof PlaceStop)) throw e; if (e.person) out.push({ ...e.person, stop: e.why }); } }
+  return out;
+}
+/** Teams of theirs they deleted and can still bring back. */
+async function deletedOf(env, bucket, uid, now) {
+  const out = [];
+  for (const id of (await listOf(bucket, uid)).teams) { const r = await team(env, id, "over", { by: uid }, now); if (r.owner && r.deleted && now < r.until) out.push({ id, name: r.name, until: r.until }); else if (r.owner && r.deleted && !r.erased) await eraseDue(env, now, { only: id }).catch(() => {}); }
+  return out;
+}
+export const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
+const draftIs = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => ({ teams: [], ...d, draft: id }), { fallback: {}, tries: 10 });
+const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.asks ? { asks: p.asks } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(p.stop ? { stop: p.stop } : {}) });
+const originOf = (env) => String(env.APP_ORIGIN || "https://gofarther.dev").replace(/\/+$/, "");
+const both = (f) => ({ month: money(f("month")), year: money(f("year")) });
+
+export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now = Date.now() } = {}) {
+  const url = new URL(request.url), parts = url.pathname.slice(TEAM_PATH.length).split("/").filter(Boolean), m = request.method, bucket = env.CODER_BUCKET, o = { fetchFn };
+  if (env.CODER_ON !== "on") return json({ error: "not found" }, 404);
+  const user = await deps.authUser(request);
+  if (user && user.down === true && typeof user.id !== "string") return json({ error: "Sign-in could not be checked. Try again in a minute." }, 503);
+  if (user && user.mfa === true && typeof user.id !== "string") return json({ error: MFA_NEEDED, mfa: true }, 401);
+  if (!user || typeof user.id !== "string") return json({ error: "Sign in again.", signin: true }, 401);
+  if (!deps.coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
+  if (!teamsOn(env)) return !parts.length && m === "GET" ? json({ ok: true, on: false, teams: [] }) : json({ error: "Teams are not switched on yet." }, 404);
+  const phone = isPhoneApp(request), sold = teamsSold(env), free = freeEmail(env, user.email), mayMake = sold || free;
+  let b = {}; if (m === "POST") { try { b = (await request.json()) || {}; } catch { b = {}; } }
+  try {
+    if (!parts.length) {
+      if (m === "GET") { const made = await began(url.searchParams.get("paid") === "1"), deleted = await deletedOf(env, bucket, user.id, now); return json({ ok: true, on: true, ...(deleted.length ? { deleted } : {}), ...(made ? { made } : {}), make: mayMake && !phone && !(user.how && user.how.sso), ...(await resetOf(env, user.id, now).then((r) => (r ? { reset: r } : {}))), ...(free ? { free: true } : {}), teams: (await teamsOf(env, bucket, user, request)).map(shortOf), ...(phone ? {} : { prices: pricesOut() }) }); }
+      if (m !== "POST") return json({ error: "method" }, 405);
+      if (user.how && user.how.sso) return json({ error: "Sign in with a code sent to your email to make a team of your own." }, 403);
+      if (phone || !mayMake) return json({ error: "A team can’t be made here just now." }, 403);
+      if (!cleanTeamName(b.name)) return refuse("name");
+      const mine = await teamsOf(env, bucket, user, request);
+      if (mine.filter((t) => t.role === "owner").length >= TEAM.ownMax || mine.length >= TEAM.inMax) return json({ error: "You are in as many teams as one account can be." }, 409);
+      const list = Array.isArray(b.emails) ? b.emails.map(cleanEmail) : [], seat = String(b.kind || "standard");
+      if (list.length > 20 || list.some((e) => !e || e === cleanEmail(user.email))) return refuse("email");
+      if (!seatBy(seat)) return refuse("kind");
+      // (One draft for each person: stopped before paying and begun again, it is the same one.)
+      const was = (await listOf(bucket, user.id)).draft, id = TEAM_ID.test(was) ? was : newTeamId();
+      const place = (await team(env, id, "card", { uid: user.id }, now)).place || newPlace(id), r = await team(env, id, "make", { id, uid: user.id, email: user.email, ...(await startProfile(bucket, user.id, place, b.person)), team: b.name, place, free, invite: { emails: [...new Set(list)], kind: seat } }, now);
+      if (r.why === "have") { await began(true); return json({ error: "Your last team was paid for just now. Look at your teams.", why: "made" }, 409); }
+      if (!r.ok) return refuse(r.why);
+      await draftIs(bucket, user.id, id);
+      if (free) return json({ ok: true, made: await began(false) });
+      const c = await teamCheckout(env, id, { by: user.id, kind: "team", every: b.every === "year" ? "year" : "month", email: user.email, app: b.app === true, origin: originOf(env) }, { fetchFn, now });
+      return c.url ? json({ ok: true, url: c.url }) : refuse(c.why);
+    }
+    if ((parts[0] === "invite" || parts[0] === "join") && parts.length === 1 && m === "POST") return await invited(parts[0] === "join");
+    const id = parts[0], what = parts[1] || "";
+    if (!TEAM_ID.test(id) || parts.length > 2) return json({ error: "not found" }, 404);
+    // (A deleted team is no place for anybody any more, but its Owner may still bring it back.)
+    if (what === "undo" && m === "POST") {
+      const r = await team(env, id, "undo", { by: user.id }, now);
+      if (!r.ok) return refuse(r.why);
+      await bucket.delete(TEAM_ERASE + id + ".json");
+      if (sold) await teamRenew(env, id, true, o).catch(() => {});
+      for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on) await bucket.delete(shutKey(p.place));
+      await pushSeats(env, id);
+      return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
+    }
+    const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = me.uid, boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill");
+    const seen = async (extra = {}) => json({ ...(await shown(id, by)), ...extra });
+    if (m === "GET") {
+      if (what === "") {
+        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); await settleSeats(env, id, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
+        return await seen();
+      }
+      if (what === "usage") return boss ? json({ ok: true, ...(await usage(id, by)) }) : refuse("role");
+      if (what === "shared") return json(await sharedOut(id, boss));
+      if (what === "photo") return (await photoOut(env, bucket, id, String(url.searchParams.get("uid") || ""))) || json({ error: "No picture." }, 404);
+      if (what === "bills") return !owner ? refuse("role") : phone || !sold ? json({ ok: true, card: null, bills: [] }) : json({ ok: true, ...(await billsOut(id)) });
+      if (what === "person") {
+        const v = await team(env, id, "view", { by }, now), who = sees && [...v.people, ...(v.left || [])].find((p) => p.uid === url.searchParams.get("uid"));
+        if (!who) return refuse(sees ? "gone" : "role");
+        const open = (c) => who.open.includes(c.read) && !c.local;
+        // (Somebody on a Premium seat is shown what they can read, no more; a chat on a computer is nobody's to see but as work.)
+        const chats = (await Promise.all(who.chats.map((c) => chatLine(bucket, who.place, c)))).filter((c) => !c.gone && (boss || open(c)));
+        return json({ ok: true, person: { uid: who.uid, name: who.name, email: who.email, does: who.does || "", pic: who.pic || 0, kind: who.kind, role: who.role || "", removed: who.removed || 0 }, reads: who.may, agreed: who.agreed !== false, chats: chats.map(({ read, ...c }) => ({ ...c, open: open({ ...c, read }) })) });
+      }
+      if (what === "read") {
+        const v = await team(env, id, "view", { by }, now), who = sees && [...v.people, ...(v.left || [])].find((p) => p.uid === url.searchParams.get("uid"));
+        if (!who) return refuse(sees ? "gone" : "reader");
+        const r = await readChat(env, bucket, id, { by, uid: who.uid, place: who.place, id: String(url.searchParams.get("chat") || "") }, now);
+        return r.why ? refuse(r.why) : json({ ok: true, person: { uid: who.uid, name: who.name, pic: who.pic || 0 }, ...r });
+      }
+      if (what === "export") return await exported(me.place, url.searchParams.get("at") || "");
+      return json({ error: "not found" }, 404);
+    }
+    if (m !== "POST") return json({ error: "method" }, 405);
+    const ask = async (op, args) => { const r = await team(env, id, op, { by, ...args }, now); return r.ok ? null : refuse(r.why, r.max ? { max: r.max } : {}); };
+    const uid = typeof b.uid === "string" && UID.test(b.uid) ? b.uid : "";
+    switch (what) {
+      case "invite": return await invite();
+      case "resend": {
+        const secret = newSecret(), r = await team(env, id, "again", { by, id: String(b.id || ""), hash: await hashOf(secret) }, now);
+        return r.ok ? await seen({ sent: [await mailed(id, r, r.email, secret)] }) : refuse(r.why, r.max ? { max: r.max } : {});
+      }
+      case "uninvite": return (await ask("cancel", { id: String(b.id || "") })) || (await seen());
+      case "remove": case "leave": {
+        const them = what === "leave" ? by : uid, r = await team(env, id, "remove", { by, uid: them, pages: b.pages === true }, now);
+        if (!r.ok) return refuse(r.why);
+        await shutPlace(env, bucket, id, them, r.place, b.pages === true && them !== by, now);
+        if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
+        return what === "leave" ? json({ ok: true, left: true }) : await seen();
+      }
+      case "seat": return await seat();
+      case "hand": { const no = await ask("hand", { uid }); if (!no) await pushSeats(env, id); return no || (await seen()); }
+      case "set": return (await ask("set", { ...(b.name !== undefined ? { name: b.name } : {}), ...(b.more ? { more: b.more } : {}) })) || (await seen());
+      case "agree": return (await ask("agree", { uid: by, ver: b.ver })) || (await seen());
+      case "clear": { const r = await clearProfile(env, bucket, id, { by, uid, what: String(b.what || "") }, now); return r.ok ? await seen() : refuse(r.why); }
+      case "ask": {
+        const r = await team(env, id, "ask", { uid: by }, now);
+        if (!r.ok) return refuse(r.why);
+        const mail = r.tell ? await sendInvite(env, r.owner, askMail({ team: r.team, name: r.name, url: originOf(env) + "/team/usage" })) : false;
+        return json({ ok: true, ask: r.ask, sent: r.tell, mail });
+      }
+      case "wait": return (await ask("wait", { uid, until: Number(b.until) || 0 })) || (await seen());
+      case "perm": {
+        if (!boss) return refuse("role");
+        if (!(await setSharedPerm(bucket, id, String(b.key || ""), String(b.mode || "")))) return json({ error: "That can’t be chosen." }, 400);
+        await team(env, id, "note", { by, what: "permission", detail: String(b.key) + " " + String(b.mode) }, now);
+        return json(await sharedOut(id, boss));
+      }
+      case "connector": case "skill": return await sharePart(what);
+      case "part": {
+        if (!boss) return refuse("role");
+        const one = b.url ? CATALOG.find((k) => k.url === b.url) || { name: String(b.url).slice(0, 100) } : PARTS.find((k) => k.key === b.key) || {};
+        if (!(await setPart(bucket, id, { key: String(b.key || ""), url: b.url, on: b.on }))) return json({ error: "That can’t be changed." }, 400);
+        await team(env, id, "note", { by, what: b.on ? "part on" : "part off", detail: one.label || one.name }, now);
+        return json(await sharedOut(id, boss));
+      }
+      case "delete": {
+        if (!owner) return refuse("role");
+        if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
+        // (Not renewed from now on; ended for good when the days to change one's mind are over, with everything in it.)
+        try { await teamRenew(env, id, false, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
+        // (The company's sign-in ends and its domains are free again; brought back, the team sets them up anew.)
+        await closeSecurity(env, id, by, o).catch((e) => console.log("team security: " + String(e.name)));
+        const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", {});
+        if (no) return no;
+        await putJson(bucket, TEAM_ERASE + id + ".json", { at: now + TEAM.undoMs });
+        for (const p of seats) { await putJson(bucket, shutKey(p.place), { at: now }); if (p.on) await putAway(bucket, p.place); }
+        await pushSeats(env, id);
+        return json({ ok: true, deleted: true, until: now + TEAM.undoMs });
+      }
+      case "checkout": case "portal": case "cancel": case "resume": case "yearly": return await billing(what);
+      default: return json({ error: "not found" }, 404);
+    }
+
+    async function invite() {
+      const emails = [...new Set((Array.isArray(b.emails) ? b.emails : [b.email]).map(cleanEmail))];
+      if (!emails.length || emails.length > TEAM.max || emails.some((e) => !e)) return refuse("email");
+      const secrets = emails.map(newSecret);
+      const r = await team(env, id, "invite", { by, emails, kind: String(b.kind || "standard"), hashes: await Promise.all(secrets.map(hashOf)), ids: emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
+      if (!r.ok) return refuse(r.why, { ...(r.max ? { max: r.max } : {}), ...(r.email ? { error: r.email + " is in this team already." } : {}) });
+      const sent = [];
+      for (let i = 0; i < emails.length; i++) sent.push(await mailed(id, r, emails[i], secrets[i]));
+      return await seen({ sent });
+    }
+    /** Another kind of seat. More costs the difference now: said first, and paid before it is made. */
+    async function seat() {
+      const kind = String(b.kind || ""), v = await team(env, id, "view", { by }, now), who = owner && v.people.find((p) => p.uid === uid);
+      if (!who) return refuse(owner ? "gone" : "role");
+      const place = who.place, turn = async (left) => team(env, id, "kind", { by, uid, kind, ...(left === undefined ? {} : { left }) }, now);
+      // WHAT IT WOULD COST is said first (`look`), and again when it adds to the bill and no yes came with it: nothing is changed by asking.
+      const x = b.look === true || b.pay !== true ? await team(env, id, "look_kind", { by, uid, kind }, now) : null;
+      if (x && x.why === "seat") {
+        if (phone || !sold) return refuse(sold ? "seat" : "price");
+        const w = await team(env, id, "who", {}, now), out = { pay: money(costNow(w.sub, w.paid, x.need, now)), next: money(teamCents(x.next, w.sub.every)), every: w.sub.every, until: w.sub.end };
+        return b.look === true ? json({ ok: true, ...out }) : json({ error: "This adds to the team’s bill.", why: "pay", now: out.pay, ...out }, 409);
+      }
+      if (b.look === true) return x.ok ? json({ ok: true, pay: "", later: x.at || 0 }) : refuse(x.why);
+      const go = async () => {
+        let x = await turn();
+        if (x.why === "left") { const l = env.PLAN_ACCOUNT ? await account(env, place, "leave") : { left: 0 }; x = await turn(l.left); if (!x.ok) await pushSeats(env, id, uid); }
+        return x;
+      };
+      let r = await go();
+      if (r.why === "seat") {
+        if (phone || !sold) return refuse(sold ? "seat" : "price");
+        if (b.pay !== true) return refuse("busy");
+        // (Asked again under the lock: said yes to twice, it is paid for once.)
+        const paid = await paySeats(env, id, async () => { const x = await turn(); return x.why === "seat" ? x.need : null; }, o);
+        if (paid.why) return refuse(paid.why);
+        r = await go();
+      }
+      if (!r.ok) return refuse(r.why);
+      await pushSeats(env, id, uid);
+      if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
+      return await seen();
+    }
+    async function sharePart(kind) {
+      if (!boss) return refuse("role");
+      const list = kind + "s", name = String(b.name || "").toLowerCase(), change = b.remove === true || typeof b.on === "boolean" && b.url === undefined && b.body === undefined;
+      const one = change ? null : (kind === "connector" ? cleanConnector : cleanTeamSkill)(b);
+      if (one && one.error) return json({ error: one.error }, 400);
+      let full = false;
+      await changeShared(bucket, id, (d) => {
+        if (b.remove === true) return { ...d, [list]: d[list].filter((x) => x.name.toLowerCase() !== name) };
+        if (change) return { ...d, [list]: d[list].map((x) => (x.name.toLowerCase() === name ? { ...x, on: b.on } : x)) };
+        const rest = d[list].filter((x) => x.name.toLowerCase() !== one.name.toLowerCase());
+        full = rest.length >= SHARED_MAX;
+        return full ? d : { ...d, [list]: [...rest, { ...one, on: true, by: me.name }] };
+      });
+      if (!full) await team(env, id, "note", { by, what: b.remove === true ? "unshared" : change ? (b.on ? "shared on" : "shared off") : "shared", detail: one ? one.name : String(b.name || "") }, now);
+      return full ? json({ error: "A team shares at most " + SHARED_MAX + " of these." }, 409) : json(await sharedOut(id, boss));
+    }
+    async function billing(kind) {
+      if (!owner) return refuse("role");
+      if (kind === "cancel" || kind === "resume") { const r = await teamRenew(env, id, kind === "resume", o); return r.why ? refuse(r.why) : await seen(); }
+      if (phone) return json({ error: "That isn’t available in this app." }, 403);
+      if (!sold) return refuse("price");
+      if (kind === "yearly") { const r = await payYearly(env, id, o); return r.why ? refuse(r.why) : await seen(); }
+      const origin = originOf(env);
+      const r = kind === "portal" ? await teamPortal(env, id, { origin }, o) : await teamCheckout(env, id, { by, again: true, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
+      return r.url ? json({ ok: true, url: r.url }) : r.why === "cap" ? json({ error: "That would go over the team’s limit for packs. Nothing was bought.", why: "cap" }, 409) : refuse(r.why);
+    }
+  } catch (e) {
+    if (e instanceof PlaceStop) return stopAnswer(e);
+    console.log("team " + (parts[1] || parts[0] || "") + ": " + String((e && e.message) || e).slice(0, 160));
+    return json({ error: "Your team could not be reached. Try again in a minute.", retry: true }, 503);
+  }
+
+  /**
+   * THE DRAFT, IF IT IS PAID FOR NOW: a team from here on. Its first invites go out, and what the page needs to go there comes back.
+   * `look`: Stripe is asked (the person is just back from paying); otherwise its news has told the team already.
+   */
+  async function began(look) {
+    const id = (await listOf(bucket, user.id)).draft;
+    if (!TEAM_ID.test(id)) return null;
+    if (look && sold) await reconcileTeam(env, id, o).catch((e) => console.log("team: " + String(e.message).slice(0, 120)));
+    const { person } = await team(env, id, "member", { uid: user.id }, now);
+    if (!person) return null;
+    await noted(bucket, user.id, id);
+    const first = (await team(env, id, "began")).invite, sent = [];
+    if (first && first.emails.length) {
+      const secrets = first.emails.map(newSecret), r = await team(env, id, "invite", { by: user.id, emails: first.emails, kind: first.kind, hashes: await Promise.all(secrets.map(hashOf)), ids: first.emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
+      if (r.ok) for (let i = 0; i < secrets.length; i++) sent.push(await mailed(id, r, first.emails[i], secrets[i]));
+    }
+    await pushSeats(env, id);
+    // (Their own plan, whose place the team takes: ended, and what is left of it comes off the team's next bill. Not done: tried again at
+    // the next look, as the draft is only forgotten after it.)
+    let done = true;
+    if (sold && PRICE.endsPersonal) try { await teamPaid(env, user.id, { ...o, to: (await team(env, id, "who")).customer }); } catch (e) { done = false; console.log("team, own plan: " + String(e.message).slice(0, 120)); }
+    if (done) await draftIs(bucket, user.id, "");
+    return first ? { ...shortOf(person), sent } : null;
+  }
+  async function mailed(id, r, email, secret) {
+    const link = inviteUrl(env, id, secret);
+    return { email, link, emailed: await sendInvite(env, email, inviteMail({ team: r.team, from: r.from, url: link, days: Math.round(TEAM.inviteMs / 86400000) })) };
+  }
+  async function invited(join) {
+    const id = String(b.team || ""), secret = String(b.secret || "");
+    const no = (why, more = {}) => json({ error: INVITE_SAYS[why] || INVITE_SAYS.gone, why, ...more }, why === "other" ? 403 : why === "gone" ? 404 : 409);
+    if (!TEAM_ID.test(id) || !SECRET.test(secret)) return no("gone");
+    const hash = await hashOf(secret);
+    if (!join) { const r = await team(env, id, "look", { hash, email: user.email }, now); return r.ok ? json({ ok: true, team: r.team, email: user.email }) : no(r.why); }
+    const mine = await teamsOf(env, bucket, user, request);
+    if (mine.length >= TEAM.inMax && !mine.some((t) => t.team === id)) return json({ error: "You are in as many teams as one account can be." }, 409);
+    // (Is the invite good? Asked before their name and picture are copied to a place of their own.)
+    const good = await team(env, id, "look", { hash, email: user.email }, now);
+    if (!good.ok && good.why !== "used") return no(good.why);
+    const place = (await team(env, id, "card", { uid: user.id }, now)).place || newPlace(id), as = await startProfile(bucket, user.id, place, b.name), take = () => team(env, id, "accept", { hash, email: user.email, uid: user.id, ...as, place, }, now);
+    await noted(bucket, user.id, id);
+    // NO FREE SEAT: one is paid for, as the Owner said yes to when they sent the invite. Somebody else may join in the same moment.
+    let r = await take();
+    for (let i = 0; i < 6 && r.why === "seat" && r.need && sold; i++) {
+      const paid = await paySeats(env, id, (p) => { const n = {}; for (const k of Object.keys(p)) n[k] = Math.max(p[k], r.need[k]); return n; }, o);
+      if (paid.why === "busy") await wait(700); else if (paid.why) { r = { ok: false, why: paid.why }; break; }
+      r = await take();
+    }
+    if (!r.ok) return no(r.why);
+    await bucket.delete(shutKey(r.place));
+    await pushSeats(env, id, user.id);
+    if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
+    return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
+  }
+  function pricesOut() {
+    const x = (k) => both((e) => seatCents(k, e));
+    return { start: both((e) => teamCents(ONE, e)), startCents: teamCents(ONE), seats: PRICE.seats.map((s) => ({ id: s.id, name: s.name, cents: s.cents, price: x(s.id), premium: isPremium(s.id), times: Math.round((s.times / PRICE.seats[0].times) * 10) / 10 })), more: Math.floor(seatBy("premium").times / seatBy("standard").times), yearPays: priceFor(1, "year"), save: yearSave(), max: TEAM.max };
+  }
+  async function shown(id, by) {
+    const v = await team(env, id, "view", { by }, now), boss = !!v.log, owner = !!v.bill;
+    // (`place` is how this server finds a person's work: no page needs anybody's but their own.)
+    const row = async ({ place, chats, open, ...p }) => {
+      if (!chats) return p;
+      const last = chats[0] ? await chatLine(bucket, place, chats[0]) : null, here = last && !last.gone;
+      // (A chat's name is for the Owner and whoever may read it.)
+      if (last && !boss && p.uid !== by && !open.includes(last.read)) { last.title = ""; delete last.repo; }
+      if (last) delete last.read;
+      return { ...p, last: here ? last : null, now: !!here && (last.running || now - last.at < NOW_MS), done: chats.filter((c) => now - c.at < WEEK_MS && now - c.at >= NOW_MS).length };
+    };
+    const out = { ...v, people: await Promise.all(v.people.map(row)), sold };
+    if (boss) out.left = v.left.map(({ place, chats, open, ...p }) => ({ ...p, chats: chats.length }));
+    if (owner && !phone) {
+      const B = v.bill, e = B.every;
+      out.bill = { ...B, price: money(B.cents), nextPrice: money(B.nextCents), own: money(seatCents((v.people.find((p) => p.uid === by) || {}).kind || PRICE.owner, e)), yearly: money(teamCents(B.next, "year")) };
+      out.prices = { ...pricesOut(), pack: { cents: PLAN.packCents, max: TEAM.packCapMax, give: TEAM.give } };
+    } else delete out.bill;
+    if (phone) { out.phone = true; delete out.more; }
+    return out;
+  }
+  async function billsOut(id) { const r = await teamBills(env, id, o); return { card: r.card, bills: r.bills.map((x) => ({ ...x, price: money(x.cents) })) }; }
+  async function usage(id, by) {
+    const v = await team(env, id, "view", { by }, now), counted = plansOn(env) && v.state !== "free";
+    const people = await Promise.all(v.people.map(async (p) => {
+      const base = { uid: p.uid, name: p.name, kind: p.kind, role: p.role, ask: p.ask, spent: p.packs };
+      if (!counted) return { ...base, free: true };
+      const r = await account(env, p.place, "view").catch(() => null), u = r && r.view;
+      return { ...base, ...(!u ? { down: true } : { used: u.month ? u.month.used : 0, week: u.week ? u.week.used : 0, resetsAt: u.month ? u.month.resetsAt : 0, weekResetsAt: u.week ? u.week.resetsAt : 0, stopped: u.stopped ? u.stopped.which : "" }) };
+    }));
+    return { free: !counted, people };
+  }
+  async function sharedOut(id, boss) {
+    const s = await readShared(bucket, id), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow" }), off = new Set(s.off.connectors);
+    // (`parts` and `apps`: what the team can use. Messages is listed once there are any: CODER_MESSAGES.)
+    const parts = PARTS.filter((p) => p.key !== "messages" || env.CODER_MESSAGES === "on").map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => k.url));
+    const apps = [...s.connectors.filter((c) => !known.has(c.url)).map((c) => ({ name: c.name, url: c.url, on: !off.has(c.url) })), ...CATALOG.map((k) => ({ name: k.name, url: k.url, on: !off.has(k.url) }))];
+    return { ok: true, can: boss, parts, apps, perms: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
+  }
+  /** One chat of the person's own work in the team, and the name of the next: the page puts them in one file. */
+  async function exported(place, at) {
+    const keys = [], prefix = "coder/" + place + "/"; let cursor;
+    do { const page = await bucket.list({ prefix, cursor }); for (const x of page.objects || []) { const k = /^([a-z0-9][a-z0-9-]{2,40})\/meta\.json$/.exec(x.key.slice(prefix.length)); if (k) keys.push(k[1]); } cursor = page.truncated ? page.cursor : undefined; } while (cursor);
+    keys.sort();
+    const i = at ? keys.indexOf(at) : 0, k = keys[i];
+    if (!k) return json({ ok: true, chat: null, next: "", count: keys.length });
+    const meta = (await getJson(bucket, prefix + k + "/meta.json", null)) || {}, ev = meta.where === "local" ? [] : await getJson(bucket, prefix + k + "/events.json", []);
+    const words = (Array.isArray(ev) ? ev : []).filter((e) => e && typeof e.text === "string" && ["user", "text", "done"].includes(e.type) && e.quiet !== true).map((e) => ({ who: e.type === "user" ? "You" : /^gloopy/.test(k) ? "Mate" : "Coder", text: e.text }));
+    return json({ ok: true, chat: { id: k, title: meta.title || meta.name || "", at: meta.at || 0, ...(meta.repo ? { repo: meta.repo } : {}), ...(meta.where === "local" ? { local: true } : {}), words }, next: keys[i + 1] || "", count: keys.length });
+  }
+}
+
+/** Somebody went: the team has shut their place already. Here what would still start in it is put away, and their seat's use goes back. */
+async function shutPlace(env, bucket, id, uid, place, pages, now) {
+  if (!pages) await putJson(bucket, shutKey(place), { at: now });
+  if (env.PLAN_ACCOUNT) {
+    const l = await account(env, place, "leave").catch(() => null);
+    if (l) await team(env, id, "freed", { uid, left: l.left }, now);
+    await pushSeats(env, id, uid);
+  }
+  await putAway(bucket, place);
+}
+/**
+ * THE DELETED TEAMS WHOSE DAYS ARE OVER, erased: one place of each at a time, from the host's minute (src/coder-routes.mjs) and from
+ * their Owner's own page, till nothing is left. Its plan ends first; a payment service that can't be told waits for the next time.
+ */
+export const TEAM_ERASE = "coder/team-erase/";
+export async function eraseDue(env, now = Date.now(), { fetchFn = fetch, only = "" } = {}) {
+  if (!teamsOn(env)) return 0;
+  const bucket = env.CODER_BUCKET;
+  let n = 0;
+  for (const x of (await bucket.list({ prefix: TEAM_ERASE + only })).objects || []) {
+    const id = x.key.slice(TEAM_ERASE.length, -5), rec = await getJson(bucket, x.key, null);
+    if (!rec || !(rec.at <= now)) continue;
+    const r = await team(env, id, "rest", {}, now);
+    if (!r.ok) { await bucket.delete(x.key); continue; }
+    try { await closeTeam(env, id, { fetchFn }); } catch (e) { console.log("team erase: " + String(e.message).slice(0, 120)); continue; }
+    const one = r.places[0];
+    if (one) { await erasePlace(env, bucket, one.place, now); await team(env, id, "erased", { place: one.place }, now); n++; }
+    else { await bucket.delete("coder/teams/" + id + ".json"); await bucket.delete(x.key); }
+  }
+  return n;
+}
+/** What would start by itself in a place nobody may use: its waiting lines and what is due. (Its schedules stay in it, to be turned on again by somebody who comes back.) */
+const DUE = ["gloopy-due", "gloopy-waiting", "gloopy-watch", "cloud-waiting", "trigger-due", "cron-due", "page-wakes", "autofix-watch"];
+export async function putAway(bucket, place) {
+  for (const d of DUE) { let cursor; do { const page = await bucket.list({ prefix: "coder/" + d + "/", cursor }); for (const x of page.objects || []) if (x.key.includes(place)) await bucket.delete(x.key).catch(() => {}); cursor = page.truncated ? page.cursor : undefined; } while (cursor); }
+}
+/** Everything kept for one place, as a deleted account's (coder-account-delete.mjs planFor), but never its person's own. */
+export async function erasePlace(env, bucket, place, now = Date.now()) {
+  const p = await planFor(env, bucket, place, "");
+  for (const [k, v] of Object.entries(p.rewrite)) await putJson(bucket, k, v);
+  const keys = p.remove.filter((k) => k !== shutKey(place));
+  for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
+  if (env.PLAN_ACCOUNT) await account(env, place, "wipe");
+  if (env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + place + ".json", { at: now });
+}
+/** A person deletes their own account (coder-account-delete.mjs): an Owner hands over first; a member leaves. Null, or why not. */
+export async function leaveAll(env, bucket, user, now = Date.now()) {
+  if (!teamsOn(env)) return null;
+  const ids = ((await getJson(bucket, listKey(user.id), null)) || {}).teams || [], mine = [];
+  for (const id of ids) { const { person } = await team(env, id, "member", { uid: user.id }, now); if (person) mine.push(person); }
+  const own = mine.find((p) => p.role === "owner");
+  if (own) return "You own the team “" + own.teamName + "”. Hand it over or delete it first.";
+  for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now); }
+  for (const id of ids) await team(env, id, "forget", { uid: user.id }, now);
+  return null;
+}

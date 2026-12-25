@@ -36,7 +36,7 @@
           '<p class="cc-p cc-words">' + (st.words.length ? 'This chat’s words: ' + many(st.words.length, 'message') + ', yours and Coder’s. Not what commands printed.' : 'No words: this chat has none yet.') + '</p>') +
         '<div class="cc-h">Stays on this computer</div>' + (L.leftCount ? '<details class="cc-d"' + (L.leftCount < 6 ? ' open' : '') + '><summary>' + many(L.leftCount, 'file') + ' left out</summary>' + rows(L.left, L.leftCount, (f) => '<li><span>' + esc(f.p) + '</span><em>' + esc(f.why) + '</em></li>') + '</details>' : '') +
         '<p class="cc-p">Installed packages, build output' + (st.github ? '' : ', git history') + ' and anything .gitignore leaves out. This chat stays here too, as it is.</p>' +
-        '<p class="cc-p cc-note">A local chat’s history is kept only on this computer. What is sent here goes to your account and your cloud computer.</p>') +
+        '<p class="cc-p cc-note">A local chat’s history is kept only on this computer. What is sent here goes to your account and your cloud computer.' + (window.gfTeam && window.gfTeam.reads ? window.gfTeam.reads() : '') + '</p>') +
         '<div class="cd-sure-row"><button type="button" class="cd-sure-no" data-c="no"' + (st.sending ? ' disabled' : '') + '>Cancel</button>' + (st.err && !ok ? '<button type="button" class="cd-sure-yes" data-c="look">Try again</button>' : '<button type="button" class="cd-sure-yes" data-c="yes"' + (ok ? '' : ' disabled') + '>Send and continue</button>') + '</div>';
       B.querySelector('[data-c="no"]').onclick = end;
       const y = B.querySelector('[data-c="yes"]'), l = B.querySelector('[data-c="look"]'); if (y) y.onclick = send; if (l) l.onclick = look;

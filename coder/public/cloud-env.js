@@ -13,7 +13,7 @@
 //   gfCloudEnv.shut()           closes the menu
 (function () {
   'use strict';
-  const KEY = 'gf_cloud_env', DEFAULT = 'default';
+  const KEY = 'gf_cloud_env' + (window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : ''), DEFAULT = 'default';
   let ask = null, list = null, failed = false, off = false, loading = null, open = false, form = null;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tell = () => window.dispatchEvent(new CustomEvent('gf:cloud-env'));
