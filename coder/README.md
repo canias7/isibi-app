@@ -150,20 +150,26 @@ only protection"), a local chat's history is only on the computer it runs on. Co
   (`desktop/test/fixtures/real-app.mjs` starts the app; scripted model, no AI call, made-up home; pictures and `runs.log` in the
   artifact `own-dry-mac` or `own-dry-windows`).
 
-## Gloopy on the person's own computer (desktop app, 2026-12-24, off)
+## Mate on the person's own computer (desktop app, 2026-12-24; on since 2026-12-25)
 
-A chat with Gloopy that runs on the same local runner as Coder's chats. Off until it is released: `GOFARTHER_GLOOPY_LOCAL=1` (or
-`0`, which wins), or `gloopy-local.json` `{"on": true}` in the app's data folder (`desktop/gloopy-home.js isOn`).
-The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch of its own on the server: 404 unless the Worker's
-`GLOOPY_LOCAL` is `on`. It is not set, and nothing needs it until Gloopy is released; set both then.
+A chat with Mate (`gloopy-*` in the code) that runs on the same local runner as Coder's chats. On; `GOFARTHER_GLOOPY_LOCAL=0` or
+`gloopy-local.json` `{"on": false}` in the app's data folder turns it off (`desktop/gloopy-home.js isOn`). The Vault's address for the
+app (`/api/coder/desktop/gloopy-vault`) is on too, unless the Worker's `GLOOPY_LOCAL` is `off`; it still needs the person's sign-in and
+the desktop app's credential. An app from before this (0.1.97) answers that it has no local Mate, and the page asks to update it.
 
 - **Whose chat it is:** a local chat whose folder is Gloopy's own folder. The app's main process decides (`gloopy-home.js is`), never
   the page, and tells the runner in its first message (`init.gloopy`). A runner that does not answer `gloopy: true` is stopped,
   so an older copy of the agent never runs one without these checks.
-- **The folder:** `Documents/Gloopy`, or `~/Gloopy`. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
+- **The folder:** `Documents/Mate`, or `~/Mate`, made with the first local Mate. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
   a link, is left alone and the next name is used. It is never on Coder's lists of folders.
-- **Files elsewhere** ask with Coder's own cards for paths outside the project. The card also has `allowFolder`, the folder that may
-  be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`.
+- **The Permissions page decides** (`container/gloopy-permissions.mjs`), the same rows and saved choices as in the cloud: Always allow, Ask
+  (a card in the turn, `hereCard`) or Never, with no safety checker over it and no Manual or Auto. `ONLY` says which rows are for one place (a
+  Local or Cloud sign, `permissionOn`). A choice changed while it works reaches the turn at once (`POST /permissions`). Always allow on a card
+  sets the row it asked for. A helper can ask nobody, so on Ask it doesn't do it.
+- **Files outside its folder** (`t_outside`, Local) starts on Ask. The card also has `allowFolder`, the folder that may
+  be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`. On Never not even
+  those. A file sent to a plugin goes by the same row, a download by Download files, and its notes by Remember things about you, written
+  with a tool or a command.
 - **Never** (`container/gloopy-local.mjs`): `neverPlaces` lists the browsers' profiles, the systems' password stores, SSH, cloud and
   tool keys, and the app's data folder. Three layers use it:
   1. The file tools check the path as written and where it leads (`neverPlaceOf`); a search from above such a place is refused.
@@ -173,11 +179,11 @@ The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch
      The optional sandbox gets the same places as deny rules.
   **What gets around it.** On Windows there is no wall: a script that makes a path as it goes, a variable or encoded text is not seen.
   Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
-- **Modes:** Manual (`default`) and Auto. A safety-check "no" in Auto becomes a question. Commands have no "don't ask again".
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
   (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`), without the plugins' slash commands (`commands: false` on the request). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
-- **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`.
+- **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
+  was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
 - **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
   box itself, after checking the site, https and the kind of box twice. The runner and the AI get only whether it worked. A box the
   person types in is marked first, so it never shows in a look at the page.
@@ -190,12 +196,15 @@ The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch
   (`api`; first lines of `coder.js call`). The chat itself runs in Coder's view, which follows it but never shows it: Coder's
   Recents, search, split view, other-chat tools and Schedule page leave it out (`coderChats`), and opening one goes to Gloopy's page
   (`ghOpen`). Also there: the question bubble (`gloopyHereAsk`), its browser beside the chat (only on a press), both kinds of jobs in
-  one list (`schedules`), and Settings, "This computer" (Manual or Auto for all of them, the folders).
+  one list (`schedules`), and Settings, "This computer" (the folders, where its browser is signed in, and going on in the background).
 - **It greets first:** `POST /projects` with `gloopy` answers `hello` (`src/gloopy-hello.mjs`, `here: true`: it says it works on this computer in its own folder and asks before others) and stores none of it; the app keeps it as the chat's
   first messages. The oldest Local one has `new_gloopy`; the page makes what it asked for when the turn ends.
+- **With the window closed** (`desktop/background.js`, `background.json`): on Windows and Linux the app stays in the tray while there is a local
+  Mate or a scheduled task that is on (a switch, on), said once; a Mac stays by itself. Quit is on the tray icon. "Start when I log in"
+  is off to begin with, and starts it with no window.
 - **Keep chats for** skips them (`chat-store.js sweep`). Deleting one ends its runner, then removes its chat, memory, jobs and other files.
-- Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
-  The last runs on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
+- Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` and
+  `desktop/test/mate-local-1225.test.mjs` (the real app; the second uses it like a person, at its limits). These two run on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
   key by a path it makes as it goes. Commands that erase are never run by any test, only read as text (GH2).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
