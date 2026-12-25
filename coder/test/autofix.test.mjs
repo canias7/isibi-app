@@ -16,7 +16,7 @@ const KEY = Buffer.alloc(32, 7).toString("base64");
 const UID = "user-1234567890abcdef", ID = "shop-af01";
 const pull = (n, o = {}) => ({ number: n, state: "open", html_url: "https://github.com/ana/shop/pull/" + n, head: { ref: "feature/totals", sha: "f00d", repo: { id: 1 } }, base: { ref: "main", repo: { id: 1 } }, ...o });
 
-test("CD169 auto-fix asked for in the chat: any open pull request of the chat's repository (by address or number), whose branch the chat then works on; never a fork's, a closed one, another chat's branch or another repository's; off again when asked", async () => {
+test("CD169 auto-fix asked for in the chat: any open pull request of the chat's repository (by address or number), whose branch the chat then works on; never a fork's, a closed one, another chat's branch or a repository GitHub does not show; off again when asked", async () => {
   const { autofixFor } = await import("../src/coder-routes.mjs");
   const { branchKey } = await import("../src/coder-mentions.mjs");
   const bucket = fakeBucket();
@@ -31,8 +31,8 @@ test("CD169 auto-fix asked for in the chat: any open pull request of the chat's 
   // The chat's own pull request: auto-fix on, the branch stays.
   r = await autofixFor({}, bucket, UID, meta, { pr: "#16" }, "tok", fetchFn);
   assert.deepEqual(r.meta, { autofix: true, autofixTries: 0, pr: { number: 16, url: "https://github.com/ana/shop/pull/16" } });
-  // REFUSED: a fork's, a closed one, another chat's branch, another repository's, nonsense.
-  for (const [pr, why] of [["13", /comes from a fork, whose branch Coder cannot push to/], ["14", /is closed/], ["99", /GitHub shows no pull request #99/], ["https://github.com/ana/other/pull/3", /is in ana\/other; open a chat on that repository/], ["drop table", /give the pull request's address or number/]]) {
+  // REFUSED: a fork's, a closed one, another chat's branch, a repository GitHub doesn't show, nonsense.
+  for (const [pr, why] of [["13", /comes from a fork, whose branch Coder cannot push to/], ["14", /is closed/], ["99", /GitHub shows no pull request #99/], ["https://github.com/ana/other/pull/3", /GitHub shows you no repository named ana\/other/], ["drop table", /give the pull request's address or number/]]) {
     const x = await autofixFor({}, bucket, UID, meta, { pr }, "tok", fetchFn);
     assert.equal(x.meta, undefined, pr);
     assert.match(x.note, why, pr);

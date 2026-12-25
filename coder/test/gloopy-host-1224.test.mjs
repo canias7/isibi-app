@@ -96,8 +96,8 @@ test("three awake at once; the fourth and fifth wait in line, first come first s
   const r = rig({ maxComputers: 10 });
   for (const a of ["a", "b", "c"]) { assert.equal((await r.use(a)).ok, true); r.busy[a] = { working: 1, workingMs: 1000 }; }
   assert.equal(r.pool.status().usedMemoryMb, 24576);
-  assert.deepEqual(await r.use("d"), { ok: false, why: "full", place: 1 });
-  r.t += 1000; assert.deepEqual(await r.use("e"), { ok: false, why: "full", place: 2 });
+  assert.deepEqual(await r.use("d"), { ok: false, why: "full", place: 1, of: 1 });
+  r.t += 1000; assert.deepEqual(await r.use("e"), { ok: false, why: "full", place: 2, of: 2 });
   assert.equal((await r.use("d")).place, 1, "asking again keeps the place");
   assert.equal(r.driver.on.size, 3);
   // b ends: within a minute it gives way, and its place is kept for d, not for e, who asks first.
@@ -114,7 +114,7 @@ test("machines of different sizes: one of 16 GB and one of 8 GB run at once in 2
   const [a, b] = ["ann:coder", "ann"].map((id) => r.store.data.machines[id]);
   assert.deepEqual([a.kind, a.account, a.memoryMb, a.diskGb], ["coder", "ann", 16384, 100]); assert.deepEqual([b.kind, b.account, b.memoryMb, b.diskGb], ["gloopy", "ann", 8192, 50]);
   assert.notEqual(a.slot, b.slot, "a link and a disk of its own"); assert.notEqual(a.name, b.name);
-  assert.deepEqual(await r.use("bob"), { ok: false, why: "full", place: 1 }); assert.deepEqual(r.pool.idsOf("ann").sort(), ["ann", "ann:coder"]);
+  assert.deepEqual(await r.use("bob"), { ok: false, why: "full", place: 1, of: 1 }); assert.deepEqual(r.pool.idsOf("ann").sort(), ["ann", "ann:coder"]);
   assert.equal((await rig().use("ann:robot")).why, "not-allowed", "a kind that is not in the settings");
   assert.equal((await r.pool.renew("ann", "reset")).ok, true); assert.equal(r.pool.look("ann:coder").state, "awake", "the other one goes on");
 });
@@ -279,7 +279,7 @@ test("no computer to give: signed, 503, with why and the place in line; erase an
     assert.deepEqual([w.status, w.own, w.state, w.d.why, w.d.place], [503, true, "waiting", "full", 1]);
     assert.equal((await r.ask("POST", "/v1/gloopy/renew", { body: '{"do":"update"}' })).d.why, "busy");
     assert.equal((await r.ask("POST", "/v1/coder/box/turn", { body: "{}" })).d.why, "not-allowed"); assert.equal((await r.ask("GET", "/v1/gloopy/else")).status, 404);
-    assert.equal((await r.ask("POST", "/v1/erase", { body: "{}" })).d.ok, true); assert.deepEqual(r.pool.ids(), []);
+    assert.equal((await r.ask("POST", "/v1/erase", { body: "{}" })).d.ok, true); assert.deepEqual(r.pool.ids(), ["bob"], "gone; the one who waits has a place");
   } finally { r.stop(); }
 });
 test("a stream passes through as it comes", async () => {

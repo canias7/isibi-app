@@ -1069,7 +1069,7 @@ page loads the saved chat. Only the real service sends (`createApp`'s
 `GLOOPY_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email (or `everyone`: all who may use Coder) in `GLOOPY_USERS`; anything else is exactly the
 pause below. Coder's cloud chats have a switch of their own.
 - **The link.** The Worker signs each request to the host (HMAC, two minutes, used once) and checks the host's signed
-  answer; the host signs its tick the same way. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
+  answer; the host signs its tick the same way. `GET projects/<chat>/line` (`src/cloud-line.mjs`) gives the page (`public/wait-line.js`) a waiting chat's place in the host's line. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
   `/v1/gloopy/renew` and `/v1/erase` (`gloopy` is the kind of computer).
 - **Several Gloopys, one computer** (`container/gloopy-chats.mjs`). Each is one chat's record with a `name`, a `look` ({ shape,
   color }: short words, the page says which there are), a `job`, one long conversation and a memory of its own
@@ -1117,7 +1117,8 @@ page: what Mate does for the person (the kinds of step), its tools, then each co
 page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
 tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
 Mate's Plugins page. Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
-nothing. To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
+nothing. When the check gives no answer twice, `plainLook` (`gloopy-check.mjs`) finds the kind by the words on the button, form and page: a row
+on Ask or Never still holds (`mate-perms-1224` MP12, MP13). To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
 the old one stays beside it (`before`) and is tried once if the new one fails to sign in. Only what a person alone can do (a CAPTCHA, a
 bank's check, a passkey, card details) is handed over whatever the page says. The agent reads the choice at every step: a change is
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
@@ -3318,7 +3319,15 @@ too. A page that stops looking at a chat says so at once (`POST /push/away`).
 **Several repositories in one cloud chat** (2026-12-24): `repos` in `POST /projects`, or `POST`/`DELETE /projects/:id/repos` between
 jobs; up to 3 beside the first, each with its own starting branch. On the machine each has its own folder (`<chat>-x<slot>`), kept when another is taken
 out (`withRepo`, `withoutRepo`). `meta.repoWork` counts what GitHub does not have of each; taking one out or deleting the chat
-pushes that first. `?repo=` on changes, branches and the pull request picks one of them. Auto-fix is for the first one only.
+pushes that first. `?repo=` on changes, branches and the pull request picks one of them.
+**Auto-fix is each pull request's own** (`src/coder-prfix.mjs`, 2026-12-24): the first repository's switch and tries are
+`meta.autofix` and `meta.autofixTries`, as older chats have them; an added one's are `meta.fixes["owner/name"]` (`{ on?, tries }`,
+`on` missing while nobody chose), its pull request `meta.prs[repo]`, and its branch `repos[i].branch` when it works on an existing
+pull request's (else the chat's). One watch record for each (`coder/autofix-watch/<uid>__<chat>.json`, and
+`…__<owner>__<name>.json` for an added one); GitHub's news finds the chat by `branchKey` in every repository, and only the watched
+number counts. News for one pull request joins its job that still waits; another's is a job of its own, started one turn at a time.
+`POST /projects/<id>/autofix` takes `{ repo?, on }`; `autofixFor` turns it on or off from the chat, adding a repository the chat
+doesn't have. A closed or merged pull request (`fixEnded`), a repository taken out and a deleted chat stop their own.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
@@ -4321,7 +4330,7 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   stranger's, a bot's and Coder's own words start nothing and never reach the AI.
 - **Auto-fix**: a failed check, a review comment or a merge conflict on a watched pull request is fixed in the chat that has its branch; with a
   repository's switch on, any pull request there, in a new chat when none has it. At most 6 an hour on one pull request, 20 an hour in all,
-  and 3 in a row until somebody writes in the chat.
+  and 3 in a row on one pull request until somebody writes in the chat. Each pull request of a chat with several repositories has its own.
 - **`@coder`** in a comment, a review or a new issue; **`@coder review`** and the repository's Code review switch: the review is a cloud chat,
   posted by the App as comments with a neutral check, never an approval or a block.
 - **Cloud tasks** (`coder-schedules.mjs`): on a clock (cron, or once), on GitHub events, from a web address with a token, and Run now.
@@ -4419,7 +4428,7 @@ Auto-fix", "paste the PR URL into a session and tell Claude to auto-fix it",
 "tell Claude to stop watching the PR"). Off until turned on for a pull request:
 with the chat's Auto-fix button, or by asking Coder in the chat (its `auto_fix`
 tool; never from a job GitHub started), for any open pull request of the chat's
-repository (never a fork's, whose branch cannot be pushed to, nor one another
+repositories, or of another one, which then joins the chat (never a fork's, whose branch cannot be pushed to, nor one another
 chat has): the chat then works on that pull request's branch (`autofixFor`,
 applied when the turn ends; its branch is recorded, `branchKey`). With it on, a
 failed check on the pull request's newest commit, or the owner's review, starts

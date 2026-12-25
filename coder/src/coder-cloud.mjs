@@ -37,7 +37,9 @@ export function cloudWaitWords({ why, place = 0 } = {}) {
     starting: "Your cloud computer is still starting. " + kept + ", and goes out as soon as it is ready.",
     chats: "Too many of your cloud chats are working at once. " + kept + ", and goes out when one of them is done.",
     disk: "There is no room for your cloud computer right now. " + kept + ", and goes out when there is.",
-    accounts: "There is no room for another cloud computer right now. " + kept + ", and goes out when there is.",
+    accounts: "Every cloud computer is in use right now, so this chat is waiting for yours" + (place > 1 ? " (number " + place + " in line)" : "") + ". " + kept + ", and goes out by itself.",
+    turn: "Others are waiting for a cloud computer too, so this chat waits for its next turn. " + kept + ", and goes out by itself.",
+    back: "Your cloud computer was put away while you were gone and is on its way back, with everything on it. " + kept + ", and goes out in a few minutes.",
     "not-allowed": "Cloud chats aren't open to this account yet.",
   }[why] || "Your cloud computer could not be started. " + kept + ", and is tried again every minute.";
 }

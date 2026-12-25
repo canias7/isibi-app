@@ -17,6 +17,7 @@ import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
 import { canPush } from "./coder-ghcloud.mjs";
+import { branchIn } from "./coder-prfix.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -312,13 +313,13 @@ export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fe
   if (body.branch != null && body.branch !== "" && !branchNameOk(body.branch)) return { error: "error: " + String(body.branch).slice(0, 100) + " is not a branch name" };
   const askedBase = branchNameOk(body.base);
   const base = askedBase || (await defaultBranchOf(t.token, repo, baseWas, fetchFn));
-  const head = branchNameOk(body.branch) || meta.branch;
+  const own = branchIn(meta, repo), head = branchNameOk(body.branch) || own;
   if (head === base) return { error: "error: the pull request's branch and base are both " + head + "; name another branch or base" };
-  if (head !== meta.branch) {
-    const b = await branchAt(t.token, repo, meta.branch, head, fetchFn);
+  if (head !== own) {
+    const b = await branchAt(t.token, repo, own, head, fetchFn);
     if (!b.ok) return { error: "error: " + b.why };
   }
-  const had = head === meta.branch ? (x ? meta.prs && meta.prs[repo] : meta.pr) : null;
+  const had = head === own ? (x ? meta.prs && meta.prs[repo] : meta.pr) : null;
   const open = had ? await prStillOpen(t.token, repo, had, fetchFn) : null;
   let pr = open, existed = !!open;
   const link = await chatLinkFor(env, bucket, uid, meta, id).catch(() => "");
@@ -341,7 +342,7 @@ export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fe
   }
   const cur = (await getJson(bucket, metaKey(uid, id), null)) || meta;
   // (Only the chat's own branch's pull request is the chat's: the one Auto-fix watches.)
-  if (head === meta.branch) {
+  if (head === own) {
     const next = x ? { ...cur, prs: { ...(cur.prs || {}), [repo]: pr } } : { ...cur, pr, pushed: true };
     await bucket.put(metaKey(uid, id), JSON.stringify(next), { httpMetadata: { contentType: "application/json" } });
   }
