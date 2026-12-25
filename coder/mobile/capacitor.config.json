@@ -3,7 +3,7 @@
   "appName": "Go Farther",
   "webDir": "www",
   "appendUserAgent": "GoFartherApp/1.2.0",
-  "backgroundColor": "#faf9f7",
+  "backgroundColor": "#fbfbfb",
   "server": {
     "url": "https://gofarther.dev",
     "errorPath": "offline.html"

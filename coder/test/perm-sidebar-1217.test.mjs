@@ -329,7 +329,7 @@ test("PS9 dark mode: the folds take the dark card colours", skip, async () => {
     await ready(page);
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     const bg = await foldOf(page, "g:Files").evaluate((x) => getComputedStyle(x).backgroundColor);
-    assert.equal(bg, "rgb(47, 46, 43)");
+    assert.equal(bg, "rgb(45, 45, 45)");
     assert.equal(await foldOf(page, "g:Files").locator(".cd-pm-fc .is-ask").evaluate((x) => getComputedStyle(x).color), "rgb(240, 176, 97)");
     await shot(page, "5-permissions-dark.png");
     assert.deepEqual(errors, []);

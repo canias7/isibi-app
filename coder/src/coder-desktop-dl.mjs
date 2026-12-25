@@ -12,6 +12,7 @@
  * The in-app updater is not touched: it keeps reading GitHub's latest.yml.
  */
 export const DESKTOP_LATEST_KEY = "desktop/latest.json";
+import { FONT, FONT_FACE } from "./page-font.mjs";
 const GITHUB_FALLBACK = "https://github.com/canias7/isibi-app/releases/latest/download/";
 
 export const DESKTOP_FILES = Object.freeze({
@@ -100,9 +101,9 @@ async function serveFile(request, bucket, version, file) {
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download Go Farther</title><link rel="stylesheet" href="/app.css">
-<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#faf9f7;color:#1f1e1d;font-family:Inter,system-ui,sans-serif}
-main{text-align:center;padding:24px 16px}h1{font-size:28px;font-weight:600;margin:0 0 8px}p{color:#6b7280;margin:0 0 24px}.dl-apps{align-items:center}
-@media (prefers-color-scheme:dark){body{background:#1f1e1d;color:#f4f4f5}}</style></head>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fbfbfb;color:#1e1e1e;font-family:${FONT}}
+main{text-align:center;padding:24px 16px}h1{font-size:28px;font-weight:600;margin:0 0 8px}p{color:#727272;margin:0 0 24px}.dl-apps{align-items:center}
+@media (prefers-color-scheme:dark){body{background:#1b1b1b;color:#f6f6f6}}</style></head>
 <body><main><h1>Download Go Farther</h1><p>The desktop app for Windows and macOS.</p>
 <div class="dl-apps">
 <a class="dl-app" href="/api/desktop/win32/x64/setup/latest/redirect" download><span>Download for Windows</span></a>
@@ -116,7 +117,7 @@ export async function handleDesktopDownload(request, env) {
   if (path === DOWNLOAD_PAGE_PATH) {
     return new Response(request.method === "HEAD" ? null : PAGE, { status: 200, headers: {
       "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
-      "content-security-policy": "default-src 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff" } });
   }
   const bucket = env && env.CODER_BUCKET;

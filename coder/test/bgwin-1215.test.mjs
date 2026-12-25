@@ -79,7 +79,7 @@ test("BW3 Show: Running, Finished or All; the counts follow it; finished helpers
   html = bgHTMLWith(LIST(), { ...st, bgShow: "finished", bgMenu: true });
   assert.match(html, /<div class="cd-bgw-menu" role="menu" aria-label="Show"><button type="button" role="menuitemradio" aria-checked="false" class="cd-bgw-mi" data-bg-show="running">Running<\/button><button type="button" role="menuitemradio" aria-checked="true" class="cd-bgw-mi on" data-bg-show="finished">Finished<\/button><button type="button" role="menuitemradio" aria-checked="false" class="cd-bgw-mi" data-bg-show="all">All<\/button><\/div>/);
   assert.doesNotMatch(html, /&#10003;|✓|type="checkbox"/);
-  assert.match(css, /#gfApp \.cd-bgw-mi\.on \{ background: #f0eee8; font-weight: 600; \}/);
+  assert.match(css, /#gfApp \.cd-bgw-mi\.on \{ background: #f0f0f0; font-weight: 600; \}/);
 });
 
 test("BW4 an empty kind: a quiet line for the Show choice, and a lighter one saying what the kind is", () => {
@@ -116,8 +116,8 @@ test("BW5 every row has its kind: forks under Helpers, workflows with their agen
 test("BW6 the style: the wide window, the two columns, the counts' greys, the phone's round buttons; dark sheet made", () => {
   assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/);
   assert.match(css, /#gfApp \.cd-bgw-body \{[^}]*grid-template-columns: 200px minmax\(0, 1fr\)/);
-  assert.match(css, /#gfApp \.cd-bgw-n \{[^}]*color: #706c65/);
-  assert.match(css, /#gfApp \.cd-bgw-n\.some \{ color: #1f2937; font-weight: 600; \}/);
+  assert.match(css, /#gfApp \.cd-bgw-n \{[^}]*color: #6c6c6c/);
+  assert.match(css, /#gfApp \.cd-bgw-n\.some \{ color: #282828; font-weight: 600; \}/);
   assert.match(css, /@media \(max-width: 640px\) \{[^@]*#gfApp \.cd-bgw-nav \{ display: flex; flex-wrap: wrap;[^@]*#gfApp \.cd-bgw-kind \{[^}]*border-radius: 999px/);
   assert.match(css, /#gfApp \.cd-bgp-card \.cd-bgp-link \+ \.cd-bgp-link \{ margin-left: 14px; \}/, "View transcript and Message apart");
   assert.match(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, ""), /#gfApp \.cd-bgw-kind\.on \{/);
@@ -264,7 +264,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     await pg.evaluate(() => window.gfTheme.set("dark"));
     await pg.click("[data-bg-showmenu]");
     const dark = await pg.evaluate(() => [getComputedStyle(document.querySelector(".cd-bgp")).backgroundColor, getComputedStyle(document.querySelector(".cd-bgw-menu")).backgroundColor]);
-    assert.notEqual(dark[0], "rgb(250, 249, 245)", "the window is dark");
+    assert.notEqual(dark[0], "rgb(251, 251, 251)", "the window is dark");
     assert.notEqual(dark[1], "rgb(255, 255, 255)", "the menu is dark");
     await shot(pg, "4-dark");
     await pg.evaluate(() => window.gfTheme.set("light"));

@@ -1,8 +1,8 @@
 // THE PLAN CARD'S TWO CHOICES AND THE SOFT GREY CODE (owner, 2026-12-11; mockups 41-two, 41-grey, codeword option 6).
 //  PC1 the plan card offers only "Yes, and use Auto" and "No, keep planning"; its "Tell Coder what to change" box counts N/2000.
-//  PC2 code blocks in Coder's answers (and the plan card): background #f1efeb, text #333, 6px radius, no border, Geist Mono
+//  PC2 code blocks in Coder's answers (and the plan card): background #f2f2f2, text #333, 6px radius, no border, Geist Mono
 //      12.5px, long lines wrap (no horizontal scrollbar).
-//  PC3 inline code: #efede9, #111, weight 600, Geist Mono, 4px radius, padding 2px 5px.
+//  PC3 inline code: #f0f0f0, #111, weight 600, Geist Mono, 4px radius, padding 2px 5px.
 // In Chromium, on the real local runner with a scripted model (the harness of livefix-page-1204.test.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -244,10 +244,10 @@ test("PC1-PC3 the plan card's two choices and counter; grey code blocks that wra
     // PC2 / PC3 on the plan card
     const look = (sel) => p.$eval(sel, (el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, color: s.color, radius: s.borderTopLeftRadius, border: s.borderTopWidth, font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, pad: s.padding, ws: s.whiteSpace, wide: el.scrollWidth > el.clientWidth + 1 }; });
     const pre = await look(".cd-plan .cd-pre");
-    assert.equal(pre.bg, rgb("#f1efeb")); assert.equal(pre.color, rgb("#333333")); assert.equal(pre.radius, "6px"); assert.equal(pre.border, "0px");
+    assert.equal(pre.bg, rgb("#f2f2f2")); assert.equal(pre.color, rgb("#333333")); assert.equal(pre.radius, "6px"); assert.equal(pre.border, "0px");
     assert.match(pre.font, /Geist Mono/); assert.equal(pre.size, "12.5px"); assert.equal(pre.ws, "pre-wrap"); assert.equal(pre.wide, false, "no horizontal scroll");
     const ic = await look(".cd-plan-body code");
-    assert.equal(ic.bg, rgb("#efede9")); assert.equal(ic.color, rgb("#111111")); assert.equal(ic.weight, "600"); assert.equal(ic.radius, "4px"); assert.equal(ic.pad, "2px 5px"); assert.match(ic.font, /Geist Mono/);
+    assert.equal(ic.bg, rgb("#f0f0f0")); assert.equal(ic.color, rgb("#111111")); assert.equal(ic.weight, "600"); assert.equal(ic.radius, "4px"); assert.equal(ic.pad, "2px 5px"); assert.match(ic.font, /Geist Mono/);
     await shot(p, "pc-plan-card", ".cd-plan.is-live");
     // In an answer.
     await p.fill(".cd-plan.is-live [data-perm-note]", "");
@@ -261,9 +261,9 @@ test("PC1-PC3 the plan card's two choices and counter; grey code blocks that wra
     await p.waitForFunction(() => !document.querySelector(".cd-status") && !document.querySelector(".cd-spin"), null, { timeout: 10000 });
     assert.equal(await p.$("#cdStop"), null); assert.ok(await p.$(".cd-send:not(.cd-stop)"));
     const apre = await look(".cd-ai .cd-pre");
-    assert.equal(apre.bg, rgb("#f1efeb")); assert.equal(apre.wide, false);
+    assert.equal(apre.bg, rgb("#f2f2f2")); assert.equal(apre.wide, false);
     const aic = await look(".cd-ai p code");
-    assert.equal(aic.bg, rgb("#efede9")); assert.equal(aic.weight, "600"); assert.equal(aic.color, rgb("#111111"));
+    assert.equal(aic.bg, rgb("#f0f0f0")); assert.equal(aic.weight, "600"); assert.equal(aic.color, rgb("#111111"));
     await p.locator(".cd-ai", { hasText: "Here is the code" }).first().evaluate((el) => el.classList.add("pc-ans")); await shot(p, "pc-answer", ".pc-ans");
   } finally { await browser.close(); c.done(); }
 });

@@ -32,7 +32,7 @@ test("LF1 source: one box for every pane; sizes under 1 KB in bytes; the Files f
   assert.match(JS, /const b = deskPaneBox\(r\);/, "Changes and Files use it");
   assert.match(JS, /left: box\.left \+ 'px', top: box\.top \+ 'px', width: box\.width/, "the Terminal and the Browser too");
   assert.match(CSS, /#gfApp\.has-pane \.cd \{ padding-right: var\(--pane-w, 0px\);/);
-  assert.match(CSS, /body:has\(#gfApp\) \.cd-tp\.is-float, #gfApp \.cd-bw\.cd-bw-local\.is-dock, #gfApp \.cd-sp \{ background: #ffffff; border: 1px solid #e8e5e0; border-radius: 14px; box-shadow: 0 8px 28px rgba\(0,0,0,\.08\);/);
+  assert.match(CSS, /body:has\(#gfApp\) \.cd-tp\.is-float, #gfApp \.cd-bw\.cd-bw-local\.is-dock, #gfApp \.cd-sp \{ background: #ffffff; border: 1px solid #eaeaea; border-radius: 14px; box-shadow: 0 8px 28px rgba\(0,0,0,\.08\);/);
   const sizeWords = new Function("return " + JS.match(/const sizeWords = (\(n\) => \{[^\n]*\});/)[1])();
   assert.deepEqual([0, 29, 1023, 1024, 2458, 10239, 10240, 52000, 1048576 * 2.5].map(sizeWords), ["0 B", "29 B", "1023 B", "1 KB", "2.4 KB", "10 KB", "10 KB", "51 KB", "2.5 MB"]);
   const deskHome = new Function("return " + JS.match(/const deskHome = (\(f\) => [^\n]*);/)[1])();
@@ -113,7 +113,7 @@ test("LF2 the four panes float alike; the chat narrows to their left; the Browse
       const b = await rect(p, pane); boxes.push(b);
       const headB = await p.$eval(".cd-head", (e) => Math.round(e.getBoundingClientRect().bottom));
       const st = await p.$eval(pane, (e) => { const c = getComputedStyle(e); return [c.borderTopLeftRadius, c.backgroundColor, c.borderTopColor, c.borderLeftWidth, c.boxShadow]; });
-      assert.deepEqual(st, ["14px", "rgb(255, 255, 255)", "rgb(232, 229, 224)", "1px", "rgba(0, 0, 0, 0.08) 0px 8px 28px 0px"], pane);
+      assert.deepEqual(st, ["14px", "rgb(255, 255, 255)", "rgb(234, 234, 234)", "1px", "rgba(0, 0, 0, 0.08) 0px 8px 28px 0px"], pane);
       assert.equal(b[0] + b[2], 1280 - 10, pane + " 10px from the right edge");
       assert.equal(b[1], headB + 8, pane + " under the top bar");
       assert.equal(b[1] + b[3], 800 - 10, pane + " 10px from the bottom");

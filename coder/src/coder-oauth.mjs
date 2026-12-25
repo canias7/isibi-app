@@ -14,6 +14,7 @@
 //   through gofarther:// to the app on the same computer) that finished it. So a start link sent to someone else gets
 //   its sender nothing, and nobody can be signed in to someone else's account.
 // Who may use Coder (CODER_USERS) is checked on every Coder call, as for the email code.
+import { FONT, FONT_FACE } from "./page-font.mjs";
 import { proofFor, sessionIdOf } from "./coder-auth.mjs";
 import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
 import { sessionOf } from "./coder-signin.mjs";
@@ -34,8 +35,8 @@ const go = (to) => new Response(null, { status: 302, headers: { location: to, "c
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /** A small page in the computer's browser (desktop sign-in), in the card's look. */
 export function notePage(title, text, link) {
-  const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Go Farther</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8f7f4;font:15px Inter,system-ui,sans-serif;color:#0f1b2a}.c{max-width:340px;background:#fff;border:1px solid #ece9e2;border-radius:16px;padding:28px;margin:16px}h1{font-size:20px;margin:0 0 8px}p{color:#6b7280;line-height:1.5;margin:0 0 14px}a{display:inline-block;background:#0f1b2a;color:#fff;border-radius:99px;padding:10px 18px;text-decoration:none;font-weight:600}</style></head><body><div class="c"><h1>${esc(title)}</h1><p>${esc(text)}</p>${link ? `<a href="${esc(link)}">Open Go Farther</a>` : ""}</div></body></html>`;
-  return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer" } });
+  const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Go Farther</title><style>${FONT_FACE}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f7f7;font:15px ${FONT};color:#1a1a1a}.c{max-width:340px;background:#fff;border:1px solid #ededed;border-radius:16px;padding:28px;margin:16px}h1{font-size:20px;margin:0 0 8px}p{color:#727272;line-height:1.5;margin:0 0 14px}a{display:inline-block;background:#1a1a1a;color:#fff;border-radius:99px;padding:10px 18px;text-decoration:none;font-weight:600}</style></head><body><div class="c"><h1>${esc(title)}</h1><p>${esc(text)}</p>${link ? `<a href="${esc(link)}">Open Go Farther</a>` : ""}</div></body></html>`;
+  return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer" } });
 }
 
 /** Which providers Supabase has switched on: { apple, google, github } (all false when it can't be asked). */

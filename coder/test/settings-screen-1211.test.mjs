@@ -150,7 +150,7 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
     await page.click('.cd-set-item[data-set="settings"]');
     await page.selectOption("#cdSetTheme", "dark");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(43, 42, 39)");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(27, 27, 27)");
     await page.selectOption("#cdSetTheme", "light");
     assert.equal(await page.evaluate(() => localStorage.getItem("gf_theme")), null);
     await page.click('.cd-set-item[data-set="profile"]');
@@ -180,7 +180,7 @@ test("settings: General holds Notifications then Appearance, as cards of rows wi
     assert.ok(await page.$("#cdSetAppearHead + .cd-set-gcard #cdSetTheme"), "the theme row in its card");
     // Every checkbox in General's cards is a switch, its control on the right.
     const sw = await page.$eval("#cdSetStop", (i) => { const s = getComputedStyle(i), r = i.getBoundingClientRect(), t = i.parentElement.querySelector("span").getBoundingClientRect(); return [s.appearance, Math.round(r.width), Math.round(r.height), s.backgroundColor, r.left > t.left]; });
-    assert.deepEqual(sw, ["none", 36, 20, "rgb(31, 30, 29)", true]);
+    assert.deepEqual(sw, ["none", 36, 20, "rgb(30, 30, 30)", true]);
     assert.equal(await page.$$eval(".cd-set-genpart .cd-notify-sw", (x) => x.filter((l) => !l.closest(".cd-set-gcard") && !l.closest("details")).length), 0);
     // A notification switch saves through /push/settings, as on the old page.
     await page.click("#cdPushDecides");

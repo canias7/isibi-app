@@ -38,7 +38,7 @@ test("VF1-1 Coder's window: small at the bottom right by default; a saved place 
   assert.deepEqual(CW.coderBounds({ x: 1400, y: 100, width: 600, height: 400 }, two), { x: 1400, y: 100, width: 600, height: 400 });
   const main = read("main.js");
   assert.match(main, /const stateFile = \(\) => path\.join\(app\.getPath\("userData"\), ONE \? "window\.json" : "coder-window\.json"\);/, "its place and size are kept");
-  assert.match(main, /new BaseWindow\(\{ \.\.\.b, minWidth: CW\.MIN_W, minHeight: CW\.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false/);
+  assert.match(main, /new BaseWindow\(\{ \.\.\.b, minWidth: CW\.MIN_W, minHeight: CW\.MIN_H, title: "Coder", backgroundColor: "#fbfbfb", show: false, frame: false/);
   assert.match(main, /setWindowButtonVisibility\(false\)/, "no traffic lights on a Mac");
 });
 

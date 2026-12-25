@@ -184,7 +184,7 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
     await openTools(page);
     // (A page since 2026-11-29: the Tools page is dark as a whole; its box has no colour of its own.)
     const bg = await page.evaluate(([s_, a_]) => ((b) => getComputedStyle(b).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]);
-    assert.equal(bg, "rgb(43, 42, 39)");
+    assert.equal(bg, "rgb(27, 27, 27)");
     await page.hover('[data-tool="read"] .cd-ti');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-dark.png") });
     assert.deepEqual(errors, []);

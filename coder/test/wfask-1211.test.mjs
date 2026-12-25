@@ -97,7 +97,7 @@ test("WF1 source: a skill step's words; no Run in background on a skill step; th
   assert.match(JS, /verb: 'Workflow', obj: k > 0 \? w\.slice\(k \+ 2\) : w, file: true, wf: true, ask: 'Let Coder run this workflow\?'/);
   assert.match(JS, /e\.tool === 'workflow' && typeof e\.script === 'string' && e\.script\) \|\| e\.tool === 'browser_site'\) && typeof GLOOPY/);
   assert.doesNotMatch(JS, /more: 'raw script'/);
-  assert.match(CSS, /\.cd-pl-wf \.cd-wf-raw \{[^}]*background: #f1efeb;[^}]*Geist Mono[^}]*white-space: pre-wrap/);
+  assert.match(CSS, /\.cd-pl-wf \.cd-wf-raw \{[^}]*background: #f2f2f2;[^}]*Geist Mono[^}]*white-space: pre-wrap/);
 });
 
 test("WF2 page: the skill folds to one grey line; the workflow ask's lines, Show script / Hide script, Yes sends the same answer", skip, async () => {
@@ -124,7 +124,7 @@ test("WF2 page: the skill folds to one grey line; the workflow ask's lines, Show
     const pre = card.locator(".cd-wf-raw");
     await pre.waitFor();
     assert.match(await pre.innerText(), /ctx\.agent\('Count the files in this repo'\)/);
-    assert.equal(await pre.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(241, 239, 235)");
+    assert.equal(await pre.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(242, 242, 242)");
     assert.equal(await pre.evaluate((el) => getComputedStyle(el).whiteSpace), "pre-wrap");
     assert.match(await pre.evaluate((el) => getComputedStyle(el).fontFamily), /Geist Mono/);
     assert.equal(await txt(card.locator(".cd-pl-tog")), "Hide script");

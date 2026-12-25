@@ -1,8 +1,8 @@
 /* A GLOOPY ON THIS COMPUTER (2026-12-24, gloopy-here.js): what its page adds to gloopys.css, in the same colours. Its browser, shown
    beside the chat when the person opens it; the files it hands over; and the page before the first Gloopy. */
-.gls-brw { position: fixed; z-index: 40; top: 0; right: 0; bottom: 0; width: min(44vw, 900px); box-sizing: border-box; display: flex; flex-direction: column; background: var(--gl-bg, #fcfbf9); border-left: 1px solid var(--gl-ln); color: var(--gl-tx); }
+.gls-brw { position: fixed; z-index: 40; top: 0; right: 0; bottom: 0; width: min(44vw, 900px); box-sizing: border-box; display: flex; flex-direction: column; background: var(--gl-bg, #fbfbfb); border-left: 1px solid var(--gl-ln); color: var(--gl-tx); }
 .gls-brw[hidden] { display: none; }
-.gls-brw-h { flex: none; height: 54px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--gl-ln); font: 14px/1.45 Inter, system-ui, sans-serif; }
+.gls-brw-h { flex: none; height: 54px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--gl-ln); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .gls-brw-h > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gl-dm); }
 .gls-brw-v { flex: 1; min-height: 0; }
 #gfGloopyApp.has-brw { padding-right: min(44vw, 900px); box-sizing: border-box; }
@@ -10,15 +10,15 @@
 #gfGloopyApp.gls .cd-secret.gls-ok.is-done .cd-secret-t { font-weight: 400; }
 #gfGloopyApp.gls:has(.gls-start) .cd-composewrap { display: none; }
 #gfGloopyApp.gls .gls-start .gls-sub { margin: 4px 0 18px; }
-#gfGloopyApp.gls .cd-sentf { box-sizing: border-box; width: fit-content; min-width: min(300px, 100%); max-width: min(76%, 520px); padding: 9px 15px; border-radius: 19px; background: var(--gl-it); color: var(--gl-tx); font: 15px/1.45 Inter, system-ui, sans-serif; }
+#gfGloopyApp.gls .cd-sentf { box-sizing: border-box; width: fit-content; min-width: min(300px, 100%); max-width: min(76%, 520px); padding: 9px 15px; border-radius: 19px; background: var(--gl-it); color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 #gfGloopyApp.gls .cd-sentf-cap { margin: 0 0 6px; }
 #gfGloopyApp.gls .cd-sentf-row { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
-#gfGloopyApp.gls .cd-sentf-badge { flex: none; font: 600 11px/1 Inter, system-ui, sans-serif; color: var(--gl-dm); }
+#gfGloopyApp.gls .cd-sentf-badge { flex: none; font: 600 11px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-sentf-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #gfGloopyApp.gls .cd-sentf-t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfGloopyApp.gls :is(.cd-sentf-t small, .cd-sentf-pic small) { color: var(--gl-dm); font-size: 12.5px; }
 #gfGloopyApp.gls .cd-sentf-btns { flex: none; display: flex; gap: 6px; }
-#gfGloopyApp.gls .cd-sentf-btn { font: 13px/1.45 Inter, system-ui, sans-serif; color: var(--gl-tx); background: var(--gl-bx); border: 1px solid var(--gl-ln); border-radius: 99px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+#gfGloopyApp.gls .cd-sentf-btn { font: 13px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); background: var(--gl-bx); border: 1px solid var(--gl-ln); border-radius: 8px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
 #gfGloopyApp.gls .cd-sentf-btn:hover { background: var(--gl-on); }
 #gfGloopyApp.gls .cd-sentf-pic { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 #gfGloopyApp.gls .cd-sentf-img { padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: none; cursor: zoom-in; }
@@ -28,5 +28,5 @@
 #gfGloopyApp.gls .gls-ok pre { box-sizing: border-box; max-width: 100%; max-height: 190px; overflow: auto; margin: 8px 0 0; padding: 9px 12px; border-radius: 10px; background: var(--gl-bx); border: 1px solid var(--gl-ln); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 #gfGloopyApp.gls .gls-ok pre i { color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-composewrap { position: relative; }
-#gfGloopyApp.gls .cd-jump { position: absolute; left: 50%; transform: translateX(-50%); top: -40px; z-index: 5; border: 1px solid var(--gl-ln); background: var(--gl-bx); color: var(--gl-tx); font: 13px/1.45 Inter, system-ui, sans-serif; padding: 6px 12px; border-radius: 99px; cursor: pointer; }
+#gfGloopyApp.gls .cd-jump { position: absolute; left: 50%; transform: translateX(-50%); top: -40px; z-index: 5; border: 1px solid var(--gl-ln); background: var(--gl-bx); color: var(--gl-tx); font: 13px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 6px 12px; border-radius: 99px; cursor: pointer; }
 #gfGloopyApp.gls .cd-jump[hidden] { display: none; }

@@ -1,7 +1,8 @@
+import { FONT, FONT_FACE } from "./page-font.mjs";
 import { PLAN, PLANS, TEAM, YEAR_PAYS, money, priceOf, seatBy } from "./plan-config.mjs";
 /**
  * THE PRIVACY POLICY AND TERMS OF SERVICE (2026-12-13): two plain public pages, /privacy and /terms, that Google's
- * sign-in consent screen links to. No sign-in, no scripts, the app's light look with system fonts.
+ * sign-in consent screen links to. No sign-in, no scripts, the app's light look.
  */
 export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
@@ -14,10 +15,10 @@ function page(title, body, updated) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} - Go Farther</title>
-<style>body{margin:0;background:#faf9f7;color:#1f1e1d;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+<style>${FONT_FACE}body{margin:0;background:#fbfbfb;color:#1e1e1e;font:16px/1.6 ${FONT}}
 main{max-width:680px;margin:0 auto;padding:40px 16px 64px}h1{font-size:28px;font-weight:600;margin:0 0 4px}
-h2{font-size:18px;font-weight:600;margin:28px 0 6px}p,li{color:#3d3c3a}.upd{color:#6b7280;font-size:14px;margin:0 0 24px}
-a{color:#1f1e1d}.back{display:inline-block;margin-bottom:24px;font-size:14px;color:#6b7280}ul{padding-left:20px}</style></head>
+h2{font-size:18px;font-weight:600;margin:28px 0 6px}p,li{color:#3c3c3c}.upd{color:#727272;font-size:14px;margin:0 0 24px}
+a{color:#1e1e1e}.back{display:inline-block;margin-bottom:24px;font-size:14px;color:#727272}ul{padding-left:20px}</style></head>
 <body><main><a class="back" href="https://gofarther.dev/">&larr; Back to gofarther.dev</a>
 <h1>${title}</h1><p class="upd">${updated}</p>
 ${body}
@@ -136,7 +137,7 @@ export function handleLegal(request, pathname, { plans = false, teams = false } 
   const html = plans || teams ? paid(LEGAL_PATHS[pathname], plans, teams) : PAGES[LEGAL_PATHS[pathname]];
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
-    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "x-content-type-options": "nosniff",
   } });
 }

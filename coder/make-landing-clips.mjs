@@ -6,7 +6,7 @@
 //   node make-landing-clips.mjs coder mate-phone    only these
 //   node make-landing-clips.mjs --version           only writes the files' version into public/landing.js
 //
-// Needs ffmpeg (libx264, libvpx-vp9, libwebp), the Inter font on this computer, and Playwright (desktop/node_modules).
+// Needs ffmpeg (libx264, libvpx-vp9, libwebp) and Playwright (desktop/node_modules).
 // `share` is the picture shown where the page's address is shared (share.png).
 // Each clip gives <name>.mp4, <name>.webm, <name>-start.webp (its first picture) and <name>.webp (how it ends).
 import { execFileSync } from "node:child_process";
@@ -160,6 +160,7 @@ async function coder(name, phone) {
     });
     const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.on("pageerror", (e) => { if (!/serviceWorker/.test(String(e))) errors.push(String(e)); }); // (the recorder's own block on service workers, met in the opened page)
     await p.goto(home + "/", { waitUntil: "domcontentloaded" });
+    if (phone && await p.locator("#phAdd").isVisible().catch(() => false)) { await p.click("#phAdd"); await p.waitForFunction(() => !document.body.classList.contains("gf-side-open")); await wait(500); } // (A phone opens on the list.)
     await p.locator("#cdNlScratch").click(); if (!phone) await p.mouse.move(700, 250);
     const box = p.locator("#cdNlIn:visible, #cdIn:visible").first(); await box.focus(); await wait(1500);
     const cam = await camera(p); await wait(700); cam.mark(2);

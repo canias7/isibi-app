@@ -45,6 +45,6 @@ test("D3 the offline page's Try again opens Go Farther only when it answers; sti
 test("D4 the offline page allows exactly its own script (by its hash) and only asking gofarther.dev, nothing else", () => {
   const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
   const hash = createHash("sha256").update(script).digest("base64");
-  assert.equal(csp, "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" + hash + "'; connect-src https://gofarther.dev", "a changed script must get its new hash, or it is blocked");
+  assert.equal(csp, "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; script-src 'sha256-" + hash + "'; connect-src https://gofarther.dev", "a changed script must get its new hash, or it is blocked");
   assert.equal(html.split("<script").length, 2, "one script, inline");
 });

@@ -20,12 +20,12 @@ test("GK1 the card's markup, text and click", () => {
 });
 
 test("GK2 the card's look, light and dark", () => {
-  assert.match(CSS, /\.cd-nl-ghcard \{[^}]*padding: 12px 14px[^}]*border: 1px solid #e6e3de; border-radius: 12px/);
+  assert.match(CSS, /\.cd-nl-ghcard \{[^}]*padding: 12px 14px[^}]*border: 1px solid #e9e9e9; border-radius: 12px/);
   assert.match(CSS, /\.cd-nl-ghcard > svg \{[^}]*width: 22px; height: 22px/);
   assert.match(CSS, /\.cd-nl-ghcard-txt span \{ font: 13px/);
-  assert.match(CSS, /\.cd-nl-ghcard-btn \{[^}]*background: #0d1b2a; color: #fff; font: 700 13px/);
-  assert.match(DARK, /\.cd-nl-ghcard \{ background: #252525/);
-  assert.match(DARK, /\.cd-nl-ghcard-btn \{ background: #dee1e4/);
+  assert.match(CSS, /\.cd-nl-ghcard-btn \{[^}]*background: #151515; color: #fff; font: 700 13px/);
+  assert.match(DARK, /\.cd-nl-ghcard \{ background: #262626/);
+  assert.match(DARK, /\.cd-nl-ghcard-btn \{ background: #e4e4e4/);
 });
 
 let chromium = null;

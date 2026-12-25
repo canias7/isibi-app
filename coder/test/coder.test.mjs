@@ -1552,7 +1552,7 @@ test("CD52 steps look like option A without colours: a grey icon per tool, dark 
   for (const k of ["bash", "read", "edit", "write", "grep", "glob", "lsp", "web_fetch", "web_search", "setup", "stop_job", "monitor_job"]) assert.match(ui, new RegExp("\\b" + k + ": '"), k + " has an icon");
   assert.match(ui, /stepIcon\(e\) \+ \(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">'/);
   assert.match(ui, /cd-st-ok" aria-label="done">✓/);
-  assert.match(css, /\.cd-sic\{[^}]*background:#f1efea;color:#57534e/, "grey icons, no colours");
+  assert.match(css, /\.cd-sic\{[^}]*background:#f1f1f1;color:#545454/, "grey icons, no colours");
 });
 
 test("CD53 GitHub-started jobs get no owner variables; variable values never stay in the chat", async () => {
@@ -2140,7 +2140,7 @@ test("CD77 (owner 2026-11-06: desktop and phone apps) the site is installable: a
   // Inside the desktop app or an installed phone app, the Download buttons are hidden.
   assert.match(readFileSync(HERE("public/app.js"), "utf8"), /const inApp = \/GoFartherDesktop\\\/\|GoFartherApp\\\/\/\.test\(navigator\.userAgent\) \|\| \(window\.matchMedia && window\.matchMedia\('\(display-mode: standalone\)'\)\.matches\);/);
   assert.match(readFileSync(HERE("public/app.css"), "utf8"), /\.gf-inapp \.gf-dlrow \{ display: none; \}/);
-  for (const re of [/<link rel="manifest" href="\/manifest\.webmanifest" \/>/, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png" \/>/, /<meta name="apple-mobile-web-app-capable" content="yes" \/>/, /<meta name="theme-color" content="#faf9f7" \/>/]) assert.match(html, re);
+  for (const re of [/<link rel="manifest" href="\/manifest\.webmanifest" \/>/, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png" \/>/, /<meta name="apple-mobile-web-app-capable" content="yes" \/>/, /<meta name="theme-color" content="#fbfbfb" \/>/]) assert.match(html, re);
 });
 
 test("CD78 (live outage, 2026-11-06) Coder's machine starts with exactly the files its Dockerfile copies: no missing module", async () => {

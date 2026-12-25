@@ -188,7 +188,7 @@ test("VB3 in Chromium: idle, text, coming soon, recording, stop keeps the words,
     // Idle, empty: grey mic, black voice mode, no Send.
     assert.ok(await vis(p, "#cdMic")); assert.ok(await vis(p, "#cdVoiceMode"));
     assert.equal(await vis(p, ".cd-main-send"), false);
-    assert.equal(await p.$eval("#cdVoiceMode", (b) => getComputedStyle(b).backgroundColor), "rgb(31, 30, 28)");
+    assert.equal(await p.$eval("#cdVoiceMode", (b) => getComputedStyle(b).backgroundColor), "rgb(30, 30, 30)");
     await shot(p, "1-idle-empty");
     // The chips under the box, and (new layout) Stop beside the voice button, never touch.
     assert.deepEqual(await p.evaluate(() => { const r = ["#cdModelEff", "#cdPlanSw", "#cdCtxChip"].map((q) => document.querySelector(q).getBoundingClientRect()); return [1, 2].map((i) => Math.round(r[i].left - r[i - 1].right) >= 4); }), [true, true]);
@@ -200,7 +200,7 @@ test("VB3 in Chromium: idle, text, coming soon, recording, stop keeps the words,
     // With text: voice mode turns grey, Send shows.
     await p.fill("#cdIn", "Hey, how you doing today");
     assert.ok(await vis(p, ".cd-main-send"));
-    assert.equal(await p.$eval("#cdVoiceMode", (b) => getComputedStyle(b).backgroundColor), "rgb(241, 239, 235)");
+    assert.equal(await p.$eval("#cdVoiceMode", (b) => getComputedStyle(b).backgroundColor), "rgb(242, 242, 242)");
     await shot(p, "3-idle-text");
     // Recording: ✕ · waveform · timer · ■ · ↑; the AudioContext was resumed.
     await p.click("#cdMic");
@@ -244,7 +244,7 @@ test("VB4 in Chromium with live words on: the words so far show in grey while re
     const { p, errors, api } = await site(browser, { live: true });
     await p.click("#cdMic"); await p.waitForSelector("#cdVoiceRow");
     await p.waitForFunction(() => (document.querySelector("#cdVoiceGhost") || {}).textContent === "check the", null, { timeout: 8000 });
-    assert.equal(await p.$eval("#cdVoiceGhost", (g) => getComputedStyle(g).color), "rgb(112, 108, 101)");
+    assert.equal(await p.$eval("#cdVoiceGhost", (g) => getComputedStyle(g).color), "rgb(108, 108, 108)");
     await shot(p, "7-recording-live");
     await p.click("#cdMic");
     await p.waitForFunction(() => document.querySelector("#cdIn").value === "check the readme please");

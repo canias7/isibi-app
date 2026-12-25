@@ -132,7 +132,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ------------------------------------------------------------------------------
-Inter and Geist Mono fonts - (OFL-1.1)
+Geist Mono font - (OFL-1.1)
 Used in: loaded from Google Fonts, not hosted here
 
 SIL Open Font License 1.1; served by Google Fonts.

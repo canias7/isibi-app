@@ -59,5 +59,5 @@ walk("WM4: the pages it made are listed under Files, to open and delete; its web
 });
 
 walk("WM5: Mate's switches are black and white", DESK, async (x) => {
-  await settings(x, "perms"); assert.equal(await x.p.$eval("#gsMonitor", (e) => { e.style.transition = "none"; return getComputedStyle(e).backgroundColor; }), "rgb(31, 30, 29)");
+  await settings(x, "perms"); assert.equal(await x.p.$eval("#gsMonitor", (e) => { e.style.transition = "none"; return getComputedStyle(e).backgroundColor; }), "rgb(30, 30, 30)");
 });

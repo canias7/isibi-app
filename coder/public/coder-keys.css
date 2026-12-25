@@ -3,7 +3,7 @@
 
 /* Words only a screen reader hears; and the first Tab's button, seen only while it has the keyboard. */
 .gf-sr { position: absolute !important; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.gf-skip { position: fixed; z-index: 1000; top: 8px; left: 8px; padding: 9px 14px; border: 0; border-radius: 10px; background: #1f1e1c; color: #fff; font: 500 14px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
+.gf-skip { position: fixed; z-index: 1000; top: 8px; left: 8px; padding: 9px 14px; border: 0; border-radius: 10px; background: #1e1e1e; color: #fff; font: 500 14px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
 .gf-skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* Where the keyboard is: one blue line around it, on every button, row and link (many had only a slightly darker ground). */

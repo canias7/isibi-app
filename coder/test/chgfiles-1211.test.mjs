@@ -75,9 +75,9 @@ test("CF1 order >_ · Changes · globe · Files; one pane at a time with the sel
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".cd-head .cd-term-btn")].map((b) => b.id)), ["cdTermBtn", "cdChgBtn", "cdBrBtn", "cdFlBtn"]);
     await p.click("#cdChgBtn"); await p.waitForSelector("#cdSidePane:not([hidden]) .cd-chg-row");
     assert.deepEqual(await sel(p), ["cdChgBtn"]);
-    assert.equal(await p.$eval("#cdChgBtn", (b) => getComputedStyle(b).backgroundColor), "rgb(230, 227, 222)");
+    assert.equal(await p.$eval("#cdChgBtn", (b) => getComputedStyle(b).backgroundColor), "rgb(233, 233, 233)");
     const st = await p.$eval("#cdSidePane", (e) => { const c = getComputedStyle(e); return [c.borderTopLeftRadius, c.backgroundColor, c.borderTopColor]; });
-    assert.deepEqual(st, ["14px", "rgb(255, 255, 255)", "rgb(232, 229, 224)"]);
+    assert.deepEqual(st, ["14px", "rgb(255, 255, 255)", "rgb(234, 234, 234)"]);
     await p.click("#cdFlBtn"); await p.waitForSelector('#cdSidePane[data-mode="files"]');
     assert.deepEqual(await sel(p), ["cdFlBtn"]);
     await p.click("#cdBrBtn"); assert.deepEqual(await sel(p), ["cdBrBtn"]);

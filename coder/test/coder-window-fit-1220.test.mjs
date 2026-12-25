@@ -26,7 +26,7 @@ test("WF-1 the CSS: the middle takes the free height and scrolls, the box and it
   assert.match(CSS, /#gfApp \.cd-nl-mid \{ flex: 1 1 0; min-height: 0;[^}]*justify-content: safe center;[^}]*overflow-y: auto/);
   assert.match(CSS, /#gfApp \.cd-nl > \.cd-nl-form, #gfApp \.cd-nl > \.cd-nl-row \{ flex-shrink: 0; \}/);
   const short = CSS.slice(CSS.indexOf("THE NEW-CHAT SCREEN IN A SHORT WINDOW"));
-  assert.match(short, /#gfApp \.cd-nl > \.cd-nl-form \{ position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 12px #faf9f7/);
+  assert.match(short, /#gfApp \.cd-nl > \.cd-nl-form \{ position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 12px #fbfbfb/);
   assert.match(short, /#gfApp \.cd-nl-form textarea \{ min-height: 40px; margin-bottom: 0; \}/);
   assert.ok(DARK.includes(".cd-nl > .cd-nl-form"), "the dark sheet has the band in the dark page's colour");
 });

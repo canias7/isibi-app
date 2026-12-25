@@ -169,7 +169,7 @@ test("LF4 the live count N/2000 in the field's top-right corner, red at 2000", s
     assert.equal(await c.innerText(), "0/2000");
     // (Read once the page's styles have loaded: before them, the computed value is empty.)
     await p.waitForFunction(() => { const el = document.querySelector(".cd-pl-count"); return !!el && getComputedStyle(el).fontSize === "12px"; }, null, { timeout: 15000 }).catch(() => {});
-    assert.equal(await c.evaluate((el) => getComputedStyle(el).color), "rgb(112, 108, 101)");
+    assert.equal(await c.evaluate((el) => getComputedStyle(el).color), "rgb(108, 108, 108)");
     assert.equal(await c.evaluate((el) => getComputedStyle(el).fontSize), "12px");
     await t.click(); await p.keyboard.type("hello");
     assert.equal(await c.innerText(), "5/2000");

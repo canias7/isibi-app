@@ -1,6 +1,6 @@
 /* MATE'S SHOPPING (2026-12-25; gloopy-shop.js): results, receipts, purchases, payment accounts, limits. All of it floats on the page,
    with no card behind it. The colours are gloopys.css's own (light and dark). */
-.msp { box-sizing: border-box; width: 100%; margin: 6px 0; font: 14.5px/1.45 Inter, system-ui, sans-serif; color: var(--gl-tx); }
+.msp { box-sizing: border-box; width: 100%; margin: 6px 0; font: 14.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); }
 .msp p { margin: 0; }
 .msp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
 .msp-head b { font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
@@ -25,7 +25,7 @@ a.msp-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .msp-chosen { display: inline-flex; align-items: center; gap: 5px; color: var(--gl-live); font-weight: 600; }
 .msp-foot { font-size: 12.5px; color: var(--gl-dm); padding: 4px 0 0; }
 .msp :is(a, button):focus-visible, .msp-buys :is(summary, button):focus-visible, .msp-scroll:focus-visible, .msp-lnk:focus-visible, .msp-accts button:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; border-radius: 8px; }
-.msp .gls-pill:focus-visible { border-radius: 99px; }
+.msp .gls-pill:focus-visible { border-radius: 8px; }
 /* Side by side: one column each, the labels stay while it scrolls. */
 .msp-side { max-width: 100%; }
 .msp-scroll { overflow-x: auto; margin: 8px 0 0; padding: 0 0 6px; }
@@ -68,13 +68,13 @@ a.msp-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .msp-accts b small { font-weight: 400; }
 /* Spending limits (Permissions). */
 .msp-lims .msp-amt { flex: none; width: 92px; }
-.msp-lims .msp-amt input, .msp-lims .msp-cur { box-sizing: border-box; width: 92px; height: 36px; margin: 0; padding: 0 10px; border: 1px solid var(--gl-ln); border-radius: 10px; background: var(--gl-bx); color: var(--gl-tx); font: 14.5px Inter, system-ui, sans-serif; text-align: right; }
+.msp-lims .msp-amt input, .msp-lims .msp-cur { box-sizing: border-box; width: 92px; height: 36px; margin: 0; padding: 0 10px; border: 1px solid var(--gl-ln); border-radius: 10px; background: var(--gl-bx); color: var(--gl-tx); font: 14.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: right; }
 .msp-lims .msp-cur { text-align: left; }
 .msp-lims .msp-amt input:focus-visible, .msp-lims .msp-cur:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 1px; }
 .msp-lims li small { white-space: normal; }
 .msp-lims .cd-switch { flex: none; }
 html[data-theme="dark"] :is(.msp-amt input, .msp-cur) { color-scheme: dark; }
-.msp-toast { position: fixed; z-index: 400; left: 50%; bottom: 28px; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 32px); padding: 11px 18px; border-radius: 14px; background: var(--gl-you); color: var(--gl-yout); font: 14px/1.45 Inter, system-ui, sans-serif; }
+.msp-toast { position: fixed; z-index: 400; left: 50%; bottom: 28px; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 32px); padding: 11px 18px; border-radius: 14px; background: var(--gl-you); color: var(--gl-yout); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 @media (max-width: 640px) {
   .msp li { gap: 12px; align-items: flex-start; }
   .msp-pic { width: 60px; height: 60px; }

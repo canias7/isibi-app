@@ -9147,7 +9147,7 @@
     const box = document.createElement('div'); box.className = 'cd-sure-box gf-sidelist'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
     box.innerHTML = '<div class="cd-sure-title">' + esc(title) + '</div><div class="cd-sure-text">' + esc(hint) + '</div>' +
       (items === null ? '<p class="gf-none">' + esc(noChat) + '</p>' : !items.length ? '<p class="gf-none">' + esc(empty) + '</p>' :
-        '<ul class="gf-sidelist-ul" style="list-style:none;margin:8px 0;padding:0;max-height:50vh;overflow:auto">' + items.map(([a, b]) => '<li style="display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid #eee9e1"><b>' + esc(a) + '</b><small style="color:#6b665e">' + esc(b) + '</small></li>').join('') + '</ul>') +
+        '<ul class="gf-sidelist-ul" style="list-style:none;margin:8px 0;padding:0;max-height:50vh;overflow:auto">' + items.map(([a, b]) => '<li style="display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid #ededed"><b>' + esc(a) + '</b><small style="color:#676767">' + esc(b) + '</small></li>').join('') + '</ul>') +
       '';
     wrap.append(box); PAGE.mount(wrap, String(title).toLowerCase(), () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
@@ -15499,8 +15499,8 @@
   // PULL REQUEST STATUS ICONS (owner, 2026-12-11, GitHub's colors): none, draft, open, merged, closed. Asked of GitHub with
   // the person's connection (GET /github/pulls), kept a minute per repository; drawing never waits for it.
   var PR_IC = {
-    none: '<svg class="cd-pr-ic is-none" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#8c959f" stroke-width="1.5"/></svg>',
-    draft: '<svg class="cd-pr-ic is-draft" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8c959f" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 3v1.2M12 6.4v1.2M12 9.4v1.2" stroke-linecap="round"/></svg>',
+    none: '<svg class="cd-pr-ic is-none" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#949494" stroke-width="1.5"/></svg>',
+    draft: '<svg class="cd-pr-ic is-draft" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#949494" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 3v1.2M12 6.4v1.2M12 9.4v1.2" stroke-linecap="round"/></svg>',
     open: '<svg class="cd-pr-ic is-open" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#1a7f37" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 10.75V6a2 2 0 0 0-2-2H7.5M9 2.5 7.5 4 9 5.5"/></svg>',
     merged: '<svg class="cd-pr-ic is-merged" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8250df" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><circle cx="12" cy="8" r="1.75"/><path d="M4 5.25v5.5M4 5.25c0 2.5 2 2.75 6.25 2.75"/></svg>',
     closed: '<svg class="cd-pr-ic is-closed" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#cf222e" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5M10.5 3l3 3M13.5 3l-3 3"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 8.5v2.25"/></svg>',
@@ -18624,7 +18624,7 @@
   // ── THE TERMINAL PANE: real terminals (node-pty in the app) drawn with xterm.js, a tab each ──
   let xtermLoad = null;
   /** The terminal's colours, as the page's (2026-12-22: in Dark its screen stayed white). They follow a change at once. */
-  const termTheme = () => (document.documentElement.dataset.theme === 'dark' ? { background: '#252525', foreground: '#edeceb', cursor: '#edeceb', selectionBackground: '#4e4b47' } : { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' });
+  const termTheme = () => (document.documentElement.dataset.theme === 'dark' ? { background: '#262626', foreground: '#f0f0f0', cursor: '#f0f0f0', selectionBackground: '#4b4b4b' } : { background: '#ffffff', foreground: '#1e1e1e', cursor: '#1e1e1e', selectionBackground: '#d4d4d4' });
   if (typeof MutationObserver === 'function' && document.documentElement) new MutationObserver(() => {
     const T = S.desk && S.desk.term; if (!T) return;
     for (const x of [T.tabs, ...Object.values(T.other || {}).map((o) => o.tabs)].flat()) if (x.xt) x.xt.options.theme = termTheme();

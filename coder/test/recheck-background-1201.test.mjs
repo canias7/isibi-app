@@ -67,5 +67,5 @@ test("RB1201g the link shows only from two, on the Background window's Helpers a
   assert.match(page, /on\('\[data-bg-stopall\]', 'click', \(e\) => \{ stopAllBg\(e\.currentTarget\); \}\);/);
   // (2026-12-02, live-bugs-1202: a workflow with its own background row is stopped through that row.)
   assert.match(page, /if \(b\.wfRun && !b\.bgId\) await wfControl\(b\.wfRun, \{ stop: true \}, null, p\);\s*else await stopBg\(b\.bgId \|\| b\.id, null, p\);/);
-  assert.match(css, /\.cd-bgp-all \{[^}]*color: #6b7280/);
+  assert.match(css, /\.cd-bgp-all \{[^}]*color: #727272/);
 });

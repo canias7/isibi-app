@@ -66,7 +66,7 @@ export async function chatPreview({ request, env, uid, id, meta, call, now = Dat
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const PAGE_CSS = "html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 Inter,system-ui,sans-serif;background:#fff;color:#1f1e1c}main{max-width:340px;padding:24px;text-align:center}h1{font-size:16px;margin:0 0 6px}p{margin:0;color:#706c65}@media(prefers-color-scheme:dark){body{background:#252525;color:#edeceb}p{color:#a8a39b}}";
+const PAGE_CSS = "html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,sans-serif;background:#fff;color:#1e1e1e}main{max-width:340px;padding:24px;text-align:center}h1{font-size:16px;margin:0 0 6px}p{margin:0;color:#6c6c6c}@media(prefers-color-scheme:dark){body{background:#252525;color:#f0f0f0}p{color:#a4a4a4}}";
 const framers = (env) => "frame-ancestors " + String(env.APP_ORIGIN || "https://gofarther.dev") + " https://www.gofarther.dev";
 /** What the preview's own address says when it has no app to show. */
 const says = (env, status, title, text) => new Response("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + esc(title) + "</title><style>" + PAGE_CSS + "</style><main><h1>" + esc(title) + "</h1><p>" + esc(text) + "</p></main></html>", { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; " + framers(env) } });

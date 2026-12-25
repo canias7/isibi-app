@@ -113,6 +113,6 @@ test("CT10 in Dark the terminal's screen is dark, and follows a change of theme"
   const id = (await calls(p, "start"))[0].id; await p.evaluate((id) => window.__term({ id, data: "ana@mac one % npm test\r\n\u001b[32m12 passed\u001b[0m\r\nana@mac one % ", exit: null }), id); await p.waitForTimeout(200);
   const bg = () => p.evaluate(() => window.CoderView._state.desk.term.tabs[0].xt.options.theme.background);
   await shot(p, "terminal-dark.png");
-  assert.equal(await bg(), "#252525");
+  assert.equal(await bg(), "#262626");
   await p.evaluate(() => window.gfTheme.set("light")); await p.waitForTimeout(100); assert.equal(await bg(), "#ffffff");
 }));

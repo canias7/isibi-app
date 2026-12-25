@@ -122,8 +122,8 @@ test("OPG2 browser: each card shows the page's icon and its one-line description
       assert.ok(st.w, "a long description is cut with an ellipsis");
       const ic = await page.$eval(".cd-pgc-ic", (e) => { const s = getComputedStyle(e); return [s.width, s.height, s.borderRadius, s.borderStyle]; });
       assert.deepEqual(ic, ["30px", "30px", "8px", "none"]);
-      if (theme === "light") assert.equal(await page.$eval(".cd-pgc-ic", (e) => getComputedStyle(e).backgroundColor), "rgb(245, 243, 239)");
-      else assert.notEqual(await page.$eval(".cd-pgc-ic", (e) => getComputedStyle(e).backgroundColor), "rgb(245, 243, 239)", "dark: its own square");
+      if (theme === "light") assert.equal(await page.$eval(".cd-pgc-ic", (e) => getComputedStyle(e).backgroundColor), "rgb(245, 245, 245)");
+      else assert.notEqual(await page.$eval(".cd-pgc-ic", (e) => getComputedStyle(e).backgroundColor), "rgb(245, 245, 245)", "dark: its own square");
       mkdirSync(SHOTS, { recursive: true });
       await page.waitForTimeout(600);
       await page.screenshot({ path: SHOTS + "pages-looks-1221-" + theme + ".png", fullPage: true });

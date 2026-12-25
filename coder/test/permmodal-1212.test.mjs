@@ -219,7 +219,7 @@ test("PM6 the page: Mate keeps its cards; the CSS has no backdrop, cover or blur
   assert.doesNotMatch(css, /cd-permmodal/);
   assert.doesNotMatch(css, /\.cd-permin[^{]*\{[^}]*(position: fixed|backdrop-filter|blur\()/);
   // (No box at all since 2026-12-16, floatcards-1216: the ask floats above the message box, in light and dark.)
-  assert.doesNotMatch(css, /\.cd-permin > \.cd-perm \{ background: #30302e/);
+  assert.doesNotMatch(css, /\.cd-permin > \.cd-perm \{ background: #303030/);
   assert.doesNotMatch(js, /permTrap|permModalSettle|cd-has-permmodal|cd-permmodal/);
   assert.doesNotMatch(js.slice(js.indexOf("THE ASK WAITS IN ITS CHAT"), js.indexOf("function permCardHTML")), /Claude/);
 });

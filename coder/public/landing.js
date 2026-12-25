@@ -4,7 +4,7 @@
   'use strict';
   const L = window.gfLanding, root = document.getElementById('gfLanding');
   if (!L || !L.web || !root) return;
-  const V = '3760b8c40d', d = document.documentElement;
+  const V = '664ee94281', d = document.documentElement;
   const $ = (q) => root.querySelector(q), $$ = (q) => [...root.querySelectorAll(q)];
 
   // ── the parts still to come (their words are in templates, so an ordinary visit has none of them) ──

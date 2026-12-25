@@ -127,8 +127,8 @@ required).
 | xterm.js + fit, web-links, search addons | not recorded | MIT | Notice | Yes (headers kept in the files; and the new `/third-party-notices.txt`) | Record versions |
 | pdf.js (legacy build) | 4.10.38 | Apache-2.0 | Licence text | Yes (`/vendor/pdfjs/LICENSE.txt`) | — |
 | Simple Icons logos | — | CC0-1.0 | Nothing | Yes | Trademarks stay their owners' |
-| DM Sans (Fontsource build) | 5.3.1 | OFL-1.1 | — | Yes | The first page's font, `public/landing/dm-sans.woff2`; its licence is beside it |
-| Inter, Geist Mono | — | OFL-1.1 | — | Yes | Served by Google Fonts, not by us |
+| DM Sans (Fontsource build) | 5.3.1 | OFL-1.1 | — | Yes | The app's font, `public/landing/dm-sans.woff2`, and the same file in `desktop/vendor/` and `mobile/www/`; its licence is beside each |
+| Geist Mono | — | OFL-1.1 | — | Yes | Served by Google Fonts, not by us |
 | Libraries people's own pages load from CDNs (SheetJS, Chart.js…) | — | various | — | Not ours to ship | Loaded from the CDNs by the person's page |
 
 ### The Worker (coder/src, coder/worker.js)

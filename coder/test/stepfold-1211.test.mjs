@@ -139,7 +139,7 @@ test("SF1 closed: the steps line rule (owner 2026-12-12): Coder's words close a 
     assert.equal(await p.locator(".cd-sf-box").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-cmd").count(), 0, "no old step rows");
     assert.equal(await p.locator(".cd-fbox").count(), 0, "no Created-files card under the answer");
-    assert.equal(await p.locator(".cd-sf-sum").first().evaluate((el) => getComputedStyle(el).color), "rgb(112, 108, 101)");
+    assert.equal(await p.locator(".cd-sf-sum").first().evaluate((el) => getComputedStyle(el).color), "rgb(108, 108, 108)");
     await shot(p, "stepfold-1-closed.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -163,7 +163,7 @@ test("SF2 a new file: the line opens its steps (floating, no box since 2026-12-1
     assert.equal(await p.locator(".cd-sf-dl.is-add").count(), 1);
     assert.equal(await txt(p.locator(".cd-sf-dl")), "1 + hello");
     const d = await p.locator(".cd-sf-diff").evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.borderTopStyle, c.borderTopLeftRadius, c.fontSize, c.fontFamily]; });
-    assert.equal(d[0], "rgb(241, 239, 235)"); assert.equal(d[1], "none"); assert.equal(d[2], "6px"); assert.equal(d[3], "12px"); assert.match(d[4], /^"?Geist Mono/);
+    assert.equal(d[0], "rgb(242, 242, 242)"); assert.equal(d[1], "none"); assert.equal(d[2], "6px"); assert.equal(d[3], "12px"); assert.match(d[4], /^"?Geist Mono/);
     assert.equal(await p.locator(".cd-sf-dl.is-add").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(230, 244, 234)");
     await shot(p, "stepfold-3-new-file.png");
     assert.deepEqual(errors, []);
@@ -368,7 +368,7 @@ test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first
     assert.ok(await p.locator(".cd-sf-sum, .cd-sf-rh, .cd-sf-live").count() > 0, "the steps done before Stop stay: ");
     const note = p.locator(".cd-localnote", { hasText: "Stopped." }).last();
     const st = await note.evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.paddingLeft, c.color]; });
-    assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(112, 108, 101)"], "a muted line, not a bar");
+    assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(108, 108, 108)"], "a muted line, not a bar");
     if (process.env.STOP_SHOT) await p.screenshot({ path: process.env.STOP_SHOT });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

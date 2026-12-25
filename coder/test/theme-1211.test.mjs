@@ -53,13 +53,13 @@ test("theme: Light with nothing saved on a dark computer; saved system becomes L
     let { page, errors, ctx } = await open(browser);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
     const lightBg = await bg(page);
-    assert.notEqual(lightBg, "rgb(43, 42, 39)");
+    assert.notEqual(lightBg, "rgb(27, 27, 27)");
     await page.waitForSelector("#cdSetTheme");
     assert.deepEqual(await page.$$eval("#cdSetTheme option", (o) => o.map((x) => x.value + ":" + x.textContent)), ["light:Light", "dark:Dark"]);
     assert.equal(await page.inputValue("#cdSetTheme"), "light");
     if (SHOT) await page.screenshot({ path: SHOT });
     await page.selectOption("#cdSetTheme", "dark");
-    assert.equal(await bg(page), "rgb(43, 42, 39)");
+    assert.equal(await bg(page), "rgb(27, 27, 27)");
     assert.equal(await page.evaluate(() => localStorage.getItem("gf_theme")), "dark");
     await page.reload({ waitUntil: "domcontentloaded" });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark", "set before the app's scripts run");

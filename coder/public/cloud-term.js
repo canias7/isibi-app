@@ -33,7 +33,7 @@
   const kept = () => { try { return sessionStorage.getItem('gf_cloud_term') || ''; } catch (e) { return ''; } };
   const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const $ = (id) => document.getElementById(id);
-  const theme = () => (document.documentElement.dataset.theme === 'dark' ? { background: '#252525', foreground: '#edeceb', cursor: '#edeceb', selectionBackground: '#4e4b47' } : { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' });
+  const theme = () => (document.documentElement.dataset.theme === 'dark' ? { background: '#262626', foreground: '#f0f0f0', cursor: '#f0f0f0', selectionBackground: '#4b4b4b' } : { background: '#ffffff', foreground: '#1e1e1e', cursor: '#1e1e1e', selectionBackground: '#d4d4d4' });
   new MutationObserver(() => { for (const x of T.tabs) if (x.xt) x.xt.options.theme = theme(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   const button = (p) => { if (!cloud(p) || !H) return ''; const on = T.open && T.id === p.id; return '<button type="button" class="cd-hbtn cd-term-btn ct-btn' + (on ? ' is-sel' : '') + '" id="ctBtn" data-ct="toggle" aria-label="Terminal" data-tip="Terminal (Ctrl+`)" aria-pressed="' + on + '">' + H.icon + '</button>'; };

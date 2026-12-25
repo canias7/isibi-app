@@ -1,9 +1,9 @@
 /* MESSAGES (2026-12-25; messages.js): a team's people write to each other. Like the chats on a phone: the list in the sidebar, the open chat at the
    right. The dark colours are here too, from html[data-theme], as team.css does. */
-html { --ms-bg: #faf9f7; --ms-side: #f5f3ef; --ms-tx: #1f1e1c; --ms-dm: #6b665f; --ms-ln: #ddd8d0; --ms-on: #e4ddd5; --ms-hov: #ece9e3; --ms-b: #eeebe5; --ms-bln: #d6d0c6; --ms-me: #1f1e1c; --ms-metx: #ffffff; --ms-medm: #c5c0b8; --ms-meln: #4b4844; --ms-box: #ffffff; --ms-bad: #b3261e; --ms-ok: #2b8a57; --ms-av: #e0dad1; --ms-shade: rgba(31, 30, 29, .32); --ms-find: #f6e3b4; }
-html[data-theme="dark"] { --ms-bg: #2b2a27; --ms-side: #2f2e2b; --ms-tx: #eeece6; --ms-dm: #a8a49c; --ms-ln: #43413c; --ms-on: #43403b; --ms-hov: #363431; --ms-b: #3a3835; --ms-bln: #55524c; --ms-me: #eeece6; --ms-metx: #1f1e1c; --ms-medm: #5f5b54; --ms-meln: #c4bfb5; --ms-box: #302f2c; --ms-bad: #ff9d92; --ms-ok: #7fcf9f; --ms-av: #4a4741; --ms-shade: rgba(0, 0, 0, .55); --ms-find: #5c4a1e; }
+html { --ms-bg: #fbfbfb; --ms-side: #f5f5f5; --ms-tx: #1e1e1e; --ms-dm: #676767; --ms-ln: #d9d9d9; --ms-on: #e5e5e5; --ms-hov: #ededed; --ms-b: #eeeeee; --ms-bln: #d1d1d1; --ms-me: #1e1e1e; --ms-metx: #ffffff; --ms-medm: #c1c1c1; --ms-meln: #484848; --ms-box: #ffffff; --ms-bad: #b3261e; --ms-ok: #2b8a57; --ms-av: #e2e2e2; --ms-shade: rgba(30, 30, 30, .32); --ms-find: #f6e3b4; }
+html[data-theme="dark"] { --ms-bg: #1b1b1b; --ms-side: #202020; --ms-tx: #efefef; --ms-dm: #a4a4a4; --ms-ln: #3a3a3a; --ms-on: #393939; --ms-hov: #2e2e2e; --ms-b: #323232; --ms-bln: #4b4b4b; --ms-me: #efefef; --ms-metx: #1b1b1b; --ms-medm: #545454; --ms-meln: #bfbfbf; --ms-box: #262626; --ms-bad: #ff9d92; --ms-ok: #7fcf9f; --ms-av: #404040; --ms-shade: rgba(0, 0, 0, .55); --ms-find: #5c4a1e; }
 .ms, .ms * { box-sizing: border-box; }
-.ms { font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--ms-tx); text-align: left; }
+.ms { font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ms-tx); text-align: left; }
 .ms button, .ms input, .ms textarea { font: inherit; color: inherit; }
 .ms button { cursor: pointer; }
 .ms button:disabled { cursor: default; opacity: .5; }
@@ -12,9 +12,9 @@ html[data-theme="dark"] { --ms-bg: #2b2a27; --ms-side: #2f2e2b; --ms-tx: #eeece6
 .ms svg { flex: none; }
 
 /* Its button at the top, the same as Mate's and Coder's. */
-.ms-spot { position: relative; color: #1f1e1c; }
-html[data-theme="dark"] .ms-spot { color: #eeece6; }
-.ms-dot { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--ms-tx); color: var(--ms-bg); font: 600 10.5px/17px Inter, system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--ms-side); }
+.ms-spot { position: relative; color: #1e1e1e; }
+html[data-theme="dark"] .ms-spot { color: #efefef; }
+.ms-dot { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--ms-tx); color: var(--ms-bg); font: 600 10.5px/17px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--ms-side); }
 .gf-tab .ms-dot { top: -3px; right: -4px; }
 
 /* While it shows: the sidebar is its list, with the person's line under it as everywhere; Coder's page stays laid out under it, not shown. */
@@ -46,23 +46,23 @@ button.ms-row:hover { background: var(--ms-hov); }
 .ms-rt em { font-style: normal; color: var(--ms-tx); }
 .ms-row.is-new .ms-rt span { color: var(--ms-tx); font-weight: 500; }
 .ms-rm { flex: none; align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; font-size: 12.5px; color: var(--ms-dm); }
-.ms-n { min-width: 22px; padding: 0 7px; border-radius: 99px; background: var(--ms-tx); color: var(--ms-bg); font: 500 12px/17px Inter, system-ui, sans-serif; text-align: center; }
+.ms-n { min-width: 22px; padding: 0 7px; border-radius: 99px; background: var(--ms-tx); color: var(--ms-bg); font: 500 12px/17px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: center; }
 .ms-none { padding: 14px 10px; font-size: 13.5px; color: var(--ms-dm); }
 .ms-link { border: 0; background: none; padding: 9px 10px; border-radius: 9px; font-size: 13.5px !important; color: var(--ms-dm) !important; text-align: left; }
 .ms-link:hover { background: var(--ms-hov); color: var(--ms-tx) !important; }
 
 /* Faces */
 .ms-avw { position: relative; flex: none; width: 38px; height: 38px; display: block; }
-.ms-av { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--ms-av); color: var(--ms-tx); font: 600 15px/1 Inter, system-ui, sans-serif; }
+.ms-av { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--ms-av); color: var(--ms-tx); font: 600 15px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .ms-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ms-t0 { background: #d8e2ea; } .ms-t1 { background: #e6dccb; } .ms-t2 { background: #ecd8d1; } .ms-t3 { background: #d9e3d3; } .ms-t4 { background: #e2d9e6; } .ms-t5 { background: #e9e0c4; }
-.ms-t0, .ms-t1, .ms-t2, .ms-t3, .ms-t4, .ms-t5 { color: #1f1e1c; }
+.ms-t0 { background: #cfe2f2; } .ms-t1 { background: #f6dcc4; } .ms-t2 { background: #ecd8d1; } .ms-t3 { background: #d9e3d3; } .ms-t4 { background: #e2d9e6; } .ms-t5 { background: #f3e6ae; }
+.ms-t0, .ms-t1, .ms-t2, .ms-t3, .ms-t4, .ms-t5 { color: #1e1e1e; }
 .ms-two .ms-av { position: absolute; width: 27px; height: 27px; font-size: 11px; right: 0; top: 0; }
 .ms-two .ms-av + .ms-av { right: auto; top: auto; left: 0; bottom: 0; box-shadow: 0 0 0 2px var(--ms-side); }
 .ms-here { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #2b9a5e; box-shadow: 0 0 0 2px var(--ms-side); }
 .ms-top .ms-here, .ms-pop .ms-here { box-shadow: 0 0 0 2px var(--ms-bg); }
 .ms-av.ms-mate { background: none; border-radius: 0; overflow: visible; }
-.ms-av.ms-coder { border-radius: 10px; background: #1f1e1c; color: #fff; font: 600 12px ui-monospace, monospace; }
+.ms-av.ms-coder { border-radius: 10px; background: #1e1e1e; color: #fff; font: 600 12px ui-monospace, monospace; }
 
 /* THE OPEN CHAT */
 #gfMessages { position: relative; display: flex; min-height: 0; background: var(--ms-bg); }
@@ -100,8 +100,8 @@ button.ms-row:hover { background: var(--ms-hov); }
 .ms-b.is-big, .is-me .ms-b.is-big { background: none; padding: 2px 4px; font-size: 38px; line-height: 1.2; }
 .ms-b.is-gone, .is-me .ms-b.is-gone { background: none; border: 1px solid var(--ms-ln); color: var(--ms-dm); font-size: 13.5px; }
 .ms-ed { font-size: 11.5px; opacity: .7; }
-.ms-tx code { font: 13px ui-monospace, monospace; background: rgba(127, 120, 110, .2); padding: 1px 5px; border-radius: 5px; }
-.ms-code { margin: 6px 0; padding: 9px 11px; border-radius: 11px; background: rgba(127, 120, 110, .18); font: 13px/1.45 ui-monospace, monospace; white-space: pre; overflow-x: auto; max-width: 100%; }
+.ms-tx code { font: 13px ui-monospace, monospace; background: rgba(121, 121, 121, .2); padding: 1px 5px; border-radius: 5px; }
+.ms-code { margin: 6px 0; padding: 9px 11px; border-radius: 11px; background: rgba(121, 121, 121, .18); font: 13px/1.45 ui-monospace, monospace; white-space: pre; overflow-x: auto; max-width: 100%; }
 .is-found .ms-b { box-shadow: 0 0 0 3px var(--ms-find); }
 .is-held .ms-b { box-shadow: 0 0 0 2px var(--ms-dm); }
 .ms-q { display: block; width: 100%; margin: 1px 0 7px; padding: 1px 0 1px 10px; border: 0; border-left: 3px solid var(--ms-bln); background: none; text-align: left; font-size: 13px !important; color: var(--ms-dm) !important; opacity: 1 !important; }
@@ -110,7 +110,7 @@ button.ms-row:hover { background: var(--ms-hov); }
 .is-me .ms-q { border-left-color: var(--ms-meln); color: var(--ms-medm) !important; }
 .ms-b > .ms-pic { display: block; margin: -3px -9px 6px; }
 .ms-b > .ms-pic:last-child { margin-bottom: -3px; }
-.ms-pic { position: relative; height: auto; max-width: calc(100% + 18px); padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: rgba(127, 120, 110, .22); }
+.ms-pic { position: relative; height: auto; max-width: calc(100% + 18px); padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: rgba(121, 121, 121, .22); }
 .ms-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ms-pic.is-none::after, .ms-see.is-none::after { content: "This picture can’t be shown"; font-size: 12.5px; }
 .ms-file { display: flex; align-items: center; gap: 10px; width: 100%; padding: 3px 0 5px; border: 0; background: none; text-align: left; }
@@ -176,7 +176,7 @@ button.ms-row:hover { background: var(--ms-hov); }
 .ms-att button { width: 22px; height: 22px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; }
 .ms-hint { padding: 0 14px 8px; font-size: 12.5px; color: var(--ms-dm); }
 .ms-names { position: absolute; z-index: 4; left: clamp(16px, 5vw, 64px); bottom: calc(100% - 6px); width: min(330px, calc(100% - 32px)); max-height: 320px; overflow-y: auto; padding: 6px; border: 1px solid var(--ms-ln); border-radius: 16px; background: var(--ms-box); box-shadow: 0 12px 34px rgba(0, 0, 0, .14); }
-.ms-names h3 { padding: 6px 10px 3px; font: 500 12px Inter, system-ui, sans-serif; color: var(--ms-dm); }
+.ms-names h3 { padding: 6px 10px 3px; font: 500 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ms-dm); }
 .ms-names button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 9px; border: 0; border-radius: 10px; background: none; text-align: left; }
 .ms-names button[aria-selected="true"], .ms-names button:hover { background: var(--ms-hov); }
 .ms-names .ms-av { width: 28px; height: 28px; font-size: 12px; }
@@ -204,7 +204,7 @@ button.ms-row:hover { background: var(--ms-hov); }
 .ms-inp { width: 100%; height: 40px; margin: 4px 0 8px; padding: 0 13px; border: 1px solid var(--ms-ln); border-radius: 11px; background: var(--ms-box); }
 .ms-body .ms-row { margin: 0 -10px; width: calc(100% + 20px); }
 .ms-body [data-people], .ms-body [data-l] { max-height: 300px; overflow-y: auto; margin: 0 -10px; padding: 0 10px; }
-.ms-btn { padding: 8px 17px; border: 1px solid var(--ms-ln); border-radius: 99px; background: var(--ms-box); font-size: 14px !important; font-weight: 500 !important; }
+.ms-btn { padding: 8px 17px; border: 1px solid var(--ms-ln); border-radius: 8px; background: var(--ms-box); font-size: 14px !important; font-weight: 500 !important; }
 .ms-btn:hover:not(:disabled) { background: var(--ms-hov); }
 .ms-btn.is-main { border-color: var(--ms-tx); background: var(--ms-tx); color: var(--ms-bg); }
 .ms-list > .ms-btn { align-self: flex-start; margin: 0 10px; }
@@ -221,9 +221,9 @@ button.ms-row:hover { background: var(--ms-hov); }
 .ms-about .ms-avw > .ms-av { width: 68px; height: 68px; font-size: 25px; }
 .ms-about .ms-two > .ms-av { width: 47px; height: 47px; font-size: 18px; }
 .ms-about .ms-inp { text-align: center; font-weight: 600; }
-.ms-seg { display: flex; padding: 3px; border-radius: 11px; background: var(--ms-b); }
-.ms-seg button { flex: 1; padding: 6px 4px; border: 0; border-radius: 9px; background: none; font-size: 14px; }
-.ms-seg [aria-checked="true"] { background: var(--ms-box); box-shadow: 0 1px 3px rgba(0, 0, 0, .16); }
+.ms-seg { display: flex; padding: 3px; border-radius: 99px; background: var(--seg); }
+.ms-seg button { flex: 1; padding: 6px 4px; border: 0; border-radius: 99px; background: none; font-size: 14px; color: var(--seg-tx); }
+.ms-seg [aria-checked="true"] { background: var(--seg-on); color: var(--seg-ontx); }
 .ms-line { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border: 0; border-bottom: 1px solid var(--ms-ln); background: none; text-align: left; cursor: pointer; }
 .ms-line small { display: block; font-size: 13px; color: var(--ms-dm); }
 .ms-hours { display: flex; flex-wrap: wrap; gap: 8px 14px; padding-top: 12px; color: var(--ms-dm); }
@@ -266,7 +266,6 @@ html.gf-msg-narrow .ms-toast { left: 12px; right: 12px; top: calc(10px + env(saf
 @media (hover: none) { .ms-bar { display: none; } }
 @media (forced-colors: active) { .ms-b, .ms-n, .ms-dot, .ms-row.is-on { border: 1px solid; } }
 .ms-p .ms-rt span:empty { display: none; }
-html[data-theme="dark"] .ms-seg [aria-checked="true"] { background: #5a564e; }
 html.gf-msg-narrow .ms-box .ms-ib, html.gf-msg-narrow .ms-send { width: 42px; height: 42px; }
 .ms-box textarea::placeholder { white-space: nowrap; }
 /* THE PHONE LAYOUT (phone-view.css): the list over the whole screen, the places under it; a chat covers both. */
@@ -280,7 +279,7 @@ html.ph.gf-msg:not(.gf-msg-chat) body:not(.cd-set-open) .gf-sidewrap { visibilit
 html.ph.gf-msg .gf-col .ms-side { position: relative; inset: auto; display: flex; padding: 0 8px; }
 html.ph .gf-col .ms-h { gap: 10px; padding: 14px 10px 8px 0; margin-top: -6px; }
 html.ph .gf-col .ms-h .ms-ib svg { width: 25px; height: 25px; }
-html.ph .gf-col .ms-h h1 { font: 700 30px/1.2 Inter, system-ui, sans-serif; letter-spacing: -.6px; }
+html.ph .gf-col .ms-h h1 { font: 700 30px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.045em; }
 html.ph .gf-col .ms-h .ms-ib { width: 44px; height: 44px; }
 html.ph .gf-col .ms-find { padding: 4px 10px 10px; }
 html.ph .gf-col .ms-find label { min-height: 42px; border-radius: 12px; background: var(--ph-bx); }

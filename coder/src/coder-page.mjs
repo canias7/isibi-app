@@ -1,7 +1,8 @@
 // THE APP'S PAGE (2026-11-05: gofarther.dev is now only Coder): public/ served
 // by Coder's own Worker. Any path that is not a file gets the page.
 // The page's safety headers: scripts only from here, calls only to here and to
-// sign-in (Supabase), fonts from Google, never inside another site's frame.
+// sign-in (Supabase), fonts from here and Google (the code font), never inside another site's frame.
+import { FONT, FONT_FACE } from "./page-font.mjs";
 import { homePage, landingFile, LANDING_FILE } from "./coder-landing.mjs";
 import { previewHost } from "./coder-apppreview.mjs";
 const CSP = [
@@ -51,9 +52,9 @@ export const PAGE_FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-
 export function pageWrapperHtml() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
     '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png"><script src="/page-frame.js"></script><link rel="stylesheet" href="/phone-app.css"><script src="/phone-app.js"></script>' +
-    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff;--sw:#d9d5ce}' +
-    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e;--sw:#6f6c66}}' +
-    'html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
+    '<style>' + FONT_FACE + ':root{--bg:#fff;--bar:#f7f7f7;--line:#ebebeb;--ink:#1f1f1f;--soft:#6b6b6b;--btn:#fff;--sw:#d5d5d5}' +
+    '@media (prefers-color-scheme:dark){:root{--bg:#1b1b1b;--bar:#262626;--line:#333333;--ink:#f2f2f2;--soft:#a4a4a4;--btn:#2d2d2d;--sw:#6c6c6c}}' +
+    'html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 ' + FONT + '}' +
     'body{display:flex;flex-direction:column}' +
     'html.pv-in .pv-bar{display:none!important}' +
     '.pv-by{color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
@@ -118,9 +119,9 @@ export const INVITE_PATH = /^\/invite\/([A-Za-z0-9]{22})\/?$/;
 export function inviteHtml() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
     '<title>Invite · Go Farther</title><link rel="icon" href="/icons/icon-192.png">' +
-    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff;--sw:#d9d5ce}' +
-    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e;--sw:#6f6c66}}' +
-    'html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
+    '<style>' + FONT_FACE + ':root{--bg:#fff;--bar:#f7f7f7;--line:#ebebeb;--ink:#1f1f1f;--soft:#6b6b6b;--btn:#fff;--sw:#d5d5d5}' +
+    '@media (prefers-color-scheme:dark){:root{--bg:#1b1b1b;--bar:#262626;--line:#333333;--ink:#f2f2f2;--soft:#a4a4a4;--btn:#2d2d2d;--sw:#6c6c6c}}' +
+    'html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 ' + FONT + '}' +
     '.pv-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bar);border-bottom:1px solid var(--line);min-height:28px}' +
     '.pv-home{color:var(--ink);text-decoration:none;font-weight:700}' +
     '.iv-box{margin:14vh auto 0;max-width:400px;padding:22px;border:1px solid var(--line);border-radius:14px;text-align:center;box-sizing:border-box;width:calc(100% - 32px)}' +
@@ -137,7 +138,7 @@ export function serveInvite() {
 }
 /** The plain answer for a link that is not one, or not yours. */
 export function pageNotThere() {
-  return withPageHeaders(new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page · Go Farther</title></head><body style="font:16px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;text-align:center;margin-top:18vh;color:#6b6b68">This page is private or does not exist.</body></html>', { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
+  return withPageHeaders(new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page · Go Farther</title></head><style>' + FONT_FACE + '</style><body style="font:16px DM Sans,system-ui,sans-serif;text-align:center;margin-top:18vh;color:#6b6b6b">This page is private or does not exist.</body></html>', { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
 }
 export function servePageWrapper() {
   return withPageHeaders(new Response(pageWrapperHtml(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }), { frameSelf: true });

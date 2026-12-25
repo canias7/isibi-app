@@ -1,7 +1,7 @@
 /* A MESSAGE THAT WAITS FOR A CLOUD COMPUTER (2026-12-25; wait-line.js): a pill of its own under the message, on the page's ground. */
-html { --wl-ln: #dcd6cc; --wl-tx: #0d1b2a; --wl-dm: #6b665e; --wl-dot: #c98a1b; }
-html[data-theme="dark"] { --wl-ln: #47453f; --wl-tx: #eeece6; --wl-dm: #a8a49c; --wl-dot: #e3b566; }
-.wl { display: flex; align-items: flex-start; gap: 10px; width: fit-content; max-width: min(420px, 100%); box-sizing: border-box; margin: 10px 0 4px auto; padding: 9px 15px 10px 13px; border: 1px solid var(--wl-ln); border-radius: 18px; font: 13px/1.4 Inter, system-ui, sans-serif; color: var(--wl-tx); }
+html { --wl-ln: #d7d7d7; --wl-tx: #151515; --wl-dm: #676767; --wl-dot: #c98a1b; }
+html[data-theme="dark"] { --wl-ln: #3d3d3d; --wl-tx: #efefef; --wl-dm: #a4a4a4; --wl-dot: #e3b566; }
+.wl { display: flex; align-items: flex-start; gap: 10px; width: fit-content; max-width: min(420px, 100%); box-sizing: border-box; margin: 10px 0 4px auto; padding: 9px 15px 10px 13px; border: 1px solid var(--wl-ln); border-radius: 18px; font: 13px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--wl-tx); }
 /* (The chat's own grey line says the same: only when this has nothing to say.) */
 div:has(> .wl:not([data-silent])) > .wl-note { display: none; }
 #gfApp .cd-av-on > .wl { margin-right: 42px; } /* (in line with the message above it) */
