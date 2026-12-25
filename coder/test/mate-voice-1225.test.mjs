@@ -107,3 +107,8 @@ test("MV12 a Mate on this computer: what was said is in its chat at once and in 
   LT.delete(id); for (let i = 0; i < 100 && (r = await read()).messages.length < 3; i++) await new Promise((ok) => setTimeout(ok, 20)); assert.deepEqual(r.messages.map((m) => [m.role, m.content]), [["user", "hello"], ["user", "What day is it?"], ["assistant", "Friday."]]); assert.equal(r.project.turn, 1); assert.equal(r.project.last, "Friday.");
   assert.equal((await H.api("/projects/local-other/voice", { method: "POST", body: JSON.stringify({ lines }) })).status, 404); fs.rmSync(home, { recursive: true, force: true });
 });
+test("MV13 a card with an ordinary name whose reason says it pays, deletes or books is never answered by voice, on the page or on the server", async () => {
+  const S = await import("../src/gloopy-voice.mjs"), L = globalThis.MateVoiceLogic;
+  for (const why of ["This would charge your card.", "Charging starts today.", "This deletes the file.", "It books the table."]) { const e = { type: "approval", step: "Click the button “Continue”", why, cat: "none" }; assert.equal(S.mayVoice(e), false, why); assert.equal(L.mayVoice(e), false, why); }
+  const ok = { type: "approval", step: "Click the button “Send”", why: "This sends the email.", cat: "send" }; assert.equal(S.mayVoice(ok), true); assert.equal(L.mayVoice(ok), true);
+});

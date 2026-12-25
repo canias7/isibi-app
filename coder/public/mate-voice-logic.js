@@ -15,11 +15,11 @@
   const lineUrl = (url, conv, now) => (conv && conv.id && now - conv.at < RESUME_MS && /^[\w.:-]{1,200}$/.test(conv.id) ? url + (url.includes('?') ? '&' : '?') + 'conversation_id=' + encodeURIComponent(conv.id) : url);
 
   // ── A CARD AND A SPOKEN ANSWER (src/gloopy-voice.mjs mayVoice says the same for a cloud Mate, and has the last word there) ──
-  const BY_HAND = /\b(?:pay(?:s|ing|ment|ments|out)?|paid|buy(?:s|ing)?|purchas\w*|order(?:s|ing)?|check ?out|book(?:s|ing|ings)?|reserv\w*|charge\w*|refund\w*|transfer\w*|donat\w*|invoice\w*|subscri\w*|unsubscri\w*|sign(?:s|ing)? ?(?:up|in)|log(?:s|ging)? ?in|password\w*|passcode\w*|vault|keys?|secrets?|tokens?|delet\w*|remov\w*|eras\w*|wip(?:e|es|ing)|trash\w*|cancel\w*|clear\w*|destroy\w*|drop\w*|empt(?:y|ies|ying)|uninstall\w*|commands?|mouse)\b/i;
+  const BY_HAND = /\b(?:pay(?:s|ing|ment|ments|out)?|paid|buy(?:s|ing)?|purchas\w*|order(?:s|ing)?|check ?out|book(?:s|ing|ings)?|reserv\w*|charg\w*|refund\w*|transfer\w*|donat\w*|invoice\w*|subscri\w*|unsubscri\w*|sign(?:s|ing)? ?(?:up|in)|log(?:s|ging)? ?in|password\w*|passcode\w*|vault|keys?|secrets?|tokens?|delet\w*|remov\w*|eras\w*|wip(?:e|es|ing)|trash\w*|cancel\w*|clear\w*|destroy\w*|drop\w*|empt(?:y|ies|ying)|uninstall\w*|commands?|mouse)\b/i;
   const ORDINARY = ['none', 'send', 'post', 'schedule', 'wake', 'tool'];
   function mayVoice(e) {
     if (!e || e.order || e.webhook || e.screen || e.edit || e.allowFolder) return false;
-    if (BY_HAND.test([e.step, e.what, e.detail, e.path, e.connector && e.connector.tool].map((t) => String(t || '').replace(/_+/g, ' ')).join(' '))) return false;
+    if (BY_HAND.test([e.step, e.what, e.detail, e.why, e.path, e.connector && e.connector.tool].map((t) => String(t || '').replace(/_+/g, ' ')).join(' '))) return false;
     // (On this computer: its own cards, by what they are for; and a file of its own to write or change.)
     if (e.type === 'permission') return e.tool === 'gloopy' ? e.kind === 'step' && ORDINARY.includes(e.cat) : ['write', 'edit'].includes(e.tool);
     if (['tool', 'connector', 'schedule'].includes(e.kind) && (e.cat === undefined || ORDINARY.includes(e.cat))) return true;

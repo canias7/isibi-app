@@ -103,11 +103,11 @@ export async function landLines(bucket, uid, id, max) {
 // ── A CARD ANSWERED BY VOICE ──
 // Only ordinary things, and only this once. Paying, booking, passwords, deleting and the like are answered on the screen, whatever was
 // heard. The page asks the same (public/mate-voice-logic.js mayVoice); a test holds the two to the same answers.
-export const BY_HAND = /\b(?:pay(?:s|ing|ment|ments|out)?|paid|buy(?:s|ing)?|purchas\w*|order(?:s|ing)?|check ?out|book(?:s|ing|ings)?|reserv\w*|charge\w*|refund\w*|transfer\w*|donat\w*|invoice\w*|subscri\w*|unsubscri\w*|sign(?:s|ing)? ?(?:up|in)|log(?:s|ging)? ?in|password\w*|passcode\w*|vault|keys?|secrets?|tokens?|delet\w*|remov\w*|eras\w*|wip(?:e|es|ing)|trash\w*|cancel\w*|clear\w*|destroy\w*|drop\w*|empt(?:y|ies|ying)|uninstall\w*|commands?|mouse)\b/i;
+export const BY_HAND = /\b(?:pay(?:s|ing|ment|ments|out)?|paid|buy(?:s|ing)?|purchas\w*|order(?:s|ing)?|check ?out|book(?:s|ing|ings)?|reserv\w*|charg\w*|refund\w*|transfer\w*|donat\w*|invoice\w*|subscri\w*|unsubscri\w*|sign(?:s|ing)? ?(?:up|in)|log(?:s|ging)? ?in|password\w*|passcode\w*|vault|keys?|secrets?|tokens?|delet\w*|remov\w*|eras\w*|wip(?:e|es|ing)|trash\w*|cancel\w*|clear\w*|destroy\w*|drop\w*|empt(?:y|ies|ying)|uninstall\w*|commands?|mouse)\b/i;
 const ORDINARY = ["none", "send", "post", "schedule", "wake", "tool"];
 export function mayVoice(e) {
   if (!e || e.order || e.webhook || e.screen || e.edit) return false;
-  const words = [e.step, e.what, e.detail, e.connector && e.connector.tool].map((t) => String(t || "").replace(/_+/g, " ")).join(" ");
+  const words = [e.step, e.what, e.detail, e.why, e.connector && e.connector.tool].map((t) => String(t || "").replace(/_+/g, " ")).join(" ");
   if (BY_HAND.test(words) || (e.tool && ["t_bash", "t_bg", "t_vault", "t_keys", "t_screen", "t_resched", "t_hand"].includes(e.tool.key))) return false;
   if (["tool", "connector", "schedule"].includes(e.kind) && (e.cat === undefined || ORDINARY.includes(e.cat))) return true;
   return ORDINARY.includes(e.cat);
