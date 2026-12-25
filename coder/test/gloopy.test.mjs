@@ -1477,7 +1477,7 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
   const go = (path, init = {}) => handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + path, { ...init, headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps);
   const g = await (await go("gloopy")).json();
   assert.equal(g.permissions.buy, "allow");
-  assert.equal(g.permissionList.length, 13); // (with Change or remove schedules, since 2026-12-25)
+  assert.equal(g.permissionList.length, 15); // (with Change or remove schedules, since 2026-12-25)
   assert.deepEqual(g.permissionList[0], { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" });
   const perm = (body) => go("projects/" + GLOOPY_ID + "/permissions", body ? { method: "POST", body: JSON.stringify(body) } : {});
   let r = await (await perm()).json();
