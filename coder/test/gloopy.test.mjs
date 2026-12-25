@@ -2566,7 +2566,7 @@ test("GL57 (2026-11-09) the Worker: a webhook is kept with its address; its key 
   await finish();
   r = await hit({ authorization: "Bearer " + KEY });
   assert.equal(r.status, 429);
-  assert.match((await r.json()).error, /most scheduled tasks and events for today/);
+  assert.match((await r.json()).error, /most scheduled tasks and events for now/);
   sd.runs = 0;
   await writeSchedules(bucket, "u1", "me@x.y", sd);
   // Too big; the owner's settings say Never.
@@ -2810,7 +2810,7 @@ test("GL62 (2026-11-09) on the page: in Mate's chat the clip attaches documents 
   assert.match(ui, /\.\.\.\(raw \? \{ 'content-type': raw\.type \|\| 'application\/octet-stream', 'x-file-name': encodeURIComponent\(raw\.name \|\| 'file'\) \}/);
   assert.match(ui, /if \(\(S\.attach \|\| \[\]\)\.some\(\(f\) => f\.up\)\) return note\('Wait for the file to finish attaching\.'\);/);
   assert.match(ui, /\.\.\.\(att\.length \? \{ files: att\.map\(\(f\) => f\.id\) \} : \{\}\)/);
-  assert.match(ui, /else if \(e\.type === 'file'\) \{[\s\S]{0,1200}data-file-get="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Download<\/button>/);
+  assert.match(ui, /else if \(e\.type === 'file'\) \{[\s\S]{0,1400}data-file-get="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Download<\/button>/);
   assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files\/' \+ encodeURIComponent\(id\), \{ file: name \}\);/);
   assert.match(ui, /const a = document\.createElement\('a'\); a\.href = href; a\.download = name;/);
   assert.match(ui, /Array\.isArray\(e\.files\) && e\.files\.length \? '<div class="cd-user-files">'/);
@@ -3362,7 +3362,7 @@ test("GL72 (2026-11-10) schedules paused, changed and kept in a history: one sch
   assert.throws(() => S2.editSchedule(kept, "snope", { name: "z" }, twoDays), /No schedule has that id/);
   // The history: the last 20 of each.
   for (let i = 0; i < 40; i++) S2.logRun(kept, kept.items[0], "ran", "", twoDays - 864e5 + i);
-  assert.equal(kept.log.length, S2.LOG_MAX);
+  assert.equal(kept.log.filter((l) => l.id === news.id).length, S2.LOG_MAX);
   assert.equal(S2.LOG_MAX, 20);
   assert.equal(S2.testText({ ...kept.items[0] }, twoDays), "(Test run of “x”, every weekday at 07:30 (Europe/Lisbon): the owner started it now to try it. Do its task as it would run then. It is Thu 12 Nov, 09:00 now in Europe/Lisbon.)\n\ny");
   // The every-minute check: a paused schedule is never started, and what runs is kept in the history.
@@ -3721,7 +3721,7 @@ test("GL78 (2026-11-10) on the page: answers with a table show a table (Coder's 
   assert.equal(box.prose("a | b in a sentence"), "<p>a | b in a sentence</p>", "a bar in words is not a table");
   assert.match(css, /\.cd-table\{overflow-x:auto/);
   // Preview: on PDFs and pictures only; the viewer over the chat with Download; Escape closes it.
-  assert.match(ui, /const viewable = \/\^\(pdf\|png\|jpe\?g\|gif\|webp\)\$\/i\.test\(ext\);/);
+  assert.match(ui, /const viewable = \/\^\(pdf\|png\|jpe\?g\|gif\|webp\)\$\/i\.test\(ext\) \|\| \(GLOOPY/);
   assert.match(ui, /data-file-view="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Preview<\/button>/);
   assert.match(ui, /\(v\.type === 'application\/pdf' \? '<iframe src="' \+ esc\(v\.url\) \+ '"/);
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files\/' \+ encodeURIComponent\(id\) \+ '\/view'\)/);

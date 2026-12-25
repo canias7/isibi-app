@@ -41,13 +41,13 @@ export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
  *   first:  shown in the first group, after that kind. gone: on Never the tool is taken away.
  */
 export const TOOL_PERMISSIONS = Object.freeze([
-  { key: "t_watch", label: "Watch for changes", hint: "Looks at pages and connected apps, and starts a task when something is new", tools: ["watch"], free: (a) => a.action === "list" || a.action === "pause", does: "set up or change what it watches" },
   { key: "t_resched", label: "Change or remove schedules", hint: "Changes, restarts or removes one it set (pausing is always fine)", tools: ["schedule", "update_scheduled_task"], when: (a, name) => (name === "schedule" ? ["edit", "resume", "remove"].includes(a.action) : !(a.enabled === false && Object.keys(a).every((k) => k === "taskId" || k === "enabled" || a[k] == null))), does: "change your schedules", from: "schedule", first: "schedule" },
   { key: "t_browser", label: "Browser", hint: "Opens sites, clicks, types and fills in forms", tools: ["browser"], does: "use its browser for this job", job: true },
   { key: "t_upload", label: "Upload files to sites", hint: "Gives a file to a site in its browser", tools: ["browser"], when: (a) => a.action === "upload", does: "upload a file to a site", under: "t_browser", from: "t_browser" },
   { key: "t_download", label: "Download files", hint: "Keeps a file a site gives its browser", tools: [], does: "keep the files its browser downloads in this job", job: true, from: "t_browser" },
   { key: "t_search", label: "Web search", hint: "Looks things up on the web", tools: ["web_search"], does: "search the web for this job", job: true },
   { key: "t_fetch", label: "Read web pages", hint: "Reads a page from its address", tools: ["web_fetch"], does: "read web pages for this job", job: true },
+  { key: "t_watch", label: "Watch for changes", hint: "Looks at pages and connected apps, and starts a task when something is new", tools: ["watch"], free: (a) => a.action === "list" || a.action === "pause", does: "set up or change what it watches" },
   { key: "t_bash", label: "Commands", hint: "Runs programs on its computer", tools: ["bash", "powershell"], does: "run a command" },
   { key: "t_bg", label: "Commands in the background", hint: "Leaves a program running while it goes on", tools: ["monitor", "bash", "powershell"], when: (a, name) => name === "monitor" || String(a.run_in_background) === "true", does: "run a command in the background", under: "t_bash", from: "t_bash" },
   { key: "t_stop", label: "Stop a running command", hint: "Ends a command it left running", tools: ["stop_job"], does: "stop a command that is running" },

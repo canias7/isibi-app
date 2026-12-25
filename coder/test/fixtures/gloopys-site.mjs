@@ -18,7 +18,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
       { type: "user", at: at(8, 38), text: "Find flights to Austin Thursday, back Sunday. No red-eyes." }, { type: "text", text: "On it. Checking your calendar and a few sites." }, { type: "text", text: "You're free both days 👍" },
       { type: "text", text: "Best one is **nonstop for $218**. Leaves Thursday 8:10 AM, back Sunday 5:30 PM." }, { type: "approval", id: "a1", at: now, step: "Book this flight", detail: "$218 · card ending 4242" }],
       "gloopy-chat-money0000001": [{ type: "user", at: at(18, 0, 1), text: "Add up the receipts in my Taxes folder" }, { type: "done", text: "Done. 42 receipts, **$3,180** in total. I saved the list as receipts.xlsx in the same folder." }] },
-    files: [...files], own: {}, notes: "Lives in Austin.", schedules: [...schedules], watches: [...watches], log: [...log], paused: false, posts: [], n: 0 };
+    files: [...files], own: {}, notes: "Lives in Austin.", schedules: [...schedules], watches: structuredClone(watches), log: [...log], paused: false, posts: [], n: 0 };
   const find = (id) => g.chats.find((c) => c.id === id), json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   /** Answers the page's requests about Gloopy (put on a page of one-site.mjs). */
   g.route = (p) => p.route(/\/api\/coder\/(?:projects\/gloopy-|(?:gloopy(?:\/notes)?|owner-skills|plugins)(?:[/?]|$))/, async (r) => {

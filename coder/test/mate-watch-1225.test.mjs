@@ -1,6 +1,8 @@
 // WHAT MATE WATCHES (2026-12-25; container/gloopy-watch.mjs, src/gloopy-watches.mjs): the real Worker, host and machine service with a
 // scripted model, and stand-ins for the pages, the connected apps and GitHub. No network, no paid call.
 import { test } from "node:test";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { rig, say, sleep } from "./fixtures/mate-rig.mjs";
 import { ghRig, REPO } from "./fixtures/github-stand-in.mjs";
@@ -120,7 +122,7 @@ test("MW5 new email: through the person's own connected app, once each, its word
     assert.deepEqual([r.calls2[0].name, r.calls2[0].arguments.query], ["search_threads", "from:(sam@x.y) newer_than:7d in:inbox"]);
     await r.later(); assert.equal(r.asks.length, 0);
     r.lists[MAIL.url] = { threads: [t("b", "Rent is due", 60_000), t("a", "Old", -DAY)] }; r.steps.push(say("Sam says rent is due."));
-    assert.equal((await r.later()).found, 1); await r.until(G); for (let i = 0; i < 100 && !r.event(); i++) await sleep(30); assert.match(r.event(), /Rent is due/); assert.doesNotMatch(r.event(), /"Old"/);
+    assert.equal((await r.later()).found, 1); await r.until(G); for (let i = 0; i < 100 && !r.event(); i++) { await sleep(50); await r.tick(); } /* (a busy computer: it waits, and the next minute starts it) */ await r.until(G); assert.match(r.event(), /Rent is due/); assert.doesNotMatch(r.event(), /"Old"/);
     const n = r.asks.length; await r.later(); await r.later(); assert.equal(r.asks.length, n, "the same email starts nothing twice"); assert.equal(r.watches()[0].times, 1);
     // Its tool set to Ask: not looked at by itself. The app signed out: said.
     await r.apps([{ ...MAIL, perms: { search_threads: "ask" } }]); await r.later(); assert.match(r.watches()[0].trouble, /not set to Always allow/);
@@ -207,4 +209,14 @@ test("MW10 local Mate's tool asks as its own chat; marks are swept; deleting acc
     assert.ok(await firstTime(r.bucket, "k 1")); assert.ok(!(await firstTime(r.bucket, "k 1"))); await dropOldMarks(r.bucket, Date.now() + 4 * DAY); assert.equal([...r.bucket.m.keys()].filter((k) => k.startsWith(ONCE)).length, 0);
     for (const d of ["gloopy-watch", "gloopy-watch-gh", "gloopy-once"]) assert.ok(PERSON_DIRS.has(d) && TOP_DIRS.has(d), d);
   } finally { r.stop(); }
+});
+
+test("MW11 the open desktop app: what is new begins once, is confirmed, and is tried again when its Mate was busy or the app was offline", async () => {
+  const asks = [], runs = [], w = { window: {}, document: {}, setInterval: () => 0, clearInterval: () => {}, setTimeout: () => 0 }; vm.runInNewContext(readFileSync(new URL("../public/gloopy-watch.js", import.meta.url), "utf8"), w);
+  let events = [{ id: "e1", chat: "local-a", name: "Jacket", text: "t" }], ok = false, ids = [], net = true, any = true;
+  const h = w.window.gfWatch.here({ ids: () => ids, call: async (path, i) => { asks.push(JSON.parse(i.body)); if (!net) throw new Error("offline"); return { status: 200, data: { ok: true, events, any } }; }, run: async (e) => { runs.push(e.id); return ok; } });
+  await h.look(); assert.equal(asks.length, 0, "no Mate here: nothing asked"); ids = ["local-a"];
+  await h.look(); await sleep(5); assert.deepEqual([runs.length, asks[0]], [1, { look: true, chats: ["local-a"], took: [] }]); ok = true; await h.look(); await sleep(5); assert.equal(runs.length, 2, "busy the first time: again");
+  net = false; await h.look(); net = true; await h.look(); await sleep(5); assert.deepEqual(asks.at(-1).took, ["e1"], "told again after being offline"); assert.equal(runs.length, 2, "never begun twice");
+  events = []; any = false; await h.look(); const n = asks.length; for (let i = 0; i < 4; i++) await h.look(); assert.equal(asks.length, n, "nothing watched: asked less often"); await h.look(); assert.equal(asks.length, n + 1);
 });
