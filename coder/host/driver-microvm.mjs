@@ -91,7 +91,7 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
   const systems = join(config.dataDir, "system"), vms = join(config.dataDir, "vm");
   const dirOf = (slot) => join(vms, String(slot)), sock = (slot) => join(config.runDir, "vm", String(slot), "api.sock");
   const systemId = () => { try { return readFileSync(join(systems, "current"), "utf8").trim(); } catch { return ""; } };
-  const systemFile = (id) => join(systems, id + ".ext4"), kernel = join(systems, "vmlinux");
+  const systemFile = (id) => join(systems, id + ".ext4"), kernel = config.kernelFile || join(systems, "vmlinux");
   const ctl = (what, slot, o) => run("systemctl", [what, unitOf(slot)], o);
   const urlOf = (slot) => "http://" + vmNet(slot).guest + ":8080", insideOf = (slot) => "http://" + vmNet(slot).guest + ":8081";
   const nameIn = (slot) => { try { return readPlain(join(dirOf(slot), "name")).trim(); } catch { return ""; } };

@@ -53,6 +53,8 @@ export async function runPageWakes(env, deps, now = Date.now()) {
     if (!(await takeWake(bucket, rec.uid, rec.chat, now))) { held++; continue; }
     const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + rec.chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pageNotice: true, effort: "low" }) }), { id: rec.uid, email: prof.email }).catch(() => null);
     if (res && (res.status === 200 || res.status === 202)) woken++;
+    // (At the plan's limit, 2026-12-25: the notice waits for room.)
+    else if (res && res.status === 402) { await putJson(bucket, key, rec); held++; }
   }
   return { woken, held };
 }

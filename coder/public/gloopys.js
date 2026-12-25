@@ -226,7 +226,7 @@
       const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div');
       veil.className = 'gls-veil'; veil.innerHTML = '<form class="gls-dlg ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate><div class="gls-dh"><b>' + esc(title) + '</b><button type="button" class="gls-x" aria-label="Close">' + ic('x', 17) + '</button></div>' + inner + '</form>';
       const box = veil.firstChild;
-      const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
+      const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
       const key = (e) => {
         if ([...document.querySelectorAll('.gls-veil')].pop() !== veil) return;
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
@@ -266,12 +266,14 @@
         '<fieldset class="gls-cols"><legend class="gls-sr-only">Icon</legend>' + SHAPES.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsShape" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === shape ? ' checked' : '') + '><span>' + fig(28, c[0]) + '</span></label>').join('') + '</fieldset>' +
         '<label class="gls-l" for="glsName">Name</label><input id="glsName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Inbox" value="' + esc(g ? nameOf(g) : '') + '">' +
         '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" maxlength="2000" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
+        (g && X.voice && X.voice() ? '<details class="mv-ed"><summary>Its voice</summary>' + X.voice().fields(g) + '</details>' : '') +
         // (The choice is the one kept by runs-on.js. A website has no Local: its button says so and offers the app.)
         (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"></div>' : oldApp ? '<p class="gls-sub">Runs in the cloud. To have one on this computer, update the desktop app: in its menu, Check for Updates.</p>' : '') +
         '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' +
         (g && SH && !S.glOff ? '<button type="button" class="gls-link gls-sharel" data-share>Share this Mate</button>' : '') +
         (g ? '<button type="button" class="gls-del">' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '</button>' : ''));
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
+      const V = g && X.voice && X.voice(), vs = V && $('.mv-ed'), vs0 = vs && JSON.stringify(V.read(vs)); if (vs) V.bind(vs);
       d.box.querySelectorAll('[name="glsShape"]').forEach((r) => { r.onchange = () => { $('.gls-big').innerHTML = fig(96, r.value); }; });
       if (web) { const put = () => { const b = $('.gls-ro'); if (!d.box.isConnected) return window.removeEventListener('gf:runs-on', put); b.innerHTML = '<span class="gls-l">Runs on</span>' + R.html('gloopy'); }; window.addEventListener('gf:runs-on', put); put(); }
       if (L && R) d.box.querySelectorAll('[name="glsWhere"]').forEach((r) => { r.onchange = () => R.set('gloopy', r.value); });
@@ -279,7 +281,7 @@
       let busy = false;
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return;
-        const o = { name: name.value.trim(), job: $('#glsJob').value.trim(), look: { shape: $('[name="glsShape"]:checked').value } };
+        const o = { name: name.value.trim(), job: $('#glsJob').value.trim(), look: { shape: $('[name="glsShape"]:checked').value }, ...(vs && JSON.stringify(V.read(vs)) !== vs0 ? { sound: V.read(vs) } : {}) };
         if (!o.name) { d.err('Give it a name.'); return name.focus(); }
         const local = g ? isLocal(g) : !!$('[name="glsWhere"][value="local"]:checked');
         busy = true; go.disabled = true; d.err('');
@@ -290,7 +292,7 @@
         const id = r && (r.id || (r.data && r.data.project && r.data.project.id));
         if (!r || r.error || (r.status && r.status !== 200) || (!g && !id)) return d.err(say(r, 'That did not work. Try again.'));
         d.close();
-        if (g) { if (S.project && S.project.id === g.id) Object.assign(S.project, { name: o.name, title: o.name, job: o.job, look: { ...(S.project.look || {}), ...o.look } }); X.draw(); return refresh(); }
+        if (g) { if (S.project && S.project.id === g.id) Object.assign(S.project, { name: o.name, title: o.name, job: o.job, look: { ...(S.project.look || {}), ...o.look }, ...(o.sound ? { sound: o.sound } : {}) }); X.draw(); return refresh(); }
         await refresh(); return openOne(id);
       };
       if ($('[data-share]')) $('[data-share]').onclick = () => { d.close(); SH.share(g); };
@@ -517,6 +519,6 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, name: nowName, fig, shapeOf };
+    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, name: nowName, nameOf, ask, fig, shapeOf };
   };
 })();

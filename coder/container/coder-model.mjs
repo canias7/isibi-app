@@ -144,6 +144,8 @@ export function apiErrorText(e, clean = (x) => x) {
   if (e && (e.name === "TimeoutError")) return "Request timed out";
   if (e && (e.noResponse || e.streamIdle)) return msg;
   if (status === 529 || (status >= 500 && /overloaded/i.test(text))) return "API Error: Repeated 529 Overloaded errors. The API is at capacity \u2014 this is usually temporary. Try again in a moment.";
+  // (The plan's limit, src/plan-meter.mjs stopWords: plain words already, 2026-12-25.)
+  if (status === 402 && text) { const m = /"message":"((?:[^"\\]|\\.)*)"/.exec(text); if (m) try { return JSON.parse('"' + m[1] + '"'); } catch { /* as it came */ } return text; }
   if (status >= 500) return "API Error: " + status + (text ? " " + text : "") + ". This is a server-side issue, usually temporary \u2014 try again in a moment.";
   // (The day's calls used up, coder-local.mjs: said as it is, not as a busy moment.)
   const day = status === 429 && /You have used today's local AI calls\. Try again tomorrow\./.exec(text);
