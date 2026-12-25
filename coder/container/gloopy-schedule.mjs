@@ -6,10 +6,10 @@
 // Shared by Gloopy's machine (the `schedule` tool checks what Gloopy asked and says it in words) and Coder's Worker
 // (which keeps the schedules and starts each run, every minute). Only what Cloudflare's Workers have: no Node APIs.
 
-/** At most this many schedules per person, and this many runs a day (UTC) in all, so a schedule can never run up a bill. */
-export const SCHEDULES_MAX = 10, RUNS_PER_DAY = 24;
-/** The most past runs kept in the history (the audit, 2026-11-10). */
-export const LOG_MAX = 30;
+/** At most this many schedules for one Mate (Grok Bot's 50, 2026-12-25), and this many runs an hour and a day (UTC) for all of a person's, so nothing that starts by itself can run up a bill. */
+export const SCHEDULES_MAX = 50, RUNS_PER_HOUR = 20, RUNS_PER_DAY = 100;
+/** The most past runs kept: of one schedule or watch (Grok Bot's 20, 2026-12-25), and in all. */
+export const LOG_MAX = 20, LOG_ALL_MAX = 400;
 /**
  * WAKE-UPS (owner, 2026-11-09: "just automatically wake up"): a one-time run Gloopy sets for itself, to come back to a
  * job later, is kept at once with no card. At most this many wait at a time, each at least this many minutes ahead.

@@ -36,6 +36,8 @@
 import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
+import { watchAsk, watchHere, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
+import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
 import { lineView } from "./cloud-line.mjs";
 import { askedOfLines, linesRoute, linesOff, lineForTurn, tellMate, dropLines, phoneLineRoute, phoneStateRoute, meetingWordsRoute } from "./gloopy-lines.mjs";
@@ -273,9 +275,11 @@ export function usageSummary(list, turn, { each = false } = {}) {
   const kinds = (arr, f) => [...new Set(arr.map(f).filter(Boolean))].slice(0, 5);
   const part = (arr) => ({ calls: arr.length, in: add(arr, "in"), cached: add(arr, "cached"), out: add(arr, "out"), reasoning: add(arr, "reasoning"), costTicks: add(arr, "cost_ticks"), efforts: kinds(arr, (u) => String(u.effort || "default").slice(0, 20)), said: kinds(arr, (u) => (typeof u.effortSaid === "string" ? u.effortSaid.slice(0, 20) : "")) });
   const check = all.filter((u) => u.kind === "check");
- const n = (v) => Math.max(0, Math.round(Number(v)) || 0), work = all.filter((u) => u.kind !== "check");
+  // (`made`: the pictures and videos it created, gloopy-media.mjs: how many, and what they cost.)
+  const made = all.filter((u) => u.kind === "picture" || u.kind === "video");
+  const n = (v) => Math.max(0, Math.round(Number(v)) || 0), work = all.filter((u) => !["check", "picture", "video"].includes(u.kind));
   // (`each`, Mate's: every call in order, with the effort it ran on and what of its input the cache served, to compare them. 2026-12-25.)
-  return { turn: Number(turn) || 0, ...part(work), ...(check.length ? { checker: part(check) } : {}), ...(each ? { each: work.slice(0, 200).map((u) => [String(u.effort || "default").slice(0, 20), n(u.in), n(u.cached), n(u.out), n(u.reasoning), n(u.cost_ticks)]) } : {}) };
+  return { turn: Number(turn) || 0, ...part(work), ...(check.length ? { checker: part(check) } : {}), ...(made.length ? { made: { pictures: made.filter((u) => u.kind === "picture").length, videos: made.filter((u) => u.kind === "video").length, costTicks: add(made, "cost_ticks") } } : {}), ...(each ? { each: work.slice(0, 200).map((u) => [String(u.effort || "default").slice(0, 20), n(u.in), n(u.cached), n(u.out), n(u.reasoning), n(u.cost_ticks)]) } : {}) };
 }
 /**
  * WHAT FILLS THE CONVERSATION, KEPT ON THE CHAT FOR /context (batch 7 of "Go Claude Code way", MISS-62): the machine's
@@ -1939,7 +1943,7 @@ export const GLOOPY_PAUSED = "Mate is not on yet.";
 /** What a cloud chat still answers while paused: reading it, and tidying it (no machine needed). */
 export const CLOUD_PAUSED_ALLOWED = new Set(["", "share", "archive", "title", "rename"]);
 /** What of Mate's belongs to the account, whichever computer its Mates are on. */
-const GLOOPY_SETTINGS = new Set(["permissions", "rules", "sites", "options", "logins", "cards", "contacts"]);
+const GLOOPY_SETTINGS = new Set(["permissions", "rules", "sites", "options", "logins", "cards", "contacts", "watches"]);
 /** An OK that holds for a whole job: the tool's own, not one call's. */
 const JOB_OK = /^tool:t_[a-z]{2,12}$/;
 export const pausedAnswer = (gloopy = false) => new Response(JSON.stringify({ error: gloopy ? GLOOPY_PAUSED : CLOUD_PAUSED, paused: true }), { status: 503, headers: { "content-type": "application/json" } });
@@ -2016,7 +2020,7 @@ export async function handleCoder(request, env, ctx, deps) {
     },
   });
   // ── ONE OF GLOOPY'S FILES, SHOWN (the audit, 2026-11-10; src/gloopy-files.mjs): a PDF or a picture, the same way. ──
-  if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
+  if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, decodeURIComponent(parts[1]), parts[2], url, Date.now(), { range: request.headers.get("range") || "" });
   // ── A SAVED LOGIN, FOR GLOOPY'S MACHINE (2026-11-09; src/gloopy-vault.mjs): asked by its service with the running
   // job's own pass (as the Worker's egress is), for the one site its browser is on; never by the page or the AI. ──
   if (parts[0] === "gloopy-vault" && parts.length === 1 && request.method === "POST") return gloopyVaultAsk(request, env, bucket);
@@ -2049,6 +2053,19 @@ export async function handleCoder(request, env, ctx, deps) {
     if (parts[0] === "phone-line" && request.method === "GET") return phoneLineRoute(L, request, ctx, deps, parts, tell);
     if (parts[0] === "phone-state" && request.method === "POST") return phoneStateRoute(L, request, ctx, parts, tell);
     if (parts[0] === "meeting-words" && request.method === "POST") return meetingWordsRoute(L, request, parts);
+  }
+  // ── MATE'S PICTURES AND VIDEOS (2026-12-25; src/gloopy-media.mjs): asked by its machine with the running job's own pass. ──
+  if (parts[0] === "gloopy-media" && parts.length === 1 && request.method === "POST") {
+    const uid = await gloopyJob(request, env, bucket);
+    if (!uid) return json({ error: "not allowed" }, 403);
+    return json(await makeMedia(env, bucket, { uid }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch }));
+  }
+  // ── WHAT MATE WATCHES (2026-12-25; src/gloopy-watches.mjs): set by its machine with the running job's own pass, for its own chat. ──
+  if (parts[0] === "gloopy-watch" && parts.length === 1 && request.method === "POST") {
+    const uid = await gloopyJob(request, env, bucket);
+    if (!uid) return json({ error: "not allowed" }, 403);
+    const prof = await getJson(bucket, profileKey(uid), null);
+    return json(await watchAsk(env, bucket, { uid, email: String((prof && prof.email) || ""), chat: String(request.headers.get("x-coder-chat") || "").split("/")[1] || GLOOPY_ID }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch }));
   }
   // ── A CODER CHAT'S ATTACHED FILE, FOR ITS MACHINE (audit M-d-14; src/coder-attach.mjs): with that chat's running job's own
   // pass, as Gloopy's; nothing else is given out. ──
@@ -2094,7 +2111,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).
   // The job then runs as the person who connected that GitHub account. ──
   if (parts[0] === "github" && parts[1] === "webhook" && request.method === "POST") {
-    return handleWebhook(request, env, ctx, { fetchFn, cloud: coderHost, installToken: deps.installToken, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+    return handleWebhook(request, env, ctx, { fetchFn, cloud: coderHost, mate: gloopyHost, installToken: deps.installToken, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   }
 
   const user = await deps.authUser(request);
@@ -3002,6 +3019,15 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "screen" && request.method === "GET") return gloopyScreen(g);
     if (action === "screen" && request.method === "POST") return gloopyTakeOver(g);
     if (action === "schedules") return gloopySchedules(g);
+    // (What Mate watches, for the Schedule page, and for an open desktop app's own Mates.)
+    if (action === "watches") {
+      const b = request.method === "POST" ? await request.json().catch(() => null) : {}, me = { uid, email: user.email, page: true };
+      if (b && b.look === true) return json(await watchHere(env, bucket, me, b, { fetchFn }));
+      const to = String((b && b.chat) || "");
+      if (b && (b.action === "add" || (b.action === "edit" && b.chat)) && !(isLocalChat(to) || (GLOOPY_CHAT_ID.test(to) && isGloopy(await getJson(bucket, keyOf(uid, to, "meta.json"), null))))) return json({ error: "Choose which Mate." }, 400);
+      const r = await watchAsk(env, bucket, { ...me, chat: to || id }, b, { fetchFn });
+      return json(r.ok ? r : { error: r.error }, r.ok ? 200 : 400);
+    }
     if (action === "permissions") return gloopyPermissions(g);
     if (action === "rules") return gloopyRules(g);
     if (action === "sites") return gloopySites(g);
@@ -5307,9 +5333,7 @@ async function gloopyState(g) {
       const sd = await readSchedules(bucket, uid), perms = await readPermissions(bucket, uid), at = Date.now();
       const modeOf = (once) => (once ? perms.wake : perms.schedule);
       sd.items = sd.items.filter((x) => !stopped.includes(x.id));
-      const had = new Set(sd.items);
-      addFromTurn(sd, wakes, perms, at);
-      if (id !== GLOOPY_ID) for (const x of sd.items) if (!had.has(x)) x.chat = id; // (each runs in the chat it was set in)
+      addFromTurn(sd, wakes, perms, at, id); // (each runs in the chat it was set in)
       for (const p of pauses) { const it = sd.items.find((x) => !x.event && x.id === p.id); if (it && (p.paused === true || (may && modeOf(Number.isFinite(it.once)) !== "deny"))) setPaused(sd, it.id, p.paused === true, at); }
       for (const e of edits) {
         const it = sd.items.find((x) => !x.event && x.id === e.id);
@@ -5525,8 +5549,7 @@ async function gloopyCard(g, action) {
     else {
       try {
         const sd = await readSchedules(bucket, uid);
-        const item = addSchedule(sd, p.schedule, Date.now());
-        if (id !== GLOOPY_ID) item.chat = id;
+        const item = addSchedule(sd, p.schedule, Date.now(), id);
         await writeSchedules(bucket, uid, g.user.email, sd);
         note = "(Note from Mate's app, not the owner: the owner approved the schedule: " + p.step + ". It is kept as " + item.id + "; its first run is " + whenLocal(item.next, item.tz) + " (" + item.tz + "). Tell the owner so in a line, and that they can ask you to stop it any time.)";
       } catch (e) { note = "(Note from Mate's app, not the owner: the owner approved the schedule " + p.step + ", but it could not be kept (" + String((e && e.message) || e).slice(0, 200) + "). Tell the owner.)"; }
@@ -5771,8 +5794,7 @@ async function gloopySchedules(g) {
     const a = body.add, chat = await theirs(a.chat);
     if (!chat) return json({ error: "Choose which Mate." }, 400);
     let made;
-    try { made = addSchedule(sd, checkSchedule({ name: a.name || lastLine(a.task).slice(0, 60), task: a.task, time_zone: a.time_zone, every: a.every, time: a.time, days: a.days, day: a.day, hours: a.hours, until: a.until, at: a.at }, now), now); } catch (err) { return json({ error: String((err && err.message) || err).slice(0, 300) }, 400); }
-    if (chat !== GLOOPY_ID) made.chat = chat;
+    try { made = addSchedule(sd, checkSchedule({ name: a.name || lastLine(a.task).slice(0, 60), task: a.task, time_zone: a.time_zone, every: a.every, time: a.time, days: a.days, day: a.day, hours: a.hours, until: a.until, at: a.at }, now), now, chat); } catch (err) { return json({ error: String((err && err.message) || err).slice(0, 300) }, 400); }
     await writeSchedules(bucket, uid, user.email, sd);
     return out({ added: made.id });
   }
@@ -6240,7 +6262,10 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   const sd = await readSchedules(bucket, uid);
   // GLOOPY'S BACKGROUND WORK PAUSED by the owner (the audit, 2026-11-10): the call is not run (kept in the history).
   if (sd.paused) { logRun(sd, { id: hook, name: w.name, event: { hook } }, "skipped", "Mate was paused", now); await writeSchedules(bucket, uid, rec.email, sd); return json({ error: "Mate is paused: this call was not run.", paused: true }, 503); }
-  if (!runsLeft(sd, now)) { await writeSchedules(bucket, uid, rec.email, sd); return no(429, "Mate has already run its most scheduled tasks and events for today."); }
+  if (!runsLeft(sd, now)) { await writeSchedules(bucket, uid, rec.email, sd); return no(429, "Mate has already run its most scheduled tasks and events for now."); }
+  // THE SAME CALL SENT AGAIN (its own id: GitHub's, Sentry's, Linear's, the Standard Webhooks one, or an Idempotency-Key) starts nothing.
+  const callId = ["x-github-delivery", "webhook-id", "linear-delivery", "request-id", "idempotency-key", "x-webhook-id"].map((h) => request.headers.get(h)).find(Boolean);
+  if (callId && !(await firstTime(bucket, hook + " " + String(callId).slice(0, 120), now))) return json({ ok: true, repeated: true });
   const data = callData(request.headers, raw);
   w.calls++; w.last = now;
   await writeWebhooks(bucket, uid, list);
@@ -6254,7 +6279,7 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
     if (res && res.status === 200) { sd.runs++; logRun(sd, { id: hook, name: w.name, event: { hook } }, "ran", "", now); await writeSchedules(bucket, uid, rec.email, sd); return json({ ok: true, started: true }); }
   }
   // Gloopy is busy (or its computer did not start): the call waits its turn, tried each minute for 30 minutes.
-  if (!queueEvent(sd, { hook, name: w.name, task: w.task, data, at: now, chat })) return no(429, "Too many calls are waiting for Mate already. Try again in a few minutes.");
+  if (!queueEvent(sd, { hook, name: w.name, task: w.task, data, at: now, chat })) { if (callId) await againLater(bucket, hook + " " + String(callId).slice(0, 120)); return no(429, "Too many calls are waiting for Mate already. Try again in a few minutes."); }
   await writeSchedules(bucket, uid, rec.email, sd);
   return json({ ok: true, queued: true }, 202);
 }

@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
+
+- **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
+  chat with Download and are kept with Mate's files. From the AI company's price page: a picture is 4 cents. A normal video is 2 cents a second, so
+  12 cents for 6 seconds; one that follows several pictures, or ends on a picture, is 8 cents a second, so 48 cents. At most 10 pictures and 3 videos a job,
+  50 and 10 a day.
+- **"Tell me when this is back in stock."** Mate watches a page (up to 5) or a connected app and starts only when something is new. Looking uses no AI,
+  so a quiet day costs nothing. It stops by itself after 30 days unless you say otherwise.
+- **More ways to start a job:** new email, calendar event, GitHub, Linear, Sentry and PagerDuty. They are in New on the Schedule page, under "Start when",
+  and Mate sets them when asked. The same event never starts a job twice, and what an event says is never an order. No X, Slack or Teams.
+- **Limits, as Grok Bot's:** 50 schedules and 8 watched things a Mate, 20 runs kept of each. All that starts by itself: 20 an hour and 100 a day (was 24 a day).
+- **Permissions** has three new rows: Create pictures, Create videos, Watch for changes.
+- A Mate on your computer does all of this too, but watches only while the app is open.
+- Not tried live yet: a real picture and video, real answers from Gmail and the other apps, and GitHub's real news. No AI call was made. Tests:
+  `mate-media-1225`, `mate-watch-1225`, `mate-watch-page-1225`.
+
 ## 2026-12-25: Ask Mate for an app and Coder builds it
 
 - Mate never builds an app itself. Ask it for an app, a site, a game or any coding and it hands the job to Coder with everything you said, and

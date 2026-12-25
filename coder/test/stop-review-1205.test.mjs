@@ -41,8 +41,8 @@ const snap = (b) => JSON.stringify([...b.m.entries()].map(([k, v]) => [k, typeof
 const untouched = (b, before, what) => {
   assert.equal(snap(b), before, what + ": the stored records are exactly as they were");
   assert.deepEqual(b.seen.put, [], what + ": nothing written"); assert.deepEqual(b.seen.del, [], what + ": nothing deleted");
-  // (2026-12-10: the one read left is the local queue's repository index, src/coder-ghlocal.mjs; nothing else is read.)
-  assert.deepEqual(b.seen.get.filter((k) => !k.startsWith("coder/gh-auto-repos/")), [], what + ": no stored record is read but the local index"); assert.deepEqual(b.seen.list, [], what + ": nothing listed");
+  // (2026-12-10: the one read left is the repository index, and who watches it for Mate since 2026-12-25; nothing else is read.)
+  assert.deepEqual(b.seen.get.filter((k) => !/^coder\/(gh-auto-repos|gloopy-watch-gh)\//.test(k)), [], what + ": no stored record is read but the local index"); assert.deepEqual(b.seen.list, [], what + ": nothing listed");
 };
 const ctx = () => { const waits = []; return { waits, waitUntil: (p) => waits.push(p) }; };
 
@@ -171,7 +171,7 @@ test("SR3 what each of those did until today (the same signed events, without th
   for (const what of ["a push to a pull request", "an `@coder review` comment", "an @coder comment", "a failed check on a Coder branch (auto-fix)"]) {
     const off = await run(what, { cloudPaused: true });
     assert.deepEqual(off.calls, [], what); assert.deepEqual(off.o.calls, [], what); assert.equal(off.changed, false, what);
-    assert.deepEqual(off.a.bucket.seen.get.filter((k) => !k.startsWith("coder/gh-auto-repos/")), [], what);
+    assert.deepEqual(off.a.bucket.seen.get.filter((k) => !/^coder\/(gh-auto-repos|gloopy-watch-gh)\//.test(k)), [], what);
   }
 });
 
