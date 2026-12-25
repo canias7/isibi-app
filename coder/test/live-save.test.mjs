@@ -103,7 +103,7 @@ test("CD119 the machine sends a job's new steps every few seconds and its conver
   assert.equal(most, 1);
   // Wiring on the machine: only the real service sends; the last steps go before the end is handed out.
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /export function createApp\(\{ kept = null, gitVia = false, modelVia = false, liveFetch = null,/, "a machine made in a test never sends (nor uses the Worker's git)");
+  assert.match(server, /export function createApp\(\{ (?:previewOnly = null, )?kept = null, gitVia = false, modelVia = false, liveFetch = null,/, "a machine made in a test never sends (nor uses the Worker's git)");
   // (Since 2026-11-11 the server is made first, so the link from the owner's computer can come as an upgrade: GL113.)
   assert.match(server, /const app = createApp\(\{ kept: bootKept\(\), gitVia: true, modelVia: true, room: true, sandbox: true, data: process\.env\.CODER_DATA \|\| null, image: process\.env\.CODER_IMAGE_REF \|\| imageId\(\), liveFetch: \(url, init\) => fetch\(url, init\), home: DEV_HOME, \.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true, \.\.\.\(STATE_ROOT [^\n]*\}\);\n[\s\S]{0,200}const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n[\s\S]{0,400}srv\.listen\(8080/);
   assert.match(server, /turns\.set\(project, t\);[\s\S]{0,300}const live = liveFetch \? liveTarget\(body\.live\) : null;\n\s+const sender = live \? liveSender\(t, live, liveFetch\) : null;\n\s+const fail = \(status, why\) => \{ if \(sender\) sender\.stop\(\);/, "from the start of the job, the setup included; stopped if the job does not start");
