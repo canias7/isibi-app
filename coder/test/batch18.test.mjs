@@ -51,7 +51,7 @@ function changesHarness(answers) {
   const S = { project: { id: "p" }, compareBranches: [] };
   let drew = 0;
   const call = (url) => answers.shift()(url);
-  const { loadChanges, loadCompareBranches } = fn(["  async function loadChanges(", "  async function loadCompareBranches("], "loadChanges, loadCompareBranches", "", ["S", "call", "draw"], [S, call, () => drew++]);
+  const { loadChanges, loadCompareBranches } = fn(["  const qs = (o) =>", "  async function loadChanges(", "  async function loadCompareBranches("], "loadChanges, loadCompareBranches", "", ["S", "call", "draw"], [S, call, () => drew++]);
   return { S, loadChanges, loadCompareBranches };
 }
 

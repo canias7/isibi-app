@@ -827,6 +827,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 .cd-cl-ball { background: #252525; border: 1.5px solid #5e5a55 }
 #gfApp .cd-title-menu { border: 1px solid #53514c; background: #252525; color: #ebedef; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15) }
 #gfApp .cd-title-menu button:hover { background: #31302d }
+#gfApp .cd-title-sep { background: #3a3836 }
+#gfApp .cd-title-menu .cd-title-del { color: #d8646c }
 #gfApp .cd-title-bar[role="button"]:hover { background: rgba(180, 180, 180, 0.12) }
 #gfApp .cd-title-in { border: 1.5px solid #e1e3e6; background: #252525; color: #ebedef }
 #gfApp .cd-title-hint { color: #a4a09a }
@@ -1897,6 +1899,14 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 }
 #gfApp .cd-cl-menu .cd-nl-item small { color: #a4a09a }
 #gfApp .cd-cl-menu .cd-nl-note { color: #a4a09a }
+#gfApp .cd-cl-mrow { color: #ebedef }
+#gfApp .cd-cl-add { color: #c8c5bf }
+#gfApp .cd-cl-add:hover { background: #353431 }
+#gfApp .cd-cl-addh { color: #c8c5bf }
+#gfApp .cd-repo-add { color: #abb1ba }
+#gfApp .cd-repo-add:hover:not(:disabled), #gfApp .cd-repo-add[aria-expanded="true"] { background: #353431 }
+#gfApp .cd-repo-err { color: #d86e64 }
+#gfApp .cd-cpr-repo { color: #ecebeb }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
 #gfApp .cpx-ic, .cpx-modal .cpx-ic { background: #302f2d; color: #c8c5c0 }
