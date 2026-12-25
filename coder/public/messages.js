@@ -238,7 +238,9 @@
     top = el('div', 'gfMsgTop', 'ms-top0'); $('#gfShell').append(root); document.body.append(top); wire(); settle();
   }
   /** The list is the sidebar's; where the sidebar slides in over the page (a phone), it is the first screen. */
-  function settle() { if (!root) return; const n = narrow(), at = n ? root : $('.gf-col'); document.documentElement.classList.toggle('gf-msg-narrow', n); if (side.parentNode !== at) { if (n) root.prepend(side); else at.insertBefore(side, $('#gfUpd', at)); } }
+  /** The phone layout (phone-view.js): the list is its left side, over the whole screen, with the places under it. That side is "open" while no chat is. */
+  const phone = () => !!(window.gfPhoneUI && window.gfPhoneUI.on()), phoneSide = () => { if (shown() && phone()) document.body.classList.toggle('gf-side-open', !A.open); };
+  function settle() { if (!root) return; const n = narrow(), at = n && !phone() ? root : $('.gf-col'); phoneSide(); document.documentElement.classList.toggle('gf-msg-narrow', n); if (side.parentNode !== at) { if (at === root) root.prepend(side); else at.insertBefore(side, $('#gfUpd', at)); } }
   function rowHTML(c) {
     const m = c.last, p = A.pend.filter((x) => x.chat === c.id).at(-1), d = c.id !== A.open && store.get(key('d_' + c.id), null), t = typists(c.id);
     const line = t.length ? '<em>' + esc(c.kind === 'dm' ? 'typing…' : t[0] + ' is typing…') + '</em>' : d && d.text.trim() ? '<em>Draft:</em> ' + esc(cut(plain(d.text), 60)) : p ? 'You: ' + esc(cut(plain(p.text) || 'File', 60)) : !m ? 'Say hello' : esc(cut((m.kind === 'note' ? '' : m.ai ? m.ai.name + ': ' : m.uid === A.me ? 'You: ' : c.kind === 'dm' ? '' : nameOf(m.uid) + ': ') + what(m), 80));
@@ -262,7 +264,7 @@
   }
   const mainHTML = (c) => '<header class="ms-top"><button type="button" class="ms-ib ms-tolist" data-a="list" aria-label="Back to Messages">' + svg(I.back) + '</button><button type="button" class="ms-who" data-a="details" aria-label="About this chat"></button></header><div class="ms-log" role="log" aria-label="' + esc(titleOf(c)) + '" tabindex="0"></div><div class="ms-foot"><div class="ms-state" role="status"></div><div class="ms-over"></div><div class="ms-names cd-mention" role="listbox" aria-label="People and your Mates" hidden></div><form class="ms-box"><button type="button" class="ms-ib" data-a="plus" aria-label="Add">' + svg(I.plus, 20) + '</button><textarea id="msIn" rows="1" maxlength="16000" aria-label="Message"></textarea><button type="submit" class="ms-send" aria-label="Send" hidden>' + svg(I.send) + '</button></form><input type="file" id="msFile" multiple hidden></div>';
   /** The whole of the right side, for another chat. */
-  function drawAll() { if (!root) return; const c = chatOf(A.open), m = $('.ms-main'); document.documentElement.classList.toggle('gf-msg-chat', !!c); hideBar(); m._for = c ? c.id : ''; m._h = null; if (c) m.innerHTML = mainHTML(c); draw(); }
+  function drawAll() { if (!root) return; const c = chatOf(A.open), m = $('.ms-main'); document.documentElement.classList.toggle('gf-msg-chat', !!c); phoneSide(); hideBar(); m._for = c ? c.id : ''; m._h = null; if (c) m.innerHTML = mainHTML(c); draw(); }
   function draw() {
     drawSpot(); if (!shown()) return;
     const c = chatOf(A.open), m = $('.ms-main'); if ((c ? c.id : '') !== m._for) return drawAll();
@@ -367,7 +369,7 @@
   function openMenu(el, small) {
     const m = msgOf(el); if (!m) return; const me = m.uid === A.me, w = !m.ai ? toMine(m) : null, it = (k, ic, n, bad) => '<button type="button" role="menuitem" data-do="' + k + '"' + (bad ? ' class="is-bad"' : '') + '>' + svg(I[ic]) + '<span>' + esc(n) + '</span></button>', r = $('.ms-b', el).getBoundingClientRect();
     const b = float((works() ? '<div class="ms-emo">' + EMOJI.map((e) => '<button type="button" role="menuitem" data-emo="' + e + '" aria-label="React with ' + e + '"' + (((m.reacts || {})[e] || []).includes(A.me) ? ' class="is-mine"' : '') + '>' + e + '</button>').join('') + '</div>' : '') +
-      (small ? '' : (works() ? it('reply', 'reply', 'Reply') : '') + (m.text ? it('copy', 'copy', 'Copy') : '') + (w && !me && works() ? it('tell', 'chat', 'Send this to ' + w.name) : '') + (me && m.ai && ['working', 'wait', 'needs'].includes(m.ai.state) ? it('halt', 'stop', 'Stop it') : '') + (me && !m.ai && works() ? it('edit', 'pen', 'Edit') : '') + (me && m.share && !m.share.off ? it('unshare', 'lock', 'Take the chat back') : '') + (me ? it('del', 'bin', 'Delete', true) : '')), 'This message', { top: r.top, bottom: r.bottom, left: r.left, right: r.right, right0: el.classList.contains('is-me') });
+      (small ? '' : '<p class="ms-mt">' + clock(m.at) + '</p>' + (works() ? it('reply', 'reply', 'Reply') : '') + (m.text ? it('copy', 'copy', 'Copy') : '') + (w && !me && works() ? it('tell', 'chat', 'Send this to ' + w.name) : '') + (me && m.ai && ['working', 'wait', 'needs'].includes(m.ai.state) ? it('halt', 'stop', 'Stop it') : '') + (me && !m.ai && works() ? it('edit', 'pen', 'Edit') : '') + (me && m.share && !m.share.off ? it('unshare', 'lock', 'Take the chat back') : '') + (me ? it('del', 'bin', 'Delete', true) : '')), 'This message', { top: r.top, bottom: r.bottom, left: r.left, right: r.right, right0: el.classList.contains('is-me') });
     menu.on = el; el.classList.add('is-held');
     b.onclick = async (e) => {
       const n = e.target.closest('button'); if (!n) return; if (n.dataset.emo) { shutMenu(); return react(m, n.dataset.emo); } const k = n.dataset.do;
@@ -468,7 +470,7 @@
 
   // ── WHAT IS PRESSED ──
   const ACT = {
-    bars: () => window.dispatchEvent(new CustomEvent('gf:side')), list: () => { saveDraft(); A.open = ''; A.reply = A.edit = null; address(); here(); drawAll(); }, new: newChat, details, retry: () => { A.error = ''; draw(); start(); }, reload: () => load(A.open, { anew: true }), older: () => { const l = box(A.open); if (l && !l.busy) load(A.open, { before: l.low }); }, last: () => load(A.open, { anew: true }), archived: () => { A.archived = !A.archived; drawSide(); }, findmore: () => find(true),
+    bars: () => { const b = phone() && $('#phMenu'); if (b) b.click(); else window.dispatchEvent(new CustomEvent('gf:side')); }, list: () => { saveDraft(); A.open = ''; A.reply = A.edit = null; address(); here(); drawAll(); }, new: newChat, details, retry: () => { A.error = ''; draw(); start(); }, reload: () => load(A.open, { anew: true }), older: () => { const l = box(A.open); if (l && !l.busy) load(A.open, { before: l.low }); }, last: () => load(A.open, { anew: true }), archived: () => { A.archived = !A.archived; drawSide(); }, findmore: () => find(true),
     unreply: () => { A.reply = null; drawBox(); saveDraft(); }, unedit: endEdit, plus: plusMenu,
   };
   function press(e) {
@@ -517,7 +519,7 @@
     root.addEventListener('scroll', (e) => { if (!e.target.classList || !e.target.classList.contains('ms-log')) return; hideBar(); if (menu && menu.on) shutMenu(); const l = box(A.open); if (e.target.scrollTop < 80 && l && l.loaded && l.more && !l.busy && e.target.scrollHeight > e.target.clientHeight) load(A.open, { before: l.low }); if (atEnd()) { const c = chatOf(A.open); if (c && c.unread) { read(); draw(); } } }, true);
     document.addEventListener('pointerdown', (e) => { if (menu && !menu.el.contains(e.target) && !root.contains(e.target) && !side.contains(e.target)) shutMenu(); }, true);
     // (Another place at the top, or a chat or page of Coder's in the side menu on a phone, leaves this one.)
-    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target)) return; const p = e.target.closest('.gf-place, .gf-tab'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
+    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target) || e.target.closest('#phMenu')) return; const p = e.target.closest('.gf-place, .gf-tab'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
     addEventListener('keydown', (e) => { if (shown() && e.key === 'Escape' && e.target === document.body && !document.body.classList.contains('cd-set-open')) { e.stopImmediatePropagation(); keys(e); } }, true);
     addEventListener('resize', () => { settle(); });
   }
@@ -537,6 +539,8 @@
     // (A chat of a team the page is not in, from a notification: the page goes there first.)
     if (to && to.id !== inTeam()) { if (window.gfTeam) window.gfTeam.go(to, '/messages?team=' + to.id + (c ? '&c=' + c : '')).then((bad) => { if (bad) toast(bad); }); return true; }
     if (!root) shell();
+    // (A phone's way back, to the address of the list: the list, not the chat that was open.)
+    if (shown() && narrow() && A.open && !c && !want && location.pathname === '/messages') { saveDraft(); A.open = ''; A.reply = A.edit = null; }
     if (!shown()) {
       // (Coder's page is what stays under it: Settings is drawn there, and its keys and side are the app's own.)
       if (window.CoderPage && window.CoderPage.cur) { if (window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(true); }
@@ -544,16 +548,18 @@
       root.hidden = false; document.documentElement.classList.add('gf-msg'); store.set('place', 1); settle();
     }
     want = c || want; if (A.loaded) goTo(); // (Asked again before the list came: the chat asked for first still counts.)
-    address(location.pathname === '/messages'); if ($('.ms-main')._for !== A.open) drawAll(); /* (never over what is being written) */ toEnd(); read(); draw(); mark(); here(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
+    address(location.pathname === '/messages'); if ($('.ms-main')._for !== A.open) drawAll(); /* (never over what is being written) */ toEnd(); read(); draw(); mark(); here(); if (phone()) phoneSide(); else window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
   }
-  function hide(leave) { if (!shown()) return; want = null; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history.pushState(null, '', '/'); } mark(); here(); }
+  function hide(leave) { if (!shown()) return; want = null; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history[phone() ? 'replaceState' : 'pushState'](null, '', '/'); if (phone()) { document.body.classList.remove('gf-side-open'); window.gfPhoneUI.toList(); } } mark(); here(); }
   /** From coder.js: how to ask the server, and what else the page can do ({ open(chat), events(chat) }). */
   async function use(fn, h) {
     call = fn; hooks = h || {};
     const r = await call('/messages').catch(() => null); if (!r || r.status !== 200 || !r.data.on) { if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }
     if (window.gfTeam) await window.gfTeam.load(); A.on = true; told(); addEventListener('gf:plan', told); drawSpot();
     addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; connect(); look(); flush(); }); addEventListener('offline', drawState);
-    addEventListener('popstate', () => { if (location.pathname !== '/messages') return hide(); if (!shown()) return show(); setTimeout(mark, 0); const c = new URLSearchParams(location.search).get('c') || ''; if (c === A.open) return; if (c && chatOf(c)) openChat(c, { replace: true }); else { saveDraft(); A.open = ''; drawAll(); } });
+    addEventListener('popstate', () => { if (location.pathname !== '/messages') return hide(); if (!shown()) return show(); setTimeout(() => { mark(); phoneSide(); }, 0); const c = new URLSearchParams(location.search).get('c') || ''; if (c === A.open) return; if (c && chatOf(c)) openChat(c, { replace: true }); else { saveDraft(); A.open = ''; drawAll(); } });
+    // (The phone's own Back in a chat leads to the list, as in the other places.)
+    addEventListener('gf:list', (e) => { if (e.detail && shown() && phone() && A.open) { saveDraft(); A.open = ''; A.reply = A.edit = null; address(true); here(); drawAll(); } }); addEventListener('gf:ph', settle);
     addEventListener('gf:route', (e) => { if (shown() && e.detail !== 'messages' && !(window.CoderPage && window.CoderPage.setKeys && window.CoderPage.setKeys[e.detail])) hide(); });
     const one = window.gofartherDesktop && window.gofartherDesktop.one; if (one && one.onPlace) { one.onPlace((id) => { if (id !== placeWas && id !== 'screen') hide(true); placeWas = id; }); }
     addEventListener('pagehide', saveDraft); if (location.pathname === '/messages' || (placed() && store.get('place', 0) && location.pathname === '/' && !location.search)) show();

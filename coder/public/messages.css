@@ -269,3 +269,21 @@ html.gf-msg-narrow .ms-toast { left: 12px; right: 12px; top: calc(10px + env(saf
 html[data-theme="dark"] .ms-seg [aria-checked="true"] { background: #5a564e; }
 html.gf-msg-narrow .ms-box .ms-ib, html.gf-msg-narrow .ms-send { width: 42px; height: 42px; }
 .ms-box textarea::placeholder { white-space: nowrap; }
+/* THE PHONE LAYOUT (phone-view.css): the list over the whole screen, the places under it; a chat covers both. */
+html.ph .gf-tab.ms-spot::before { content: "Messages"; }
+html.ph .gf-tab.ms-spot { order: 3; }
+html.ph .gf-tab.ms-spot > svg { width: 27px; height: 27px; }
+html.ph .gf-tab.ms-spot .ms-dot { top: 0; right: calc(50% - 26px); }
+html.ph.gf-msg body .gf-sidewrap { visibility: hidden; }
+html.ph.gf-msg:not(.gf-msg-chat) body:not(.cd-set-open) .gf-sidewrap { visibility: visible; transform: none; }
+html.ph.gf-msg .gf-col .ms-side { position: relative; inset: auto; display: flex; padding: 0 8px; }
+html.ph .gf-col .ms-h { gap: 10px; padding: 14px 10px 8px 0; margin-top: -6px; }
+html.ph .gf-col .ms-h .ms-ib svg { width: 25px; height: 25px; }
+html.ph .gf-col .ms-h h1 { font: 700 30px/1.2 Inter, system-ui, sans-serif; letter-spacing: -.6px; }
+html.ph .gf-col .ms-h .ms-ib { width: 44px; height: 44px; }
+html.ph .gf-col .ms-find { padding: 4px 10px 10px; }
+html.ph .gf-col .ms-find label { min-height: 42px; border-radius: 12px; background: var(--ph-bx); }
+html.ph .gf-col .ms-find > .ms-ib { position: absolute; top: 11px; right: 18px; width: 38px; height: 38px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--ph-on); color: var(--ph-onx) !important; }
+html.gf-msg-narrow .ms-time { display: none; } /* (a phone: in the menu of a held message) */
+.ms-mt { display: none; margin: 0; padding: 4px 12px 2px; font-size: 12px; color: var(--ms-dm); }
+html.gf-msg-narrow .ms-mt { display: block; }
