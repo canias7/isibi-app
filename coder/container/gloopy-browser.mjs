@@ -1029,6 +1029,11 @@ export async function serve(dir) {
       return ccLog(logOf(p).net, x, (r) => !re || re.test(r.url));
     }
     if (op === "text") return pageText(L);
+    // (THE WHOLE PAGE'S WORDS, its frames' too, for a checkout's total: gloopy-buying.mjs. No outline, so the numbers Mate has stay good.)
+    if (op === "words") {
+      const parts = await Promise.all(L.page.frames().slice(0, 30).map((f) => f.evaluate(() => String((document.body && document.body.innerText) || "").slice(0, 60000)).catch(() => ""))), hide = await secrets(L);
+      return { words: redactCards(redactPasswords(parts.join("\n\n").slice(0, 200_000), hide.passwords), hide.cards) };
+    }
     // (Coder's browser safety, coder-browser-safety.mjs, 2026-11-30: what an element is, for the high-risk check, and the
     // page's hidden text, for the prompt-injection check.)
     if (op === "elInfo") {

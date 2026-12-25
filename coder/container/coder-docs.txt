@@ -1051,7 +1051,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 ## The app's three places, and the voice
 
-Three square icons at the top left of the desktop app switch between its places: the Assistant (Mate, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
+Three square icons at the top left of the desktop app switch between its places: Mate, Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
 ### What Mate can make and watch
 
@@ -1067,13 +1067,21 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Create pictures, Create videos and Watch for changes each have a row on the Permissions page: Always allow, Ask or Never.
 
+### Shopping and booking with Mate
+
+- Ask “find me a desk lamp under $60” or “a hotel in Lisbon in May”. The picks come as rows with picture, price and rating: Choose one, or Compare them side by side.
+
+- Spending limits on the Permissions page, for one purchase and for one month, are off until you switch them on. An order over a limit isn’t placed.
+
+- What it bought is in Settings, Vault, Purchases. If the connection drops while an order is being placed, Mate buys nothing more from that shop until it is known how it ended.
+
 ### The three places
 
 - The app opens on Coder: a normal window with your chats. Going to another place only hides it: its chats keep working and still notify you.
 
 - Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- Assistant is Mate, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.
+- Mate is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer.
 
 - Mate's phone calls and meetings, once they are set up for your account: ask “Call the restaurant and move my table to 8”, or paste a Google Meet, Zoom or Teams link (“join my 10 o'clock” works with your calendar connected). A call shows live in the chat, with Hang up and Take over; a meeting's notes come when it ends. Somebody in the meeting has to let Mate in, and some meetings refuse guests like it. Both have their own row in Permissions.
 

@@ -336,6 +336,10 @@ import { chatTimers } from "./coder-chat-timers.mjs";
 import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules, cloudTasksStopped, openTriggers } from "./coder-schedules.mjs";
 import { hello } from "./gloopy-hello.mjs";
 import { cardHolds, readSchedules, writeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, testText, chatOf, LATE_MS } from "./gloopy-schedules.mjs";
+import { placePurchase, unplacePurchase, readPurchases, purchasesRoute, servePic } from "./gloopy-purchases.mjs";
+import { walletList, walletStart, walletBack, walletForget, WALLET_COOKIE } from "./gloopy-wallets.mjs";
+import { findersOn } from "./gloopy-search.mjs";
+import { moneyText } from "../container/gloopy-shop.mjs";
 import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile, fileOf, filesForTurn, fileDownload, fileViewAddress, serveFileView, PREVIEW_TYPES, extOf, canPreview } from "./gloopy-files.mjs";
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, writeWebhooks, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText } from "./gloopy-webhooks.mjs";
@@ -2021,9 +2025,15 @@ export async function handleCoder(request, env, ctx, deps) {
   });
   // ── ONE OF GLOOPY'S FILES, SHOWN (the audit, 2026-11-10; src/gloopy-files.mjs): a PDF or a picture, the same way. ──
   if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, decodeURIComponent(parts[1]), parts[2], url, Date.now(), { range: request.headers.get("range") || "" });
+  // ── A RESULT'S PICTURE, and a payment account's return (2026-12-25; gloopy-purchases.mjs, gloopy-wallets.mjs): plain visits. ──
+  if (parts[0] === "gloopy-pic" && parts.length === 3 && request.method === "GET") return servePic(env, parts[1], parts[2], { fetchFn });
+  if (parts[0] === "gloopy-pay" && parts[1] === "callback" && request.method === "GET") {
+    const c = String(request.headers.get("cookie") || "").split(/;\s*/).find((x) => x.startsWith(WALLET_COOKIE + "=")), done = await walletBack(env, bucket, url, c ? decodeURIComponent(c.slice(WALLET_COOKIE.length + 1)) : "", { fetchFn });
+    return Response.redirect(String(env.APP_ORIGIN || "https://gofarther.dev") + "/?pay=" + (done || "failed"), 302);
+  }
   // ── A SAVED LOGIN, FOR GLOOPY'S MACHINE (2026-11-09; src/gloopy-vault.mjs): asked by its service with the running
   // job's own pass (as the Worker's egress is), for the one site its browser is on; never by the page or the AI. ──
-  if (parts[0] === "gloopy-vault" && parts.length === 1 && request.method === "POST") return gloopyVaultAsk(request, env, bucket);
+  if (parts[0] === "gloopy-vault" && parts.length === 1 && request.method === "POST") return gloopyVaultAsk(request, env, bucket, fetchFn);
   // ── A CALL TO ONE OF GLOOPY'S WEBHOOKS (2026-11-09; src/gloopy-webhooks.mjs): from any service, with the webhook's key
   // (or its signature); it starts a Gloopy run with the webhook's task and what the call carried, as data. ──
   // (STOPPED, owner 2026-12-05: with no cloud machines the call is refused before anything is read or written; before, it was
@@ -3037,6 +3047,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "logins") return gloopyLogins(g);
     if (action === "cards") return gloopyCards(g);
     if (action === "contacts") return gloopyContacts(g);
+    if (action === "purchases") return purchasesRoute({ request, bucket, uid, fetchFn, json });
+    if (action === "wallets") return gloopyWallets(g);
     if (action === "webhooks") return gloopyWebhooks(g);
     if (action === "files") return gloopyFiles(g);
     if (action === "signout" && request.method === "POST") { let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; } const r = await signGloopyOut(g, b.site); return r.ok ? json({ ok: true, said: r.said, sites: await readSignins(bucket, uid), project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta) }) : json({ error: r.error }, r.status || 400); }
@@ -5084,7 +5096,7 @@ async function startGloopy(g) {
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch }).catch(() => {}));
   let r;
   try {
-    r = await post("/turn", { agent: "gloopy", ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5360,7 +5372,7 @@ async function gloopyState(g) {
     const connAsk = ca && typeof ca.tool === "string" && /^mcp__[a-z0-9_-]{1,59}$/.test(ca.tool) && caArgs ? { tool: ca.tool, args: caArgs, ...(ca.every === true ? { every: true } : {}) } : null;
     // (A tool set to Ask on the Permissions page: which one, and what its OK is kept as for the next run.)
     const ta = s.result.approvalRequest && s.result.approvalRequest.kind === "tool" && s.result.approvalRequest.tool, toolAsk = ta && TOOL_PERMISSIONS.some((x) => x.key === ta.key) && /^tool:t_[a-z]{2,12}(:[0-9a-f]{32})?$/.test(String(ta.grant || "")) && ta.grant.split(":")[1] === ta.key ? { key: ta.key, grant: ta.grant } : null;
-    const want0 = s.result.approvalRequest ? { kind: "approval", id: String(s.result.approvalRequest.id || ""), step: String(s.result.approvalRequest.step || "").slice(0, 300), site: String(s.result.approvalRequest.site || "").slice(0, 200), ...(asks ? { schedule: asks } : {}), ...(editAsk ? { edit: editAsk } : {}), ...(hookAsk ? { webhook: hookAsk } : {}), ...(connAsk ? { connector: connAsk } : {}), ...(toolAsk ? { tool: toolAsk } : {}), ...(s.result.approvalRequest.kind === "write" ? { write: true } : {}), ...(s.result.approvalRequest.kind2 === "screen" ? { screen: true } : {}), ...(typeof s.result.approvalRequest.order === "string" && s.result.approvalRequest.order ? { order: s.result.approvalRequest.order.slice(0, 40) } : {}) } : s.result.signinRequest ? { kind: "signin", id: String(s.result.signinRequest.id || ""), site: String(s.result.signinRequest.site || "").slice(0, 200), ...(s.result.signinRequest.code === true ? { code: true } : {}) } : s.result.cardRequest ? { kind: "card", id: String(s.result.cardRequest.id || ""), site: String(s.result.cardRequest.site || "").slice(0, 200), total: String(s.result.cardRequest.total || "").slice(0, 40), fields: (Array.isArray(s.result.cardRequest.fields) ? s.result.cardRequest.fields : []).filter((f) => ["number", "exp", "month", "year", "cvc", "name", "postal"].includes(f)) } : s.result.handoffRequest ? { kind: "handoff", id: String(s.result.handoffRequest.id || ""), task: String(s.result.handoffRequest.task || "").slice(0, 200), site: String(s.result.handoffRequest.site || "").slice(0, 200), ...(s.result.handoffRequest.signsIn === true ? { signsIn: true } : {}) } : s.result.keyRequest ? { kind: "key", id: String(s.result.keyRequest.id || ""), site: String(s.result.keyRequest.site || "").slice(0, 200) } : null;
+    const want0 = s.result.approvalRequest ? { kind: "approval", id: String(s.result.approvalRequest.id || ""), step: String(s.result.approvalRequest.step || "").slice(0, 300), site: String(s.result.approvalRequest.site || "").slice(0, 200), ...(asks ? { schedule: asks } : {}), ...(editAsk ? { edit: editAsk } : {}), ...(hookAsk ? { webhook: hookAsk } : {}), ...(connAsk ? { connector: connAsk } : {}), ...(toolAsk ? { tool: toolAsk } : {}), ...(s.result.approvalRequest.kind === "write" ? { write: true } : {}), ...(s.result.approvalRequest.kind2 === "screen" ? { screen: true } : {}), ...(typeof s.result.approvalRequest.order === "string" && s.result.approvalRequest.order ? { order: s.result.approvalRequest.order.slice(0, 40) } : {}), ...(s.result.approvalRequest.kind === "price" ? { price: true } : {}), ...(/^b[a-z0-9]{8}$/.test(String(s.result.approvalRequest.purchase || "")) ? { purchase: s.result.approvalRequest.purchase } : {}) } : s.result.signinRequest ? { kind: "signin", id: String(s.result.signinRequest.id || ""), site: String(s.result.signinRequest.site || "").slice(0, 200), ...(s.result.signinRequest.code === true ? { code: true } : {}) } : s.result.cardRequest ? { kind: "card", id: String(s.result.cardRequest.id || ""), site: String(s.result.cardRequest.site || "").slice(0, 200), total: String(s.result.cardRequest.total || "").slice(0, 40), fields: (Array.isArray(s.result.cardRequest.fields) ? s.result.cardRequest.fields : []).filter((f) => ["number", "exp", "month", "year", "cvc", "name", "postal"].includes(f)) } : s.result.handoffRequest ? { kind: "handoff", id: String(s.result.handoffRequest.id || ""), task: String(s.result.handoffRequest.task || "").slice(0, 200), site: String(s.result.handoffRequest.site || "").slice(0, 200), ...(s.result.handoffRequest.signsIn === true ? { signsIn: true } : {}) } : s.result.keyRequest ? { kind: "key", id: String(s.result.keyRequest.id || ""), site: String(s.result.keyRequest.site || "").slice(0, 200) } : null;
     // When the card was raised; in a run the owner did not start, until when it waits for them (the audit, 2026-11-10).
     const want = want0 ? { ...want0, at: Date.now(), ...(meta.bg ? { expires: Date.now() + CARD_TTL_MS } : {}) } : null;
     // A request held for the owner's OK that no card asks about (the turn ended another way first) is let go.
@@ -5588,6 +5600,12 @@ async function gloopyCard(g, action) {
       note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " this tool from now on" : t.job ? " this tool for this job" : ", this once") + ": " + p.step + ". It has not run yet: make " + (t.job || decision === "always" ? "the call you were about to make" : "that same call again, exactly as it was") + " now, and go on with the job.)";
       said = (decision === "always" ? "Always allow: " : "Allowed: ") + p.step;
     }
+  } else if (action === "approve" && p.price) {
+    // DEARER THAN WHEN THEY CHOSE IT (2026-12-25): nothing was pressed yet. A yes is for that price, once.
+    const yes = body.decision === "once" || body.decision === "always";
+    if (yes) grant = String(p.step || "");
+    note = yes ? "(Note from Mate's app, not the owner: the owner said yes to the new price: " + p.step + ". Nothing is paid yet: use pay again now, exactly as you did, and go on.)" : "(Note from Mate's app, not the owner: the owner said no to the new price: " + p.step + ". Nothing was paid. Don't buy it another way: offer something else, or stop.)";
+    said = yes ? "OK, " + p.step.charAt(0).toLowerCase() + p.step.slice(1) : "Cancelled the order on " + site;
   } else if (action === "approve" && p.write) {
     // A REQUEST HELD FOR THE OWNER'S OK (the audit, 2026-11-10): one of Gloopy's commands sent it with a saved key; the
     // Worker kept it, not sent. Allowed, the Worker sends that same request now (the key added here); denied, it is let go.
@@ -5615,10 +5633,20 @@ async function gloopyCard(g, action) {
   } else if (action === "approve") {
     const decision = ["once", "always", "deny"].includes(body.decision) ? body.decision : "deny";
     if (decision === "always") madeRoom = await allowRule(bucket, uid, (p.step + " on " + site).slice(0, 1000));
-    let r = null;
-    try { r = await post("/gloopy/approve", { project: id, id: p.id, allow: decision !== "deny" }).then((x) => x.json()); } catch { r = null; }
+    let r = null, may = null;
+    // AN ORDER'S LAST BUTTON (2026-12-25): marked as being placed before it is pressed, for the very total on the card. Not pressed
+    // after all (the browser said so): ready again. No answer at all: it stays so, and Mate has to look before anything else is bought there.
+    if (p.purchase && decision !== "deny") {
+      const o = (await readPurchases(bucket, uid)).list.find((x) => x.id === p.purchase);
+      may = !o || (p.order && o.total && moneyText(o.total) !== p.order) ? { error: "the order changed since the card was shown" } : o.status === "placing" ? { error: "this order's last button was already pressed", placing: true } : await placePurchase(bucket, uid, p.purchase, { perms: await readPermissions(bucket, uid), fetchFn: g.fetchFn || fetch });
+    }
+    if (may && may.error) { if (!may.placing) try { await post("/gloopy/approve", { project: id, id: p.id, allow: false }); } catch { /* nothing to let go */ } r = { done: false, why: may.error }; }
+    else try { r = await post("/gloopy/approve", { project: id, id: p.id, allow: decision !== "deny" }).then((x) => x.json()); } catch { r = null; }
+    const unsure = may && may.ok && !(r && (r.done || r.pressed === false || r.error));
+    if (may && may.ok && !unsure && !r.done) await unplacePurchase(bucket, uid, p.purchase);
     if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + " on " + site + ". It was not done. Don't try it another way: say what you would have done, and stop or go on without it.)"; said = p.order ? "Cancelled the order on " + site : "Denied: " + p.step; }
-    else if (r && r.done) { note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " (from now on, too)" : " (this once)") + ": " + p.step + " on " + site + ". It was done: " + String(r.did || p.step) + ". Your browser's page is now “" + String(r.title || "") + "” at " + String(r.url || "") + ". Look at it before you go on.)"; said = p.order && decision === "once" ? "Pay " + p.order + " on " + site : (decision === "always" ? "Always allow: " : "Allowed: ") + p.step + madeRoom; }
+    else if (r && r.done) { note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " (from now on, too)" : " (this once)") + ": " + p.step + " on " + site + ". It was done: " + String(r.did || p.step) + ". Your browser's page is now “" + String(r.title || "") + "” at " + String(r.url || "") + ". Look at it before you go on" + (p.purchase ? ", then use pay with result; never press that button again" : "") + ".)"; said = p.order && decision === "once" ? "Pay " + p.order + " on " + site : (decision === "always" ? "Always allow: " : "Allowed: ") + p.step + madeRoom; }
+    else if (unsure) { note = "(Note from Mate's app, not the owner: the owner allowed: " + p.step + " on " + site + ". It isn't known whether it went through (" + String((r && r.why) || "Mate's computer could not be reached") + "). Never press it again: look at the page and the shop's order history first, then use pay with result.)"; said = p.order ? "Pay " + p.order + " on " + site : "Allowed: " + p.step; }
     else { note = "(Note from Mate's app, not the owner: the owner allowed: " + p.step + " on " + site + ", but it could not be done (" + String((r && (r.why || r.error)) || "Mate's computer could not be reached") + "). Look at the page again; if you still need to do it, try again: the owner's OK holds for this same step, once.)"; said = p.order && decision === "once" ? "Pay " + p.order + " on " + site : (decision === "always" ? "Always allow: " : "Allowed: ") + p.step + madeRoom; grant = String(p.step || ""); }
   } else if (action === "key") {
     // THE OWNER'S SECURITY KEY (2026-11-11; Grok Bot's "Use hardware security keys"): what their key signed in the Go
@@ -6188,12 +6216,12 @@ async function gloopyLineAsk(request, env, bucket, fetchFn, host) {
   const meta = await getJson(bucket, keyOf(uid, mate, "meta.json"), null);
   return json(await askedOfLines({ env, bucket, fetchFn }, { who, mate, turn, from: Number(meta && meta.chainFrom) || 1, ask: await request.json().catch(() => null) }));
 }
-async function gloopyVaultAsk(request, env, bucket) {
+async function gloopyVaultAsk(request, env, bucket, fetchFn = fetch) {
   const no = () => json({ error: "not allowed" }, 403);
   const uid = await gloopyJob(request, env, bucket);
   if (!uid) return no();
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  const r = await vaultAnswer(env, bucket, uid, body, { perms: await readPermissions(bucket, uid) });
+  const r = await vaultAnswer(env, bucket, uid, body, { perms: await readPermissions(bucket, uid), fetchFn });
   return json(r.body, r.status);
 }
 
@@ -6334,6 +6362,23 @@ async function gloopyWebhooks(g) {
   }
   if (typeof body.remove !== "string" || !(await removeWebhook(bucket, uid, body.remove))) return json({ error: "No webhook has that id." }, 404);
   return json({ ok: true, webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)) });
+}
+
+/**
+ * THE OWNER'S PAYMENT ACCOUNTS, FOR THE VAULT (2026-12-25; src/gloopy-wallets.mjs): GET lists them (set up or not, connected or not;
+ * never a key); POST { connect: id } gives the address where they connect it, { disconnect: id } ends it, there and here.
+ */
+async function gloopyWallets(g) {
+  const { request, env, bucket, uid } = g, list = async () => json({ ok: true, wallets: await walletList(env, bucket, uid) });
+  if (request.method === "GET") return list();
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
+  if (typeof b.disconnect === "string") return (await walletForget(env, bucket, uid, b.disconnect, { fetchFn: g.fetchFn || fetch })) ? list() : json({ error: "It isn’t connected." }, 404);
+  const r = await walletStart(env, uid, String(b.connect || ""));
+  if (r.error) return json({ error: r.error }, 409);
+  const res = json({ ok: true, url: r.url }), host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
+  res.headers.append("set-cookie", WALLET_COOKIE + "=" + r.nonce + "; Path=/api/coder/gloopy-pay; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
+  return res;
 }
 
 /**
