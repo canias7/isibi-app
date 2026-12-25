@@ -82,8 +82,8 @@ export async function groupTold(bucket, uid, meta, at, name, result) {
   const hands = (result && Array.isArray(result.handOvers) ? result.handOvers : []).filter((h) => h && typeof h.to === "string").slice(0, M.MEMBERS_MAX), emoji = M.oneEmoji(result && result.reacted);
   await change(bucket, uid, at.id, (g) => {
     if (!g.members.includes(meta.id)) return { ...g, now: g.now && g.now.to === meta.id ? null : g.now };
-    // (Stopped in the group: the group said so already.)
-    if (meta.status === "stopped" && !(g.now && g.now.to === meta.id)) return g;
+    // (Its turn there, or the end of one that waited for the person; not one the person stopped in the group.)
+    if (!(g.now && g.now.mid === at.mid) && !(g.waits || {})[meta.id]) return g;
     return M.memberDone(emoji ? M.reactIn(g, { by: meta.id, emoji }) : g, doneOf(meta, name, hands));
   }).catch(() => {});
 }
