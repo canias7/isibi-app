@@ -55,7 +55,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   ...(Array.isArray(process.argv) && process.argv.includes("--gf-one-view") ? {
     one: {
       // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
-      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
+      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), company: !!o && o.company === true, code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
       onSignin: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:signin", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {})); },
       place: () => ipcRenderer.invoke("one:place"),
       go: (to) => ipcRenderer.invoke("one:go", String(to || "")),

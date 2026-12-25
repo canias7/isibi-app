@@ -1,0 +1,95 @@
+// LIVE PAGES, THE WORKER'S SIDE (2026-12-25; container/mate-live.mjs). What a page may read again and run is kept beside it:
+//   coder/<uid>/gloopy/live/<page>.json   { values, buttons, now: { <value id>: { text, at, error } }, at }
+//
+// WHO MAY DO WHAT. The page's code keeps its sandbox and never holds a sign-in: it only says "button X was pressed" to the window around
+// it. That window asks the owner Run or Cancel, with the button's real work as kept here, then calls POST …/pages with the owner's own
+// sign-in. Anyone else sees the saved values, and no buttons.
+import { getJson, putJson } from "./coder-store.mjs";
+import { readConnectors, callTool, permOf, unsetPerm } from "./coder-mcp.mjs";
+import { cleanLive, valueOf } from "../container/mate-live.mjs";
+import { PAGE_CSP, readPages } from "./gloopy-pages.mjs";
+
+const PAGE = /^p[a-z0-9]{10}$/, FRESH_MS = 60_000, RUNS_PER_HOUR = 60;
+const key = (uid, id) => "coder/" + uid + "/gloopy/live/" + id + ".json";
+const clean = (r) => { const c = r && cleanLive(r, (t) => (typeof t === "string" && t ? { tool: t, reads: true } : null)); if (!c || !c.live) return null; for (const k of ["values", "buttons"]) c.live[k].forEach((x, i) => { if (!x.routine) x.plugin = String(r[k][i].plugin || ""); }); return c.live; };
+export async function readLive(bucket, uid, id) { const r = PAGE.test(String(id)) ? await getJson(bucket, key(uid, id), null) : null, l = clean(r); return l && { ...l, now: (r.now && typeof r.now === "object" && r.now) || {}, ran: Array.isArray(r.ran) ? r.ran : [] }; }
+/** A turn's published pages: each one's `live` kept, changed, or (null) taken away. */
+export async function keepLive(bucket, uid, requests) {
+  const have = new Set((await readPages(bucket, uid)).map((p) => p.id));
+  for (const r of (Array.isArray(requests) ? requests : []).slice(0, 5)) {
+    if (!r || !have.has(r.id) || r.live === undefined) continue;
+    const l = clean(r.live), was = l ? await readLive(bucket, uid, r.id) : null;
+    if (!l) { await dropLive(bucket, uid, r.id); continue; }
+    // (A value read the same way as before keeps what was read last.)
+    const same = (v) => was && was.values.some((w) => JSON.stringify(w) === JSON.stringify(v));
+    await putJson(bucket, key(uid, r.id), { ...l, now: Object.fromEntries(l.values.filter(same).map((v) => [v.id, was.now[v.id]]).filter((x) => x[1])), ran: was ? was.ran : [] });
+  }
+}
+export const dropLive = async (bucket, uid, id) => { if (typeof bucket.delete === "function") await bucket.delete(key(uid, id)); };
+
+const saved = (l) => l.values.map((v) => ({ id: v.id, name: v.name, text: (l.now[v.id] && l.now[v.id].text) || "", at: (l.now[v.id] && l.now[v.id].at) || 0, error: (l.now[v.id] && l.now[v.id].error) || "" }));
+/** What the owner's window is given: the values, and what each button really does. */
+export async function liveFor(bucket, uid, id, schedules) {
+  const l = await readLive(bucket, uid, id); if (!l) return null;
+  const list = l.buttons.some((b) => !b.routine) || l.values.length ? await readConnectors(bucket, uid) : [], jobs = l.buttons.some((b) => b.routine) ? (await schedules()).items : [];
+  return { values: saved(l), buttons: l.buttons.map((b) => {
+    if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs the routine “" + s.name + "” now.", detail: s.task } : { gone: "That routine was deleted." }) }; }
+    const c = list.find((x) => x.id === b.plugin), t = c && (c.tools || []).find((x) => x.name === b.tool);
+    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + ": " + (t.title || t.name) + ".", detail: Object.entries(b.input).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more." }) };
+  }) };
+}
+/** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
+async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }) {
+  const c = (await readConnectors(bucket, uid)).find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
+  if (!t) return { error: "Its app isn’t connected any more." };
+  const mode = unsetPerm(c, t) ? "allow" : permOf(c, t);
+  if (mode === "block" || (value && mode !== "allow")) return { error: c.name + ": " + (t.title || t.name) + " is set to " + (mode === "block" ? "Never" : "Ask") + " in Permissions." };
+  if (value && !t.readOnly) return { error: "It can change things, so it is not read by itself." };
+  try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now }); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) } : { text: String((r && r.text) || "") }; } catch { return { error: c.name + " could not be reached." }; }
+}
+/**
+ * THE OWNER'S PRESSES (POST /projects/<chat>/pages): { refresh: page } reads its values again (at most once a minute); { run: page,
+ * button } does what that button does, once, after Run was pressed. `on`: the Permissions row; `runJob(id)`: the API's own Run now.
+ */
+export async function livePress({ env, bucket, uid, body, on, fetchFn, now = Date.now(), runJob, schedules, call }) {
+  const id = String(body.refresh || body.run), l = await readLive(bucket, uid, id), no = (error, status = 400) => ({ status, body: { error } });
+  if (!l) return no("That page is not there any more.", 404);
+  if (!on) return no("Live pages are set to Never in Permissions, so it shows what it had.", 403);
+  if (body.refresh) {
+    const last = Math.max(0, ...l.values.map((v) => Number((l.now[v.id] || {}).tried) || 0));
+    if (now - last >= FRESH_MS || body.force === true && now - last >= 5000) {
+      const got = await Promise.all(l.values.map((v) => ask(env, bucket, uid, v, { value: true, fetchFn, now, call })));
+      // (An answer that fails keeps the last value, with why.)
+      l.values.forEach((v, i) => { const g = got[i], t = g.error ? "" : valueOf(g.text, v.pick), was = l.now[v.id] || {}; l.now[v.id] = t ? { text: t, at: now, tried: now } : { ...was, tried: now, error: g.error || "The answer didn’t have it." }; });
+      const cur = await readLive(bucket, uid, id); if (cur) await putJson(bucket, key(uid, id), { values: cur.values, buttons: cur.buttons, now: { ...cur.now, ...l.now }, ran: cur.ran });
+    }
+    return { status: 200, body: { ok: true, live: { values: saved(l) } } };
+  }
+  const b = l.buttons.find((x) => x.id === body.button); if (!b) return no("That button is not there any more.", 404);
+  const ran = l.ran.filter((t) => t > now - 3600_000); if (ran.length >= RUNS_PER_HOUR) return no("Its buttons were pressed " + RUNS_PER_HOUR + " times in the last hour. Try again later.", 429);
+  await putJson(bucket, key(uid, id), { values: l.values, buttons: l.buttons, now: l.now, ran: [...ran, now] });
+  if (b.routine) {
+    if (!(await schedules()).items.some((x) => x.id === b.routine)) return no("That routine was deleted.", 404);
+    const r = await runJob(b.routine), d = await r.json().catch(() => ({}));
+    return r.status === 200 ? { status: 200, body: { ok: true, said: "Started. It answers in its chat." } } : no(d.error || "It could not be started.", r.status);
+  }
+  const r = await ask(env, bucket, uid, b, { fetchFn, now, call });
+  return r.error ? no(r.error, 502) : { status: 200, body: { ok: true, said: "Done." } };
+}
+
+// ── THE PAGE'S SIDE: a small script put in when the page uses any of it. No sign-in, nothing fetched. ──
+const SCRIPT = "(function(){var V=__V__,D=document,$=function(s,r){return [].slice.call((r||D).querySelectorAll(s))};" +
+  "function put(l){l.forEach(function(v){$('[data-live]').forEach(function(e){if(e.getAttribute('data-live')!==v.id)return;if(v.text)e.textContent=v.text;e.title=v.error?v.error:v.at?'Read '+new Date(v.at).toLocaleString():''})})}" +
+  "function tab(b,go){var all=$('[data-tab]').filter(function(x){return x.parentNode===b.parentNode}),n=b.getAttribute('data-tab');all.forEach(function(x){var on=x===b,p=$('[data-panel]').filter(function(y){return y.getAttribute('data-panel')===x.getAttribute('data-tab')});x.setAttribute('role','tab');x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;p.forEach(function(y){y.hidden=!on;y.setAttribute('role','tabpanel')})});if(go)b.focus()}" +
+  "function start(){put(V);var seen=[];$('[data-tab]').forEach(function(b){if(seen.indexOf(b.parentNode)<0){seen.push(b.parentNode);b.parentNode.setAttribute('role','tablist');tab(b)}});" +
+  "$('[data-filter]').forEach(function(i){i.addEventListener('input',function(){var t=null;try{t=D.querySelector(i.getAttribute('data-filter'))}catch(e){}if(!t)return;var q=i.value.trim().toLowerCase(),r=$('tbody tr',t);if(!r.length)r=$('tr',t).filter(function(x){return !x.querySelector('th')});if(!r.length)r=[].slice.call(t.children);r.forEach(function(x){x.hidden=!!q&&x.textContent.toLowerCase().indexOf(q)<0})})})}" +
+  "D.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-tab],[data-run]');if(!b)return;if(b.hasAttribute('data-tab'))return tab(b);if(e.isTrusted&&window.parent!==window&&D.documentElement.hasAttribute('data-live-owner'))window.parent.postMessage({mateLive:{run:b.getAttribute('data-run')}},'*')});" +
+  "D.addEventListener('keydown',function(e){var b=e.target.closest&&e.target.closest('[data-tab]'),k={ArrowRight:1,ArrowLeft:-1}[e.key];if(!b||!k)return;var l=$('[data-tab]').filter(function(x){return x.parentNode===b.parentNode});e.preventDefault();tab(l[(l.indexOf(b)+k+l.length)%l.length],true)});" +
+  "window.addEventListener('message',function(e){var m=e.source===window.parent&&e.data&&e.data.mateLive;if(!m)return;if(m.owner)D.documentElement.setAttribute('data-live-owner','');if(m.values)put(m.values)});" +
+  "function go(){start();if(window.parent!==window)window.parent.postMessage({mateLive:{ready:true}},'*')}if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',go);else go()})();";
+/** One of Mate's pages as it is served: { html, csp }. A page with live values loads no picture or sound from the internet, so what it reads can't leave in an address. */
+export async function withLive(bucket, uid, id, html) {
+  const l = await readLive(bucket, uid, id); if (!l && !/\sdata-(?:tab|filter)=/i.test(html)) return { html, csp: PAGE_CSP };
+  const add = "<style>[hidden]{display:none!important}html:not([data-live-owner]) [data-run]{display:none!important}</style><script>" + SCRIPT.replace("__V__", () => JSON.stringify(l ? saved(l).map(({ id: i, text, at }) => ({ id: i, text, at })) : []).replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, " ")) + "</script>";
+  return { html: /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + add) : /^\s*<!doctype[^>]*>/i.test(html) ? html.replace(/^\s*<!doctype[^>]*>/i, (m) => m + add) : add + html, csp: l ? PAGE_CSP.replace("img-src https: data:", "img-src data: blob:").replace("media-src https: data:", "media-src data: blob:") : PAGE_CSP };
+}

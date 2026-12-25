@@ -8,6 +8,8 @@
 // NO LOOPS: Coder has no way to give work to Gloopy; at most HANDED_MAX of these chats are open at once; and after CHAIN_MAX
 // requests with no word from the person (or a run of a schedule they approved) Gloopy has to wait for one.
 
+import { ownOf } from "./mate-core.mjs";
+
 import { PHONE_HEAD } from "./gloopy-phonetools.mjs";
 import { isLineReport } from "./gloopy-lines.mjs";
 
@@ -99,7 +101,7 @@ export const isGloopyNote = (t) => /^A message from [^\n]{1,40}, the owner's per
 
 /** A page's own address, as Coder's server makes them. */
 export const PAGE_LINK = /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/;
-const REPORT_HEAD = "(From Coder: ";
+export const REPORT_HEAD = "(From Coder: ";
 /** What Gloopy reads when Coder is done: { state, title, text }. The words inside are Coder's, as information. */
 export function coderReport({ chat, title, state, text, pages = [] }) {
   // (Only the names and addresses the page itself has, on lines of the app's own.)
@@ -116,7 +118,7 @@ export const reportShown = ({ title, state }) => (state === "done" ? "Coder fini
 /** The person's own words in a conversation: never an app's note, Coder's report or what a call from outside carried. */
 export function personWords(messages, now = "") {
   const own = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user" && !m.appNote && !m.agentNote && !m.summary).map((m) => (typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("\n") : ""));
-  return [...own, String(now || "")].filter((t) => !t.startsWith(REPORT_HEAD) && !isLineReport(t) && !t.startsWith(PHONE_HEAD)).map((t) => (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t)).join("\n");
+  return [...own, String(now || "")].map(ownOf).filter((t) => !t.startsWith(REPORT_HEAD) && !isLineReport(t) && !t.startsWith(PHONE_HEAD)).map((t) => (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t)).join("\n");
 }
 const plain = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Whether the person named this project or folder themselves: the last part of its name is in their words. */

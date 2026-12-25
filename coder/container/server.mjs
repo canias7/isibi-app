@@ -59,6 +59,8 @@ import { makeHandoff, PACK_LOST } from "./coder-handoff.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
+import { socialTools, SOCIAL_LINE } from "./mate-social.mjs";
+import { cleanReply } from "./mate-core.mjs";
 import { mediaTools, MEDIA_LINE } from "./gloopy-media.mjs";
 import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
@@ -8388,9 +8390,12 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     let hookBase = "/api/coder/gloopy-hook/";
     try { if (body.egress && typeof body.egress.url === "string" && /^https?:\/\//.test(body.egress.url)) hookBase = new URL(body.egress.url).origin + "/api/coder/gloopy-hook/"; } catch { /* the relative address */ }
     // (Gloopy's context as pieces, for its conversation, not its system message: 2026-11-15, the owner: "yes pls".)
-    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), accounts: Array.isArray(body.accounts) ? body.accounts : [], contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
+    // (WHAT IT DOES WITH THE OTHER MATES and with the person's messages, mate-social.mjs: its tools for this turn.)
+    const socialFor = (me, zone) => socialTools({ self: me, zone, said: [personWords(body.messages, body.text)] });
+    const social = gloopy && self ? socialFor(self, typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "") : gHere && gHere.self ? socialFor(gHere.self, gHere.zone) : null;
+    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, matesLine: social ? social.matesLine : "", memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), accounts: Array.isArray(body.accounts) ? body.accounts : [], contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
     const hereBrowser = !!(gHere && previewHub);
-    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ here: true, skills: skillsOf, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), accounts: Array.isArray(gHere.accounts) ? gHere.accounts : [], contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
+    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ here: true, skills: skillsOf, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, matesLine: social ? social.matesLine : "", memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), accounts: Array.isArray(gHere.accounts) ? gHere.accounts : [], contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
     // A SAVED LOGIN (2026-11-09; src/gloopy-vault.mjs): this service asks Coder's Worker for the one login of the site the
     // browser is on, with this job's own pass, and types it into the page itself; nothing of it reaches the AI.
     const eg = body.egress && typeof body.egress === "object" ? body.egress : null;
@@ -9438,6 +9443,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       { const on = gloopy ? body.finders : gHere ? gHere.finders : null, o = gloopy ? gloopyOpts : hereOpts; if (Array.isArray(on) && on.length && o.tools) Object.assign(o, { tools: [...o.tools, FIND_TOOL], holdBack: [...o.holdBack, FIND_TOOL.function.name] }); }
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
       if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100) });
+      // (THE OTHER MATES, a routine to suggest, a reaction or a quote: mate-social.mjs.)
+      if (social) { const o = gloopy ? gloopyOpts : hereOpts; Object.assign(o, { social, replied: cleanReply(body.reply), system: o.system + SOCIAL_LINE, tools: [...o.tools, ...social.tools] }); }
       // (CODING HANDED TO CODER, gloopy-coder.mjs: in the cloud asked of the Worker, only when it says this account has Coder's cloud; on
       // this computer asked of the page, which starts a local chat. A project or folder only when the person named it.)
       const toCoder = (go) => async (args) => {

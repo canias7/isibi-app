@@ -11,6 +11,8 @@ export const M = Object.freeze({
   fileMax: 25 * 1024 * 1024, teamBytes: 20 * 1024 * 1024 * 1024,
   picMax: 200 * 1024,
   groups: 500, sockets: 8,
+  /** A line carries nothing after this long: its page asks for a new one, and so passes the teams' check again. */
+  lineMs: 10 * 60_000,
   /** How many messages one answer holds, and how far behind a page may be before it starts again. */
   page: 40, behind: 300,
   /** How long who is in the team is trusted before it is asked again (every change also tells the room at once). */
@@ -37,6 +39,11 @@ export async function room(env, teamId, op, args = {}, who = null) {
   const r = await env.TEAM_ROOM.get(env.TEAM_ROOM.idFromName(teamId)).fetch("https://room/", { method: "POST", body: JSON.stringify({ op, args, who, team: teamId }) });
   if (!r.ok) throw new Error("room: " + r.status);
   return r.json();
+}
+/** How a team's people must sign in changed, or somebody's way in ended: every open line is closed, and each comes back only through the teams' one check. */
+export async function renewLines(env, teamId) {
+  if (!env.TEAM_ROOM || !messagesOn(env)) return;
+  try { await room(env, teamId, "renew"); } catch (e) { console.log("messages: " + String((e && e.message) || e).slice(0, 120)); }
 }
 /** Something changed in who is in a team (joined, left, renamed, deleted…): its room hears of it now. Never in the way of that change. */
 export async function tellRoom(env, teamId) {

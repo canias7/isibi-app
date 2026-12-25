@@ -22,7 +22,23 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Lost connection:** what you write waits and goes once, in order. Drafts are kept.
 - **Leaving:** out of the team, out of Messages at once. What was written stays with the name. A deleted team's messages go after 14 days.
 - **Cost:** about nothing for 10 people, $0 to $6 a month for 100, and $22 to $55 for 1,000 (an estimate).
-- Before it is turned on: a new version of the apps, and the phone's side menu needs its "Messages" line.
+- On a phone it is a third button at the bottom, after Mate and Coder.
+- Before it is turned on: a new version of the desktop app.
+
+## 2026-12-25: Teams, a secure workspace: company sign-in and two steps for everyone (built, switched off)
+
+- **Off with the teams.** Nothing changes for anybody until teams are switched on.
+- **Security, in the team's Settings**, for the team's owner only. **Two-step sign-in for everyone:** one switch, and a list of who has it. Someone
+  without it sets it up before the team opens; their Personal place stays open.
+- **Company sign-in** with Google, Microsoft, Okta or another: prove the web domain, copy two values, connect, test, turn on. The owner keeps a
+  way back in, so nobody is locked out. New people come only when invited, unless the owner lets them join by themselves (each can add a seat).
+- **Signing in:** type the work email and press "Continue to your company". It works on the website, the desktop app and the phone app.
+- **Personal stays private.** The company's sign-in opens the team and nothing else, even when the email is the same.
+- **Leaving is at once:** removed from the team, or the company's sign-in off, and the next click is refused.
+- **Lost phone:** the owner can ask for someone's second step to come off. It takes 24 hours, and the person is told and can stop it.
+- **To switch it on:** Supabase's Pro plan with SAML on, one address on its list, one key on the Worker, a new desktop app build. The
+  steps and the price are in `coder/README.md`, "A team's security".
+- Tests: `team-secure-1225`, `team-security-page-1225`.
 
 ## 2026-12-25: Teams (built, switched off)
 
@@ -40,7 +56,6 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
-- Not in it yet: signing in with the company's account and two steps for everybody (a place is ready in Settings).
 
 ## 2026-12-25: The new first page of gofarther.dev
 
@@ -53,6 +68,21 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Teams and Plans are hidden** until they are ready, each with its own switch on the server: `LANDING_TEAMS_ON` and `LANDING_PLANS_ON`.
 - The desktop app, the phone app and anyone signed in see what they saw before. The old "Ask Coder" box stays only in the phone app's first page.
 - Tests: `landing-1225`. The page also has a dark version, for someone who chose Dark.
+
+## 2026-12-25: Mates in a group, replies, sharing, live pages (built, not live yet)
+
+- **Group chats:** press +, New group, pick 2 to 6 Mates. @name chooses who answers; without it, the one whose job fits. They can hand work to
+  each other. After 6 turns without you they stop and wait. Stop stops all. A card or a password is answered in that Mate's own chat.
+- **Hand-over outside a group:** one Mate can pass work to another, 5 times at most for one message of yours.
+- **Reply and react** to a message, both ways: hover on a computer, hold on a phone.
+- **Suggested routines:** "Do this every Monday at 9:00?" with Add or Dismiss. One at a time; a dismissed one is not offered again.
+- **Share a Mate** with a link: its setup only, never chats, memory, files, logins or keys. Both sides see the list first.
+- **Bring memory from another assistant:** copy a text, paste its answer, remove lines, save.
+- **Live pages:** numbers that refresh, and buttons that ask Run or Cancel. Other people see the saved numbers and no buttons. Cloud Mates only.
+- Groups, hand-overs, replies, routines, sharing and memory work for Mates on this computer too; a local group moves on only while the app runs.
+- New rows on Permissions for what Mate does by itself, all on Always allow to begin with.
+- Tried with a pretend AI only. Not tried live with the real AI.
+- Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
 
 ## 2026-12-25: Mate can use your phone
 

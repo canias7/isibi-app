@@ -108,11 +108,13 @@ const Auth = (() => {
   // SIGNIN-WORDS-END
   /** A code is emailed (a new email's first code also makes its account); the ticket is kept for the code step. A broken
    *  address ("a@b..com") is refused here, before anything is sent. */
-  async function sendCode(email) {
+  // (THROUGH THEIR COMPANY, 2026-12-25: the server answers { step: "company", domain } for an address whose team signs in there;
+  //  `mail`: a code all the same. An older desktop app or Worker just sends the code.)
+  async function sendCode(email, mail) {
     const e = cleanEmail(email);
     if (!e) { const err = new Error('Enter a valid email.'); err.status = 400; throw err; }
-    if (APP) return appDo('sendCode', { email: e });
-    const d = await post('signin', { email: e }); ticket = d.ticket || ''; return d;
+    if (APP) return appDo('sendCode', { email: e, company: !mail });
+    const d = await post('signin', { email: e, ...(mail ? {} : { company: true }) }); if (d.step === 'company') return d; ticket = d.ticket || ''; return d;
   }
   /** The emailed code, with the ticket → signed in, with the proof. */
   async function verifyCode(email, code, type) {
@@ -233,12 +235,24 @@ const Auth = (() => {
   // keeps it here, and sends only its SHA-256 to the start; the finished sign-in is handed out only with the secret.
   const OAUTH_KEY = 'gf_oauth_k';
   const b64 = (bytes) => { let t = ''; for (const b of new Uint8Array(bytes)) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-  /** The address that starts the provider's sign-in (the secret is kept for the claim, 10 minutes). */
-  async function oauthStart(provider, desktop) {
-    if (APP) { await appDo('oauth', { provider }); return ''; } // (the app opened the browser)
+  /** A secret kept here for the claim, 10 minutes → its SHA-256, which is all that is sent. */
+  async function oauthKeep() {
     const k = b64(crypto.getRandomValues(new Uint8Array(32)));
     try { localStorage.setItem(OAUTH_KEY, JSON.stringify({ k, x: Date.now() + 10 * 60 * 1000 })); } catch (e) { throw new Error('Sign-in needs this browser to keep a little data. Use email instead.'); }
-    const h = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)));
+    return b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)));
+  }
+  /** The company's own sign-in page, for an email or a domain → its address ('' when the desktop app opened the browser). */
+  async function ssoStart(who, from) {
+    if (APP) { await appDo('sso', { email: who.email || 'a@' + who.domain }); return ''; }
+    const d = await post('sso/start', { ...who, h: await oauthKeep(), from });
+    if (!/^https:\/\//.test(d.url || '')) throw new Error('Something went wrong. Try again.');
+    return d.url;
+  }
+  const oauthWaiting = () => { try { return Date.now() < JSON.parse(localStorage.getItem(OAUTH_KEY)).x; } catch (e) { return false; } };
+  /** The address that starts the provider's sign-in. */
+  async function oauthStart(provider, desktop) {
+    if (APP) { await appDo('oauth', { provider }); return ''; } // (the app opened the browser)
+    const h = await oauthKeep();
     return '/api/auth/oauth/start?' + new URLSearchParams({ provider, h, from: desktop ? 'desktop' : 'web' }).toString();
   }
   /** The finished sign-in (its one-time id from the address) → signed in, with the proof. */
@@ -250,6 +264,8 @@ const Auth = (() => {
     const d = await post('oauth/claim', { id, k: kept.k });
     save({ ...d.session, proof: d.proof });
     if (!session) throw new Error('Sign-in didn\u2019t finish. Try again.');
+    // (Signed in through a company: that opens one team, and this page is in it from the start.)
+    if (d.place) { place = okPlace({ ...d.place, person: session.user && session.user.id }); try { const t = JSON.stringify(place); sessionStorage.setItem(PLACE_KEY, t); localStorage.setItem(PLACE_KEY, t); } catch (e) { /* for as long as the page is open */ } }
     await arrived();
     return session;
   }
@@ -367,7 +383,7 @@ const Auth = (() => {
     appNote: () => { const n = appNote; appNote = ''; return n; },
     /** A browser's sign-in came back needing its two-factor code, or didn't finish; or a sign-out wasn't confirmed. */
     onApp: (fn) => { if (APP && APP.onSignin) APP.onSignin((v) => { if (v.mfa) appWaits = true; fn(v); }); },
-    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa, twoFactor, cleanEmail,
+    sendCode, verifyCode, oauthStart, oauthClaim, oauthWaiting, ssoStart, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa, twoFactor, cleanEmail,
     isSignedIn: () => !!session && !session.mfa,
     /** Signed in, waiting for the two-factor code. */
     mfaPending: () => appWaits || (!!session && !!session.mfa),

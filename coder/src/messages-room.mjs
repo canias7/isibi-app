@@ -150,7 +150,16 @@ export class MessagesRoom {
 
   // ── the open pages ──
   /** Each open line, once it has said hello: { ws, a } (`a`: whose it is, whether it is in front of them, and which chat it shows). */
-  lines(uid) { return this.state.getWebSockets(...(uid ? [uid] : [])).map((ws) => ({ ws, a: ws.deserializeAttachment() })).filter((x) => x.a && x.a.ready); }
+  lines(uid) {
+    const old = Date.now() - M.lineMs;
+    return this.state.getWebSockets(...(uid ? [uid] : [])).map((ws) => ({ ws, a: ws.deserializeAttachment() })).filter((x) => {
+      if (!x.a || !x.a.ready) return false;
+      if (x.a.at > old) return true;
+      // (Whoever has it open may have been signed out since: nothing more is said on it.)
+      this.renew(x.ws, x.a); return false;
+    });
+  }
+  renew(ws, a) { try { if (a) ws.serializeAttachment({ ...a, ready: false }); ws.close(4409, "again"); } catch { /* closed */ } if (a && a.ready && a.vis) this.presence(a.uid, true); }
   say(uid, o) { const s = JSON.stringify(o); for (const { ws } of this.lines(uid)) { try { ws.send(s); } catch { /* closing */ } } }
   hereNow() { return new Set(this.lines().filter((x) => x.a.vis).map((x) => x.a.uid)); }
   /** Everybody's lists again (who is in the team changed, or a chat did). `only`: these people. */
@@ -168,7 +177,7 @@ export class MessagesRoom {
     const pair = new WebSocketPair(), had = this.state.getWebSockets(k.uid);
     if (had.length >= M.sockets) { try { had[0].close(4408, "too many"); } catch { /* closed */ } }
     this.state.acceptWebSocket(pair[1], [k.uid]);
-    pair[1].serializeAttachment({ uid: k.uid, ready: false, vis: false, chat: "" });
+    pair[1].serializeAttachment({ uid: k.uid, at: Date.now(), ready: false, vis: false, chat: "" });
     return new Response(null, { status: 101, webSocket: pair[0], headers: { "sec-websocket-protocol": "gf-messages" } });
   }
   async webSocketMessage(ws, data) {
@@ -177,6 +186,7 @@ export class MessagesRoom {
     let b; try { b = JSON.parse(data) || {}; } catch { return; }
     try { await this.sync(); } catch { /* the last word on who is in it still holds */ }
     if (!this.person(a.uid)) { ws.close(4403, "gone"); return; }
+    if (!(a.at > Date.now() - M.lineMs)) return this.renew(ws, a);
     const was = this.hereNow().has(a.uid), at = () => { a.vis = b.vis === true; a.chat = typeof b.chat === "string" ? b.chat.slice(0, 40) : ""; ws.serializeAttachment(a); };
     if (b.t === "hello") { a.ready = true; at(); ws.send(JSON.stringify({ t: "hello", ...this.since(a.uid, b.since) })); this.presence(a.uid, was); }
     else if (!a.ready) return;
@@ -193,6 +203,7 @@ export class MessagesRoom {
     const { op, args = {}, who, team: t } = await request.json();
     if (!TEAM_ID.test(String(t || "")) || (this.team && this.team !== t)) return Response.json(no("gone"));
     if (!this.team) { this.team = t; this.set("team", t); }
+    if (op === "renew") { this.tickets.clear(); for (const ws of this.state.getWebSockets()) this.renew(ws, ws.deserializeAttachment()); return Response.json({ ok: true }); }
     if (op === "sync") { await this.sync(true); return Response.json({ ok: true }); }
     const f = who && Object.hasOwn(OPS, op) ? OPS[op] : null;
     if (!f) return Response.json(no("op"), { status: 400 });

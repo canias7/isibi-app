@@ -102,29 +102,31 @@
   async function mates() { if (!live() || Date.now() - A.matesAt < 60000) return; A.matesAt = Date.now(); const team = A.team, r = await get('/mates').catch(() => null); if (team === A.team && r && r.status === 200) { A.mates = r.data.mates; draw(); } }
 
   // ── THE LINE: a WebSocket; while it is down, a look every few seconds. Both say the last change they have, and get the rest once ──
-  const L = { ws: null, up: false, tries: 0, t: 0, poll: 0, pong: 0, beat: 0 };
+  const L = { ws: null, up: false, tries: 0, t: 0, poll: 0, pong: 0, beat: 0, old: 0 };
   async function connect() {
     clearTimeout(L.t); if (!live() || L.ws || !seen()) return;
     const team = A.team; L.ws = 'asked';
     const r = await call('/messages/' + team + '/ticket', { method: 'POST', body: '{}' }).catch(() => null);
     if (team !== A.team || L.ws !== 'asked') return;
-    if (r && r.status === 403) { L.ws = null; return left(why(r)); }
+    if (r && r.status === 403) { L.ws = null; return left(why(r), r); }
     if (!r || r.status !== 200 || typeof WebSocket === 'undefined') { L.ws = null; return again(); }
     let ws; try { ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/api/coder/messages/' + team + '/live', ['gf-messages', r.data.ticket]); } catch (e) { L.ws = null; return again(); }
     L.ws = ws;
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', since: A.rev, vis: seen(), chat: shown() ? A.open : '' }));
     ws.onmessage = (e) => { if (L.ws !== ws) return; if (e.data === 'pong') { L.pong = 0; return; } let d; try { d = JSON.parse(e.data); } catch (x) { return; } heard(d); };
-    ws.onclose = (e) => { if (L.ws !== ws) return; down(); if (e.code === 4403) return left('You are not in this team any more.'); again(e.code === 4408); };
+    ws.onclose = (e) => { if (L.ws !== ws) return; down(); if (e.code === 4403) return left('You are not in this team any more.'); if (e.code === 4409) { L.tries = 0; return connect(); } again(e.code === 4408); };
   }
-  function down() { L.ws = null; L.up = false; clearInterval(L.beat); L.pong = 0; drawState(); }
+  function down() { L.ws = null; L.up = false; clearInterval(L.beat); clearTimeout(L.old); L.pong = 0; drawState(); }
   function again(slow) { clearTimeout(L.t); L.tries++; L.t = setTimeout(connect, slow ? 60000 : Math.min(30000, 700 * 2 ** Math.min(L.tries, 6)) * (0.8 + Math.random() * 0.4)); if (!L.poll) L.poll = setInterval(look, 8000); drawState(); }
-  function drop() { const ws = L.ws; L.ws = null; L.up = false; clearTimeout(L.t); clearInterval(L.poll); L.poll = 0; clearInterval(L.beat); if (ws && ws.close) { try { ws.close(1000); } catch (e) { /* closed */ } } }
-  async function look() { if (L.up || !live() || !seen()) return; const team = A.team, r = await get('/changes?since=' + (A.rev || 0)).catch(() => null); if (team !== A.team || L.up || !r) return; if (r.status === 403) return left(why(r)); if (r.status !== 200) { if (!A.loaded) { A.error = why(r); draw(); } return; } if (!r.data.same) fresh(r.data); }
+  function drop() { const ws = L.ws; L.ws = null; L.up = false; clearTimeout(L.t); clearInterval(L.poll); L.poll = 0; clearInterval(L.beat); clearTimeout(L.old); if (ws && ws.close) { try { ws.close(1000); } catch (e) { /* closed */ } } }
+  async function look() { if (L.up || !live() || !seen()) return; const team = A.team, r = await get('/changes?since=' + (A.rev || 0)).catch(() => null); if (team !== A.team || L.up || !r) return; if (r.status === 403) return left(why(r), r); if (r.status !== 200) { if (!A.loaded) { A.error = why(r); draw(); } return; } if (!r.data.same) fresh(r.data); }
   const tellLine = (o) => { if (L.up && L.ws && L.ws.readyState === 1) { try { L.ws.send(JSON.stringify(o)); return true; } catch (e) { /* closing */ } } return false; };
   const here = () => { tellLine({ t: 'at', vis: seen(), chat: shown() ? A.open : '' }); };
   function heard(d) {
     if (d.t === 'hello') {
-      L.up = true; L.tries = 0; clearInterval(L.poll); L.poll = 0; clearInterval(L.beat);
+      L.up = true; L.tries = 0; clearInterval(L.poll); L.poll = 0; clearInterval(L.beat); clearTimeout(L.old);
+      // (The server says nothing more on a line after ten minutes: a new one is taken before that.)
+      L.old = setTimeout(() => { const ws = L.ws; down(); try { ws.close(1000); } catch (e) { /* gone */ } connect(); }, 9 * 60000);
       L.beat = setInterval(() => { if (L.pong) { const ws = L.ws; down(); try { ws.close(); } catch (e) { /* gone */ } return connect(); } L.pong = 1; try { L.ws.send('ping'); } catch (e) { /* closing */ } }, 25000);
       return fresh(d);
     }
@@ -135,7 +137,10 @@
     if (d.t === 'typing') { const m = A.typing.get(d.chat) || new Map(); m.set(d.uid, Date.now() + 5000); A.typing.set(d.chat, m); drawTyping(); setTimeout(drawTyping, 5100); }
   }
   /** Out of the team, or it is gone. */
-  function left(text) { drop(); const team = A.team; pops.slice().forEach((p) => p.shut()); A = { on: A.on, teams: A.teams.filter((t) => t.id !== team), team: '', ...nil(), error: text }; pics.clear(); if (window.gfTeam) window.gfTeam.load(); if (shown()) address(true); drawAll(); drawSpot(); }
+  function left(text, r) {
+    // (Still in it, but not with this sign-in: the company's own, or two steps. Nothing stays on the page; team.js says what to do, and Try again asks anew.)
+    const team = A.team, stays = r && r.data && r.data.place && !['gone', 'off'].includes(r.data.place);
+    drop(); pops.slice().forEach((p) => p.shut()); A = { on: A.on, teams: stays ? A.teams : A.teams.filter((t) => t.id !== team), team: stays ? team : '', ...nil(), error: text }; pics.clear(); if (window.gfTeam) window.gfTeam.load(); if (shown()) address(true); drawAll(); drawSpot(); }
 
   // ── OPENING A CHAT ──
   async function load(id, o = {}) {
@@ -525,7 +530,7 @@
   }
 
   // ── COMING AND GOING ──
-  async function start() { if (!live()) return; const team = A.team, r = await get('/start').catch(() => null); if (team !== A.team) return; if (r && r.status === 403) return left(why(r)); if (!r || r.status !== 200) { A.error = r && r.data && r.data.error ? r.data.error : 'Messages could not be loaded.'; return draw(); } lists(r.data); A.pend = store.get(key('p'), []); fresh({ ...r.data, msgs: [] }); if (shown()) goTo(); connect(); }
+  async function start() { if (!live()) return; const team = A.team, r = await get('/start').catch(() => null); if (team !== A.team) return; if (r && r.status === 403) return left(why(r), r); if (!r || r.status !== 200) { A.error = r && r.data && r.data.error ? r.data.error : 'Messages could not be loaded.'; return draw(); } lists(r.data); A.pend = store.get(key('p'), []); fresh({ ...r.data, msgs: [] }); if (shown()) goTo(); connect(); }
   let want = null, placeWas = '';
   /** The chat asked for, or on a wide screen the last one. */
   function goTo() { const w = want; want = null; if (w && chatOf(w)) return openChat(w, { replace: true }); if (w) toast('That chat is not there, or not for you.'); if (!A.open && !narrow()) { const x = chatOf(store.get(key('last'), '')) || sorted().find((y) => !y.archived); if (x) openChat(x.id, { replace: true }); } }

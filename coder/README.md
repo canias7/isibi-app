@@ -1135,6 +1135,21 @@ tool holds until the job ends. With no cloud for the account, the list, the rule
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
 
+**Mates together, and with the person's messages** (2026-12-25).
+- **The rules** are one file, `container/mate-core.mjs`, copied to `public/mate-core.js` by `node make-mate-core.mjs` (a test compares them):
+  who answers, whose turn is next, the limits (`TURNS_MAX` 6 turns in a group without the person, `HANDS_MAX` 5 hand-overs for one message outside).
+  Who answers is picked by words in the name and the job, with no AI call.
+- **Groups:** `src/mate-groups.mjs` (`/api/coder/gloopy/groups…`, records under `coder/<uid>/gloopy/`), `public/mate-groups.js` and `.css`. A
+  member's turn is an ordinary turn in its own chat, given what was said in the group since its last one; cards and secrets stay in that chat.
+- **The tools** `hand_over`, `suggest_routine` and `react` are `container/mate-social.mjs`; an offered routine is `src/mate-routines.mjs`.
+- **On this computer:** `public/mate-here.js` answers the same requests from what this computer keeps (localStorage, by account), and the page
+  runs the turns through `gloopy-here.js`. A group moves on only while the app runs.
+- **Sharing:** `src/mate-share.mjs`, `public/mate-share.js`. `coder-shared/mate-<id>.json` holds the copy made when the person pressed the button.
+  Text that looks like a key is refused; a skill goes without its settings. Bringing a memory over is `bring()` in the same page file.
+- **Live pages:** `container/mate-live.mjs`, `src/mate-live.mjs`, `public/mate-live.js`. The page's own code gets the saved values and can ask for a
+  button by name; the window around it, never the page, talks to the server and shows Run or Cancel. Only the owner's window can.
+- Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
+
 **Mate's pictures and videos** (2026-12-25; `container/gloopy-media.mjs`, `src/gloopy-media.mjs`, `public/gloopy-made.js`): the tools `create_image` and
 `create_video`. The Worker makes them with the app's own AI key (`XAI_API_KEY`); the machine asks at `POST /gloopy-media` with its job's pass, a local
 Mate through its desktop call `mate_media`. A video is started, then looked at every 5 seconds. The cloud's are kept as Mate's files; a local one's go to
@@ -5072,7 +5087,7 @@ a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person
 | `src/team-routes.mjs` | `/api/coder/team…`; `src/team-parts.mjs`, `src/team-mail.mjs` help it |
 | `src/team-stripe.mjs` | paying: checkout, seats, yearly, packs, what Stripe says now |
 | `src/team-chats.mjs`, `src/team-profile.mjs`, `src/team-shared.mjs` | reading chats; name and picture (`teammate` gives one to a teammate); what is shared and what is off |
-| `public/team.js`, `public/team-pages.js`, `public/team.css` | the switch, the yes, invites and making a team; the team's pages. `gfTeam.security` draws Settings > Security |
+| `public/team.js`, `public/team-pages.js`, `public/team.css` | the switch, the yes, invites and making a team; the team's pages. `gfTeam.security` draws its Security (`team-security.js`) |
 | `desktop/account.js` `setPlace` | the whole app goes to one place, local chats too |
 
 Tests: `test/team-seats.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
@@ -5322,6 +5337,49 @@ does the codes; only the Worker talks to Supabase (`src/coder-twofactor.mjs`, th
   one session (sent after the proof, `<proof>.<pass>`). A stolen session token is useless on another machine: it has no pass,
   and without the private key no pass can be made; a pass only works for its own session; turning two-factor off and on makes a
   new factor, which ends every old trust and pass. Without safeStorage the desktop app keeps no trust.
+
+## A team's security: company sign-in and two steps for everyone (2026-12-25, off)
+
+Off with the teams (`CODER_TEAMS`). Security in the team's own Settings, for its Owner alone; `public/team-security.js` draws it, through
+`gfTeam.security` (`team-pages.js`).
+
+**Where the rules are**
+
+- `src/team-secure.mjs`: the rules on the team's own record, inside its Durable Object. `gate()` is asked on **every** call in a team's place
+  (`team-place.mjs` memberNow), not only at sign-in. It keeps hashes of sessions, never a token.
+- `src/team-sso.mjs`: the sign-in itself (`/api/auth/sso/start` and `/callback`), and `admin()`, the only place the service key is used.
+- `src/team-domains.mjs`: domains (a TXT line, asked of two public name services) and reading a company's metadata safely.
+- `src/team-secure-routes.mjs`: the page's calls (`/api/coder/team/<id>/security/*`).
+
+**What holds**
+
+- Supabase checks the signed answer. The Worker then reads who it is from Supabase, never from the address or from what a person can edit. An
+  address outside the domains the team proved is refused, whatever the company says. One team has a domain at a time; public mail domains
+  are refused.
+- A company account and an email account with the same address are two accounts, and are never joined. The team's record knows both as one
+  person with one place. A company session comes with its team's place, and the server refuses it anywhere else, Personal too.
+- The company's own id for a person is pinned the first time. Another id at the same address is refused until the Owner lets it in.
+- A company sign-in lasts 12 hours (`SSO_MS`). Schedules go on for 7 days after a person's last one (`WORK_MS`). Being removed, switching it
+  off and disconnecting end access on the next call.
+- "Everyone uses it" needs a test that worked and a second step for the Owner, who keeps a way back in: an email code and
+  that step, so a set-up that went wrong never locks the team.
+- Deleting a team disconnects its company and frees its domains; brought back, its Owner sets them up again.
+- A second step asked to come off waits 24 hours (`RESET_MS`); its owner is told and can stop it, and using it stops it.
+- A metadata link must be https to a public address, each hop looked up again, at most 512 KB. XML is left to Supabase; a DOCTYPE is refused.
+
+**Setting it up (nothing is set yet)**
+
+1. Supabase on the Pro plan or above. Dashboard > Authentication > Sign In / Providers > SAML 2.0: on.
+2. Dashboard > Authentication > URL Configuration: add `https://gofarther.dev/api/auth/sso/callback**` to the redirect list, and the same
+   for each test copy. Without it people land on the first page instead.
+3. The Worker's secret `SUPABASE_SERVICE_KEY`: Supabase's service (secret) key. Without it the page says "Not switched on at Go Farther yet".
+4. The invites' email (the teams' own set-up): it also sends the word that a second step will come off.
+5. A new build of the desktop app. The phone app needs 1.1 or newer, whose sign-ins already come back (`public/phone-app.js`).
+
+The price is Supabase's: 50 people a month through company sign-in are included, then $0.015 each
+([their page](https://supabase.com/docs/guides/platform/manage-your-usage/monthly-active-users-sso)). Two-step sign-in with an app costs nothing.
+
+Tests: `team-secure-1225` (attacks, through the real Worker), `team-security-page-1225` (the page, end to end), with `secure-fakes.mjs`.
 
 ## The Permissions page (2026-12-15)
 

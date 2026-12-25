@@ -36,6 +36,8 @@ function fromWorker(d, name) {
     access_token: s.access_token, refresh_token: String(s.refresh_token || ""), expires_at: Number(s.expires_at) || 0,
     user: { id: String(u.id || ""), email: String(u.email || ""), ...(u.name ? { name: String(u.name).slice(0, 80) } : {}) },
     proof: String((d && d.proof) || ""), ...(name ? { name } : {}),
+    // (Signed in through a company: that opens one team, and the app is in it from the start.)
+    ...(d.place && /^[0-9a-f]{12}$/.test(d.place.id) && /^[0-9a-f-]{36}$/.test(String(d.place.uid || "")) ? { place: { id: d.place.id, uid: d.place.uid } } : {}),
   });
 }
 
@@ -176,11 +178,13 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
 
   // ── THE EMAIL AND ITS CODE ──
   /** A code is emailed (a new email's first code also makes its account). */
-  async function sendCode(email) {
+  // (`company`: the page knows the step where an address's company signs its people in, 2026-12-25; the voice view's card asks for a code.)
+  async function sendCode(email, company = false) {
     const e = SI.cleanEmail(email);
     if (!e) return { error: "Enter a valid email." };
     try {
-      const d = await post("/api/auth/signin", { email: e });
+      const d = await post("/api/auth/signin", { email: e, ...(company ? { company: true } : {}) });
+      if (d.step === "company") return { ok: true, email: e, step: "company", domain: String(d.domain || "") };
       pending = { email: e, ticket: String(d.ticket || ""), type: String(d.type || "email") };
       return { ok: true, email: e };
     } catch (err) { return fail(err); }
@@ -212,6 +216,16 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     oauth = { k, provider, x: now() + OAUTH_MS };
     const h = b64url(crypto.createHash("sha256").update(k).digest());
     return { url: base + "/api/auth/oauth/start?" + new URLSearchParams({ provider, h, from: "desktop" }).toString(), provider };
+  }
+  /** Their company's sign-in (2026-12-25): the server says where, for an address whose team signs in there; back as above. */
+  async function ssoStart(email) {
+    const e = SI.cleanEmail(email), k = b64url(random(32));
+    if (!e) return { error: "Enter a valid email." };
+    try {
+      const d = await post("/api/auth/sso/start", { email: e, h: b64url(crypto.createHash("sha256").update(k).digest()), from: "desktop" });
+      oauth = { k, provider: "company", x: now() + OAUTH_MS };
+      return { url: String(d.url || "") };
+    } catch (err) { return fail(err); }
   }
   function oauthCancel() { oauth = null; return { ok: true }; }
   const oauthWaiting = () => !!oauth && now() < oauth.x;
@@ -372,7 +386,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
 
   const ready = () => !!session && !session.mfa;
   return {
-    sendCode, resend, back, verify, oauthStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut, deleteAccount,
+    sendCode, resend, back, verify, oauthStart, ssoStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut, deleteAccount,
     mfaVerify, needCode, checkCode, twoFactor, setPlace,
     signedIn: ready,
     /** Signed in, waiting for the two-factor code. */

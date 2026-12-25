@@ -1,15 +1,15 @@
 // THE FIRST PAGE'S SERVER SIDE (2026-12-25; the page: public/index.html #gfLanding, landing-boot.js, landing.js).
 //
 // TWO PARTS WAIT BEHIND THEIR OWN SWITCH, both off until set on the Worker:
-//   LANDING_TEAMS_ON   "on"   the Teams part and its link in the menu
+//   LANDING_TEAMS_ON   "on"   the Teams part and its link in the menu (also on by itself while Teams are on)
 //   LANDING_PLANS_ON   "on"   the Plans part, with its prices, and its link in the menu (also on by itself while memberships are on)
 // The ones that are on are written into the page's own tag (<meta name="gf-landing">) as it is served, so nothing on the page
 // moves and no extra call is made. To tie a part to the feature's own switch, change its line in PARTS.
 
-import { plansOn } from "./plan-config.mjs";
+import { plansOn, teamsOn } from "./plan-config.mjs";
 
 export const PARTS = Object.freeze({
-  teams: (env) => env.LANDING_TEAMS_ON === "on",
+  teams: (env) => env.LANDING_TEAMS_ON === "on" || teamsOn(env),
   plans: (env) => env.LANDING_PLANS_ON === "on" || plansOn(env),
 });
 export const landingParts = (env) => Object.keys(PARTS).filter((k) => !!env && PARTS[k](env));

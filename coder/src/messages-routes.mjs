@@ -60,7 +60,7 @@ export async function handleMessages(request, env, ctx, { authUser, coderAllowed
   if (!TEAM_ID.test(id) || parts.length > 3) return json({ error: "not found" }, 404);
   let me;
   try { me = await memberNow(env, id, { uid: user.id }, { user, request }); } catch (e) { if (e instanceof PlaceStop) return stopAnswer(e); throw e; }
-  const who = { uid: me.uid, works: me.works }, ask = (op, args) => room(env, id, op, args, who), as = { id: me.place, email: user.email, person: me.uid, place: me };
+  const who = { uid: me.uid, works: me.works }, ask = (op, args) => room(env, id, op, args, who), as = { id: me.place, email: user.how && user.how.sso ? me.email : user.email, person: me.uid, place: me };
 
   if (m === "GET") {
     if (parts.length === 2) switch (what) {

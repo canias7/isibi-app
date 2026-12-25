@@ -109,7 +109,7 @@ test("ER-4 the website: Auth.sendCode refuses a bad address before anything is s
   for (const typed of BAD.filter(Boolean)) await assert.rejects(Auth.sendCode(typed), (e) => e.message === "Enter a valid email." && e.status === 400, JSON.stringify(typed));
   assert.deepEqual(sent, []);
   await Auth.sendCode("  Me+X@Example.com ");
-  assert.deepEqual(sent, [{ url: "/api/auth/signin", body: { email: "me+x@example.com" } }]);
+  assert.deepEqual(sent, [{ url: "/api/auth/signin", body: { email: "me+x@example.com", company: true } }]);
   // The card (app.js), with a tiny stand-in page: "a@b..com" → the message, nothing sent.
   const el = () => { const classes = new Set(); const on = {}; return { hidden: false, textContent: "", value: "", innerHTML: "", disabled: false, dataset: {}, on, style: {}, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, v) => ((v === undefined ? !classes.has(c) : v) ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) }, addEventListener(t, f) { (on[t] = on[t] || []).push(f); }, focus() {}, setAttribute() {}, removeAttribute() {} }; };
   const els = new Proxy({}, { get: (o, id) => (o[id] = o[id] || el()) });

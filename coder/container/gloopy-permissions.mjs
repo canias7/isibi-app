@@ -67,6 +67,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_video", label: "Create videos", hint: "Makes short videos (each one uses Grok)", tools: ["create_video"], does: "create a video" },
   { key: "t_getfiles", label: "Get files you sent it", hint: "Opens again a file you sent, or one it made before", tools: ["files"], when: (a) => a.action === "get" || a.action === "list", does: "get the files you sent it for this job", job: true, from: "t_files" },
   { key: "t_page", label: "Publish pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "publish a page" },
+  { key: "t_live", label: "Live pages", hint: "Puts numbers that refresh and buttons in a page. A button asks you each time you press it", tools: ["page"], when: (a) => !!(a.live && typeof a.live === "object" && Object.values(a.live).some((l) => Array.isArray(l) && l.length)), under: "t_page", does: "publish a page with live numbers or buttons" },
   { key: "t_ask", label: "Ask you questions", hint: "Asks when it can’t choose for you", tools: ["ask_user"], does: "ask you a question", gone: true },
   { key: "t_todo", label: "Checklist", hint: "Shows its steps for a bigger job", tools: ["todo"], does: "show you a checklist for this job", job: true, gone: true },
   { key: "t_hand", label: "Hand you the browser", hint: "Lets you do a step only you can do, like a CAPTCHA", tools: ["handoff"], does: "hand you its browser" },
@@ -77,6 +78,9 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_skill", label: "Skills", hint: "Follows a recipe you saved in Plugins, or a plugin’s", tools: ["skill"], does: "use one of your skills" },
   { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
+  { key: "t_mates", label: "Hand work to another Mate", hint: "Passes a job to the Mate it belongs to, in a group or on its own", tools: ["hand_over"], does: "hand work to another of your Mates" },
+  { key: "t_offer", label: "Suggest routines", hint: "Offers to do again by itself what you ask for often", tools: ["suggest_routine"], does: "suggest a routine", gone: true },
+  { key: "t_react", label: "Reactions", hint: "Reacts to your messages and quotes them", tools: ["react"], does: "react to your message", gone: true },
   // (What it does on the person's phone, 2026-12-25: gloopy-phonetools.mjs. Each says so in its hint.)
   { key: "t_phcal", label: "See your calendar", hint: "Phone only. Reads the events in your phone’s calendar", tools: ["phone_calendar"], does: "look at your phone’s calendar for this job", job: true },
   { key: "t_phcaladd", label: "Add and change events", hint: "Phone only. Never invites anyone", tools: ["phone_calendar"], when: (a) => a.op === "add" || a.op === "change", does: "add or change an event on your phone" },
@@ -96,7 +100,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
  * WHERE A ROW APPLIES, when it is one place only (2026-12-25): "local", a Mate on the person's own computer, which has a folder of its
  * own there; "cloud", one with a computer of its own in the cloud. The page shows a small sign on these rows; every other row holds in both.
  */
-const ONLY = Object.freeze({ t_outside: "local", events: "cloud", t_screen: "cloud", t_files: "cloud", t_getfiles: "cloud", t_page: "cloud", t_keys: "cloud",
+const ONLY = Object.freeze({ t_live: "cloud", t_outside: "local", events: "cloud", t_screen: "cloud", t_files: "cloud", t_getfiles: "cloud", t_page: "cloud", t_keys: "cloud",
   // (The phone is asked through the cloud, by a cloud Mate only.)
   t_phcal: "cloud", t_phcaladd: "cloud", t_phcaldel: "cloud", t_phcontact: "cloud", t_phremind: "cloud", t_phremadd: "cloud", t_phremdel: "cloud", t_phalarm: "cloud", t_phplace: "cloud", t_phphoto: "cloud", t_phopen: "cloud" });
 export const permissionOn = (k) => (Object.hasOwn(ONLY, k) ? ONLY[k] : "");
@@ -133,7 +137,7 @@ export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
 export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
 /** The setting of a kind the owner has not picked. (`start`: its own, while testing too.) */
-export const defaultFor = (k) => (PERMISSIONS.find((p) => p.key === k) || {}).start || (ASK_FIRST.includes(k) ? "ask" : TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
+export const defaultFor = (k) => ASK_FIRST.includes(k) ? "ask" : (PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */
