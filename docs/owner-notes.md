@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The first page's new headline
+
+- "Your new team of @mates is ready." replaces "Your next idea, a little farther." on the first page, in the tab's title and in the picture shown when the
+  address is shared. Three lines on a phone, two on anything wider. It is on the working branch; it goes live with the app's new look.
+- Windows and Mac 0.1.99 are both out.
+
 ## 2026-12-25: The site is live; the desktop apps go out as 0.1.99
 
 - **gofarther.dev has everything built this week.** Memberships and teams stay off. Opened as a visitor on a computer's and a phone's screen: no errors. Not tried yet: signing in there and a chat with the real AI.

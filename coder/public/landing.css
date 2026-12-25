@@ -44,7 +44,8 @@ html.lp-with-teams .lp-nav a[href="#lp-teams"], html.lp-with-plans .lp-nav a[hre
 .lp-hero { text-align: center; padding: 84px 0 92px; }
 #gfLanding .lp-hero h1 { font-size: clamp(52px, 8vw, 104px); line-height: 1.02; letter-spacing: -.07em; }
 .lp-un { position: relative; white-space: nowrap; }
-.lp-un svg { position: absolute; left: 0; bottom: .02em; width: 100%; height: .14em; }
+.lp-ph { display: none; } /* (The headline: two lines on a wide page, three on a phone.) */
+.lp-un svg { position: absolute; left: 0; bottom: -.06em; width: 100%; height: .14em; }
 .lp-un path { stroke-dasharray: 420; animation: lp-draw 1.1s .35s ease-out both; }
 @keyframes lp-draw { from { stroke-dashoffset: 420; } }
 .lp-hero p { font-size: 20px; color: var(--g); margin: 40px auto 38px; max-width: 620px; line-height: 1.75; text-wrap: balance; }
@@ -135,3 +136,4 @@ html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; 
 }
 @media (max-width: 370px) { #gfLanding .lp-hero h1 { font-size: 44px; } .lp-tabs button { padding: 9px 20px; } .lp-foot nav { gap: 18px; } }
 @media (prefers-reduced-motion: reduce) { #gfLanding *, #gfLanding *::before { animation: none !important; transition: none !important; } html.gf-front { scroll-behavior: auto; } }
+@media (max-width: 560px) { .lp-ph { display: inline; } .lp-wd { display: none; } #gfLanding .lp-hero h1 { font-size: min(12vw, 58px); line-height: 1.1; } }

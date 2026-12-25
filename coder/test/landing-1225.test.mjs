@@ -93,7 +93,7 @@ async function open({ width = 1440, height = 900, at = "/", dark = false, calm =
   return { ctx, p, errors, blocked, done: async () => { assert.deepEqual(errors, []); assert.deepEqual(blocked, []); await ctx.close(); } };
 }
 const shows = (p) => p.evaluate(() => { const on = (q) => { const e = document.querySelector(q); return !!e && e.checkVisibility(); }; return { page: on(".lp-hero"), card: on("#gfForm"), oldBar: on(".gf-top"), oldBox: on("#gfAsk"), app: on("#gfShell"), title: document.title }; });
-const FRONT = { page: true, card: false, oldBar: false, oldBox: false, app: false, title: "Go Farther · Your next idea, a little farther" }, CARD = { ...FRONT, page: false, card: true };
+const FRONT = { page: true, card: false, oldBar: false, oldBox: false, app: false, title: "Go Farther · Your new team of @mates is ready" }, CARD = { ...FRONT, page: false, card: true };
 const SESSION = { access_token: "a.b.c", refresh_token: "r", expires_at: Date.now() + 9e6, user: { id: "u1", email: "maya@example.com" }, proof: "p" };
 
 test("LP3 signed out in a browser: the page; Sign in and both Get started open the card; Back, the browser's own Back and the logo come back to where you were", skip, async () => {
