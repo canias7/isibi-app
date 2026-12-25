@@ -109,6 +109,8 @@
       <a href="#cloud-chats">Local and cloud chats</a>
       <a class="dc-sub" href="#cl-choose">Choosing where a chat runs</a>
       <a class="dc-sub" href="#cl-code">What a cloud chat works on</a>
+      <a class="dc-sub" href="#cl-term">Terminal and Preview</a>
+      <a class="dc-sub" href="#cl-continue">Continue a local chat in the cloud</a>
       <a class="dc-sub" href="#cl-archive">Archiving a cloud chat</a>
       <a class="dc-sub" href="#cl-told">Being told when it's done</a>
       <a class="dc-sub" href="#cl-env">Cloud environments</a>
@@ -859,6 +861,21 @@
           <li>In a chat that is going, the repositories are listed under the message box. The <b>+</b> adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The <b>✕</b> takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Auto-fix looks after the first repository's pull request only.</li>
           <li><b>Start from scratch:</b> an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.</li>
           <li>Each cloud chat has its own folder, so two chats never change each other's files.</li>
+        </ul>
+
+        <h3 id="cl-term">Terminal and Preview</h3>
+        <ul>
+          <li><b>Terminal</b>, the button at the top of a cloud chat (on a phone, in its <b>⋯</b> menu), opens a real terminal in the chat's folder on your cloud computer. It has the same variables and network access as Coder's commands. <b>+</b> opens another, up to six. <kbd>Ctrl</kbd>+<kbd>`</kbd> opens and closes the pane. On a phone, a row of keys has Esc, Tab, Ctrl and the arrows.</li>
+          <li>It opens once the chat has its folder, so after your first message. What you type isn't kept in the chat. Close the pane or reload the page and the terminal is still there; one you don't use for 30 minutes closes by itself, or after 2 hours when something is running in it.</li>
+          <li><b>Preview</b>, the globe beside it, shows the web app Coder started in the chat, live. It opens only for you. You can reload it, see it at a phone's size or open it in a new tab. When Coder finishes a message, the preview loads again.</li>
+        </ul>
+
+        <h3 id="cl-continue">Continue a local chat in the cloud</h3>
+        <ul>
+          <li>In the desktop app, open a local chat's <b>⋯</b> menu in the list, then <b>Continue in cloud</b>. A screen shows what would be sent: the files, their size and the chat's words. Nothing is sent until you choose <b>Send and continue</b>.</li>
+          <li>Files that may hold keys (.env, key files, a file with something in it that looks like a key), installed packages, build output and what .gitignore leaves out stay on your computer. At most 40 MB is sent.</li>
+          <li>When the folder is a GitHub repository you use in Coder, the cloud chat starts from GitHub and gets only what you changed. If not, it starts from scratch with a copy of the folder.</li>
+          <li>The local chat stays as it is, with a link to the cloud one. Without this, a local chat's history never leaves your computer.</li>
         </ul>
 
         <h3 id="cl-archive">Archiving a cloud chat</h3>

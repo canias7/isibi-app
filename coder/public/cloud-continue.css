@@ -1,0 +1,22 @@
+/* CONTINUE IN CLOUD (2026-12-25; cloud-continue.js): the screen that says what is sent, in the look of Coder's own questions (.cd-sure). */
+.cc-wrap .cc-box { width: min(480px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); overflow-y: auto; box-sizing: border-box; text-align: left; }
+.cc-box .cc-p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; }
+.cc-box .cc-h { margin: 16px 0 0; font-size: 13.5px; font-weight: 600; }
+.cc-box .cc-d { margin-top: 6px; font-size: 13.5px; }
+.cc-box .cc-d summary { cursor: pointer; }
+.cc-box .cc-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 168px; overflow-y: auto; }
+.cc-box .cc-list li { display: flex; gap: 12px; padding: 3px 0; font-size: 12.5px; }
+.cc-box .cc-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: "Geist Mono", ui-monospace, Menlo, monospace; font-size: 12px; }
+.cc-box .cc-list em { flex: none; max-width: 45%; font-style: normal; color: #706c65; }
+.cc-box .cc-note, .cc-box .cc-more { color: #706c65; }
+.cc-box .cc-note { margin-top: 14px; }
+.cc-box .cc-err { margin: 8px 0 0; font-size: 13.5px; color: #a3361f; }
+.cc-box .cd-sure-row { margin-top: 18px; }
+.cc-box .cd-sure-row button:disabled { opacity: .45; cursor: default; }
+.cc-box .cc-bar { height: 4px; margin-top: 12px; border-radius: 2px; background: #ece8e1; overflow: hidden; }
+.cc-box .cc-bar i { display: block; height: 100%; background: #1f1e1c; transition: width .3s; }
+.cc-line .cc-link { border: 0; padding: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+html[data-theme="dark"] .cc-box :is(.cc-note, .cc-more, .cc-list em) { color: #a8a39b; }
+html[data-theme="dark"] .cc-box .cc-err { color: #f0a08c; }
+html[data-theme="dark"] .cc-box .cc-bar { background: #3a3835; }
+html[data-theme="dark"] .cc-box .cc-bar i { background: #edeceb; }

@@ -845,6 +845,24 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Each cloud chat has its own folder, so two chats never change each other's files.
 
+### Terminal and Preview
+
+- Terminal, the button at the top of a cloud chat (on a phone, in its ⋯ menu), opens a real terminal in the chat's folder on your cloud computer. It has the same variables and network access as Coder's commands. + opens another, up to six. Ctrl+` opens and closes the pane. On a phone, a row of keys has Esc, Tab, Ctrl and the arrows.
+
+- It opens once the chat has its folder, so after your first message. What you type isn't kept in the chat. Close the pane or reload the page and the terminal is still there; one you don't use for 30 minutes closes by itself, or after 2 hours when something is running in it.
+
+- Preview, the globe beside it, shows the web app Coder started in the chat, live. It opens only for you. You can reload it, see it at a phone's size or open it in a new tab. When Coder finishes a message, the preview loads again.
+
+### Continue a local chat in the cloud
+
+- In the desktop app, open a local chat's ⋯ menu in the list, then Continue in cloud. A screen shows what would be sent: the files, their size and the chat's words. Nothing is sent until you choose Send and continue.
+
+- Files that may hold keys (.env, key files, a file with something in it that looks like a key), installed packages, build output and what .gitignore leaves out stay on your computer. At most 40 MB is sent.
+
+- When the folder is a GitHub repository you use in Coder, the cloud chat starts from GitHub and gets only what you changed. If not, it starts from scratch with a copy of the folder.
+
+- The local chat stays as it is, with a link to the cloud one. Without this, a local chat's history never leaves your computer.
+
 ### Archiving a cloud chat
 
 - Open the chat's ⋯ menu, at the top right of the chat or on its row in the list, then Archive. The chat leaves the list and shows under Archived, at the end of it.

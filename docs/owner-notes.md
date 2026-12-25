@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Cloud chats get a Terminal, a Preview and "Continue in cloud"
+
+- **Terminal:** a real terminal in the cloud chat's own folder, with the look and keys of the local one. Several tabs, still there after a reload,
+  a row of keys on the phone. It can do what Coder's commands there can and no more. It closes by itself when nobody uses it (30 minutes, or 2
+  hours when something runs in it), so it doesn't keep the cloud computer awake. What is typed is not kept.
+- **Continue in cloud:** in the desktop app, a local chat's ⋯ menu. A screen shows the files, their size and what stays (keys, packages); nothing
+  goes before "Send and continue". The new cloud chat has the words so far. The local chat stays, with a link.
+- **Preview:** the web app Coder started in the chat, live beside it, only for its owner. It is off until it has a domain of its own: the steps
+  are in `coder/README.md`, "The app preview". Until then the pane says it isn't set up yet.
+- Tests: `cloud-term-1225`, `cloud-term-worker-1225`, `cloud-term-page-1225`, `cloud-handoff-1225`, `cloud-continue-page-1225`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,

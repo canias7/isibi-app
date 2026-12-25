@@ -55,6 +55,7 @@ import { webFetchSettings } from "./coder-webfetch.mjs";
 import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { TERMS, termsOn, makeTerms } from "./coder-term.mjs";
 import { makePreview } from "./coder-apppreview.mjs";
+import { makeHandoff, PACK_LOST } from "./coder-handoff.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
@@ -7289,6 +7290,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     if (!hard) setTimeout(() => { signalTree(stillOf(tree), "SIGKILL"); endMarked(x.mark, "SIGKILL"); }, 1500).unref?.();
   };
   const terms = LOCAL ? null : makeTerms({ start: termStart, stop: termStop });
+  const handoff = LOCAL ? null : makeHandoff({ at: join(gitRoot, "handoff.d"), owner: DEV });
   const preview = LOCAL ? null : makePreview({ inRoom: () => room && Number.isInteger(RUN_UID) && existsSync(ROOM_NS), uid: RUN_UID, ...(previewOnly ? { only: previewOnly } : {}) });
   // GLOOPY'S BROWSER (owner, 2026-11-09: "Ok do that": approvals and the private sign-in form; gloopy-browser.mjs): run by
   // this service as its own user (the image's gloopyweb), in a folder only that user can read (on the kept disk when there
@@ -7527,6 +7529,12 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (pd.why) return fail(500, pd.why);
       }
     } catch (e) { return fail(500, String((e && e.message) || e).slice(0, 200)); }
+    // CONTINUED FROM A LOCAL CHAT (2026-12-25, coder-handoff.mjs): its files, put in the folder before the first message's work.
+    if (handoff && body.handoff && typeof body.handoff === "object") {
+      let h; try { h = await handoff.put(body.handoff.id, dir); } catch (e) { h = { why: "The files from your computer could not be put in the chat's folder: " + String((e && e.code) || "no reason given") + "." }; }
+      if (h.why || (h.lost && body.handoff.first === true)) return fail(502, h.why || PACK_LOST);
+      if (h.files !== undefined) t.events.push({ at: Date.now(), type: "note", text: (h.files === 1 ? "1 file" : h.files + " files") + " from your computer put in this chat's folder." + (h.missed.length ? " Not put there, since something else has the name: " + h.missed.slice(0, 5).join(", ") + (h.missed.length > 5 ? " and " + (h.missed.length - 5) + " more" : "") + "." : "") });
+    }
     // THE CHAT'S OTHER REPOSITORIES (2026-11-06, like Claude Code's several repos in
     // one session; owner: "Finish all this"): each in its own folder next to this
     // one, prepared exactly like the first (root's own git folder, the AI's user
@@ -9712,6 +9720,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (what === "POST /term/resize") return send(200, terms.resize(project, body));
         if (what === "POST /term/close") return send(200, terms.close(project, body));
       }
+      if (handoff && url.pathname === "/handoff" && req.method === "POST") return send(200, await handoff.part(body));
       if (preview && url.pathname === "/preview" && req.method === "GET") return send(200, await preview.list());
       if (preview && url.pathname === "/preview" && req.method === "POST") return await preview.pass(body, res);
       // /list-agents AND /peers (2026-12-15; the reference's "List the subagents, agent team teammates, and other Claude Code
