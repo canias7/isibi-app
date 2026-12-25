@@ -29,6 +29,30 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   same; not pressed yet. Not tried live with the real AI.
 - Tests: `gloopy-local-1224`, `gloopy-here-1224`, `gloopys-page-1224`, and in the desktop app `gloopy-home-1224`, `gloopy-app-1224`, `mate-local-1225`.
 
+## 2026-12-25: Memberships (built, switched off)
+
+- **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
+- **Personal: Pro $20, Max $100, Ultra $200 a month**, plus tax. Same features in all three; only the usage changes (1x, 5x, 10x).
+- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100 or $200) and "Coming soon". Custom has a "Contact sales" form that
+  arrives like a feedback report. No free trial.
+- **Monthly or yearly.** A year costs ten months: $200, $1,000, $2,000 ("Save 17%"). The usage still comes month by month.
+- **Changing:** up starts at once and only the difference is paid; down starts when what is paid for ends, and can be taken back until then.
+- **Without a plan** (once it is on) a person can look around and read their chats and files; sending a message opens the Plans page, and the message
+  stays in the box. Accounts from before are treated the same. Yours and those on the free list are never limited.
+- **How much is included:** at our cost for now, so $20 holds $20 of AI, shown only as a percentage. The margin is one number for later. At most 40% of it in one week, so a month isn't gone in a day.
+  A small notice at 80%. When it is used up, the answer being written finishes, then new work waits. Nobody is ever charged for going over.
+- **Buy more:** off by default. A $10 pack, also at cost, only when the person buys it, and never past the monthly limit they set.
+- **Schedules wait** when the plan is used up, say so once, and run once when it starts again.
+- **Every AI call is counted on our server:** chats, helpers, titles, schedules, code review, pages, voice, dictation,
+  pictures, videos, phone calls and meetings. A picture, video or call starts only when enough is left. Voice mode's talk goes through our
+  server once plans are on, so older desktop apps need an update for voice then.
+- **Settings > Plan and usage:** use this week and month, what used it, renewal date, card and receipts, cancel in two presses.
+- **Paying is on Stripe's own pages**; card numbers never reach us. Deleting an account cancels its plan first.
+- **The phone apps** show the plan and its use only, with no price or buy button, as Apple and Google ask.
+- **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
+  Privacy and Terms lines.
+- Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
+
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
@@ -84,6 +108,12 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **One line updates everything:** `sudo gloopy-host update`. It tries the new system with a practice computer first and puts everything back when
   something is wrong. **One line says how it is,** in plain words: `sudo gloopy-host health`.
 - **After a power cut or a Windows restart** it starts again by itself and says why. Old systems and logs are cleaned each night.
+- **Deleting an account deletes its computers with every copy of them:** the ones put away and the nightly backups. When the backup disk is not
+  connected, it is remembered and done once it is back. The Privacy page and the guide say so. The Privacy page now also says that backups are kept.
+- **The first update of the real PC is one line to paste** (`coder/host/README.md`, "New versions"). It leaves the project's folder alone, so files
+  changed there by hand stay, and works from a copy of its own. It stops with a plain word, before anything is changed, when the disk (Windows' too),
+  the memory or Docker is not ready. The window can be closed in the middle: it goes on, and the same line shows how far it is.
+- **Waiting is said once now:** only the pill with the number, as wide as its words. The grey line that said the same above it is gone.
 - **Mate's computers take new code by themselves too,** as Coder's do, once the signing key is made (your press: `coder/README.md`, "Signed agent updates").
 - Still to try on the real PC: putting a computer away and bringing it back, the update, and the small Windows script that keeps Ubuntu on. Here only
   pretend computers could be used. Steps: `coder/host/README.md`. Tests: `host-many-1225`, `host-update-1225`, `wait-line-1225`.
@@ -136,6 +166,23 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   Shopify approves us. No restaurant service lets anyone book through it without a deal, so Mate books tables on their websites.
 - Two new rows on the Permissions page: Show results to choose from, and Search shops and travel services.
 - Not tried live yet: no real shop, wallet or search service was used. Tests: `mate-shop-1225`, `mate-shop-page-1225`.
+
+## 2026-12-25: Voice chat with a Mate
+
+- **The voice button in a Mate's chat starts a talk**, on the website, the phone app and the desktop app, with Cloud and Local Mates. Its figure
+  moves while it talks and listens. Mute, Back to typing, End, and a small panel for its voice, speed and language. No transcript box: what was
+  said is in the chat afterwards as ordinary messages. The sound isn't kept.
+- **The voice is light.** It chats and answers simple things. Real work goes to the Mate as a message in the same chat, so it has the same
+  memory, tools and Permissions. The talk goes on meanwhile, and the voice says the result shortly when it is done. It never speaks first and
+  never checks in during a silence.
+- **Cards:** they show on the screen. A clear spoken yes or no works for ordinary steps, once. Paying, booking, passwords, signing in, deleting
+  and commands are only answered on the screen; the server checks this too.
+- **Each Mate has its own voice, language and speed**, in its Edit window, with a sample to listen to.
+- **No cost by mistake:** the line to the voice closes after 20 quiet seconds and opens again at your next word. A talk ends after ten quiet
+  minutes with no work going on, or after an hour. One talk at a time for an account; another window asks before it takes over.
+- Said plainly on the screen: microphone refused or missing, not set up, no internet (it comes back by itself), a phone call, screen locked, the app in the background.
+- A Local Mate needs the next desktop app version to keep its voice choice and to remember small talk; the cloud ones don't.
+- Tested with a pretend voice, no paid call. Not tried yet with the real voice or on a real phone. Tests: `mate-voice-1225`, `mate-voice-page-1225`.
 
 ## 2026-12-25: Mate chooses how hard to think, by itself
 

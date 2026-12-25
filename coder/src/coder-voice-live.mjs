@@ -12,6 +12,8 @@
 // read or written, nothing paid is started: the answer is "storage is having trouble, try again" (503), never a free pass.
 
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
+import { plansOn } from "./plan-config.mjs";
+import { voicePass as linePass, VOICE_PASS_MS } from "./plan-voice.mjs";
 
 // (PINNED, owner 2026-12-17: grok-voice-3.0, not the alias grok-voice-latest, which xAI may point at a newer model.)
 export const VOICE_LIVE_MODEL = "grok-voice-3.0";
@@ -79,13 +81,22 @@ async function body(request) { try { const b = await request.json(); return b &&
  */
 export async function voiceSessionRoute(request, env, bucket, uid, now = Date.now(), fetchFn = fetch) {
   if (request.method !== "POST") return json({ error: "POST to start a voice connection." }, 405);
+  return voicePass(env, bucket, uid, await body(request), now, fetchFn);
+}
+/** The pass itself, for every live voice in the app (a Mate's too: gloopy-voice.mjs), counted in the same day's counts. */
+export async function voicePass(env, bucket, uid, b = {}, now = Date.now(), fetchFn = fetch) {
   const key = String((env && env.XAI_API_KEY) || "");
   if (!key) return json({ error: "Voice mode is not set up on this server yet." }, 503);
-  const b = await body(request);
   const model = VOICE_LIVE_MODELS.includes(b.model) ? b.model : VOICE_LIVE_MODEL;
   const c = await count(bucket, uid, now, { sessions: 1, seconds: VOICE_CONNECTION_SECONDS }, (voiceLimitsOn(env) ? { sessions: VOICE_SESSIONS_DAY, seconds: VOICE_MINUTES_DAY * 60 } : {}));
   if (c === "down" && voiceLimitsOn(env)) return storeDown();
   if (c === "limit") return json({ error: "Voice mode has reached today's limit. It starts again tomorrow (UTC).", limit: true }, 429);
+  // (WITH PLANS ON the line goes through this server, which counts it, src/plan-voice.mjs. An app that can't yet, says so: `line`.)
+  if (plansOn(env)) {
+    if (b.line !== true) return json({ error: "Update the desktop app to talk: this version can't use voice any more." }, 426);
+    const pass = await linePass(env, uid, model, now);
+    return pass ? json({ ...pass, expiresAt: Math.floor((now + VOICE_PASS_MS) / 1000), model, ...(voiceLimitsOn(env) ? { maxSeconds: VOICE_CONNECTION_SECONDS } : {}) }) : json({ error: "Voice mode is not set up on this server yet." }, 503);
+  }
   let r;
   try {
     r = await fetchFn("https://api.x.ai/v1/realtime/client_secrets", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify({ expires_after: { seconds: VOICE_SECRET_SECONDS }, session: { model } }) });

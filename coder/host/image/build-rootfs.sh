@@ -10,7 +10,13 @@ image=${GLOOPY_IMAGE:-gloopy-computer:latest}
 to=${GLOOPY_DATA:-/var/lib/gloopy}/system
 [ "$(uname -m)" = x86_64 ] || { echo "only for x86_64 processors (the checksums below are for it)" >&2; exit 1; }
 mkdir -p "$to"
-"$(cd "$(dirname "$0")" && pwd)/build-kernel.sh" "$to/vmlinux"
+# (The next one beside the one in use: no computer starts with a kernel the practice computer has not started with.)
+kernel="$to/vmlinux"
+if [ "${GLOOPY_NEXT:-}" = 1 ]; then
+  kernel="$to/next.vmlinux"; rm -f "$kernel" "$kernel.recipe" "$kernel.config"
+  for f in "" .recipe .config; do [ ! -s "$to/vmlinux$f" ] || cp -p "$to/vmlinux$f" "$kernel$f"; done
+fi
+"$(cd "$(dirname "$0")" && pwd)/build-kernel.sh" "$kernel"
 "$(cd "$(dirname "$0")" && pwd)/firecracker.sh"
 id=$(docker image inspect --format '{{.Id}}' "$image" | sed 's/^sha256://' | cut -c1-16)
 [ -n "$id" ] || { echo "$image is not built yet: run build.sh" >&2; exit 1; }
@@ -24,10 +30,10 @@ if [ ! -s "$to/$id.ext4" ]; then
     mkdir -p /unpacked/data /unpacked/proc /unpacked/sys /unpacked/dev /unpacked/run /unpacked/tmp
     truncate -s $(($(du -sm /unpacked | cut -f1) * 115 / 100 + 300))M /out/system.ext4
     mkfs.ext4 -q -m 0 -d /unpacked /out/system.ext4'
-  chmod 644 "$work/system.ext4"; mv "$work/system.ext4" "$to/$id.ext4"
+  # (On the disk itself before it has its name: a power cut must not leave half a system that looks whole.)
+  chmod 644 "$work/system.ext4"; sync "$work/system.ext4"; mv "$work/system.ext4" "$to/$id.ext4"
 fi
-# (On the disk itself before its name is: a power cut must not leave a name for half a system.)
-sync "$to/$id.ext4"
+sync "$to"
 name() { printf '%s' "$2" > "$to/$1.new"; chmod 644 "$to/$1.new"; mv "$to/$1.new" "$to/$1"; }
 if [ "${GLOOPY_NEXT:-}" = 1 ]; then name next "$id"; echo "The next system is $id."; exit 0; fi
 was=$(cat "$to/current" 2>/dev/null || true); { [ -z "$was" ] || [ "$was" = "$id" ]; } || name before "$was"

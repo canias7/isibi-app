@@ -276,8 +276,8 @@ test("V-app3 main.js: the overlay, the key, the tray, the page's routes; preload
   assert.match(pkg.build.mac.x64ArchFiles, /uiohook-napi\/prebuilds/);
   for (const f of ["voice.js", "voice-tools.js", "voice-board.js", "voice-logic.js", "voice-preload.js", "voice.html", "voice-overlay.js", "voice-worklet.js"]) assert.ok(pkg.build.files.includes(f), f);
   assert.match(pkg.build.mac.extendInfo.NSMicrophoneUsageDescription, /voice mode/);
-  // The overlay connects only to xAI's voice line and loads only its own scripts.
-  assert.match(read("voice.html"), /connect-src wss:\/\/api\.x\.ai; /);
+  // The overlay connects only to the voice line, straight or through our own server (counted, once plans are on), and loads only its own scripts.
+  assert.match(read("voice.html"), /connect-src wss:\/\/api\.x\.ai wss:\/\/coder\.gofarther\.dev wss:\/\/test\.gofarther\.dev wss:\/\/jessica\.gofarther\.dev; /);
   for (const f of ["voice.html", "voice-overlay.js", "voice-logic.js", "voice-tools.js", "voice-board.js"]) assert.doesNotMatch(read(f), /Claude|Anthropic/, f);
 });
 

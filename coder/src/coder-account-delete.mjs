@@ -18,6 +18,7 @@
 //   6. the sign-in user itself is deleted from Supabase when the Worker has SUPABASE_SERVICE_KEY (Supabase's admin API).
 //      Without it the sign-in user stays in Supabase, refused by the mark (step 4): "blocked".
 // Files and chat folders on the person's computer are never reached from here.
+import { closePlan } from "./plan-stripe.mjs";
 import { PERSON_DIRS, SHARED_RECORD, ACCOUNT_ID, deletedKey } from "./coder-account-scope.mjs";
 import { personKey } from "./coder-artifact-share.mjs";
 import { codeCountKeyOf, sendCountKeyOf } from "./coder-auth.mjs";
@@ -146,6 +147,9 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   try { body = (await request.json()) || {}; } catch { body = {}; }
   if (!body || body.confirm !== CONFIRM_WORD) return json({ error: "Type DELETE to confirm." }, 400);
 
+  // ITS PLAN ENDS FIRST (2026-12-25, plan-stripe.mjs): nobody is charged for an account that is gone. Not told: nothing is deleted.
+  try { await closePlan(env, uid, { fetchFn }); }
+  catch { return json({ error: "Your plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
   const p = await planFor(env, bucket, uid, user.email);
   for (const [k, v] of Object.entries(p.rewrite)) { try { await bucket.put(k, JSON.stringify(v), JSON_TYPE); } catch { /* left: a second ask tries again */ } }
   let failed = await removeAll(bucket, p.remove);

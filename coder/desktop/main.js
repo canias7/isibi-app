@@ -1470,7 +1470,7 @@ const VOICE_SIGNED_OUT = "Sign in to start talking.";
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!voiceOpen) return VOICE_CLOSED;
   if (!account().signedIn()) return { error: VOICE_SIGNED_OUT, signin: true };
-  const t = await account().call("/api/coder/voice/session", { model: voiceSet().get().voiceModel });
+  const t = await account().call("/api/coder/voice/session", { model: voiceSet().get().voiceModel, line: true });
   if (!voiceOpen) return VOICE_CLOSED;
   // (No internet, 2026-12-18: said as such, not as a sign-in problem.)
   if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online && !(t && t.offline) ? { error: (t && t.error) || "Voice couldn't connect. Try again." } : { error: VL.NET_LOST }; }
