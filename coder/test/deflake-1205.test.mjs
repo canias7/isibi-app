@@ -215,10 +215,10 @@ test("DF7 Pages clicked before the chats have loaded stays open when they arrive
 });
 
 // ── THE DEPLOY'S TEST STEP HAS A TIME LIMIT ──────────────────────────────────────────────────────────────────────────────────
-test("DF8 the deploy's test step stops by itself: a test file that never ends fails the deploy with its log after 20 minutes (30 until 2026-12-13, when the tests were split over four machines)", () => {
+test("DF8 the deploy's test step stops by itself: a test file that never ends fails the deploy with its log after 30 minutes (20 from 2026-12-13 to 2026-12-25, when a part took up to 19)", () => {
   const wf = readFileSync(new URL("../../.github/workflows/deploy-coder.yml", import.meta.url), "utf8");
   const step = wf.split(/\n      - /).find((x) => /^name: Run Coder's tests\n/.test(x));
   assert.ok(step, "the step is there");
-  assert.match(step, /\n        timeout-minutes: 20\n/);
+  assert.match(step, /\n        timeout-minutes: 30\n/);
   assert.equal(/continue-on-error/.test(step), false);
 });
