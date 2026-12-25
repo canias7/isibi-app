@@ -5090,6 +5090,11 @@ a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person
 | `public/team.js`, `public/team-pages.js`, `public/team.css` | the switch, the yes, invites and making a team; the team's pages. `gfTeam.security` draws its Security (`team-security.js`) |
 | `desktop/account.js` `setPlace` | the whole app goes to one place, local chats too |
 
+**Switching in the desktop app ends the local chats' runners** (Coder's and a local Mate's). They can't go on behind another place: the app's browser
+logins, tasks, open chats and history are the current place's. So `setPlace` counts the jobs first (working, or stopped at a question) and answers
+`{ ask: n }`, the page asks "2 jobs are still working on this computer. Switching stops them." (Switch, Stay), and only Switch goes. From then until
+the page has loaded again, the old page is refused (`placeLeft` in `desktop/main.js`). Tests: DA17 in `desktop/test/desk-app-1222.test.mjs`.
+
 Tests: `test/team-seats.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
 Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 

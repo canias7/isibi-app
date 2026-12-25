@@ -12,7 +12,7 @@ function standIns() {
   const box = E.dialog.showMessageBox; E.dialog.showMessageBox = async (...a) => { if (seen.real) { seen.boxes.push(a[a.length - 1]); return box.apply(E.dialog, a); } const o = a[a.length - 1]; seen.boxes.push(o); seen.on = a.length > 1 ? a[0] : null; const r = seen.answer(o); return { response: r instanceof Promise ? await r : r }; };
   seen.popup = E.Menu.prototype.popup;
   // (The question before quitting: chats whose runners are fixtures/quit-runner.js, started by the app's own local.js.)
-  if (/^quit/.test(process.env.DESK_APP_CASE || "")) {
+  if (/^(quit|signin-place)/.test(process.env.DESK_APP_CASE || "")) {
     const at = require.resolve("../../local.js"), real = require(at);
     require.cache[at].exports = { ...real, makeLocal: (o) => (seen.local = real.makeLocal({ ...o, script: path.join(__dirname, "quit-runner.js"), holdScript: null, envs: null, folders: { isTrusted: () => true, recent: () => [] }, fetchFn: async () => new Response(JSON.stringify({ credential: "made-up" })) })) };
   }
@@ -35,10 +35,12 @@ async function signinServer(url, o = {}) {
     case "/api/auth/logout": return say({ revoked: !F.unconfirmed });
     case "/api/coder/account/delete": return say({ ok: true });
     case "/api/coder/profile": return say({ name: "Sam" });
+    case "/api/coder/team": return say({ ok: true, teams: [{ id: PLACE.id, place: PLACE.uid }] });
     default: return say({}, 503);
   }
 }
 signinServer.flags = { n: 0, token: "" };
+const PLACE = { id: "a1b2c3d4e5f6", uid: "a1b2c3d4-e5f6-8aaa-8aaa-aaaaaaaaaaaa" };
 
 const CASES = {
   /** This computer's chats (chat-store-app-1224.test): the first start makes one through the page's own bridge; the second only opens it. */
@@ -274,6 +276,23 @@ const CASES = {
     }
   },
 
+  /** PERSONAL AND A TEAM (2026-12-25): jobs on this computer are asked about before a switch ends them; the page that is left is refused. */
+  async "signin-place"(o, h) {
+    const { until, js, wait, over, seen, shot, win } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", F = signinServer.flags, T = JSON.stringify({ id: PLACE.id, name: "Sunny Shop" }); let p = null;
+    if (one) js(await until(h.page, "the page"), "gofartherDesktop.one.signin('sendCode', { email: 'sam@example.com' }).then(() => gofartherDesktop.one.signin('verify', { code: '123456' })); 0").catch(() => {});
+    else { const v = await until(() => over() && over().isVisible() && over(), "the card"); await until(() => js(v.webContents, "!!document.getElementById('siMail')"), "its box"); js(v.webContents, "voiceApp.account.sendCode('sam@example.com').then(() => voiceApp.account.verify('123456')); 0").catch(() => {}); }
+    const up = () => until(async () => { p = h.page(); return js(p, "!!(window.gfTeam && window.Auth && window.Auth.isSignedIn() && document.querySelector('#cdNlForm, #cdForm') && (window.__up = 1))"); }, "Coder"), at = () => js(p, "gofartherDesktop.account.get().then((s) => s.user.id)"), runs = () => seen.local.running().sort();
+    await up(); if (process.env.ONE_VIEW_THEME) await js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"); await wait(1500); const Q = await quitChats(h), ask = () => js(p, "window.__said = null; window.gfTeam.go(" + T + ").then((x) => { window.__said = x; }); 0"), win1 = () => js(p, "(document.querySelector('.tm-win') || { innerText: '' }).innerText.replace(/\\s+/g, ' ')"), press = (w) => js(p, "[...document.querySelectorAll('.tm-win button')].find((b) => b.textContent === '" + w + "').click(); 0");
+    const left = () => until(() => js(h.page(), "!window.__old").then((x) => x === true), "the page again");
+    // Two at work, one of them only waiting for an answer, and one idle: asked; Stay changes nothing.
+    await Q.chat("local-aa", { working: true }); await Q.chat("local-bb", { running: true }); await Q.chat("local-cc", {}); await ask(); await until(win1, "the question"); o.asked = await win1(); win().show(); await shot("switch-jobs" + (one ? "" : "-today"), p);
+    await press("Stay"); await until(() => js(p, "window.__said !== null"), "the answer"); o.stay = [await js(p, "window.__said"), await at(), runs()];
+    // Switch: the runners end, the app is in the team, the page is loaded again.
+    await js(p, "window.__old = 1"); await ask(); await until(win1, "the question again"); await press("Switch").catch(() => {}); await left(); await up(); o.went = [await at(), runs()];
+    // Back with only an idle chat: at once, no question; the idle one ends too. The page that is left gets nothing more.
+    await seen.local.signin({ token: "t", proof: "p" }); await Q.chat("local-dd", {}); o.idle = await js(p, "gofartherDesktop.account.setPlace('')");
+    o.leftPage = await js(p, "Promise.all([gofartherDesktop.account.get(), gofartherDesktop.local.chats({ op: 'list' })].map((x) => x.then(() => 'let in', () => 'refused')))"); p.reload(); await wait(1500); await up(); o.back = [await at(), runs()];
+  },
   /** Quitting while a chat works: every way asks, once, and Keep working changes nothing; then Quit. */
   async quit(o, h) {
     const { seen, wait, until, win, app, over, js } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", Q = await quitChats(h); await ready(h);

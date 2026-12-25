@@ -45,11 +45,13 @@ const Auth = (() => {
     return place && session && session.user && place.person === session.user.id ? place.id : '';
   }
   if (!DESK) try { const t = sessionStorage.getItem(PLACE_KEY); place = okPlace(JSON.parse(t === null ? localStorage.getItem(PLACE_KEY) || 'null' : t)); } catch (e) { place = null; }
-  /** Go to a team ({ id, place }) or, with null, to Personal; then `to` opens. Throws what went wrong, in words. */
-  async function goTo(team, to) {
+  /** Go to a team ({ id, place }) or, with null, to Personal; then `to` opens. Throws what went wrong, in words; in the desktop app also
+   *  with `jobs`, how many are working on this computer and would stop: nothing changed, and `stop` goes all the same. */
+  async function goTo(team, to, stop) {
     if (DESK) {
       if (typeof DESK.setPlace !== 'function') throw new Error('Update Go Farther to use teams on this computer.');
-      const r = await Promise.resolve(DESK.setPlace(team ? team.id : '')).catch(() => null);
+      const r = await Promise.resolve(DESK.setPlace(team ? team.id : '', stop === true)).catch(() => null);
+      if (r && r.ask) throw Object.assign(new Error('Work is still going on this computer.'), { jobs: r.ask });
       if (!r || !r.ok) throw new Error((r && r.error) || 'That didn\u2019t work. Try again.');
     } else {
       place = team ? okPlace({ id: team.id, uid: team.place, person: session && session.user && session.user.id }) : null;

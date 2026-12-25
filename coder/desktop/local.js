@@ -227,6 +227,9 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     child.stderr && child.stderr.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.on("message", (m) => {
       if (!m || typeof m !== "object") return;
+      // (One that was stopped may take a moment to end: nothing of the app's is done for it any more. After a switch of place the
+      //  browser, the tasks and the sent files here are another place's. 2026-12-25.)
+      if (runners.get(chat) !== r && ["browser", "computer", "peer", "sent", "gloopyAllow", "wake"].includes(m.type)) return;
       // (A runner whose code can't limit the network (an older copy) never runs a Limited or None chat: said, and ended.)
       if (m.type === "ready" && network && m.net !== network.mode) { started(); const why = "This copy of Coder can't limit network access, which this chat's environment asks for. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
       // (A runner whose code can't keep a chat read only (an older copy) never runs one: said, and ended. 2026-12-19.)
@@ -297,12 +300,14 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (at === "/bgstate" && typeof b.working === "boolean") r.busy = b.working;
     else if ((at === "/state" || at === "/bgstate") && typeof b.running === "boolean") r.busy = (b.running && !b.result && !b.answered && !b.asking) || rowsOn(b.background);
   }
-  async function working(ms = 1000) {
+  // (`waiting`: one stopped at a question to the person counts too, for the switch between Personal and a team, which ends it. 2026-12-25.)
+  async function working(ms = 1000, { waiting = false } = {}) {
     const all = await Promise.all([...runners].map(async ([chat, r]) => {
       let t; const late = new Promise((ok) => { t = setTimeout(() => ok(null), ms); });
       const b = await Promise.race([peerCall(chat, "GET", "/bgstate?project=" + encodeURIComponent(chat), undefined, ms), late]); clearTimeout(t);
       if (b) sawBusy(r, "/bgstate", { status: 200, body: b });
-      return runners.get(chat) === r && r.busy === true ? chat : "";
+      const asks = waiting && !!b && (b.running === true || (Array.isArray(b.late) && b.late.length > 0));
+      return runners.get(chat) === r && (r.busy === true || asks) ? chat : "";
     }));
     return all.filter(Boolean);
   }

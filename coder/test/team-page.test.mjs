@@ -25,7 +25,7 @@ const busy = async (o) => {
   await s.spend("mia", 0.62); await s.spend("leo", 0.31); await s.spend("ana", 0.18); return s;
 };
 const menu = async (x, phone) => { if (phone) { if (!(await x.p.evaluate(() => document.body.classList.contains("gf-side-open")))) await x.p.evaluate(() => window.gfPhoneUI.toList()); await x.p.click("#phMenu"); await x.p.click(".ph-draw [data-places]"); } else { await x.p.waitForSelector("#tmMe:not([hidden])", { state: "attached" }); await x.p.evaluate(() => document.getElementById("gfEmail").click()); } await x.p.waitForSelector(".tm-menu"); };
-const into = (x, team) => x.p.waitForFunction((t) => window.Auth && window.Auth.team && window.Auth.team() === t && document.querySelector("#tmMe"), team, { timeout: 20000 });
+const into = (x, team) => x.p.waitForFunction((t) => window.Auth && window.Auth.team && window.Auth.team() === t && document.querySelector("#tmMe") && !document.querySelector(".tm-menu"), team, { timeout: 20000 }); // (the menu gone: not the page that is being left)
 
 for (const [where, dark] of LOOKS) {
   const tag = where + (dark ? "-dark" : ""), phone = where === "phone";
@@ -67,6 +67,28 @@ run("from Personal to the team and back: each call says where, each tab keeps it
   await menu(x); await x.p.click(`.tm-menu [data-to="${s.t.id}"]`); await into(x, s.t.id); await x.see("Sunny Shop · Standard", ".gf-me"); x.calls.length = 0; await x.p.reload(); await into(x, s.t.id); assert.ok(x.calls.filter((c) => c[1].startsWith("/api/coder/")).every((c) => c[2].endsWith("~" + s.t.id)));
   const y = await x.ctx.newPage(); await y.goto("https://gofarther.test/"); await y.waitForFunction((t) => window.Auth.team() === t, s.t.id); await y.evaluate(() => window.Auth.goTo(null)); await y.waitForFunction(() => window.Auth && window.Auth.team() === "" && document.querySelector("#tmMe")); await x.p.reload(); await into(x, s.t.id); await y.close();
   await x.p.evaluate(() => window.Auth.signOut().catch(() => {})); assert.equal(await x.p.evaluate(() => localStorage.getItem("gf_in_team") || sessionStorage.getItem("gf_in_team")), null);
+});
+// THE DESKTOP APP, its bridge made up (the real one: desktop/test/desk-app-1222.test.mjs, DA17): jobs on this computer are asked about.
+const desk = (x, s, jobs) => x.ctx.addInitScript(([t, me, n]) => {
+  if (!sessionStorage.getItem("d_s")) sessionStorage.setItem("d_s", localStorage.getItem("gf_session_v1")); // (the page in the app keeps none)
+  const at = () => sessionStorage.getItem("d_at") || "", get = () => { const v = JSON.parse(sessionStorage.getItem("d_s")); return at() ? { ...v, proof: v.proof + "~" + t.id, user: { ...v.user, id: t.place }, place: { id: t.id, uid: t.place, person: me } } : v; };
+  window.gofartherDesktop = { account: { get: async () => get(), refresh: async () => get(), onChange() {}, signOut: async () => true, mfa: async () => true, setPlace: async (id, stop) => { (window.sets = window.sets || []).push([id, stop]); if (n && !stop) return { ask: n }; sessionStorage.setItem("d_at", id); return { ok: true }; } } };
+}, [{ id: s.t.id, place: x.place }, x.me, jobs]);
+for (const dark of [false, true]) run("the desktop app, jobs working on this computer: asked before a switch, Stay stays, Switch goes; none, no question" + (dark ? ", dark" : ""), shop, async (s, page) => {
+  await s.agree("mia"); const x = await page(s.mia, { dark }); Object.assign(x, { place: s.at.mia.place, me: s.mia.id }); await desk(x, s, 2); await x.p.reload(); await into(x, ""); await x.p.waitForSelector("#tmMe:not([hidden])", { state: "attached" });
+  await menu(x); await x.p.click(`.tm-menu [data-to="${s.t.id}"]`); await x.see("Switch to Sunny Shop? 2 jobs are still working on this computer. Switching stops them. Switch Stay", ".tm-win"); assert.equal(await x.p.locator(".tm-menu").count(), 0); await shot(x.p, "switch-jobs" + (dark ? "-dark" : "")); assert.deepEqual(await x.wide(), []);
+  await x.p.click(".tm-win >> text=Stay"); assert.equal(await x.p.locator(".tm-win").count(), 0); assert.equal(await x.p.evaluate(() => window.Auth.team()), ""); await menu(x); await x.p.click(`.tm-menu [data-to="${s.t.id}"]`); await x.see("2 jobs", ".tm-win"); await x.p.keyboard.press("Escape"); assert.equal(await x.p.locator(".tm-win").count(), 0);
+  assert.deepEqual(await x.p.evaluate(() => window.sets), [[s.t.id, false], [s.t.id, false]]); await menu(x); await x.p.click(`.tm-menu [data-to="${s.t.id}"]`); await x.see("2 jobs", ".tm-win"); await x.p.click('.tm-win [data-win="0"]'); await into(x, s.t.id); assert.equal(await x.p.evaluate(() => window.sets), undefined, "a new page");
+  if (dark) return; await desk(x, s, 0); await x.p.reload(); await into(x, s.t.id); await menu(x); await x.p.click('.tm-menu [data-to=""]'); await into(x, ""); // (nothing working: at once)
+  await desk(x, s, 1); await x.p.reload(); await into(x, ""); await x.p.evaluate((t) => { void window.gfTeam.go(t); }, { id: s.t.id, name: "Sunny Shop" }); await x.see("1 job is still working on this computer. Switching stops it.", ".tm-win");
+});
+run("the desktop app, joining and leaving with a job working: joined and staying, it opens later; left and staying, the page says so", shop, async (s, page) => {
+  await s.agree("mia"); const top = (x, t) => x.p.waitForFunction((w) => { const e = [...document.querySelectorAll(".tm-win")].pop(); return e && e.innerText.replace(/\s+/g, " ").includes(w); }, t, { timeout: 15000 }), press = (x, i) => x.p.locator(".tm-win").last().locator(`[data-win="${i}"]`).click();
+  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard" }), link = new URL(r.d.sent[0].link), y = await page(jo); Object.assign(y, { place: "", me: jo.id }); await desk(y, s, 1);
+  await y.p.goto("https://gofarther.test" + link.pathname + link.hash); await y.see("Join Sunny Shop", ".tm-page"); await y.p.click("#tmJoin"); await top(y, "Switch to Sunny Shop? 1 job is still working on this computer."); await press(y, 1); await y.see("You’re in You stayed where you were. Your work goes on. Open it", ".tm-page"); await shot(y.p, "joined-stayed"); await y.p.click("#tmOpen"); await top(y, "Switch to Sunny Shop?"); await press(y, 1); await y.see("Open it", ".tm-page");
+  const x = await page(s.mia, { team: s.t }); Object.assign(x, { place: s.at.mia.place, me: s.mia.id }); await desk(x, s, 1); await x.p.evaluate((t) => sessionStorage.setItem("d_at", t), s.t.id); await x.p.goto("https://gofarther.test/team/you"); await into(x, s.t.id);
+  await x.see("Leave this team", ".tm-page"); await x.p.click('[data-do="leave"]'); await top(x, "Your chats there stay with it"); await press(x, 0); await top(x, "Switch to Personal? 1 job is still working on this computer."); await press(x, 1); await top(x, "You’re not in this team any more"); await x.p.waitForFunction(() => document.querySelectorAll(".tm-win").length === 1);
+  await press(x, 0); await top(x, "1 job"); await press(x, 0); await into(x, "");
 });
 run("removed while the page is open: told so, and Personal is one press away", shop, async (s, page) => {
   await s.agree("mia"); const x = await page(s.mia, { team: s.t }); await into(x, s.t.id); await s.ana.post("/team/" + s.t.id + "/remove", { uid: s.mia.id });
