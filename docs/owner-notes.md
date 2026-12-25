@@ -41,6 +41,17 @@ it hid all of Windows' files, and one of them says where names are looked up. No
 - What every tool starts on was not changed, and Mate's switches on the server were not touched. All of this was checked with a pretend AI in
   a real browser, not live. Tests: `mate-page-1224`, `mate-cloud-e2e-1224`, `mate-perms-1224`, `gloopy-local-1224`, `gloopy-here-1224`.
 
+After the first try of Mate on the live website (2026-12-25):
+
+- When Mate's computer stops in the middle of a job, the chat says so within seconds (it took up to 8 minutes), keeps your message, and shows Try again, or Resume when something was done already. A message that was waiting goes out by itself.
+- While a message is on its way, the chat shows Thinking and Stop, and a second message can be sent: it waits its turn.
+- Mates made before the new name show "Mate" everywhere, not "Gloopy".
+- When Mate's computer can't run commands, the line says that in plain words, below your message, once in a chat.
+- A step that did not run keeps its whole title, with the whole reason on its own line.
+- The picture of a page shows once, under the answer.
+- The page no longer asks Mate for something only Coder has (it got a refusal at each load).
+- Mate's computer no longer ends its jobs when a small part of its screen fails to start.
+
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 
 - **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and
