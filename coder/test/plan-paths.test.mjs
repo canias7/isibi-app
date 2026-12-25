@@ -4,16 +4,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 const SRC = new URL("../src/", import.meta.url), read = (f) => readFileSync(new URL(f, SRC), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
-const REACH = /api\.x\.ai|api\.grok\.com|\bCODER_ENDPOINT\b|\bcoderSend\s*\(|\benv\.AI\b|fetchFn\)?\([^)]*XAI/;
-/** file → how it is counted: by itself ("metered(" or "hold(" in it), or by the `fetchFn` its caller hands it. */
+const REACH = /api\.x\.ai|api\.grok\.com|\bCODER_ENDPOINT\b|api\.twilio\.com|recall\.ai\/|\bcoderSend\s*\(|\benv\.AI\b|fetchFn\)?\([^)]*XAI/;
+/** file → how it is counted: by itself ("metered(" or "hold(" in it), by the `fetchFn` its caller hands it, or as a whole call or meeting (src/plan-lines.mjs). */
 const HOOKED = {
   "coder-model-gate.mjs": "own", "coder-local.mjs": "own", "coder-review.mjs": "own", "coder-artifact-live.mjs": "own", "coder-voice.mjs": "own", "plan-voice.mjs": "own", "plan-meter.mjs": "own",
   "coder-summary.mjs": "routes", "gloopy-cardscan.mjs": "routes", "coder-voice-live.mjs": "routes",
+  "gloopy-phone.mjs": "lines", "gloopy-meeting.mjs": "lines",
 };
 test("every file that reaches the AI is counted", () => {
   const found = readdirSync(SRC).filter((f) => f.endsWith(".mjs") && REACH.test(read(f)));
   assert.deepEqual(found.filter((f) => !HOOKED[f]), [], "a new way to the AI: wrap its fetch in metered(env, uid, …), then name it here");
   for (const [f, how] of Object.entries(HOOKED)) if (how === "own" && f !== "plan-meter.mjs") assert.match(read(f), /\b(metered|hold)\(env, /, f);
+});
+test("only gloopy-lines.mjs makes calls and joins meetings, and it asks the plan first and counts them after", () => {
+  const s = read("gloopy-lines.mjs"), of = (w) => s.indexOf(w);
+  assert.ok(of("await lineStart(env, rec, ") > 0 && of("await lineStart(env, rec, ") < of("await placeCall(")); assert.match(s, /!r\.counted\) await lineOver\(L\.env, r, now\)/);
+  assert.deepEqual(readdirSync(SRC).filter((f) => f.endsWith(".mjs") && !/^gloopy-(phone|meeting)\.mjs$/.test(f) && /\b(placeCall|sendGuest|openVoice)\(/.test(read(f))), ["gloopy-lines.mjs"]);
 });
 test("the routes hand on only the counted fetch, set right after the sign-in", () => {
   const s = read("coder-routes.mjs");

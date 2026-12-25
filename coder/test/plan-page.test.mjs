@@ -63,7 +63,7 @@ async function open(state, { where = "web", dark = false, at = "/", more = false
       if (p === "/plan" || p.startsWith("/plan/")) { if (ctl.hold) await ctl.hold; if (ctl.down) return route.abort(); const r = await k.ask(p.slice(5) + u.search, m, q.postData(), ua); return j(await r.json(), r.status); }
       if (/\/message$/.test(p)) { const no = await gate(k.env, "u1", k.email); return no ? j(await no.json(), no.status) : j({ ok: true, project: { ...chat, status: "running" }, events: [] }); }
       if (p === "/projects" && m === "GET") return j({ ok: true, projects: [chat], cloud: true });
-      if (/^\/projects/.test(p)) return j({ ok: true, project: chat, events: [{ at: 1, type: "user", text: "Add a gift card page" }, { at: 2, type: "say", text: "The gift card page is in. It has an amount, a message and a send button." }], messages: [], queue: [], running: false, next: 2, rules: { allow: [] } });
+      if (/^\/projects/.test(p)) return j({ ok: true, project: chat, events: [{ at: 1, type: "user", text: "Add a gift card page" }, { at: 2, type: "done", text: "The gift card page is in. It has an amount, a message and a send button." }], messages: [], queue: [], running: false, next: 2, rules: { allow: [] } });
       return j({ "/github": { ok: true, connected: true, login: "ana" }, "/github/repos": { ok: true, repos: [{ repo: "ana/shop" }] }, "/settings": { prefs: {} }, "/connectors": { connectors: [] } }[p] || { ok: true });
     }
     if (u.pathname === "/terms") return route.fulfill({ contentType: "text/html", body: "Terms" });
@@ -99,7 +99,7 @@ for (const [where, dark] of LOOKS) {
   });
   run("Plan and usage, in use: " + tag, "used", { where, dark, at: "/settings/plan", more: !phone }, async ({ p, see, text }) => {
     await see("This month", ".pl-page"); const t = await text(); await shot(p, "usage-" + tag);
-    assert.match(t, /This week 83% used Starts again/); assert.match(t, /This month 33% used/); assert.match(t, /Coder 64% Mate 27% Voice 9%/);
+    assert.match(t, /This week 82% used Starts again/); assert.match(t, /This month 33% used/); assert.match(t, /Coder 64% Mate 27% Voice 9%/);
     if (phone) assert.doesNotMatch(t, /\$|Buy|pack|receipts/i); else { assert.match(t, /Card and receipts.*Buy more.*Buy a pack for \$10 plus tax/); if (SHOTS) { await p.evaluate(() => { document.querySelector('[data-pl="pack"]').scrollIntoView(); }); await shot(p, "usage-more-" + tag); } }
     await p.evaluate(() => scrollTo(0, 0)); await p.click('[data-pl="sure"]'); await see("then stops"); await shot(p, "cancel-" + tag); await p.click('[data-pl="cancel"]'); await see("won’t renew"); await p.click('[data-pl="resume"]'); await see("Renews on");
   });

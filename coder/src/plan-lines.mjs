@@ -14,7 +14,7 @@ export async function lineStart(env, r, seconds, now = Date.now()) {
   const mode = plansMode(env); if (mode === "off") return "";
   const wait = Math.max(0, (r.joinAt || 0) - now);
   try {
-    const x = await account(env, r.uid, "open", { id: name(r.id), est: wait ? 0 : GUESS[r.kind], who: "lines", quiet: mode !== "on", free: freeEmail(env, r.email), lasts: wait + seconds * 1000 + 2 * HOUR }, now);
+    const x = await account(env, r.uid, "open", { id: name(r.id), est: wait ? 0 : GUESS[r.kind], who: "lines", quiet: mode !== "on", free: freeEmail(env, r.email), lasts: wait + seconds * 1000 + 24 * HOUR }, now);
     return x.ok ? "" : stopWords(x.stop);
   } catch { return mode === "on" ? "the owner's plan could not be checked just now. Try again in a minute" : ""; }
 }
@@ -27,4 +27,11 @@ export async function lineDue(env, r, now = Date.now()) {
 /** What one that is over came to, in the billing unit. (A call abroad: its phone part isn't in the record's cost, so it is added here.) */
 export const lineCost = (r) => dollars(Number(r.cost) || 0) + (r.more ? Math.ceil((Number(r.seconds) || 0) / 60) * ABROAD_MINUTE : 0);
 /** It is over (or was never made): counted once, however often this is asked. Throws when it could not be written: it is asked again. */
-export async function lineOver(env, r, now = Date.now()) { if (plansMode(env) !== "off") await account(env, r.uid, "close", { id: name(r.id), ticks: lineCost(r) }, now); }
+export async function lineOver(env, r, now = Date.now()) { if (plansMode(env) === "off") return false; await account(env, r.uid, "close", { id: name(r.id), ticks: lineCost(r) }, now); return true; }
+/** Its chat was deleted: what it came to so far, by the clock when it is still going. */
+export async function lineDropped(env, r, now = Date.now()) {
+  if (plansMode(env) === "off" || !r) return;
+  const secs = r.cost === undefined && r.startedAt ? Math.max(0, (now - r.startedAt) / 1000) : 0;
+  const x = !secs ? r : { ...r, seconds: secs, more: r.kind === "call" && r.country !== "US" && r.country !== "CA", cost: r.kind === "call" ? (secs / 60) * 0.1 : (secs / 3600) * 0.65 };
+  await lineOver(env, x, now).catch(() => {});
+}
