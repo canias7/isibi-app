@@ -101,9 +101,9 @@ test("TW2 (2026-12-12, the owner's new logo </_) Coder's logo is drawn once, in 
   assert.equal(ui.match(/coderFig\(/g).length, 3, "in Coder's chat: its bar, a phone's bar (30 px, 2026-12-25) and its empty chat");
   const { window } = logoScript();
   const svg = window.coderLogoHTML(34);
-  assert.match(svg, /^<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"\/>/);
+  assert.match(svg, /^<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"\/>/);
   assert.doesNotMatch(svg, /\sid="|<text|clg-/, "no ids, no font text, no typewriter parts");
-  assert.equal(svg.match(/fill="#faf9f7"|stroke="#faf9f7"/g).length, 3, "three white shapes: <, / and _");
+  assert.equal(svg.match(/fill="#fbfbfb"|stroke="#fbfbfb"/g).length, 3, "three white shapes: <, / and _");
   assert.match(window.coderLogoHTML(120), /width="120" height="120"/);
   // The typewriter (the new-chat page's toy) is still there, still while Coder is not working.
   const tw = window.coderTypewriterHTML(34);

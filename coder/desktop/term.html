@@ -2,15 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
 <title>Terminal</title>
 <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
 <style>
-  html, body { height: 100%; margin: 0; background: #1b1a18; }
-  body { display: flex; flex-direction: column; font: 12.5px Inter, system-ui, sans-serif; color: #e8e4dc; }
-  header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #262421; }
-  header span { flex: 1; color: #a39d92; }
-  button { border: 1px solid #4a4640; background: transparent; color: #e8e4dc; border-radius: 6px; padding: 2px 9px; cursor: pointer; }
+  @font-face { font-family: "DM Sans"; src: url("vendor/dm-sans.woff2") format("woff2"); font-weight: 100 1000; ascent-override: 96.875%; descent-override: 24.15%; line-gap-override: 0%; }
+  html, body { height: 100%; margin: 0; background: #1a1a1a; }
+  body { display: flex; flex-direction: column; font: 12.5px "DM Sans", system-ui, sans-serif; color: #e9e9e9; }
+  header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #242424; }
+  header span { flex: 1; color: #9e9e9e; }
+  button { border: 1px solid #464646; background: transparent; color: #e9e9e9; border-radius: 6px; padding: 2px 9px; cursor: pointer; }
   #t { flex: 1; min-height: 0; padding: 6px 8px; }
 </style>
 </head>

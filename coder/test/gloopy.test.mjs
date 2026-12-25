@@ -5003,7 +5003,7 @@ test("GL101 (2026-11-10) for real (where Chromium is installed), found in the li
 
 test("GL102 (2026-11-10) found in the live test: on a short window the live view never cuts off its own foot (Hand it back): the picture leaves room for the rest, and the panel scrolls rather than clip; a step's long words end in \"…\" on their line (no sideways scroll in the chat), whole on hover", async () => {
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(css, /\.cd-web \{ max-width: 900px; margin: 12px auto 0; width: calc\(100% - 40px\); border: 1px solid #e6e2db; border-radius: 14px; background: #fff; overflow-x: hidden; overflow-y: auto; \}/);
+  assert.match(css, /\.cd-web \{ max-width: 900px; margin: 12px auto 0; width: calc\(100% - 40px\); border: 1px solid #e8e8e8; border-radius: 14px; background: #fff; overflow-x: hidden; overflow-y: auto; \}/);
   assert.match(css, /\.cd-web-screen img \{ display: block; max-width: 100%; max-height: max\(160px, min\(52vh, calc\(100vh - 410px\)\)\);/);
   assert.match(css, /\.cd-web-screen\.is-you img \{ max-height: max\(160px, min\(52vh, calc\(100vh - 428px\)\)\); \}/, "with control, two more rows of tools (2026-11-12: and the tabs above the page)");
   assert.match(css, /\.cd-cmd-verb:has\(> \.cd-cmd-said\) \{ flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
@@ -5585,7 +5585,7 @@ test("GL112 (2026-11-11) the docs check: Mate's Settings has a Browser section (
   assert.match(routes, /if \(action === "signins" && request\.method === "GET"\) return json\(\{ ok: true, sites: await readSignins\(bucket, uid\), saved: loginList\(await readLogins\(env, bucket, uid\)\) \}\);/);
   assert.match(routes, /if \(action === "signout" && request\.method === "POST"\)/);
   const css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(css, /\.cd-gset-text small\{display:block;margin-top:2px;font-size:12px;color:#706c65\}/);
+  assert.match(css, /\.cd-gset-text small\{display:block;margin-top:2px;font-size:12px;color:#6c6c6c\}/);
 });
 
 test("GL113 (2026-11-11) Mate's browser through the owner's own computer, on its machine: the link (a WebSocket) carries many connections at once with flow control; the browser's proxy takes only the browser's own user, sends new connections through the link while there is one and straight out while there isn't, never another way when the owner's computer refused one (a private address); for real, the browser starts with the proxy while routing is on and restarts without it", async (t) => {
@@ -6764,7 +6764,7 @@ test("GL130 (2026-11-12) on the page: the sign-in card offers each saved login w
   for (const bit of ['<h2 class="cd-gset-pt">Vault</h2>', ">New item ' + ICON.chev + '</button>", "'Login</button>", "'Import from CSV…</button>", 'placeholder="Search Vault"', "['logins', 'Logins', all.length]", "Nothing saved yet. Add a login with New item, or tick “Save to your Vault” on a sign-in card.", "Mate never sees a saved password. It sees each login’s website, username and hints, so it can pick the right one, and its computer types the password in for it.", ">Website</label>", ">Username or email</label>", "(leave it empty to keep the saved one)", "Hints <small>(optional)</small>", "When Mate should use it, like “Use for work”", ">Save login</button>", "'Remove for good?' : 'Remove'", "Password made by Mate", "Export your passwords as a CSV file from 1Password, Chrome or Edge, Safari or Apple Passwords, Firefox, Bitwarden or LastPass, then choose it here. It’s read on this device; the file itself is never uploaded. At most 5 MB.", "Delete the exported file now: it holds your passwords unencrypted."]) assert.ok(ui.includes(bit), bit);
   assert.ok(ui.includes("// The password leaves the box as it is sent: it is never kept in this page's state.\n        if (box2) box2.value = '';"));
   assert.ok(ui.includes("// The export's passwords leave this page's memory.\n        st.vault.imp = null;"));
-  assert.match(css, /\.cd-gset button\.cd-vault-newbtn\{[^}]*background:#1f1e1d;color:#fff;border-radius:999px/);
+  assert.match(css, /\.cd-gset button\.cd-vault-newbtn\{[^}]*background:#1e1e1e;color:#fff;border-radius:8px/);
   assert.match(css, /\n\.cd-vault-item\{display:flex;align-items:center;gap:10px;/, "each login one row (found live: they stacked)");
   // An export, read here: each app's layout.
   const part = (from, to) => ui.slice(ui.indexOf(from), ui.indexOf(to, ui.indexOf(from)));
@@ -6891,7 +6891,7 @@ test("GL133 (2026-11-12) Mate's Settings laid out as Grok Bot's (owner: \"yes ma
   assert.match(ui, /const GSET_PAGES = \[\n    \['perms', 'Permissions', GSET_ICON\(/);
   assert.match(ui, /page: GSET_PAGES\.some\(\(\[k\]\) => k === S\.gsetPage\) \? S\.gsetPage : 'perms', ruleOpen: '', siteOpen: false,/);
   assert.deepEqual(eval(ui.match(/const GSET_RULE_ORDER = (\[[^\]]*\]);/)[1]), ["ask", "allow", "deny", "handoff", "when_asked"], "Ask first first, as Grok Bot's Always Ask");
-  for (const bit of [".cd-gset-navb.is-on{background:#eaeaea}", ".cd-gset-card{background:#fff;border:1px solid #f0f0f0;border-radius:11px;", ".cd-gset-tog:checked{background:#1f1e1d}", ".cd-gset .cd-gset-pill,", "@media (max-width:640px){\n  .cd-gset-wrap{padding:0;align-items:flex-end}"]) assert.ok(css.includes(bit), bit);
+  for (const bit of [".cd-gset-navb.is-on{background:#eaeaea}", ".cd-gset-card{background:#fff;border:1px solid #f0f0f0;border-radius:11px;", ".cd-gset-tog:checked{background:#1e1e1e}", ".cd-gset .cd-gset-pill,", "@media (max-width:640px){\n  .cd-gset-wrap{padding:0;align-items:flex-end}"]) assert.ok(css.includes(bit), bit);
   // Found live on the test copy: the grey scrollbar ran up beside ×; rules sat level with their kinds; on a phone, the line
   // under the tabs stopped short of ×.
   for (const bit of [".cd-gset-body,.cd-gset-nav{scrollbar-width:thin;scrollbar-color:#d6d6d6 transparent}", ".cd-gset-kind .cd-gset-list{margin:0 0 6px 14px}", "  .cd-gset-main{border-top:1px solid #f0f0f0}\n"]) assert.ok(css.includes(bit), bit);
@@ -7802,7 +7802,7 @@ test("GL142 (2026-11-13) found in the live test of paying with a saved card (own
   assert.equal(kindOf(R)({ id: "x" }), "");
   // The order card shows what the check said, under Gloopy's reason, in a quieter line.
   assert.ok(ui.includes("(o.reason ? '<p class=\"cd-secret-why\">' + esc(o.reason) + '</p>' : '') +\n          // What the check said of placing it (live test, 2026-11-13: Gloopy was told it and the card didn't show it).\n          (e.why ? '<p class=\"cd-secret-why cd-order-check\">' + esc(e.why) + '</p>' : '') + orderBits(o) +"));
-  assert.ok(css.includes(".cd-order .cd-order-check{font-size:13px;color:#6b6a66;margin-top:-2px}"));
+  assert.ok(css.includes(".cd-order .cd-order-check{font-size:13px;color:#6a6a6a;margin-top:-2px}"));
   // The receipt is said once: not again under the order card that already shows it. Each order on its own (live test,
   // 2026-11-13: a cancelled order's card hid the next order's own line, and showed that order's "Not paid").
   const helpers = /const orderAfter = [^\n]*\n\s*const orderBefore = [^\n]*/.exec(ui)[0];

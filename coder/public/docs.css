@@ -1,49 +1,50 @@
-/* CODER'S DOCS (the owner, 2026-11-08): the app's look (its off-white, navy and Inter), a list of sections on the
+@font-face { font-family: "DM Sans"; src: url("/landing/dm-sans.woff2?v=5.3.1") format("woff2"); font-weight: 100 1000; ascent-override: 96.875%; descent-override: 24.15%; line-gap-override: 0%; font-display: swap; }
+/* CODER'S DOCS (the owner, 2026-11-08): the app's look (white, black, plain greys and DM Sans), a list of sections on the
    left, the text on the right; on a phone, the list sits above the text. Reached from the landing page's top bar. */
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: #faf9f7; color: #0d1b2a; font: 15px/1.65 Inter, -apple-system, system-ui, sans-serif; }
+body { margin: 0; background: #fbfbfb; color: #151515; font: 15px/1.65 "DM Sans", -apple-system, system-ui, sans-serif; }
 body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 a { color: #0f766e; }
-code { font: 13px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; background: #f1eee8; border: 1px solid #e6e1d8; border-radius: 6px; padding: 1px 5px; word-break: break-word; }
+code { font: 13px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; background: #f1f1f1; border: 1px solid #e7e7e7; border-radius: 6px; padding: 1px 5px; word-break: break-word; }
 
 /* (Safe area, live test 10, 2026-12-01: the header sticks below the notch, and a fixed band in its colour fills the inset,
    so the band stays when the page scrolls.) */
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #fff; z-index: 3; pointer-events: none; }
-.dc-top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #ece8e1; background: #fff; }
+.dc-top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #ececec; background: #fff; }
 .dc-brand { display: inline-flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; }
 .dc-brand b { font-size: 16px; letter-spacing: -.01em; }
 .dc-logo { width: 28px; height: 28px; flex: none; display: block; }
 .dc-logo svg { display: block; }
 .dc-tag { font-size: 12px; font-weight: 600; color: #0f766e; background: #effaf7; border: 1px solid #b7e0d9; border-radius: 999px; padding: 1px 9px; }
-.dc-open { border: 1px solid #e0dbd2; background: #fff; border-radius: 999px; padding: 6px 14px; font: 500 13px Inter, system-ui, sans-serif; color: #0d1b2a; text-decoration: none; }
-.dc-open:hover { background: #f4f2ee; }
+.dc-open { border: 1px solid #e3e3e3; background: #fff; border-radius: 8px; padding: 6px 14px; font: 500 13px "DM Sans", system-ui, sans-serif; color: #151515; text-decoration: none; }
+.dc-open:hover { background: #f4f4f4; }
 
 .dc-wrap { display: flex; max-width: 1080px; margin: 0 auto; padding: 0 20px; gap: 40px; }
 .dc-nav { position: sticky; top: calc(57px + env(safe-area-inset-top, 0px)); align-self: flex-start; width: 210px; flex: none; padding: 28px 0; max-height: calc(100vh - 57px); overflow: auto; }
-.dc-navhead { margin: 18px 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
+.dc-navhead { margin: 18px 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #727272; }
 .dc-navhead:first-child { margin-top: 0; }
-.dc-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; color: #0d1b2a; text-decoration: none; font-size: 14px; }
-.dc-nav a:hover { background: #ece9e3; }
-.dc-nav a.dc-sub { padding: 4px 10px 4px 22px; font-size: 13px; color: #4b5563; }
+.dc-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; color: #151515; text-decoration: none; font-size: 14px; }
+.dc-nav a:hover { background: #ededed; }
+.dc-nav a.dc-sub { padding: 4px 10px 4px 22px; font-size: 13px; color: #545454; }
 
 .dc-main { flex: 1; min-width: 0; max-width: 760px; padding: 28px 0 60px; }
 .dc-main section { padding-top: 8px; margin-bottom: 36px; scroll-margin-top: 70px; }
-.dc-main h1 { margin: 0 0 10px; font-size: 30px; letter-spacing: -.02em; }
-.dc-main h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding-top: 18px; border-top: 1px solid #ece8e1; font-size: 22px; letter-spacing: -.01em; }
+.dc-main h1 { margin: 0 0 10px; font-size: 30px; letter-spacing: -.045em; }
+.dc-main h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding-top: 18px; border-top: 1px solid #ececec; font-size: 22px; letter-spacing: -.03em; }
 .dc-main h3 { margin: 22px 0 6px; font-size: 16px; scroll-margin-top: 70px; }
 .dc-main ul { margin: 6px 0 0; padding-left: 20px; }
 .dc-main li { margin: 5px 0; }
-.dc-lead { font-size: 16px; color: #374151; }
+.dc-lead { font-size: 16px; color: #404040; }
 
 /* PHONES: the list of sections above the text, in a row that scrolls sideways. */
 @media (max-width: 760px) {
   .dc-top { padding: 10px 16px; }
   .dc-wrap { display: block; padding: 0 16px; }
-  .dc-nav { position: static; width: auto; max-height: none; display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 4px; border-bottom: 1px solid #ece8e1; }
+  .dc-nav { position: static; width: auto; max-height: none; display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 4px; border-bottom: 1px solid #ececec; }
   .dc-navhead { display: none; }
-  .dc-nav a.dc-sub { padding: 5px 12px; font-size: 13px; color: #0d1b2a; }
-  .dc-nav a { flex: none; background: #fff; border: 1px solid #ece8e1; border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+  .dc-nav a.dc-sub { padding: 5px 12px; font-size: 13px; color: #151515; }
+  .dc-nav a { flex: none; background: #fff; border: 1px solid #ececec; border-radius: 999px; padding: 5px 12px; font-size: 13px; }
   .dc-main { padding-top: 16px; }
   .dc-main h1 { font-size: 26px; }
 }
@@ -51,23 +52,23 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 /* THE DARK THEME (2026-12-18): theme-boot.js marks the page html[data-theme="dark"] when this device chose Dark in Settings;
    the colours are the app's dark ones (coder-dark.css, made by make-dark-css.mjs from the same light colours). */
 html[data-theme="dark"] { color-scheme: dark; }
-html[data-theme="dark"] body { background: #2b2a27; color: #ebedef; }
+html[data-theme="dark"] body { background: #1b1b1b; color: #f1f1f1; }
 html[data-theme="dark"] a { color: #a5e8e3; }
-html[data-theme="dark"] code { background: #32312f; border-color: #4f4c47; }
+html[data-theme="dark"] code { background: #2b2b2b; border-color: #454545; }
 html[data-theme="dark"] body::before { background: #252525; }
-html[data-theme="dark"] .dc-top { border-bottom-color: #494642; background: #252525; }
-html[data-theme="dark"] .dc-tag { color: #a5e8e3; background: #2a2d2c; border-color: #555e5d; }
-html[data-theme="dark"] .dc-open { border-color: #53514c; background: #252525; color: #ebedef; }
-html[data-theme="dark"] .dc-open:hover { background: #2f2e2c; }
-html[data-theme="dark"] .dc-navhead { color: #8a919d; }
-html[data-theme="dark"] .dc-nav a { color: #ebedef; }
-html[data-theme="dark"] .dc-nav a:hover { background: #363431; }
-html[data-theme="dark"] .dc-nav a.dc-sub { color: #abb1ba; }
-html[data-theme="dark"] .dc-main h2 { border-top-color: #494642; }
-html[data-theme="dark"] .dc-lead { color: #bfc4cb; }
+html[data-theme="dark"] .dc-top { border-bottom-color: #404040; background: #252525; }
+html[data-theme="dark"] .dc-tag { color: #a5e8e3; background: #1b1b1b; border-color: #545454; }
+html[data-theme="dark"] .dc-open { border-color: #4a4a4a; background: #252525; color: #f1f1f1; }
+html[data-theme="dark"] .dc-open:hover { background: #2d2d2d; }
+html[data-theme="dark"] .dc-navhead { color: #909090; }
+html[data-theme="dark"] .dc-nav a { color: #f1f1f1; }
+html[data-theme="dark"] .dc-nav a:hover { background: #2e2e2e; }
+html[data-theme="dark"] .dc-nav a.dc-sub { color: #b0b0b0; }
+html[data-theme="dark"] .dc-main h2 { border-top-color: #404040; }
+html[data-theme="dark"] .dc-lead { color: #c3c3c3; }
 html[data-theme="dark"] .cl-tile { stroke: rgba(255,255,255,.16); stroke-width: 2; }
 @media (max-width: 760px) {
-  html[data-theme="dark"] .dc-nav { border-bottom-color: #494642; }
-  html[data-theme="dark"] .dc-nav a.dc-sub { color: #ebedef; }
-  html[data-theme="dark"] .dc-nav a { background: #252525; border-color: #494642; }
+  html[data-theme="dark"] .dc-nav { border-bottom-color: #404040; }
+  html[data-theme="dark"] .dc-nav a.dc-sub { color: #f1f1f1; }
+  html[data-theme="dark"] .dc-nav a { background: #252525; border-color: #404040; }
 }

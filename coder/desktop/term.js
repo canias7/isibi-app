@@ -2,7 +2,7 @@
 "use strict";
 (async () => {
   const T = window.coderTerm;
-  const term = new window.Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", theme: { background: "#1b1a18", foreground: "#e8e4dc" } });
+  const term = new window.Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", theme: { background: "#1a1a1a", foreground: "#e9e9e9" } });
   const fit = new window.FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(document.getElementById("t"));

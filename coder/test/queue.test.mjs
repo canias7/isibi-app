@@ -139,6 +139,6 @@ test("CD289 Coder's Worker: a message sent while Coder works waits with the chat
   assert.match(page, /const read = new Set\(S\.events\.filter\(\(e\) => e\.type === 'user' && e\.qid\)\.map\(\(e\) => e\.qid\)\);/, "one Coder read shows once, as the owner's message");
   assert.match(page, /'<button type="submit" class="cd-send cd-queue-send" aria-label="Send"/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(css, /\.cd-queued \.cd-bubble \{ background: #f1efeb; color: #6b7280; border: 1px dashed #d8d3ca; \}/);
+  assert.match(css, /\.cd-queued \.cd-bubble \{ background: #f2f2f2; color: #727272; border: 1px dashed #d3d3d3; \}/);
   void b;
 });

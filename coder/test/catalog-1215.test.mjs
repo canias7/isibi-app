@@ -150,7 +150,7 @@ test("CT5 the page's code: Discover by company, search, group chips, a card's pa
   assert.match(js, /JSON\.stringify\(\{ name: k\.name, url: k\.url, later: true \}\)/, "the other parts wait for their sign-in");
   for (const call of ["cxBadge(c.name, c.logo)", "cxBadge(name, c ? c.logo : k.logo)", "cxBadge(c.co, c.logo)"]) assert.ok(js.includes(call), call);
   assert.match(css, /\.cx-chips \{ display: flex; gap: 6px; overflow-x: auto;/);
-  assert.match(css, /@media \(--gf-dark\) \{ \.cx-badge\.cx-logo \{ background: #ecebe8;/, "dark: a logo keeps a light tile");
+  assert.match(css, /@media \(--gf-dark\) \{ \.cx-badge\.cx-logo \{ background: #efefef;/, "dark: a logo keeps a light tile");
   assert.match(read("public/docs.html"), /Each company is one connector: Cloudflare, for example, is its whole account through one server\./);
   // No "Coming later" section (owner, 2026-12-15): the page neither reads a later list nor draws one.
   assert.doesNotMatch(js, /Coming later|cx-soon|r\.data\.later/);

@@ -158,7 +158,7 @@ test("TI2 in the browser: the icon, no word, its name and tooltip, the side-pane
     await p.mouse.move(700, 500); await p.waitForTimeout(400);
     const on = await p.evaluate(() => getComputedStyle(document.getElementById("cdTermBtn")).backgroundColor);
     assert.notEqual(on, rest, "it looks pressed");
-    assert.equal(on, "rgb(230, 227, 222)", "the selected grey (2026-12-11)");
+    assert.equal(on, "rgb(233, 233, 233)", "the selected grey (2026-12-11)");
     await whole(p, TAG + "-open.png"); await bar(p, TAG + "-bar-open.png");
     if (!BEFORE) {
       assert.equal(await p.locator("#cdTermBtn svg").count(), 1, "still the icon");

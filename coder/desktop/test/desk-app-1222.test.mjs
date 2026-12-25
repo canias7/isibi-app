@@ -87,7 +87,7 @@ for (const [look, one] of LOOKS) {
 }
 test("DA9 no internet, and a server that fails: a page that says which, in the person's look, and Try again", T, () => {
   const a = run("page", true, { env: { DESK_APP_SERVER: "off" } }); assert.match(a.said, /^Can't reach Go Farther/); assert.match(a.still[1], /Still can't reach it/); assert.equal(a.back, true);
-  const b = run("page", false, { env: { DESK_APP_SERVER: "500" }, look: { theme: "dark", language: "en" } }); assert.match(b.said, /^Go Farther has a problem/); assert.equal(b.dark, "rgb(43, 42, 39)"); assert.equal(b.still[0], true); assert.equal(b.back, true);
+  const b = run("page", false, { env: { DESK_APP_SERVER: "500" }, look: { theme: "dark", language: "en" } }); assert.match(b.said, /^Go Farther has a problem/); assert.equal(b.dark, "rgb(27, 27, 27)"); assert.equal(b.still[0], true); assert.equal(b.back, true);
 });
 test("DA10 the computer sleeps or is locked, in the new layout: Screen control is left and no microphone stays on, also after it wakes", T, () => {
   const o = run("sleep", true); for (const k of ["suspend", "lock-screen"]) assert.deepEqual(o[k], { mics: 0, voice: false, window: true, place: "coder", woke: [0, false] }, k); assert.deepEqual(o.coderVoice, [0, false]);

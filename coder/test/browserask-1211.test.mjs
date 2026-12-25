@@ -93,7 +93,7 @@ test("BR1 source: the browser ask is a three-line Yes / No-and-tell ask; no Allo
   assert.match(JS, /verb: 'Browser', obj: e\.site \|\| '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: \(e\.onPage \? 'Let Coder use ' : 'Let Coder open '\)/);
   assert.match(JS, /e\.script\) \|\| e\.tool === 'browser_site'\) && typeof GLOOPY/);
   assert.doesNotMatch(JS, /\['always', 'Allow for this chat'\]/);
-  assert.match(CSS, /\.cd-pl-br \.cd-pl-ic \{ color: #706c65; \}/);
+  assert.match(CSS, /\.cd-pl-br \.cd-pl-ic \{ color: #6c6c6c; \}/);
 });
 
 test("BR2 page: the browser ask's lines and buttons; No opens the tell box and sends no with the words; Yes sends yes", skip, async () => {
@@ -107,7 +107,7 @@ test("BR2 page: the browser ask's lines and buttons; No opens the tell box and s
     assert.equal(await txt(card.locator(".cd-pl-t")), "Browser example.com · in Coder’s own browser");
     assert.equal(await card.locator(".cd-pl-t").evaluate((el) => getComputedStyle(el).fontWeight), "600");
     assert.equal(await card.locator(".cd-pl-ic svg circle").count(), 1);
-    assert.equal(await card.locator(".cd-pl-ic").evaluate((el) => getComputedStyle(el).color), "rgb(112, 108, 101)");
+    assert.equal(await card.locator(".cd-pl-ic").evaluate((el) => getComputedStyle(el).color), "rgb(108, 108, 108)");
     assert.equal(await txt(card.locator(".cd-pl-q")), "Let Coder open https://example.com/?");
     assert.deepEqual((await card.locator("[data-perm-choice]").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()), ["Yes ↵", "No, and tell Coder what to do differently esc"]);
     assert.equal(await txt(card.locator(".cd-pl-wait")), "Waiting for your approval");

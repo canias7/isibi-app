@@ -267,7 +267,7 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     assert.equal(await row.locator(".cd-pvrow-go").innerText(), "Open ›");
     assert.equal(await row.locator(".cd-pvrow-ic svg circle").count(), 1, "the globe");
     const st = await row.evaluate((e) => { const c = getComputedStyle(e), i = getComputedStyle(e.querySelector(".cd-pvrow-ic")); return [c.width, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor, c.paddingTop, c.paddingLeft, i.width, i.backgroundColor, i.borderTopLeftRadius, getComputedStyle(e.querySelector(".cd-pvrow-go")).color]; });
-    assert.deepEqual(st, ["360px", "rgb(233, 230, 224)", "12px", "rgba(0, 0, 0, 0)", "10px", "12px", "30px", "rgb(240, 237, 232)", "8px", "rgb(95, 90, 82)"]);
+    assert.deepEqual(st, ["360px", "rgb(235, 235, 235)", "12px", "rgba(0, 0, 0, 0)", "10px", "12px", "30px", "rgb(240, 240, 240)", "8px", "rgb(91, 91, 91)"]);
     if (process.env.PVROW_SHOT) await p.screenshot({ path: process.env.PVROW_SHOT });
     const before = await p.evaluate(() => window.__calls.length);
     await row.click();

@@ -1,8 +1,8 @@
 /* ONE APP, THREE PLACES (2026-12-22; one-view.js). Every rule is under html.gf-one, which only the desktop app's new layout sets
    (its switch is off by default). Today's colours; the dark ones are here too, from html[data-theme]: this sheet is not one of
    those coder-dark.css is made from. */
-html.gf-one { --o-in: 0px; --o-top: calc(62px + var(--o-in)); --o-w: 300px; --o-line: #e4e0d8; --o-text: #1f1e1c; --o-dim: #6b665e; --o-sq: #fdfcfa; --o-on: #e3ded5; --o-tile: #1f1e1c; --o-tilet: #ffffff; }
-html.gf-one[data-theme="dark"] { --o-line: #47453f; --o-text: #ececea; --o-dim: #a09c93; --o-sq: #2f2e2b; --o-on: #45433e; --o-tile: #1b1b1a; --o-tilet: #ffffff; }
+html.gf-one { --o-in: 0px; --o-top: calc(62px + var(--o-in)); --o-w: 300px; --o-line: #e6e6e6; --o-text: #1e1e1e; --o-dim: #676767; --o-sq: #fcfcfc; --o-on: #e5e5e5; --o-tile: #1e1e1e; --o-tilet: #ffffff; }
+html.gf-one[data-theme="dark"] { --o-line: #3d3d3d; --o-text: #efefef; --o-dim: #9c9c9c; --o-sq: #2d2d2d; --o-on: #3c3c3c; --o-tile: #1b1b1b; --o-tilet: #ffffff; }
 
 /* The three squares: free-standing, above the sidebar, centred on its width; not part of it. */
 html.gf-one .gf-shell { position: relative; }
@@ -62,19 +62,19 @@ html.gf-one #gfApp .cd-compose > .cd-vmode ~ .cd-stop, html.gf-one #gfApp .cd-co
 html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop { display: grid; }
 .gf-cv-wave { flex: 1 1 0; min-width: 0; height: 28px; margin: 0 14px 0 30px; display: flex; align-items: center; justify-content: space-between; gap: 1px; overflow: hidden; color: var(--o-text); }
 .gf-cv-wave i { flex: 0 1 5px; min-width: 1px; border-radius: 3px; background: currentColor; }
-.gf-cv-word { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; font: 500 14px/1.3 Inter, system-ui, sans-serif; color: var(--o-text); }
+.gf-cv-word { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; font: 500 14px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--o-text); }
 #gfCvPops { flex: none; width: 10px; }
 #gfApp .cd-vbtn.gf-cv-b { margin-left: 0; }
-#gfApp .cd-vbtn.gf-cv-mute, #gfApp .cd-vbtn.gf-cv-b { background: #f1efeb; color: #1f1e1c; }
-#gfApp .cd-vbtn.gf-cv-b:hover, #gfApp .cd-vbtn.gf-cv-b[aria-expanded="true"] { background: #e3ded5; }
+#gfApp .cd-vbtn.gf-cv-mute, #gfApp .cd-vbtn.gf-cv-b { background: #f2f2f2; color: #1e1e1e; }
+#gfApp .cd-vbtn.gf-cv-b:hover, #gfApp .cd-vbtn.gf-cv-b[aria-expanded="true"] { background: #e5e5e5; }
 #gfApp .cd-vbtn.gf-cv-mute[aria-pressed="true"] { background: #fdecea; color: #b42318; }
-#gfApp .cd-vbtn.gf-cv-end { background: #1f1e1c; color: #fff; }
-html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-mute, html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b { background: #343330; color: #ececea; }
+#gfApp .cd-vbtn.gf-cv-end { background: #1e1e1e; color: #fff; }
+html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-mute, html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b { background: #2c2c2c; color: #efefef; }
 html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-mute[aria-pressed="true"] { background: #4a2320; color: #ffb4a9; }
-html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-end { background: #e6e5e2; color: #1f1e1c; }
-html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b[aria-expanded="true"] { background: #4a4843; }
+html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-end { background: #eaeaea; color: #1e1e1e; }
+html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b[aria-expanded="true"] { background: #414141; }
 /* Options: small pills floating over the box's right end. */
-.gf-cv-pop { position: absolute; z-index: 40; right: 0; bottom: calc(100% + 10px); max-width: 100%; display: flex; align-items: flex-end; justify-content: flex-end; gap: 10px; font: 14px/1.3 Inter, system-ui, sans-serif; color: var(--o-text); }
+.gf-cv-pop { position: absolute; z-index: 40; right: 0; bottom: calc(100% + 10px); max-width: 100%; display: flex; align-items: flex-end; justify-content: flex-end; gap: 10px; font: 14px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--o-text); }
 .gf-cv-tabs { flex: none; width: 200px; display: flex; flex-direction: column; gap: 7px; }
 .gf-cv-list { flex: 0 1 190px; min-width: 0; max-height: min(320px, 45vh); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 7px; padding: 2px; }
 .gf-cv-list small { flex: none; padding: 2px 14px 0; font-size: 12px; color: var(--o-dim); text-align: left; }
@@ -91,7 +91,7 @@ html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #
 .gf-cv-box input { width: 100%; margin: 8px 0 4px; accent-color: var(--o-text); }
 .gf-cv-box div { display: flex; justify-content: space-between; font-size: 12px; color: var(--o-dim); }
 /* The words being said now: one plain grey line (two at most) above the box; not part of the chat. */
-.gf-cv-line { box-sizing: border-box; padding: 0 14px 8px; font: 14px/20px Inter, system-ui, sans-serif; color: var(--o-dim); text-align: left; max-height: 48px; overflow: hidden; }
+.gf-cv-line { box-sizing: border-box; padding: 0 14px 8px; font: 14px/20px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--o-dim); text-align: left; max-height: 48px; overflow: hidden; }
 .gf-cv-line:empty { display: none; }
 .gf-cv-line b { font-weight: 600; margin-right: 4px; }
 .cd-set-range { width: 160px; accent-color: var(--o-text); }

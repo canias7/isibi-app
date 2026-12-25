@@ -162,7 +162,7 @@ function createWindow(at) {
   const dark = look().saved().theme === "dark"; // (what shows before the page does: no white flash in the dark look, 2026-12-22)
   if (ONE) nativeTheme.themeSource = dark ? "dark" : "light"; // (the title bar, until the page says: one:squares)
   // (THE NEW LAYOUT: a normal window, its own title bar and buttons, as before the voice view was the app.)
-  const w = ONE ? new BaseWindow({ ...b, title: "Go Farther", backgroundColor: dark ? "#2b2a27" : "#faf9f7", show: false, autoHideMenuBar: !mac }) : new BaseWindow({ ...b, minWidth: CW.MIN_W, minHeight: CW.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false, ...(mac ? { titleBarStyle: "hidden" } : {}) });
+  const w = ONE ? new BaseWindow({ ...b, title: "Go Farther", backgroundColor: dark ? "#1b1b1b" : "#fbfbfb", show: false, autoHideMenuBar: !mac }) : new BaseWindow({ ...b, minWidth: CW.MIN_W, minHeight: CW.MIN_H, title: "Coder", backgroundColor: "#fbfbfb", show: false, frame: false, ...(mac ? { titleBarStyle: "hidden" } : {}) });
   if (mac && !ONE) { try { w.setWindowButtonVisibility(false); } catch { /* not here */ } }
   // The bar: the app's own file, only its three buttons (coder-bar-preload.js).
   const bar = ONE ? null : new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "coder-bar-preload.js") } });
@@ -174,7 +174,7 @@ function createWindow(at) {
   // backgroundThrottling off: a hidden window still watches the chats for Coder's notifications (owner item 8).
   // preload: only the route controls (preload.js), for gofarther.dev's own pages.
   const page = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false, preload: path.join(__dirname, "preload.js"), ...(ONE ? { additionalArguments: [OV.PAGE_ARG] } : {}) } });
-  page.setBackgroundColor(dark ? "#2b2a27" : "#faf9f7");
+  page.setBackgroundColor(dark ? "#1b1b1b" : "#fbfbfb");
   const box = new View();
   box.addChildView(page);
   if (bar) w.contentView.addChildView(bar);
@@ -897,7 +897,7 @@ ipcMain.handle("desk:termPop", allowed((o) => {
   const id = String((o && o.id) || "");
   if (!desk().termBuffer({ id }).ok) return { ok: false };
   if (termWins.has(id)) { termWins.get(id).focus(); return { ok: true }; }
-  const w = new BrowserWindow({ width: 820, height: 520, title: "Terminal", backgroundColor: "#1b1a18", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "term-preload.js") } });
+  const w = new BrowserWindow({ width: 820, height: 520, title: "Terminal", backgroundColor: "#1a1a1a", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "term-preload.js") } });
   termWins.set(id, w);
   w.on("closed", () => { termWins.delete(id); if (termAlone.delete(id)) { if (deskTools) deskTools.termStop({ id }); return; } sendPage("desk:termDock", { id }); });
   // (A link Cmd/Ctrl-clicked in the terminal opens in your own browser, when it is a plain web link.)

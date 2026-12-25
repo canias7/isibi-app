@@ -3,9 +3,9 @@
 #gfGloopyApp.mv-on :is(.cd-log, .cd-foot, .cd-bottom, .cd-compose, .gls-wh) { visibility: hidden; }
 #gfGloopyApp.mv-on :is(.cd-log, .cd-foot, .cd-bottom, .cd-compose, .gls-wh) * { visibility: hidden; }
 html.mv-live :is(#cdMic, #cdVoiceMode) { display: none; }
-.mv { position: fixed; z-index: 40; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; overflow: auto; background: var(--gl-bg); color: var(--gl-tx); font: 15px/1.45 Inter, system-ui, sans-serif; --mv: 0; }
+.mv { position: fixed; z-index: 40; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; overflow: auto; background: var(--gl-bg); color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; --mv: 0; }
 .mv-mid { flex: 1; min-height: min-content; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 20px 12px; text-align: center; }
-.mv-mid h2 { position: relative; margin: 46px 0 0; max-width: 100%; font: 700 22px/1.4 Inter, system-ui, sans-serif; overflow-wrap: anywhere; }
+.mv-mid h2 { position: relative; margin: 46px 0 0; max-width: 100%; font: 700 22px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
 .mv-fig { position: relative; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: default; border-radius: 50%; }
 .mv-fig::before { content: ""; position: absolute; inset: -16%; border-radius: 50%; background: var(--gl-it); opacity: calc(.35 + var(--mv) * .65); transform: scale(calc(.86 + var(--mv) * .2)); transition: transform .12s linear, opacity .12s linear; }
 .mv[data-mood="off"] .mv-fig::before { opacity: .25; transform: scale(.86); }
@@ -43,7 +43,7 @@ html.mv-live :is(#cdMic, #cdVoiceMode) { display: none; }
 .mv-ed { margin-top: 14px; }
 .mv-ed > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 #gfGloopyApp.mv-typ .cd-log::before { content: ""; display: block; flex: none; height: 40px; }
-.mv-pill { box-sizing: border-box; width: max-content; position: fixed; z-index: 60; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 4px; border-radius: 22px; background: var(--gl-you); color: var(--gl-yout); font: 14px/1.4 Inter, system-ui, sans-serif; box-shadow: 0 6px 20px #00000033; }
+.mv-pill { box-sizing: border-box; width: max-content; position: fixed; z-index: 60; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 4px; border-radius: 22px; background: var(--gl-you); color: var(--gl-yout); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; box-shadow: 0 6px 20px #00000033; }
 .mv-pill button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 18px; }
 .mv-pill button:hover { background: color-mix(in srgb, var(--gl-yout) 16%, transparent); }
 .mv-pill > button:not(.mv-back) { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; }

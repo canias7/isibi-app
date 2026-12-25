@@ -79,7 +79,7 @@ withPw("VP3-1 the menu: the eye, a line, Voice, Screen control, the update icon 
   assert.equal(await p.locator("[data-rail=profile]").getAttribute("aria-label"), "Profile");
   assert.equal((await p.locator("[data-rail=profile] .av").innerText()).trim(), "C", "the first letter");
   const bg = await p.locator("[data-rail=profile] .av").evaluate((e) => getComputedStyle(e).backgroundColor);
-  assert.equal(bg, "rgb(217, 212, 204)", "a light circle");
+  assert.equal(bg, "rgb(213, 213, 213)", "a light circle");
   // With a photo: the photo.
   await p.evaluate(async () => { window.voiceApp.profile = async () => ({ name: "chris", email: "c@x", photo: "data:image/png;base64,iVBORw0KGgo=", letter: "C" }); await window.VoiceOverlay.panels.loadProfile(); });
   assert.equal(await p.locator("[data-rail=profile] .av img").count(), 1);

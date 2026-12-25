@@ -148,8 +148,8 @@ test("PF6 in the browser: /docs is light by default and dark when this device ch
       const { page, ctx, errors } = await open(browser, { at: "/docs", dark, width: 1100, height: 760 });
       await page.waitForSelector(".dc-main");
       const c = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, fg: getComputedStyle(document.body).color, top: getComputedStyle(document.querySelector(".dc-top")).backgroundColor }));
-      if (dark) assert.deepEqual(c, { theme: "dark", bg: "rgb(43, 42, 39)", fg: "rgb(235, 237, 239)", top: "rgb(37, 37, 37)" });
-      else assert.deepEqual(c, { theme: "light", bg: "rgb(250, 249, 247)", fg: "rgb(13, 27, 42)", top: "rgb(255, 255, 255)" });
+      if (dark) assert.deepEqual(c, { theme: "dark", bg: "rgb(27, 27, 27)", fg: "rgb(241, 241, 241)", top: "rgb(37, 37, 37)" });
+      else assert.deepEqual(c, { theme: "light", bg: "rgb(251, 251, 251)", fg: "rgb(21, 21, 21)", top: "rgb(255, 255, 255)" });
       await shot(page, "docs-" + (dark ? "dark" : "light"));
       assert.deepEqual(errors, []);
       await ctx.close();

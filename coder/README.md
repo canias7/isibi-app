@@ -58,6 +58,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `delete-cloud-chats.mjs` | The "delete cloud chats" button's work (`.github/workflows/delete-cloud-chats.yml`): lists, or deletes on DELETE, the cloud chats' records and the Fly-only records in the bucket |
 | `delete-local-chats.mjs` | The "delete old local chats" button's work (`.github/workflows/delete-local-chats.yml`): lists, or deletes on DELETE, what local chats saved in the bucket before their history was kept on the computer; never a small record (`kept`) |
 | `make-agent-bundle.mjs`, `make-dark-css.mjs`, `make-docs-text.mjs`, `make-tool-sizes.mjs` | Helper scripts: the agent's code for installed apps (made on each deploy), `public/coder-dark.css` from `public/coder.css` (`node make-dark-css.mjs`, from this folder), the guide as text for the agent, the tools' sizes for the Permissions page |
+| `plain-colours.mjs` | The app's one look (the first page's plain greys and DM Sans): `node plain-colours.mjs` turns cream, navy and the old font back into it and makes `coder-dark.css` again; run it after merging a branch that adds colours. `--check` only lists |
 | `test/` | `npm test` from this folder. The tests that open the real page need Playwright; without it they pass without running |
 
 
@@ -5487,7 +5488,7 @@ the older bar and ask box in `#gfGate`.
   with its menu link. `src/coder-landing.mjs` writes the ones that are on into the page as it is served. To follow a feature's own switch, change its line
   in `PARTS` there.
 - **The recordings** (`public/landing/`) are made by `node make-landing-clips.mjs` from the real page and the real agent with written answers in place of the
-  AI: no network, no cost. It needs ffmpeg, Playwright and the Inter font. It also writes the files' version into `landing.js`; the Worker lets browsers keep
+  AI: no network, no cost. It needs ffmpeg and Playwright. It also writes the files' version into `landing.js`; the Worker lets browsers keep
   them a year with that version, and answers in parts (`Range`), without which Safari plays no video.
-- Its font, DM Sans, is served from here; its licence is in `public/landing/dm-sans-LICENSE.txt` and the notices file.
+- Its font, DM Sans, is the whole app's (`@font-face` in `public/app.css`) and is served from here; its licence is in `public/landing/dm-sans-LICENSE.txt` and the notices file.
 - Tests: `test/landing-1225.test.mjs` (`SHOTS=<folder>` saves a picture at each width).

@@ -153,7 +153,7 @@ test("HD3 a row opens: dark label with ⌄, $ command and output in a soft grey 
     assert.match((await p.locator(".cd-hd-row.is-open .cd-hd-rh").innerText()).trim(), /^Listed the files ⌄$/);
     assert.equal((await out.innerText()).trim(), "$ ls -la\nREADME.md\nnotes.md");
     const st = await out.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.borderTopStyle, c.borderTopLeftRadius, c.fontSize, c.fontFamily]; });
-    assert.equal(st[0], "rgb(241, 239, 235)"); assert.equal(st[1], "none"); assert.equal(st[2], "6px"); assert.equal(st[3], "12px"); assert.match(st[4], /Mono|monospace/);
+    assert.equal(st[0], "rgb(242, 242, 242)"); assert.equal(st[1], "none"); assert.equal(st[2], "6px"); assert.equal(st[3], "12px"); assert.match(st[4], /Mono|monospace/);
     const [lr, dr] = await Promise.all([p.locator(".cd-hd-row.is-open .cd-hd-rh").evaluate((el) => getComputedStyle(el).color), p.locator(".cd-hd-row:not(.is-open) .cd-hd-rh").first().evaluate((el) => getComputedStyle(el).color)]);
     assert.notEqual(lr, dr, "open label is darker");
     await shot(p, "helperdone-3-step.png");

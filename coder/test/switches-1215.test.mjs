@@ -186,9 +186,9 @@ test("SW1b code: the question cards keep checkboxes for several answers, drawn a
   // Drawn as the radio's round marker, not a square tick box: on all three cards, in light and dark.
   assert.match(css, /#gfApp \.cd-ask-row > input\[type="checkbox"\], :is\(#gfApp, body\) \.cd-rcv-opt > input\[type="checkbox"\], #gfApp \.cd-el-pick > input\[type="checkbox"\] \{ -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff;/);
   assert.match(css, /#gfApp \.cd-ask-row > input\[type="checkbox"\] \{ width: 17px; height: 17px;/, "the single-answer card's size");
-  assert.match(css, /:checked \{ border-color: #1f1e1d; background: #1f1e1d; box-shadow: inset 0 0 0 2\.5px #fff; \}/, "picked: a dark ring and a dark dot");
+  assert.match(css, /:checked \{ border-color: #1e1e1e; background: #1e1e1e; box-shadow: inset 0 0 0 2\.5px #fff; \}/, "picked: a dark ring and a dark dot");
   assert.match(css, /@media \(--gf-dark\) \{\n  #gfApp \.cd-ask-row > input\[type="checkbox"\][^\n]*\{ border-color: #818181; background: #3b3b3b; \}/, "dark: like the browser's dark radio");
-  assert.match(readFileSync(PUB + "coder-dark.css", "utf8"), /\.cd-ask-row > input\[type="checkbox"\]:checked[^\n]*\{ border-color: #ecebeb; background: #ecebeb; box-shadow: inset 0 0 0 2\.5px #3b3b3b; \}/);
+  assert.match(readFileSync(PUB + "coder-dark.css", "utf8"), /\.cd-ask-row > input\[type="checkbox"\]:checked[^\n]*\{ border-color: #f0f0f0; background: #f0f0f0; box-shadow: inset 0 0 0 2\.5px #3b3b3b; \}/);
 });
 
 test("SW2 code: the settings' on/off rows use the shared switch: the Permissions page's Check every Always allow command, the Sandbox page, Settings General, voice, Remote Control, connectors, plugins and the share box", () => {
@@ -211,7 +211,7 @@ test("SW2 code: the settings' on/off rows use the shared switch: the Permissions
   assert.match(css, /, input\.cd-switch\[type="checkbox"\] \{ -webkit-appearance: none; appearance: none;[^}]*width: 36px; height: 20px;/);
   assert.match(css, /input\.cd-switch\[type="checkbox"\]:checked::after \{ left: 18px; \}/);
   assert.match(css, /input\.cd-switch\[type="checkbox"\]:focus-visible \{ outline: 2px solid #1680f3;/);
-  assert.match(dark, /input\.cd-switch\[type="checkbox"\], \.cx-switch span \{ background: #6f6c66; \}/);
+  assert.match(dark, /input\.cd-switch\[type="checkbox"\], \.cx-switch span \{ background: #6c6c6c; \}/);
   // The page served on its own (a shared page's Share box) draws it too, in its own colours.
   const page = readFileSync(new URL("../src/coder-page.mjs", import.meta.url), "utf8");
   assert.match(page, /input\.cd-switch\{-webkit-appearance:none;appearance:none;[^}]*background:var\(--sw\)/);

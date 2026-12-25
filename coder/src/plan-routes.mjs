@@ -11,6 +11,7 @@
 //   POST /api/coder/plan/webhook    the payment service's signed news (no sign-in)
 // THE PHONE APPS are told the plan and its use only: no price, no page to pay on, nothing that points to one. The app stores'
 // rules allow an account's plan from the web to work there, not selling it (README.md, "Memberships").
+import { FONT, FONT_FACE } from "./page-font.mjs";
 import { PLAN, PLANS, EVERY, TEAM, seatBy, canSellTeams, givesNow, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { stopWords } from "./plan-meter.mjs";
@@ -138,6 +139,6 @@ async function contact(request, env, ctx, user, b) {
 /** /plan-done: where a payment begun in the desktop app ends, in the computer's browser. Says nothing of the account. */
 export function donePage() {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Go Farther</title>
-<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:light-dark(#faf9f7,#1b1b1a);color:light-dark(#1f1e1d,#eceae6);text-align:center}main{padding:24px}h1{font-size:26px;font-weight:600;margin:0 0 6px}p{margin:0;color:light-dark(#6b6a67,#a5a39e)}</style></head>
-<body><main><h1>You can go back to the app</h1><p>Go Farther shows your plan as soon as the payment is in. You can close this page.</p></main></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", "x-content-type-options": "nosniff" } });
+<style>${FONT_FACE}:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 ${FONT};background:light-dark(#fbfbfb,#1b1b1b);color:light-dark(#1e1e1e,#eeeeee);text-align:center}main{padding:24px}h1{font-size:26px;font-weight:600;margin:0 0 6px}p{margin:0;color:light-dark(#6a6a6a,#a3a3a3)}</style></head>
+<body><main><h1>You can go back to the app</h1><p>Go Farther shows your plan as soon as the payment is in. You can close this page.</p></main></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'", "x-content-type-options": "nosniff" } });
 }

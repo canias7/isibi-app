@@ -21,15 +21,16 @@
        apps and mobile apps"): installable from the browser ("Add to Home Screen"),
        opening full-screen with the GF icon, like the desktop and phone apps. -->
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#faf9f7" />
+  <meta name="theme-color" content="#fbfbfb" />
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Go Farther" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="preload" href="/landing/dm-sans.woff2?v=5.3.1" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap" />
   <link rel="stylesheet" href="/app.css" />
   <link rel="stylesheet" href="/coder.css" />
   <link rel="stylesheet" href="/gloopy.css" />
@@ -108,7 +109,7 @@
            (SINCE 2026-12-25 this top bar and ask box are the phone app's and an installed page's only: in a browser the first
            page is #gfLanding above, which has the download buttons.) -->
       <header class="gf-top">
-        <div class="gf-cardbrand"><span class="gf-logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/><g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g><g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/></g></svg></span><b>Go Farther</b></div>
+        <div class="gf-cardbrand"><span class="gf-logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"/><g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#fbfbfb" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g><g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#fbfbfb"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#fbfbfb"/></g></svg></span><b>Go Farther</b></div>
         <!-- CODER'S DOCS (the owner, 2026-11-08: "put it on the landing page … don't put it inside the coding"):
              their own page, /docs, linked from here. -->
         <nav class="gf-topnav" aria-label="Go Farther"><a class="gf-doclink" id="gfDocs" href="/docs">Docs</a><button type="button" class="gf-signin" id="gfSignin">Sign in</button></nav>
@@ -118,7 +119,7 @@
         <div class="gf-ask-foot"><span class="gf-ask-chip">Model: <b>Grok 4.7</b></span><span class="gf-ask-chip">Effort: <b>High</b></span><button type="submit" class="gf-ask-go" aria-label="Start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
       </form>
       <form class="gf-card" id="gfForm" novalidate>
-        <div class="gf-cardbrand"><span class="gf-logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/><g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g><g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/></g></svg></span><b>Go Farther</b><span class="gf-tag">Coder</span></div>
+        <div class="gf-cardbrand"><span class="gf-logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"/><g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#fbfbfb" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g><g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#fbfbfb"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#fbfbfb"/></g></svg></span><b>Go Farther</b><span class="gf-tag">Coder</span></div>
         <h1 id="gfTitle">Sign in</h1>
         <p class="gf-sub" id="gfSub">New here? Signing in makes your account.</p>
         <!-- SIGN IN WITH APPLE (Mac only), GOOGLE, GITHUB (owner, 2026-12-11): drawn by app.js, then "or" and the email. -->
@@ -158,7 +159,7 @@
           <button type="button" class="gf-tab" data-agent="gloopy" hidden data-tip="Mate" aria-label="Mate"><span class="gf-av gf-av-gloopy" id="gfTabGloopy" aria-hidden="true"></span></button>
         </nav>
         <div class="gf-col">
-          <div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/><g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g><g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/></g></svg></span><b id="gfAgentName">Coder</b></div>
+          <div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"/><g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#fbfbfb" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g><g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#fbfbfb"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#fbfbfb"/></g></svg></span><b id="gfAgentName">Coder</b></div>
           <div class="gf-coltools" id="gfColTools"></div>
           <div class="gf-rec">Recents</div>
           <div class="gf-recents" id="gfRecents"></div>

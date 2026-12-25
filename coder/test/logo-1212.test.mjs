@@ -1,5 +1,5 @@
 // CODER'S NEW LOGO, </_ (the owner approved it, 2026-12-12: idea 21, the code symbol "</_" in a bold monospace, white on a
-// near-black #1f1e1c rounded square). Drawn as shapes in public/coder-logo.js and public/icons/coder-logo.svg; the page's
+// near-black #1e1e1e rounded square). Drawn as shapes in public/coder-logo.js and public/icons/coder-logo.svg; the page's
 // icons and the desktop and phone apps' icons are made from it.
 //   LG1  The sidebar's top-left logo and the sign-in card show the </_ tile, not "GF".
 //   LG2  The chat's title bar draws Coder's logo (coderFig(26) -> coderLogoHTML), which is the </_ tile.
@@ -14,13 +14,13 @@ import vm from "node:vm";
 const here = new URL("..", import.meta.url).pathname;
 const read = (f) => readFileSync(here + f, "utf8");
 const pngSize = (f) => { const b = readFileSync(here + f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
-const SHAPES = ['<rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/>', '<path d="M35.5 36L22 50L35.5 64"', '<path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/>', '<path d="M63 61.5H81V69H63Z" fill="#faf9f7"/>'];
+const SHAPES = ['<rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"/>', '<path d="M35.5 36L22 50L35.5 64"', '<path d="M53 31H61.5L47.5 69H39Z" fill="#fbfbfb"/>', '<path d="M63 61.5H81V69H63Z" fill="#fbfbfb"/>'];
 
 test("LG1 the sidebar's top-left logo and the sign-in card show the </_ tile, not GF", () => {
   const html = read("public/index.html");
   const spans = html.match(/<span class="gf-logo" aria-hidden="true">[\s\S]*?<\/span>/g);
   assert.equal(spans.length, 3, "the top bar, the sign-in card and the sidebar");
-  for (const s of spans) { for (const x of SHAPES) assert.ok(s.includes(x.replace(/ fill="#faf9f7"\/>$/, "")), x); assert.doesNotMatch(s, /GF|<text/); }
+  for (const s of spans) { for (const x of SHAPES) assert.ok(s.includes(x.replace(/ fill="#fbfbfb"\/>$/, "")), x); assert.doesNotMatch(s, /GF|<text/); }
   assert.match(html, /<div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg/);
   assert.doesNotMatch(read("public/app.css"), /\.gf-logo \{[^}]*background/);
 });
@@ -38,7 +38,7 @@ test("LG2 the title bar and the tab draw the </_ tile through coderLogoHTML", ()
 
 test("LG3 public/icons/coder-logo.svg holds the same shapes", () => {
   const svg = read("public/icons/coder-logo.svg");
-  assert.match(svg, /<rect width="100" height="100" rx="22" fill="#1f1e1c"\/>/);
+  assert.match(svg, /<rect width="100" height="100" rx="22" fill="#1e1e1e"\/>/);
   for (const x of SHAPES.slice(1)) assert.ok(svg.includes(x), x);
 });
 

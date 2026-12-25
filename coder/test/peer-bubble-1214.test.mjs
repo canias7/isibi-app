@@ -149,7 +149,7 @@ test("PB2 dark theme: the bubble is a readable purple and the name line a light 
     assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), "dark");
     const f = await facts(p);
     assert.ok(f.length === 2);
-    for (const x of f) { assert.equal(x.bg, "rgb(58, 52, 82)"); assert.equal(x.fromColor, "rgb(163, 161, 156)"); }
+    for (const x of f) { assert.equal(x.bg, "rgb(58, 52, 82)"); assert.equal(x.fromColor, "rgb(161, 161, 161)"); }
     await shot(p, "dark-desktop.png");
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300);
     await p.locator(".cd-peer").first().scrollIntoViewIfNeeded();

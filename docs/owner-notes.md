@@ -71,6 +71,14 @@ Tried on this side with a pretend AI, GitHub and cloud computer, in a browser, o
 - **A full Vault never throws out a login or a card you saved.** Mate tells you the new one could not be saved. With 100 pages kept, Mate says so instead of "published".
 - Mate can type up to 50,000 characters into a page, and what you type into its browser arrives whole. Before, the end was cut off.
 - A page of a site you set to Never is not shown to Mate, also when a link or Back leads there.
+## 2026-12-25: The whole app looks like the website's first page
+
+- **No cream, no beige and no navy any more**, anywhere: Coder, Mates, Settings, plans, teams, messages, the guide, Privacy and Terms, shared pages, the phone app and the desktop app's own windows. Pages are near white, words near black, and every grey is a plain grey. Dark mode is plain dark grey.
+- **One font, DM Sans**, the first page's. Code keeps its own font.
+- **Buttons are the first page's:** black with white words, or white with a thin line. A choice of two or three is a pill you slide.
+- Red, green, amber, blue and the Mates' figures are as they were, and nothing was moved or renamed.
+- **The first page's recordings were made again**, so they show the app as it looks now.
+- A check now fails if cream, navy or the old font comes back.
 
 ## 2026-12-25: The site is live; the desktop apps go out as 0.1.99
 

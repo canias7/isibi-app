@@ -5,7 +5,7 @@
 .mg-stack > .gls-g + .gls-g { left: auto; top: auto; right: 0; bottom: 0; }
 /* ── The + ── */
 .mg-new { display: flex; flex-direction: column; margin: 2px -10px 0; }
-.mg-new button { display: flex; align-items: center; gap: 14px; padding: 12px 10px; border: 0; border-radius: 12px; background: none; color: var(--gl-tx); font: 15px/1.4 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.mg-new button { display: flex; align-items: center; gap: 14px; padding: 12px 10px; border: 0; border-radius: 12px; background: none; color: var(--gl-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; }
 .mg-new button + button { border-top: 1px solid var(--gl-ln); border-radius: 0 0 12px 12px; }
 .mg-new button > .gls-g { width: 42px; }
 .mg-new b, .mg-new small { display: block; }
@@ -17,7 +17,7 @@
 .mg-big { display: flex; justify-content: center; gap: 8px; min-height: 50px; margin: 2px 0 6px; }
 .mg-pick { border: 0; margin: 14px 0 6px; padding: 0; min-width: 0; }
 .mg-pick legend { padding: 0; } .mg-pick legend small { font-weight: 400; color: var(--gl-dm); margin-left: 4px; }
-.mg-pick label { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--gl-ln); cursor: pointer; font: 15px/1.4 Inter, system-ui, sans-serif; color: var(--gl-tx); }
+.mg-pick label { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--gl-ln); cursor: pointer; font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); }
 .mg-pick legend + label { border-top: 0; }
 .mg-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .mg-pick .gls-g { width: 34px; }
@@ -30,7 +30,7 @@
 .mg-pick label:has(input:disabled) { opacity: .45; cursor: default; }
 /* ── The group's screen, over the open Mate's chat ── */
 #gfGloopyApp.has-mg > :not(.mg):not(.cd-page) { visibility: hidden; }
-#gfGloopyApp .mg { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--gl-bg); color: var(--gl-tx); font: 15px/1.45 Inter, system-ui, sans-serif; }
+#gfGloopyApp .mg { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--gl-bg); color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .mg-head { flex: none; box-sizing: border-box; min-height: 59px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 20px; border-bottom: 1px solid var(--gl-ln); }
 .mg-back, .mg-dots, .mg-b { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; display: grid; place-items: center; background: none; color: var(--gl-tx); cursor: pointer; }
 .mg-back { display: none; }
@@ -42,7 +42,7 @@
 #gfGloopyApp .mg .mg-log { flex: 1; min-height: 0; overflow-y: auto; outline: 0; }
 #gfGloopyApp .mg .mg-thread { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; margin: 0 auto; min-height: 100%; }
 .mg-hi { margin: auto; text-align: center; padding: 20px 0; } .mg-hi > .gls-g { margin: 0 5px; }
-.mg-hi h2 { margin: 10px 0 0; font: 700 22px/1.4 Inter, system-ui, sans-serif; overflow-wrap: anywhere; } .mg-hi p { margin: 4px 0 0; color: var(--gl-dm); }
+.mg-hi h2 { margin: 10px 0 0; font: 700 22px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; } .mg-hi p { margin: 4px 0 0; color: var(--gl-dm); }
 .mg-row { display: flex; align-items: flex-end; gap: 9px; }
 .mg-row.is-first { margin-top: 8px; }
 .mg-face { flex: none; width: 30px; display: grid; place-items: center; padding-bottom: 3px; }
@@ -64,7 +64,7 @@
 .mg-above .gls-err, .mg-above .gls-sub { margin: 0 4px 8px; }
 .mg-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; padding: 7px; border: 1px solid var(--gl-ln); border-radius: 26px; background: var(--gl-bx); }
 .mg-box:focus-within { border-color: var(--gl-dm); }
-.mg-box textarea { flex: 1; min-width: 0; box-sizing: border-box; border: 0; outline: 0; resize: none; background: none; color: var(--gl-tx); font: 15px/22px Inter, system-ui, sans-serif; padding: 7px 6px; height: 36px; max-height: 160px; }
+.mg-box textarea { flex: 1; min-width: 0; box-sizing: border-box; border: 0; outline: 0; resize: none; background: none; color: var(--gl-tx); font: 15px/22px "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 7px 6px; height: 36px; max-height: 160px; }
 .mg-box textarea::placeholder { color: var(--gl-dm); opacity: 1; }
 .mg-b { border-radius: 50%; } .mg-b[aria-pressed="true"] { background: var(--gl-bad); color: var(--gl-bx); }
 .mg-go { flex: none; width: 36px; height: 36px; padding: 0; margin-left: 4px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--gl-you); color: var(--gl-yout); cursor: pointer; }
@@ -73,23 +73,23 @@
 .mg-files .is-up { opacity: .55; } .mg-files button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .mg-at { position: absolute; left: 0; bottom: calc(100% + 2px); z-index: 3; min-width: 210px; max-height: 260px; overflow-y: auto; padding: 6px; border: 1px solid var(--gl-ln); border-radius: 14px; background: var(--gl-bx); box-shadow: 0 8px 28px rgb(0 0 0 / .14); }
 .mg-at[hidden] { display: none; }
-.mg-at button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 9px; background: none; color: var(--gl-tx); font: 14.5px/1.4 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.mg-at button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 9px; background: none; color: var(--gl-tx); font: 14.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; }
 .mg-at .gls-g { width: 28px; } .mg-at .mg-stack { width: 28px; height: 24px; } .mg-at .mg-stack .gls-g { width: 17px; } .mg-at .mg-stack svg { width: 17px; height: 17px; }
 .mg-at button[aria-selected="true"], .mg-at button:hover { background: var(--gl-on); }
 /* ── Reply and react ── */
 #gfGloopyApp.gls [data-mm] { outline-offset: 2px; } #gfGloopyApp.gls [data-mm]:focus-visible { outline: 2px solid var(--gl-tx); }
 #gfGloopyApp.gls [data-mm].is-held { filter: brightness(.94); }
 html[data-theme="dark"] #gfGloopyApp.gls [data-mm].is-held { filter: brightness(1.12); }
-.mg-q { box-sizing: border-box; width: fit-content; max-width: min(66%, 460px); margin: 6px 0 -1px 4px; padding: 1px 0 1px 10px; border-left: 2px solid var(--gl-dm); font: 13px/1.4 Inter, system-ui, sans-serif; color: var(--gl-dm); }
+.mg-q { box-sizing: border-box; width: fit-content; max-width: min(66%, 460px); margin: 6px 0 -1px 4px; padding: 1px 0 1px 10px; border-left: 2px solid var(--gl-dm); font: 13px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); }
 .mg-q.is-you { margin: 6px 4px -1px auto; }
 .mg-q b, .mg-q span { display: block; overflow: hidden; text-overflow: ellipsis; } .mg-q b { font-weight: 600; } .mg-q span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.mg-re { position: relative; z-index: 1; align-self: flex-start; width: fit-content; margin: -7px 0 5px 12px; padding: 1px 7px; border-radius: 12px; background: var(--gl-it); box-shadow: 0 0 0 2px var(--gl-bg); font: 14px/20px Inter, system-ui, sans-serif; }
+.mg-re { position: relative; z-index: 1; align-self: flex-start; width: fit-content; margin: -7px 0 5px 12px; padding: 1px 7px; border-radius: 12px; background: var(--gl-it); box-shadow: 0 0 0 2px var(--gl-bg); font: 14px/20px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .mg-re.is-you { align-self: flex-end; margin: -14px 12px 6px 0; }
-.mg-rep { display: flex; align-items: center; gap: 10px; margin: 0 6px 8px; font: 13.5px/1.4 Inter, system-ui, sans-serif; color: var(--gl-tx); }
+.mg-rep { display: flex; align-items: center; gap: 10px; margin: 0 6px 8px; font: 13.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); }
 .mg-rep-i { flex: none; color: var(--gl-dm); display: grid; } .mg-rep > div { flex: 1; min-width: 0; } .mg-rep b, .mg-rep div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mg-rep div > span { color: var(--gl-dm); }
 .mg-bar { position: fixed; z-index: 70; display: flex; gap: 1px; }
 .mg-bar button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--gl-dm); cursor: pointer; } .mg-bar button:hover { background: var(--gl-on); color: var(--gl-tx); }
-.mg-menu { position: fixed; z-index: 90; min-width: 170px; padding: 6px; border: 1px solid var(--gl-ln); border-radius: 16px; background: var(--gl-bx); box-shadow: 0 10px 34px rgb(0 0 0 / .18); font: 15px/1.4 Inter, system-ui, sans-serif; }
+.mg-menu { position: fixed; z-index: 90; min-width: 170px; padding: 6px; border: 1px solid var(--gl-ln); border-radius: 16px; background: var(--gl-bx); box-shadow: 0 10px 34px rgb(0 0 0 / .18); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .mg-menu > button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 11px; border: 0; border-radius: 10px; background: none; color: var(--gl-tx); font: inherit; text-align: left; cursor: pointer; } .mg-menu > button:hover { background: var(--gl-on); }
 .mg-emo { display: flex; gap: 2px; } .mg-emo button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 21px; line-height: 38px; cursor: pointer; } .mg-emo button:hover, .mg-emo button[aria-checked="true"] { background: var(--gl-on); }
 #gfGloopyApp.gls .mg-routine .mg-task { color: var(--gl-dm); font-size: 14px; }

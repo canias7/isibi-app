@@ -10,7 +10,7 @@ const js = read("public/coder.js"), css = read("public/coder.css"), dark = read(
 test("the selected class follows the open pane on the right button", () => {
   assert.match(js, /cd-term-btn' \+ \(D\.term && D\.term\.open \? ' is-sel' : ''\) \+ '" data-desk="term"/);
   assert.match(js, /cd-br-btn' \+ \(D\.br && D\.br\.open \? ' is-sel' : ''\) \+ '" data-desk="browser"/);
-  assert.match(css, /\.cd-term-btn\.is-sel \{[^}]*background: #e6e3de[^}]*border-radius: 7px|\.cd-term-btn\.is-sel \{[^}]*border-radius: 7px[^}]*background: #e6e3de/);
+  assert.match(css, /\.cd-term-btn\.is-sel \{[^}]*background: #e9e9e9[^}]*border-radius: 7px|\.cd-term-btn\.is-sel \{[^}]*border-radius: 7px[^}]*background: #e9e9e9/);
   assert.match(dark, /\.cd-term-btn\.is-sel \{/);
 });
 

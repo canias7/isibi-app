@@ -4,8 +4,8 @@
    under the pointer gives a small hop. It is never still: it bobs, sways or squashes (one of three, by critter), jumps now and
    then, and leans toward the pointer. */
 svg.st-gloopy{display:block;overflow:visible}
-.gg-body,.gg-pupil{fill:#1f1e1c}
-.gg-white{fill:#faf9f7}
+.gg-body,.gg-pupil{fill:#1e1e1e}
+.gg-white{fill:#fbfbfb}
 .gg-eyes{animation:gg-glance 9s steps(1) var(--gg,0s) infinite;transition:transform .12s ease-out}
 .is-looking .gg-eyes{animation:none;transform:translate(var(--ex,0),var(--ey,0))}
 .gg-idle{transform-box:view-box;transform-origin:50% 96%;animation:2.6s ease-in-out var(--gg,0s) infinite}
@@ -13,7 +13,7 @@ svg.st-gloopy{display:block;overflow:visible}
 .gg-jump{animation:gg-jump 11s ease-out var(--gg,0s) infinite;transition:translate .25s ease-out}
 .is-looking .gg-jump{translate:calc(var(--ex,0px)*.55) calc(var(--ey,0px)*.35)}
 .gg-lid{animation:gg-blink 4.6s steps(1) var(--gg,0s) infinite}
-html[data-theme="dark"] .gg-body{stroke:#8d8a83;stroke-width:.5;paint-order:stroke}
+html[data-theme="dark"] .gg-body{stroke:#8a8a8a;stroke-width:.5;paint-order:stroke}
 @media (hover:hover){:is(button,label,li,.gls-hi,.gls-big):hover>svg.st-gloopy,:is(button,label,li,.gls-hi,.gls-big):hover>:is(.gls-g,span)>svg.st-gloopy,:is(label,.gls-big):hover .gls-g>svg.st-gloopy{animation:gg-hop .36s steps(4) 1}}
 @keyframes gg-blink{0%,96%{opacity:1}97%,99%{opacity:0}100%{opacity:1}}
 @keyframes gg-glance{0%,40%{transform:none}41%,52%{transform:translate(.9px,0)}53%,70%{transform:none}71%,82%{transform:translate(-.9px,0)}83%,100%{transform:none}}

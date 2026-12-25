@@ -70,7 +70,7 @@ test("NCP6 public repository: its own band under the list with an input and Open
   assert.doesNotMatch(JS, /None of your repositories match|nlTypedRepo/);
   assert.match(JS, /on\('#cdNlPubForm', 'submit'[^\n]*rpName\(S\.nlPubQ\)[^\n]*Write it as owner\/name, or paste its GitHub link\.[^\n]*clPick\(r\)/);
   assert.match(fn("nlRepoList"), /includes\(q\)/);
-  assert.match(CSS, /\.cd-nl-ppub \{[^}]*background: #faf9f7; border-top: 1px solid/);
+  assert.match(CSS, /\.cd-nl-ppub \{[^}]*background: #fbfbfb; border-top: 1px solid/);
   assert.match(CSS, /\.cd-nl-plist \{[^}]*max-height: clamp\(/);
 });
 
@@ -159,7 +159,7 @@ test("NCP11 an open GitHub chat: repository and branch under the box as plain te
 });
 
 test("NCP12 pull request status icons in GitHub's colors; the sidebar shows them for GitHub chats only", () => {
-  for (const c of ["#1a7f37", "#8250df", "#cf222e", "#8c959f"]) assert.ok(JS.includes(c), c);
+  for (const c of ["#1a7f37", "#8250df", "#cf222e", "#949494"]) assert.ok(JS.includes(c), c);
   for (const k of ["none", "draft", "open", "merged", "closed"]) assert.match(JS, new RegExp("\\b" + k + ": '<svg class=\"cd-pr-ic is-" + k + "\""));
   assert.match(JS, /if \(!k \|\| k\.kind !== 'github'\) return '';/);
   assert.match(fn("prOf"), /Date\.now\(\) - c\.at > 60000/);

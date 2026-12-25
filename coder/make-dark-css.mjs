@@ -1,7 +1,7 @@
 // CODER'S DARK THEME, MADE FROM ITS LIGHT ONE (the frontend audit of 2026-11-24: dark mode was mostly unthemed, and the few
 // dark rules there were misfired, such as a pale tooltip on a light page). Every colour of the page's style sheets is
-// carried into a dark copy of its rule, in Claude's dark look: the page #262624, cards a step lighter, text light, the
-// dark buttons light with dark words. The hand-made dark rules (Tools, Plugins, Skills, the code colours) come last and win.
+// carried into a dark copy of its rule: the page #1b1b1b, cards a step lighter (#262626), plain greys (2026-12-25, as the
+// first page's dark), text light, the dark buttons light with dark words. The hand-made dark rules (Tools, Plugins, Skills, the code colours) come last and win.
 //
 //   node make-dark-css.mjs          writes public/coder-dark.css
 //   node make-dark-css.mjs --check  fails if public/coder-dark.css is not up to date (test/frontend-audit.test.mjs)
@@ -48,7 +48,7 @@ function fromHsl([h, s, l]) {
 }
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /** One colour in its dark place, by what it paints: "bg" (a surface), "line" (a border, an outline, a shadow) or "text". */
-export function darkColor(t, role) {
+export function darkColor(t, role, over = false) {
   const c = parseColor(t);
   if (!c) return t;
   const [h, s, l] = toHsl(c.rgb);
@@ -60,10 +60,12 @@ export function darkColor(t, role) {
   // light like other dark surfaces it washed the dark page out to pale grey. The look audit of 2026-12-13.)
   if (role === "bg" && c.a >= 0.2 && c.a < 0.58 && l < 0.2 && chroma < 0.25) return "rgba(0, 0, 0, " + +Math.min(0.6, c.a + 0.2).toFixed(3) + ")";
   if (role === "bg") {
-    // Light surfaces turn dark (white is the page's #262624, tints a step lighter); dark ones (buttons, tooltips) turn light.
-    if (l > 0.5) { L = 0.145 + (1 - l) * 0.62; S = Math.min(S, 0.04); } else L = clamp(0.93 - l * 0.45, 0.55, 0.93);
+    // Light surfaces turn dark: the page (#fbfbfb) is the darkest, a white card a step lighter, a side a little over the page,
+    // and what is marked, chosen or under the pointer (`over`) lighter than all of them. Dark ones (buttons, tooltips) turn light.
+    if (l > 0.5) { const y = l * 255, tint = chroma >= 0.04; S = tint ? 0.1 : 0; if (tint) over = true; L = (y >= 252.5 ? 38 : y >= 250 && !over ? 27 : y >= 243.5 && !over ? 32 : 44 + (250 - Math.min(250, y)) * 0.62) / 255; }
+    else L = clamp(0.93 - l * 0.45, 0.55, 0.93);
   } else if (role === "line") {
-    if (l > 0.5) { L = 0.2 + (1 - l) * 0.75; S = Math.min(S, 0.05); } else L = clamp(1 - l, 0.45, 0.9);
+    if (l > 0.5) { L = 0.17 + (1 - l) * 0.75; S = 0; } else L = clamp(1 - l, 0.45, 0.9);
     // (A shadow stays dark.)
     if (c.a < 1 && l < 0.2) L = l;
   } else {
@@ -75,6 +77,7 @@ export function darkColor(t, role) {
   const hex = "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
   return c.a >= 1 ? hex : "rgba(" + rgb.join(", ") + ", " + +c.a.toFixed(3) + ")";
 }
+const OVER = /:hover|:focus|:active|aria-(?:selected|checked|current|pressed)|\.(?:is-)?(?:on|sel|cur|open|active)\b/;
 const COLOR_TOKEN = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black)\b/g;
 function roleOf(prop) {
   if (/^background/.test(prop)) return "bg";
@@ -83,12 +86,12 @@ function roleOf(prop) {
   return null;
 }
 /** A declaration's value with its colours made dark (never inside url(...)); null when it has none. */
-function darkValue(prop, value) {
+function darkValue(prop, value, over) {
   const role = roleOf(prop);
   if (!role) return null;
   let found = false;
   const parts = value.split(/(url\([^)]*\))/);
-  const out = parts.map((p, i) => (i % 2 ? p : p.replace(COLOR_TOKEN, (t) => { const c = parseColor(t); if (!c) return t; found = true; return darkColor(t, role); }))).join("");
+  const out = parts.map((p, i) => (i % 2 ? p : p.replace(COLOR_TOKEN, (t) => { const c = parseColor(t); if (!c) return t; found = true; return darkColor(t, role, over); }))).join("");
   return found && out !== value ? out : null;
 }
 
@@ -148,7 +151,7 @@ export function makeDark() {
       if (!r.sel || /@keyframes|^from$|^to$|^\d+%/.test(r.sel)) continue;
       const out = [];
       for (const d of decls(r.decls)) {
-        const v = darkValue(d.prop, d.value);
+        const v = darkValue(d.prop, d.value, OVER.test(r.sel));
         if (v !== null) out.push(d.prop + ": " + v);
       }
       if (out.length) made.push({ media, text: minify(r.sel) + " { " + out.join("; ") + " }" });
@@ -160,7 +163,7 @@ export function makeDark() {
   // No colour-scheme query: the page turns this whole sheet on for the Dark theme (index.html loads it as media="not all").
   const block = (media, body) => (media ? "@media " + media + " {\n" + body + "\n}\n" : body + "\n");
   return "/* MADE BY make-dark-css.mjs FROM THE LIGHT STYLE SHEETS: do not edit by hand; change the light colours and run it again. */\n" +
-    ":root { color-scheme: dark; }\nhtml, body { background: #262624; color: #e8e6e1; }\n" +
+    ":root { color-scheme: dark; }\nhtml, body { background: #1b1b1b; color: #ececec; }\n" +
     groups.map((g) => block(g.media, g.items.join("\n"))).join("") +
     "/* The hand-made dark rules, last. */\n" + kept.join("\n") + "\n";
 }

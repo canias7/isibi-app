@@ -76,12 +76,12 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
   for (const sel of [".cd-ask", ".cd-ask.is-many", ".cd-perm", ".cd-filecard"]) for (const body of rules(CSS, sel)) assert.doesNotMatch(body, /max-width:\s*\d/, sel);
   for (const body of rules(PLUG, "#gfApp .cpx-card")) assert.doesNotMatch(body, /max-width:\s*\d/);
   assert.doesNotMatch(in1, /background/);
-  assert.doesNotMatch(CSS, /#gfApp \.cd-permin > \.cd-perm \{ background: #30302e/);
+  assert.doesNotMatch(CSS, /#gfApp \.cd-permin > \.cd-perm \{ background: #303030/);
   // (Buttons stay buttons, fields stay fields, code stays in its box.)
-  assert.match(CSS, /\.cd-ask-skip\{border:1px solid #dcd9d4;background:#fff/);
-  assert.match(CSS, /\.cd-perm-pre \{ background: #faf9f6; border: 1px solid #ece9e2;/);
-  assert.match(CSS, /#gfApp \.cd-wfc-cv \{ margin-top: 10px; border: 1px solid #e5e3de;/);
-  assert.match(CSS, /\.cd-secret-in\{[^}]*border:1px solid #d9d6cf/);
+  assert.match(CSS, /\.cd-ask-skip\{border:1px solid #e2e2e2;background:#fff/);
+  assert.match(CSS, /\.cd-perm-pre \{ background: #fbfbfb; border: 1px solid #ededed;/);
+  assert.match(CSS, /#gfApp \.cd-wfc-cv \{ margin-top: 10px; border: 1px solid #e9e9e9;/);
+  assert.match(CSS, /\.cd-secret-in\{[^}]*border:1px solid #d6d6d6/);
   // (Lined up with Coder's words: no side padding inside the floating plugin and skill suggestions.)
   assert.match(PLUG, /#gfApp \.cpx-card \.cpx-head, #gfApp \.cpx-card \.cpx-why, #gfApp \.cpx-card \.cpx-row, #gfApp \.cpx-card \.cpx-note \{ padding-left: 0; padding-right: 0; \}/);
 });
@@ -129,23 +129,23 @@ for (const dark of [false, true]) {
 }
 
 test("FC5 the key card and its family, and the plan card, keep their card (light and dark)", () => {
-  assert.deepEqual(rules(CSS, ".cd-secret"), ["border:1px solid #e5e3dd;border-radius:18px;padding:22px 20px 18px;margin:10px 0;background:#faf9f5;text-align:center"]);
+  assert.deepEqual(rules(CSS, ".cd-secret"), ["border:1px solid #e8e8e8;border-radius:18px;padding:22px 20px 18px;margin:10px 0;background:#fbfbfb;text-align:center"]);
   assert.match(CSS, /\.cd-secret-icon\{width:52px;height:52px;margin:0 auto 12px;/);
-  assert.match(rules(CSS, ".cd-perm.cd-plan")[0], /padding: 22px 26px 20px; border: 1px solid #e7e4dc; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba\(0,0,0,\.04\), 0 8px 24px rgba\(31,30,29,\.05\);/);
-  assert.match(rules(CSS, ".cd-perm.cd-plan.is-live")[0], /border-color: #e7e4dc; box-shadow:/);
-  assert.match(rules(CSS, ".cd-plan-body h4:first-child")[0], /padding-bottom: 14px; border-bottom: 1px solid #efece6;/);
-  assert.match(rules(CSS, ".cd-plan .cd-perm-q")[0], /margin: 18px 0 10px; padding-top: 16px; border-top: 1px solid #efece6;/);
-  assert.match(rules(CSS, ".cd-plan .cd-perm-done")[0], /padding-top: 12px; border-top: 1px solid #efece6;/);
+  assert.match(rules(CSS, ".cd-perm.cd-plan")[0], /padding: 22px 26px 20px; border: 1px solid #e9e9e9; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba\(0,0,0,\.04\), 0 8px 24px rgba\(30, 30, 30,\.05\);/);
+  assert.match(rules(CSS, ".cd-perm.cd-plan.is-live")[0], /border-color: #e9e9e9; box-shadow:/);
+  assert.match(rules(CSS, ".cd-plan-body h4:first-child")[0], /padding-bottom: 14px; border-bottom: 1px solid #efefef;/);
+  assert.match(rules(CSS, ".cd-plan .cd-perm-q")[0], /margin: 18px 0 10px; padding-top: 16px; border-top: 1px solid #efefef;/);
+  assert.match(rules(CSS, ".cd-plan .cd-perm-done")[0], /padding-top: 12px; border-top: 1px solid #efefef;/);
   assert.match(CSS, /\.cd-perm\.cd-plan \{ padding: 16px 16px 14px; \}/);
-  assert.match(rules(CSS, "#gfApp .cd-permin > .cd-perm.cd-plan")[0], /border: 1px solid #e2ded7 !important; border-radius: 18px !important; padding: 20px 22px !important; background: #fff !important; box-shadow: 0 6px 24px rgba\(0, 0, 0, \.09\) !important;/);
+  assert.match(rules(CSS, "#gfApp .cd-permin > .cd-perm.cd-plan")[0], /border: 1px solid #e5e5e5 !important; border-radius: 18px !important; padding: 20px 22px !important; background: #fff !important; box-shadow: 0 6px 24px rgba\(0, 0, 0, \.09\) !important;/);
   assert.match(CSS, /#gfApp \.cd-permin:has\(> \.cd-plan\) \{ border-radius: 18px; \}/);
   // The dark copy.
-  assert.match(DARK, /\.cd-secret \{ border: 1px solid #4d4b46; background: #2b2b28 \}/);
-  assert.match(DARK, /\.cd-perm\.cd-plan \{ border: 1px solid #4d4b45; background: #252525;/);
-  assert.match(DARK, /\.cd-plan-body h4:first-child \{ border-bottom: 1px solid #46433f;/);
-  assert.match(DARK, /\.cd-plan \.cd-perm-q \{ border-top: 1px solid #46433f;/);
-  assert.match(DARK, /\.cd-plan \.cd-perm-done \{ border-top: 1px solid #46433f \}/);
-  assert.match(DARK, /#gfApp \.cd-permin > \.cd-perm\.cd-plan \{ background: #30302e !important; border-color: #4a4945 !important;/);
+  assert.match(DARK, /\.cd-secret \{ border: 1px solid #3d3d3d; background: #1b1b1b \}/);
+  assert.match(DARK, /\.cd-perm\.cd-plan \{ border: 1px solid #3c3c3c; background: #262626;/);
+  assert.match(DARK, /\.cd-plan-body h4:first-child \{ border-bottom: 1px solid #373737;/);
+  assert.match(DARK, /\.cd-plan \.cd-perm-q \{ border-top: 1px solid #373737;/);
+  assert.match(DARK, /\.cd-plan \.cd-perm-done \{ border-top: 1px solid #373737 \}/);
+  assert.match(DARK, /#gfApp \.cd-permin > \.cd-perm\.cd-plan \{ background: #2d2d2d !important; border-color: #424242 !important;/);
 });
 
 for (const dark of [false, true]) {

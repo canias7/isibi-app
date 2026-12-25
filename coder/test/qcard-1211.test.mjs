@@ -146,7 +146,7 @@ test("QC4 in the browser: a question with several answers draws round markers li
       const on = await look(0);
       assert.notEqual(on.bg, off.bg, "the picked marker fills with the dot");
       assert.notEqual(on.ring, off.ring, "and its ring darkens");
-      if (!dark) assert.equal(on.bg, "rgb(31, 30, 29)");
+      if (!dark) assert.equal(on.bg, "rgb(30, 30, 30)");
       // The keyboard: Space toggles the focused answer, as before.
       await boxes.nth(2).focus();
       await page.keyboard.press("Space");

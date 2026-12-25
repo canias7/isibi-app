@@ -241,10 +241,10 @@ test("NC8 dark mode: the menus are dark", skip, async () => {
     await p.waitForSelector("#cdNlOpenFolder");
     // (Read in the page, from the element that is there now: the page redraws while it loads, and a handle taken a moment
     // earlier is of an element already replaced, whose colour reads as "". The deploy's runner, 2026-12-04.)
-    const bg = (sel) => p.waitForFunction((q) => { const e = document.querySelector(q); const c = e && e.isConnected ? getComputedStyle(e).backgroundColor : ""; return c === "rgb(38, 38, 36)" ? c : false; }, sel, { timeout: 15000 }).then((h) => h.jsonValue(), () => p.evaluate((q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : "(none)"; }, sel));
-    assert.equal(await p.$eval("#cdNlOpenFolder", (e) => getComputedStyle(e).backgroundColor), "rgb(37, 37, 37)"); // (the folder button)
+    const bg = (sel) => p.waitForFunction((q) => { const e = document.querySelector(q); const c = e && e.isConnected ? getComputedStyle(e).backgroundColor : ""; return c === "rgb(38, 38, 38)" ? c : false; }, sel, { timeout: 15000 }).then((h) => h.jsonValue(), () => p.evaluate((q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : "(none)"; }, sel));
+    assert.equal(await p.$eval("#cdNlOpenFolder", (e) => getComputedStyle(e).backgroundColor), "rgb(38, 38, 38)"); // (the folder button)
     await p.click("#cdNlEnv");
-    assert.equal(await bg("#cdNlEnvMenu"), "rgb(38, 38, 36)");
+    assert.equal(await bg("#cdNlEnvMenu"), "rgb(38, 38, 38)");
     await shot(p, "06-dark-environment-menu");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

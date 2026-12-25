@@ -165,7 +165,7 @@ test("BH5c the transcript: titled Helper or Workflow; the prompt with Show more 
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, "");
   assert.match(css, /#gfApp \.cd-bgp \{[^}]*width: 460px/);
   assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/, "the Background window is wider: bgwin-1215");
-  assert.match(css, /#gfApp \.cd-bgp-card \{[^}]*background: #f0eee8/);
+  assert.match(css, /#gfApp \.cd-bgp-card \{[^}]*background: #f0f0f0/);
   assert.match(css, /@media \(max-width: 640px\) \{\n  #gfApp \.cd-bgp \{[^}]*bottom: 0;/);
 });
 

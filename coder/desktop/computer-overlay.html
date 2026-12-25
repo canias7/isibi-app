@@ -2,14 +2,15 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'">
 <title>Go Farther computer control</title>
 <!-- COMPUTER CONTROL'S LOOK WHILE IT WORKS (owner, 2026-12-17: "ours"): a thin glowing border around the whole screen and a small
      tag at the top, "<chat> · using your computer · Esc to stop". Clicks go through everything but the tag. Other apps are not
      hidden. Also: the line of chats waiting, the pause after the person takes the mouse, the few seconds before a step that sends
      or deletes, and the circle or arrow Coder draws to show something. Left out of Coder's own screenshots. -->
 <style>
-  html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+  @font-face { font-family: "DM Sans"; src: url("vendor/dm-sans.woff2") format("woff2"); font-weight: 100 1000; ascent-override: 96.875%; descent-override: 24.15%; line-gap-override: 0%; }
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/1.3 "DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
   .edge{position:fixed;inset:0;border:3px solid rgba(59,130,246,.95);border-radius:10px;box-shadow:inset 0 0 18px 4px rgba(59,130,246,.55),0 0 0 1px rgba(255,255,255,.25);pointer-events:none;opacity:0;transition:opacity .25s}
   body.on .edge{opacity:1;animation:glow 2.4s ease-in-out infinite}
   body.paused .edge{border-color:rgba(160,160,160,.9);box-shadow:inset 0 0 14px 3px rgba(160,160,160,.45);animation:none}

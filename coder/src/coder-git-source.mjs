@@ -9,6 +9,7 @@
  * The files are put there by the publish job of .github/workflows/build-desktop.yml (fetch-mingit-source.js: pinned
  * addresses, SHA-256 checked), once per MinGit version. The page also names each file's original upstream address.
  */
+import { FONT, FONT_FACE } from "./page-font.mjs";
 import MANIFEST from "../desktop/mingit-sources.json" with { type: "json" };
 
 export const GIT_SOURCE_PATH = "/download/git-source";
@@ -38,11 +39,11 @@ export function sourcePage(manifest = MANIFEST) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Source code for Git in Go Farther for Windows</title>
-<style>body{margin:0;background:#faf9f7;color:#1f1e1d;font:15px/1.5 Inter,system-ui,sans-serif}main{max-width:1100px;margin:0 auto;padding:32px 16px}
+<style>${FONT_FACE}body{margin:0;background:#fbfbfb;color:#1e1e1e;font:15px/1.5 ${FONT}}main{max-width:1100px;margin:0 auto;padding:32px 16px}
 h1{font-size:24px;margin:0 0 8px}h2{font-size:18px;margin:28px 0 8px}p{margin:0 0 12px}table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{text-align:left;vertical-align:top;border-top:1px solid #e5e2dc;padding:8px 6px}td.n{white-space:nowrap}code{font-size:11px;word-break:break-all}
-.pk{color:#6b7280;font-size:12px;word-break:break-all}.wrap{overflow-x:auto}a{color:inherit}
-@media (prefers-color-scheme:dark){body{background:#1f1e1d;color:#f4f4f5}th,td{border-color:#3f3f46}.pk{color:#a1a1aa}}</style></head>
+th,td{text-align:left;vertical-align:top;border-top:1px solid #e8e8e8;padding:8px 6px}td.n{white-space:nowrap}code{font-size:11px;word-break:break-all}
+.pk{color:#727272;font-size:12px;word-break:break-all}.wrap{overflow-x:auto}a{color:inherit}
+@media (prefers-color-scheme:dark){body{background:#1b1b1b;color:#f6f6f6}th,td{border-color:#3d3d3d}.pk{color:#a2a2a2}}</style></head>
 <body><main>
 <h1>Source code for Git in Go Farther for Windows</h1>
 <p>The Go Farther app for Windows includes an unmodified copy of MinGit ${esc(m.version)} (Git for Windows, release
@@ -67,7 +68,7 @@ ${rows}
 
 const HTML_HEADERS = {
   "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
 };
 

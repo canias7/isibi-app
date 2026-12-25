@@ -10,5 +10,5 @@ test("SGF1 no box around Suggested connectors, in light and dark", () => {
   assert.doesNotMatch(rule, /border|background/);
   assert.match(CSS, /#gfApp \.cd-sg-row \{[^}]*padding: 6px 0;/);
   assert.doesNotMatch(CSS.match(/#gfApp \.cd-sg-more \{[^}]*\}/)[0], /border-top: 1px/);
-  assert.doesNotMatch(CSS + DARK, /#gfApp \.cd-sg \{ background: #262624/);
+  assert.doesNotMatch(CSS + DARK, /#gfApp \.cd-sg \{ background: #262626/);
 });

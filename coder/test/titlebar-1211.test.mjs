@@ -76,9 +76,9 @@ test("TB1 click the title: a box in place with the name selected and a hint; Ent
     assert.equal(await p.evaluate(() => { const i = document.activeElement; return i.value.slice(i.selectionStart, i.selectionEnd); }), "Fix the cart", "all selected");
     assert.equal(await p.textContent(".cd-title-hint"), "Enter to save · Esc to cancel");
     const st = await p.$eval("#cdTitleIn", (i) => { const c = getComputedStyle(i); return [c.backgroundColor, c.borderTopColor, c.fontSize, c.fontWeight]; });
-    assert.deepEqual(st, ["rgb(255, 255, 255)", "rgb(13, 27, 42)", "14.5px", "600"]);
+    assert.deepEqual(st, ["rgb(255, 255, 255)", "rgb(21, 21, 21)", "14.5px", "600"]);
     // (1.5px in the style sheet; at scale 1 the browser draws it as 1px, at 2x as 1.5px.)
-    assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-title-in \{[^}]*border: 1\.5px solid #0d1b2a/);
+    assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-title-in \{[^}]*border: 1\.5px solid #151515/);
     if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-renaming.png") });
     // Esc cancels.
     await p.fill("#cdTitleIn", "Nope"); await p.press("#cdTitleIn", "Escape");
@@ -116,7 +116,7 @@ test("TB2 Share is an icon-only button just left of Open in, and opens Share cha
     assert.equal(await p.$("#cdEnvPill"), null, "no environment pill for a chat from This computer");
     assert.equal(await p.textContent(".cd-rc-sw-wrap"), "Remote Control");
     const sw = () => p.$eval("#cdRcToggle", (x) => ({ on: x.getAttribute("aria-checked"), bg: getComputedStyle(x).backgroundColor, w: x.offsetWidth, h: x.offsetHeight }));
-    assert.deepEqual(await sw(), { on: "false", bg: "rgb(207, 205, 201)", w: 30, h: 17 });
+    assert.deepEqual(await sw(), { on: "false", bg: "rgb(205, 205, 205)", w: 30, h: 17 });
     await p.click("#cdRcToggle");
     await p.waitForFunction(() => document.querySelector("#cdRcToggle").getAttribute("aria-checked") === "true", null, { timeout: 5000 });
     await p.waitForTimeout(250);
@@ -173,7 +173,7 @@ test("TB7 a chat started from a saved environment: the grey pill before Remote C
     await p.waitForSelector("#cdEnvPill");
     assert.deepEqual(await p.$$eval(".cd-head #cdEnvPill, .cd-head #cdRcToggle", (l) => l.map((x) => x.id)), ["cdEnvPill", "cdRcToggle"]);
     assert.equal(await p.textContent("#cdEnvPill"), "Shop stack");
-    assert.deepEqual(await p.$eval("#cdEnvPill", (x) => [getComputedStyle(x).backgroundColor, getComputedStyle(x).fontSize]), ["rgb(236, 235, 232)", "13px"]);
+    assert.deepEqual(await p.$eval("#cdEnvPill", (x) => [getComputedStyle(x).backgroundColor, getComputedStyle(x).fontSize]), ["rgb(239, 239, 239)", "13px"]);
     if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-env-pill.png") });
     await p.click("#cdEnvPill");
     await p.waitForSelector("#cdEnvCard");

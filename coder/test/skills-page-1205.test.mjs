@@ -189,8 +189,8 @@ test("page in Chromium: the Skills page in dark and at 640 px", { skip: !chromiu
   try {
     const dark = await openPage(browser, { scheme: "dark" });
     await openSkills(dark.page);
-    assert.equal(await dark.page.$eval(".cd-page", (e) => getComputedStyle(e).backgroundColor), "rgb(43, 42, 39)");
-    assert.notEqual(await dark.page.$eval(".sk .sk-tag", (e) => getComputedStyle(e).backgroundColor), "rgb(241, 238, 233)");
+    assert.equal(await dark.page.$eval(".cd-page", (e) => getComputedStyle(e).backgroundColor), "rgb(27, 27, 27)");
+    assert.notEqual(await dark.page.$eval(".sk .sk-tag", (e) => getComputedStyle(e).backgroundColor), "rgb(241, 241, 241)");
     await shot(dark.page, "05-skills-yours-dark.png");
     assert.deepEqual(dark.errors, []);
     const narrow = await openPage(browser, { width: 640, height: 860 });

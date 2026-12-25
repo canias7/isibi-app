@@ -78,9 +78,9 @@
   // a near-black rounded square): drawn as shapes, not font text, so it looks the same everywhere and reads at 16 px.
   // Its source is public/icons/coder-logo.svg (the icons are made from it). It waves while Coder works (setWave, below); the typewriter below is only
   // the new-chat page's toy now (window.coderLogoPlayHTML). In dark mode the tile gets a faint light edge (coder-dark.css).
-  const MARK = '<rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/>' +
-    '<g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g>' +
-    '<g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/></g>';
+  const MARK = '<rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"/>' +
+    '<g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#fbfbfb" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g>' +
+    '<g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#fbfbfb"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#fbfbfb"/></g>';
   window.coderMarkHTML = function (h) {
     return '<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="' + h + '" height="' + h + '" aria-hidden="true" focusable="false">' + MARK + '</svg>';
   };

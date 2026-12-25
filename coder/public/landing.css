@@ -1,16 +1,14 @@
 /* THE FIRST PAGE (2026-12-25; index.html #gfLanding, landing-boot.js, landing.js). Everything here is under #gfLanding or the
    classes landing-boot.js puts on <html>: gf-front (the page itself), gf-signin-view (its top bar with the sign-in card). */
-@font-face { font-family: "DM Sans"; src: url("/landing/dm-sans.woff2?v=5.3.1") format("woff2"); font-weight: 100 1000; font-display: swap; }
-/* (Arial at DM Sans's size, for the moment before the font is there: no line moves when it comes.) */
-@font-face { font-family: "DM Sans wait"; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); size-adjust: 102%; ascent-override: 97%; descent-override: 30%; line-gap-override: 0%; }
+/* (Its font, DM Sans, is named in app.css, for the whole app.) */
 #gfLanding { display: none; --k: #151515; --g: #686868; --l: #dedede; --b: #fbfbfb; --card: #fff; --on: #fff; --pill: #e2e2e2; --pilltx: #5a5a5a; --pillon: #fff; --block: #151515; --blockline: #383838; --blockg: #b9b9b9;
   color: var(--k); font: 400 17px/1.6 "DM Sans", "DM Sans wait", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-html[data-theme="dark"] #gfLanding { --k: #f3f2ee; --g: #aeaca6; --l: #3b3b39; --b: #1c1c1b; --card: #262625; --on: #151515; --pill: #30302e; --pilltx: #bab8b2; --pillon: #4a4a47; --block: #0e0e0e; --blockline: #333; --blockg: #b0aea8; }
+html[data-theme="dark"] #gfLanding { --k: #f3f3f3; --g: #acacac; --l: #343434; --b: #1b1b1b; --card: #262626; --on: #151515; --pill: #2d2d2d; --pilltx: #b8b8b8; --pillon: #434343; --block: #0e0e0e; --blockline: #333; --blockg: #aeaeae; }
 html.gf-front #gfLanding, html.gf-signin-view #gfLanding { display: block; }
 html.gf-front #gfGate { display: none !important; }
 html.gf-front .gf-skip, html.gf-signin-view .gf-skip { display: none; } /* ("Go to the message box": there is none here.) */
 html.gf-front, html.gf-front body, html.gf-signin-view body { background: #fbfbfb; }
-html[data-theme="dark"].gf-front, html[data-theme="dark"].gf-front body, html[data-theme="dark"].gf-signin-view body { background: #1c1c1b; }
+html[data-theme="dark"].gf-front, html[data-theme="dark"].gf-front body, html[data-theme="dark"].gf-signin-view body { background: #1b1b1b; }
 html.gf-front, html.gf-front body { height: auto; }
 html.gf-front { scroll-behavior: smooth; }
 /* Signing in: the same top bar, then today's card. Its own old bar and ask box are for the phone app. */

@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src wss://api.x.ai wss://coder.gofarther.dev wss://test.gofarther.dev wss://jessica.gofarther.dev; media-src blob: data:; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src wss://api.x.ai wss://coder.gofarther.dev wss://test.gofarther.dev wss://jessica.gofarther.dev; media-src blob: data:; img-src data:">
 <title>Go Farther voice</title>
 <style>
+@font-face { font-family: "DM Sans"; src: url("vendor/dm-sans.woff2") format("woff2"); font-weight: 100 1000; ascent-override: 96.875%; descent-override: 24.15%; line-gap-override: 0%; }
 /* VOICE MODE'S OVERLAY (owner-approved look, 2026-12-17: docs/screens/voice-mode-bar-1217.png): no bar or box, only a black
    sound wave above the Dock with a thin light edge, the screen going dark from the bottom up and fading out about halfway,
    and the controls in a row level with the wave. */
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:"DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
 .dark{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to top,rgba(0,0,0,.95) 0,rgba(0,0,0,.75) 10%,rgba(0,0,0,.4) 24%,rgba(0,0,0,.12) 38%,rgba(0,0,0,0) 50%)}
 body.on .dark{opacity:1}
 /* THE TRANSCRIPT (owner-approved, 2026-12-17, mockup "F, the white one"): no box; the darkness rises much higher, the talk
@@ -104,7 +105,7 @@ body.rail-r .rb[data-tip]::after{left:auto;right:58px}
    box sat over things); Transcript and the microphone show the app's own small dark label above the button after a short
    wait, never while a panel or menu is open. */
 #left .pill[data-tip]{position:relative}
-#left .pill[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;pointer-events:none;padding:5px 9px;border-radius:8px;background:rgba(10,10,10,.92);border:1px solid rgba(255,255,255,.14);color:#f2f2f2;font:500 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .15s ease .35s,visibility 0s linear .35s}
+#left .pill[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;pointer-events:none;padding:5px 9px;border-radius:8px;background:rgba(10,10,10,.92);border:1px solid rgba(255,255,255,.14);color:#f2f2f2;font:500 12px/1.2 "DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .15s ease .35s,visibility 0s linear .35s}
 #left .pill[data-tip]:hover::after{opacity:1;visibility:visible}
 body:has(#rail.open) #left .pill[data-tip]::after,body:has(.pop) #left .pill[data-tip]::after,body:has(#cm:not([hidden])) #left .pill[data-tip]::after,body.dragging #left .pill[data-tip]::after{display:none}
 .rp{position:absolute;left:66px;top:0;min-width:250px;box-sizing:border-box;background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
@@ -171,13 +172,13 @@ body.hid .quit,body.hid .clogo{visibility:hidden;opacity:0}
 body.signin #rail,body.signin #left,body.signin #right,body.signin #cp,body.signin #cm,body.signin #al,body.signin #ask,body.signin .clogo,body.signin .tx{visibility:hidden}
 body.signin .wave{opacity:.35}
 body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
-.sicard{position:fixed;left:50%;top:12px;bottom:max(12px,12vh);margin:auto 0;height:fit-content;max-height:calc(100vh - 12px - max(12px,12vh));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;transform:translateX(-50%);z-index:9;width:min(380px,calc(100vw - 116px));box-sizing:border-box;padding:26px 26px 22px;border-radius:20px;background:rgba(14,14,14,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 70px rgba(0,0,0,.55);color:#f2f2f2;font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:center;-webkit-user-select:text;user-select:text}
+.sicard{position:fixed;left:50%;top:12px;bottom:max(12px,12vh);margin:auto 0;height:fit-content;max-height:calc(100vh - 12px - max(12px,12vh));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;transform:translateX(-50%);z-index:9;width:min(380px,calc(100vw - 116px));box-sizing:border-box;padding:26px 26px 22px;border-radius:20px;background:rgba(14,14,14,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 70px rgba(0,0,0,.55);color:#f2f2f2;font:400 14px/1.4 "DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI","DM Sans",sans-serif;text-align:center;-webkit-user-select:text;user-select:text}
 .sicard[hidden]{display:none}
 .sicard .lg{width:44px;height:44px;border-radius:12px;background:#000;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;border:1px solid rgba(255,255,255,.12)}
 .sicard h1{font-size:21px;font-weight:600;line-height:1.2;margin:0 0 6px}
 .sicard .sub{color:rgba(255,255,255,.6);margin:0 0 18px;overflow-wrap:anywhere}
 .sicard form{margin:0}
-.sicard .bt{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#f2f2f2;margin:0 0 10px;font-family:inherit;font-weight:500;font-size:14px;line-height:1;cursor:pointer;padding:0 14px;box-sizing:border-box}
+.sicard .bt{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#f2f2f2;margin:0 0 10px;font-family:inherit;font-weight:500;font-size:14px;line-height:1;cursor:pointer;padding:0 14px;box-sizing:border-box}
 .sicard .bt:hover{background:rgba(255,255,255,.11)}
 .sicard .bt.pr{background:#f2f2f2;color:#111;border-color:#f2f2f2}
 .sicard .bt.pr:hover{background:#fff}
