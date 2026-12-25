@@ -183,6 +183,18 @@ as type **Secret** (a deploy keeps secrets and removes plain variables added the
 The newest website must have been deployed first. To turn Gloopy off, delete `GLOOPY_ON`; for Coder's cloud chats, `CODER_CLOUD_ON`. Nothing is
 deleted by that. Both use the same address and the same secret.
 
+### Mate's phone calls and meetings (optional)
+
+Off until all of a row's names are there, in the same place and also as type **Secret**.
+
+| For | Names |
+|---|---|
+| Phone calls | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_NUMBER` (a number with voice, like `+14155550132`) from a Twilio account that has left its trial; `CALLS_USERS` (emails, or `everyone`); last, `CALLS_ON` = `on`. The voice uses `XAI_API_KEY`, already there |
+| Meetings | `RECALL_API_KEY`, `RECALL_WEBHOOK_SECRET` (the workspace's verification secret, `whsec_…`) and `RECALL_REGION` (`us-east-1`, `us-west-2`, `eu-central-1` or `ap-northeast-1`: where the account was made) from Recall.ai; `MEETINGS_USERS`; last, `MEETINGS_ON` = `on` |
+| Optional | `CALL_COUNTRIES` (`US,CA` unless said), `CALL_MAX_MINUTES`, `CALLS_PER_DAY`, `CALLS_PER_DAY_ALL`, `MEETING_MAX_MINUTES`, `MEETINGS_PER_DAY`, `MEETINGS_PER_DAY_ALL` |
+
+In Twilio, Voice, Settings, Geo permissions: allow only the same countries. Both use `CODER_PUBLIC_URL` for the services' way back.
+
 ### Limits for each computer
 
 In `host.json`; `0` is no limit. After changing one of the last two: `sudo gloopy-host net && sudo gloopy-host home`. After any: `sudo systemctl restart gloopy-host`.

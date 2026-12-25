@@ -244,6 +244,11 @@ export function chatAskValue(v) {
     const c = o.coder, one = (x) => ({ chat: s(x.chat, 60), title: s(x.title, NAME_UNITS), state: s(x.state, 20), ...(x.text ? { text: String(x.text).slice(0, 6000) } : {}) });
     out.coder = c.error ? { error: s(c.error, 400) } : { ok: c.ok === true, ...one(c), ...(Array.isArray(c.chats) ? { chats: c.chats.filter((x) => x && typeof x === "object").slice(0, 20).map(one) } : {}) };
   }
+  // (What Mate's phone_call and meeting asked of the page: gloopy-lines.mjs.)
+  if (o.line && typeof o.line === "object") {
+    const l = o.line, one = (x) => ({ id: s(x.id, 20), kind: s(x.kind, 10), title: s(x.title, 80), state: s(x.state, 20), said: s(x.said, 80), was: s(x.was, 20), why: s(x.why, 300), last: s(x.last, 600) });
+    out.line = l.error ? { error: s(l.error, 400) } : { ok: l.ok === true, ...one(l), ...(Array.isArray(l.lines) ? { lines: l.lines.filter((x) => x && typeof x === "object").slice(0, 20).map(one) } : {}) };
+  }
   if (Array.isArray(o.messages)) out.messages = o.messages.slice(-READ_TURNS * 4).filter((m) => m && (m.role === "user" || m.role === "assistant")).map((m) => ({ role: m.role, content: textOf(m.content).slice(0, READ_ONE) }));
   return out;
 }
