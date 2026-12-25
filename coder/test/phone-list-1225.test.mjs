@@ -20,7 +20,7 @@ async function phone({ start = "/gloopy", api: o = {}, init = "", rows = start.s
 const fits = async (p, what) => { const m = await misfits(p); assert.deepEqual({ wide: m.wide, out: m.out, small: m.small }, { wide: 0, out: [], small: [] }, what); };
 
 test("PV1 it opens on the list: Mates and groups by time with their last words, a green dot at work and a black one for what is new; Mate and Coder at the bottom, nothing else; the last place is remembered", skip, async () => {
-  const x = await phone({ init: GROUPS + seen({ "gloopy-inbox": 1, "gloopy-rosa": Date.now(), "gloopy-money": Date.now(), "gloopy-main": Date.now() }) }), { p } = x;
+  const x = await phone({ api: { groups: GROUPS }, init: seen({ "gloopy-inbox": 1, "gloopy-rosa": Date.now(), "gloopy-money": Date.now(), "gloopy-main": Date.now() }) }), { p } = x;
   assert.equal(await p.locator("#phTitle").innerText(), "Mates");
   assert.deepEqual(await x.text(".gls-bot.ph-row b"), ["Travel", "Miami trip", "Rosa", "Inbox", "Money", "Mate"]);
   assert.match((await x.text('[data-gl="gloopy-travel"]'))[0], /^Travel now Working on it…$/);
@@ -53,13 +53,16 @@ test("PV2 the three lines: each place's own menu and the person; a page closes b
   await x.end();
 });
 
-test("PV3 +: in Mate a panel with New Mate and New group, or the new Mate's form while there are no groups; in Coder a new chat", skip, async () => {
-  const x = await phone({ init: GROUPS }), { p } = x;
+test("PV3 +: in Mate a panel with New Mate and New group, the same before there is a group; a group opens over the list and its arrow leads back, with nothing new for what was read; in Coder a new chat", skip, async () => {
+  const x = await phone({ api: { groups: GROUPS } }), { p } = x;
   await p.tap("#phAdd"); assert.deepEqual(await x.text(".ph-sheet b"), ["New Mate", "New group"]);
   await p.touchscreen.tap(200, 100); assert.equal(await p.locator(".ph-sheet").count(), 0);
-  await p.tap("#phAdd"); await p.tap('.ph-sheet button >> text="New group"'); await p.tap('[data-gl="group-0123456789ab"]'); assert.deepEqual(await p.evaluate(() => window.gfMateGroups.opened), ["new", "group-0123456789ab"]);
+  await p.tap("#phAdd"); await p.tap('.ph-sheet button >> text="New group"'); await p.waitForSelector(".mg-form .mg-pick"); await p.tap(".gls-x");
+  await p.tap('[data-gl="group-0123456789ab"]'); await x.at(false); await p.waitForFunction(() => /I found a hotel/.test((document.querySelector(".mg") || {}).innerText || "")); await fits(p, "a group");
+  await p.tap(".mg-back"); await x.at(true); assert.equal(await p.locator('[data-gl="group-0123456789ab"] .ph-new').count(), 0); await p.tap('[data-gl="group-0123456789ab"]'); await x.at(false); await p.goBack(); await x.at(true);
+  await p.tap('[data-gl="gloopy-inbox"]'); await x.at(false); await p.waitForSelector(".mg", { state: "detached" }); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true);
   await p.tap("#phAdd"); await p.tap('.ph-sheet button >> text="New Mate"'); await p.waitForSelector("#glsName"); await x.end();
-  const y = await phone(); await y.p.tap("#phAdd"); await y.p.waitForSelector("#glsName"); assert.equal(await y.p.locator(".ph-sheet").count(), 0); await y.end();
+  const y = await phone(); await y.p.tap("#phAdd"); assert.deepEqual(await y.text(".ph-sheet b"), ["New Mate", "New group"]); await y.end();
   const z = await phone({ start: "/" }); await z.p.tap("#phAdd"); await z.at(false); await z.p.waitForSelector("#gfApp .cd-title-bar"); assert.equal(await z.p.locator("#gfApp .cd-title-bar").innerText(), "New chat"); await z.p.tap("#gfApp #cdMenu"); await z.at(true); await z.end();
 });
 
@@ -141,7 +144,7 @@ test("PV9 empty, still loading, failed and offline say so in the list; small pho
   const e = await phone({ start: "/", rows: ".gf-recents .gf-none", api: { chats: () => [] } }); await e.p.waitForFunction(() => /No chats yet/.test(document.querySelector(".gf-recents").innerText)); assert.match((await e.text(".gf-recents"))[0], /Press \+ to start one\./); await e.end();
   let down = true; const f = await phone({ rows: ".gls-none", api: { answer: (k) => (down && /^GET \/gloopy/.test(k) ? "offline" : undefined) } }); await f.p.waitForSelector("#phRetry"); await fits(f.p, "offline"); down = false; await f.p.tap("#phRetry"); await f.p.waitForSelector(".gls-bot.ph-row"); assert.equal(await f.listed(), true); await f.end();
   for (const [n, o] of [["small", { width: 320, height: 568 }], ["big words", { width: 360, height: 740, init: "document.addEventListener('DOMContentLoaded',()=>{document.documentElement.style.zoom=1.3});" }], ["sideways", { width: 740, height: 360 }], ["dark", { dark: true, ua: IOS_UA, init: shell() }]]) {
-    const x = await phone({ reduced: true, ...o, init: (o.init || "") + ";" + GROUPS }), { p } = x; if (n !== "big words") await fits(p, n + " list");
+    const x = await phone({ reduced: true, ...o, api: { groups: GROUPS, ...o.api } }), { p } = x; if (n !== "big words") await fits(p, n + " list");
     if (n === "dark") assert.deepEqual(await p.evaluate(() => [".gf-sidewrap", ".gf-rail"].map((s) => { const c = getComputedStyle(document.querySelector(s)).backgroundColor.match(/\d+/g).map(Number); return c[0] < 80; })), [true, true]);
     await p.tap("#phMenu"); if (n !== "big words") await fits(p, n + " menu"); await p.keyboard.press("Escape"); await p.tap("#phAdd"); await p.waitForSelector(".ph-sheet"); await p.keyboard.press("Escape");
     await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); if (n !== "big words") await fits(p, n + " chat"); assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true, n);

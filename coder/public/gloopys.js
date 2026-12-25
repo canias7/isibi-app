@@ -67,14 +67,15 @@
     const SEEN = 'gf_mate_seen';
     const seenAll = () => { try { const v = JSON.parse(localStorage.getItem(SEEN) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } };
     const seenPut = (v) => { try { localStorage.setItem(SEEN, JSON.stringify(v)); } catch (e) { /* none */ } };
+    const onNow = (own) => (MG && MG.cur() ? MG.cur() : own); // (a group over the Mate's chat is the one looked at)
     const seenNow = (id) => { if (id) seenPut({ ...(seenAll() || {}), [id]: Date.now() }); };
     /** Looked at until now: the chat being left, or the one on screen as the page goes. */
-    window.addEventListener('gf:list', (e) => { if (!S.root || S.root.hidden || !S.many) return; if (S.project) seenNow(S.project.id); if (e.detail) { refresh(); X.drawSide(); } });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && X.shown && X.shown()) seenNow(X.shown()); });
+    window.addEventListener('gf:list', (e) => { if (!S.root || S.root.hidden || !S.many) return; seenNow(onNow(S.project && S.project.id)); if (e.detail) { refresh(); X.drawSide(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && X.shown && X.shown()) seenNow(onNow(X.shown())); });
     window.addEventListener('gf:mate-groups', () => X.drawSide());
     function phPeople(sd, U) {
       const q = String(S.glQ || '').trim().toLowerCase(), G = U.groups(), all = [...(G && G.list ? G.list() : []), ...list()];
-      const shown = X.shown ? X.shown() : ''; let seen = seenAll();
+      const shown = onNow(X.shown ? X.shown() : ''); let seen = seenAll();
       if (!seen && all.length) { seen = {}; for (const g of all) seen[g.id] = Number(g.at) || 0; seenPut(seen); } // (this phone's first look: nothing is new)
       const line = (g) => {
         const busy = g.group ? g.working : g.status === 'running' || (S.project && S.project.id === g.id && S.running), asks = g.group ? g.needs : g.asking || (S.project && S.project.id === g.id && (X.waits(S.project) || (X.asks && X.asks())));
@@ -182,8 +183,8 @@
       // (A notification's: /gloopy?chat=<id> opens that one, once. 2026-12-25.)
       const want = /^\/gloopy\/?$/.test(location.pathname) ? new URLSearchParams(location.search).get('chat') || '' : '';
       if (want) { last = want; try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* none */ } }
-      // (A group was open: it shows again over the main Mate's chat, once that is drawn.)
-      if (MG) { const p = MG.load().then(() => X.drawSide()); if (MG.is(last)) { const g = last; p.then(() => setTimeout(() => { if (MG.rows('').some((x) => x.id === g)) MG.open(g); }, 0)); } }
+      // (A group was open: it shows again over the main Mate's chat, once that is drawn; a phone on its list stays there.)
+      if (MG) { const p = MG.load().then(() => X.drawSide()); if (MG.is(last)) { const g = last; p.then(() => setTimeout(() => { if (MG.rows('').some((x) => x.id === g) && !(PHU() && PHU().listOpen())) MG.open(g); }, 0)); } }
       return list().some((g) => g.id === last) ? last : d.gloopy ? d.gloopy.id : ([...list()].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0] || {}).id || '';
     }
     /** No Gloopy yet (this account has none in the cloud): the page offers the first one. */
