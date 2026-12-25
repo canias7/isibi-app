@@ -134,3 +134,33 @@ test("AP7 Schedule on a phone: the GitHub event reads whole; a weekly or monthly
     assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
 });
+
+test("AP8 Memory on the website and the phone shows what cloud chats remember, with the switch; it said only to open the desktop app", skip, async () => {
+  const { memoryKey, memoryFilesKey } = await import("../src/coder-routes.mjs"), { personalKey } = await import("../src/coder-memory.mjs");
+  const R = await world(); try {
+    await R.bucket.put(personalKey("u1"), "# House rules\nAnswer plainly.");
+    await R.bucket.put(memoryKey("u1", "ana/shop"), "- [Package manager](package-manager.md): pnpm\n");
+    await R.bucket.put(memoryFilesKey("u1", "ana/shop"), JSON.stringify({ "package-manager.md": "---\nname: Package manager\ndescription: the shop uses pnpm\ntype: project\n---\nUse pnpm, never npm." }));
+    for (const phone of [false, true]) {
+      const o = await openPage(await browser(), R, { phone, at: "/memory" }), { p } = o;
+      await o.see("House rules"); assert.match(await p.innerText("#cdMemText"), /Answer plainly/); assert.equal(await o.count("body", "Open the desktop app"), 0);
+      await p.click('[data-tab="auto"]');
+      await o.see("Package manager"); await p.click('[data-mem="mem:package-manager.md"]'); assert.match(await p.innerText(".cd-mem-pane"), /Use pnpm, never npm/);
+      assert.equal(await p.isChecked("#cdMemAuto"), !phone); await p.click("#cdMemAuto"); await p.waitForFunction((was) => document.querySelector("#cdMemAuto").checked !== was, !phone);
+      assert.equal(o.asked.filter(([m, u]) => m === "POST" && u === "settings").length, 1);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); assert.deepEqual(o.errors, []); await o.ctx.close();
+    }
+  } finally { R.stop(); }
+});
+
+test("AP9 Settings on a phone: no menu is wider than its card; and beside an open pane, Local shares a line with the folder", skip, async () => {
+  const R = await world(); try {
+    const o = await openPage(await browser(), R, { phone: true, at: "/settings/general" }), { p } = o;
+    await p.waitForSelector("#cdSetInsFiles"); await o.see("Cloud chats stay until you delete them");
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".cd-set-gcard select, .cd-set-gcard input[type=number]")].filter((e) => e.getBoundingClientRect().right > e.closest(".cd-set-gcard").getBoundingClientRect().right - 10).map((e) => e.id)), []);
+    assert.deepEqual(o.errors, []); await o.ctx.close();
+    const w = await openPage(await browser(), R, {}); await w.p.waitForSelector("#cdNlIn");
+    const [a, b] = await w.p.evaluate(() => { const g = document.querySelector("#gfApp"); g.classList.add("has-pane"); const d = document.createElement("div"); d.className = "cd-composewrap"; d.style.width = "560px"; d.innerHTML = '<div class="cd-picks"><span class="cd-pick cd-pick-ro cd-pick-place"><span>Local</span></span><span class="cd-dir-wrap"><button>shop</button></span><span class="cd-mode-wrap"><button>Auto</button></span></div>'; g.append(d); return [...d.firstChild.children].slice(0, 2).map((e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2 }; }); });
+    assert.ok(Math.abs(a.y - b.y) < 6 && a.x < b.x, JSON.stringify([a, b]));
+  } finally { R.stop(); }
+});

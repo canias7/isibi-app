@@ -1057,7 +1057,7 @@
     // (A PAGE OPENED BEFORE THIS WAS KNOWN, 2026-12-24: Schedule reloaded on the website said tasks run on your own computer, with
     // no New task, until it was opened again. It is drawn again, unless something was opened or typed on it.)
     const at = first && S.cloudOn && PAGE.cur && PAGE.cur.hash;
-    if ((at === 'schedule' || at === 'settings') && !PAGE.cur.wrap.querySelector('[role=dialog] [role=dialog]')) routeTo(at);
+    if (['schedule', 'settings', 'memory'].includes(at) && !PAGE.cur.wrap.querySelector('[role=dialog] [role=dialog]')) routeTo(at);
   }
 
   // REMOTE CONTROL IS PARKED (2026-12-24): cloud chats are what the website and the phone show. This one flag hides every way to
@@ -2969,13 +2969,13 @@
         // KEEP CHATS FOR (owner-approved, 2026-12-19): chats with no activity for this long are deleted, on the server and on
         // this computer; 30 days by default. src/coder-retention.mjs.
         '<div class="cd-set-head">Chats</div>' +
-        '<label class="cd-set-row" id="cdSetKeepRow"><span><b>Keep chats for</b><br>A chat with no activity for this long is deleted, with its files on your computer. Pinned chats, and chats that are working or waiting for you, are kept. Your settings, memory and plugins are never deleted.</span>' +
+        '<label class="cd-set-row" id="cdSetKeepRow"><span><b>Keep chats for</b><br>' + (S.cloudOn ? 'A Local chat' : 'A chat') + ' with no activity for this long is deleted, with its files on your computer. ' + (S.cloudOn ? 'Cloud chats stay until you delete them. ' : '') + 'Pinned chats, and chats that are working or waiting for you, are kept. Your settings, memory and plugins are never deleted.</span>' +
           '<select id="cdSetKeep" aria-label="Keep chats for">' + KEEP_CHATS_OPTS.map(([v, l]) => opt(v, l, String(prefs.keepChats || 30) === String(v))).join('') + '</select></label>' +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
-        (DESKTOP_LOCAL ? '<p class="cd-set-fact" id="cdSetBgNone">A command Coder leaves running in the background has no time limit on this computer: it runs until it ends, you stop it, or you quit the app.</p>'
-          : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
+        (DESKTOP_LOCAL && !S.cloudOn ? '<p class="cd-set-fact" id="cdSetBgNone">A command Coder leaves running in the background has no time limit on this computer: it runs until it ends, you stop it, or you quit the app.</p>'
+          : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background' + (DESKTOP_LOCAL ? ' in cloud chats. On this computer there is no limit' : '') + '.</span>' +
           '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>') +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
         styleRows() +
@@ -3276,7 +3276,86 @@
   // (WHAT YOU WERE TYPING IS KEPT, 2026-12-22: leaving Memory for a chat or another page dropped unsaved changes without a word;
   // they are here again when Memory is opened next, until saved, cancelled or the app is closed. { folder, tab, edit }.)
   let memDraft = null;
+  // WHAT CLOUD CHATS REMEMBER (2026-12-24): a cloud chat saves memories ("Saved memory" in the chat), and personal instructions
+  // and rules, with the account; the website's and the phone's Memory page said only that memory is on your computer. The same
+  // look as the page for this computer, to read: Coder adds, changes and deletes them in a chat. The desktop app's own page has
+  // a link here, as Schedule has to its cloud tasks.
+  async function showCloudMemory() {
+    if (PAGE.cur && PAGE.cur.hash === 'memory') PAGE.close(true);
+    const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
+    const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
+    const st = { tab: 'ins', q: '', open: 'personal', menu: false, repo: (S.project && S.project.where !== 'local' && S.project.repo) || '', repos: [], counts: {}, d: null, err: '', auto: null, autoErr: '' };
+    const key = (e) => { if (e.key !== 'Escape') return; if (st.menu) { st.menu = false; paint(); } else close(); };
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    wrap.append(box); PAGE.mount(wrap, 'memory', () => close()); document.addEventListener('keydown', key);
+    const $ = (id) => box.querySelector('#' + id);
+    const first = (t) => String(t || '').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || '';
+    const hit = (...xs) => !st.q || xs.join(' ').toLowerCase().includes(st.q.toLowerCase());
+    const files = () => { const d = st.d || {}; return { ...(d.memory && d.memory.trim() ? { 'MEMORY.md': d.memory } : {}), ...(d.memoryFiles || {}) }; };
+    const item = (id, title, sub, tag) => '<button type="button" class="cd-mem-item' + (st.open === id ? ' on' : '') + '" data-mem="' + esc(id) + '"><span class="cd-mem-it"><b>' + esc(title) + '</b><i>' + esc(tag) + '</i></span><span class="cd-mem-is">' + esc(sub) + '</span></button>';
+    const none = (t) => '<p class="cd-mem-none">' + esc(t) + '</p>';
+    const count = (n) => (n ? n + (n === 1 ? ' memory' : ' memories') : 'No memories yet');
+    const list = () => {
+      if (st.err) return none(st.err) + '<p class="cd-mem-none"><button type="button" class="cd-mem-btn" id="cdMemAgain">Try again</button></p>';
+      if (!st.d) return none('Loading…');
+      if (st.tab === 'ins') {
+        const R = st.d.personalRules || {};
+        return '<div class="cd-mem-group"><span>Personal</span></div>' + (hit('Personal instructions', st.d.personal) ? item('personal', 'Personal instructions', first(st.d.personal) || 'Not written yet', 'Always') : '') +
+          (Object.keys(R).sort().filter((n) => hit(n, R[n])).map((n) => { const f = memRuleFields(R[n]); return item('rule:' + n, memTitle(n), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('') || (st.q ? '' : none('No personal rules yet.'))) +
+          '<div class="cd-mem-group"><span>Repositories</span></div>' + none('A repository’s own instructions are its CODER.md file.');
+      }
+      if (!st.repo) return none(st.repos.length ? 'Pick a repository above to see what Coder remembers about it.' : 'No cloud chats in a repository yet.');
+      const F = files();
+      return Object.keys(F).sort().map((n) => [n, memFields(F[n], n)]).filter(([n, f]) => hit(n, f.name, f.description, f.text)).map(([n, f]) => item('mem:' + n, n === 'MEMORY.md' ? 'Memory index' : f.name, f.description || first(f.text), memAgo(f.modified))).join('') || none(st.q ? 'No memory matches.' : 'No memories yet in ' + st.repo + '.');
+    };
+    const pane = () => {
+      const o = st.open || '', d = st.d; if (!d) return '';
+      const show = (title, info, text, desc) => '<div class="cd-mem-head"><h2>' + esc(title) + '</h2></div><div class="cd-mem-info">' + info + '</div>' + (desc ? '<p class="cd-mem-desc">' + esc(desc) + '</p>' : '') + '<div class="cd-mem-read" id="cdMemText">' + (String(text || '').trim() ? esc(text) : '<span class="cd-mem-none">Not written yet.</span>') + '</div>';
+      const how = ' · To change it, ask Coder in a cloud chat';
+      if (o === 'personal') return show('Personal instructions', 'Instructions · Used in every cloud chat' + how, d.personal);
+      if (o.startsWith('rule:') && (d.personalRules || {})[o.slice(5)] !== undefined) { const f = memRuleFields(d.personalRules[o.slice(5)]); return show(memTitle(o.slice(5)), 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ' · Used in every cloud chat' + how, f.text); }
+      const F = files(), n = o.slice(4);
+      if (o.startsWith('mem:') && n in F) { const f = memFields(F[n], n), a = memAgo(f.modified); return show(n === 'MEMORY.md' ? 'Memory index' : f.name, esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Used in cloud chats in ' + esc(st.repo) + how, f.text, f.description); }
+      return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
+    };
+    const menu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>Repository</span> <b>' + esc(st.repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
+      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (st.repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === st.repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + (x in st.counts ? esc(count(st.counts[x])) : '') + '</span></button>').join('') || none('No repositories yet.')) + '</div>' : '') + '</div>';
+    const bar = () => '<div class="cd-mem-bar"><b>Auto memory in cloud chats</b><input type="checkbox" class="cd-switch" role="switch" id="cdMemAuto" aria-label="Auto memory in cloud chats"' + (st.auto ? ' checked' : '') + (st.auto === null ? ' disabled' : '') + '>' + (st.autoErr ? '<span class="cd-mem-bar-why">' + esc(st.autoErr) + '</span>' : '') + '</div>';
+    const paint = () => {
+      const auto = st.tab === 'auto';
+      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (DESKTOP_LOCAL ? '<button type="button" class="cd-mem-place" id="cdMemHere">← Memory on this computer</button>' : '') + (auto ? menu() : '') +
+        '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
+        '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '"><div class="cd-mem-list">' + list() + '</div></div>' +
+        '<div class="cd-mem-right"><div class="cd-mem-pane">' + pane() + '</div>' + (auto ? bar() : '') + '</div>';
+      if ($('cdMemHere')) $('cdMemHere').onclick = () => showMemory();
+      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : ''; paint(); };
+      $('cdMemQ').oninput = (e) => { st.q = e.target.value; box.querySelector('.cd-mem-list').innerHTML = list(); wireList(); };
+      if ($('cdMemRepo')) $('cdMemRepo').onclick = () => { st.menu = !st.menu; paint(); };
+      for (const b of box.querySelectorAll('[data-repo]')) b.onclick = () => { st.repo = b.getAttribute('data-repo'); st.menu = false; st.open = ''; load(); };
+      if ($('cdMemAuto')) $('cdMemAuto').onchange = async (e) => {
+        const on = e.target.checked, r = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: on } }) });
+        if (r.status === 200) { st.auto = on; st.autoErr = ''; } else st.autoErr = (r.data && r.data.error) || 'It could not be saved. Try again.';
+        if (wrap.isConnected) paint();
+      };
+      wireList();
+    };
+    const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; if ($('cdMemAgain')) $('cdMemAgain').onclick = () => load(); };
+    async function load() {
+      const repo = st.repo; st.d = null; st.err = ''; paint();
+      const r = await call('/memory?repo=' + encodeURIComponent(repo) + '&counts=' + encodeURIComponent(st.repos.slice(0, 100).join(',')));
+      if (!wrap.isConnected || st.repo !== repo) return;
+      if (r.status === 200 && r.data && r.data.ok) { st.d = r.data; st.counts = r.data.counts || {}; } else st.err = (r.data && r.data.error) || 'Coder could not be reached. Check your connection.';
+      paint();
+    }
+    // (The repositories of the account's cloud chats, then the ones GitHub lists.)
+    const named = () => { st.repos = [...new Set([st.repo, ...(S.projects || []).filter((x) => x.where !== 'local').map((x) => x.repo), ...(S.repos || []).map((r) => r.repo)].filter(Boolean))]; if (!st.repo) st.repo = st.repos[0] || ''; };
+    named();
+    if (S.repos == null) call('/github/repos').then((r) => { if (S.repos == null) reposTake(r); const had = st.repos.length; named(); if (wrap.isConnected && st.repos.length !== had) load(); });
+    call('/settings').then((r) => { if (r.status === 200 && r.data && r.data.prefs) { st.auto = r.data.prefs.autoMemoryEnabled !== false; if (wrap.isConnected) paint(); } });
+    await load();
+  }
   async function showMemory() {
+    if (!DESKTOP_LOCAL && S.cloudOn && !GLOOPY) return showCloudMemory();
     const p = S.project;
     if (PAGE.cur && PAGE.cur.hash === 'memory') PAGE.close(true);
     // (A FOLDER ON THIS COMPUTER: the open local chat's, to begin with.)
@@ -3522,7 +3601,7 @@
     // ── draw and wire ──
     const paint = () => {
       const auto = st.tab === 'auto';
-      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + folderMenu() +
+      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (DESKTOP_LOCAL && S.cloudOn ? '<button type="button" class="cd-mem-place" id="cdMemCloud">Cloud chats’ memory →</button>' : '') + folderMenu() +
         '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
         '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '">' +
         '<div class="cd-mem-list">' + listHtml() + '</div></div>' +
@@ -3532,6 +3611,7 @@
     const $ = (id) => box.querySelector('#' + id);
     const wire = () => {
       for (const t of box.querySelectorAll('[data-tab]')) t.onclick = async () => { const k = t.getAttribute('data-tab'); if (k === st.tab || !(await leave())) return; st.err = ''; st.saved = ''; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : null; paint(); };
+      if ($('cdMemCloud')) $('cdMemCloud').onclick = async () => { if (await leave()) showCloudMemory(); };
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; const l = box.querySelector('.cd-mem-list'); l.innerHTML = listHtml(); wireList(); };
       if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && folders.length <= 1) { await loadFolders(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-folder]')) b.onclick = () => chooseFolder(b.getAttribute('data-folder'));

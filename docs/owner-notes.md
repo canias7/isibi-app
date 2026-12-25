@@ -15,6 +15,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **/copy, /diff, /fork and /security-scan now work in cloud chats** as they do on your computer; they went to the AI as plain words. The security
   scan can only read there too. /output-style, /list-agents and /sandbox are about a folder on your own computer: a cloud chat no longer offers
   them, and says so if you type one.
+- **Settings:** on a phone a long menu goes under its words instead of squeezing them; Keep chats for says it is about Local chats; the desktop app shows how long a
+  background command may run in cloud chats.
+- **Beside an open pane,** "Local" and the folder's name share one line under the message box.
+- **Memory on the website and the phone shows what cloud chats remember:** your personal instructions and rules, and each repository's memories, to read, with a switch
+  for auto memory. It said only to open the desktop app. The desktop app's Memory page has a link to it, "Cloud chats' memory".
 - **Schedule, opened by its address or right as the page loads,** no longer says tasks need the desktop app when cloud chats are on.
 - **Schedule:** on a phone the GitHub event's name is no longer cut off, and a weekly or monthly task reads "every Monday at 09:00", not a code.
 - **On a phone, a permission card no longer shows keyboard keys**, and its lines no longer end in a loose dot.

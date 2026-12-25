@@ -589,6 +589,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-set-hooks { border: 1px solid #53514c; background: #252525; color: #ecebeb }
 .cd-memory { background: #252525; color: #ecebeb }
 .cd-mem-side { background: #2b2a27; border-right: 1px solid #484641 }
+.cd-mem-place { color: #648ad8 }
 .cd-mem-tabs { background: #33322f }
 .cd-mem-tabs button { color: #a1a09e }
 .cd-mem-tabs button[aria-selected="true"] { background: #252525; color: #ecebeb }
@@ -1897,6 +1898,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 }
 #gfApp .cd-cl-menu .cd-nl-item small { color: #a4a09a }
 #gfApp .cd-cl-menu .cd-nl-note { color: #a4a09a }
+#gfApp .cd-set-gcard .cd-set-row input[type="number"] { border: 1px solid #53514c; background: #252525; color: #ecebeb }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
 #gfApp .cpx-ic, .cpx-modal .cpx-ic { background: #302f2d; color: #c8c5c0 }
