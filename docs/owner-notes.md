@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The new look and the week's fixes go live, and 0.1.100
+
+- gofarther.dev gets the app's new look, the fixes from the four rounds of tests at the limits, and team messages stored encrypted (Messages stays off). Windows and Mac go out as 0.1.100.
+- All website, cloud, desktop and phone tests passed together before this. Not tried: a real AI chat on the live site, and the cloud fixes on the real host, which come with its next update.
+- The host came back by itself after a full restart of its computer, once someone signed in.
+
 ## 2026-12-25: The first page's Mates window is code, not a video
 
 - The window shows a Mate being made, the way the app does it: press +, pick a picture, give it a name and a job, Create, choose a time, and its first morning's email. It goes round by itself; the button beside the tabs pauses it.
