@@ -5098,7 +5098,7 @@ Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 The people of a team write to each other, in a place of its own at the top beside Mate and Coder (the **#** button). **Off** until `CODER_MESSAGES`
 in `wrangler.jsonc` is `on` as well as `CODER_TEAMS`. While it is off every address of it answers "not found" and the page shows nothing. To take it out:
 its own files below, the lines that name `messages` in `worker.js`, `coder.js`, `index.html`, `coder-page.mjs` and the desktop's two address lists, and
-the calls to `tellRoom` and `closePrivate` in the teams' files. The Durable Object class `TeamRoom` then needs a deletion migration.
+the calls to `tellRoom`, `renewLines` and `closePrivate` in the teams' files. The Durable Object class `TeamRoom` then needs a deletion migration.
 
 **One room a team.** `TeamRoom` (a SQLite Durable Object) keeps the team's chats and messages, puts them in one order, and holds the open lines
 (hibernating WebSockets). Files, groups' pictures and shared copies are in the bucket under `coder/teamroom-<team>/`. Every request goes through the
@@ -5106,6 +5106,9 @@ teams' one check (`memberNow`) and then the room's own: is this person in this c
 
 **Never twice, never out of order.** A message carries a number its writer made (`nonce`), so sending it again changes nothing. Every change gets the
 next `rev`; a page that was away asks for what came after the last one it has. Without a line the page asks every 8 seconds.
+
+**Signing in still counts.** An open line carries nothing after ten minutes: the page takes a new one, and so passes the teams' check again. When
+the Owner changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
 
 **Nobody reads what they are not in**, the Owner included; there is no address for it. Someone added to a group sees what is written from then on.
 
