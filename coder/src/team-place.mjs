@@ -35,7 +35,7 @@ export function splitPlace(v) {
 export const PLACE_WORDS = Object.freeze({
   gone: "You are not in this team any more. Your Personal place is as you left it.",
   off: "Teams are switched off just now. Your Personal place is as you left it.",
-  agree: "Your team’s owner can read chats in this team now. Say that you agree before you write here.",
+  agree: "Others can read what you ask Coder and Mate in this team. See who, and say that you agree, before you write here.",
   unpaid: "This team is read only until its owner pays. Everything is still here, and you can save a copy of your work.",
   owner: "Your team’s owner looks after that.",
   sso: "This team is opened with your company’s sign-in. Sign in there to go on.",
@@ -48,7 +48,7 @@ export class PlaceStop extends Error {
   constructor(why, person = null) { super("place " + why); this.name = "PlaceStop"; this.why = Object.hasOwn(PLACE_WORDS, why) ? why : "gone"; this.person = person; }
 }
 /** (Not 401: this is no sign-out.) */
-export const stopAnswer = (e) => new Response(JSON.stringify({ error: PLACE_WORDS[e.why], place: e.why, ...(e.person ? { team: e.person.team, teamName: e.person.teamName, owner: e.person.owner, ...(e.why === "agree" ? { ver: e.person.askVer } : {}) } : {}) }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+export const stopAnswer = (e) => new Response(JSON.stringify({ error: PLACE_WORDS[e.why], place: e.why, ...(e.person ? { team: e.person.team, teamName: e.person.teamName, owner: e.person.owner, ...(e.why === "agree" ? { ver: e.person.askVer, readers: e.person.readers } : {}) } : {}) }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /** What a team may know of the session that asks (coder-auth.mjs puts it on the user, team-secure.mjs gate() reads it). Unknown: nothing passed. */
 export async function sessionFacts(user) {

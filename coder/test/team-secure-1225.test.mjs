@@ -135,36 +135,29 @@ run("company sign-in needed: every call, by the session, for a while", async (w,
   assert.equal(await w.pass(t.owner, t.id, { email: "ana@sunny-shop.com" }), "ok"); assert.equal(await why(inTeam(w, t.owner, t.id)), "ok", "or the company");
 });
 
-run("nobody can lock the team, or walk in by changing the set-up", async (w) => {
-  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), adm = await w.twoStep(await w.join(t.owner, t.id, "adam@sunny-shop.com", "admin")), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com");
-  assert.equal((await w.sec(leo, t.id)).status, 403, "a member sees none of it");
-  await w.prove(adm, t.id, "sunny-shop.com");
+run("only the Owner sets any of it, whatever the seat; and nobody can lock the team", async (w) => {
+  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), pro = await w.twoStep(await w.join(t.owner, t.id, "pro@sunny-shop.com", "premium")), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com"), evil = await w.makeTeam("mallory@evil-corp.com", "Evil");
+  const ASKS = [["", undefined], ["go", { test: true }], ["mfa", { on: true }], ["mfa", { on: false }], ["sso", { on: true }], ["sso", { on: false }], ["sso", { need: true }], ["sso", { join: true }], ["disconnect", { sure: "DISCONNECT" }], ["domain", { name: "evil-corp.com" }], ["domain/check", { name: "sunny-shop.com" }], ["domain/drop", { name: "sunny-shop.com" }], ["connect", { xml: metadata("https://idp.evil.com") }], ["reset", { uid: leo.uid }], ["reset", { uid: leo.uid, stop: true }], ["unlink", { uid: leo.uid }]];
+  const closed = async (when) => { for (const [who, name] of [[pro, "a Premium seat"], [{ ...leo }, "a Standard seat"]]) for (const [what, b] of ASKS) if (!(who.uid === leo.uid && b && b.stop)) assert.equal((await w.sec(who, t.id, what, b)).status, 403, name + ", " + when + ": " + (what || "view")); for (const [what, b] of [...ASKS, ["mine", undefined]]) { const x = (await w.sec(evil.owner, t.id, what, b)); assert.equal(x.d.place, "gone", "another team's Owner: " + (what || "view")); } };
+  const same = JSON.stringify(w.kept(t.id).sec || null); await closed("nothing set"); assert.equal(JSON.stringify(w.kept(t.id).sec || null), same);
+  // (A person whose record says "admin", from an older idea of teams, is nobody special here.)
+  Object.values(w.kept(t.id).people).find((p) => p.uid === pro.uid).role = "admin"; await closed("an old admin"); Object.values(w.kept(t.id).people).find((p) => p.uid === pro.uid).role = "member";
+  await w.prove(t.owner, t.id, "sunny-shop.com");
   assert.equal(await why(w.sec(t.owner, t.id, "sso", { on: true })), "test");
-  await w.sec(adm, t.id, "connect", { xml: metadata("https://idp.sunny-shop.com") });
+  await w.sec(t.owner, t.id, "connect", { xml: metadata("https://idp.sunny-shop.com") });
   assert.equal(await why(w.sec(t.owner, t.id, "sso", { on: true })), "test", "connected, not tried");
-  assert.equal(await w.pass(adm, t.id, { email: "adam@elsewhere.com" }, true), "testdomain"); assert.equal(await why(w.sec(t.owner, t.id, "sso", { on: true })), "test");
-  assert.equal(await w.pass(adm, t.id, { email: "adam@sunny-shop.com" }, true), "ok");
-  assert.match(await w.pass(leo, t.id, { email: "leo@sunny-shop.com" }, true), /^no:/, "a member can't try it out");
-  for (const b of [{ on: true }, { need: true }, { join: true }]) assert.equal((await w.sec(adm, t.id, "sso", b)).status, 403, "an Admin can't");
-  // Changed since the test: tried again first.
-  await w.sec(adm, t.id, "connect", { xml: metadata("https://idp.sunny-shop.com") });
-  assert.equal(await why(w.sec(t.owner, t.id, "sso", { on: true })), "test");
-  await w.pass(adm, t.id, { email: "adam@sunny-shop.com" }, true); assert.equal((await w.sec(t.owner, t.id, "sso", { on: true })).d.sso.on, true);
-  // On: an Admin can neither change it, take it out nor drop the domain; nobody swaps it for another company while it is on.
-  assert.equal((await w.sec(adm, t.id, "connect", { xml: metadata("https://idp.sunny-shop.com") })).status, 403);
-  assert.equal((await w.sec(adm, t.id, "disconnect", { sure: "DISCONNECT" })).status, 403);
-  assert.equal((await w.sec(adm, t.id, "domain/drop", { name: "sunny-shop.com" })).status, 403);
-  assert.equal((await w.sec(t.owner, t.id, "connect", { xml: metadata("https://other.example") })).status, 409);
+  assert.equal(await w.pass(t.owner, t.id, { email: "ana@elsewhere.com" }, true), "testdomain"); assert.equal(await why(w.sec(t.owner, t.id, "sso", { on: true })), "test");
+  assert.equal(await w.pass(t.owner, t.id, { email: "ana@sunny-shop.com" }, true), "ok");
+  await w.sec(t.owner, t.id, "connect", { xml: metadata("https://idp.sunny-shop.com") });
+  assert.equal(await why(w.sec(t.owner, t.id, "sso", { on: true })), "test", "changed since the test: tried again first");
+  await w.pass(t.owner, t.id, { email: "ana@sunny-shop.com" }, true); assert.equal((await w.sec(t.owner, t.id, "sso", { on: true, need: true })).d.sso.need, true);
+  assert.equal((await w.sec(t.owner, t.id, "connect", { xml: metadata("https://other.example") })).status, 409, "no other company while it is on");
   assert.equal(await why(w.sec(t.owner, t.id, "domain/drop", { name: "sunny-shop.com" })), "lastdomain");
-  // The second way back in needs a second step; the team goes only to somebody it lets in.
-  const uid = (e) => w.kept(t.id).people && Object.values(w.kept(t.id).people).find((p) => p.email === e).uid;
-  assert.equal(await why(w.sec(t.owner, t.id, "sso", { way: uid("leo@sunny-shop.com") })), "waytwo");
-  await w.sec(adm, t.id); assert.equal((await w.sec(t.owner, t.id, "sso", { way: uid("adam@sunny-shop.com"), need: true })).d.sso.wayName, "adam");
-  assert.equal(await why(inTeam(w, adm, t.id)), "ok");
-  assert.equal((await w.call("/api/coder/team/" + t.id + "/hand", { who: t.owner, body: { uid: uid("leo@sunny-shop.com") } })).status >= 400, true);
-  // Another team's Owner has no say here.
-  const evil = await w.makeTeam("mallory@evil-corp.com", "Evil");
-  for (const [what, b] of [["", undefined], ["mine", undefined], ["go", { test: true }], ["mfa", { on: false }], ["sso", { on: false }], ["disconnect", { sure: "DISCONNECT" }], ["domain", { name: "evil-corp.com" }], ["reset", { uid: uid("leo@sunny-shop.com") }]]) assert.equal((await w.sec(evil.owner, t.id, what, b)).d.place, "gone", what || "view");
+  // The company's side broken: the Owner still gets in, with an email code and the second step, and puts it right.
+  w.sb.samlOff = true; const back = await w.byCode("ana@sunny-shop.com"); assert.equal((await inTeam(w, back, t.id)).d.mfa, true, "not with the code alone");
+  const v = await w.call("/api/auth/mfa/verify", { who: back, body: { code: "654321" } }); Object.assign(back, { session: v.d.session, proof: v.d.proof });
+  assert.equal(await why(inTeam(w, back, t.id)), "ok"); assert.equal((await w.sec(back, t.id, "sso", { need: false })).d.sso.need, false); w.sb.samlOff = false;
+  await w.pass(leo, t.id, { email: "leo@sunny-shop.com" }); await closed("on"); assert.equal(w.kept(t.id).sec.sso.on, true);
   assert.equal((await w.call("/api/coder/team/" + t.id + "/security/mfa", { who: t.owner, body: { on: true }, headers: { origin: "https://evil.example" } })).status, 403);
   // Two teams can't have one company sign-in.
   await w.prove(evil.owner, evil.id, "evil-corp.com");
@@ -172,8 +165,8 @@ run("nobody can lock the team, or walk in by changing the set-up", async (w) => 
 });
 
 run("two-step sign-in for everyone can't be walked around", async (w) => {
-  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com"), adm = await w.join(t.owner, t.id, "adam@sunny-shop.com", "admin");
-  assert.equal(await why(w.sec(adm, t.id, "mfa", { on: true })), "two", "whoever turns it on has it");
+  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com");
+  const bare = await w.byCode("bea@bare-shop.com"); w.env.CODER_USERS += ",bea@bare-shop.com"; const own = (await w.call("/api/coder/team", { who: bare, body: { name: "Bare", emails: [] } })).d.made; assert.equal(await why(w.sec(bare, own.id, "mfa", { on: true })), "two", "the Owner has it first");
   await inTeam(w, leo, t.id);
   const v = (await w.sec(t.owner, t.id, "mfa", { on: true })).d; assert.equal(v.mfa.on, true); assert.equal(v.people.find((p) => p.name === "leo").two, false);
   assert.equal(await why(inTeam(w, leo, t.id)), "mfa", "an old session"); assert.equal(await why(w.call("/api/coder/team/" + t.id, { who: leo })), "mfa");
@@ -185,8 +178,6 @@ run("two-step sign-in for everyone can't be walked around", async (w) => {
   assert.equal(await why(inTeam(w, leo, t.id)), "ok"); assert.equal((await inTeam(w, old, t.id)).d.mfa, true, "the session from before its code");
   const off = await w.call("/api/auth/mfa/off", { who: leo, body: { code: "654321" } });
   assert.equal(await why(inTeam(w, { session: off.d.session, proof: off.d.proof }, t.id)), "mfa", "turned off again");
-  await w.twoStep(adm); assert.equal(await why(w.sec(adm, t.id)), "ok");
-  assert.equal((await w.sec(adm, t.id, "mfa", { on: false })).status, 403, "only the Owner turns it off");
 });
 run("two steps, or the company's own; or both", async (w) => {
   const t = await w.withSso(); await w.join(t.owner, t.id, "leo@sunny-shop.com");
@@ -236,27 +227,30 @@ run("the way back is used once, by whoever began it", async (w) => {
   // A flow of this kind can't be finished at the other providers' address, where no team is asked.
   const c = await w.call("/api/auth/sso/start", { body: { email: "leo@sunny-shop.com", h: await mine.h() } }), there = w.company(c.d.url, { email: "leo@sunny-shop.com" });
   assert.equal((await w.call(there.replace("/sso/", "/oauth/"))).to, "/#gf_oauth_error=1");
+  // The phone app's: a page with a button for the app; and a renewed session is still the team's alone.
+  const f = await w.call("/api/auth/sso/start", { body: { email: "leo@sunny-shop.com", h: await mine.h(), from: "phone" } }), page = await w.call(w.company(f.d.url, { email: "leo@sunny-shop.com" })); assert.equal(page.status, 200);
+  const got = (await w.call("/api/auth/oauth/claim", { body: { id: /signin\?id=([\w-]{43})/.exec(page.raw)[1], k: mine.k } })).d, r2 = (await w.call("/api/auth/refresh", { body: { refresh_token: got.session.refresh_token, proof: got.proof } })).d;
+  assert.ok(r2.proof.endsWith("~" + t.id)); assert.equal((await w.call("/api/coder/projects", { who: { session: r2.session, proof: r2.proof }, team: null })).d.place, "personal");
   // The desktop app's: back through the app's own link.
   const d = await w.call("/api/auth/sso/start", { body: { email: "leo@sunny-shop.com", h: await mine.h(), from: "desktop" } });
   assert.match((await w.call(w.company(d.d.url, { email: "leo@sunny-shop.com" }))).to, /^gofarther:\/\/signin\?id=[\w-]{43}$/);
 });
 
 run("a second step comes off slowly, and its owner can stop it", async (w, _t, later) => {
-  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), adm = await w.join(t.owner, t.id, "adam@sunny-shop.com", "admin"), leo = await w.twoStep(await w.join(t.owner, t.id, "leo@sunny-shop.com"));
+  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), pro = await w.join(t.owner, t.id, "pro@sunny-shop.com", "premium"), leo = await w.twoStep(await w.join(t.owner, t.id, "leo@sunny-shop.com"));
   await inTeam(w, leo, t.id); await inTeam(w, t.owner, t.id);
   const uid = leo.uid, ask = (who, u = uid) => w.sec(who, t.id, "reset", { uid: u });
-  assert.equal(await why(ask(adm)), "two", "an Admin without a second step can't"); await w.twoStep(adm); await inTeam(w, adm, t.id);
-  assert.equal((await ask(leo, adm.uid)).status, 403); assert.equal((await ask(adm, t.owner.uid)).status, 403); assert.equal((await ask(t.owner, t.owner.uid)).status, 403);
-  assert.equal((await ask(adm)).status, 200);
+  assert.equal((await ask(pro)).status, 403); assert.equal((await ask(leo, t.owner.uid)).status, 403); assert.equal((await ask(t.owner, t.owner.uid)).status, 403);
+  assert.equal((await ask(t.owner)).status, 200);
   const needs = async () => { const p = await w.byCode("leo@sunny-shop.com"); return { p, d: (await w.call("/api/auth/mfa/status", { who: p, body: {} })).d }; };
   assert.equal((await needs()).d.needed, true, "not yet"); assert.equal((await needs()).d.needed, true);
-  assert.equal((await w.sec(leo, t.id, "mine")).d.reset.by, "adam", "they are told");
+  assert.equal((await w.sec(leo, t.id, "mine")).d.reset.by, "ana", "they are told");
   // Stopped by them.
   assert.equal((await w.sec(leo, t.id, "reset", { stop: true })).status, 200); later(RESET_MS + HOUR); assert.equal((await needs()).d.needed, true);
   // Stopped by using it: whoever has it has not lost it.
-  await ask(adm); const { p } = await needs(); await w.call("/api/auth/mfa/verify", { who: p, body: { code: "654321" } }); later(RESET_MS + HOUR); assert.equal((await needs()).d.needed, true);
+  await ask(t.owner); const { p } = await needs(); await w.call("/api/auth/mfa/verify", { who: p, body: { code: "654321" } }); later(RESET_MS + HOUR); assert.equal((await needs()).d.needed, true);
   // Removed from the team meanwhile: nothing comes off.
-  await ask(adm); later(RESET_MS - HOUR); assert.equal((await needs()).d.needed, true); later(2 * HOUR);
+  await ask(t.owner); later(RESET_MS - HOUR); assert.equal((await needs()).d.needed, true); later(2 * HOUR);
   const now = await needs(); assert.equal(now.d.needed, false); assert.equal(now.d.on, false);
   assert.equal(await why(inTeam(w, now.p, "")), "ok"); assert.equal((await inTeam(w, leo, "")).status, 401, "every other session is over");
   assert.ok((await events(w, t)).includes("reset_done"));
@@ -266,6 +260,10 @@ run("a second step asked for by a team that let the person go stays on", async (
   await w.sec(t.owner, t.id, "reset", { uid: leo.uid }); await w.call("/api/coder/team/" + t.id + "/remove", { who: t.owner, body: { uid: leo.uid } }); later(RESET_MS + HOUR);
   const p = await w.byCode("leo@sunny-shop.com"); assert.equal((await w.call("/api/auth/mfa/status", { who: p, body: {} })).d.needed, true);
   assert.equal(w.sb.users.get(leo.uid).factors.length, 1);
+});
+run("a deleted team lets go of its company and its domain", async (w) => {
+  const t = await w.withSso(), c = await w.byCompany("ana@sunny-shop.com"); assert.equal((await w.call("/api/coder/team/" + t.id + "/delete", { who: t.owner, body: { confirm: "Sunny Shop" } })).d.deleted, true);
+  assert.equal(w.sb.providers.size, 0); assert.equal((await inTeam(w, c, t.id)).status, 401); const n = await w.makeTeam("ana@sunny-shop.com", "Again"); assert.equal(await why(w.prove(n.owner, n.id, "sunny-shop.com")), "ok");
 });
 
 test("work that comes back by itself goes by what its person did last", () => {
@@ -284,7 +282,7 @@ test("joining by themselves takes a free seat, or one to pay for first", () => {
   const go = () => SECURE_OPS["sso.in"](s, { provider: "P", uid: "b", sub: "b", email: "b@x.com", sid: "h", place: "p1" }, now);
   const r = go(); assert.equal(r.why, "seat"); assert.deepEqual(r.need, { standard: 1, premium: 1 }); assert.equal(Object.keys(s.people).length, 1, "nobody sits before it is paid");
   applyBill(s, { seq: 2, customer: "c", sub: { id: "sub", status: "active", start: now - day, end: now + 20 * day, every: "month", seats: r.need, paid: r.need } }, now);
-  assert.equal(go().ok, true); assert.equal(s.people.b.kind, "standard"); assert.ok(s.people.b.part.list.length);
+  assert.equal(go().ok, true); assert.equal(s.people.b.kind, "standard"); assert.ok(s.people.b.part.list.length); assert.equal(s.people.b.ver, 1, "and is asked to agree to who reads"); assert.ok(!s.people.b.yes);
 });
 
 run("typed at the sign-in card: the server says whose company it is", async (w) => {

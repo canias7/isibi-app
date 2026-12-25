@@ -36,29 +36,33 @@ export const PLANS = Object.freeze([
   { id: "ultra", name: "Ultra", cents: 20000, times: 10, head: "For all day, every day", about: "When you never want to stop." },
 ].map(Object.freeze));
 /** What every plan gives, the same for all, in the order its card lists it ([the name in bold, the rest]). Only what is really there. */
-export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mate", "does tasks for you"], ["Screen control", "works your computer for you"]]);
+export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mate", "does tasks for you"], ["Screen control", "uses your computer"]]);
 /** Screen control's line is shown only once screen control itself is on for people who pay: then, and only then, this is true. */
 export const SCREEN_CONTROL_SHOWN = false;
 export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
 /**
- * THE TEAM PLAN's numbers. A team starts at its Owner's own seat (`cents`), a Premium one, always. `seats`: the kinds of seat for
- * everybody added, each one's price and its use, as so many times the first personal plan's; the same features in both. `maxPeople`:
- * the Owner and invites that wait counted. `personal`: what becomes of the Owner's own Personal plan when their team starts: "keep" (it
- * goes on, for their Personal place) or "end" (it stops at the end of what is paid). `gives`: what its card lists; `strong`: the one in bold. Whether teams are on: teamsOn below.
+ * THE TEAM PLAN. Its two kinds of seat have the same features; only the use differs. `cents`: a month for one person; `times`: the use, as so
+ * many times the first personal plan's. `owner`: the seat of whoever makes the team, so a team starts at that seat's price. `maxPeople`: the
+ * owner included; more than that is Custom. `graceDays`: a team goes on this long after a renewal that was not paid. Whether a team can be
+ * made: teamsOn below (until then its card says "Coming soon" and shows only its prices).
+ * `endsPersonal`: whoever pays for a team and has a personal plan has that ended then, and what is left of it credited (false: both go on).
+ * `gives`: what its card lists then; `strong`: the one in bold.
  */
-export const TEAM = Object.freeze({ personal: "keep", cents: 10000, people: 1, maxPeople: 100, seats: Object.freeze([Object.freeze({ id: "standard", name: "Standard", cents: 3000, times: 1.5 }), Object.freeze({ id: "premium", name: "Premium", cents: 10000, times: 5 })]), strong: "Secure workspace with SAML SSO and MFA", gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]) });
+export const TEAM = Object.freeze({
+  owner: "premium", maxPeople: 100, graceDays: 14, endsPersonal: true,
+  seats: Object.freeze([{ id: "standard", name: "Standard", cents: 3000, times: 1.5 }, { id: "premium", name: "Premium", cents: 10000, times: 5 }].map(Object.freeze)),
+  strong: "Secure workspace with SAML SSO and MFA",
+  gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]),
+});
+export const seatBy = (id) => TEAM.seats.find((x) => x.id === id) || null;
 
 export const EVERY = Object.freeze(["month", "year"]);
-/** The seats that have a price. */
-export const seatsNow = () => TEAM.seats.filter((x) => x.cents > 0 && x.times > 0);
-export const seatBy = (id) => seatsNow().find((x) => x.id === id) || null;
 export const planBy = (id) => PLANS.find((p) => p.id === id) || null;
 /** A price in cents for a month or a year. */
 export const priceFor = (cents, every) => (every === "year" ? cents * YEAR_PAYS : cents);
 export const priceOf = (id, every) => priceFor(planBy(id).cents, every);
-/** The AI use one month of a seat in a team holds. */
-export const seatUse = (id, margin = MARGIN) => Math.round(seatBy(id).times * dollars(PLANS[0].cents / 100) * (1 - margin));
-/** The AI use one month of a plan holds, and a pack. */
+/** The AI use one month of a plan (or of a team's seat) holds, and a pack. */
+export const seatMonthOf = (id, margin = MARGIN) => Math.round(seatBy(id).times * dollars(PLANS[0].cents / 100) * (1 - margin));
 export const monthOf = (id, margin = MARGIN) => Math.round((planBy(id) || PLANS[0]).times * dollars(PLANS[0].cents / 100) * (1 - margin));
 export const packOf = (margin = MARGIN) => Math.round(dollars(PLAN.packCents / 100) * (1 - margin));
 /** From one plan and way of paying to another: "same"; "now" (more use, or the same by the year: the difference is paid at once); "later" (less, or by the month again: from the end of what is paid). */
@@ -92,9 +96,9 @@ export const PLAN = Object.freeze({
  */
 export const NEEDS = Object.freeze(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES"]);
 export const PRICE_NAMES = Object.freeze([...PLANS.flatMap((p) => EVERY.map((e) => p.id + "_" + e)), "pack"]);
-/** The Team plan's, in the same line: team_month, team_year (the first price), then for each seat with a price team_standard_month, … Not needed until a team can be made. */
-export const teamPriceNames = () => EVERY.flatMap((e) => ["team_" + e, ...seatsNow().map((x) => "team_" + x.id + "_" + e)]);
-/** Teams are switched on (the Worker variable CODER_TEAMS: "on"; anything else is off: no address answers, no screen shows them, and the card says "Coming soon"). */
+/** The Team plan's, in the same line: team_standard_month, team_standard_year, team_premium_month, team_premium_year. Not needed until a team can be made. */
+export const teamPriceNames = () => TEAM.seats.flatMap((x) => EVERY.map((e) => "team_" + x.id + "_" + e));
+/** Teams are switched on (the Worker variable CODER_TEAMS: "on"; anything else is off: no address answers and no screen shows them). */
 export const teamsOn = (env) => !!(env && env.TEAM && env.CODER_BUCKET && word(env, "CODER_TEAMS").toLowerCase() === "on");
 export const canSellTeams = (env) => { const p = pricesOf(env); return teamsOn(env) && canSell(env) && teamPriceNames().every((n) => p[n]); };
 export function pricesOf(env) {

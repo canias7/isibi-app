@@ -42,16 +42,16 @@ export const ourSide = (env) => ({ entity: env.SUPABASE_URL + "/auth/v1/sso/saml
 
 /** The words for why somebody could not come in. */
 export const SSO_WORDS = {
-  domain: "Your company signed you in with an address outside the domains your team has proved. Ask your admin.",
-  other: "This company account is not the one your team knows you by. Ask your team’s admin to let the new one in.",
-  removed: "You are not in this team any more. Ask your team’s admin to invite you again.",
-  invite: "You are not in this team yet. Ask your team’s admin to invite you.",
+  domain: "Your company signed you in with an address outside the domains your team has proved. Ask your team’s owner.",
+  other: "This company account is not the one your team knows you by. Ask your team’s owner to let the new one in.",
+  removed: "You are not in this team any more. Ask your team’s owner to invite you again.",
+  invite: "You are not in this team yet. Ask your team’s owner to invite you.",
   seat: "Your team has no free place, and one could not be added. Ask your team’s owner.",
   full: "Your team is full. Ask your team’s owner.",
   unpaid: "Your team is read only until its owner pays, so nobody new can join just now.",
   ssooff: "Company sign-in is switched off for this team. Use an email code instead.",
   gone: "Company sign-in is switched off for this team. Use an email code instead.",
-  refused: "Your company’s sign-in did not let you in. Try again, or ask your admin.",
+  refused: "Your company’s sign-in did not let you in. Try again, or ask your team’s owner.",
   failed: "Sign-in didn’t finish. Try again.",
   test: "The test didn’t finish. Check the values on your company’s side, then try again.",
   testdomain: "It works, but the address it sent is outside the domains your team has proved. Check which email your company’s side sends.",

@@ -156,8 +156,8 @@ export function world(more = {}) {
   const sec = (who, team, what = "", body) => call("/api/coder/team/" + team + "/security" + (what ? "/" + what : ""), { who, body });
   /** A free team, its Owner with two steps on. */
   async function makeTeam(email, name) { const o = await twoStep(await byCode(email)), r = await call("/api/coder/team", { who: o, body: { name, emails: [] } }); if (!r.d.made) throw new Error("no team: " + JSON.stringify(r.d)); return { owner: o, id: r.d.made.id }; }
-  async function invite(owner, id, email, role = "member") { const r = await call("/api/coder/team/" + id + "/invite", { who: owner, body: { emails: [email], role } }); if (!r.d.sent) throw new Error("no invite: " + JSON.stringify(r.d)); return r.d.sent[0].link.split(".").pop(); }
-  async function join(owner, id, email, role) { const s = await invite(owner, id, email, role), p = await byCode(email), r = await call("/api/coder/team/join", { who: p, body: { team: id, secret: s } }); if (!r.d.ok) throw new Error("no join: " + JSON.stringify(r.d)); return p; }
+  async function invite(owner, id, email, kind = "standard") { const r = await call("/api/coder/team/" + id + "/invite", { who: owner, body: { emails: [email], kind } }); if (!r.d.sent) throw new Error("no invite: " + JSON.stringify(r.d)); return r.d.sent[0].link.split(".").pop(); }
+  async function join(owner, id, email, kind) { const s = await invite(owner, id, email, kind), p = await byCode(email), r = await call("/api/coder/team/join", { who: p, body: { team: id, secret: s } }); if (!r.d.ok) throw new Error("no join: " + JSON.stringify(r.d)); return p; }
   async function prove(who, id, domain) { const a = await sec(who, id, "domain", { name: domain }), t = (a.d.domains || []).find((d) => d.name === domain); if (t) txt.set(domain, ["v=spf1 -all", "gofarther-domain-verification=" + t.token]); return sec(who, id, "domain/check", { name: domain }); }
   /** A team with its domain proved, its company connected, tried out and switched on. */
   async function withSso(email = "ana@sunny-shop.com", domain = "sunny-shop.com", name = "Sunny Shop", entity = "https://idp." + domain + "/saml") {

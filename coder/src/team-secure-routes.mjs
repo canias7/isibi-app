@@ -1,7 +1,7 @@
 // THE TEAM'S SECURITY PAGE, ON THE SERVER (2026-12-25; public/team-security.js draws it). Every call: the person signed in, the team's
 // own record asked who they are in it and whether they may (team-secure.mjs), and only then anything done elsewhere.
 //
-//   GET  /api/coder/team/<id>/security                 everything on the page (Owner and Admins)
+//   GET  /api/coder/team/<id>/security                 everything on the page (the Owner; everything below too)
 //   GET  …/security/mine                               what the team asks of me, and a second step of mine about to come off (anyone in it)
 //   POST …/security/go          { h?, from, test }     the company's sign-in for the session I have, or a try → { url }
 //   POST …/security/mfa         { on?, also? }
@@ -9,7 +9,7 @@
 //   POST …/security/domain      { name }               → the line to put in the domain's settings
 //   POST …/security/domain/check { name }   …/domain/drop { name }
 //   POST …/security/connect     { link } or { xml }    the company's side
-//   POST …/security/sso         { on?, need?, join?, way? }
+//   POST …/security/sso         { on?, need?, join? }
 //   POST …/security/disconnect  { sure: "DISCONNECT" }
 //   POST …/security/unlink      { uid }                let somebody's new company account in
 import { memberNow, PlaceStop, sidHash } from "./team-place.mjs";
@@ -32,9 +32,6 @@ const WORDS = {
   role: "Only the team’s owner can do that.",
   gone: "You are not in this team any more.",
   two: "Turn on two-step sign-in for yourself first.",
-  ownertwo: "Your team’s owner has to turn on two-step sign-in for themselves first.",
-  waytwo: (r) => (r.name || "They") + " has to turn on two-step sign-in first.",
-  way: "Pick somebody who signs in with an email code too.",
   none: "They don’t have two-step sign-in on.",
   mailless: "They sign in through your company only, so that is looked after on your company’s side.",
   many: "That is the most domains a team can have. Remove one first.",
@@ -120,10 +117,9 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
   const mine = async () => { const r = await team(env, id, "sec.mine", { uid: by }, now); if (!r.ok) throw new PlaceStop("gone"); return r; };
   if (what === "mine") { const { provider, ...r } = await mine(); return json({ ...r, two: !!(user.how && user.how.two) }); }
   if (what === "go") {
-    await mine();
-    if (!ssoReady(env)) return json({ error: NOT_READY, notReady: true }, 503);
     const test = b.test === true;
-    if (test) await memberNow(env, id, { uid: by }, { user, request });
+    if (!test) await mine(); else if ((await memberNow(env, id, { uid: by }, { user, request })).role !== "owner") return refused({ why: "role" });
+    if (!ssoReady(env)) return json({ error: NOT_READY, notReady: true }, 503);
     const d = await team(env, id, "sso.door", { uid: by, test }, now);
     if (!d.ok) return refused(d);
     const sid = user.how && user.how.sid ? await sidHash(user.how.sid) : "";
@@ -134,7 +130,9 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
   if (what === "reset" && b.stop === true && (!b.uid || b.uid === by)) { await mine(); const r = await team(env, id, "sec.resetStop", { by, uid: by }, now); if (r.ok && r.account) await env.CODER_BUCKET.delete(resetKey(r.account)); return r.ok ? json({ ok: true }) : refused(r); }
 
   // EVERYTHING ELSE: in the team now, signed in as the team asks (the one check every team call goes through).
-  await memberNow(env, id, { uid: by }, { user, request });
+  const me = await memberNow(env, id, { uid: by }, { user, request });
+  // ONLY THE TEAM'S OWNER, whatever seat anybody has. (Each step on the team's record asks that again itself.)
+  if (me.role !== "owner") return refused({ why: "role" });
   // (What one more person adds to the bill, for the question before "join by themselves". The phone apps are shown no price.)
   const joinPrice = async () => { const { sub } = await team(env, id, "who", {}, now), k = seatBy(JOIN_KIND), y = !!sub && sub.every === "year"; return !sub || !k || isPhoneApp(request) ? "" : money(priceFor(k.cents, y ? "year" : "month")) + (y ? " a year" : " a month"); };
   const show = async (more = {}) => { const v = await team(env, id, "sec.view", { by }, now); return v.ok ? json({ ...v, joinPrice: await joinPrice(), ready: ssoReady(env), side: ssoReady(env) ? ourSide(env) : null, start: url.origin + "/?company=" + ((v.domains.find((d) => d.ok) || {}).name || ""), txt: TXT_PREFIX, resetHours: RESET_MS / 3600000, mail: mailReady(env), ...more }) : refused(v); };
@@ -142,7 +140,7 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
   const does = async (op, args) => { const r = await team(env, id, op, { ...args, by }, now); return r.ok ? show() : refused(r); };
   if (what === "mfa") return does("sec.mfa", { on: b.on, also: b.also });
   if (what === "unlink") return does("sso.unlink", { uid: String(b.uid || "") });
-  if (what === "sso") { if (b.on === true && !ssoReady(env)) return json({ error: NOT_READY, notReady: true }, 503); return does("sso.switch", { on: b.on, need: b.need, join: b.join, way: b.way }); }
+  if (what === "sso") { if (b.on === true && !ssoReady(env)) return json({ error: NOT_READY, notReady: true }, 503); return does("sso.switch", { on: b.on, need: b.need, join: b.join }); }
   if (what === "reset") {
     const uid = String(b.uid || "");
     if (b.stop === true) { const r = await team(env, id, "sec.resetStop", { by, uid }, now); if (!r.ok) return refused(r); if (r.account) await env.CODER_BUCKET.delete(resetKey(r.account)); return show(); }

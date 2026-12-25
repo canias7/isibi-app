@@ -12,10 +12,11 @@ import { isAppPath } from "../src/coder-page.mjs";
 import { handlePlan } from "../src/plan-routes.mjs";
 import { gate } from "../src/plan-meter.mjs";
 import { account } from "../src/plan-ledger.mjs";
-import { PLAN } from "../src/plan-config.mjs";
+import { PLAN, monthOf } from "../src/plan-config.mjs";
 import { planEnv } from "./plan-fakes.mjs";
 import { fakeStripe } from "./plan-stripe-fake.mjs";
 
+const PRO = '{"kind":"plan","plan":"pro","every":"month"}';
 let chromium = null;
 for (const from of [import.meta.url, "/home/user/isibi-app/coder/desktop/package.json"]) if (!chromium) try { chromium = createRequire(from)("playwright").chromium; } catch { chromium = null; }
 const skip = { skip: !chromium && "playwright not installed", timeout: 120000 };
@@ -34,10 +35,10 @@ async function setUp(state, o = {}) {
   const kept = new Map(); env.CODER_BUCKET = { get: async (k) => (kept.has(k) ? { text: async () => kept.get(k) } : null), put: async (k, v) => { kept.set(k, v); } };
   const email = state === "free" ? "owner@x.test" : "ana@x.test";
   const ask = async (what, m = "GET", body = null, ua = "") => handlePlan(new Request("https://gofarther.test/api/coder/plan" + what, { method: m, ...(m === "POST" ? { body: body || "{}" } : {}), headers: { "user-agent": ua } }), env, null, { authUser: async () => ({ id: "u1", email }), coderAllowed: () => true }, { fetchFn: S.fetch });
-  const rec = () => env.PLAN_ACCOUNT.all.get("u1").it, use = async (share, id = "x" + Math.random()) => { await account(env, "u1", "open", { id, est: 1, who: "coder" }); await account(env, "u1", "close", { id, ticks: Math.round(PLAN.month * share) }); };
+  const rec = () => env.PLAN_ACCOUNT.all.get("u1").it, use = async (share, id = "x" + Math.random()) => { await account(env, "u1", "open", { id, est: 1, who: "coder" }); await account(env, "u1", "close", { id, ticks: Math.round(monthOf("pro") * share) }); };
   if (!["off", "free", "none"].includes(state)) {
-    const r = await (await ask("/checkout", "POST", '{"kind":"individual"}')).json(); const c = S.pay(r.url); await ask("?fresh=1");
-    if (state === "used" || state === "week") for (const [id, who, n] of [["a", "coder", 0.21], ["b", "mate", 0.09], ["c", "voice", 0.03]]) { await account(env, "u1", "open", { id, est: 1, who }); await account(env, "u1", "close", { id, ticks: Math.round(PLAN.month * n) }); }
+    const r = await (await ask("/checkout", "POST", o.buy ? JSON.stringify({ kind: "plan", ...o.buy }) : PRO)).json(); const c = S.pay(r.url); await ask("?fresh=1");
+    if (state === "used" || state === "week") for (const [id, who, n] of [["a", "coder", 0.21], ["b", "mate", 0.09], ["c", "voice", 0.03]]) { await account(env, "u1", "open", { id, est: 1, who }); await account(env, "u1", "close", { id, ticks: Math.round(monthOf("pro") * n) }); }
     if (state === "week") await use(0.1);
     if (state === "ending") await ask("/cancel", "POST");
     if (state === "past_due" || state === "unpaid") { const s = S.subs[0], i = s.items.data[0], now = Math.floor(Date.now() / 1000); i.current_period_start = now - (state === "unpaid" ? 9 : 2) * 86400; i.current_period_end = i.current_period_start + 30 * 86400; s.status = "past_due"; await ask("?fresh=1"); }
@@ -47,11 +48,11 @@ async function setUp(state, o = {}) {
   if (o.more) await ask("/more", "POST", JSON.stringify({ on: true, cap: 5000 }));
   return { env, S, ask, use, rec, email };
 }
-async function open(state, { where = "web", dark = false, at = "/", more = false } = {}) {
-  const k = await setUp(state, { more }), phone = where === "phone", posts = [], errors = [], ctl = { down: false, hold: null };
+async function open(state, { where = "web", dark = false, at = "/", more = false, buy = null, height = 860 } = {}) {
+  const k = await setUp(state, { more, buy }), phone = where === "phone", posts = [], errors = [], ctl = { down: false, hold: null };
   const chat = { id: "shop-aaaa1", name: "ana/shop", repo: "ana/shop", title: "Add a gift card page", base: "main", branch: "coder/shop-aaaa1", turn: 1, at: Date.now(), status: "idle", mode: "default" };
   const ua = "Mozilla/5.0 " + (phone ? "(iPhone) GoFartherApp/1.0" : "(Macintosh)");
-  const ctx = await (await browser()).newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, userAgent: ua, locale: "en-US" });
+  const ctx = await (await browser()).newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, userAgent: ua, locale: "en-US" });
   if (dark) await ctx.addInitScript(() => localStorage.setItem("gf_theme", "dark"));
   if (where === "desktop") await ctx.addInitScript(DESK);
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -92,9 +93,9 @@ for (const [where, dark] of LOOKS) {
   const tag = where + (dark ? "-dark" : ""), phone = where === "phone";
   run("no plan: looks around, and sending opens Plans with the words kept: " + tag, "none", { where, dark }, async ({ p, see, chatOpen, send, text }) => {
     await chatOpen(); assert.equal(await p.locator(".pl-strip").count(), 0, "nothing nags while only looking");
-    await send("Make it blue"); await p.waitForSelector(".pl-page.pl-plans"); await see(phone ? "No plan on this account" : "Get Individual"); await shot(p, "plans-" + tag);
+    await send("Make it blue"); await p.waitForSelector(".pl-page.pl-plans"); await see(phone ? "No plan on this account" : "Get Pro"); await shot(p, "plans-" + tag);
     const t = await text(); assert.doesNotMatch(t, /trial/i);
-    if (phone) assert.doesNotMatch(t, /\$|website|gofarther\.dev|Get |upgrade/i); else assert.match(t, /\$20 a month, plus tax.*Coming soon.*Contact sales/);
+    if (phone) assert.doesNotMatch(t, /\$|website|gofarther\.dev|Get |upgrade/i); else { assert.match(t, /Choose your plan Personal Business Monthly Yearly Save 17% .*Pro For everyday work .*\$20 \/ month Coder builds and fixes your apps Mate does tasks for you Usage for everyday work Max Recommended .*\$100 \/ month .*5x the usage of Pro Ultra .*\$200 \/ month .*10x the usage of Pro Every plan has the same features\. Only the usage changes\. Plus tax where it applies/); assert.doesNotMatch(t, /Screen control|popular/i); }
     await p.click(".cd-page-back"); await see("This account has no plan yet"); assert.equal(await p.inputValue("#cdIn"), "Make it blue"); assert.equal(await p.locator(".cd-errbar").count(), 0); await shot(p, "limit-noplan-" + tag);
   });
   run("Plan and usage, in use: " + tag, "used", { where, dark, at: "/settings/plan", more: !phone }, async ({ p, see, text }) => {
@@ -109,21 +110,21 @@ for (const [where, dark] of LOOKS) {
   });
 }
 run("at 80% a small notice, once for that week", "used", {}, async ({ p, see, chatOpen }) => {
-  await chatOpen(); await see("You’ve used 83% of this week’s part"); await shot(p, "notice-web"); await p.click(".pl-x"); await p.waitForFunction(() => !document.querySelector(".pl-strip")); await p.reload(); await p.waitForSelector(".gf-item[data-chat]", { state: "attached" }); await chatOpen(); await p.waitForTimeout(500); assert.equal(await p.locator(".pl-strip").count(), 0);
+  await chatOpen(); await see("You’ve used 82% of this week’s part"); await shot(p, "notice-web"); await p.click(".pl-x"); await p.waitForFunction(() => !document.querySelector(".pl-strip")); await p.reload(); await p.waitForSelector(".gf-item[data-chat]", { state: "attached" }); await chatOpen(); await p.waitForTimeout(500); assert.equal(await p.locator(".pl-strip").count(), 0);
 });
 run("buying on the website: the payment page, back, You're in, and the chat works", "none", { at: "/plans" }, async ({ p, see, k, chatOpen, send, posts }) => {
-  await see("Get Individual"); await p.click('[data-pl="individual"]'); await p.waitForURL("https://checkout.stripe.com/**"); assert.deepEqual(posts.at(-1)[2], { kind: "individual", app: false });
-  await p.goto("https://gofarther.test/plans?paid=plan"); await see("Checking your payment"); await shot(p, "checking-web"); k.S.pay(k.S.sessions[0].id); await see("You’re in"); await shot(p, "youre-in-web"); assert.equal(new URL(p.url()).search, "");
+  await see("Get Pro"); await p.click('[data-pl="get:pro"]'); await p.waitForURL("https://checkout.stripe.com/**"); assert.deepEqual(posts.at(-1)[2], { kind: "plan", plan: "pro", every: "month", app: false });
+  await p.goto("https://gofarther.test/plans?paid=pro-month"); await see("Checking your payment"); await shot(p, "checking-web"); k.S.pay(k.S.sessions[0].id); await see("You’re in"); await shot(p, "youre-in-web"); assert.equal(new URL(p.url()).search, "");
   await p.click('[data-pl="start"]'); await chatOpen(); await send("Go on"); await p.waitForTimeout(300); assert.ok(posts.some((x) => /message$/.test(x[1]))); assert.equal(await p.locator(".pl-strip").count(), 0);
 });
 run("buying from the desktop app: the browser opens, and the app shows You're in by itself", "none", { at: "/plans", where: "desktop" }, async ({ p, see, k }) => {
-  await see("Get Individual"); await p.click('[data-pl="individual"]'); await see("Finish paying in your browser"); await shot(p, "paying-desktop"); assert.match((await p.evaluate(() => window.opened))[0], /^https:\/\/checkout\.stripe\.com\//); assert.match(k.S.sessions[0].asked.success_url, /\/plan-done$/);
+  await see("Get Pro"); await p.click('[data-pl="get:pro"]'); await see("Finish paying in your browser"); await shot(p, "paying-desktop"); assert.match((await p.evaluate(() => window.opened))[0], /^https:\/\/checkout\.stripe\.com\//); assert.match(k.S.sessions[0].asked.success_url, /\/plan-done$/);
   k.S.pay(k.S.sessions[0].id); await see("You’re in"); await shot(p, "youre-in-desktop");
 });
 run("a scheduled task on this computer pauses, says so, and runs once when it can again", "none", { where: "desktop" }, async ({ p, k }) => {
   await p.waitForFunction(() => window.schedRun); await p.evaluate(() => { window.schedRun({ id: "r1", name: "morning-news", prompt: "x", folder: "/a" }); window.schedRun({ id: "r2", name: "morning-news", prompt: "x", folder: "/a" }); });
   await p.waitForFunction(() => window.schedFailed.length === 2); assert.match((await p.evaluate(() => window.schedFailed))[0].why, /^Paused: This account has no plan yet.*It runs once when it can again\./); assert.equal(await p.locator(".pl-page").count(), 0, "a task on a timer changes no screen");
-  const r = await (await k.ask("/checkout", "POST", '{"kind":"individual"}')).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan")); await p.waitForFunction(() => window.schedRan.length); await p.waitForTimeout(300); assert.deepEqual(await p.evaluate(() => window.schedRan), ["morning-news"]);
+  const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan")); await p.waitForFunction(() => window.schedRan.length); await p.waitForTimeout(300); assert.deepEqual(await p.evaluate(() => window.schedRan), ["morning-news"]);
 });
 run("Buy more: off until switched on, the person's own limit, a pack", "week", { at: "/settings/plan" }, async ({ p, see, k }) => {
   await see("Buy more"); assert.equal(await p.locator('[data-pl="pack"]').count(), 0); await p.click('[data-plsw="on"]'); await see("Buy a pack for $10 plus tax"); await p.selectOption('[data-plsw="cap"]', "5000"); await see("$0 of $50 spent"); await shot(p, "buymore-web");
@@ -133,7 +134,7 @@ for (const [state, words] of [["past_due", "Update your card"], ["unpaid", "your
 run("Contact sales: the form, what is missing, sent", "none", { at: "/plans" }, async ({ p, see }) => {
   await see("Contact sales"); await p.click('[data-pl="sales"]'); await p.fill("#pl_name", "Ana"); await p.click('[data-pl="send"]'); await see("Say in a few words"); assert.equal(await p.inputValue("#pl_name"), "Ana"); await p.fill("#pl_message", "Forty people, one bill."); await shot(p, "sales-web"); await p.click('[data-pl="send"]'); await see("We’ll answer by email");
 });
-run("Contact sales on a narrow screen of the website", "none", { at: "/plans" }, async ({ p, see }) => { await p.setViewportSize({ width: 390, height: 844 }); await see("Get Individual"); await shot(p, "plans-narrow-web"); await p.click('[data-pl="sales"]'); await see("What do you need?"); await shot(p, "sales-narrow-web"); });
+run("Contact sales on a narrow screen of the website", "none", { at: "/plans" }, async ({ p, see }) => { await p.setViewportSize({ width: 390, height: 844 }); await see("Get Pro"); await shot(p, "plans-narrow-web"); await p.click('[data-pl="sales"]'); await see("What do you need?"); await shot(p, "sales-narrow-web"); });
 run("loading, then the server away, then back", "used", {}, async ({ p, see, ctl }) => {
   await p.waitForTimeout(300); let go; ctl.hold = new Promise((ok) => { go = ok; }); await p.goto("https://gofarther.test/settings/plan"); await see("Loading…", ".pl-page"); await shot(p, "loading-web"); ctl.down = true; ctl.hold = null; go(); await see("Try again", ".pl-page"); await shot(p, "error-web"); ctl.down = false; await p.click('[data-pl="again"]'); await see("This month", ".pl-page");
 });
@@ -141,3 +142,28 @@ run("switched off: nothing in the menu, nothing above the box, and the addresses
   await see("free for now"); await p.goto("https://gofarther.test/settings/general"); await p.waitForSelector(".cd-set-item"); await p.waitForTimeout(400); assert.ok(!(await p.innerText(".cd-set-nav")).includes("Plan")); await p.click(".cd-set-back"); await chatOpen(); await send("Hello"); await p.waitForTimeout(300); assert.equal(await p.locator(".pl-strip, .pl-page").count(), 0);
 });
 run("switched on: Plan and usage is in the settings menu", "used", { at: "/settings/general" }, async ({ p, see }) => { await p.waitForFunction(() => window.gfPlan.on()); await p.goto("https://gofarther.test/settings/plan"); await see("This month"); await p.click('[data-set="settings"]'); await p.waitForTimeout(200); await p.click('[data-set="plan"]'); await see("This month", ".pl-page"); });
+
+// ── THE PLANS PAGE ITSELF ──
+for (const [where, dark] of LOOKS.slice(0, 2)) {
+  const tag = where + (dark ? "-dark" : "");
+  run("the Plans page: a year, then Business: " + tag, "none", { dark, at: "/plans", height: 1000 }, async ({ p, see, text }) => {
+    await see("Get Pro"); await shot(p, "personal-" + tag); await p.click('[data-pl="every:year"]'); let t = await text(); assert.match(t, /\$200 \/ year.*\$1,000 \/ year.*\$2,000 \/ year/); assert.doesNotMatch(t, /\$\d+ \/ month/, "a year's price is the year's"); assert.match(t, /Renews every year until you cancel/); await shot(p, "personal-year-" + tag);
+    await p.click('[data-pl="side:business"]'); t = await text(); assert.match(t, /From \$1,000 \/ year Standard seat \$300 a year for each person Premium seat \$1,000 a year for each person, more than 3x the usage Custom/, "a team can't be made yet: only its prices"); assert.match(t, /Coming soon/); assert.match(t, /A team is up to 100 people/); await shot(p, "business-year-" + tag);
+    await p.click('[data-pl="every:month"]'); t = await text(); assert.match(t, /From \$100 \/ month Standard seat \$30 for each person Premium seat \$100 for each person, more than 3x the usage/); await shot(p, "business-" + tag); assert.ok(await p.isDisabled(".pl-card[data-plan=team] .pl-btn"));
+  });
+}
+run("on a narrow screen of the website: both sides", "none", { at: "/plans?for=business" }, async ({ p, see }) => {
+  await p.setViewportSize({ width: 390, height: 844 }); await see("For your company"); assert.equal(new URL(p.url()).search, ""); await shot(p, "business-narrow-web"); await p.click('[data-pl="side:personal"]'); await see("Get Ultra"); await p.click('[data-pl="every:year"]'); await see("$2,000"); await shot(p, "personal-year-narrow-web");
+});
+run("a team can be made: Create a team opens the team's own page, by the month or the year", "none", { at: "/plans" }, async ({ p, see }) => {
+  await see("Get Pro"); await p.evaluate(() => { window.gfTeam = { create: (o) => { window.made = o; } }; window.gfPlan.show("plans", "business"); }); await see("For your company"); assert.ok(await p.isDisabled(".pl-card[data-plan=team] .pl-btn"), "not while it isn't open");
+});
+run("with a plan: which card is yours, going up on Stripe's page, back, it is so", "used", { at: "/plans" }, async ({ p, see, k, posts }) => {
+  await see("Your plan", ".pl-card[data-plan=pro]"); await shot(p, "have-pro-web"); await p.click('[data-pl="up:max"]'); await p.waitForURL("https://billing.stripe.com/**"); assert.deepEqual(posts.at(-1)[2], { plan: "max", every: "month", app: false });
+  await p.goto("https://gofarther.test/plans?paid=max-month"); await see("Checking your payment"); k.S.confirm(k.S.confirms[0].url); await see("Your Max plan is on"); await shot(p, "went-up-web");
+});
+run("going down: asked first, waits for the end of what is paid, can be taken back", "active", { at: "/plans", buy: { plan: "max", every: "year" } }, async ({ p, see, k }) => {
+  await see("Your plan", ".pl-card[data-plan=max]"); assert.equal(await p.getAttribute('[data-pl="every:year"]', "aria-pressed"), "true", "opens on how they pay"); await p.click('[data-pl="every:month"]'); await see("Pay monthly", ".pl-card[data-plan=max]"); await p.click('[data-pl="down:pro"]'); await see("Go to Pro?"); await see("Nothing is charged now"); await shot(p, "go-down-ask-web");
+  await p.click('[data-pl="nomove"]'); await see("Choose your plan"); assert.equal(k.S.schedules.length, 0); await p.click('[data-pl="every:month"]'); await p.click('[data-pl="down:pro"]'); await p.click('[data-pl="move"]'); await see("Then you go to Pro, $20 a month"); await shot(p, "go-down-waits-web"); assert.ok(await p.isDisabled('[data-pl="up:ultra"], [data-pl="down:ultra"]'));
+  await p.goto("https://gofarther.test/settings/plan"); await see("You go to Pro, $20 a month, on"); await see("$1,000 a year, plus tax"); await shot(p, "usage-next-web"); await p.click('[data-pl="stay"]'); await see("Renews on");
+});

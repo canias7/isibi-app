@@ -3,8 +3,8 @@
 // (src/team-secure-routes.mjs, team-sso.mjs); this draws what it said and asks it again.
 //
 //   gfSecurity.use(call, mount)   the page's own request function (path under /api/coder, options) -> { status, data }, and its page opener
-//   gfSecurity.on() / show()      somebody who looks after a team: Settings has Security; it is opened
-//   gfSecurity.draw(el, team)     the rows, into the team's Settings (Owner and Admins)
+//   gfSecurity.on() / show()      a team's Owner: Settings has Security; it is opened
+//   gfSecurity.draw(el, team)     the rows, into the team's Settings (for its Owner alone)
 //   gfSecurity.stopped(data)      a call was refused with { place }: true when it is one of these, and shown
 //   gfSecurity.notice(reset)      the person's own second step will come off: said on every device, with "Keep it on"
 //   gfSecurity.words(w)           why a company's sign-in did not finish
@@ -13,16 +13,16 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const D = window.gofartherDesktop, PHONE = /GoFartherApp\//.test(navigator.userAgent), FROM = D ? 'desktop' : PHONE ? 'phone' : 'web';
   const WORDS = {
-    domain: 'Your company signed you in with an address outside the domains your team has proved. Ask your admin.',
-    other: 'This company account is not the one your team knows you by. Ask your team’s admin to let the new one in.',
-    removed: 'You are not in this team any more. Ask your team’s admin to invite you again.',
-    invite: 'You are not in this team yet. Ask your team’s admin to invite you.',
+    domain: 'Your company signed you in with an address outside the domains your team has proved. Ask your team’s owner.',
+    other: 'This company account is not the one your team knows you by. Ask your team’s owner to let the new one in.',
+    removed: 'You are not in this team any more. Ask your team’s owner to invite you again.',
+    invite: 'You are not in this team yet. Ask your team’s owner to invite you.',
     seat: 'Your team has no free place, and one could not be added. Ask your team’s owner.',
     full: 'Your team is full. Ask your team’s owner.',
     unpaid: 'Your team is read only until its owner pays, so nobody new can join just now.',
     ssooff: 'Company sign-in is switched off for this team. Use an email code instead.',
     gone: 'Company sign-in is switched off for this team. Use an email code instead.',
-    refused: 'Your company’s sign-in did not let you in. Try again, or ask your admin.',
+    refused: 'Your company’s sign-in did not let you in. Try again, or ask your team’s owner.',
     failed: 'Sign-in didn’t finish. Try again.',
     test: 'The test didn’t finish. Check the values on your company’s side, then try again.',
     testdomain: 'It works, but the address it sent is outside the domains your team has proved. Check which email your company’s side sends.',
@@ -39,7 +39,6 @@
   const row = (a, b, c) => '<div class="ts-row"><div class="ts-g"><b>' + a + '</b><small>' + b + '</small></div>' + (c || '') + '</div>';
   const copy = (label, t) => '<div class="ts-lb">' + esc(label) + '<div class="ts-cp"><code class="ts-g">' + esc(t) + '</code><button type="button" class="ts-bt is-sm" data-copy="' + esc(t) + '">Copy</button></div></div>';
   const lines = (tag, xs) => '<' + tag + '>' + xs.map((x) => '<li>' + x + '</li>').join('') + '</' + tag + '>';
-  const owner = () => !!v && v.me.role === 'owner';
 
   // ── The rows in the team's Settings ──
   async function load() { const r = await call(''); if (r.status === 200 && r.data && r.data.ok) { v = r.data; failed = ''; } else failed = why(r); paint(); }
@@ -50,7 +49,7 @@
     const S = v.sso, oks = v.domains.filter((d) => d.ok).map((d) => d.name), n = v.people.filter(has).length, N = v.people.length;
     box.innerHTML =
       row('Company sign-in (SAML SSO)', S.on ? 'On for ' + esc(oks.join(', ')) + (S.need ? '. Everyone uses it' : '') : !v.ready ? 'Not switched on at Go Farther yet' : S.set ? 'Set up, not on yet' : 'People sign in with Google, Microsoft or Okta', bt('sso', S.on ? 'Manage' : S.set || v.domains.length ? 'Go on' : 'Set up')) +
-      row('Two-step sign-in for everyone (MFA)', '<button type="button" class="ts-ln" data-ts="who">' + n + ' of ' + N + (N === 1 ? ' person has it' : ' people have it') + '</button>', sw('mfa', v.mfa.on, 'Two-step sign-in for everyone', v.mfa.on && !owner())) +
+      row('Two-step sign-in for everyone (MFA)', '<button type="button" class="ts-ln" data-ts="who">' + n + ' of ' + N + (N === 1 ? ' person has it' : ' people have it') + '</button>', sw('mfa', v.mfa.on, 'Two-step sign-in for everyone')) +
       row('What happened', 'Changes here, and sign-ins that were refused', '<button type="button" class="ts-ln" data-ts="events">See list</button>') +
       (st.err && !dlg ? '<p class="ts-err" role="alert" style="padding-top:10px">' + esc(st.err) + '</p>' : '');
   }
@@ -82,7 +81,6 @@
     const t = e.target; if (!t.name) return;
     if (t.type === 'file') { const f = t.files && t.files[0]; if (!f) return; if (f.size > 512 * 1024) { st.err = 'That file is too big to be a metadata file.'; open(st.at); return; } f.text().then((x) => { st.form.xml = x; st.form.file = f.name; st.form.link = ''; st.err = ''; open(st.at); }); return; }
     st.form[t.name] = t.value;
-    if (t.tagName === 'SELECT' && e.type === 'change' && t.name === 'way') doIt('way', 'sso', { way: t.value });
     if (t.name === 'sure') { const b = dlg.querySelector('[data-ts="cut"]'); if (b) b.disabled = t.value.trim() !== 'DISCONNECT'; }
   }
 
@@ -93,7 +91,7 @@
     other: ['Another', ['Make a new SAML 2.0 app for Go Farther on your company’s side.', 'Give it our name and the answer address below.', 'It has to send each person’s email address, as an attribute called <b>email</b>.', 'Copy its metadata link, or download its metadata file.']],
   };
   const stepNow = () => (!v.domains.some((d) => d.ok) ? 0 : !v.sso.set ? 1 : !v.sso.tested ? 3 : 4);
-  const outside = () => v.people.filter((p) => p.outside && !p.way);
+  const outside = () => v.people.filter((p) => p.outside && p.role !== 'owner');
 
   const VIEWS = {
     sso() {
@@ -104,10 +102,10 @@
       if (n === 1) return show('Set it up on your company’s side', bar + '<div class="ts-tabs" role="group" aria-label="Your company signs in with">' + Object.keys(SIDES).map((k) => '<button type="button" class="ts-bt is-sm" aria-pressed="' + (k === st.side) + '" data-side="' + k + '">' + SIDES[k][0] + '</button>').join('') + '</div>' + lines('ol', SIDES[st.side][1]) + copy('Our name (Entity ID)', v.side.entity) + copy('Answer address (ACS URL)', v.side.acs), bt('step2', 'Next', 'is-main') + bk(9));
       if (n === 2) return show('Connect your company', bar + '<p class="ts-dm">Paste the metadata link from your company’s side. If it only gives you a file, use that.</p><label class="ts-lb">Metadata link<input class="ts-in" name="link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" value="' + esc(F.link || '') + '"' + (F.xml ? ' disabled' : '') + '></label><label class="ts-lb">Or its XML file<input class="ts-in" name="file" type="file" accept=".xml,text/xml,application/xml"></label>' + (F.file ? '<p class="ts-dm">' + esc(F.file) + ' <button type="button" class="ts-ln" data-ts="nofile">Remove</button></p>' : ''), bt('connect', 'Connect', 'is-main', false) + bk(1));
       if (n === 3) return show('Test it', bar + '<p>Connected to <b>' + esc(v.sso.host) + '</b>. Sign in there once to check that it works. Nothing changes for your team yet.</p>' + (st.wait ? '<p class="ts-dm" role="status">Finish in your browser, then come back here.</p>' : ''), bt('test', 'Test sign-in', 'is-main') + bk(2));
-      return show('It works', bar + '<p>Signed in as <b>' + esc(v.sso.tested ? v.sso.tested.email : '') + '</b> through ' + esc(v.sso.host) + '.</p>' + (owner() ? '<p class="ts-dm">When it is on, people with an address at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' can sign in through your company. Whoever runs that sign-in can come in as anybody there, so look after it well.</p>' : '<p class="ts-dm">Only the team’s owner can turn it on.</p>'), (owner() ? bt('on', 'Turn on', 'is-main') : bt('close', 'Done', 'is-main')) + bk(3));
+      return show('It works', bar + '<p>Signed in as <b>' + esc(v.sso.tested ? v.sso.tested.email : '') + '</b> through ' + esc(v.sso.host) + '.</p>' + '<p class="ts-dm">When it is on, people with an address at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' can sign in through your company. Whoever runs that sign-in can come in as anybody there, so look after it well.</p>', bt('on', 'Turn on', 'is-main') + bk(3));
     },
     who() {
-      const S = v.sso, also = S.on ? row('Ask people who come in through your company too', 'Off: your company’s own check is enough', sw('also', v.mfa.also, 'Ask people who come in through your company too', v.mfa.also && !owner())) : '';
+      const S = v.sso, also = S.on ? row('Ask people who come in through your company too', 'Off: your company’s own check is enough', sw('also', v.mfa.also, 'Ask people who come in through your company too')) : '';
       show('Who has two-step sign-in', '<div>' + v.people.map((p) => row(esc(p.name), esc(p.email) + (p.reset ? '<br>Comes off ' + esc(when(p.reset.until)) + ', asked by ' + esc(p.reset.by) : ''), '<span class="ts-tag' + (has(p) || p.two === null ? '' : ' is-no') + '">' + (p.two ? 'On' : has(p) ? 'Through the company' : p.two === null ? 'Not seen yet' : 'Not yet') + '</span>' + (p.may && p.reset ? '<button type="button" class="ts-bt is-sm" data-ts="unreset" data-uid="' + esc(p.uid) + '">Keep it on</button>' : p.may && p.two && !p.only ? '<button type="button" class="ts-bt is-sm" data-ts="reset" data-uid="' + esc(p.uid) + '">Lost it?</button>' : ''))).join('') + also + '</div><p class="ts-dm">' + (v.mfa.on ? 'Someone who doesn’t have it sets it up before the team opens for them. Their Personal place stays open.' : 'Turn it on for everyone, and someone who doesn’t have it sets it up before the team opens for them. Their Personal place stays open.') + '</p>', bt('close', 'Done', 'is-main'));
     },
     reset() {
@@ -119,10 +117,10 @@
     },
     need() {
       const out = outside();
-      show('Everyone uses company sign-in?', '<p>From now on the team opens only after your company’s sign-in, every 12 hours. Personal places are not touched.</p>' + (out.length ? '<p>These people have no address at your company, so <b>the team closes for them</b>:</p>' + lines('ul', out.slice(0, 12).map((p) => esc(p.name + ', ' + p.email)).concat(out.length > 12 ? ['and ' + (out.length - 12) + ' more'] : [])) : '') + '<p class="ts-dm">You can always get back in with an email code and your second step' + (v.sso.wayName ? ', and so can ' + esc(v.sso.wayName) : '') + '.</p>', bt('needgo', 'Turn on', 'is-main') + bt('manage', 'Cancel'));
+      show('Everyone uses company sign-in?', '<p>From now on the team opens only after your company’s sign-in, every 12 hours. Personal places are not touched.</p>' + (out.length ? '<p>These people have no address at your company, so <b>the team closes for them</b>:</p>' + lines('ul', out.slice(0, 12).map((p) => esc(p.name + ', ' + p.email)).concat(out.length > 12 ? ['and ' + (out.length - 12) + ' more'] : [])) : '') + '<p class="ts-dm">You can always get back in with an email code and your second step' + '.</p>', bt('needgo', 'Turn on', 'is-main') + bt('manage', 'Cancel'));
     },
     join() {
-      show('Let people join by themselves?', '<p>Anyone your company lets in with an address at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' joins as a Member the first time they sign in, without an invite.</p><p><b>' + (v.joinPrice ? 'Each new person can add ' + esc(v.joinPrice) + ' to your bill' : 'Each new person takes a seat') + '</b>, when there is no free Standard seat, up to 100 people in the team.</p><p class="ts-dm">Someone you removed doesn’t come back this way.</p>', bt('joingo', 'Turn on', 'is-main') + bt('manage', 'Cancel'));
+      show('Let people join by themselves?', '<p>Anyone your company lets in with an address at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' joins the first time they sign in, without an invite.</p><p><b>' + (v.joinPrice ? 'Each new person can add ' + esc(v.joinPrice) + ' to your bill' : 'Each new person takes a seat') + '</b>, when there is no free Standard seat, up to 100 people in the team.</p><p class="ts-dm">Someone you removed doesn’t come back this way.</p>', bt('joingo', 'Turn on', 'is-main') + bt('manage', 'Cancel'));
     },
     cut() {
       show('Disconnect company sign-in?', lines('ul', ['Everyone who is in through the company is signed out now.', 'They sign in with a code sent to their email instead, and their work in the team is as they left it.', 'To use it again, you set it up from the start.']) + '<label class="ts-lb">Type DISCONNECT<input class="ts-in" name="sure" autocomplete="off" autocapitalize="characters" value="' + esc(st.form.sure || '') + '"></label>', bt('cut', 'Disconnect', 'is-main', (st.form.sure || '').trim() !== 'DISCONNECT') + bt('manage', 'Cancel'));
@@ -137,15 +135,15 @@
       (wait.length ? '' : bt('add', 'Add', oks.length ? '' : 'is-main')) + (oks.length ? (v.sso.on ? bt('manage', 'Done', 'is-main') : bt('step1', 'Next', 'is-main')) : ''));
   }
   function manage() {
-    const S = v.sso, me = owner(), ways = v.people.filter((p) => p.role !== 'owner' && !p.only);
+    const S = v.sso;
     show('Company sign-in', '<div>' +
-      row('On', 'People at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' can sign in through ' + esc(S.host), sw('off', true, 'Company sign-in', !me)) +
-      row('Everyone uses it', 'The team opens only after company sign-in', sw('need', S.need, 'Everyone uses company sign-in', !me)) +
-      row('New people join by themselves', S.join ? (v.joinPrice ? 'On. Each can add ' + esc(v.joinPrice) + ' to your bill' : 'On. Each takes a seat') : 'Off: only people you invite', sw('join', S.join, 'New people join by themselves', !me)) +
-      row('Way back in', 'You, and one more person if you like, can use an email code and a second step', '<select class="ts-pick" name="way" aria-label="One more way back in" style="width:auto;max-width:170px"' + (me && !st.busy ? '' : ' disabled') + '><option value="">Only ' + (me ? 'me' : 'the owner') + '</option>' + ways.map((p) => '<option value="' + esc(p.uid) + '"' + (S.way === p.uid ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>') +
+      row('On', 'People at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' can sign in through ' + esc(S.host), sw('off', true, 'Company sign-in')) +
+      row('Everyone uses it', 'The team opens only after company sign-in', sw('need', S.need, 'Everyone uses company sign-in')) +
+      row('New people join by themselves', S.join ? (v.joinPrice ? 'On. Each can add ' + esc(v.joinPrice) + ' to your bill' : 'On. Each takes a seat') : 'Off: only people you invite', sw('join', S.join, 'New people join by themselves')) +
+      row('Way back in', 'You can always get back in with an email code and your second step') +
       row('Domains', esc(v.domains.map((d) => d.name + (d.ok ? '' : ' (not proved yet)')).join(', ')), bt('step9', 'Change', 'is-sm')) +
-      row('Connection', esc(S.host) + (S.tested ? ', tested ' + esc(when(S.tested.at)) : ', changed since it was tested'), S.tested || !me ? bt('step2', 'Update', 'is-sm', !me) : bt('test', 'Test', 'is-sm')) +
-      '</div>' + copy('A link for your company’s app page, that signs people in', v.start), (me ? '<button type="button" class="ts-ln is-bad" data-ts="cutask">Disconnect</button>' : '<span class="ts-dm">Only the team’s owner can change this.</span>') + '<span style="flex:1"></span>' + bt('close', 'Done', 'is-main'));
+      row('Connection', esc(S.host) + (S.tested ? ', tested ' + esc(when(S.tested.at)) : ', changed since it was tested'), S.tested ? bt('step2', 'Update', 'is-sm') : bt('test', 'Test', 'is-sm')) +
+      '</div>' + copy('A link for your company’s app page, that signs people in', v.start), '<button type="button" class="ts-ln is-bad" data-ts="cutask">Disconnect</button>' + '<span style="flex:1"></span>' + bt('close', 'Done', 'is-main'));
   }
   function open(at) { st.at = at; VIEWS[at](); }
   const go = (at, step) => { st.err = st.ok = ''; st.step = step || 0; if (at === 'sso' && step === 9) { st.step = 0; st.at = 'sso'; return st.on9 = true, domainsOpen(); } open(at); };
@@ -155,7 +153,7 @@
     mfa_on: (e) => e.by + ' turned on two-step sign-in for everyone', mfa_off: (e) => e.by + ' turned off two-step sign-in for everyone', also_on: (e) => e.by + ' asked for it after company sign-in too', also_off: (e) => e.by + ' made company sign-in enough by itself',
     domain_ok: (e) => e.by + ' proved ' + e.d, domain_drop: (e) => e.by + ' removed ' + e.d, sso_set: (e) => e.by + ' connected ' + (e.d || 'a company sign-in'), sso_test: (e) => e.by + ' tested company sign-in',
     sso_on_1: (e) => e.by + ' turned on company sign-in', sso_on_0: (e) => e.by + ' turned off company sign-in', sso_need_1: (e) => e.by + ' made everyone use company sign-in', sso_need_0: (e) => e.by + ' made company sign-in a choice', sso_join_1: (e) => e.by + ' let people join by themselves', sso_join_0: (e) => e.by + ' went back to invited people only',
-    sso_way: (e) => (e.to ? e.by + ' gave ' + e.to + ' a way back in' : e.by + ' took back the second way back in'), sso_gone: (e) => e.by + ' disconnected company sign-in', linked: (e) => e.to + ' signed in through the company for the first time', joined: (e) => e.to + ' joined through the company', mailed: (e) => e.to + ' signed in with an email code again', unlink: (e) => e.by + ' let a new company account in for ' + e.to,
+    sso_gone: (e) => e.by + ' disconnected company sign-in', linked: (e) => e.to + ' signed in through the company for the first time', joined: (e) => e.to + ' joined through the company', mailed: (e) => e.to + ' signed in with an email code again', unlink: (e) => e.by + ' let a new company account in for ' + e.to,
     reset_ask: (e) => e.by + ' asked to turn off ' + e.to + '’s second step', reset_stop: (e) => e.to + '’s second step stays on' + (e.by && e.by !== e.to ? ' (' + e.by + ')' : ''), reset_done: (e) => e.to + '’s second step was turned off',
     no_domain: (e) => 'Refused: ' + (e.d || 'an address') + ' is outside your domains', no_other: (e) => 'Refused: ' + e.d + ' came with another company account than ' + (e.to || 'before'), no_removed: (e) => 'Refused: ' + e.d + ' was removed from the team', no_invite: (e) => 'Refused: ' + e.d + ' was not invited', no_seat: (e) => 'Refused: no free seat for ' + e.d, no_full: (e) => 'Refused: the team is full, for ' + e.d,
   };
@@ -262,7 +260,7 @@
 
   // ── Settings > Security ── (The team's own Settings page draws the same rows with draw().)
   let mount = null, teams = [], listed = false;
-  const boss = () => teams.filter((t) => t.role !== 'member');
+  const boss = () => teams.filter((t) => t.role === 'owner');
   async function list() { if (!ask) return; const r = await Promise.resolve(ask('/team')).catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.teams)) { teams = r.data.teams; notice(r.data.reset); } listed = !!r && r.status > 0; }
   window.addEventListener('gf:plan', () => { if (!listed && window.gfPlan && window.gfPlan.on()) { listed = true; list(); } });
   async function show() {
@@ -272,7 +270,7 @@
     const top = document.createElement('div'), rowsEl = document.createElement('div'); el.append(top, rowsEl); rowsEl.innerHTML = '<div class="ts-say" aria-busy="true">One moment…</div>'; rowsEl.classList.add('ts');
     await list(); if (!wrap.isConnected) return;
     const mine = boss(), at = (/~([0-9a-f]{12})$/.exec((window.Auth && window.Auth.proof()) || '') || [])[1], now = mine.find((t) => t.id === at) || mine[0];
-    if (!now) { rowsEl.innerHTML = '<div class="ts-say">' + (listed ? 'This is for the owner and admins of a team.' : 'Go Farther could not be reached. Check your connection.') + '</div>'; return; }
+    if (!now) { rowsEl.innerHTML = '<div class="ts-say">' + (listed ? 'Only a team’s owner can change this.' : 'Go Farther could not be reached. Check your connection.') + '</div>'; return; }
     if (mine.length > 1) { top.className = 'ts'; top.innerHTML = '<label class="ts-lb" style="max-width:320px">Team<select class="ts-pick">' + mine.map((t) => '<option value="' + esc(t.id) + '"' + (t === now ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select></label>'; top.querySelector('select').addEventListener('change', (e) => window.gfSecurity.draw(rowsEl, e.target.value)); }
     window.gfSecurity.draw(rowsEl, now.id);
   }

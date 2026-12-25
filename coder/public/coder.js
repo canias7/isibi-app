@@ -134,7 +134,7 @@
       // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
       // (THE NEW LAYOUT, on in the app since 2026-12-23, one-view.js: Permissions is here, as its sidebar has no More.)
       ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity'], ['plan', 'Plan and usage', 'plan']]],
-      // (A TEAM'S SECURITY, 2026-12-25, team-security.js: listed for somebody who looks after a team.)
+      // (A TEAM'S SECURITY, 2026-12-25, team-security.js: listed for a team's Owner.)
       ['Team', [['security', 'Security', 'security']]],
       // (PLAN AND USAGE, 2026-12-25, plans.js: listed only once plans are switched on.)
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)

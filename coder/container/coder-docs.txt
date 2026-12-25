@@ -1233,7 +1233,7 @@ Everything in Coder works with the keyboard alone, and with a screen reader.
 
 ## A team's security
 
-For teams, once they are switched on. The owner and admins of a team find it under Settings, Security.
+For teams, once they are switched on. Only the team's owner can see and change it, under Settings, Security.
 
 ### Two-step sign-in for everyone
 
@@ -1241,7 +1241,7 @@ For teams, once they are switched on. The owner and admins of a team find it und
 
 - Somebody without it is asked to set it up before the team opens. Their Personal place stays open.
 
-- Press the count under the switch to see who has it and who has not. Only the owner can turn the switch off.
+- Press the count under the switch to see who has it and who has not.
 
 - Lost it? next to a name turns that person's second step off after 24 hours. They are told at once and can stop it. When it comes off they are signed out everywhere and set up a new one.
 
@@ -1255,11 +1255,11 @@ For teams, once they are switched on. The owner and admins of a team find it und
 
 - 3. Connect. Paste the metadata link from your company's side, or upload its file.
 
-- 4. Test. Sign in once. Nothing changes for your team until that has worked and the owner turns it on.
+- 4. Test. Sign in once. Nothing changes for your team until that has worked and you turn it on.
 
-- Everyone uses it: the team opens only after the company's sign-in, every 12 hours. The owner can always get back in with an email code and a second step, and so can one more person you choose.
+- Everyone uses it: the team opens only after the company's sign-in, every 12 hours. The owner can always get back in with an email code and a second step, so a set-up that goes wrong never locks the team.
 
-- New people join by themselves: off at first, so only people you invite come in. On, anybody your company lets in joins as a Member, and each new person can add a seat to your bill.
+- New people join by themselves: off at first, so only people you invite come in. On, anybody your company lets in joins on a Standard seat, and each new person can add a seat to your bill.
 
 - Disconnect signs out everybody who is in through the company. They sign in with an email code instead, and their work in the team is as they left it.
 

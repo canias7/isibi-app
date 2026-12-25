@@ -87,16 +87,13 @@ for (const [where, dark] of LOOKS) run("set up from nothing to on, " + where + (
   const S = w.kept(t.id).sec; assert.deepEqual([S.sso.on, S.sso.need, S.sso.join, S.mfa.on], [true, true, true, true]);
 });
 
-run("loading, out of reach, not switched on, an Admin, and nobody's", async (w, go) => {
-  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), adm = await w.twoStep(await w.join(t.owner, t.id, "adam@sunny-shop.com", "admin")), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com");
+run("loading, out of reach, not switched on, and somebody else's", async (w, go) => {
+  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), pro = await w.join(t.owner, t.id, "pro@sunny-shop.com", "premium"), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com");
   const x = await go({ who: t.owner }); await x.see("Company sign-in (SAML SSO)");
   let free; x.ctl.hold = new Promise((ok) => { free = ok; }); await x.p.reload(); await x.see("One moment…", ".ts-page"); await x.shot("20-loading"); x.ctl.down = true; x.ctl.hold = null; free();
   await x.see("Check your connection."); await x.shot("21-out-of-reach"); x.ctl.down = false; await x.press("Try again", ".ts"); await x.see("Company sign-in (SAML SSO)");
   w.env.SUPABASE_SERVICE_KEY = ""; await x.p.reload(); await x.see("Not switched on at Go Farther yet"); await x.press("Set up", ".ts"); await x.see("isn’t switched on at Go Farther yet"); await x.shot("22-not-ready"); w.env.SUPABASE_SERVICE_KEY = "service-key-never-shown";
-  await w.prove(t.owner, t.id, "sunny-shop.com"); await w.sec(t.owner, t.id, "connect", { xml: metadata("https://idp.sunny-shop.com") }); await w.pass(t.owner, t.id, { email: "ana@sunny-shop.com" }, true); await w.sec(t.owner, t.id, "sso", { on: true });
-  const a = await go({ who: adm }); await a.press("Manage", ".ts"); await a.see("Only the team’s owner can change this."); await a.shot("23-admin"); assert.equal(await a.p.locator('.ts-dlg [role="switch"]:not(:disabled)').count(), 0);
-  const m = await go({ who: leo }); await m.see("This is for the owner and admins of a team."); await m.shot("24-member");
-  assert.equal(await m.p.locator(".cd-set-item", { hasText: "Security" }).count(), 1); assert.equal(m.ctl.asked.some((q) => /security/.test(q)), false);
+  for (const who of [pro, leo]) { const m = await go({ who }); await m.see("Only a team’s owner can change this."); if (who === leo) await m.shot("24-not-owner"); assert.equal(m.ctl.asked.some((q) => /security/.test(q)), false); }
 });
 
 for (const [where, dark] of LOOKS) run("signing in through the company, " + where + (dark ? ", dark" : ""), async (w, go) => {
@@ -115,7 +112,7 @@ for (const [where, dark] of LOOKS) run("signing in through the company, " + wher
 run("signing in: the company's own link, a refusal, and an app from before", async (w, go) => {
   const t = await w.withSso();
   const a = await go({ at: "/?company=sunny-shop.com", as: { email: "new@sunny-shop.com" } }); await a.see("People at sunny-shop.com"); assert.equal(await a.p.locator("#gfCoMail").isHidden(), true); assert.equal(new URL(a.p.url()).search, "");
-  await a.p.click("#gfGo"); await a.see("You are not in this team yet. Ask your team’s admin to invite you.", "#gfMsg"); await a.shot("32-refused");
+  await a.p.click("#gfGo"); await a.see("You are not in this team yet. Ask your team’s owner to invite you.", "#gfMsg"); await a.shot("32-refused");
   const b = await go({ at: "/?company=sunny-shop.com", as: null }); await b.see("People at"); await b.p.click("#gfGo"); await b.see("Your company’s sign-in did not let you in.", "#gfMsg");
   const c = await go({ at: "/?company=sunny-shop.com", where: "phone", app: "0.1.0" }); await c.see("People at"); await c.p.click("#gfGo"); await c.see("Update the Go Farther app", "#gfMsg"); assert.deepEqual(await c.p.evaluate(() => window.sheet), []);
   assert.ok(t.id);

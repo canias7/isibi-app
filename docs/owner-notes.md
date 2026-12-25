@@ -12,14 +12,14 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 ## 2026-12-25: Teams, a secure workspace: company sign-in and two steps for everyone (built, switched off)
 
 - **Off with the teams.** Nothing changes for anybody until teams are switched on.
-- **Settings > Security**, for a team's owner and admins. **Two-step sign-in for everyone:** one switch, and a list of who has it. Someone
+- **Settings > Security**, for the team's owner only. **Two-step sign-in for everyone:** one switch, and a list of who has it. Someone
   without it sets it up before the team opens; their Personal place stays open.
 - **Company sign-in** with Google, Microsoft, Okta or another: prove the web domain, copy two values, connect, test, turn on. The owner keeps a
   way back in, so nobody is locked out. New people come only when invited, unless the owner lets them join by themselves (each can add a seat).
 - **Signing in:** type the work email and press "Continue to your company". It works on the website, the desktop app and the phone app.
 - **Personal stays private.** The company's sign-in opens the team and nothing else, even when the email is the same.
 - **Leaving is at once:** removed from the team, or the company's sign-in off, and the next click is refused.
-- **Lost phone:** an admin can ask for someone's second step to come off. It takes 24 hours, and the person is told and can stop it.
+- **Lost phone:** the owner can ask for someone's second step to come off. It takes 24 hours, and the person is told and can stop it.
 - **To switch it on:** Supabase's Pro plan with SAML on, one address on its list, one key on the Worker, new desktop and phone app builds. The
   steps and the price are in `coder/README.md`, "A team's security".
 - Tests: `team-secure-1225`, `team-security-page-1225`.
@@ -38,25 +38,29 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Tests: `mate-coder-apps-1225`, `gloopy-coder-1224`, `gloopy-coder-here-1224`, `gloopy-coder-page-1224`.
 
 
-## 2026-12-25: Memberships, the Individual plan (built, switched off)
+## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
-- **Individual: $20 a month plus tax**, Coder and Mate together. Team says "Coming soon". Custom has a "Contact sales" form that arrives like a
-  feedback report. No free trial.
+- **Personal: Pro $20, Max $100, Ultra $200 a month**, plus tax. Same features in all three; only the usage changes (1x, 5x, 10x).
+- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100) and "Coming soon". Custom has a "Contact sales" form that
+  arrives like a feedback report. No free trial.
+- **Monthly or yearly.** A year costs ten months: $200, $1,000, $2,000 ("Save 17%"). The usage still comes month by month.
+- **Changing:** up starts at once and only the difference is paid; down starts when what is paid for ends, and can be taken back until then.
 - **Without a plan** (once it is on) a person can look around and read their chats and files; sending a message opens the Plans page, and the message
   stays in the box. Accounts from before are treated the same. Yours and those on the free list are never limited.
-- **How much is included:** about $10 of AI a month, shown only as a percentage. At most 40% of it in one week, so a month isn't gone in a day.
+- **How much is included:** at our cost for now, so $20 holds $20 of AI, shown only as a percentage. The margin is one number for later. At most 40% of it in one week, so a month isn't gone in a day.
   A small notice at 80%. When it is used up, the answer being written finishes, then new work waits. Nobody is ever charged for going over.
-- **Buy more:** off by default. A $10 pack adds half a month, only when the person buys it, and never past the monthly limit they set.
+- **Buy more:** off by default. A $10 pack, also at cost, only when the person buys it, and never past the monthly limit they set.
 - **Schedules wait** when the plan is used up, say so once, and run once when it starts again.
-- **Every AI call is counted on our server:** chats, helpers, titles, schedules, code review, pages, voice, dictation. Voice mode's talk goes through our
+- **Every AI call is counted on our server:** chats, helpers, titles, schedules, code review, pages, voice, dictation,
+  pictures, videos, phone calls and meetings. A picture, video or call starts only when enough is left. Voice mode's talk goes through our
   server once plans are on, so older desktop apps need an update for voice then.
 - **Settings > Plan and usage:** use this week and month, what used it, renewal date, card and receipts, cancel in two presses.
 - **Paying is on Stripe's own pages**; card numbers never reach us. Deleting an account cancels its plan first.
 - **The phone apps** show the plan and its use only, with no price or buy button, as Apple and Google ask.
-- **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, two prices, the webhook, four secrets, and a lawyer's look at the new
+- **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
   Privacy and Terms lines.
-- Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-work`, `plan-page`.
+- Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
