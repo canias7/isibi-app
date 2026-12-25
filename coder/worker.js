@@ -141,6 +141,13 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === DESKTOP_VAULT_PATH) {
       // A SAVED LOGIN OR CARD FOR GLOOPY ON THE PERSON'S COMPUTER (2026-12-24): the desktop app's main process only, as above.
       res = await handleDesktopVault(request, env, { authUser: (r) => authUser(r, env), coderAllowed, readPermissions });
+    } else if (url.pathname === VOICE_LINE_PATH) {
+      // VOICE MODE'S TALK, COUNTED (2026-12-25, src/plan-voice.mjs): a WebSocket, with the pass the app was given.
+      res = await voiceLine(request, env, ctx);
+      if (res.status === 101) return res;
+    } else if (url.pathname === PLAN_PATH || url.pathname.startsWith(PLAN_PATH + "/")) {
+      // THE PLAN (2026-12-25, src/plan-routes.mjs): what the account has and used, buying, and the payment service's news.
+      res = await handlePlan(request, env, ctx, { authUser: (r) => authUser(r, env), coderAllowed });
     } else if (url.pathname === EGRESS_PATH) {
       // KEYS ADDED HERE, never on the machine (2026-11-06, like Claude Code): a job's pass, not a user.
       res = await handleEgress(request, env);
@@ -163,13 +170,6 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === LIVE_PIC_PATH) {
       // A CODER CHAT'S PICTURES, KEPT APART FROM ITS SAVED CHAT (2026-11-14, the Worker's memory): the job's own pass too.
       res = await handleLivePic(request, env);
-    } else if (url.pathname === VOICE_LINE_PATH) {
-      // VOICE MODE'S TALK, COUNTED (2026-12-25, src/plan-voice.mjs): a WebSocket, with the pass the app was given.
-      res = await voiceLine(request, env, ctx);
-      if (res.status === 101) return res;
-    } else if (url.pathname === PLAN_PATH || url.pathname.startsWith(PLAN_PATH + "/")) {
-      // THE PLAN (2026-12-25, src/plan-routes.mjs): what the account has and used, buying, and the payment service's news.
-      res = await handlePlan(request, env, ctx, { authUser: (r) => authUser(r, env), coderAllowed });
     } else if (url.pathname.startsWith("/api/coder/")) {
       const m = machinesFor(env, ctx);
       res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, cloudPaused: true });

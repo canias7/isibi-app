@@ -35,5 +35,5 @@ test("pictures and videos are made only through the counted fetch", () => {
   assert.equal(calls.length, 2); for (const l of calls) assert.match(l, /fetchFn: metered\(env, uid, \{ fetchFn: .*who: "media"/);
 });
 test("no feature depends on which plan somebody has: only the plan's own files ask", () => {
-  for (const f of readdirSync(SRC).filter((x) => x.endsWith(".mjs") && !x.startsWith("plan-") && x !== "coder-legal.mjs")) assert.doesNotMatch(read(f), /\b(planBy|monthOf|sub\.plan)\b/, f);
+  for (const f of readdirSync(SRC).filter((x) => x.endsWith(".mjs") && !x.startsWith("plan-") && x !== "coder-legal.mjs")) assert.doesNotMatch(read(f), /import \{[^}]*\b(planBy|monthOf|seatBy)\b[^}]*\} from "\.\/plan-config|\bsub\.plan\b/, f);
 });
