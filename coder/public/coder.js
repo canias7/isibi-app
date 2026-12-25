@@ -7593,6 +7593,8 @@
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
       else if (e.type === 'sandbox' && !GLOOPY) out.push(sbxEventHTML(e));
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
+      // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
+      else if (e.type === 'note' && e.wait === true) { if (waitLineHTML() && i > lastUser) out.push('<div class="cd-localnote wl-note">' + esc(e.text) + '</div>'); }
       else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.

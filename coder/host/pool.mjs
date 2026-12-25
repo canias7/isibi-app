@@ -23,8 +23,9 @@
 // cloud computers had (src/coder-watch.mjs holdDecision).
 import { holdDecision, HOLD_MAX_MS, BG_HOLD_MS, bgHoldFor, BG_MAX_CAP_MS } from "../src/coder-watch.mjs";
 import { machineName, partsOf, newKey } from "./store.mjs";
-import { memoryWeHave } from "./config.mjs";
+import { DEFAULTS, memoryWeHave } from "./config.mjs";
 import { makePlaces } from "./places.mjs";
+import { makeDisks } from "./disks.mjs";
 
 const PRACTICE = "~practice"; // (no account's id has this sign)
 const LINE_MAX_MS = 24 * 60 * 60 * 1000;
@@ -360,7 +361,23 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   async function erase(id) {
     leaveLine(id);
     if (!data.machines[id]) return { ok: true };
-    return alone(id, async (rec) => { if (rec.slot) await driver.remove(rec); places.forget(rec); delete data.machines[id]; }, { force: true, off: "kill" });
+    return alone(id, async (rec) => { if (rec.slot) await driver.remove(rec); try { places.wipe(rec.name); } catch { /* disks.mjs does it again */ } delete data.machines[id]; }, { force: true, off: "kill" });
+  }
+  /** AN ACCOUNT IS GONE: its computers of every kind, what they were put away in, and its nightly copies (disks.mjs). Said done only once it is written down. */
+  async function eraseAccount(account) {
+    const ids = [...new Set([...["gloopy", ...Object.keys(DEFAULTS.machines), ...Object.keys(config.machines)].map((k) => (k === "gloopy" ? account : account + ":" + k)), ...Object.values(data.machines).filter((m) => m.account === account).map((m) => m.id)])];
+    let r = { ok: true };
+    try { disks.note(ids.map(machineName)); } catch (e) { return { ok: false, why: "error", say: "the records can't be written (" + e.message + ")" }; }
+    for (const id of ids) {
+      const one = await erase(id); if (!one.ok) { r = one; continue; }
+      // (A disk the records don't know, after they were lost.)
+      const at = data.machines[id] ? null : places.holder(machineName(id));
+      if (at) try { await driver.kill(at); await driver.remove(at); } catch (e) { r = { ok: false, why: "error", say: String(e.message).slice(0, 300) }; }
+    }
+    if (data.copies && Array.isArray(data.copies.left)) data.copies.left = data.copies.left.filter((x) => !ids.includes(x));
+    disks.look();
+    try { store.save(); } catch (e) { return { ok: false, why: "error", say: "the records can't be written (" + e.message + ")" }; }
+    return r;
   }
 
   /** A copy put back: the computer is made if this host has none for it yet. */
@@ -402,6 +419,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     data.line = data.line.filter((x) => sizeOf(x.id)); // (a kind no longer in the settings)
     for (const x of data.line) delete x.until;
     await places.start();
+    disks.look();
     save();
     serveLine();
   }
@@ -409,6 +427,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   const places = makePlaces({ config, driver, store, data, lives, alone, record, sizeOf, freeDiskGb, now, log, save, onRoom: (ids) => { try { onRoom(ids); } catch { /* the tick */ } }, after: () => serveLine(), pass,
     /** Woken only to say whether its work is saved, when nobody waits for that memory. */
     nudge(id) { if (lives.has(id) || data.line.some(forMemory) || usedMb() + sizeOf(id).memoryMb > limit) return false; wake(id).nudged = true; return true; } });
+
+  const disks = makeDisks({ config, data, save: () => store.save(), now, log, wipeAway: places.wipe });
 
   /** Memory taken for a practice computer (check.mjs, update.mjs), so it is never promised to two: true when there is room. `mb` 0: given back. */
   function lend(mb, ms = 15 * 60_000) {
@@ -421,7 +441,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   }
 
   return {
-    lend, places,
+    lend, places, disks, eraseAccount,
     get, peek, sweep, start, renew, erase, alone, putBack, toSleep, serveLine, makeRoom,
     look: (id) => { const l = lives.get(id), m = data.machines[id]; return { state: l ? (l.back ? "back" : l.state) : !m ? "none" : m.away && !m.made ? "away" : "asleep", ...inLine(id), ...(placeOf(id) ? { why: places.has(id) ? "full" : "accounts" } : {}), ...(data.machines[id] && data.machines[id].image && data.machines[id].image !== driver.image() ? { old: true } : {}) }; },
     ids: () => Object.keys(data.machines),
@@ -430,7 +450,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     get limitMb() { return limit; },
     /** Who may start right now (kept places, and those awake): told to the Worker with each tick. */
     ready: () => [...new Set([...kept().map((x) => x.id), ...[...lives].filter(([, l]) => l.state === "awake").map(([a]) => a)])],
-    status: () => ({ totalMemoryMb: limit, ...(limit < config.totalMemoryMb ? { wantedMemoryMb: config.totalMemoryMb } : {}), usedMemoryMb: usedMb(), awake: [...lives.values()].filter((l) => l.state === "awake").length, waiting: data.line.filter((x) => !x.until).length, places: places.count(), line: data.line.filter((x) => !x.until).map((x) => ({ id: x.id, minutes: Math.round((now() - x.at) / 60_000), waitsFor: places.has(x.id) ? "memory" : "a place" })), ...(data.badImages && data.badImages[driver.image()] ? { newestSystemBad: data.badImages[driver.image()] } : {}), recordsUnsaved: dirty, computers: Object.values(data.machines).map((m) => ({ name: m.name, id: m.id, kind: m.kind, memoryMb: m.memoryMb, state: lives.has(m.id) ? lives.get(m.id).state : m.away && !m.made ? "away" : "asleep", ...(m.heldBack ? { heldBack: m.heldBack.why } : {}),
+    status: () => ({ totalMemoryMb: limit, ...(limit < config.totalMemoryMb ? { wantedMemoryMb: config.totalMemoryMb } : {}), usedMemoryMb: usedMb(), awake: [...lives.values()].filter((l) => l.state === "awake").length, waiting: data.line.filter((x) => !x.until).length, places: places.count(), ...(disks.waits().length ? { goneCopies: disks.waits() } : {}), line: data.line.filter((x) => !x.until).map((x) => ({ id: x.id, minutes: Math.round((now() - x.at) / 60_000), waitsFor: places.has(x.id) ? "memory" : "a place" })), ...(data.badImages && data.badImages[driver.image()] ? { newestSystemBad: data.badImages[driver.image()] } : {}), recordsUnsaved: dirty, computers: Object.values(data.machines).map((m) => ({ name: m.name, id: m.id, kind: m.kind, memoryMb: m.memoryMb, state: lives.has(m.id) ? lives.get(m.id).state : m.away && !m.made ? "away" : "asleep", ...(m.heldBack ? { heldBack: m.heldBack.why } : {}),
       // (`image`: the system it last started with, and whether a newer one waits for its next start. `code`: see noteCode; as it was last seen, when asleep.)
       image: String(m.image || "").replace(/^sha256:/, "").slice(0, 16) || "none yet", ...(m.image && m.image !== driver.image() ? { newerImage: true } : {}), ...(m.code ? { code: lives.has(m.id) ? m.code : { ...m.code, running: undefined } } : {}) })) }),
   };

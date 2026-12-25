@@ -2931,7 +2931,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!fromQueue) { kept = await keepForCloud({ said, shell, mid }); if (kept.error) return json({ error: kept.error }, 429); }
     if (await joinCloudLine(bucket, user, id, w.why)) {
       const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-      await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: cloudWaitWords({ why: w.why }) }].slice(-MAX_EVENTS));
+      await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: cloudWaitWords({ why: w.why }), wait: true }].slice(-MAX_EVENTS));
     }
     // (From the queue: not started, so it stays there.)
     if (!kept) return json({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: cloudShortWords(w) }, 503);
@@ -5225,7 +5225,7 @@ async function waitForComputer(g, meta, w, { body, text, mid, sched, plain }) {
   // (Without its number: the page shows that one as it goes down, public/wait-line.js.)
   if (await joinLine(bucket, user, id, w.why)) {
     const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: waitWords({ why: w.why }) }].slice(-MAX_EVENTS));
+    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: waitWords({ why: w.why }), wait: true }].slice(-MAX_EVENTS));
   }
   // (From the queue: not started, so it stays there.)
   if (!queue) return json({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: shortWords(w) }, 503);

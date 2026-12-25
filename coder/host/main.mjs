@@ -9,6 +9,7 @@
 //   gloopy-host health                      how it all is, in plain words, and what to type when something is not right
 //   gloopy-host update                      EVERYTHING brought up to date, and put back as it was when the new one doesn't work (root; update.mjs)
 //   gloopy-host tidy                        old systems, build leftovers and logs over their size (root; gloopy-tidy.timer does, each day)
+//   gloopy-host install                     its users, folders and services again, after a change of a size or of maxComputers (root)
 //   gloopy-host status                      the computers, and who waits
 //   gloopy-host backup [--to <folder>] [--account <id>]    encrypted copies · restore <file>
 //   gloopy-host update|recover|reset|sleep <account>   (its Gloopy's computer; another kind's: <account>:<kind>)
@@ -25,7 +26,7 @@ import { makeTicker } from "./ticker.mjs";
 import { containerDriver } from "./driver-container.mjs";
 import { microvmDriver } from "./driver-microvm.mjs";
 import { backupAll, restore } from "./backup.mjs";
-import { look, bootCheck, printed, freeMemoryMb, gb } from "./check.mjs";
+import { look, bootCheck, printed, freeMemoryMb, windowsFreeGb, gb } from "./check.mjs";
 import { setupSteps, limitRules, homeAddress, homeRules, NFT } from "./net.mjs";
 import { startNoted, healthOf } from "./health.mjs";
 import { run, readUpTo } from "./run.mjs";
@@ -63,7 +64,7 @@ export async function serve({ config, env = process.env, driver = makeDriver(con
   // again every half hour.
   const nights = store.data.copies ||= { day: "", at: 0, left: [] }; let copying = false;
   const nightly = setInterval(async () => {
-    alive();
+    alive(); pool.disks.look();
     const d = new Date(), today = d.toDateString();
     if (copying || config.backupHour < 0 || !config.backupDir || d.getHours() < config.backupHour) return;
     const first = nights.day !== today; if (!first && (!nights.left.length || Date.now() - nights.at < 30 * 60_000)) return;
@@ -79,7 +80,7 @@ export async function serve({ config, env = process.env, driver = makeDriver(con
   // THE COMMANDS (status, backup…): over a socket only this program's own user can open.
   const doIt = {
     status: async () => ({ ...pool.status(), link: ticker.state, started, copies: { ...nights, hour: config.backupHour, dir: !!config.backupDir } }),
-    lend: async (a) => ({ ok: pool.lend(Number(a.mb) || 0) }),
+    lend: async (a) => ({ ok: pool.lend(Number(a.mb) || 0, Math.min(60, Number(a.minutes) || 15) * 60_000) }),
     backup: async (a) => copy(a), restore: (a) => restore({ pool, driver, file: a.file, pass: env[SECRETS.backup] }),
     update: (a) => pool.renew(a.id, "update"), recover: (a) => pool.renew(a.id, "recover"), reset: (a) => pool.renew(a.id, "reset"),
     sleep: async (a) => { const p = pool.toSleep(a.id); if (p) await p; return { ok: !!p }; },
@@ -133,7 +134,7 @@ async function main([cmd, ...rest]) {
     // (What is awake now holds some of the memory already.)
     const status = await command(config, "status", {}).catch(() => null), awakeMb = (status && Number(status.usedMemoryMb)) || 0;
     // (`--system next`: only a practice computer with a system no account has yet, in this much memory: update.mjs.)
-    if (opt("system")) { const b = await bootCheck({ config, driver, image: opt("system"), memoryMb: Number(opt("memory")) || 0 }); console.log(printed(b)); process.exitCode = b.length && b.every((x) => x.ok) ? 0 : 1; return; }
+    if (opt("system")) { const b = await bootCheck({ config, driver: opt("kernel") ? makeDriver({ ...config, kernelFile: opt("kernel") }) : driver, image: opt("system"), memoryMb: Number(opt("memory")) || 0 }); console.log(printed(b)); process.exitCode = b.length && b.every((x) => x.ok) ? 0 : 1; return; }
     const a = await look({ config, driver, awakeMb, status }); console.log(printed(a));
     let b = [];
     if (rest.includes("--boot")) { if (a.some((x) => !x.ok && ["KVM", "Firecracker", "Docker", "Network rules", "The computers' system"].includes(x.name))) console.log("  Put these right first; no computer was tried."); else { b = await bootCheck({ config, driver }); console.log(printed(b)); } }
@@ -141,14 +142,19 @@ async function main([cmd, ...rest]) {
   }
   if (cmd === "health") {
     const status = await command(config, "status", {}).catch((e) => ({ away: e.message })), checks = await look({ config, driver: makeDriver(config), awakeMb: Number(status.usedMemoryMb) || 0, status });
-    const h = healthOf({ config, status, checks, freeGb: (() => { try { const s = statfsSync(config.dataDir); return (s.bavail * s.bsize) / 2 ** 30; } catch { return null; } })() });
+    const h = healthOf({ config, status, checks, freeGb: (() => { try { const s = statfsSync(config.dataDir); return (s.bavail * s.bsize) / 2 ** 30; } catch { return null; } })(), windowsGb: windowsFreeGb(config) });
     console.log(h.text); process.exitCode = h.ok ? 0 : 1; return;
+  }
+  // (After a change of a computer's size or maxComputers: with the code the update last used, wherever that is.)
+  if (cmd === "install") {
+    const at = join(readFileSync("/etc/gloopy/source", "utf8").trim(), "coder", "host", "install.sh"), { spawnSync } = await import("node:child_process");
+    process.exitCode = spawnSync("bash", [at], { stdio: "inherit" }).status ?? 1; return;
   }
   if (cmd === "tidy") { const { tidy } = await import("./tidy.mjs"); console.log(await tidy({ config })); return; }
   if (cmd === "update" && !rest.some((x) => !x.startsWith("--"))) { const { updateAll } = await import("./update.mjs"); process.exitCode = (await updateAll({ config })) ? 0 : 1; return; }
   const account = rest.find((x, i) => !x.startsWith("--") && !(rest[i - 1] || "").startsWith("--"));
   const asks = { status: {}, backup: { to: opt("to"), account: opt("account") }, restore: { file: account }, update: { id: account }, recover: { id: account }, reset: { id: account }, sleep: { id: account } };
-  if (!asks[cmd]) { console.log("gloopy-host health | update | status | check [--boot] | tidy | serve | net | home | backup [--to folder] [--account id] | restore file | update, recover, reset, sleep account"); process.exitCode = 2; return; }
+  if (!asks[cmd]) { console.log("gloopy-host health | update | install | status | check [--boot] | tidy | serve | net | home | backup [--to folder] [--account id] | restore file | update, recover, reset, sleep account"); process.exitCode = 2; return; }
   const out = await command(config, cmd, asks[cmd]);
   console.log(JSON.stringify(out, null, 2));
   if (out.error || out.ok === false || (out.copies || []).some((c) => !c.ok && c.why !== "busy")) process.exitCode = 1;

@@ -96,7 +96,7 @@ test("a setup's result: its name follows the environment, script, network, repos
 test("the computers' kernel: built from a pinned source with a TUN device; the self-check says when it has none", () => {
   const build = src("host/image/build-kernel.sh"), root = src("host/image/build-rootfs.sh"), more = src("host/image/kernel/gofarther.config");
   assert.match(build, /https:\/\/cdn\.kernel\.org\//); assert.match(build, /sha=[0-9a-f]{64}/); assert.match(build, /sha256sum -c --status \|\| \{[^}]*exit 1/);
-  assert.match(more, /^CONFIG_TUN=y$/m); assert.match(more, /^CONFIG_PCI=y$/m, "kernel.org's kernel finds its disks by ACPI only with it"); assert.match(root, /build-kernel\.sh" "\$to\/vmlinux"/); assert.doesNotMatch(root, /vmlinux-6\.1\.141/);
+  assert.match(more, /^CONFIG_TUN=y$/m); assert.match(more, /^CONFIG_PCI=y$/m, "kernel.org's kernel finds its disks by ACPI only with it"); assert.match(root, /build-kernel\.sh" "\$kernel"/); assert.doesNotMatch(root, /vmlinux-6\.1\.141/);
   for (const f of ["host/image/build-kernel.sh", "host/image/build-rootfs.sh"]) assert.equal(spawnSync("bash", ["-n", new URL("../" + f, import.meta.url).pathname]).status, 0, f);
   const d = tmp(), f = join(d, "vmlinux");
   assert.throws(() => kernelSay(f), /build-rootfs/);

@@ -13,7 +13,7 @@
 // the computer has come back and started. A power cut anywhere between leaves the disk, or the copy, or both.
 //
 // Its record: { slot: 0, made: false, away: { file, at, bytes, gb } }; `leaving`: the copy counts, the disk is on its way out.
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { copyBack, writeCopy, KEY_MIN } from "./backup.mjs";
 import { machineName } from "./store.mjs";
@@ -197,7 +197,17 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
 
   return {
     has, free, nextSlot, found, take, give, /** Its place is being given on: it waits like everybody. */ givingOn: (id) => turning === id && !!parking, make, cancel, bring, backWell, look, start, candidates,
-    forget(rec) { if (rec.away) rmSync(join(dir, rec.away.file), { force: true }); },
+    holder: (name) => holders().find((h) => h.name === name) || null,
+    /**
+     * Every copy of that computer goes, whole or half written, up to `at`. False: `file` should be there and is not, on a disk of its own
+     * that is not connected.
+     */
+    wipe(name, file = "", at = Infinity) {
+      const mine = files().filter((x) => x.m[1] === name && Number(x.m[2]) <= at);
+      if (file && config.awayDir && !mine.some((x) => x.f === file)) return false;
+      for (const { f } of mine) if (!lstatSync(join(dir, f)).isDirectory()) rmSync(join(dir, f));
+      return true;
+    },
     /** The copy of one that is put away: { file, at }, or null. */
     awayFile: (id) => { const m = data.machines[id]; return m && m.away && !m.made ? { file: join(dir, m.away.file), at: m.away.at } : null; },
     count: () => ({ most: max, free: Math.max(0, free()), away: all().filter((m) => m.away && !m.made).length }),

@@ -87,6 +87,12 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **One line updates everything:** `sudo gloopy-host update`. It tries the new system with a practice computer first and puts everything back when
   something is wrong. **One line says how it is,** in plain words: `sudo gloopy-host health`.
 - **After a power cut or a Windows restart** it starts again by itself and says why. Old systems and logs are cleaned each night.
+- **Deleting an account deletes its computers with every copy of them:** the ones put away and the nightly backups. When the backup disk is not
+  connected, it is remembered and done once it is back. The Privacy page and the guide say so. The Privacy page now also says that backups are kept.
+- **The first update of the real PC is one line to paste** (`coder/host/README.md`, "New versions"). It leaves the project's folder alone, so files
+  changed there by hand stay, and works from a copy of its own. It stops with a plain word, before anything is changed, when the disk (Windows' too),
+  the memory or Docker is not ready. The window can be closed in the middle: it goes on, and the same line shows how far it is.
+- **Waiting is said once now:** only the pill with the number, as wide as its words. The grey line that said the same above it is gone.
 - **Mate's computers take new code by themselves too,** as Coder's do, once the signing key is made (your press: `coder/README.md`, "Signed agent updates").
 - Still to try on the real PC: putting a computer away and bringing it back, the update, and the small Windows script that keeps Ubuntu on. Here only
   pretend computers could be used. Steps: `coder/host/README.md`. Tests: `host-many-1225`, `host-update-1225`, `wait-line-1225`.
