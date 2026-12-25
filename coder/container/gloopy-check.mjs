@@ -13,7 +13,11 @@
 // done. The owner's own rules and sites hold as they wrote them. A web request one of Mate's commands sends with one of their saved
 // keys, other than a read, is checked the same way before the key is added.
 
+import { PHONE_HEAD } from "./gloopy-phonetools.mjs";
 import { PERMISSIONS, PERMISSION_KEYS, cleanPermissions } from "./gloopy-permissions.mjs";
+import { ownOf } from "./mate-core.mjs";
+import { isLineReport } from "./gloopy-lines.mjs";
+import { REPORT_HEAD } from "./gloopy-coder.mjs";
 
 export const RULES_MAX = 20, RULE_MAX = 1000;
 /**
@@ -110,7 +114,11 @@ export function ownerWords(convo, most = 3) {
     if (/^\(Note from /.test(m.content)) continue;
     // Only the owner's own words: a note the app added to their message (a download's name, a part of a page they
     // marked, the steps they taught) is the app's and the sites', never theirs (the second docs check, 2026-11-10).
-    const own = m.content.replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();
+    // (Nor what other Mates said in a group chat, or handed over: mate-core.mjs.)
+    // (Nor what came of a call, a meeting, Coder's work or a question to their phone, or what an event brought with it: as personWords, gloopy-coder.mjs.)
+    if (isLineReport(m.content) || m.content.startsWith(REPORT_HEAD) || m.content.startsWith(PHONE_HEAD)) continue;
+    const typed = m.content.startsWith("(Event: ") ? m.content.split("\n\nWHAT CAME WITH THE CALL")[0] : m.content;
+    const own = ownOf(typed.replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "")).trim();
     if (!own) continue;
     out.unshift(own.slice(0, 1500));
   }

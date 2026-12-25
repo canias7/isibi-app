@@ -42,3 +42,12 @@ test("ML5 Settings: where its browser here is signed in, with Sign out; what it 
   assert.deepEqual(o.jar, ["mail.example"]); assert.deepEqual(o.after, ["mail.example"]);
   assert.deepEqual(o.memory.map((x) => x[0]), ["What Money remembers", "What all your Mates on this computer know about you"]);
 });
+test("ML6 together: a group where one hands to the other, a hand-over outside it, a reaction told with the next message, a suggested routine added", { skip, timeout: 500000 * SLOW }, () => {
+  const call = (name, args) => ({ call: [name, args] });
+  const o = run("together", { "trip-plan": [call("hand_over", { to: "Money", message: "money-part: does $183 fit?" }), text("It is $183 all in.")], "money-part": [text("Fits the budget.")], "pass-on": [call("hand_over", { to: "Rosa", message: "rosa-part: look up seats" }), text("Rosa has it.")], "rosa-part": [text("Seats looked up.")], "again-please": [call("suggest_routine", { name: "Totals", task: "Send my totals", every: "week", days: ["mon"], time: "09:00" }), text("Sent again.")] }, "ML6");
+  assert.match(o.group, /Miami trip[\s\S]*trip-plan[\s\S]*Rosa[\s\S]*It is \$183 all in\.[\s\S]*Money[\s\S]*Fits the budget\./);
+  for (const l of [o.rosaChat, o.moneyChat]) assert.ok(l.some((e) => e.type === "note" && e.text === "In the group “Miami trip”:"), JSON.stringify(l)); assert.ok(!o.moneyChat.some((e) => e.type === "user" && /group/.test(e.text)));
+  assert.ok(o.handed.some((e) => e.type === "note" && /^Handed over by Money: rosa-part/.test(e.text)), JSON.stringify(o.handed));
+  assert.equal(o.reacted, 200); assert.match(o.offer, /Do this every Monday at 9 AM\?/); assert.ok(o.jobs.some((t) => /Send my totals/.test(t)), JSON.stringify(o.jobs));
+  assert.ok(o.last.some((e) => e.react === "\u{1F44D}")); assert.equal(o.last.filter((e) => e.type === "user").pop().text, "again-please", "the note for Mate is not shown as the person's words");
+});

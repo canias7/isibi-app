@@ -52,6 +52,7 @@ export const ARTIFACT_CSP = [
 
 import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath, dbConfigProblem, rulesOf, dbRuleGate, readableDocs } from "./coder-artifact-db.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { withLive } from "./mate-live.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -149,7 +150,7 @@ export async function servePageFile(env, bucket, uid, id, url, now = Date.now(),
   if (diff) return nope();
   const o = await bucket.get(fileKey(uid, id, ns));
   if (!o) return nope();
-  const page = nsOf(ns) === "artifacts" ? await withCapabilities(env, bucket, uid, id, await o.text()) : { html: await o.text(), csp: PAGE_CSP };
+  const page = nsOf(ns) === "artifacts" ? await withCapabilities(env, bucket, uid, id, await o.text()) : await withLive(bucket, uid, id, await o.text());
   return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": page.csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
 }
 

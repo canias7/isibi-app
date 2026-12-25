@@ -3,6 +3,7 @@
 // engine (runCoder in coder-agent.mjs: Grok in a loop with tools, on its own machine), with its own instructions, its
 // own tools and its own notes about the owner. This first piece: Gloopy chats, remembers, searches the web, and works on
 // its own computer. Its browser you can watch, schedules and approvals come next.
+import { LIVE_PARAM } from "./mate-live.mjs";
 import { OPTIONS_TOOL, PAY_MORE, accountsLine } from "./gloopy-buying.mjs";
 import { SHAPES } from "./gloopy-chats.mjs";
 import { CODER_TOOLS } from "./coder-agent.mjs";
@@ -215,6 +216,7 @@ export const PAGE_TOOL = Object.freeze({ type: "function", function: {
     title: { type: "string", description: "publish: the page's title, a few words" },
     id: { type: "string", description: "publish: the id of a page you published before, to update it (from list)" },
     note: { type: "string", description: "publish, an update: what changed, in a few words" },
+    live: LIVE_PARAM,
   }, required: ["action"] },
 } });
 
@@ -516,7 +518,7 @@ export const GLOOPY_CONTEXT_KEYS = Object.freeze(["e:BACK AFTER A BREAK", "s:TOD
  * the notes about the owner that all of them share. `self`: { name, job, memFile, memory, news } (`news`: another Gloopy changed
  * the shared notes since this one's last job). Only with `self`: without it there is one Gloopy, as before.
  */
-export const GLOOPY_SELF_KEYS = Object.freeze(["s:WHO YOU ARE", "i:YOUR OWN MEMORY", "e:THE SHARED NOTES CHANGED"]);
+export const GLOOPY_SELF_KEYS = Object.freeze(["s:WHO YOU ARE", "i:YOUR OWN MEMORY", "e:THE SHARED NOTES CHANGED", "s:THE OTHER MATES"]);
 function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
   if (!self || typeof self !== "object") return [];
   const own = String(self.memory || "").slice(0, GLOOPY_NOTES_MAX), name = String(self.name || "Mate").slice(0, 60), job = String(self.job || "").slice(0, 2000).trim();
@@ -524,6 +526,8 @@ function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
     "WHO YOU ARE: the owner has several Mates, each with its own name, job, conversation and memory. You are " + JSON.stringify(name) + ". " + (job ? "Your job, in the owner's words:\n" + job : "You have no fixed job: help with whatever the owner asks.") + "\nAll of you share one computer: its work folder, the browser's sign-ins, the owner's Vault and connectors. Another Mate may have moved a file or a page since you last worked: look before you rely on it.",
     "YOUR OWN MEMORY, which only you have, in " + self.memFile + (own.trim() ? ":\n" + own : " (empty so far).") + "\nKeep it up to date with the file tools: what your job needs, where things stand, rules the owner gave for this job, and the short dated lines of what you did (\"" + new Date(now).toISOString().slice(0, 10) + ": …\"). The notes about the owner in " + memFile + " are shared by every Mate: only facts about the owner, and rules they want all of you to keep, go there. Under 200 lines, and never a secret, in either.",
     self.news ? "THE SHARED NOTES about the owner were changed by another Mate since you last worked: read " + memFile + " again before you rely on them or change them." : "",
+    // (Those it can hand work to: mate-social.mjs.)
+    self.matesLine ? "THE OTHER MATES" + self.matesLine : "",
   ];
 }
 /** Gloopy's context as one text, as its system message had it until 2026-11-15 (and a helper's still has it). */

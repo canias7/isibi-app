@@ -18,6 +18,7 @@ import { watchTick } from "./gloopy-watches.mjs";
 import { hostLink, waitingLine, flushChat, openTo, bodyUpTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { handedTick } from "./gloopy-coder.mjs";
+import { matesTick } from "./mate-groups.mjs";
 import { linesTick } from "./gloopy-lines.mjs";
 import { coderTick } from "./coder-cloud.mjs";
 import { runWatchedJobs } from "./coder-watch.mjs";
@@ -112,6 +113,8 @@ async function gloopyTick(env, bucket, cloud, coder, back, now, more = {}) {
   let moved = 0;
   await some(await keysUnder(bucket, WAITING_PREFIX), async ({ key }) => { const d = await readJson(bucket, key); if (mine(d) && (await moveLine(bucket, coder, { id: d.uid, email: d.email })) === "sent") moved++; });
   out.sent = moved;
+  // (Group chats, and what one Mate handed another: mate-groups.mjs.)
+  await matesTick(bucket, coder, { only: mine });
   out.schedules = await runGloopySchedules(env, { coder }, now, { only: mine, back, once: true });
   // What it watches (gloopy-watches.mjs): pages and apps whose look is due.
   out.watches = await watchTick(env, { coder, fetchFn: more.fetchFn || fetch, only: mine }, now);
