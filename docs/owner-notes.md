@@ -24,6 +24,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   and Sign out has room under it on the phone.
 - **Speed:** with 200 chats, 30 Mates and 20 team chats, a chat opens in about a quarter of a second. A part that is off asks the server once, no more.
 - Nothing is turned on by this: Plans, Teams and Messages are still off.
+
 ## 2026-12-25: A command's card shows everything again
 
 - When Coder asks to run a command that holds an invisible character, or that starts with a comment line, its card opens by itself again, so nothing in it is missed. A long command cut in the line always has "Show command". Test: `perm-card-hidden-1207`.

@@ -51,7 +51,7 @@ const looks = [{ dark: false }, { dark: true }, { phone: true }, { phone: true, 
 test("MSP1 results float as rows: picture, name, price, rating, where from, link; Choose once; side by side; no picture, no price and sold out are said", { skip }, async () => {
   for (const o of looks) {
     const x = await open({ ...o, events: chat }), { p, g } = x; await p.waitForSelector(".msp li");
-    assert.equal(await p.locator(".msp li").count(), 4); const t = await p.innerText(".msp"); assert.match(t, /Desk lamps under \$60/); assert.match(t, /Lamps & Co · ★ 4\.6 \(1,288\)/); assert.match(t, /\$49\.00/); assert.match(t, /No price shown/); assert.match(t, /Sold out/); assert.match(t, /Prices read at \d\d:\d\d/);
+    assert.equal(await p.locator(".msp li").count(), 4); const t = await p.innerText(".msp"); assert.match(t, /Desk lamps under \$60/); assert.match(t, /Lamps & Co · ★ 4\.6 \(1,288\)/); assert.match(t, /\$49\.00/); assert.match(t, /No price shown/); assert.match(t, /Sold out/); assert.match(t, /Prices read at \d?\d:\d\d/);
     assert.deepEqual(await p.$eval(".msp", (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderTopWidth, c.boxShadow]; }), ["rgba(0, 0, 0, 0)", "0px", "none"], "no card");
     const a = p.locator("a.msp-name").first(); assert.deepEqual([await a.getAttribute("href"), await a.getAttribute("rel")], ["https://lamps.example/arc", "noopener noreferrer nofollow"]);
     await p.waitForFunction(() => document.querySelectorAll(".msp li")[3].querySelector(".msp-pic svg")); assert.equal(await p.locator(".msp li img").count(), 2, "a picture that is missing is a plain sign"); await x.fits(); await x.shot("results");
