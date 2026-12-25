@@ -1,14 +1,16 @@
-// THE TEAM MEMBERSHIP (2026-12-25): its prices, its size and the margin are beside the Personal plans' (plan-config.mjs, TEAM, MARGIN,
-// YEAR_PAYS); here is what only a team needs.
+// THE TEAM MEMBERSHIP (2026-12-25): its switch, prices, kinds of seat and size are beside the Personal plans' (plan-config.mjs: TEAM,
+// teamsOn, canSellTeams); here is what only a team needs.
 //
-// OFF UNTIL SWITCHED ON. The Worker variable CODER_TEAMS: "on", or anything else for off (no address answers, no screen shows it,
-// the Plans page says "Coming soon"). Teams are SOLD only while plans are on too and the payment account's team prices are there;
-// until then only the accounts plans never limit (freeEmail) can make one, to try it.
-import { plansOn, pricesOf, priceFor, dollars, MARGIN, TEAM as PRICE } from "./plan-config.mjs";
+// Teams are SOLD only while they are on, plans are on and the payment account has the team's prices; until then only the accounts
+// plans never limit (freeEmail) can make one, to try it.
+import { canSellTeams, plansOn, priceFor, seatBy, teamsOn, TEAM as PRICE } from "./plan-config.mjs";
 
+export { teamsOn };
 export const TEAM = Object.freeze({
-  /** A month of a team, in US cents before tax, with `included` people in it (1: its Owner); each person added; the most in one team, invites that wait among them. */
-  cents: PRICE.cents, included: PRICE.people, personCents: PRICE.personCents, max: PRICE.maxPeople,
+  /** The most people in one team, its Owner and the invites that wait among them. */
+  max: PRICE.maxPeople,
+  /** The Owner's seat: the one a team starts with. */
+  ownerSeat: "premium",
   /** Packs of more use, bought by the Owner for a person: the most a month the Owner may set, in cents. */
   packCapMax: 200000,
   /** An invite can be used for this long. */
@@ -18,14 +20,12 @@ export const TEAM = Object.freeze({
   /** Teams one account may own, and be in. */
   ownMax: 3, inMax: 10,
 });
-/** The names of the team's prices in STRIPE_PRICES: the team with its Owner, and one more person; by the month, and by the year. */
-export const TEAM_PRICES = Object.freeze(["team_month", "team_year", "person_month", "person_year"]);
-export const teamsOn = (env) => !!(env && env.TEAM && env.CODER_BUCKET && String(env.CODER_TEAMS || "").trim().toLowerCase() === "on");
-export const teamsSold = (env) => { if (!teamsOn(env) || !plansOn(env)) return false; const p = pricesOf(env); return TEAM_PRICES.every((k) => p[k]); };
+export const teamsSold = (env) => teamsOn(env) && plansOn(env) && canSellTeams(env);
 
-/** The AI use a month's price holds. */
-const holds = (cents) => Math.round(dollars(cents / 100) * (1 - MARGIN));
-/** The parts of `seats` paid people for a whole month: the team's price for its Owner (split evenly, were more people in it), then each one more. */
-export const partsOf = (seats) => Array.from({ length: seats }, (_, i) => (i < TEAM.included ? Math.floor(holds(TEAM.cents) / TEAM.included) : holds(TEAM.personCents)));
-/** What a team of `people` pays, in cents: a month, or a year. */
-export const teamCents = (people, every = "month") => priceFor(TEAM.cents + Math.max(0, people - TEAM.included) * TEAM.personCents, every);
+/** SEATS ARE COUNTED BY KIND, the Owner's among them: { standard, premium }. */
+export const KINDS = Object.freeze(["standard", "premium"]);
+export const seatsAll = (c) => c.standard + c.premium;
+export const covers = (have, need) => KINDS.every((k) => need[k] <= have[k]);
+/** What a team with these seats pays, in cents before tax: a month, or a year. */
+export const teamCents = (c, every = "month") => priceFor(PRICE.cents + (Math.max(1, c.premium) - 1) * seatBy("premium").cents + c.standard * seatBy("standard").cents, every);
+export const seatCents = (kind, every = "month") => priceFor(seatBy(kind).cents, every);

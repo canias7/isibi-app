@@ -12,13 +12,15 @@
 // WHAT COMES BACK WITHOUT A SIGN-IN (a schedule, a webhook, a machine's pass, a link) carries the place's id, and asks the team too:
 // placeStop in handleCoder, placeShut wherever a pass or a signed address is made or checked.
 import { team } from "./team-ledger.mjs";
-import { teamsOn } from "./team-config.mjs";
+import { teamsOn, freeEmail } from "./plan-config.mjs";
 
 export const PLACE = /^([0-9a-f]{8})-([0-9a-f]{4})-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const TEAM_ID = /^[0-9a-f]{12}$/;
 export const isPlace = (uid) => typeof uid === "string" && PLACE.test(uid);
 export const teamOf = (uid) => { const m = PLACE.exec(String(uid || "")); return m ? m[1] + m[2] : ""; };
 const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, "0")).join("");
+/** Is this account never limited? (Not said of a place: its team decides that, whatever its person's email.) */
+export const freeHere = (env, uid, email) => (isPlace(uid) ? undefined : freeEmail(env, email));
 export const newTeamId = () => hex(6);
 export function newPlace(teamId) {
   const r = hex(10);
