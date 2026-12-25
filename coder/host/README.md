@@ -6,7 +6,8 @@ as it is until step 7, where Gloopy and Coder each have a switch of their own.
 
 > **What is tried and what is not.** The line, sleep and wake, the signed link, backups, and a whole run with a real
 > computer as a Docker container were tried. **The Firecracker computers were not**: the machine this was written on has no
-> KVM. Step 5 tries them on your PC. Let nobody but yourself use Gloopy until every line there says ok.
+> KVM. Neither were putting a computer away and bringing it back, `gloopy-host update` and `tidy` on a real machine, nor the Windows
+> script: they were tried with pretend computers and programs. Step 5 tries the computers on your PC. Let nobody but yourself use Gloopy until every line there says ok.
 
 ## How it works
 
@@ -16,8 +17,15 @@ as it is until step 7, where Gloopy and Coder each have a switch of their own.
 - **Memory** is never promised twice. All awake computers together get 24 GB: three of Gloopy's, or one of 16 GB and one of
   8 GB. Each also costs about 0.4 GB, counted on top. At its start the host looks at what is really free, and gives out less
   if the PC doesn't have it (it says so in its log).
-- **The line.** When all are in use, the next person sees "waiting for a computer" and their message is kept. First come,
-  first served. An idle computer makes way after a minute.
+- **The line.** When all are in use, the next person sees their number in the line ("Number 2 of 5 in line") and their message is
+  kept. It goes out by itself. First come, first served. An idle computer makes way after a minute.
+- **Turns.** While somebody waits, a computer that has been awake for 30 minutes sleeps as soon as its job is done, and its owner's next
+  message goes to the end of the line. A running job is never cut short.
+- **More people than places.** Ten computers have their disk ready here (`maxComputers`). When an eleventh is needed, the one unused
+  for longest is **put away**: an encrypted copy of its whole disk is made on this machine, read back and compared, and only then is
+  its place freed. When its owner writes again, it comes back with everything on it, in a few minutes. Never put away: one that runs, one with work not
+  saved, and one used within the last hour (unless somebody has waited for a place for half an hour). Without `GLOOPY_BACKUP_KEY` none is
+  put away, and the eleventh waits.
 - **Sleep** after 10 idle minutes, never during a job. A message, a schedule or a webhook wakes it.
 - **Coder's cloud chats share their account's one computer,** each in a folder of its own with its own copy of the project, and
   behind walls of its own: it can't see another chat's files or programs, and two chats can each run a server on port 3000. A chat
@@ -75,9 +83,16 @@ Windows' disks (`/mnt`); this is one wall more.
 In PowerShell run `wsl --shutdown`, then open Ubuntu again. `ls /dev/kvm` must print `/dev/kvm`. If it doesn't,
 virtualization is off in the BIOS or `nestedVirtualization` was not read.
 
-**Keep it running.** Windows stops Ubuntu when nobody uses it, also with the lines above. In Windows' Task Scheduler make a
-task that runs at log on: `wsl.exe -d Ubuntu-24.04 --exec sleep infinity`. In Windows' power settings, set the PC never to
-sleep. After a Windows restart, Gloopy is back once somebody signs in to Windows.
+**Keep it running.** Windows stops Ubuntu when nobody uses it, also with the lines above. After step 3, once, in PowerShell:
+
+```
+Copy-Item "\\wsl.localhost\Ubuntu-24.04\home\YOUR-UBUNTU-NAME\isibi-app\coder\host\windows\keep-running.ps1" $env:TEMP
+powershell -ExecutionPolicy Bypass -File $env:TEMP\keep-running.ps1
+```
+
+It makes one task in Windows' Task Scheduler that starts Ubuntu when you sign in and looks every five minutes that it is on, and sets the PC never to
+sleep while plugged in. `-Remove` at the end of the second line takes the task away. After a Windows restart everything comes back by itself once
+somebody signs in to Windows. (By hand instead: a task at log on that runs `wsl.exe -d Ubuntu-24.04 --exec sleep infinity`.)
 
 ### 2. Programs
 
@@ -117,7 +132,7 @@ Two secrets go into `/etc/gloopy/secrets.env` (`sudo nano /etc/gloopy/secrets.en
 | Name | What for |
 |---|---|
 | `GLOOPY_HOST_SECRET` | The website and this machine know each other by it. The same value goes to the website in step 7 |
-| `GLOOPY_BACKUP_KEY` | Locks the backups. **Keep a copy somewhere else:** without it no backup can be opened |
+| `GLOOPY_BACKUP_KEY` | Locks the backups and the computers that are put away. **Keep a copy somewhere else, and never change it:** without it none of them can be opened |
 
 ### 5. Check it, then start it
 
@@ -168,6 +183,18 @@ as type **Secret** (a deploy keeps secrets and removes plain variables added the
 The newest website must have been deployed first. To turn Gloopy off, delete `GLOOPY_ON`; for Coder's cloud chats, `CODER_CLOUD_ON`. Nothing is
 deleted by that. Both use the same address and the same secret.
 
+### Mate's phone calls and meetings (optional)
+
+Off until all of a row's names are there, in the same place and also as type **Secret**.
+
+| For | Names |
+|---|---|
+| Phone calls | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_NUMBER` (a number with voice, like `+14155550132`) from a Twilio account that has left its trial; `CALLS_USERS` (emails, or `everyone`); last, `CALLS_ON` = `on`. The voice uses `XAI_API_KEY`, already there |
+| Meetings | `RECALL_API_KEY`, `RECALL_WEBHOOK_SECRET` (the workspace's verification secret, `whsec_…`) and `RECALL_REGION` (`us-east-1`, `us-west-2`, `eu-central-1` or `ap-northeast-1`: where the account was made) from Recall.ai; `MEETINGS_USERS`; last, `MEETINGS_ON` = `on` |
+| Optional | `CALL_COUNTRIES` (`US,CA` unless said), `CALL_MAX_MINUTES`, `CALLS_PER_DAY`, `CALLS_PER_DAY_ALL`, `MEETING_MAX_MINUTES`, `MEETINGS_PER_DAY`, `MEETINGS_PER_DAY_ALL` |
+
+In Twilio, Voice, Settings, Geo permissions: allow only the same countries. Both use `CODER_PUBLIC_URL` for the services' way back.
+
 ### Limits for each computer
 
 In `host.json`; `0` is no limit. After changing one of the last two: `sudo gloopy-host net && sudo gloopy-host home`. After any: `sudo systemctl restart gloopy-host`.
@@ -186,49 +213,85 @@ less than twice `diskHardFloorGb` free, the computer that took the most since it
 
 | Command | What it does |
 |---|---|
-| `sudo gloopy-host status` | Which computers are awake, asleep or waiting, and the memory used |
+| `sudo gloopy-host health` | How it all is, in plain words. When something is not right: what, and what to type |
+| `sudo gloopy-host update` | Brings **everything** up to date, safely (see below) |
+
+The rest is seldom needed:
+
+| Command | What it does |
+|---|---|
+| `sudo gloopy-host status` | Each computer: awake, asleep, put away or waiting, and the memory used |
+| `sudo gloopy-host check` | Every part, one line each (`--boot`: with practice computers too) |
 | `sudo gloopy-host backup` | Encrypted copies of every computer's files and sign-ins (`--to <folder>` for another place). One that is working is left out: run it again |
 | `sudo gloopy-host restore <file>` | Puts a copy back. **It replaces what that computer has now** |
-| `sudo gloopy-host update <account>` | The newest system; files and sign-ins stay |
+| `sudo gloopy-host update <account>` | That computer gets the newest system now; files and sign-ins stay |
 | `sudo gloopy-host recover <account>` | A fresh start when it is stuck; files and sign-ins stay |
 | `sudo gloopy-host reset <account>` | A clean system; the work folder and the browser's sign-ins stay |
+| `sudo gloopy-host tidy` | Old systems, build leftovers and logs over their size. Runs each night by itself |
+
+**After a power cut or a restart** nothing needs to be typed. The host starts again, takes over the computers that still run, puts right what was half
+written, and `health` says why it started and how long it was off. A nightly backup that was missed is made as soon as the PC is on again.
+
+**When the disk gets full:** below 60 GB free no new computer is made; below 10 GB none is started, and those that run go on. `health` says so.
+Everything goes on by itself once there is room.
 
 **Backups on another disk.** Put `"backupDir": "/mnt/d/gloopy-backups"` and `"backupHour": 4` in `host.json` for a copy each
 night (seven are kept). Then let the program write there: `sudo systemctl edit gloopy-host`, and add `[Service]` and
-`ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks.
+`ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks. The copies of computers that are put
+away (`/var/lib/gloopy/away`) are their only ones on this machine; the nightly backup copies them too.
+
+### Limits you can change
+
+In `host.json`, then `sudo systemctl restart gloopy-host` (for `logsMb` and `maxComputers`: `sudo ./install.sh` first).
+
+| Setting | Default | What it is |
+|---|---|---|
+| `maxComputers` | 10 | Computers with a disk ready here |
+| `turnMinutes` | 30 | How long one is awake before it makes way after its job, while somebody waits |
+| `awayAfterMinutes` | 60 | One used less than this ago is not put away |
+| `awayAfterDays` | 14 | One unused this long is put away before anybody needs its place. `0`: only when somebody does |
+| `awayDir` | `/var/lib/gloopy/away` | Where those copies are. Another disk must always be connected |
+| `logsMb` | 500 | This Ubuntu's logs, all together |
+| `buildCacheGb` | 20 | What Docker keeps so that the next build is quick |
 
 ### New versions
 
-**Coder's code comes by itself.** Each deploy of the website also publishes Coder's code, signed. Coder's computers look for it when they
-start, soon after they wake, and once an hour, and check the signature with the public key in their image. One practice start later, the next jobs
-use it. A job that runs is never cut short: its chat moves to the new code once it is idle. Code that is tampered with, older, or
+**One line for everything:**
+
+```
+sudo gloopy-host update
+```
+
+It gets the newest code, builds the computers' system, tries it with a practice computer that is nobody's, puts everything in place, starts the host
+again and looks whether it works. It says each step in plain words; the long log is `/var/log/gloopy-update.log`. A few minutes, or half an hour
+when much is new; it needs 45 GB of free disk.
+
+- **No job is stopped.** Computers that run go on, and each takes the new system by itself once it is idle.
+- **When something is wrong, everything goes back** to how it was: the program, the system, the kernel and Firecracker.
+- A computer that doesn't start with the new system starts with the one it had. When two don't and none did, nobody gets it, and `health` says so.
+
+Coming from a version without this command, once: `cd isibi-app && git pull && cd coder/host && sudo ./image/build.sh && sudo ./image/build-rootfs.sh && sudo ./install.sh && sudo systemctl restart gloopy-host`.
+(`update` finds the project's folder where `install.sh` last ran.)
+
+**New code by itself.** Each deploy of the website also publishes the code Coder and Gloopy run, signed. The computers look for it when they
+start, soon after they wake, and once an hour, and check the signature with the public key in their system. After one practice start it is used:
+in Coder's, by the next jobs; in Gloopy's, once it has been idle for four minutes. A job is never cut short. Code that is tampered with, older, or
 doesn't start is not used, and the code that works stays. `sudo gloopy-host status` shows for each computer:
 
 - `image`: the system it last started with; `newerImage` when a newer one waits for its next start;
-- `code.version`: what the next job runs; `code.image`: the code its image came with; `code.running`: how many chats run which;
+- `code.version`: what the next job runs; `code.image`: the code its system came with; `code.running`: how many run which;
 - `code.note`: why the website's newest is not used, when it isn't. The host's log says it too.
 
-**To get this, once.** The code you build from must have a signing key in it (`AGENT_PUBLIC_KEY` in
-`coder/desktop/agent-signing-key.js` is not empty; `coder/README.md`, "Signed agent updates", says how it is made). **Without it the
-computers take nothing**, and `build.sh` says so at its end. Then:
+**What is left to do for this, once:** the signing key. Without it the computers take nothing, `health` says "not yet", and only the one line above
+brings new code.
 
-```
-cd isibi-app && git pull && cd coder/host
-sudo ./image/build.sh
-sudo ./image/build-rootfs.sh
-sudo ./install.sh
-sudo systemctl restart gloopy-host
-sudo gloopy-host status                    # each computer's "id": Coder's ends in :coder
-sudo gloopy-host update <account>:coder    # only for one that is awake; the others take it when they next start
-```
+1. On GitHub: Actions, "make signing key", Run workflow (`coder/README.md`, "Signed agent updates"). Its page shows the public half.
+2. The public half goes into `AGENT_PUBLIC_KEY` in `coder/desktop/agent-signing-key.js`, on `main`, and the website is deployed.
+3. On this machine: `sudo gloopy-host update`.
 
-`update` answers `busy` while a job runs: do it again later. Each chat keeps its project, its git and its memory. Programs that were
-installed with `apt` inside a chat are not kept over a new image.
-
-**What still needs these commands again:** the system's own programs (`container/Dockerfile`, `image/Dockerfile`), how a computer starts
-(`image/guest/`), the program that starts each chat (`container/coder-hub.mjs`), the signing key, Gloopy's computers, and this host
-program itself (for that alone: `git pull`, `install.sh` and the restart). When new code needs a newer image, `code.note` says to
-build it again.
+**What the one line is still needed for** after that: the system's own programs (`container/Dockerfile`, `image/Dockerfile`), how a computer
+starts (`image/guest/`), the program that starts each chat (`container/coder-hub.mjs`), the signing key, and this host program itself. When new code needs a newer
+system, `code.note` says so. Programs that were installed with `apt` inside a chat are not kept over a new system.
 
 ## Later: Linux on its own disk
 
@@ -253,12 +316,8 @@ each have a computer for the same account.
 - Requests between the website and the host are signed, last two minutes and work once. So are the answers.
 - The host runs as its own user without admin rights, and each computer as another. Only the network rules are loaded by root.
 
-**An update of the walls and Firecracker alone** (no new system for the computers), in `isibi-app/coder/host` after `git pull`:
-
-1. `sudo ./install.sh`
-2. `sudo ./image/firecracker.sh` (keeps the one before; `sudo ./image/firecracker.sh --back` puts it back)
-3. In PowerShell `wsl --shutdown`, then open Ubuntu again. What runs in the computers stops; their files stay.
-4. `sudo gloopy-host check --boot`: every line must say ok. A computer that slept starts afresh from its disk the next time.
+**After an update of Firecracker** the computers that run keep the old one until they next start. To move all at once: in PowerShell `wsl --shutdown`, open
+Ubuntu again, and `sudo gloopy-host check --boot`. What runs in the computers stops; their files stay.
 
 **Known limits**
 
@@ -267,12 +326,8 @@ each have a computer for the same account.
   uses. It is built on this machine by `image/build-kernel.sh`, from a source with a fixed checksum. Firecracker's own ready-made
   test kernel has no TUN device: with it, Full internet reaches websites only. Firecracker is version 1.19.0,
   supported until June 2027 (`image/firecracker.sh` holds the version and its checksums; look for a newer one before then).
-  **From an older install**, in `isibi-app/coder/host` after `git pull` (`check` says "The computers' kernel: NO" until then):
-  1. `sudo ./image/build.sh`
-  2. `sudo ./image/build-rootfs.sh` (builds the kernel too, once: about 10 minutes on 8 cores)
-  3. `sudo ./install.sh && sudo systemctl restart gloopy-host`
-  4. `sudo gloopy-host update <account>` for each account, else a sleeping computer may wake with the kernel it had
-  5. `sudo gloopy-host check --boot`
+  From an older install `check` says "The computers' kernel: NO" until the update above (it builds the kernel once: about 10 minutes on 8 cores).
+  A sleeping computer keeps the kernel it had until `sudo gloopy-host update <account>`.
 - The walls between one account's chats need parts of the kernel (user and network namespaces, cgroups). `check --boot` tries them. The walls between accounts don't need them: each account has a computer of its own.
 - A sleeping computer's memory is saved on this disk, unencrypted, readable only by root and that computer's user. Encrypt
   the disk (BitLocker, or LUKS on Linux).
@@ -281,9 +336,9 @@ each have a computer for the same account.
 
 ## For developers
 
-`main.mjs` the commands · `config.mjs` settings · `pool.mjs` who is awake and who waits · `store.mjs` records ·
+`main.mjs` the commands · `config.mjs` settings · `pool.mjs` who is awake, who waits and whose turn is over · `places.mjs` putting away and bringing back · `health.mjs` · `update.mjs` · `tidy.mjs` · `store.mjs` records ·
 `server.mjs` the signed door · `ticker.mjs` the every-minute tick · `net.mjs` the network rules · `backup.mjs` ·
-`check.mjs` the self-check · `driver-microvm.mjs`, `driver-container.mjs` · `image/` the computer's system (`image/guest/code-updates.mjs`: Coder's newest code) · `systemd/`.
+`check.mjs` the self-check · `driver-microvm.mjs`, `driver-container.mjs` · `image/` the computer's system (`image/guest/code-updates.mjs`: the newest signed code; `mate-code.mjs`: when Gloopy's service moves to it) · `systemd/`.
 
 Two trials without any AI call, run from `coder/` after `image/build.sh`:
 
@@ -300,7 +355,7 @@ walls and `container/coder-boxcheck.mjs` tries them.
 `node host/trial-coder.mjs` is Coder's whole run: a practice GitHub, two chats at once, sleep, newer code, delete. With `--here` it needs no
 Docker (as root, on a computer you can throw away).
 
-Tests: `test/gloopy-host-1224.test.mjs`, `test/gloopy-cloud-1224.test.mjs`, `test/coder-hub-1224.test.mjs`,
+Tests: `test/host-many-1225.test.mjs`, `test/host-update-1225.test.mjs`, `test/wait-line-1225.test.mjs`, `test/gloopy-host-1224.test.mjs`, `test/gloopy-cloud-1224.test.mjs`, `test/coder-hub-1224.test.mjs`,
 `test/coder-cloud-1224.test.mjs`, `test/cloud-code-updates-1224.test.mjs`. A whole run with a real container and a
 scripted stand-in for the model (needs Docker and the image): `node trial.mjs --measure`; `TRIAL_MEMORY_MB=4096` on a small
 machine.

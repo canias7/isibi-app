@@ -43,7 +43,7 @@ export function hostLink(env, kind, { fetchFn = fetch, now = Date.now, shortWord
   try { const u = new URL(String(env.GLOOPY_HOST_URL || "")); if (u.protocol === "https:" || u.hostname === "127.0.0.1") base = u.origin; } catch { base = ""; }
   if (!base) return null;
   const secret = env.GLOOPY_HOST_SECRET;
-  const waiting = (w) => reply({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: shortWords(w) }, 503);
+  const waiting = (w) => reply({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), ...(w.turn ? { turn: true } : {}), error: shortWords(w) }, 503);
   /** One signed request; what comes back unsigned is not the host's, and counts as the host being away. */
   async function ask(uid, method, path, { body = null, headers = {}, signal } = {}) {
     let r;

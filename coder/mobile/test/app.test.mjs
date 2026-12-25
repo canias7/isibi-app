@@ -9,7 +9,7 @@ test("M1 the app opens gofarther.dev, says it is the app, keeps GitHub's sign-in
   const c = JSON.parse(read("capacitor.config.json"));
   assert.equal(c.appId, "dev.gofarther.app"); assert.equal(c.appName, "Go Farther");
   assert.equal(c.server.url, "https://gofarther.dev");
-  assert.deepEqual(c.server.allowNavigation, ["github.com"]);
+  assert.deepEqual(c.server.allowNavigation, ["github.com", "login.link.com", "accounts.shop.app"], "sign-ins that must come back to the app");
   assert.equal(c.server.errorPath, "offline.html"); assert.ok(existsSync(new URL("../www/offline.html", import.meta.url)));
   assert.match(c.appendUserAgent, /^GoFartherApp\/\d+\.\d+\.\d+$/, "the page hides its download buttons and handles links");
   assert.equal(c.server.cleartext, undefined, "never plain http");

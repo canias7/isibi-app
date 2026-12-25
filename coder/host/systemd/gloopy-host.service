@@ -3,7 +3,11 @@
 Description=Gloopy's computers
 After=network-online.target gloopy-net.service
 Wants=network-online.target
-Requires=gloopy-net.service
+# (Not Requires: rules that load only at the second try would leave this program off. It starts no computer without them: each
+# gloopy-vm@ requires them, and driver-microvm.mjs looks for their mark.)
+Wants=gloopy-net.service
+# (However often it stops: always started again.)
+StartLimitIntervalSec=0
 
 [Service]
 User=gloopy
