@@ -12,7 +12,7 @@
 // them the first time they came in through the company: its account id and the company's own id for them (`sub`), so another person given
 // the same address later is not them. `mail` is the email account of somebody who joined through the company. The accounts themselves
 // are never joined: a Personal place belongs to the email account alone.
-import { active, who, roll, sit, count, runs, over, ownerOf, no, nameOf, WORKS, teamState, cleanEmail } from "./team-ledger.mjs";
+import { active, who, roll, sit, taken, kept, waiting, runs, over, ownerOf, no, nameOf, WORKS, teamState, cleanEmail } from "./team-ledger.mjs";
 import { TEAM } from "./team-config.mjs";
 
 export const HOUR_MS = 60 * 60 * 1000;
@@ -21,6 +21,8 @@ export const SSO_MS = 12 * HOUR_MS, WORK_MS = 7 * 24 * HOUR_MS;
 /** A second step is taken off this long after it was asked, so its owner can say no first. */
 export const RESET_MS = 24 * HOUR_MS;
 export const DOMAINS_MAX = 10;
+/** The seat of somebody who joins by themselves. */
+export const JOIN_KIND = "standard";
 const EVENTS_KEPT = 500, EVENTS_SHOWN = 200, PASSES_MAX = 20;
 
 const fresh = () => ({ mfa: { on: false, also: false }, sso: { on: false, need: false, join: false, provider: "", kind: "", url: "", entity: "", host: "", ver: 0, tested: null, way: "", offAt: 0 }, domains: [], events: [], resets: {} });
@@ -64,7 +66,7 @@ export function gate(s, p, how, now) {
     return c.mfa.on && !hasTwo(p) && !(lately && !c.mfa.also) ? "mfa" : "";
   }
   const kind = how.sso ? "sso" : "mail", was = p.two || {};
-  if ((was[kind] === true) !== (how.two === true)) p.two = { ...was, [kind]: how.two === true };
+  if (was[kind] !== (how.two === true)) p.two = { ...was, [kind]: how.two === true };
   const pass = S.on && passOk(p, how.sid, now);
   if (how.sso) {
     if (!p.sso || p.sso.uid !== how.uid) return "gone";
@@ -89,10 +91,10 @@ export const handBar = (s, p) => { const c = read(s); return (c.mfa.on || (c.sso
 function view(s, { by }, now) {
   const me = who(s, by), c = read(s);
   if (!runs(me)) return no("role");
-  const name = (uid) => (uid && s.people[uid] ? nameOf(s.people[uid]) : ""), oks = okDomains(c), { url: _u, ...S } = c.sso;
+  const name = (uid) => (uid && s.people[uid] ? nameOf(s.people[uid]) : ""), oks = okDomains(c), { url: _u, provider, ...S } = c.sso;
   return {
     ok: true, id: s.id, name: s.name, me: { uid: me.uid, role: me.role, two: hasTwo(me) }, works: WORKS.has(teamState(s, now)),
-    mfa: c.mfa, sso: { ...S, set: !!S.provider, tested: S.tested && S.tested.ver === S.ver ? { ...S.tested, by: name(S.tested.by) } : null, wayName: name(S.way) },
+    mfa: c.mfa, sso: { ...S, set: !!provider, tested: S.tested && S.tested.ver === S.ver ? { ...S.tested, by: name(S.tested.by) } : null, wayName: name(S.way) },
     domains: c.domains.map((d) => ({ name: d.name, token: d.token, ok: d.ok })),
     people: active(s).map((p) => ({ uid: p.uid, name: nameOf(p), email: p.email, role: p.role, two: hasTwo(p) ? true : p.two ? false : null, company: !!p.sso, last: p.ssoAt || 0, outside: !oks.includes(domainOf(p.email)), way: isWay(s, p), only: companyOnly(p), may: over(me, p), ...(c.resets[p.uid] ? { reset: { until: c.resets[p.uid].until, by: name(c.resets[p.uid].by) } } : {}) })),
     events: c.events.slice(-EVENTS_SHOWN).reverse().map((e) => ({ at: e.at, k: e.k, by: name(e.by), to: name(e.to), d: e.d, n: e.n || 1 })),
@@ -101,7 +103,7 @@ function view(s, { by }, now) {
 /** What any member sees of it: what is asked of them, and whether their second step is about to be taken off. */
 function mine(s, { uid }) {
   const p = who(s, uid), c = read(s), r = p && c.resets[p.uid];
-  return p ? { ok: true, team: s.name, uid: p.uid, need: c.sso.on && c.sso.need && !isWay(s, p), on: c.sso.on, provider: c.sso.on ? c.sso.provider : "", mfa: c.mfa.on, ...(r ? { reset: { until: r.until, by: nameOf(s.people[r.by]) } } : {}) } : no("gone");
+  return p ? { ok: true, team: s.name, uid: p.uid, email: p.email, need: c.sso.on && c.sso.need && !isWay(s, p), on: c.sso.on, provider: c.sso.on ? c.sso.provider : "", mfa: c.mfa.on, ...(r ? { reset: { until: r.until, by: nameOf(s.people[r.by]) } } : {}) } : no("gone");
 }
 
 // ── Two-step sign-in for everyone ── An Admin can turn it on; only the Owner turns it off. The Owner has it first.
@@ -244,7 +246,7 @@ function ssoDrop(s, { by }, now) {
 /**
  * SOMEBODY CAME IN THROUGH THE COMPANY. `uid`, `sub`, `email`: the company account, its own id for the person, and the address it gave,
  * all read from the sign-in service by the server. `sid`: the session that gets the pass. `link`: the { uid, email } already signed in
- * that asked for it, or null for a sign-in of its own. `seated`: a seat may be bought for somebody who joins by themselves.
+ * that asked for it, or null for a sign-in of its own.
  */
 function ssoIn(s, { provider, uid, sub, email, sid, link, place, name }, now) {
   const c = read(s), S = c.sso, mail = cleanEmail(email);
@@ -271,14 +273,16 @@ function ssoIn(s, { provider, uid, sub, email, sid, link, place, name }, now) {
     if (!inv && !S.join) return refuse("invite");
     if (!WORKS.has(teamState(s, now))) return no("unpaid");
     roll(s, now);
-    const n = count(s, now) + (inv ? 0 : 1);
-    if (n > TEAM.max) return refuse("full");
-    if (!s.free && (!s.paid || n > s.paid.n)) return { ...no("seat"), need: n };
+    if (active(s).length + waiting(s, now).length + (inv ? 0 : 1) > TEAM.max) return refuse("full");
+    // (Their seat, as when an invite is accepted: a free one, or one paid for first, which the Owner said yes to with the invite or
+    // with "join by themselves". `need`: what to pay for.)
+    const kind = inv ? inv.kind : JOIN_KIND, pay = inv ? inv.pay : true;
+    if (!s.free && taken(s)[kind] + (pay ? kept(s, now, kind, inv) : 0) >= s.paid.n[kind]) return pay ? { ...no("seat"), need: { ...s.paid.n, [kind]: s.paid.n[kind] + 1 } } : refuse("seat");
     // (Asked back by an invite and the same person by the company's own id: their place is as they left it.)
     const old = before.find((x) => x.was === sub);
     // (Another person at the same company account before: their record and place stay apart, under a name of their own.)
     if (!old && Object.hasOwn(s.people, uid)) { const k = uid + "." + now; s.people[k] = { ...s.people[uid], uid: k }; }
-    p = { uid: old ? old.uid : uid, ...(!old || old.co ? { co: true } : {}), email: mail, name: old ? old.name : String(name || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 60), role: inv ? inv.role : "member", place: old ? old.place : place, joined: now, removed: 0, chats: old ? old.chats : [], sso: { uid, sub, at: now } };
+    p = { uid: old ? old.uid : uid, ...(!old || old.co ? { co: true } : {}), email: mail, name: old ? old.name : String(name || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 60), role: inv ? inv.role : "member", kind, place: old ? old.place : place, joined: now, removed: 0, chats: old ? old.chats : [], sso: { uid, sub, at: now } };
     s.people[p.uid] = p;
     if (inv) { inv.used = p.uid; inv.usedAt = now; }
     sit(s, p);

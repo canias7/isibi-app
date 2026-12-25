@@ -32,6 +32,7 @@ import { MFA_NEEDED } from "./coder-routes.mjs";
 import { meKey } from "./coder-profile.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
+import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
 
 export const TEAM_PATH = "/api/coder/team";
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -59,7 +60,7 @@ async function teamsOf(env, bucket, user, request) {
   for (const id of ids) { try { out.push(await memberNow(env, id, { uid: user.id }, { user, request })); } catch (e) { if (!(e instanceof PlaceStop)) throw e; if (e.person) out.push({ ...e.person, stop: e.why }); } }
   return out;
 }
-const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
+export const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
 const draftIs = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => ({ teams: [], ...d, draft: id }), { fallback: {}, tries: 10 });
 const nameHere = async (bucket, uid, given) => { const me = await getJson(bucket, meKey(uid), null).catch(() => null); return String((me && me.name) || given || "").slice(0, 60); };
 const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), readable: p.readVer > 0, owner: p.owner, people: p.people, ...(p.stop ? { stop: p.stop } : {}) });
@@ -79,8 +80,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   let b = {}; if (m === "POST") { try { b = (await request.json()) || {}; } catch { b = {}; } }
   try {
     if (!parts.length) {
-      if (m === "GET") { const made = await began(url.searchParams.get("paid") === "1"); return json({ ok: true, on: true, ...(made ? { made } : {}), make: mayMake && !phone, ...(free ? { free: true } : {}), teams: (await teamsOf(env, bucket, user, request)).map(shortOf), ...(phone ? {} : { prices: pricesOut() }) }); }
+      if (m === "GET") { const made = await began(url.searchParams.get("paid") === "1"); return json({ ok: true, on: true, ...(made ? { made } : {}), make: mayMake && !phone && !(user.how && user.how.sso), ...(await resetOf(env, user.id, now).then((r) => (r ? { reset: r } : {}))), ...(free ? { free: true } : {}), teams: (await teamsOf(env, bucket, user, request)).map(shortOf), ...(phone ? {} : { prices: pricesOut() }) }); }
       if (m !== "POST") return json({ error: "method" }, 405);
+      if (user.how && user.how.sso) return json({ error: "Sign in with a code sent to your email to make a team of your own." }, 403);
       if (phone || !mayMake) return json({ error: "A team can’t be made here just now." }, 403);
       if (!cleanTeamName(b.name)) return refuse("name");
       const mine = await teamsOf(env, bucket, user, request);
@@ -103,7 +105,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (!TEAM_ID.test(id) || parts.length > 2) return json({ error: "not found" }, 404);
     // (Deleting goes on after the team is gone from everybody: its Owner's page asks until nothing is left.)
     if (what === "erase" && m === "POST") return await erase(id);
-    const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = user.id, boss = me.role !== "member", owner = me.role === "owner";
+    const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = me.uid, boss = me.role !== "member", owner = me.role === "owner";
     const seen = async (extra = {}) => json({ ...(await shown(id, by, owner)), ...extra });
     if (m === "GET") {
       if (what === "") {
@@ -162,6 +164,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         if (!owner) return refuse("role");
         if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
         try { await closeTeam(env, id, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
+        await closeSecurity(env, id, by, o).catch((e) => console.log("team security: " + String(e.name)));
         return (await ask("drop", {})) || (await erase(id));
       }
       case "checkout": case "portal": case "cancel": case "resume": case "yearly": return await billing(what);

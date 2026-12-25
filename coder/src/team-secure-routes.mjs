@@ -12,18 +12,19 @@
 //   POST …/security/sso         { on?, need?, join?, way? }
 //   POST …/security/disconnect  { sure: "DISCONNECT" }
 //   POST …/security/unlink      { uid }                let somebody's new company account in
-//   GET  /api/coder/team/company                       the team a company session belongs to
 import { memberNow, PlaceStop, sidHash } from "./team-place.mjs";
 import { teamsOn } from "./team-config.mjs";
 import { team } from "./team-ledger.mjs";
 import { sendInvite, mailReady } from "./team-mail.mjs";
-import { admin, keepProvider, forgetProvider, ourSide, ssoReady, startFlow, teamOfProvider } from "./team-sso.mjs";
+import { admin, keepProvider, forgetProvider, ourSide, ssoReady, startFlow } from "./team-sso.mjs";
 import { TXT_PREFIX, METADATA_MAX, cleanDomain, isPublicMail, domainProved, takeDomain, dropDomain, readMetadata, looksLikeMetadata } from "./team-domains.mjs";
 import { takeCount } from "./coder-auth.mjs";
-import { RESET_MS } from "./team-secure.mjs";
+import { RESET_MS, JOIN_KIND } from "./team-secure.mjs";
+import { money, priceFor, seatBy } from "./plan-config.mjs";
+import { isPhoneApp } from "./plan-routes.mjs";
 
-const PATH = /^\/api\/coder\/team\/([0-9a-f]{12})\/security(?:\/([a-z/]+))?$/, COMPANY = "/api/coder/team/company";
-export const isSecurePath = (p) => p === COMPANY || PATH.test(p);
+const PATH = /^\/api\/coder\/team\/([0-9a-f]{12})\/security(?:\/([a-z/]+))?$/;
+export const isSecurePath = (p) => PATH.test(p);
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const token = () => [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -106,10 +107,6 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
   if (!teamsOn(env)) return json({ error: "not found" }, 404);
   const company = user.how && user.how.sso;
   if (!company && coderAllowed && !coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
-  if (url.pathname === COMPANY) {
-    const id = company ? await teamOfProvider(env, company) : "", t = id ? await team(env, id, "sec.mine", { uid: user.id }, now) : null;
-    return json({ ok: true, team: t && t.ok ? { id, name: t.team } : null });
-  }
   const m = PATH.exec(url.pathname), id = m[1], what = m[2] || "", post = request.method === "POST";
   if (post ? !what || what === "mine" : request.method !== "GET" || (what && what !== "mine")) return json({ error: "method" }, 405);
   let b = {};
@@ -131,14 +128,16 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
     if (!d.ok) return refused(d);
     const sid = user.how && user.how.sid ? await sidHash(user.how.sid) : "";
     if (!sid) return json({ error: "Sign in again.", signin: true }, 401);
-    const to = await startFlow(env, url.origin, { team: id, provider: d.provider, ver: d.ver, desktop: b.from === "desktop", test, link: { uid: by, sid, email: user.email } }, { fetchFn, now });
+    const to = await startFlow(env, url.origin, { team: id, provider: d.provider, ver: d.ver, from: b.from, test, link: { uid: by, sid, email: user.email } }, { fetchFn, now });
     return to ? json({ ok: true, url: to }) : json({ error: test ? "Your company’s sign-in could not be reached. Check what you connected." : "Your company’s sign-in could not be reached. Try again in a minute." }, 502);
   }
   if (what === "reset" && b.stop === true && (!b.uid || b.uid === by)) { await mine(); const r = await team(env, id, "sec.resetStop", { by, uid: by }, now); if (r.ok && r.account) await env.CODER_BUCKET.delete(resetKey(r.account)); return r.ok ? json({ ok: true }) : refused(r); }
 
   // EVERYTHING ELSE: in the team now, signed in as the team asks (the one check every team call goes through).
   await memberNow(env, id, { uid: by }, { user, request });
-  const show = async (more = {}) => { const v = await team(env, id, "sec.view", { by }, now); return v.ok ? json({ ...v, ready: ssoReady(env), side: ssoReady(env) ? ourSide(env) : null, start: url.origin + "/?company=" + ((v.domains.find((d) => d.ok) || {}).name || ""), txt: TXT_PREFIX, resetHours: RESET_MS / 3600000, mail: mailReady(env), ...more }) : refused(v); };
+  // (What one more person adds to the bill, for the question before "join by themselves". The phone apps are shown no price.)
+  const joinPrice = async () => { const { sub } = await team(env, id, "who", {}, now), k = seatBy(JOIN_KIND), y = !!sub && sub.every === "year"; return !sub || !k || isPhoneApp(request) ? "" : money(priceFor(k.cents, y ? "year" : "month")) + (y ? " a year" : " a month"); };
+  const show = async (more = {}) => { const v = await team(env, id, "sec.view", { by }, now); return v.ok ? json({ ...v, joinPrice: await joinPrice(), ready: ssoReady(env), side: ssoReady(env) ? ourSide(env) : null, start: url.origin + "/?company=" + ((v.domains.find((d) => d.ok) || {}).name || ""), txt: TXT_PREFIX, resetHours: RESET_MS / 3600000, mail: mailReady(env), ...more }) : refused(v); };
   if (!post) return show();
   const does = async (op, args) => { const r = await team(env, id, op, { ...args, by }, now); return r.ok ? show() : refused(r); };
   if (what === "mfa") return does("sec.mfa", { on: b.on, also: b.also });
@@ -206,4 +205,12 @@ export async function secondStepOff(env, account, bearer, { used = false, fetchF
   await team(env, r.team, "sec.resetDone", { uid: account }, now);
   await env.CODER_BUCKET.delete(resetKey(account));
   return true;
+}
+/** The person's own second step about to come off, for the page to say on every device of theirs: { until, by, team, id } or null. */
+export async function resetOf(env, account, now = Date.now()) {
+  const o = await env.CODER_BUCKET.get(resetKey(account));
+  if (!o) return null;
+  let r = null; try { r = JSON.parse(await o.text()); } catch { r = null; }
+  const m = r ? await team(env, r.team, "sec.mine", { uid: account }, now) : null;
+  return m && m.ok && m.reset ? { ...m.reset, team: m.team, id: r.team } : null;
 }

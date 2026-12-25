@@ -11,6 +11,9 @@
 // place is reached with a code sent to the email, as before. Somebody signed in with their email account gets the company's pass for the
 // session they already have, and the company's own session is ended at once.
 //
+// THE PROOF OF A COMPANY SESSION NAMES ITS TEAM ("<proof>~<team id>", team-place.mjs), so every call of the page and of the apps is in
+// that one place without their doing anything; the two-factor steps keep it (coder-twofactor.mjs).
+//
 // The key that manages company sign-ins (SUPABASE_SERVICE_KEY) is used in admin() alone; no answer or log line carries it or Supabase's words.
 import { proofFor, sessionIdOf, companyOf, takeCount } from "./coder-auth.mjs";
 import { DESKTOP_SCHEME, FLOW_MS, DONE_MS, notePage, sha256 } from "./coder-oauth.mjs";
@@ -18,9 +21,9 @@ import { sessionOf } from "./coder-signin.mjs";
 import { accountDeleted } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
 import { openToEmail } from "./coder-open.mjs";
-import { teamsOn } from "./team-config.mjs";
-import { newPlace, sidHash } from "./team-place.mjs";
-import { addSeats, pushSeats } from "./team-stripe.mjs";
+import { teamsOn, teamsSold } from "./team-config.mjs";
+import { newPlace, sidHash, PlaceStop } from "./team-place.mjs";
+import { paySeats, pushSeats } from "./team-stripe.mjs";
 import { cleanDomain, teamOfDomain } from "./team-domains.mjs";
 import { team } from "./team-ledger.mjs";
 
@@ -71,6 +74,19 @@ export const keepProvider = (env, provider, id) => env.CODER_BUCKET.put(ownerKey
 export const forgetProvider = (env, provider) => env.CODER_BUCKET.delete(ownerKey(provider));
 export async function teamOfProvider(env, provider) { const d = PROVIDER.test(provider) ? await readJson(env.CODER_BUCKET, ownerKey(provider)) : null; return (d && d.team) || ""; }
 
+/**
+ * SOMEBODY SIGNED IN THROUGH A COMPANY, AT THE TEAMS' OWN ADDRESSES (worker.js): their one team and nothing else. No other team's invite
+ * can be used with the address a company gave them, no team made, and the address they are known by is the one in the team's record.
+ */
+export async function companyUser(env, user, pathname) {
+  const id = teamsOn(env) ? await teamOfProvider(env, user.how.sso) : "", at = pathname.split("/")[4] || "";
+  const m = id ? await team(env, id, "sec.mine", { uid: user.id }) : null;
+  if (!m || !m.ok) throw new PlaceStop("gone");
+  if (at && at !== id) throw new PlaceStop("personal");
+  const out = { id: user.id, email: m.email }; Object.defineProperty(out, "how", { value: user.how });
+  return out;
+}
+
 /** The team a typed address goes to through its company, or null. */
 export async function companyDoor(env, email) {
   if (!ssoReady(env)) return null;
@@ -82,7 +98,7 @@ export async function companyDoor(env, email) {
 /** The address that starts it at the company, or "". `flow`: what the callback needs to know, kept here and used once. */
 export async function startFlow(env, origin, flow, { fetchFn = fetch, now = Date.now() } = {}) {
   const state = randomId(), verifier = randomId() + randomId();
-  await env.CODER_BUCKET.put("coder/oauth/flow/" + state + ".json", JSON.stringify({ ...flow, sso: true, verifier, x: now + FLOW_MS }), JSON_TYPE);
+  await env.CODER_BUCKET.put("coder/oauth/flow/" + state + ".json", JSON.stringify({ ...flow, from: ["desktop", "phone"].includes(flow.from) ? flow.from : "web", sso: true, verifier, x: now + FLOW_MS }), JSON_TYPE);
   let d = null;
   try {
     const r = await fetchFn(env.SUPABASE_URL + "/auth/v1/sso", { method: "POST", headers: { "content-type": "application/json", apikey: env.SUPABASE_ANON_KEY }, body: JSON.stringify({ provider_id: flow.provider, redirect_to: origin + "/api/auth/sso/callback?s=" + state, skip_http_redirect: true, code_challenge: await sha256(verifier), code_challenge_method: "s256" }), signal: AbortSignal.timeout(15000) });
@@ -102,9 +118,10 @@ async function whoCame(env, token, provider, fetchFn) {
 /** The team's answer, with a seat bought first when it lets people join by themselves and has none free. */
 async function letIn(env, id, args, fetchFn) {
   let r = await team(env, id, "sso.in", args);
-  if (!r.ok && r.why === "seat" && r.need) {
-    const s = await addSeats(env, id, r.need, { fetchFn }).catch(() => ({ why: "card" }));
-    if (s.ok) r = await team(env, id, "sso.in", args);
+  for (let i = 0; i < 6 && r.why === "seat" && r.need && teamsSold(env); i++) {
+    const paid = await paySeats(env, id, (p) => Object.fromEntries(Object.keys(p).map((k) => [k, Math.max(p[k], r.need[k])])), { fetchFn }).catch(() => ({ why: "card" }));
+    if (paid.why === "busy") await new Promise((ok) => setTimeout(ok, 700)); else if (paid.why) break;
+    r = await team(env, id, "sso.in", args);
   }
   if (r.ok) await pushSeats(env, id, r.uid).catch(() => {});
   return r;
@@ -122,7 +139,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     if (ip && ssoReady(env)) { const t = await takeCount(env, "sso-starts", ip, START_TRIES, 60 * 60 * 1000, now); if (t.wait) return json({ error: "Too many tries from this network. Try again later." }, 429); }
     const d = await companyDoor(env, email);
     if (!d) return json({ error: SSO_WORDS.ssooff, off: true }, 409);
-    const to = await startFlow(env, url.origin, { h, desktop: b.from === "desktop", team: d.team, provider: d.provider, ver: d.ver }, { fetchFn, now });
+    const to = await startFlow(env, url.origin, { h, from: b.from, team: d.team, provider: d.provider, ver: d.ver }, { fetchFn, now });
     return to ? json({ ok: true, url: to }) : json({ error: "Your company’s sign-in could not be reached. Try again in a minute." }, 502);
   }
   const state = url.searchParams.get("s") || "", code = url.searchParams.get("code") || "";
@@ -131,7 +148,9 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
   if (f && !(f.sso && now < f.x)) f = null;
   const back = (w, ok) => {
     const word = ok ? "ok" : wordOf(w);
-    if (f && f.desktop) return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word]);
+    // (Finished in a browser beside the app: the page there sends them back. The phone's opens the app; the computer's is told in words.)
+    if (f && f.from === "phone") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word], DESKTOP_SCHEME + "://back");
+    if (f && f.from === "desktop") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word]);
     return go(f && f.test ? "/team/settings#gf_sso_test=" + word : "/#gf_sso=" + word);
   };
   if (!f) return back("failed");
@@ -161,9 +180,9 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     if (!proof) return back("failed");
     const id = randomId();
     // (The address shown is the one the team knows, not whatever the account was first made with.)
-    await env.CODER_BUCKET.put("coder/oauth/done/" + id + ".json", JSON.stringify({ h: f.h, session: { ...s, user: { ...s.user, email: me.email } }, proof, team: r.team, x: now + DONE_MS }), JSON_TYPE);
+    await env.CODER_BUCKET.put("coder/oauth/done/" + id + ".json", JSON.stringify({ h: f.h, session: { ...s, user: { ...s.user, email: me.email } }, proof: proof + "~" + r.team.id, team: r.team, x: now + DONE_MS }), JSON_TYPE);
     keep = true;
-    if (!f.desktop) return go("/#gf_oauth=" + id);
+    if (f.from === "web") return go("/#gf_oauth=" + id);
     const link = DESKTOP_SCHEME + "://signin?id=" + id, res = notePage("Signed in", "Go back to the Go Farther app. If it didn't open, press the button.", link);
     return new Response(res.body, { status: 302, headers: { ...Object.fromEntries(res.headers), location: link } });
   } catch (e) { console.log("team sso callback failed: " + String((e && e.name) || "error")); return back("failed"); }

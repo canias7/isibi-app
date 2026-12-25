@@ -17,6 +17,7 @@ import { openToEmail } from "./coder-open.mjs";
 import { accountDeleted } from "./coder-account-scope.mjs";
 import { PROOF_HEADER, proofOk, proofFor, proofParts, sessionIdOf, aalOf, verifiedTotp, makeTrust, readTrust, makePass, readPass, trustText, keyHashOf, deviceSigOk, takeMfaTry, clearMfaCount, TRUST_SKEW_MS } from "./coder-auth.mjs";
 import { sessionOf } from "./coder-signin.mjs";
+import { splitPlace } from "./team-place.mjs";
 import { secondStepOff } from "./team-secure-routes.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -77,6 +78,8 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
     if (await accountDeleted(env, u.id)) return json({ error: WORDS.signin, signin: true }, 401);
     if (!allowed(env, u.email)) return json({ error: "Coder is not open to this account yet." }, 403);
     const two = verifiedTotp(u);
+    // (A session that belongs to one team keeps saying so: team-sso.mjs.)
+    const at = splitPlace(proof).team, place = at ? "~" + at : "";
     const aal = aalOf(token);
     const passOk = async () => { const p = await readPass(env, proofParts(proof).pass, now); return !!p && p.s === sid && p.u === u.id && two.some((f) => f.id === p.f); };
 
@@ -110,7 +113,7 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
       await clearMfaCount(env, u.id);
       const p = await proofFor(env, sessionIdOf(s.access_token));
       if (!p) return json({ error: "Sign-in did not finish. Try again." }, 502);
-      return json({ ok: true, session: s, proof: p, ...extra });
+      return json({ ok: true, session: s, proof: p + place, ...extra });
     };
     const code = typeof body.code === "string" ? body.code.replace(/\s+/g, "") : "";
 
@@ -161,7 +164,7 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
       if (!(await deviceSigOk(key, String(body.sig || ""), trustText(sid, u.id, at)))) return bad();
       const pass = await makePass(env, { sid, uid: u.id, factor: t.f, until: t.x });
       if (!pass) return json({ error: "Sign-in did not finish. Try again." }, 502);
-      return json({ ok: true, proof: proofParts(proof).base + "." + pass, until: t.x });
+      return json({ ok: true, proof: proofParts(proof).base + "." + pass + place, until: t.x });
     }
     if (action === "off") {
       // A CURRENT CODE FIRST, always (even on a session already at aal2); Supabase then removes the factor, which needs aal2.

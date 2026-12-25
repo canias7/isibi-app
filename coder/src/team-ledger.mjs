@@ -19,11 +19,7 @@ export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, fre
 
 const on = (p) => !!p && !p.removed;
 export const active = (s) => Object.values(s.people).filter(on).sort((a, b) => a.joined - b.joined);
-const waiting = (s, now) => s.invites.filter((i) => !i.used && !i.cancelled && i.until > now);
-<<<<<<< /tmp/claude-0/s/079843189882/scratchpad/ssowork/m
-export const count = (s, now) => active(s).length + waiting(s, now).length;
-=======
->>>>>>> /home/user/isibi-app/.claude/worktrees/agent-ab19fc61166320283/coder/src/team-ledger.mjs
+export const waiting = (s, now) => s.invites.filter((i) => !i.used && !i.cancelled && i.until > now);
 const rank = (r) => 3 - ROLES.indexOf(r);
 
 /** "free", "active", "ending", "past_due" (in its days of grace); or, read only: "new" (never paid), "unpaid", "stopped", "ended". */
@@ -46,9 +42,9 @@ function useMonth(p, now) {
   return { start: addMonths(p.start, k), end: k === 11 ? p.end : Math.min(p.end, addMonths(p.start, k + 1)) };
 }
 /** The seats people sit in, by kind. `next`: as they will be when what is paid for now is over. */
-function taken(s, next = false) { const c = { standard: 0, premium: 0 }; for (const x of active(s)) c[(next && x.next) || x.kind] += 1; return c; }
+export function taken(s, next = false) { const c = { standard: 0, premium: 0 }; for (const x of active(s)) c[(next && x.next) || x.kind] += 1; return c; }
 /** Free seats kept for invites that may not add to the bill (an Admin's). */
-const kept = (s, now, kind, but = null) => waiting(s, now).filter((i) => !i.pay && i.kind === kind && i !== but).length;
+export const kept = (s, now, kind, but = null) => waiting(s, now).filter((i) => !i.pay && i.kind === kind && i !== but).length;
 /**
  * THE SEATS. `s.paid.n`: the seats paid for until the paid month or year ends, by kind (a seat somebody left is there for the next
  * person until then). `s.month`: this month's use: each person's part (`part`), and in `spare` what is left in the seats nobody
@@ -85,14 +81,6 @@ export function roll(s, now) {
     if (n[k] < had[k]) s.month.spare[k] = s.month.spare[k].sort((a, b) => b - a).slice(0, n[k] - had[k]);
   }
 }
-<<<<<<< /tmp/claude-0/s/079843189882/scratchpad/ssowork/m
-/** `whole`: a month's part from its first day. Otherwise it is on top of what this person had used before they left. */
-const grant = (s, person, ticks, whole = false) => { s.grantN += 1; person.grant = { id: s.grantN, start: s.month.start, ticks, ...(whole ? { whole: true } : {}) }; };
-export function sit(s, person) {
-  if (s.free || !s.month) return;
-  s.month.spare.sort((a, b) => b - a);
-  grant(s, person, s.month.spare.shift() || 0);
-=======
 /**
  * USE GIVEN TO A PERSON, in this month's list for them (their place's meter takes each once, in order: plan-ledger.mjs "seat").
  * `how`: "whole" is the month's; "on" comes on top of what they had used before (a seat taken in the middle); "add" is so much more.
@@ -101,10 +89,9 @@ function give(s, x, how, ticks) {
   s.grantN += 1;
   if (!x.part || x.part.start !== s.month.start) x.part = { start: s.month.start, list: [] };
   x.part.list.push({ id: s.grantN, how, ticks });
->>>>>>> /home/user/isibi-app/.claude/worktrees/agent-ab19fc61166320283/coder/src/team-ledger.mjs
 }
 /** The fullest free seat of their kind. */
-function sit(s, x) { if (!s.free && s.month) give(s, x, "on", s.month.spare[x.kind].sort((a, b) => b - a).shift() || 0); }
+export function sit(s, x) { if (!s.free && s.month) give(s, x, "on", s.month.spare[x.kind].sort((a, b) => b - a).shift() || 0); }
 
 export const who = (s, uid) => (!s.deleted && Object.hasOwn(s.people, String(uid)) && on(s.people[uid]) ? s.people[uid] : null);
 export const no = (why) => ({ ok: false, why });
@@ -131,19 +118,11 @@ export function make(s, { id, uid, email, name, team: called, place, free, invit
 }
 const draft = (s) => !s.free && !s.bill.sub;
 /** Who this is in the team, by their own account or by their place; asked before anything is done in the place. Null: not in it. */
-<<<<<<< /tmp/claude-0/s/079843189882/scratchpad/ssowork/m
 export function member(s, { uid, place, how = null } = {}, now) {
-  const p = !s.id || s.deleted ? null : uid ? who(s, uid) : active(s).find((x) => x.place === place);
-  if (!p) return { ok: true, person: null };
-  const state = teamState(s, now), agreed = !s.read.on || agreedNow(s, p), stop = gate(s, p, how, now);
-  return { ok: true, ...(stop ? { stop } : {}), person: { uid: p.uid, email: p.email, name: nameOf(p), role: p.role, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : s.read.ver, readVer: s.read.on && agreed && p.role !== "owner" ? s.read.ver : 0, owner: nameOf(ownerOf(s)), people: active(s).length } };
-=======
-export function member(s, { uid, place } = {}, now) {
   const p = !s.id || s.deleted || draft(s) ? null : uid ? who(s, uid) : active(s).find((x) => x.place === place);
   if (!p) return { ok: true, person: null };
-  const state = teamState(s, now), agreed = !s.read.on || agreedNow(s, p);
-  return { ok: true, person: { uid: p.uid, email: p.email, name: nameOf(p), role: p.role, kind: p.kind, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : s.read.ver, readVer: s.read.on && agreed && p.role !== "owner" ? s.read.ver : 0, owner: nameOf(ownerOf(s)), people: active(s).length } };
->>>>>>> /home/user/isibi-app/.claude/worktrees/agent-ab19fc61166320283/coder/src/team-ledger.mjs
+  const state = teamState(s, now), agreed = !s.read.on || agreedNow(s, p), stop = gate(s, p, how, now);
+  return { ok: true, ...(stop ? { stop } : {}), person: { uid: p.uid, email: p.email, name: nameOf(p), role: p.role, kind: p.kind, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : s.read.ver, readVer: s.read.on && agreed && p.role !== "owner" ? s.read.ver : 0, owner: nameOf(ownerOf(s)), people: active(s).length } };
 }
 /** Whether links and passes made for this place still work. (A former member's shared pages may be kept open by the team.) */
 export function placeOpen(s, { place, shared } = {}) {
