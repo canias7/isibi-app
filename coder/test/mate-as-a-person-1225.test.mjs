@@ -79,3 +79,20 @@ walk("MP5: on a phone a long name stays in one line with the buttons in reach, a
   x.steps([say("", [call("ask_user", { questions: [{ question: "Which hotel?", header: "Hotel", options: [{ label: "Cheap", description: "far" }, { label: "Nice", description: "near" }] }] }, "q1")]), say("Nice, then.")]);
   await x.send("Book"); await p.click('#gfGloopyApp .cd-ask-row:has-text("Nice")'); await p.click("#gfGloopyApp .cd-ask-go"); await x.see("Nice, then."); assert.equal(await p.$eval("#gfGloopyApp .cd-qline-show", (e) => getComputedStyle(e).borderTopWidth), "0px");
 });
+
+walk("MP6: two more messages sent one right after the other while Mate works both wait, in order, and the words typed meanwhile stay; the line about a computer that is off is in view", DESK, async (x) => {
+  const { p, r } = x; await x.make("Rosa", "Orders");
+  r.hold = (q) => (q.tools || []).length > 0; x.steps([say("One done."), say("All done.")]); await x.send("One"); await r.gate();
+  // (A slow line: the second is still on its way when the third is sent.)
+  let go; const slow = new Promise((ok) => { go = ok; }); let first = true;
+  await p.route(/\/message$/, async (route) => { if (first) { first = false; await slow; } await route.fallback(); });
+  await x.send("Two"); await p.press("#gfGloopyApp #cdIn", "Enter"); await x.send("Three"); await p.waitForTimeout(300); go();
+  await p.waitForFunction(() => document.querySelectorAll("#gfGloopyApp .cd-queued").length === 2);
+  assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-queued", (l) => l.map((e) => (e.innerText.match(/Two|Three/) || [""])[0])), ["Two", "Three"]); assert.equal(await p.inputValue("#gfGloopyApp #cdIn"), "");
+  first = true; let go2; const slow2 = new Promise((ok) => { go2 = ok; }); await p.unroute(/\/message$/); await p.route(/\/message$/, async (route) => { await slow2; await route.fallback(); });
+  await x.send("Four"); await p.fill("#gfGloopyApp #cdIn", "Not sent yet"); go2(); await p.waitForFunction(() => document.querySelectorAll("#gfGloopyApp .cd-queued").length === 3);
+  assert.equal(await p.inputValue("#gfGloopyApp #cdIn"), "Not sent yet"); await p.fill("#gfGloopyApp #cdIn", ""); r.hold = null; r.open(); await x.see("done."); await r.settle();
+  x.steps([say("word ".repeat(900))]); await x.send("Long"); await x.see("word word"); await r.settle();
+  r.up = false; await x.send("are you there?"); await x.see("goes out by itself when it is back"); await p.waitForTimeout(300);
+  assert.ok(await p.evaluate(() => document.querySelector("#gfGloopyApp .wl").getBoundingClientRect().bottom <= document.querySelector("#gfGloopyApp #cdForm").getBoundingClientRect().top), "the line is in view");
+});

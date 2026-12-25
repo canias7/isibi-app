@@ -5517,6 +5517,9 @@
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (the reference app, 2026-12-02).
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
     if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
+    // (ANOTHER ONE WHILE A QUEUED ONE IS STILL ON ITS WAY, 2026-12-25: it was dropped, and its words wiped from the box as the first arrived.
+    // It stays in the box and goes out right after; the same words pressed twice go once.)
+    if (S.queueSending && S.project && text && text !== S.queueText && !comments.length && !pics.length && !att.length) { S.sendNext = { id: S.project.id, text, opts, draft: S.draft }; return; }
     if ((!text && !comments.length && !pics.length && !att.length) || !S.project || S.queueSending) return;
     // (A message that goes out now is the newest word: one still held from before the chat loaded is not sent after it.)
     S.sendAfterOpen = null;
@@ -5536,26 +5539,30 @@
       if (GLOOPY && (pics.length || att.length || !text)) { S.error = att.length ? 'Mate is still working: send files once it is done.' : 'Mate is still working: send pictures once it is done.'; return draw(); }
       if (pics.length || comments.length || att.length || !text) { S.error = parkedWait ? 'Coder is waiting for your answer on its card: send pictures or line comments once it is done.' : S.ending ? 'Coder is saving to the branch: send pictures or line comments in a second, once it is saved.' : att.length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures or line comments once it is done.'; return draw(); }
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
-      S.queueSending = true; S.error = '';
+      S.queueSending = true; S.queueText = text; S.error = '';
+      // (What is typed meanwhile stays: only the words that went are taken out of the box.)
+      const was = S.draft || '', sentOut = () => { if ((S.draft || '') === was) boxEmpty(); };
+      const nextOne = () => { const x = S.sendNext; S.sendNext = null; if (x && S.project && S.project.id === x.id && S.draft === x.draft) send(x.text, x.opts); };
       const id = S.project.id;
       // (Its own id, so the same message is never started twice: 2026-11-15.)
       const qkey = sendKey(id, text);
       const qmid = midFor(qkey);
       const q = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text, mid: qmid }) });
       S.queueSending = false;
-      if (!S.project || S.project.id !== id) return draw();
+      if (!S.project || S.project.id !== id) { S.sendNext = null; return draw(); }
       if (q.status !== 200) keepMid(qkey, qmid, q); else S.unsentMid = null;
       // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
       if (q.status === 200 && q.data && q.data.queued) {
-        S.queue = q.data.queue || []; boxEmpty(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
+        S.queue = q.data.queue || []; sentOut(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
         // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
-        if (opts && opts.now && S.running && queuedNow().length) { draw(true); return sendQueuedNow(queuedNow()[0].qid); }
-        return draw(true);
+        if (opts && opts.now && S.running && queuedNow().length) { draw(true); return Promise.resolve(sendQueuedNow(queuedNow()[0].qid)).then(nextOne); }
+        draw(true); return nextOne();
       }
       // (The save had just ended, so it went out at once as the next message: the chat is loaded to follow it.)
-      if (q.status === 200 && q.data && q.data.reload && q.data.project) { boxEmpty(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return reloadChat(id); }
+      if (q.status === 200 && q.data && q.data.reload && q.data.project) { sentOut(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
-      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { boxEmpty(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return reloadChat(id); }
+      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { sentOut(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
+      S.sendNext = null; if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
       S.error = sendFailText(q, false);
       return draw();
     }
