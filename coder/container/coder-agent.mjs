@@ -108,7 +108,7 @@ import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, p
 import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, exitedWorktreeSince } from "./coder-context.mjs";
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
-import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
+import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandNever, neverPlaceOf, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
@@ -10031,21 +10031,31 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         // and kept in the owner's Vault by Coder's service, typed into the new-password field (and its confirm field);
         // nothing is sent. Never while the owner's settings say never to sign up; the form's button is checked as ever.
         if (newRef) {
-          if (perms.signup === "deny") { no("not done: the owner's settings say never to sign up for things (Sign up or subscribe: Never). Tell them; don't do it another way."); continue; }
+          // (With current_password_ref: the password of an account they have is changed, by the row for that. 2026-12-25.)
+          const currentRef = String(args.current_password_ref || "").trim();
+          if (currentRef && perms.security === "deny") { no("not done: the owner's settings say never to change passwords or security settings (Change passwords and security: Never). Tell them; don't do it another way."); continue; }
+          if (currentRef && perms.login !== "allow") { no("not done: the owner's settings don't let you use a saved login on your own (Sign in with saved logins), so their password can't be filled in here. Use handoff for them to type it."); continue; }
+          if (!currentRef && perms.signup === "deny") { no("not done: the owner's settings say never to sign up for things (Sign up or subscribe: Never). Tell them; don't do it another way."); continue; }
           if (!hub || typeof hub.makeLogin !== "function") { no("error: a password can't be made on this computer: ask the owner to type one on the sign-in card instead"); continue; }
           const confirmRef = String(args.confirm_ref || "").trim();
-          let field, conf = null;
-          try { field = await hub.describe(newRef); if (confirmRef) conf = await hub.describe(confirmRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+          let field, conf = null, cur = null;
+          try { field = await hub.describe(newRef); if (confirmRef) conf = await hub.describe(confirmRef); if (currentRef) cur = await hub.describe(currentRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           if (!field.element || !field.element.password) { no("error: new_password_ref is not a password field: look again and give the number of the form's new password field"); continue; }
           if (conf && (!conf.element || !conf.element.password)) { no("error: confirm_ref is not a password field: give the field that asks for the password again, or leave it out"); continue; }
           const site = String(field.frameHost || "");
           if (!site) { no("error: that password field has no web address of its own (it is in a frame that belongs to no site): open the site's own sign-up page"); continue; }
           if (conf && conf.frameHost !== site) { no("error: confirm_ref is on another site than the new password field (" + site + "): give the confirm field of the same form"); continue; }
+          if (cur && (!cur.element || !cur.element.password || cur.frameHost !== site || currentRef === newRef)) { no("error: current_password_ref is not a password field of the same form: give the field that asks for the password they have now, or leave it out"); continue; }
           const username = plain(scrub(String(args.username || ""))).slice(0, 500);
           if (!username) { no("error: give username: the email or username the new account uses (what you typed in the form), so the owner's Vault keeps the login under it"); continue; }
           let r = null;
-          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
+          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef } : {}), length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
           if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Mate's computer could not do it") + "). Look at the page again."); continue; }
+          if (currentRef) {
+            emit({ type: "result", id: c.id, code: 0, output: "Made a new password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a new password for " + site + " and saved it to your Vault" });
+            reply("typed the password they have now from the owner's Vault, made a strong new one, kept it there, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see either. Nothing is changed yet: press the form's button yourself (that click follows Change passwords and security). If it is not changed after all, the old one is still kept and is used at the next sign-in. Tell the owner what you did.");
+            continue;
+          }
           emit({ type: "result", id: c.id, code: 0, output: "Made a password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a password for " + site + " and saved it to your Vault" });
           reply("made a strong password for the new account on " + site + " (" + username + "), kept it in the owner's Vault, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see it. Nothing is sent yet: finish the form and press its button yourself (that click is checked like any sign-up). Tell the owner you made the account's password and saved it to their Vault.");
           continue;
@@ -12144,7 +12154,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // A TOOL ON ALWAYS ALLOW (2026-12-25) that would send, buy, delete…: the row for that kind says the same as anywhere
           // else. Looked at only while one of those rows is not on Always allow.
           let byPage = "", pageWhy = "";
-          if (t.readOnly !== true && t.perm !== "ask" && !t.always && !stepsAllowed(perms)) {
+          if (t.readOnly !== true && t.perm !== "ask" && !t.always && (!stepsAllowed(perms) || (OWN_STEPS.some((k) => perms[k] !== "allow") && OWN_WORDS.test([t.label, t.description, JSON.stringify(c.args || {})].map((x) => String(x || "").slice(0, 2500)).join(" "))))) {
             const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
             if (v.usage) usage.push(v.usage);
             const g = granted.indexOf(step);

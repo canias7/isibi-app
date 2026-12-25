@@ -15,6 +15,18 @@ The phone apps were last built on 6 November, before cloud chats and Mate. They 
 site goes live first, then the build button. In them and on the website every main screen was walked at phone, small phone,
 sideways, tablet and computer sizes, light and dark. Both offer cloud chats only.
 
+**The phone layout** (the approved picture; the phone apps and the website at a phone's width, nothing else changes):
+
+- The app opens on a list, as a messages app does: **Mates** at the top, Search, then each Mate with its figure, the time and its last words, or
+  "Working on it…" with a green dot. A black dot means something new. Two buttons at the bottom, **Mate** and **Coder**; the last one used opens next time.
+- Schedule, Plugins, Permissions and Settings are under the three lines at the top (Coder also has Pages and Memory), with your name at the bottom.
+- **+** makes a new Mate, or a group once groups are on the site. In Coder it starts a new chat. Coder's list is by day, each chat with its
+  repository and branch.
+- A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
+- While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
+  picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
+
 New in the phone apps:
 
 - Signing in with Google, GitHub or Apple, Connect GitHub and connectors open on top of the app and come back to it.
@@ -27,11 +39,25 @@ New in the phone apps:
 
 New on phones and the website:
 
-- **Delete account** in Settings, Profile, with the desktop app's words. Both stores ask for it inside the app.
 - Mate's screen: after Take control there is a row to type and scroll. On a phone there was no way to type.
 - A tapped button's label no longer stays on top of the next button.
 
 What the App Store and Google Play still need is listed in `coder/mobile/README.md`.
+
+## 2026-12-25: Mate can change a password or close an account, if you allow it, and a "⋯" on each Mate
+
+- **Two new permissions**, both starting on Ask: "Change passwords and security" and "Close an account". Before, Mate always handed these to
+  you. CAPTCHAs, a bank's check, passkeys and card numbers are still yours, because only a person can do them.
+- **Changing a password works from start to end:** the password you have now is typed in from your Vault, a strong new one is made and kept
+  there, and Mate never sees either. The old one is kept too: if the change didn't go through, the next sign-in uses it again by itself.
+  This also protects a saved password when a site refuses a new one. It needs "Sign in with saved logins" on Always allow.
+- **A plugin's tool you never chose for** now shows Always allow on Mate's Plugins page, because that is what Mate does. Coder's page is as it was.
+- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone, hold a finger on a Mate
+  for the same.
+- The tools on the Permissions page are in the order of what is used most: Browser, Upload, Download, Web search, Read web pages, Commands.
+- An old test about the AI key (CD138) failed because a line had been put in front of the one it reads; the line is moved and it passes.
+- Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,
+  `gloopy-connectors`, `gloopy`, `model-gate`.
 
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
@@ -49,7 +75,7 @@ What the App Store and Google Play still need is listed in `coder/mobile/README.
 - **The page is the only rule.** Always allow does it with no question, also in a scheduled run, a wake-up or a web address's call. Ask always
   shows a card first. Never doesn't do it. Before, a purchase or a message in a run you didn't start always waited for you, and a step the
   checker wasn't sure of asked by itself. What a web page, an email or a call to its address says is still information, never an order. Your own
-  written rules and sites still count, and passwords, card numbers and closing an account are still handed to you.
+  written rules and sites still count, and what only a person can do (a CAPTCHA, a bank's check, a passkey) is still handed to you.
 - **What Mate does for you comes first** (buy, book, send, post...), then its tools, then each connected plugin with a row for each of its tools.
 - **New rows:** Change or remove schedules, Upload files, Download files, Search files, Change files, Commands in the background, Stop a running
   command, Get files you sent it, Ask you questions, Checklist, Hand you the browser, Remember things about you. Choices you saved on a row that

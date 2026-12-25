@@ -1070,7 +1070,7 @@
       if (byClick) { if (P && P.cur && P.cur.wrap === page) { P.cur.hash = key(k); P.setHash(key(k)); } const b = tabsEl.querySelector('[data-hub-tab="' + k + '"]'); if (b) b.focus(); }
       const into = document.createElement('div'); into.className = 'pgx-pane cpx-modal'; into.dataset.hubPane = k;
       body.replaceChildren(into);
-      const o = { into, close, count: counter(k), note: k === 'connectors' ? cnote || '' : '' };
+      const o = { into, close, gloopy: forGloopy, count: counter(k), note: k === 'connectors' ? cnote || '' : '' };
       if (k === 'connectors') cnote = '';
       if (k === 'skills') { if (skill) o.open = skill; skill = ''; skillsPanel(chat, o); }
       else if (k === 'installed') { const po = popts || {}; popts = null; pluginsPanel({ ...po, ...o, note: po.note || '' }); }

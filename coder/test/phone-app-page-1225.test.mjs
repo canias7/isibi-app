@@ -54,7 +54,7 @@ test("PA3 Connect GitHub and a connector: the sheet, back to the app, finished t
   let gh = false; const heads = [];
   const a = await app({ api: (k) => (k === "GET /api/coder/github" ? { ok: true, connected: gh, login: gh ? "ana" : "" } : k === "GET /api/coder/github/start" ? { ok: true, url: "https://github.com/login/oauth/authorize?state=s1" } : k === "POST /api/coder/github/finish" ? (gh = true, { ok: true }) : k === "POST /api/coder/connectors/finish" ? { ok: true } : undefined) }), { p } = a;
   p.on("request", (r) => { if (/github\/start/.test(r.url())) heads.push(r.headers()["x-gf-app"]); });
-  const pick = async () => { await p.waitForSelector("#cdMenu"); await p.click("#cdMenu"); await p.click("#cdSideNew"); await p.waitForSelector("#cdNlGhOff"); };
+  const pick = async () => { await p.waitForSelector("#cdMenu"); if (!(await p.evaluate(() => window.gfPhoneUI.listOpen()))) await p.click("#cdMenu"); await p.click("#phAdd"); await p.waitForSelector("#cdNlGhOff"); };
   await pick(); await p.click("#cdNlGhOff"); await p.waitForFunction(() => window.__native.of("Browser.open").length);
   assert.match((await a.calls("Browser.open"))[0].url, /^https:\/\/github\.com\/login/); assert.deepEqual(heads, ["1"]);
   await a.fire("Browser", "browserFinished"); await p.waitForTimeout(900); await p.waitForSelector("#cdNlGhOff");
@@ -99,11 +99,12 @@ test("PA5 attaching on Android asks camera or files first, and the camera's phot
 
 test("PA6 Android's back button closes one thing at a time, then leaves the app in the background; it never stops a job", skip, async () => {
   const a = await app(), { p } = a, back = async () => { await a.fire("App", "backButton", {}); await p.waitForTimeout(150); };
-  await p.waitForSelector("#cdMenu"); await p.click("#cdMenu"); await back(); assert.equal(await p.evaluate(() => document.body.classList.contains("gf-side-open")), false);
-  await p.click("#cdMenu"); await p.click("#cdSidePages"); await p.waitForFunction(() => window.CoderPage.cur); await back(); await p.waitForFunction(() => !window.CoderPage.cur);
-  await p.click("#cdMenu"); await p.click("#cdSideNew"); await p.waitForSelector("[data-ro-btn]"); await p.click("[data-ro-btn]"); await p.waitForSelector('[role="menu"]:visible, [role="listbox"]:visible, [role="dialog"]:visible'); await back();
+  const list = (v) => p.waitForFunction((x) => window.gfPhoneUI.listOpen() === x, v);
+  await p.waitForSelector("#cdMenu"); await back(); await list(true); await p.tap("#phMenu"); await back(); assert.equal(await p.locator(".ph-draw").count(), 0); await list(true);
+  await p.tap("#phMenu"); await p.tap('.ph-draw [data-go="pages"]'); await p.waitForFunction(() => window.CoderPage.cur); await back(); await p.waitForFunction(() => !window.CoderPage.cur); await list(true);
+  await p.tap("#phAdd"); await p.waitForSelector("[data-ro-btn]"); await p.click("[data-ro-btn]"); await p.waitForSelector('[role="menu"]:visible, [role="listbox"]:visible, [role="dialog"]:visible'); await back();
   assert.equal(await p.locator("[data-ro-btn][aria-expanded=true]").count(), 0); assert.deepEqual(await a.calls("App.minimizeApp"), []);
-  await back(); assert.equal((await a.calls("App.minimizeApp")).length, 1); assert.equal(a.asked.some(([k]) => /\/stop$/.test(k)), false);
+  await back(); await list(true); assert.deepEqual(await a.calls("App.minimizeApp"), []); await back(); assert.equal((await a.calls("App.minimizeApp")).length, 1); assert.equal(a.asked.some(([k]) => /\/stop$/.test(k)), false);
   assert.deepEqual(a.errors, []); await a.ctx.close();
 });
 
@@ -111,7 +112,7 @@ test("PA7 the status bar's letters follow the look, also when it is changed; a t
   const a = await app({ dark: true, ios: true }), { p } = a;
   assert.equal((await a.calls("SystemBars.setStyle")).at(-1).style, "DARK");
   await p.evaluate(() => window.gfTheme.set("light")); await p.waitForFunction(() => window.__native.of("SystemBars.setStyle").at(-1).style === "LIGHT");
-  await p.tap("#cdMenu"); assert.deepEqual([await p.isVisible("#cdSidePlugins"), await p.isVisible("#cdSideMemory")], [true, false], "Memory is files on a computer: not here"); await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
+  await p.tap("#cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
 });
 
 test("PA8 notifications: no word of them until they can work; on, off and a refused phone in Settings; asked for once, after the first message; a tap opens the chat; signing out stops them", skip, async () => {
@@ -161,7 +162,7 @@ test("PA11 Delete account in Profile, on the website and in the app: nothing goe
   let fail = true; const api = (k) => (k === "POST /api/coder/account/delete" ? (fail ? [429, { error: "Too many tries. Try again in an hour." }] : { ok: true, removed: 3, signin: "blocked" }) : undefined);
   for (const o of [{ ua: IOS_UA, init: shell() }, {}]) {
     fail = true; const a = await site(await browser(), { api, start: "/settings/profile", ready: false, ...o }), q = a.page, posts = () => a.posts.filter((x) => /account\/delete/.test(x[0])).map((x) => x[1]);
-    await q.waitForSelector("#cdSetDel"); await q.click("#cdSetDel"); assert.equal(await q.isDisabled("#cdSetDelGo"), true);
+    await q.waitForSelector("#cdSetDelOpen"); await q.click("#cdSetDelOpen"); assert.equal(await q.isDisabled("#cdSetDelGo"), true);
     await q.fill("#cdSetDelIn", "delete"); assert.equal(await q.isDisabled("#cdSetDelGo"), true); assert.deepEqual((await misfits(q)).out, []);
     await q.fill("#cdSetDelIn", "DELETE"); await q.click("#cdSetDelGo"); await q.waitForSelector("text=Too many tries"); assert.deepEqual(posts(), [{ confirm: "DELETE" }]);
     fail = false; await q.evaluate(() => { window.Auth.end = () => sessionStorage.setItem("ended", "1"); }); await q.fill("#cdSetDelIn", "DELETE");
@@ -178,7 +179,7 @@ test("PA12 Mate's screen on a phone: once you have control, a row to type into t
       if (/stream=1/.test(q.request().url())) return q.fulfill({ status: 404, contentType: "application/json", body: "{}" });
       return q.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, view: "screen", shot: "/9j/" + "A".repeat(200), hash: "h1", w: 1280, h: 800, control: mine, url: "https://shop.example/", title: "Shop" }) });
     });
-    await p.click("#cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
+    if (touch) { await p.tap("#cdPhMore"); await p.tap('.ph-sheet button:has-text("computer")'); } else await p.click("#cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
     if (!touch) assert.equal(await p.locator("#cdWebType").count(), 0);
     else {
       await p.tap("#cdWebType"); await p.fill("#cdWebType", "blue lamp"); await p.tap("#cdWebSend"); await p.tap('[data-web-key="Enter"]'); await p.tap('[data-web-scroll="600"]');

@@ -305,14 +305,12 @@ test("PS7 Bash and PowerShell fold as Everyday and Risky commands; the risky lin
   } finally { await browser.close(); }
 });
 
-test("PS8 the phone: More and Permissions work from the drawer, which closes", skip, async () => {
+test("PS8 the phone: Permissions opens from the menu under the three lines", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, newStore(), { width: 390, height: 844 });
-    await page.click("#cdMenu");
     await page.waitForFunction(() => document.body.classList.contains("gf-side-open"));
-    await page.click("#cdSideMore");
-    await page.click('.gf-moremenu [data-side-more="permissions"]');
+    await page.click("#phMenu"); await page.click('.ph-draw [data-go="permissions"]');
     await ready(page);
     assert.equal(await page.evaluate(() => document.body.classList.contains("gf-side-open")), false);
     assert.equal(new URL(page.url()).pathname, "/permissions");

@@ -13,6 +13,7 @@ const shot = async (p, n) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }
 const inBrowser = (fn) => async () => { const b = await chromium.launch(); try { await fn(b); } finally { await b.close(); } };
 const SCREENS = ["/", "/settings/profile", "/settings/general", "/settings/activity", "/permissions", "/pages", "/schedule", "/plugins/skills", "/plugins/connectors", "/memory", "/docs"];
 const fits = async (p, what) => { const m = await misfits(p); assert.deepEqual({ wide: m.wide, out: m.out }, { wide: 0, out: [] }, what); assert.deepEqual(m.small, [], what + ": a typing box under 16px makes an iPhone zoom in"); };
+// (2026-12-25: the list is the app's first screen, and what the sidebar had is under its three lines; phone-list-1225.test.mjs has the rest.)
 const burger = (p) => p.tap("#cdMenu");
 const sideOpen = (p) => p.evaluate(() => document.body.classList.contains("gf-side-open"));
 // (The phone's status bar and home bar, as an iPhone reports them.)
@@ -42,19 +43,16 @@ test("PH2 signed out: the front page and the sign-in card fit; on its side no do
   }
 }));
 
-test("PH3 the sidebar: opens, a chat picked closes it, a tap beside it closes it, no shadow on the chat while closed", skip, inBrowser(async (b) => {
+test("PH3 the list: the arrow shows it, a chat picked opens over it, each page of its menu fits and goes back, no shadow on the chat", skip, inBrowser(async (b) => {
   const s = await site(b, { ua: PHONE_UA }), p = s.page; await p.waitForSelector("#cdLog");
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#gfSideWrap")).boxShadow), "none", "closed: no shadow over the chat's edge");
   await burger(p); await p.waitForTimeout(300); assert.equal(await sideOpen(p), true); await fits(p, "sidebar open"); await shot(p, "side");
-  assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector("#gfSideWrap")).boxShadow), "none");
-  await p.touchscreen.tap(375, 500); await p.waitForTimeout(250); assert.equal(await sideOpen(p), false);
-  await burger(p); await p.waitForTimeout(300); await p.tap('#gfRecents .gf-item[data-chat="c1"]'); await p.waitForTimeout(300); assert.equal(await sideOpen(p), false);
-  for (const q of ["#cdSidePages", "#cdSideSchedule", "#cdSidePlugins", "#cdSideMemory", "#gfGear"]) {
-    if (!(await p.locator(q).count())) continue;
-    if (!(await p.locator("#cdMenu").isVisible().catch(() => false))) await p.goBack();
-    await burger(p); await p.waitForTimeout(300); await p.tap(q); await p.waitForSelector(".cd-page"); await p.waitForTimeout(200);
+  await p.tap('#gfRecents .gf-item[data-chat="c1"]'); await p.waitForTimeout(300); assert.equal(await sideOpen(p), false);
+  await burger(p);
+  for (const go of ["pages", "schedule", "skills", "memory", "permissions", ""]) {
+    const q = '.ph-draw [data-go="' + go + '"]:not(.ph-who)'; await p.tap("#phMenu"); await p.tap(q); await p.waitForSelector(".cd-page"); await p.waitForTimeout(200);
     assert.equal(await sideOpen(p), false, q); await fits(p, q);
-    await p.locator(".cd-page button:has-text('Back to'), .cd-set-page button:has-text('Back to')").first().tap(); await p.waitForSelector("#cdLog");
+    await p.locator(".cd-page-back, .cd-set-back, .cd-set-page button:has-text('Back')").first().tap(); await p.waitForFunction(() => window.gfPhoneUI.listOpen());
   }
   assert.deepEqual(s.errors, []);
 }));
@@ -64,10 +62,10 @@ test("PH4 on its side the chats can be reached and opened (none showed), the acc
     const s = await site(b, { width: w, height: h, ua: PHONE_UA }), p = s.page; await p.waitForSelector("#cdLog");
     if (w <= 760) { await burger(p); await p.waitForTimeout(300); }
     await shot(p, "side-" + w);
-    assert.ok((await box(p, "#gfRecents")).h > 300, "the chats have room at " + w + "x" + h);
+    assert.ok((await box(p, "#gfRecents")).h > (w <= 760 ? 150 : 300), "the chats have room at " + w + "x" + h);
     const it = p.locator('#gfRecents .gf-item[data-chat="x5"]'); await it.scrollIntoViewIfNeeded();
     const r = await box(p, '#gfRecents .gf-item[data-chat="x5"]'); assert.ok(r.top >= 0 && r.bottom <= h && r.h > 20);
-    await p.locator("#gfGear").scrollIntoViewIfNeeded(); await p.tap("#gfGear"); await p.waitForSelector(".cd-set-page");
+    if (w <= 760) { await p.tap("#phMenu"); await p.locator(".ph-draw .ph-who").scrollIntoViewIfNeeded(); await p.tap(".ph-draw .ph-who"); } else { await p.locator("#gfGear").scrollIntoViewIfNeeded(); await p.tap("#gfGear"); } await p.waitForSelector(".cd-set-page");
     assert.deepEqual(s.errors, []); await s.ctx.close();
   }
 }));
@@ -76,13 +74,14 @@ test("PH5 the notch and the home bar: the sidebar and a page's window keep clear
   const s = await site(b, { ua: PHONE_UA }), p = s.page; await p.waitForSelector("#cdLog"); await notch(s, { top: 59, bottom: 34, topMax: 59, bottomMax: 34 });
   assert.ok((await box(p, "#cdMenu")).top >= 59);
   await burger(p); await p.waitForTimeout(300);
-  assert.ok((await box(p, "#cdSideNew")).top >= 59 && (await box(p, ".gf-colbrand")).top >= 59, "the sidebar's top"); assert.ok((await box(p, "#gfGear")).bottom <= 810, "the account row");
+  assert.ok((await box(p, "#phAdd")).top >= 59 && (await box(p, "#phTitle")).top >= 59, "the list's top"); assert.ok((await box(p, '.gf-tab[data-agent="coder"]')).bottom <= 811, "the two buttons");
+  await p.tap("#phMenu"); await p.waitForTimeout(300); assert.ok((await box(p, ".ph-draw h2")).top >= 59 && (await box(p, ".ph-draw .ph-who")).bottom <= 811, "the menu"); await p.keyboard.press("Escape");
   const t = await site(b, { ua: PHONE_UA, start: "/pages" }), q = t.page; await notch(t, { top: 59, bottom: 34, topMax: 59, bottomMax: 34 });
   await q.waitForSelector(".cd-pgc-prev"); await q.locator(".cd-pgc-prev").first().click({ force: true }); await q.waitForSelector("#cdPageWin");
   const w = await box(q, "#cdPageWin"); assert.ok(w.top >= 59 && w.bottom <= 810 && w.h > 600, JSON.stringify(w));
   // On its side the notch is at the left.
   const l = await site(b, { width: 740, height: 360, ua: PHONE_UA }); await l.page.waitForSelector("#cdLog"); await notch(l, { left: 59, right: 59, bottom: 21, leftMax: 59, rightMax: 59, bottomMax: 21 });
-  assert.ok((await box(l.page, "#cdMenu")).left >= 59); await burger(l.page); await l.page.waitForTimeout(300); assert.ok((await box(l.page, "#cdSideNew")).left >= 59);
+  assert.ok((await box(l.page, "#cdMenu")).left >= 59); await burger(l.page); await l.page.waitForTimeout(300); assert.ok((await box(l.page, "#phMenu")).left >= 59);
 }));
 
 test("PH6 typing: the keyboard up with a long message keeps the box and its row on screen; menus open inside the screen; turning keeps the words", skip, inBrowser(async (b) => {
@@ -92,7 +91,7 @@ test("PH6 typing: the keyboard up with a long message keeps the box and its row 
   const i = await box(p, "#cdIn"), m = await box(p, "#cdPlanSw"); assert.ok(i.top > 0 && i.h > 60 && m.bottom <= 461, JSON.stringify({ i, m }));
   await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(300); assert.equal(await p.inputValue("#cdIn"), long, "turned: the words are kept"); await fits(p, "turned");
   await p.setViewportSize({ width: 390, height: 844 }); await p.fill("#cdIn", "");
-  for (const [q, menu] of [["#cdModelEff", ".cd-mdd-menu, .cd-mdd-pop, [role=menu]"], ["#cdShare", ".cd-sure-box"], [".cd-bglink", ".cd-bgp"]]) {
+  for (const [q, menu] of [["#cdModelEff", ".cd-mdd-menu, .cd-mdd-pop, [role=menu]"], [".cd-bglink", ".cd-bgp"]]) {
     await p.tap(q); await p.waitForTimeout(300); const r = await p.evaluate((x) => { const n = [...document.querySelectorAll(x)].find((y) => y.checkVisibility()); const c = n && n.getBoundingClientRect(); return c && [c.left >= 0, c.right <= innerWidth, c.top >= 0, c.bottom <= innerHeight + 1]; }, menu);
     assert.deepEqual(r, [true, true, true, true], q); await fits(p, q); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   }
