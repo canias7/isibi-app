@@ -92,3 +92,16 @@ test("Privacy and Terms speak of paying only while plans are on", async () => {
   for (const p of ["/terms", "/privacy"]) assert.doesNotMatch(await get(p, false), /Stripe|\$20/);
   assert.match(await get("/terms", true), /\$20 a month, or \$200 a year[\s\S]*plus tax[\s\S]*renews by itself, every month or every year[\s\S]*cancel any time[\s\S]*within 14 days of buying[\s\S]*Changes to the service/); assert.match(await get("/privacy", true), /never reaches us/); assert.doesNotMatch(await get("/terms", true), /trial/i);
 });
+
+test("PW-MV a Mate's voice chat with plans on: the line is this server's own address (counted), never the AI's; no plan, no talk and no new line; ending always works", async () => {
+  const { mateVoiceRoute } = await import("../src/gloopy-voice.mjs"), { bucketOf } = await import("./fixtures/mate-rig.mjs");
+  const env = planEnv("on", { CODER_TOKEN_KEY: "t".repeat(40), CODER_PUBLIC_URL: "https://coder.gofarther.dev" }), T = "taaaaaaaa1", b = bucketOf(); let out = 0;
+  const go = (uid, body, e = env) => mateVoiceRoute(new Request("https://gofarther.dev/api/coder/voice/mate", { method: "POST", body: JSON.stringify(body) }), e, b, uid, Date.now(), async () => { out++; return new Response(JSON.stringify({ value: "s" })); }, "p@x.test");
+  await member(env, "u1");
+  assert.equal((await go("u1", { op: "start", talk: T, mate: "gloopy-main", name: "Rosa" })).status, 200);
+  const p = await (await go("u1", { op: "line", talk: T })).json();
+  assert.match(p.url, /^wss:\/\/gofarther\.dev\/api\/coder\/voice\/line\?model=/); assert.equal((await readPass(env, p.token)).uid, "u1"); assert.equal(out, 0, "no key was asked for");
+  const no = await go("u9", { op: "start", talk: T, mate: "gloopy-main", name: "Rosa" }); assert.equal(no.status, 402); assert.ok((await no.json()).error);
+  assert.equal((await go("u9", { op: "line", talk: T })).status, 402); assert.equal((await go("u9", { op: "end", talk: T })).status, 200);
+  const off = await (await go("u1", { op: "line", talk: T }, planEnv("off"))).json(); assert.match(off.url, /^wss:\/\/api\.x\.ai\//); assert.equal(out, 1);
+});
