@@ -93,6 +93,10 @@ for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM6 " + wh
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/" + (x.phone ? "phone" : "desk") + "-50-stopped.png" });
   x.steps([say("", [call("bash", { command: "echo one" }, "c1")]), say("Halfway.")]); await p.click('#gfGloopyApp [data-resume="again"]'); await x.see("Halfway."); await r.settle(); assert.equal(await mine("Where is it?"), 2);
   await x.send("And the other one?"); await x.see("Halfway."); await r.settle(); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp [data-resume]"));
+  // Something was done already before it stopped: Resume, which goes on from there.
+  const key = [...r.bucket.m.keys()].find((k) => /gloopy-chat-[^/]+\/events\.json$/.test(k)), at = Date.now();
+  await r.bucket.put(key, JSON.stringify([{ at, type: "user", text: "Sort them" }, { at: at + 1, type: "bash", id: "z1", command: "ls" }, { at: at + 2, type: "result", id: "z1", code: 0, output: "a" }, { at: at + 3, type: "error", lost: true, text: "Mate's computer stopped while it was working." }]));
+  await x.reload(); await x.see("Resume"); x.steps([say("Going on.")]); await p.click('#gfGloopyApp [data-resume="lost"]'); await x.see("Going on."); assert.equal(await mine("Your computer stopped. Carry on"), 1);
 });
 
 walk("WM7: a slow start says it is working at once, a second message waits its turn, and a reload in the middle loses neither", DESK, async (x) => {
@@ -106,12 +110,12 @@ walk("WM7: a slow start says it is working at once, a second message waits its t
 const PIC = "data:image/jpeg;base64,/9j/" + "A".repeat(200), WHY = "the safe space its commands run in could not start on this computer, so nothing was run, and nothing outside it may be. It is tried again with your next message, and your files are as they were before this step.";
 for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM8 " + where + ": an account from before the new name reads Mate; a step that did not run keeps its title and says the whole reason below; one picture of the page, not two; a line about its computer is said once; nothing refused is asked for", o, async (x) => {
   const { p, r } = x, at = Date.now() - 60000, key = "coder/u1/gloopy-main/"; let n = 0; const e = (o) => ({ at: at + ++n * 1000, ...o });
-  await x.make("Rosa", "Watch"); await r.go("gloopy"); const m = r.bucket.read(key + "meta.json"), box = { type: "error", once: true, text: "Mate's computer can't run commands right now." };
+  await r.go("gloopy"); const m = r.bucket.read(key + "meta.json"), box = { type: "error", once: true, text: "Mate's computer can't run commands right now." };
   await r.bucket.put(key + "meta.json", JSON.stringify({ ...m, name: "Gloopy", title: "Gloopy", turn: 2, saved: 2 }));
   await r.bucket.put(key + "events.json", JSON.stringify([e({ type: "user", text: "Look at example.com" }), e(box), e({ type: "bash", id: "b1", tool: "browser", verb: "Opened", command: "https://example.com" }), e({ type: "result", id: "b1", code: 0, output: "ok", thumbs: [PIC] }), e({ type: "done", text: "Here it is.", shots: [PIC] }),
     e({ type: "user", text: "List my files" }), e(box), e({ type: "bash", id: "b2", command: "ls -la", desc: "List files in my work folder" }), e({ type: "result", id: "b2", code: -1, ran: false, output: WHY }), e({ type: "done", text: "I could not." })]));
-  r.pageAsks.length = 0; await x.reload(); await x.side(); await p.click('[data-gl="gloopy-main"]'); await x.see("I could not.");
-  const text = await p.innerText("#gfGloopyApp"); assert.doesNotMatch(text, /Gloopy/); assert.equal(await p.textContent(".gls-me b"), "Mate"); assert.equal(await p.getAttribute("#cdIn", "placeholder"), "Message Mate");
+  r.pageAsks.length = 0; await x.reload(); await x.see("I could not.");
+  const text = await p.innerText("#gfGloopyApp"); assert.doesNotMatch(text, /Gloopy/); assert.equal(await p.textContent(".gls-me b"), "Mate"); assert.equal(await p.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Message Mate");
   for (const b of await p.locator("#gfGloopyApp [data-grp], #gfGloopyApp .cd-steps-row, #gfGloopyApp [data-group]").all()) await b.click().catch(() => {});
   assert.equal(await p.locator('#gfGloopyApp .cd-err').count(), 1); const [u, err] = await p.evaluate(() => [document.querySelector("#gfGloopyApp .cd-user"), document.querySelector("#gfGloopyApp .cd-err")].map((q) => q.getBoundingClientRect().top)); assert.ok(u < err, "after the message");
   assert.equal(await p.locator('#gfGloopyApp img[src^="data:image/jpeg"]').count(), 1);
