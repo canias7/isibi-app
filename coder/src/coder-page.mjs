@@ -9,7 +9,8 @@ const CSP = [
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data:",
   // The page talks only to its own address (sign-in goes through the Worker).
-  "connect-src 'self'",
+  // (And, for a Mate's voice chat, straight to Grok's live voice with a pass from the Worker: public/mate-voice.js.)
+  "connect-src 'self' wss://api.x.ai",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

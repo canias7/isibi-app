@@ -4473,6 +4473,27 @@ answers a person's reply once; a push that changes no lines keeps the earlier
 result ("skipped — no new changes", or "not repeated — earlier findings still
 open"). Its permissions and events are in the steps under "The GitHub App".
 
+## Talking with a Mate (2026-12-25)
+
+The voice button in a Mate's chat, on the website, the phone app and the desktop app, for Cloud and Local Mates. The desktop voice (below) is
+not touched by it.
+
+- `public/mate-voice.js` runs the talk and draws it; `public/mate-voice-logic.js` has the parts without a page (what the voice is told, its five
+  tools, which cards may be answered aloud, what counts as a yes, the sums behind the sound); `mate-voice-worklet.js` is the microphone.
+- The sound goes straight from the device to Grok's live voice with a pass for one line (`POST /voice/mate {op:"line"}`, `src/gloopy-voice.mjs`,
+  `voicePass` in `coder-voice-live.mjs`). The page's rules allow that one address (`connect-src`, `coder-page.mjs`). No sound is stored.
+- The voice has no tools of its own but `give_work`, `check_work`, `stop_work`, `answer_ok` and `end_talk`. `give_work` sends an ordinary message to
+  the Mate's chat: the person's words as heard, then what the voice understood (hidden when drawn). So the Mate's Permissions decide, and there
+  is no Permissions row for the voice.
+- Lines said without work are saved by `POST /projects/<mate>/voice`; while a job runs they wait in `voice-lines.json` and land when it is over. A
+  Local Mate's are kept by the desktop app (`gloopy-here.js`, `chat-store.js` `said`).
+- A card's spoken yes needs a clear yes in the person's own words, said after the question, and a card `mayVoice` allows; for a Cloud Mate the
+  server checks the card again (`by: "voice"`). Never "always".
+- Limits: the line closes after 20 quiet seconds and opens at the next word; the talk ends after 10 quiet minutes without work, or after an
+  hour (the server gives no pass past it). One talk for an account: `coder/<uid>/mate-voice/talk.json`.
+- Off without `XAI_API_KEY`, or with the variable `MATE_VOICE` set to `off`.
+- Tests: `test/mate-voice-1225.test.mjs`, `test/mate-voice-page-1225.test.mjs`, with a stand-in for the voice (`test/fixtures/fake-voice.mjs`).
+
 ## Voice mode: one chat at a time (desktop app, 2026-12-17)
 
 The voice view (`desktop/voice.html`, `voice-overlay.js`) is the desktop app (2026-12-19): it opens when Go Farther starts and

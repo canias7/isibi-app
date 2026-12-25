@@ -52,7 +52,7 @@ export function gloopyFields(b, was = null) {
   }
   if (b.sound !== undefined) {
     const s = b.sound, now = cleanSound(s, was && was.sound);
-    if (!s || typeof s !== "object" || !["voice", "lang", "speed"].some((k) => s[k] !== undefined) || ["voice", "lang"].some((k) => s[k] !== undefined && now[k] !== s[k]) || (s.speed !== undefined && Math.abs(now.speed - s.speed) > 0.051)) return { error: "Give sound: a voice, a language and a speed from 0.7 to 1.5." };
+    if (!s || typeof s !== "object" || !["voice", "lang", "speed"].some((k) => s[k] !== undefined) || ["voice", "lang"].some((k) => s[k] !== undefined && now[k] !== s[k]) || (s.speed !== undefined && (typeof s.speed !== "number" || Math.abs(now.speed - s.speed) > 0.051))) return { error: "Give sound: a voice, a language and a speed from 0.7 to 1.5." };
     set.sound = now;
   }
   return { set };
