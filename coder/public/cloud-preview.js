@@ -25,8 +25,11 @@
       '<div class="cv-ports" id="cvPorts" role="tablist" aria-label="Ports" hidden></div><div class="cv-body" id="cvBody"></div>';
     document.body.append(el);
     $('cvForm').addEventListener('submit', (e) => {
-      e.preventDefault(); const m = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0)?(?::(\d{1,5}))?(\/\S*)?$/i.exec($('cvAt').value.trim());
-      if (!m || (!m[1] && !V.port)) { paint(); return; }
+      e.preventDefault(); const m = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0)?(?::?(\d+))?(\/\S*)?$/i.exec($('cvAt').value.trim());
+      // (An address it can't show is said, and stays said until another is asked for. It did nothing at all. 2026-12-25)
+      const bad = (t) => { V.err = t; V.typed = true; paint(); };
+      if (!m || (!m[1] && !V.port)) return bad('Type where your app runs, like localhost:3000.');
+      if (m[1] && !(Number(m[1]) > 0 && Number(m[1]) < 65536)) return bad('A port is a number from 1 to 65535.');
       if (m[1]) V.port = Number(m[1]); V.path = m[2] || '/'; $('cvAt').blur(); load();
     });
     return el;
@@ -51,7 +54,7 @@
   /** The app's address, good for one opening. */
   const address = async () => { const r = await H.call(at(), { method: 'POST', body: JSON.stringify({ port: V.port, path: V.path }) }).catch(() => null); return r && r.status === 200 && r.data && /^https:\/\//.test(r.data.url || '') ? { url: r.data.url } : { error: (r && r.data && r.data.error) || 'Check your connection.' }; };
   async function load() {
-    const id = V.id, port = V.port; V.err = ''; V.busy = !V.src; paint();
+    const id = V.id, port = V.port; V.err = ''; V.typed = false; V.busy = !V.src; paint();
     const a = await address(); if (!V.open || V.id !== id || V.port !== port) return;
     V.busy = false; if (a.url) { V.src = a.url; V.n++; } else V.err = a.error; paint();
   }
@@ -61,7 +64,7 @@
     const id = V.id, r = await H.call(at()).catch(() => null); if (!V.open || V.id !== id) return;
     clearTimeout(V.timer);
     if (r && r.status === 200 && r.data && r.data.ok) {
-      const had = V.port; V.off = r.data.off === true; V.asleep = r.data.asleep === true && !V.src; V.err = V.src ? V.err : ''; if (!r.data.asleep || !V.ports) V.ports = r.data.ports || [];
+      const had = V.port; V.off = r.data.off === true; V.asleep = r.data.asleep === true && !V.src; V.err = V.src || V.typed ? V.err : ''; if (!r.data.asleep || !V.ports) V.ports = r.data.ports || [];
       if (V.off) return paint();
       if (!V.port && V.ports.length) V.port = V.ports[0];
       // (The app that was shown stopped: said, once it is really gone.)
@@ -70,7 +73,7 @@
     } else if (!V.src) { V.ports = V.ports || []; V.err = (r && r.data && r.data.error) || 'Check your connection.'; paint(); }
     V.timer = setTimeout(look, V.src ? 10000 : 4000);
   }
-  function open_() { window.gfCloudPane.only('preview'); if (V.id !== P.id) Object.assign(V, { id: P.id, ports: null, port: 0, path: '/', src: '', err: '', asleep: false, off: false, gone: false }); V.open = true; pane().hidden = false; place(); paint(); told(); look(); }
+  function open_() { window.gfCloudPane.only('preview'); if (V.id !== P.id) Object.assign(V, { id: P.id, ports: null, port: 0, path: '/', src: '', err: '', typed: false, asleep: false, off: false, gone: false }); V.open = true; pane().hidden = false; place(); paint(); told(); look(); }
   function shut() { if (!V.open) return; V.open = false; clearTimeout(V.timer); const el = $('cvPane'); if (el) { el.hidden = true; $('cvBody').innerHTML = ''; $('cvBody')._html = ''; } V.src = ''; place(); told(); if (V.port) V.port = 0; }
   const told = () => window.dispatchEvent(new CustomEvent('gf:cloud-preview'));
   window.gfCloudPane.add('preview', shut);
@@ -83,7 +86,7 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('[data-cv]'); if (!b || !H || !P) return; const a = b.dataset.cv;
     if (a === 'toggle') { if (V.open && V.id === P.id) shut(); else open_(); } else if (a === 'shut') shut(); else if (a === 'reload') load(); else if (a === 'tab') newTab();
-    else if (a === 'again') { V.err = ''; if (V.port) load(); else { V.ports = null; paint(); look(); } } else if (a === 'phone') { V.phone = !V.phone; paint(); }
+    else if (a === 'again') { V.err = ''; V.typed = false; if (V.port) load(); else { V.ports = null; paint(); look(); } } else if (a === 'phone') { V.phone = !V.phone; paint(); }
     else if (a === 'port') { V.port = Number(b.dataset.port); V.path = '/'; V.src = ''; load(); }
   });
   window.gfCloudPreview = {

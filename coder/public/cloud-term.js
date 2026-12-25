@@ -22,7 +22,7 @@
   window.addEventListener('gf:cloud-files', () => { if (window.gfCloudFiles && window.gfCloudFiles.on && P && window.gfCloudFiles.on(P)) for (const k of Object.keys(PANES)) PANES[k](); });
 
   let H = null, P = null;
-  const T = { id: '', open: false, tabs: [], cur: '', say: '', bad: '', asleep: false, big: false, w: 0, ctrl: false, stream: null, run: 0 };
+  const T = { svc: '', id: '', open: false, tabs: [], cur: '', say: '', bad: '', asleep: false, big: false, w: 0, ctrl: false, stream: null, run: 0 };
   const me = Math.random().toString(36).slice(2, 10);
   const MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
   const TOUCH = () => matchMedia('(pointer: coarse)').matches;
@@ -116,9 +116,11 @@
     return x;
   }
   function drop(x) { if (x.xt) x.xt.dispose(); x.el.remove(); T.tabs = T.tabs.filter((y) => y !== x); if (T.cur === x.id) T.cur = T.tabs.length ? T.tabs[T.tabs.length - 1].id : ''; }
+  // (Which start of the computer's service this page's terminals are from: one missing from the same start was closed somewhere else.)
+  const goneSaid = (run) => (run && T.svc ? (run === T.svc ? 'This terminal was closed from another window or device.' : 'This terminal closed: your cloud computer started again.') : 'This terminal closed: from another window or device, or as your cloud computer started again.');
   function ended(x, end) {
     if (x.end) return; x.end = end || { code: 0 }; x.live = false;
-    x.xt.write('\r\n[' + (end.why === 'idle' ? 'This terminal was closed: nobody used it for a while.' : end.why === 'gone' ? 'This terminal closed: your cloud computer started again.' : 'The shell ended.') + ' Close this tab, or open a new one with +.]\r\n');
+    x.xt.write('\r\n[' + (end.why === 'idle' ? 'This terminal was closed: nobody used it for a while.' : end.why === 'gone' ? goneSaid(end.run) : 'The shell ended.') + ' Close this tab, or open a new one with +.]\r\n');
   }
 
   // ── What is typed ──
@@ -132,7 +134,7 @@
       x.out = x.out.slice(n);
       for (let i = 0; i < 6 && !ok && !x.end; i++) {
         const r = await H.call(at('input'), { method: 'POST', body: JSON.stringify({ id: x.id, from: me, seq, data: part }) }).catch(() => ({ status: 0 }));
-        if (r.status === 200) { ok = true; if (r.data && r.data.asleep) { T.asleep = true; x.out = ''; paint(); } else if (r.data && r.data.gone) ended(x, { why: 'gone' }); } else if (r.status >= 400 && r.status < 500 && r.status !== 429) break; else await nap(400 * 2 ** i);
+        if (r.status === 200) { ok = true; if (r.data && r.data.asleep) { T.asleep = true; x.out = ''; paint(); } else if (r.data && r.data.gone) ended(x, { why: 'gone', run: r.data.run }); } else if (r.status >= 400 && r.status < 500 && r.status !== 429) break; else await nap(400 * 2 ** i);
       }
       if (!ok && !x.end) { x.out = ''; x.xt.write('\r\n[What you typed did not reach your cloud computer. Check your connection and type it again.]\r\n'); }
     }
@@ -152,7 +154,7 @@
     let bad = 0;
     while (T.open && run === T.run && !document.hidden) {
       const ctrl = T.stream = new AbortController(), id = T.id;
-      const r = await H.call(at('stream') + '?at=' + T.tabs.filter((x) => x.live && !x.end).map((x) => x.id + '.' + x.at).join(','), { signal: ctrl.signal, stream: true }).catch(() => ({ status: 0 }));
+      const r = await H.call(at('stream') + '?at=' + T.tabs.filter((x) => x.live || x.end).map((x) => x.id + '.' + x.at).join(','), { signal: ctrl.signal, stream: true }).catch(() => ({ status: 0 }));
       if (run !== T.run || T.id !== id) { ctrl.abort(); return; }
       let again = false; const res = r.stream || r.res, live = res && res.body && /event-stream/.test(res.headers.get('content-type') || '');
       if (live) again = await read(res, () => run === T.run);
@@ -179,8 +181,9 @@
     if (T.say === 'Connecting again…') { T.say = ''; paint(); }
     if (Array.isArray(e.list)) {
       const ids = new Set(e.list.map((r) => r.id)); let drew = false;
-      for (const r of e.list) { let x = T.tabs.find((y) => y.id === r.id); if (!x) { x = tabOf(r.id, r.n); drew = true; } x.n = r.n; x.running = r.busy; if (!r.end && !x.end) x.live = true; if (r.end) x.ending = r.end; }
-      for (const x of T.tabs) if (x.live && !ids.has(x.id)) ended(x, { why: 'gone' });
+      for (const r of e.list) { let x = T.tabs.find((y) => y.id === r.id); if (!x && gone.has(r.id)) continue; if (!x) { x = tabOf(r.id, r.n); drew = true; } x.n = r.n; x.running = r.busy; if (!r.end && !x.end) x.live = true; if (r.end) x.ending = r.end; }
+      for (const x of T.tabs) if (x.live && !ids.has(x.id)) ended(x, { why: 'gone', run: e.run });
+      if (e.run) T.svc = e.run;
       if (!T.cur && T.tabs.length) { T.cur = T.tabs[T.tabs.length - 1].id; drew = true; }
       paint(); if (drew) fit();
       // (The last of what it printed comes just after.)
@@ -190,6 +193,13 @@
   }
 
   // ── Opened, closed ──
+  /** Closed here: its tab doesn't come back while the computer still names it (it did, 2026-12-25). One it couldn't be told of does. */
+  const gone = new Set();
+  async function close(x) {
+    const where = at('close'); gone.add(x.id); let ok = false;
+    for (let i = 0; i < 5 && !ok; i++) { if (i) await nap(500 * 2 ** i); const r = await H.call(where, { method: 'POST', body: JSON.stringify({ id: x.id }) }).catch(() => ({ status: 0 })); ok = r.status === 200 || (r.status >= 400 && r.status < 500 && r.status !== 429); }
+    if (!ok) gone.delete(x.id);
+  }
   async function add(id) {
     const chat = T.id; T.bad = ''; T.asleep = false; T.say = 'Opening a terminal…'; paint();
     try { await loadXterm(); } catch (e) { T.say = ''; T.bad = 'The terminal’s screen didn’t load.'; return paint(); }
@@ -212,7 +222,7 @@
     pane().hidden = false; place(); paint(); told();
     const live = T.tabs.filter((x) => !x.end); if (live.length) { listen(); const c = cur(); if (c) c.xt.focus(); return; }
     T.say = 'Opening a terminal…'; paint();
-    const chat = T.id, r = await H.call(at('')).catch(() => ({ status: 0, data: null })), l = (r.data && r.data.terms) || [];
+    const chat = T.id, r = await H.call(at('')).catch(() => ({ status: 0, data: null })), l = ((r.data && r.data.terms) || []).filter((x) => !gone.has(x.id));
     if (!T.open || T.id !== chat) return;
     if (r.status === 200 && l.some((x) => !x.end)) {
       try { await loadXterm(); } catch (e) { T.say = ''; T.bad = 'The terminal’s screen didn’t load.'; return paint(); }
@@ -240,7 +250,7 @@
     else if (a === 'again') add(); else if (a === 'wake') { const c = cur(); if (c && !c.end) c.live = false; add(c && !c.end ? c.id : ''); }
     else if (a === 'big') { T.big = !T.big; T.w = 0; place(); }
     else if (a === 'tab' && x) { T.cur = x.id; paint(); fit(); x.xt.focus(); }
-    else if (a === 'close' && x) { H.call(at('close'), { method: 'POST', body: JSON.stringify({ id: x.id }) }).catch(() => {}); x.end = x.end || { code: 0 }; drop(x); if (!T.tabs.length) shut(); else { paint(); fit(); } }
+    else if (a === 'close' && x) { close(x); x.end = x.end || { code: 0 }; drop(x); T.bad = ''; if (!T.tabs.length) shut(); else { paint(); fit(); } }
   });
 
   // ── Copy, paste, clear, select all, find: the local terminal's own keys and menu (coder.js deskTermKey) ──

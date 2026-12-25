@@ -65,25 +65,62 @@ export const cloudTasksStopped = () => new Response(JSON.stringify({ error: { me
 /** A chat's crons and wake-up, each checked again. */
 export const GH_EVENT_GONE = "GitHub-event tasks are no longer offered: a scheduled task runs on a time (or its web address).";
 
-export async function readCrons(bucket, uid, chat) {
-  const d = await getJson(bucket, cronsKey(uid, chat), null);
+/**
+ * WRITTEN AS WHAT CHANGED (2026-12-25). A run reads the list, opens a chat (GitHub, a computer that wakes: seconds, or a minute) and
+ * then writes; a task made, edited, turned off or deleted on the page meanwhile was undone by that. So what is written is the
+ * difference since it was read, put onto the list as it is now. `READ`: what each list was when it was read.
+ */
+const READ = new WeakMap();
+const asRead = (d) => { READ.set(d, JSON.stringify(d)); return d; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** Items by id: what `mine` added, changed or removed since `base`, on `now`. */
+function onto(base, mine, now) {
+  const by = (l) => new Map((l || []).map((x) => [x.id, x])), b = by(base), m = by(mine), n = by(now);
+  const one = (x) => {
+    const was = b.get(x.id), is = m.get(x.id); if (!was || !is) return x;
+    const out = { ...x };
+    for (const k of new Set([...Object.keys(was), ...Object.keys(is)])) {
+      if (same(was[k], is[k])) continue;
+      if (k === "runs") out.runs = [...(x.runs || []), ...is.runs.filter((r) => ![...(was.runs || []), ...(x.runs || [])].some((y) => same(y, r)))].slice(-50);
+      else if (k === "hooks") out.hooks = onto(was.hooks, is.hooks, x.hooks);
+      else if ((k === "next" || k === "fire") && !same(x[k], was[k])) continue; // (given another time meanwhile, or turned off)
+      else if (is[k] === undefined) delete out[k]; else out[k] = is[k];
+    }
+    return out;
+  };
+  return [...(now || []).filter((x) => m.has(x.id) || !b.has(x.id)).map(one), ...(mine || []).filter((x) => !b.has(x.id) && !n.has(x.id))];
+}
+async function writeChanged(bucket, key, data, stored, shape) {
+  const base = READ.has(data) ? JSON.parse(READ.get(data)) : null;
+  let next = data;
+  if (!base) await putJson(bucket, key, shape(data));
+  else await updateJson(bucket, key, (raw) => {
+    const now = stored(raw); next = { ...now, items: onto(base.items, data.items, now.items) };
+    for (const k of new Set([...Object.keys(base), ...Object.keys(data)])) if (k !== "items" && !same(base[k], data[k]) && !(k === "wake" && !same(now.wake, base.wake))) next[k] = data[k];
+    return shape(next);
+  }, { tries: 10 });
+  asRead(data);
+  return next;
+}
+export const readCrons = async (bucket, uid, chat) => asRead(cronsOf(await getJson(bucket, cronsKey(uid, chat), null)));
+function cronsOf(d) {
   return { items: (d && Array.isArray(d.items) ? d.items : []).map(cleanCron).filter(Boolean).slice(0, 50), wake: cleanWake(d && d.wake), hour: d && typeof d.hour === "string" ? d.hour : "", runs: d && Number.isInteger(d.runs) && typeof d.hour === "string" ? d.runs : 0, ...(d && cleanLoopRun(d.loopRun) ? { loopRun: cleanLoopRun(d.loopRun) } : {}), ...(d && Number(d.held) > 0 ? { held: Number(d.held) } : {}) };
 }
 /** The wake-up whose run is going on (for the loop's keep-alive check-in): its prompt, reason and start, and whether it was the check-in. */
 const cleanLoopRun = (x) => { const w = cleanWake(x); return w ? { ...w, ...(x.keepalive === true ? { keepalive: true } : {}) } : null; };
 export async function writeCrons(bucket, uid, email, chat, data) {
+  data = await writeChanged(bucket, cronsKey(uid, chat), data, cronsOf, (x) => ({ items: x.items, wake: x.wake, hour: x.hour || "", runs: x.runs || 0, ...(x.loopRun ? { loopRun: x.loopRun } : {}), ...(x.held ? { held: x.held } : {}) }));
   const next = [...data.items.map((c) => c.fire ?? c.next), ...(data.wake ? [data.wake.at] : [])].filter(Number.isFinite).reduce((m, t) => (m === null || t < m ? t : m), null);
   if (!data.items.length && !data.wake && !data.loopRun) { await drop(bucket, cronsKey(uid, chat)); await drop(bucket, cronDueKey(uid, chat)); return; }
-  await putJson(bucket, cronsKey(uid, chat), { items: data.items, wake: data.wake, hour: data.hour || "", runs: data.runs || 0, ...(data.loopRun ? { loopRun: data.loopRun } : {}), ...(data.held ? { held: data.held } : {}) });
   if (next === null) await drop(bucket, cronDueKey(uid, chat)); else await putJson(bucket, cronDueKey(uid, chat), { uid, email: String(email || ""), chat, next });
 }
-export async function readTriggers(bucket, uid) {
-  const d = await getJson(bucket, triggersKey(uid), null);
+export const readTriggers = async (bucket, uid) => asRead(triggersOf(await getJson(bucket, triggersKey(uid), null)));
+function triggersOf(d) {
   return { items: (d && Array.isArray(d.items) ? d.items : []).map((x) => { const t = cleanTrigger(x); return t && Number(x.held) > 0 ? { ...t, held: Number(x.held) } : t; }).filter(Boolean).slice(0, 50), back: d ? d.back === true : true, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0 };
 }
 export async function writeTriggers(bucket, uid, email, data) {
+  data = await writeChanged(bucket, triggersKey(uid), data, triggersOf, (x) => ({ items: x.items, day: x.day, runs: x.runs, ...(x.back === true ? { back: true } : {}) }));
   const next = data.items.filter((t) => t.enabled && Number.isFinite(t.next)).reduce((m, t) => (m === null || t.next < m ? t.next : m), null);
-  await putJson(bucket, triggersKey(uid), { items: data.items, day: data.day, runs: data.runs, ...(data.back === true ? { back: true } : {}) });
   if (next === null) await drop(bucket, trigDueKey(uid)); else await putJson(bucket, trigDueKey(uid), { uid, email: String(email || ""), next });
 }
 

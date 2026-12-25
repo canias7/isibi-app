@@ -342,8 +342,8 @@ import { nativeReady, cleanNative } from "./coder-push-native.mjs";
 import { cloudTerm } from "./coder-cloudterm.mjs";
 import { cloudHandoff } from "./coder-handoff.mjs";
 import { chatPreview } from "./coder-apppreview.mjs";
-import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
-import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList } from "./coder-envroutes.mjs";
+import { listEnvs, readEnvData, changeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
+import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList, SECRETS_MAX, UNREADABLE } from "./coder-envroutes.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
@@ -393,6 +393,8 @@ import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, i
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
 const MAX_PROJECTS = 50;
+/** How long a new chat may take to be made: the same one asked for meanwhile waits for it (`cid`). */
+const NEW_CHAT_MS = 30_000;
 /** The chats a scheduled task, a review or a fix opened by itself, at most (2026-12-24): counted apart from the person's own. */
 export const MAX_AUTO_PROJECTS = 200;
 const AUTO_KINDS = ["schedule", "review", "fix"];
@@ -407,6 +409,26 @@ const CONNECTOR_NOTE_MAX = 20_000;
  * most this many wait at once, kept with the chat (queue.json).
  */
 export const QUEUE_MAX = 20;
+/**
+ * A CHANGE TO WHAT WAITS (2026-12-25): made to the line as it is at that moment, and again when another change got in first: two
+ * messages sent at the same moment both wait, and one sent as an earlier one goes out is not lost with it. `fn(line)` answers the new
+ * line, or undefined to leave it. Answers the line.
+ */
+async function changeWaiting(bucket, uid, id, fn) {
+  const { value } = await updateJson(bucket, keyOf(uid, id, "queue.json"), (q) => fn(Array.isArray(q) ? q.filter(Boolean) : []), { tries: 12 });
+  return Array.isArray(value) ? value.filter(Boolean) : [];
+}
+/** What has gone out (or was read) leaves the line. */
+const noLongerWaits = (bucket, uid, id, qids) => { const gone = qids instanceof Set ? qids : new Set(qids); return changeWaiting(bucket, uid, id, (q) => (q.some((x) => gone.has(x.qid)) ? q.filter((x) => !gone.has(x.qid)) : undefined)); };
+/** One more waits: { queue }, with `twin` when this same message waits already (`mid`), or `full`. */
+async function nowWaits(bucket, uid, id, entry) {
+  let twin = null, full = false;
+  const queue = await changeWaiting(bucket, uid, id, (q) => {
+    twin = (entry.mid && q.find((x) => x.mid === entry.mid)) || null; full = !twin && q.length >= QUEUE_MAX;
+    return twin || full ? undefined : [...q, entry];
+  });
+  return { queue, twin, full };
+}
 /** The owner's /compact, which waits in line as a command does (audit M-b-24). */
 export const isCompactCmd = (t) => /^\/compact(?:\s|$)/i.test(String(t || "").trim());
 /**
@@ -1213,17 +1235,26 @@ async function changeMeta(bucket, key, change) {
   }
 }
 /**
+ * WHAT A PERSON SET ON THE CHAT MEANWHILE (2026-12-25): a start and a job's end write the chat's record from the copy they read, which
+ * can be a minute old (a computer waking up, a push), so a mode, a name, an archive or a connector set meanwhile was undone by them.
+ * `base`: the copy they read; `now`: the record as it is; `next`: what they are about to write. Answers what to put over `next`.
+ */
+export function setMeanwhile(base, now, next = base) {
+  const out = {}, b = base || {}, n = now || {}, differs = (x, y, k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]);
+  if (n.titleCustom === true && (differs(n, b, "title") || b.titleCustom !== true)) Object.assign(out, { title: n.title, titleCustom: true });
+  if (differs(n, b, "modeAt")) for (const k of ["mode", "modeAt", "modeBefore"]) out[k] = n[k];
+  for (const k of ["archived", "connectorsOff", "toolsOff", "autoCompactWindow", "goal", "visibility", "base"]) if (differs(n, b, k) && !differs(next, b, k)) out[k] = n[k];
+  return out;
+}
+/**
  * THE CHAT'S PERMISSION MODE CHANGED (the page's mode menu, /plan): only the mode is written, on the chat as it is now, so a
  * job's end saved meanwhile is never undone. `modeAt`: when the owner picked it (a card's switch older than that is not kept).
  */
 // (`modeBefore`: what the chat was in when it went to Plan, for a hook's approval of the plan, which goes back to it.)
 const beforePlan = (meta, mode) => (mode === "plan" && meta.mode !== "plan" ? { modeBefore: meta.mode === "auto" ? "auto" : "default" } : {});
 async function saveMode(bucket, uid, id, mode) {
-  const now = await getJson(bucket, keyOf(uid, id, "meta.json"), null);
-  if (!now) return null;
-  const next = { ...now, ...beforePlan(now, mode), mode, modeAt: Date.now() };
-  await saveMeta(bucket, uid, next);
-  return next;
+  const { value } = await updateJson(bucket, keyOf(uid, id, "meta.json"), (now) => (now ? { ...now, ...beforePlan(now, mode), mode, modeAt: Date.now() } : undefined));
+  return value;
 }
 /** The owner's variable and key values a chat must never keep, and this job's (sealed when it started; used up here). */
 // (`keep`: the job's hide.json is only read, not deleted: a push mid-job hides the same values, and the end-of-job save still
@@ -1646,7 +1677,7 @@ async function claimStart(bucket, uid, meta, metaKey, mid, said = "", { guard = 
     if (now.value && now.value.status === "running" && meta.status !== "running") return null;
     if (now.value && Number(now.value.turn) !== Number(meta.turn)) return null;
     if (now.value && rewindingOf(now.value)) return null;
-    if (!(await putMetaIf(bucket, metaKey, marked, now.etag))) return null;
+    if (!(await putMetaIf(bucket, metaKey, { ...marked, ...setMeanwhile(meta, now.value) }, now.etag))) return null;
   } else await saveMeta(bucket, uid, marked);
   const ours = (cur) => { const s = startingOf(cur); return !!s && s.id === id; };
   return {
@@ -1657,7 +1688,7 @@ async function claimStart(bucket, uid, meta, metaKey, mid, said = "", { guard = 
       const cur = await getVersioned(bucket, metaKey);
       if (!ours(cur.value) && !(cur.value && cur.value.status === "running" && cur.value.start === id)) return false;
       if (!guard) { await saveMeta(bucket, uid, { ...meta, starting: null }); return true; }
-      return putMetaIf(bucket, metaKey, { ...meta, starting: null }, cur.etag);
+      return putMetaIf(bucket, metaKey, { ...meta, ...setMeanwhile(meta, cur.value), starting: null }, cur.etag);
     },
   };
 }
@@ -2691,7 +2722,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // count toward it.)
     // (A chat a scheduled task, a review or a fix opens by itself, `auto`, is counted apart: they never use up the person's own.)
     const auto = AUTO_KINDS.includes(body.auto) ? body.auto : "", autoOn = auto ? { auto } : {}, most = auto ? MAX_AUTO_PROJECTS : MAX_PROJECTS;
-    if (index.filter((x) => x && x.where !== "local" && !!x.auto === !!auto).length >= most) return json({ error: auto ? "At most " + most + " chats started by tasks, reviews and fixes: delete the ones you no longer need." : "at most " + most + " projects" }, 409);
+    if (index.filter((x) => x && x.where !== "local" && !!x.auto === !!auto).length >= most) return json({ error: auto ? "At most " + most + " chats started by tasks, reviews and fixes: delete the ones you no longer need." : "You have " + most + " cloud chats, the most an account can have. Delete one you no longer need (archived ones count too)." }, 409);
     const repo = String(body.repo || "").trim();
     // THE SAME NEW CHAT ASKED FOR TWICE (the frontend audit of 2026-11-24: a double click on a repository, or a request the
     // browser sent again, made two chats): the page names each new chat it asks for (`cid`), and a second request with the
@@ -2699,10 +2730,19 @@ export async function handleCoder(request, env, ctx, deps) {
     const cid = typeof body.cid === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.cid) ? body.cid : "";
     const cidKey = cid ? "coder/" + uid + "/newchat/" + cid + ".json" : "";
     if (cidKey) {
-      const made = await getJson(bucket, cidKey, null);
-      const had = made && typeof made.id === "string" ? await getJson(bucket, keyOf(uid, made.id, "meta.json"), null) : null;
-      if (had) return json({ ok: true, project: had, again: true });
+      // (Both at the same moment too, 2026-12-25: the first marks the name before it makes the chat, and the second waits for it.)
+      for (const until = Date.now() + NEW_CHAT_MS; ; ) {
+        const made = await getJson(bucket, cidKey, null);
+        const had = made && typeof made.id === "string" ? await getJson(bucket, keyOf(uid, made.id, "meta.json"), null) : null;
+        if (had) return json({ ok: true, project: had, again: true });
+        const busy = (x) => !!x && x.id === undefined && Date.now() - (Number(x.at) || 0) < NEW_CHAT_MS;
+        if (busy(made) && Date.now() < until) { await new Promise((ok) => setTimeout(ok, 100)); continue; }
+        let mine = false;
+        await updateJson(bucket, cidKey, (x) => { mine = JSON.stringify(x) === JSON.stringify(made); return mine ? { at: Date.now() } : undefined; });
+        if (mine) break;
+      }
     }
+    const made = await (async () => {
     // START FROM SCRATCH (2026-12-24): a cloud chat with an empty folder of its own on the account's machine; no GitHub needed.
     if (!repo && body.scratch === true) {
       const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: cloudMode(body.mode, await settingsOf(bucket, uid)) }), name: SCRATCH_NAME, scratch: true, ...(body.modePicked === true ? { modePicked: true } : {}) };
@@ -2784,6 +2824,11 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!meta.readOnly) await bucket.put(branchKey(repo, meta.branch), JSON.stringify({ uid, id }), { httpMetadata: { contentType: "application/json" } });
     if (cidKey) await putJson(bucket, cidKey, { id, at: Date.now() }).catch(() => {});
     return json({ ok: true, project: meta });
+    })().catch((e) => ({ fail: e }));
+    // (Not made: asked for again, it is made then.)
+    if (cidKey && (made.fail || made.status !== 200) && typeof bucket.delete === "function") await bucket.delete(cidKey).catch(() => {});
+    if (made.fail) throw made.fail;
+    return made;
   }
 
   const id = parts[1];
@@ -2833,15 +2878,12 @@ export async function handleCoder(request, env, ctx, deps) {
   // Claude Code sends them next"), in the order typed; the ones the lost job had read are dropped, never sent again.
   const sendQueuedNext = async (readQids = []) => {
     const read = new Set(readQids);
-    const queued = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-    const waiting = (Array.isArray(queued) ? queued : []).filter((q) => q && !read.has(q.qid));
-    if (waiting.length !== (Array.isArray(queued) ? queued.length : 0)) await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+    const waiting = await noLongerWaits(bucket, uid, id, read);
     const first = nextQueued(waiting);
     if (!first.length) return false;
     const r2 = await self("/message", { text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...(first.some((q) => q.card) ? { card: true } : {}), ...queuedMid(first) }).catch(() => null);
     if (!r2 || r2.status !== 200) return false;
-    const sent = new Set(first.map((q) => q.qid));
-    await putJson(bucket, keyOf(uid, id, "queue.json"), (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).filter((q) => q && !sent.has(q.qid)));
+    await noLongerWaits(bucket, uid, id, first.map((q) => q.qid));
     return true;
   };
   // (A job that ended on the machine and is not saved yet is saved now, as the page's next look saves it: the chat as it is then.)
@@ -2883,14 +2925,11 @@ export async function handleCoder(request, env, ctx, deps) {
    */
   const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false }) => {
     const who = isGloopy(meta) ? "Mate" : "Coder";
-    const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-    // (The same message again, already waiting: answered as its first copy was.)
-    const twin = mid ? queue.find((q) => q && q.mid === mid) : null;
-    if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue, project: meta });
-    if (queue.length >= QUEUE_MAX) return json({ error: QUEUE_MAX + " messages are already waiting for " + who + ". Wait for it to read them." }, 429);
     const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(later ? { later: true } : {}), ...(mid ? { mid } : {}) };
-    const waiting = [...queue, entry];
-    await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+    const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
+    // (The same message again, already waiting: answered as its first copy was.)
+    if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue: waiting, project: meta });
+    if (full) return json({ error: QUEUE_MAX + " messages are already waiting for " + who + ". Wait for it to read them." }, 429);
     // (Queued for later: kept from the running job, as a command is, and sent when it ends.)
     // (The live test of 2026-11-24: a message sent while the chat still read "running", but the machine's job had already
     // ended, was answered "not running" and waited for ever, shown as sent with no reply. Now the ended job is saved at
@@ -2906,14 +2945,13 @@ export async function handleCoder(request, env, ctx, deps) {
     if (after && after.status !== "running") {
       const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
       if (Array.isArray(still) && still.some((q) => q && q.qid === entry.qid)) {
-        const left = still.filter((q) => q && q.qid !== entry.qid);
-        await putJson(bucket, keyOf(uid, id, "queue.json"), left);
+        const left = await noLongerWaits(bucket, uid, id, [entry.qid]);
         const r2 = await self("/message", { text: said, fromQueue: true, ...(mid ? { mid } : {}) }).catch(() => null);
         if (r2 && r2.status === 200) { const got = await r2.json().catch(() => ({})); return json({ ...got, queue: left, reload: true }); }
         // (Not started: back in line, as it was, and the owner told why, never shown as sent with no reply.)
-        await putJson(bucket, keyOf(uid, id, "queue.json"), [...left, entry]);
+        const back = await changeWaiting(bucket, uid, id, (q) => { const at = q.findIndex((x) => x.at > entry.at); return at < 0 ? [...q, entry] : [...q.slice(0, at), entry, ...q.slice(at)]; });
         const why = r2 ? await r2.clone().json().then((x) => String((x && x.error) || ""), () => "") : "";
-        return json({ ok: true, queued: true, qid: entry.qid, queue: [...left, entry], project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
+        return json({ ok: true, queued: true, qid: entry.qid, queue: back, project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
       }
     } else if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) {
       // (The save just made sent it as the next message: the page follows the chat.)
@@ -2967,7 +3005,7 @@ export async function handleCoder(request, env, ctx, deps) {
     for (const x of handed) await post("/queue", { project: id, qid: x.qid, text: x.text }).catch(() => null);
     if (handed.length) {
       const ids = new Set(handed.map((x) => x.qid));
-      await putJson(bucket, keyOf(uid, id, "queue.json"), (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).map((x) => (x && ids.has(x.qid) ? (({ later: _l, ...rest }) => rest)(x) : x)));
+      await changeWaiting(bucket, uid, id, (q) => q.map((x) => (ids.has(x.qid) ? (({ later: _l, ...rest }) => rest)(x) : x)));
     }
     const m = await post("/bgmove", { project: id }).then((r) => r.json()).catch(() => null);
     if (m && m.ok === true) return json({ ok: true, moved: true, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) });
@@ -3347,12 +3385,11 @@ export async function handleCoder(request, env, ctx, deps) {
         if (Array.isArray(queue) && queue.length && inLine) {
           const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(mid ? { mid } : {}) };
           const first = nextQueued([...queue, entry]);
-          await putJson(bucket, keyOf(uid, id, "queue.json"), [...queue, entry]);
+          await changeWaiting(bucket, uid, id, (q) => [...q, entry]);
           const r2 = await self("/message", { text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...(mid && first.includes(entry) ? { mid } : {}) }).catch(() => null);
           const got = r2 ? await r2.json().catch(() => ({})) : { error: "Coder's machine could not be started. Try again in a minute." };
           const sent = new Set(r2 && r2.status === 200 ? first.map((q) => q.qid) : [entry.qid]);
-          const left = (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).filter((q) => q && !sent.has(q.qid));
-          await putJson(bucket, keyOf(uid, id, "queue.json"), left);
+          const left = await noLongerWaits(bucket, uid, id, sent);
           // (Started: the page loads the chat, as after a job's end; not started: this message is given back, the others wait.)
           return r2 && r2.status === 200 ? json({ ...got, queue: left, reload: true }) : json({ ...got, closed: closedShown }, r2 ? r2.status : 502);
         }
@@ -3364,13 +3401,10 @@ export async function handleCoder(request, env, ctx, deps) {
           if (got.error) return got.error;
           takeUp = got;
         } else {
-          const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-          const twin = mid ? queue.find((q) => q && q.mid === mid) : null;
-          if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue, project: meta });
-          if (queue.length >= QUEUE_MAX) return json({ error: QUEUE_MAX + " messages are already waiting for Coder. Wait for it to read them." }, 429);
           const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(laterOf(body, shell, said) ? { later: true } : {}), ...(mid ? { mid } : {}) };
-          const waiting = [...queue, entry];
-          await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+          const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
+          if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue: waiting, project: meta });
+          if (full) return json({ error: QUEUE_MAX + " messages are already waiting for Coder. Wait for it to read them." }, 429);
           return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta });
         }
       }
@@ -3434,13 +3468,10 @@ export async function handleCoder(request, env, ctx, deps) {
         if (same.done) return same.done;
         const queueable = now.status === "running" && !review && !wake && !takeUp && !byGloopy && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: "Coder is still working on the last message" }, 409);
-        const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-        const twin = mid ? queue.find((q) => q && q.mid === mid) : null;
-        if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue, project: now });
-        if (queue.length >= QUEUE_MAX) return json({ error: QUEUE_MAX + " messages are already waiting for Coder. Wait for it to read them." }, 429);
         const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(laterOf(body, shell, said) ? { later: true } : {}), ...(mid ? { mid } : {}) };
-        const waiting = [...queue, entry];
-        await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+        const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
+        if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue: waiting, project: now });
+        if (full) return json({ error: QUEUE_MAX + " messages are already waiting for Coder. Wait for it to read them." }, 429);
         return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: now });
       }
       mark("claim");
@@ -3576,11 +3607,14 @@ export async function handleCoder(request, env, ctx, deps) {
       // list then carries the job on. (Keys added by the Worker work during the
       // setup too: the job is "running" by then.) Not if it was stopped meanwhile, or another start took the chat (lostStart).
       mark("job");
-      if (!(await claim.held())) return lostStart();
+      // (Written over the chat as it is now, with what the person set while its computer woke up: setMeanwhile.)
+      { let mine = false, set = {};
+        await updateJson(bucket, metaKey, (cur) => { const at = startingOf(cur); mine = !!at && at.id === claim.id; if (!mine) return undefined; set = setMeanwhile(meta, cur); return { ...next, ...set }; }, { tries: 10 });
+        if (!mine) return lostStart();
+        Object.assign(next, set); meta = { ...meta, ...set }; }
       mark("held");
-      // (These three together, all before the machine is asked: 2026-11-15.)
+      // (These two together, before the machine is asked: 2026-11-15.)
       await Promise.all([
-        saveMeta(bucket, uid, next),
         // THIS JOB'S KEY VALUES, kept sealed until it ends, so they stay hidden in
         // its chat even if the owner removes the key meanwhile (the audit, 2026-11-06).
         jobValues.length ? seal(env, jobValues).then((box) => bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box }))) : null,
@@ -3680,7 +3714,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const ids = new Set(list.map((c) => c.id));
       const off = (Array.isArray(b2.off) ? b2.off : []).map(String).filter((x) => ids.has(x)).slice(0, 50);
       const toolsOff = (Array.isArray(b2.toolsOff) ? b2.toolsOff : []).map(String).filter((x) => ids.has(x.split(":")[0])).slice(0, 500);
-      await saveMeta(bucket, uid, { ...meta, connectorsOff: off, toolsOff });
+      const { res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, connectorsOff: off, toolsOff }));
+      if (res) return res;
       meta.connectorsOff = off; meta.toolsOff = toolsOff;
     }
     const off = Array.isArray(meta.connectorsOff) ? meta.connectorsOff : [], toolsOff = Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
@@ -4166,6 +4201,7 @@ export async function handleCoder(request, env, ctx, deps) {
       ended.endNote = bg ? { turn: meta.turn, events: fresh.slice(own0) } : null;
       // (Archived or unarchived while this save was on its way: as it is now, not as this request read it.)
       { const rec = await getJson(bucket, metaKey, null); if (rec) { if (rec.archived) ended.archived = rec.archived; else delete ended.archived;
+        Object.assign(ended, setMeanwhile(meta, rec, ended));
         // (And a switch moved, or a pull request closed, while the turn worked.)
         for (const k of ["autofix", "fixes"]) if (!Object.hasOwn(afMeta, k) && JSON.stringify(rec[k]) !== JSON.stringify(meta[k])) ended[k] = rec[k]; } }
       if (ended.archived && background.length) await stopBackground(background);
@@ -4199,19 +4235,15 @@ export async function handleCoder(request, env, ctx, deps) {
       // queued, they go out without another key press, in the order you typed them"): the next message starts now, and the
       // page loads the chat to follow it.
       const read = new Set(Array.isArray(s.result.readQueued) ? s.result.readQueued : []);
-      const queued = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-      let waiting = queued.filter((q) => q && !read.has(q.qid));
       // (Written only when something left the line: 2026-11-16.)
-      if (waiting.length !== queued.length) await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+      let waiting = await noLongerWaits(bucket, uid, id, read);
       // (Not while a card its job paused on waits: they go to Coder in the turn its answer takes up again.)
       const first = parkRec ? [] : nextQueued(waiting);
       if (first.length) {
         const headers = new Headers(request.headers); headers.set("content-type", "application/json");
         const r2 = await handleCoder(new Request(new URL(request.url).origin + "/api/coder/projects/" + encodeURIComponent(id) + "/message", { method: "POST", headers, body: JSON.stringify({ text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...queuedMid(first) }) }), env, ctx, deps).catch(() => null);
         if (r2 && r2.status === 200) {
-          const sent = new Set(first.map((q) => q.qid));
-          waiting = (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).filter((q) => q && !sent.has(q.qid));
-          await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+          waiting = await noLongerWaits(bucket, uid, id, first.map((q) => q.qid));
           const nowMeta = await getJson(bucket, metaKey, ended);
           return json({ ok: true, events: [...(s.events || []), ...(pushNote ? [fresh.at(-1)] : [])], next: s.next || since, running: false, project: nowMeta, queue: waiting, reload: true });
         }
@@ -4219,8 +4251,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // never waits for ever: audit M-b-24.)
         if (first.length === 1 && first[0].cmd && r2 && r2.status === 400) {
           const why = await r2.json().catch(() => ({}));
-          waiting = (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).filter((q) => q && q.qid !== first[0].qid);
-          await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+          waiting = await noLongerWaits(bucket, uid, id, [first[0].qid]);
           const nev = { at: Date.now(), type: "note", text: String((why && why.error) || "The /compact could not run.").slice(0, 300) };
           const evs0 = await getJson(bucket, keyOf(uid, id, "events.json"), []);
           await putJson(bucket, keyOf(uid, id, "events.json"), [...evs0, nev].slice(-MAX_EVENTS));
@@ -4253,8 +4284,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!m) return json({ ok: false, error: "Coder's machine could not be reached. Try again in a moment.", queue }, 502);
       if (m.read === true) return json({ ok: false, read: true, error: "Coder has already read it, so it stays in the conversation.", queue }, 409);
     }
-    const left = (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).filter((x) => x && x.qid !== q.qid);
-    await putJson(bucket, keyOf(uid, id, "queue.json"), left);
+    const left = await noLongerWaits(bucket, uid, id, [q.qid]);
     return json({ ok: true, removed: true, text: q.text, queue: left });
   }
 
@@ -4436,8 +4466,9 @@ export async function handleCoder(request, env, ctx, deps) {
     let made = null;
     if (!pr) { made = await openPullRequest(t.token, meta.repo, { head: meta.branch, base: meta.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution), draft: ask.draft === true }, fetchFn).catch(() => ({ why: GITHUB_UNREACHED })); pr = made && made.number ? made : null; }
     if (!pr) return json({ error: "GitHub would not open the pull request: " + prFailNote(meta.repo, meta.base, meta.branch, made, "there may be nothing new on the branch compared with " + meta.base) }, 502);
-    const next = { ...meta, pr, at: Date.now() };
-    await saveMeta(bucket, uid, next);
+    // (On the chat as it is now: GitHub took its time, and a message may have started meanwhile.)
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, pr, at: Date.now() }));
+    if (res) return res;
     return json({ ok: true, url: pr.url, number: pr.number, project: next });
   }
 
@@ -4730,6 +4761,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!withRepo(meta, got.x)) return json({ error: "This chat has had " + REPO_SLOTS_MAX + " other repositories already. Start a new chat for this one." }, 409);
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => ((cur.repos || []).some((r) => r.repo === got.x.repo) || (cur.repos || []).length >= REPOS_MORE ? cur : withRepo(cur, got.x) || cur));
     if (res) return res;
+    // (Others were added at the same moment and it was one too many: said, not "Added". 2026-12-25)
+    if (!(next.repos || []).some((r) => r.repo === got.x.repo)) return json({ error: "at most " + REPOS_MORE + " more repositories in one chat" }, 400);
     await ownBranches(bucket, uid, id, [{ ...extraIn(next, got.x.repo) }].filter((x) => x.repo)).catch(() => {});
     await saySo("Added " + got.x.repo + " (from " + got.x.base + ")." + (got.x.readOnly ? " It is read-only for you: changes stay in this chat." : "") + " Coder opens it with your next message.");
     return json({ ok: true, project: next, ...(await events()) });
@@ -4754,8 +4787,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
     const r = await ghRead(t.token, "/repos/" + meta.repo + "/branches/" + encodeURIComponent(base), { fetchFn });
     if (!r.ok) return json({ error: meta.repo + " has no branch named " + base }, 404);
-    const next = { ...meta, base };
-    await saveMeta(bucket, uid, next);
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, base }));
+    if (res) return res;
     return json({ ok: true, project: next });
   }
   // SHARE, PRIVATE OR PUBLIC (MISS-54): the chat's visibility, and the record a link is read through.
@@ -4773,8 +4806,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (had && had.uid !== uid) return json({ error: "This chat can't be shared: its link is taken. Start a new chat to share it." }, 409);
       await bucket.put(sharedKey(id), JSON.stringify({ uid, id }), { httpMetadata: { contentType: "application/json" } });
     } else if (typeof bucket.delete === "function") await bucket.delete(sharedKey(id));
-    const next = { ...now, visibility: body.visibility };
-    await saveMeta(bucket, uid, next);
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, visibility: body.visibility }));
+    if (res) return res;
     return json({ ok: true, visibility: body.visibility, project: away ? keptView(next) : next });
   }
   // /goal (Claude Code's, 2026-11-23; container/coder-goal.mjs): sets the chat's goal (the page then sends the condition as
@@ -4814,22 +4847,23 @@ export async function handleCoder(request, env, ctx, deps) {
   const readEnv2 = async () => readEnvData(env, bucket, uid, await theEnvId());
   // (Every chat of this environment that is working now gets a change on its machine: coder-envroutes.mjs.)
   const reachRunning = async (cur) => reachEnv({ env, bucket, uid, envId: await theEnvId(), cur, container: deps.container, own: meta });
-  const saveEnv = async (e) => writeEnvData(env, bucket, uid, await theEnvId(), e);
   // A KEY FROM THE AI'S CARD, for this chat's environment (its checks: secretFrom, coder-envroutes.mjs). DELETE ?id= (or ?host=).
   // (GET, a Mate's: which keys it has, for its Vault's Keys. Never a value.)
   if (action === "secret" && request.method === "GET" && isGloopy(meta)) return json({ ok: true, secrets: secretList((await readEnv2()).secrets) });
   if (action === "secret" && (request.method === "POST" || request.method === "DELETE")) {
-    const cur = await readEnv2();
-    if (request.method === "DELETE") cur.secrets = secretsWithout(cur.secrets, url.searchParams.get("id") || url.searchParams.get("host"));
-    else {
-      let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
+    let body = {}, cur = null, wrong = null; if (request.method === "POST") { try { body = (await request.json()) || {}; } catch { body = {}; } }
+    // (Changed as they are at that moment: two keys saved at once are both kept.)
+    await changeEnvData(env, bucket, uid, await theEnvId(), (d) => {
+      wrong = d.unreadable && !isGloopy(meta) ? { error: UNREADABLE, status: 409 } : null; if (wrong) return null;
+      if (request.method === "DELETE") return (cur = { ...d, secrets: secretsWithout(d.secrets, url.searchParams.get("id") || url.searchParams.get("host")) });
       // (Gloopy's card replaces a site's key, as before; one is removed in its Vault, Keys.)
-      const r = secretFrom(body, cur.secrets, { replace: isGloopy(meta) && !Array.isArray(body.hosts) });
-      if (r.error) return json({ error: r.error, ...(r.existing ? { existing: r.existing } : {}) }, r.status);
-      cur.secrets = [...cur.secrets.filter((s) => s.id !== r.sec.id), r.sec];
-      if (cur.secrets.length > 20) return json({ error: "at most 20 secrets per environment" }, 400);
-    }
-    await saveEnv(cur);
+      const r = secretFrom(body, d.secrets, { replace: isGloopy(meta) && !Array.isArray(body.hosts) });
+      if (r.error) { wrong = r; return null; }
+      const secrets = [...d.secrets.filter((s) => s.id !== r.sec.id), r.sec];
+      if (secrets.length > SECRETS_MAX) { wrong = { error: "An environment can have at most " + SECRETS_MAX + " saved keys.", status: 400 }; return null; }
+      return (cur = { ...d, secrets });
+    });
+    if (wrong) return json({ error: wrong.error, ...(wrong.existing ? { existing: wrong.existing } : {}) }, wrong.status);
     return json({ ok: true, secrets: secretList(cur.secrets), reached: await reachRunning(cur) });
   }
 
@@ -4842,14 +4876,14 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "files" && request.method === "GET" && parts[3]) {
     const f = await attachOf(bucket, uid, id, String(parts[3]));
     if (!f) return json({ error: "That file is no longer kept." }, 404);
-    return new Response(f.body, { status: 200, headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=\"" + f.item.name.replace(/["\\]/g, "_") + "\"", "x-file-name": encodeURIComponent(f.item.name), "cache-control": "no-store" } });
+    return new Response(f.body, { status: 200, headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=\"" + f.item.name.replace(/[^\x20-\x7e]|["\\]/g, "_") + "\"; filename*=UTF-8''" + encodeURIComponent(f.item.name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16)), "x-file-name": encodeURIComponent(f.item.name), "cache-control": "no-store" } });
   }
   if (action === "files" && request.method === "PUT") {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > ATTACH_FILE_MAX) return json({ error: "That file is over " + ATTACH_FILE_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, ATTACH_FILE_MAX);
+    if (!bytes) return json({ error: "That file is over " + ATTACH_FILE_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepAttach(bucket, uid, id, { name, bytes: new Uint8Array(await request.arrayBuffer()) });
+    const r = await keepAttach(bucket, uid, id, { name, bytes });
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, file: { id: r.id, name: r.name, size: r.size } });
   }
   if (action === "files" && request.method === "GET") {
@@ -4991,7 +5025,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const first = nextQueued(queue);
       if (first.length) {
         const r2 = await self("/message", { text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...queuedMid(first) }).catch(() => null);
-        if (r2 && r2.status === 200) { const sent = new Set(first.map((q) => q.qid)); await putJson(bucket, keyOf(uid, id, "queue.json"), (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).filter((q) => q && !sent.has(q.qid))); }
+        if (r2 && r2.status === 200) await noLongerWaits(bucket, uid, id, first.map((q) => q.qid));
       }
       return json({ ok: true, reload: true });
     }
@@ -5591,9 +5625,7 @@ async function gloopyState(g) {
     // WHAT THE OWNER QUEUED AND GLOOPY DID NOT READ goes out now, as Coder's (2026-12-01): here, so it goes with the tab closed
     // too (the every-minute look asks for this state). Not while a card waits: its answer's run ends the same way.
     const read = new Set(Array.isArray(s.result.readQueued) ? s.result.readQueued : []);
-    const queued = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-    const waiting = (Array.isArray(queued) ? queued : []).filter((q) => q && !read.has(q.qid));
-    if (waiting.length !== (Array.isArray(queued) ? queued.length : 0)) await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+    const waiting = await noLongerWaits(bucket, uid, id, read);
     // (Then whoever is to speak next in a group, and what was handed over.)
     const onward = async () => { const p = g.moveMates().catch(() => {}); if (g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(p); else await p; };
     if (typeof g.sendQueuedNext === "function" && (await gloopyNext(g, waiting.length > 0 && !want && !asked))) return json({ ok: true, events: s.events || [], next: s.next || since, running: false, project: (await getJson(bucket, g.metaKey, ended)) || ended, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), reload: true });
@@ -6386,11 +6418,11 @@ export async function coderJobFile(request, env, bucket, put = false) {
   // A FILE THE JOB SENDS THE OWNER (Claude Code's SendUserFile; batch 8, MISS-55): kept with the chat as an attached file is,
   // marked as sent by Coder, within the chat's limits (none is ever dropped); the owner downloads it from the chat.
   if (put) {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > ATTACH_FILE_MAX) return json({ error: "That file is over " + ATTACH_FILE_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, ATTACH_FILE_MAX);
+    if (!bytes) return json({ error: "That file is over " + ATTACH_FILE_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(request.headers.get("x-file-name") || ""); } catch { name = ""; }
-    const kept = await keepAttach(bucket, m[1], m[2], { name, bytes: new Uint8Array(await request.arrayBuffer()), out: true });
+    const kept = await keepAttach(bucket, m[1], m[2], { name, bytes, out: true });
     return kept.error ? json({ error: kept.error }, 400) : json({ id: kept.id, name: kept.name, size: kept.size });
   }
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }

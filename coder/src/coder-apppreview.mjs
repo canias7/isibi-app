@@ -14,6 +14,7 @@
 // ANOTHER SITE CAN'T USE THE COOKIE: a request that comes from another address is answered only when it opens a page (the pane does).
 import { getJson } from "./coder-store.mjs";
 import { placeShut } from "./team-place.mjs";
+import { bodyUpTo } from "./host-cloud.mjs";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const COOKIE = "__Host-gfpv", TICKET_MS = 60_000, COOKIE_MS = 8 * 60 * 60 * 1000, BODY_MAX = 10 * 1024 * 1024;
@@ -59,7 +60,7 @@ export async function chatPreview({ request, env, uid, id, meta, call, now = Dat
   if (request.method !== "POST") return json({ error: "method" }, 405);
   if (!host) return json({ error: "Preview isn’t set up yet." }, 409);
   let b; try { b = (await request.json()) || {}; } catch { b = {}; }
-  const port = Number(b.port); if (!Number.isInteger(port) || port < 1 || port > 65535) return json({ error: "bad port" }, 400);
+  const port = Number(b.port); if (!Number.isInteger(port) || port < 1 || port > 65535) return json({ error: "A port is a number from 1 to 65535." }, 400);
   const to = String(b.path || "/"), path = /^\/(?![/\\])[^\s\\]{0,1000}$/.test(to) ? to : "/";
   const t = await seal(env, "ticket", { u: uid, c: id, p: port, x: now() + TICKET_MS });
   return json({ ok: true, url: "https://" + (await labelOf(env, uid, id, port)) + "." + host + "/__preview/open?t=" + t + "&to=" + encodeURIComponent(path) });
@@ -102,7 +103,7 @@ export async function handlePreview(request, env, { chatOf, now = Date.now } = {
   const headers = []; request.headers.forEach((v, k) => { if (!DROP_IN.test(k) && k !== "cookie") headers.push([k, k === "origin" || k === "referer" ? v.split(url.origin).join("http://localhost:" + who.p) : v]); });
   const mine = String(request.headers.get("cookie") || "").split(";").map((c) => c.trim()).filter((c) => c && !c.startsWith(COOKIE + "=")).join("; "); if (mine) headers.push(["cookie", mine]);
   headers.push(["accept-encoding", "identity"], ["x-forwarded-proto", "https"], ["x-forwarded-host", url.host]);
-  let body = ""; if (!["GET", "HEAD"].includes(request.method)) { const b = new Uint8Array(await request.arrayBuffer()); if (b.length > BODY_MAX) return new Response("That is too big for the preview.", { status: 413 }); body = b64(b); }
+  let body = ""; if (!["GET", "HEAD"].includes(request.method)) { const b = await bodyUpTo(request, BODY_MAX); if (!b) return new Response("That is too big for the preview.", { status: 413 }); body = b64(b); }
   const r = await chat.fetch(new Request("http://coder/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: who.c, port: who.p, method: request.method, path: url.pathname + url.search, headers, body }) })).catch(() => null);
   if (!r || !r.ok || !r.body || /^application\/json/.test(r.headers.get("content-type") || "")) {
     const d = r ? await r.json().catch(() => ({})) : {};

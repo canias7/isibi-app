@@ -104,7 +104,9 @@ export function nextCron(expr, after, tz = "UTC") {
     // Standard cron: with both day fields restricted, either one matching is enough.
     const dayOk = c.domAll && c.dowAll ? true : c.domAll ? c.dow.has(wd) : c.dowAll ? c.dom.has(d) : c.dom.has(d) || c.dow.has(wd);
     if (!dayOk) continue;
-    for (const h of hours) for (const mi of mins) { const t = cronInstant(y, m, d, h, mi, tz); if (t > after) return t; }
+    // (Today's times that passed long ago aren't reckoned: a clock change moves one by two hours at most. "* * * * *" late in the
+    // day took a hundred milliseconds, and the check of 200 of them half a minute. 2026-12-25.)
+    for (const h of hours) for (const mi of mins) { if (!i && h * 60 + mi < start.h * 60 + start.mi - 180) continue; const t = cronInstant(y, m, d, h, mi, tz); if (t > after) return t; }
   }
   return null;
 }
@@ -127,10 +129,10 @@ export function cronInstant(y, m, d, h, mi, tz) {
   return hi;
 }
 
-/** The shortest gap, in minutes, between its next `n` runs after `from` (Infinity when it runs once or never). */
-export function shortestGap(expr, from, n = 60, tz = "UTC") {
+/** The shortest gap, in minutes, between its next `n` runs after `from` (Infinity when it runs once or never); the first one under `under` ends the look. */
+export function shortestGap(expr, from, n = 60, tz = "UTC", under = 0) {
   let prev = nextCron(expr, from, tz), gap = Infinity;
-  for (let i = 0; i < n && prev !== null; i++) { const t = nextCron(expr, prev, tz); if (t === null) break; gap = Math.min(gap, (t - prev) / MIN); prev = t; }
+  for (let i = 0; i < n && prev !== null; i++) { const t = nextCron(expr, prev, tz); if (t === null) break; gap = Math.min(gap, (t - prev) / MIN); if (gap < under) break; prev = t; }
   return gap;
 }
 
@@ -203,7 +205,7 @@ export function checkCron(raw, now = Date.now(), limits = cronLimits(), tz = "UT
   const zone = zoneOf(tz);
   const next = nextCron(c, now, zone);
   if (next === null) throw new Error("cron: “" + c.text + "” never matches in the next year");
-  if (recurring && limits.minMinutes > 1 && shortestGap(c, now, 60, zone) < limits.minMinutes) throw new Error("cron: at most once every " + limits.minMinutes + " minutes");
+  if (recurring && limits.minMinutes > 1 && shortestGap(c, now, 60, zone, limits.minMinutes) < limits.minMinutes) throw new Error("cron: at most once every " + limits.minMinutes + " minutes");
   const job = { id: hex(8), cron: c.text, prompt, recurring, durable: x.durable === true, tz: zone, at: now, next, ...(recurring ? { expires: now + RECURRING_DAYS * DAY } : {}) };
   return { ...job, fire: Math.max(now, fireAt(job)) };
 }
@@ -299,8 +301,8 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   const o = old || {};
   const name = plain(b.name ?? o.name, 80).replace(/\s+/g, " ");
   if (!name) throw new Error("body.name: give the task a short name");
-  const prompt = plain(bodyPrompt(b) || o.prompt, 4000);
-  if (!prompt) throw new Error("body.prompt: give the prompt each run starts its new chat with");
+  // (One that is too long is refused, never cut without a word: as a chat's own prompts, promptOf. 2026-12-25.)
+  const prompt = promptOf(bodyPrompt(b) || o.prompt, "body.prompt: give the prompt each run starts its new chat with");
   // NO SCHEDULE TRIGGER (routines.md: "To remove a schedule or GitHub event trigger, click its trash icon, then Save changes";
   // create_trigger: "Omit both for a poke-only scheduled task that never fires on its own schedule"): cron_expression: null
   // with no run_once_at. It runs only on its GitHub events, its web address and Run now. A new cron or time gives it one again.
@@ -323,7 +325,7 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
     if (askedCron && /^0 (\*|\*\/\d+) \* \* \*$/.test(cron)) cron = String(localParts(now, zone).mi) + cron.slice(1);
     const c = parseCron(cron);
     if (nextCron(c, now, zone) === null) throw new Error("cron: “" + cron + "” never matches in the next year");
-    if (shortestGap(c, now, 200, zone) < limits.triggerMinHours * 60) throw new Error("cron_expression: a cloud scheduled task runs at most once every " + (limits.triggerMinHours === 1 ? "hour" : limits.triggerMinHours + " hours") + " (“" + cron + "” runs more often)");
+    if (shortestGap(c, now, 200, zone, limits.triggerMinHours * 60) < limits.triggerMinHours * 60) throw new Error("cron_expression: a cloud scheduled task runs at most once every " + (limits.triggerMinHours === 1 ? "hour" : limits.triggerMinHours + " hours") + " (“" + cron + "” runs more often)");
     cron = c.text;
   }
   // (No repository, owner 2026-11-30: body.repo "" or null says so; noRepo tells create not to put this chat's in.)

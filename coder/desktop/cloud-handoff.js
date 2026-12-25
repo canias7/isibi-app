@@ -14,6 +14,9 @@ const SKIP = new Set([".git", "node_modules", ".next", ".nuxt", ".svelte-kit", "
 const BUILT = new Set(["dist", "build", "target", "out"]);
 const FILES_MAX = 5000, TOTAL_MAX = 40 * 1024 * 1024, FILE_MAX = 10 * 1024 * 1024, PART = 4 * 1024 * 1024, HELD_MS = 30 * 60 * 1000;
 
+/** Why a file's name can't go to the cloud computer (Linux: 255 bytes a name; what it takes: okPath in container/coder-handoff.mjs), or "". */
+const nameWhy = (rel) => (rel.length >= 1000 || rel.split("/").some((x) => Buffer.byteLength(x) > 255) ? "has a name too long for the cloud computer" : /[\\\0]/.test(rel) || rel.split("/").some((x) => x.toLowerCase() === ".git") ? "has a name the cloud computer can’t use" : "");
+
 function makeHandoff({ trusted, tools, git = gitRun, now = Date.now }) {
   const held = new Map(); // what a screen shows now, by its token: { folder, files, gone, at }, then the packed bytes
   const skipped = (rel, built) => rel.split("/").some((x) => SKIP.has(x) || (built && BUILT.has(x)));
@@ -46,6 +49,7 @@ function makeHandoff({ trusted, tools, git = gitRun, now = Date.now }) {
   /** One file as it would go: { p, n, x, m, b } or why it stays: { p, why } (null: not worth a word). */
   async function one(folder, rel, T, built) {
     if (skipped(rel, built)) return null;
+    const bad = nameWhy(rel); if (bad) return { p: rel, why: bad };
     if (T.isKeyPath(rel) && !/(^|\/)\.env\.(example|sample|template)$/i.test(rel)) return { p: rel, why: "may hold keys" };
     let at = folder, st; const bits = rel.split("/");
     try { for (const b of bits) { at = path.join(at, b); st = fs.lstatSync(at); if (st.isSymbolicLink()) return { p: rel, why: "is a link" }; } } catch { return null; }
@@ -64,7 +68,7 @@ function makeHandoff({ trusted, tools, git = gitRun, now = Date.now }) {
       for (const rel of use) { const f = await one(folder, rel, T, !L.git); if (!f) continue; if (f.why) left.push(f); else { size += f.n; files.push({ p: f.p, n: f.n, x: f.x, m: f.m }); } }
       for (const rel of L.ignored || []) if (T.isKeyPath(rel) && !skipped(rel)) left.push({ p: rel, why: "may hold keys" });
       const token = randomBytes(12).toString("hex"); for (const [k, v] of held) if (now() - v.at > HELD_MS || v.folder === folder) held.delete(k);
-      const gone = use === L.changed ? L.gone.filter((p) => !skipped(p)) : [], big = size > TOTAL_MAX || files.length > FILES_MAX;
+      const gone = use === L.changed ? L.gone.filter((p) => !skipped(p) && !nameWhy(p)) : [], big = size > TOTAL_MAX || files.length > FILES_MAX;
       if (!big) held.set(token, { folder, files, gone, at: now(), built: !L.git });
       return { ok: true, token, repo: L.repo || "", base: L.base || "", files: files.slice(0, 2000).map((f) => ({ p: f.p, n: f.n })), count: files.length, size, gone: gone.length, left: left.slice(0, 500), leftCount: left.length, ...(big ? { big: true, max: TOTAL_MAX, maxFiles: FILES_MAX } : {}) };
     },

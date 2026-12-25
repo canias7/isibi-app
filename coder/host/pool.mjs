@@ -47,7 +47,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   // whose (store.mjs partsOf) → { state: waking | awake | sleeping | held, memoryMb, url, lastUsed, inflight, done }
   const lives = new Map();
   // (Each kind has its own size: config.machines. `limit`: totalMemoryMb, or less when this machine doesn't have that much.)
-  const sizeOf = (id) => config.machines[partsOf(id).kind];
+  const sizeOf = (id) => { const { kind } = partsOf(id); return Object.hasOwn(config.machines, kind) ? config.machines[kind] : undefined; };
   let limit = config.totalMemoryMb;
   // (Not saved, the disk being full: tried again at each look.)
   let dirty = false;
@@ -92,6 +92,9 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   }
   /** How it stands in the line, for whoever asked: its number, of how many, and whether it is there because its turn was over. */
   const inLine = (id) => { const x = data.line.find((y) => y.id === id); return { place: placeOf(id), ...(x && !x.until ? { of: data.line.filter((y) => !y.until).length, ...(x.turn ? { turn: true } : {}) } : {}) }; };
+
+  /** Told to wait, so it is in the line. (Its turn may have run out in this very request, or another one of its own took it out.) */
+  const waits = (id, why) => { if (!data.line.some((x) => x.id === id)) joinLine(id); return { ok: false, why, ...inLine(id) }; };
 
   // ── TURNS ──
   const turnOver = (id, live) => now() - live.since >= config.turnMinutes * 60_000 && data.line.some((x) => x.id !== id && forMemory(x));
@@ -266,7 +269,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
         if (places.take(id)) continue; // (a free one, and nobody before it)
         joinLine(id); serveLine();
         if (!places.has(id)) { if (left > 0) await within(places.make().catch(() => {}), Math.min(left, 25_000), null); serveLine(); }
-        if (!places.has(id)) return { ok: false, why: "accounts", ...inLine(id) };
+        if (!places.has(id)) return waits(id, "accounts");
         continue;
       }
       if (rec && rec.away && !rec.made) { const r = places.bring(id); if (r) return r; continue; }
@@ -275,7 +278,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       if (left > 0) await within(makeRoom().catch(() => {}), Math.min(left, 25_000), null);
       serveLine();
       if (lives.has(id) || admit(id)) continue;
-      return { ok: false, why: "full", ...inLine(id) };
+      return waits(id, "full");
     }
   }
   /** Its address only if it is awake now (a look never wakes it, nor keeps it awake). */
@@ -356,7 +359,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
    * "update": the newest system, everything kept · "recover": stopped hard, its disk checked, started afresh · "reset": a new
    * computer with its work folder and its browser's sign-ins kept, everything else gone.
    */
-  const renew = (id, how) => (HOW[how] ? alone(id, async (rec) => { delete rec.heldBack; if (rec.slot) await driver.renew(rec, how); else rec.renewLater = how; }, HOW[how]) : Promise.resolve({ ok: false, why: "error", say: "no such thing to do" }));
+  const renew = (id, how) => (Object.hasOwn(HOW, how) ? alone(id, async (rec) => { delete rec.heldBack; if (rec.slot) await driver.renew(rec, how); else rec.renewLater = how; }, HOW[how]) : Promise.resolve({ ok: false, why: "error", say: "no such thing to do" }));
   /** A computer that is not wanted any more: it, its disk and its place in line. */
   async function erase(id) {
     leaveLine(id);
