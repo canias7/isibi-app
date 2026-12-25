@@ -7358,9 +7358,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (fromVoice) { body = { ...body, shown: (typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text).trim(), text: voiceNote(body.text.trim()), images: [], localFiles: [], shell: "" }; }
     // GLOOPY'S MESSAGE (2026-12-24, gloopy-coder.mjs): the same way, as Gloopy's own.
     const fromGloopy = typeof body.fromGloopy === "string" && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy" && !body.gloopyHere ? body.fromGloopy.trim().slice(0, 40) || "Mate" : "";
-    if (fromGloopy) { body = { ...body, shown: body.text.trim(), text: fromGloopyNote(fromGloopy, body.text.trim()), images: [], localFiles: [], shell: "" }; }
+    if (fromGloopy) { body = { ...body, shown: (typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text).trim(), text: fromGloopyNote(fromGloopy, body.text.trim()), images: [], localFiles: [], shell: "" }; }
     // (And Coder's outcome for a Gloopy on this computer, as the page gives it: gloopy-coder.js.)
-    if (body.gloopyHere && body.byCoder && typeof body.byCoder === "object") body = { ...body, text: coderReport({ chat: String(body.byCoder.chat || ""), title: body.byCoder.title, state: String(body.byCoder.state || ""), text: body.byCoder.text }), images: [], localFiles: [], shell: "" };
+    if (body.gloopyHere && body.byCoder && typeof body.byCoder === "object") body = { ...body, text: coderReport({ chat: String(body.byCoder.chat || ""), title: body.byCoder.title, state: String(body.byCoder.state || ""), text: body.byCoder.text, pages: Array.isArray(body.byCoder.pages) ? body.byCoder.pages : [] }), images: [], localFiles: [], shell: "" };
     // (And what came of a call or a meeting of its: gloopy-calls.js.)
     if (body.gloopyHere && body.byLine && typeof body.byLine === "object") body = { ...body, text: lineReport(body.byLine), images: [], localFiles: [], shell: "" };
     // A /compact IS THE APP'S OWN COMMAND, NOT A MESSAGE (2026-12-22): a local chat sent its words along, so the chat showed
@@ -8569,7 +8569,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // credential (coder-local.mjs localVia; the Worker's handleLocalEnv). It was never given, as `via` is a cloud job's pass,
         // so publishing a page, a page's data and comments, a connector's resources and the plugin list all answered
         // "Coder's server could not be reached" without a request leaving the computer.)
-        ...(via ? { envApi: envCaller(via) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: lmResources ? withLocalResources(localServer, lmResources) : localServer } : {}),
+        ...(via || (modelVia && modelTarget(body.model)) ? { envApi: envCaller(via || modelTarget(body.model)) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: lmResources ? withLocalResources(localServer, lmResources) : localServer } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         ...(WIN && LOCAL && !gloopy ? { folderInUse: (p) => winFolderInUse(p) } : {}),
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
@@ -9351,7 +9351,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const r = await (filesFetch || fetch)(filesAt("gloopy-coder"), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(a) }).catch(() => null);
         return (r && (await r.json().catch(() => null))) || null;
       }) });
-      if (gHere && gHere.coder) Object.assign(hereOpts, { system: hereOpts.system + CODER_LINE, tools: [...hereOpts.tools, coderTool({ here: true })], coderChats: toCoder(async (a) => { const v = await chatAsker(t)("coder", { ask: a }, 60_000); return (v && v.coder) || null; }) });
+      if (gHere && gHere.coder) Object.assign(hereOpts, { system: hereOpts.system + CODER_LINE, tools: [...hereOpts.tools, coderTool({ here: true })], coderChats: toCoder(async (a) => { const e = { ...a }, v = await chatAsker(t)("coder", { ask: e }, 60_000); delete e.attach; return (v && v.coder) || null; }) });
       // (PHONE CALLS AND MEETINGS, gloopy-lines.mjs: always the Worker's work. In the cloud asked with this job's pass; on this computer
       // asked of the page, which is signed in. Held back until needed; the Worker says it when they aren't set up.)
       const withLines = (o, lines) => Object.assign(o, { system: o.system + LINE_LINES, tools: [...o.tools, ...LINE_TOOLS], holdBack: [...o.holdBack, ...LINE_TOOL_NAMES], lines });

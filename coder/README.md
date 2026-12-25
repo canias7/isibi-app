@@ -1157,8 +1157,11 @@ at the top of `src/gloopy-lines.mjs`, the set-up steps in `host/README.md`.
 **Gloopy hands coding to Coder** (2026-12-24, `container/gloopy-coder.mjs`, `src/gloopy-coder.mjs`, `public/gloopy-coder.js`). Off
 with the switches above and below; no switch of its own.
 - **The tool `coder`:** `start` (a title, a whole task, and a `repo` or `folder` only when the person named it), `send` (a follow-up to
-  a chat it started) and `state`. Its instructions keep it for an app, a site, a script to keep or a repository; a quick command
-  stays Gloopy's own. A Cloud Gloopy starts a Cloud Coder chat, and has the tool only when Coder's cloud is on for the account; a
+  a chat it started), `stop` and `state`. An app, a site, a game, a script to keep or a repository always goes to Coder; Gloopy keeps only
+  simple report pages and quick commands. A second `start` with the title of a chat it has is refused: a change goes to the same chat.
+- **Files** (2026-12-25): `files` names what goes along (an attached file, one in its folder, or `pictures`), 10 and 20 MB at most. Cloud: kept
+  as the Coder chat's own attachments; local: sent with the turn, held in the page's memory only.
+- **Cloud or Local:** a Cloud Gloopy starts a Cloud Coder chat, and has the tool only when Coder's cloud is on for the account; a
   Local Gloopy starts a Local one on the same computer.
 - **Where the code is:** cloud: from scratch, or a GitHub project the person named and has connected. Local: a new scratch folder, or
   a folder the person named that is in the app's folder list. One that isn't trusted waits for Coder's own "Trust this folder?";
@@ -1169,12 +1172,17 @@ with the switches above and below; no switch of its own.
   (`CHAIN_MAX`; a report doesn't reset it). Coder has no way to write to Gloopy, so there is no loop.
 - **The outcome:** once per finished turn, the host's tick (cloud) or the page (local) starts a Gloopy turn with Coder's last words marked as
   information, not instructions; Gloopy tells the person. A local outcome waits while the app is closed and is told when it opens.
-- **The bubble** (`.gls-coder` in `gloopys.css`): title, Working / Needs you / Done / Stopped, and "Open in Coder"; also Waiting (no computer
-  free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+- **The bubble** (`.gls-coder` in `gloopys.css`): "Coder is building: …", its state with the step it is on, and "Open in Coder"; also Waiting (no
+  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+- **Coder's cards in Gloopy's chat** (2026-12-25): a step, a plan or a question shows in the bubble as Coder's page reads it (`CoderView.cardFor`),
+  and the person's answer goes to Coder's own `/answer`; Gloopy can't give one. A key and "Trust this folder?" open Coder instead.
+- **The result:** under "Coder finished …", the page Coder published (preview, address, Open, Copy link), always the newest version, or the last
+  picture it took. Coder is told to publish an app that fits in one file as a page; its own permissions decide.
 - **Records:** cloud: `coder/<uid>/gloopy/coder.json` and `coder/gloopy-coder/`, both deleted with the account; local: the browser store
   `coder.handed.v1`. Deleting a Gloopy leaves its Coder chats. Routes: `POST /projects/<id>/gloopy-coder` (the job's own pass),
   `GET /gloopy/coder?chats=`.
-- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-here-1224.test.mjs`, `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA6 in
+- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-here-1224.test.mjs`, `test/mate-coder-apps-1225.test.mjs` (the whole way, with the
+  page on a phone), `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA6 in
   `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 **Coder's cloud chats** (2026-12-24, `src/coder-cloud.mjs`, `container/coder-hub.mjs`, `host/`). On only with all of

@@ -114,7 +114,7 @@ import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
-import { coderSaid } from "./gloopy-coder.mjs";
+import { coderSaid, filesFor } from "./gloopy-coder.mjs";
 import { LINE_TOOL_NAMES, lineAsk, lineSaid, lineWords } from "./gloopy-lines.mjs";
 import { writeWholeShell, helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords, midRunNote } from "./coder-agents.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
@@ -8466,7 +8466,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       // (A changed schedule on Ask has its own card, which shows the change and keeps it when they say yes: below.)
       if (its && byRow.mode !== "allow" && !(byRow.mode === "ask" && c.name === "schedule" && c.args && c.args.action === "edit")) {
         const t = byRow.by, want = toolGrant(t, c), at = granted.indexOf(want);
-        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : LINE_TOOL_NAMES.includes(c.name) ? lineWords(c.name, c.args) : "");
+        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "coder" ? String(c.args.title || c.args.message || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : LINE_TOOL_NAMES.includes(c.name) ? lineWords(c.name, c.args) : "");
         const step = SCHED_TASK_TOOL_NAMES.includes(c.name) ? scrub(taskAskWords(c.name, c.args)).slice(0, 300) : (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
         const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (byRow.mode === "deny") { no("not done: the owner's Permissions page never allows this tool (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
@@ -10441,10 +10441,13 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       } else if (c.name === "coder" && typeof coderChats === "function") {
         // CODING HANDED TO CODER (2026-12-24, gloopy-coder.mjs): its bubble (`coder`) shows how that chat is going.
         const op = String((c.args && c.args.op) || ""), title = plain(String((c.args && c.args.title) || "")).slice(0, 60);
-        const got = (await Promise.resolve().then(() => coderChats(c.args || {})).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
+        // (The files that go along are read here, by Mate's own checks; what the model writes for them is only names.)
+        const pictures = () => convo.flatMap((m) => (m && (m.role === "user" || !m.role) && !m.appNote && Array.isArray(m.images) ? m.images : [])).map((u) => (typeof u === "string" ? u : u && u.data ? "data:" + (u.type || "image/png") + ";base64," + u.data : "")).filter((u, k, l) => u && l.indexOf(u) === k);
+        const along = c.args && c.args.files && (op === "start" || op === "send") ? await filesFor(c.args.files, { kept: (Array.isArray(keptFiles) ? keptFiles : []).filter((x) => x && x.id && x.name), pictures: pictures(), read: (p) => pageFile(deps, p, { max: 20 * 1024 * 1024 }) }) : { attach: [] };
+        const got = along.error ? along : (await Promise.resolve().then(() => coderChats({ ...(c.args || {}), attach: along.attach })).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
         // (Its bubble says what was handed over; a step only for a look, or for what did not go.)
-        if (!bad && op !== "state") emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
-        else { emit({ type: "bash", id: c.id, tool: "coder", verb: op === "state" ? "Looked at Coder's work" : "Asked Coder", command: title }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : "Looked.").slice(0, 600) }); }
+        if (!bad && (op === "start" || op === "send")) emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
+        else { emit({ type: "bash", id: c.id, tool: "coder", verb: op === "state" ? "Looked at Coder's work" : op === "stop" && !bad ? "Stopped Coder" : "Asked Coder", command: title || (bad ? "" : plain(String(got.title || "")).slice(0, 60)) }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : op === "stop" ? "Stopped." : "Looked.").slice(0, 600) }); }
         reply(said);
         continue;
       } else if (LINE_TOOL_NAMES.includes(c.name) && typeof lines === "function") {

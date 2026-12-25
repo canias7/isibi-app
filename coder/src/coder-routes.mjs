@@ -3108,10 +3108,10 @@ export async function handleCoder(request, env, ctx, deps) {
         takeUp = got;
       }
       // GLOOPY'S MESSAGE (2026-12-24, src/gloopy-coder.mjs), marked as its own on the machine (container/gloopy-coder.mjs): never read as a
-      // command, no pictures or files; it never waits in the person's line nor answers a card (it is tried again later instead).
+      // command; its files are the ones it put with this chat first (passFiles); it never waits in the person's line nor answers a card (it is tried again later instead).
       const byGloopy = typeof body.fromGloopy === "string" && !!body.fromGloopy.trim() ? body.fromGloopy.trim().slice(0, 40) : "";
       if (byGloopy) {
-        body = { text: String(body.text || ""), mid: body.mid, fromGloopy: byGloopy };
+        body = { text: String(body.text || ""), mid: body.mid, fromGloopy: byGloopy, ...(Array.isArray(body.files) ? { files: body.files } : {}) };
         if (meta.status === "running" || parkedOf(meta) || meta.waiting) return json({ error: "Coder is busy in that chat", busy: true }, 409);
       }
       const review = byGloopy ? null : typeof body.review === "string" && REVIEWS[body.review] ? REVIEWS[body.review] : body.fromGithub !== true && body.autofix !== true && !body.fromBackground ? slashTurn(body.text) : null;

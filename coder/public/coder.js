@@ -1139,7 +1139,7 @@
   const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   const GLS = () => !!(GL && S.many);
-  const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
+  const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '', outcome: () => '' };
   // (Its phone calls and meetings: gloopy-calls.js.)
   const LB = GL && window.makeLineBubbles ? window.makeLineBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
   /** Saves one of Gloopy's files on this computer: the button names it (the chat's file card, and Settings' Files). */
@@ -1300,7 +1300,8 @@
   // preview was an empty grey box). Under it is the page icon; the frame fades in over it when the page inside has content,
   // so a page that cannot be drawn there keeps a clean icon, not a blank box.
   function pageThumbLoaded(f) {
-    const show = () => f.classList.add('is-shown');
+    // (Remembered by its address: a redraw of the chat writes the frame's mark again, or the preview would go blank. 2026-12-25.)
+    const show = () => { f.classList.add('is-shown'); (window.gfThumbs = window.gfThumbs || new Set()).add(f.getAttribute('src')); };
     let d = null;
     try { d = f.contentDocument; } catch (_) { show(); return; }
     if (!d || !d.body) return;
@@ -7060,7 +7061,7 @@
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
       let ups = null;
       // (Coder's outcome came, for work Gloopy handed over: a line of its own, not something the person wrote. gloopy-coder.js.)
-      if (GLS() && ((e.type === 'user' && e.byCoder) || (e.type === 'note' && /^Coder (finished|stopped on|could not start) “/.test(e.text)))) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
+      if (GLS() && ((e.type === 'user' && e.byCoder) || (e.type === 'note' && /^Coder (finished|stopped on|could not start) “/.test(e.text)))) out.push('<p class="gls-time">' + esc(e.text) + '</p>' + HB.outcome(i));
       else if (e.type === 'coder') { if (GLS()) out.push(HB.html(e, i)); }
       else if (e.type === 'line') { if (GLS()) out.push(LB.html(e)); }
       else if (GLS() && window.gfLineOver && window.gfLineOver(e)) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
@@ -7401,7 +7402,7 @@
         // by the browser (a CORS error in the console at every redraw) and the preview stayed blank. The wrapper is Coder's
         // own page; the published page inside it stays in the wrapper's own sandboxed frame.)
         // (Not while Coder works: the chat is drawn again every second or so then, and each time the frame would load anew.)
-        const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><span class="cd-pagecard-ph">' + ICON.page + '</span><iframe src="' + esc(own) + '" data-pthumb tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
+        const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><span class="cd-pagecard-ph">' + ICON.page + '</span><iframe src="' + esc(own) + '" data-pthumb' + (window.gfThumbs && window.gfThumbs.has(own) ? ' class="is-shown"' : '') + ' tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
         out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + (gone ? '' : pubLink + btns) + '</div>');
       }
       else if (e.type === 'quickstart') {
@@ -14291,9 +14292,20 @@
   async function ghGo(id, o) { if (!S.pick) { S.pick = { model: MODELS[0].id, effort: MODELS[0].effort }; await loadSettings().catch(() => {}); } const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) { o.why = 'The desktop app could not be signed in. Sign in again and retry.'; return false; } return ltBgTurn(id, o); }
   /** The coding they hand to Coder (gloopy-coder.js): a Local chat of Coder's, as the person's own, and its outcome told back. */
   const ghCoder = () => ghHanded || (ghHanded = PANE || typeof window.makeGloopyCoder !== 'function' ? null : window.makeGloopyCoder({
-    S, LT, ENDING: LT_ENDING, call, turn: ghGo, scratch: scratchFolder, waiting: (id) => vmState(id).status === 'waiting', title: (p) => cleanTitle(p.title), told: (id) => ghPage.told(id),
+    S, LT, ENDING: LT_ENDING, call, turn: ghGo, scratch: scratchFolder, waiting: (id) => vmState(id).status === 'waiting', title: (p) => cleanTitle(p.title), evs: (id) => vmEvents(id).evs, told: (id) => ghPage.told(id),
     reattach: async (id) => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); const c = S.local.info && S.local.info.computerId; if (c) await ltReattach(id, c); },
     gone: async (id) => { if (!storeOn()) return false; const r = await storeAsk({ op: 'state', id }).catch(() => null); return !!r && r.state === 'none'; },
+    card: (id) => { const v = vmEvents(id), c = vmWaiting(v)[0]; return c ? v.evs.concat(v.late || []).find((e) => e && e.pid === c.pid) || null : null; },
+    // (The person's answer from Gloopy's chat, as if given on that chat's own card; first answer wins.)
+    answer: async (id, a) => {
+      const v = vmEvents(id), c = vmWaiting(v).find((y) => y.pid === a.pid); if (!c) return { error: 'That question was already answered.' };
+      if (c.kind !== 'question') return vmAnswer(id, a.choice, c.kind === 'plan', '', a.pid);
+      if (v.open) S.permSent = { ...(S.permSent || {}), [a.pid]: a.choice };
+      const r = await ltCall(id, 'POST', '/answer', { pid: a.pid, choice: a.choice, ...(a.answers ? { answers: a.answers } : {}) }).catch(() => null), ok = !!r && r.status === 200;
+      if (v.open) { if (!ok) delete S.permSent[a.pid]; draw(); }
+      return ok ? { ok: true } : { error: 'Your answer could not be sent. Try again.' };
+    },
+    stop: async (id) => { if (S.project && S.project.id === id && S.running) { await localStop(false, STOP_APP); return true; } if (!LT.has(id)) return !LT_ENDING.has(id) || !!(await LT_ENDING.get(id).then(() => true, () => true)); await ghStop(id); return !LT.has(id); },
     free: (id) => !LQ_OUT.has(id) && !(S.localQ || []).some((q) => q.id === id),
     create: async (folder) => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); return localChatIn(folder); },
     named: (p, title) => { S.projects = [{ ...entryOf(p), empty: false, title }, ...(S.projects || []).filter((x) => x.id !== p.id)]; saveChatTitle(p.id, title, { now: true }); drawSide(); },
@@ -16514,7 +16526,7 @@
       const bang = !o.wake && !turn && o.typed === true ? localBang(o.text) || '' : '';
       // (What waited, `items`: a message each, and the pictures and files of one that had some. As localSend.)
       const q0 = Array.isArray(o.items) && o.items[0].pics ? o.items[0] : null, qp = Array.isArray(o.items) && o.items.length > 1 && !o.shown ? o.items.map((q) => String(q.text).trim()) : null;
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.nobody === true ? { auto: true } : {}), ...(qp ? { parts: qp } : {}), ...(q0 && q0.pics.length ? { images: q0.pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(q0 && q0.att.length ? { localFiles: q0.att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(o.fromGloopy ? { fromGloopy: o.fromGloopy } : {}), ...(o.byCoder ? { byCoder: o.byCoder } : {}), ...(o.byLine ? { byLine: o.byLine } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.nobody === true ? { auto: true } : {}), ...(qp ? { parts: qp } : {}), ...(q0 && q0.pics.length ? { images: q0.pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(q0 && q0.att.length ? { localFiles: q0.att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(o.fromGloopy ? { fromGloopy: o.fromGloopy, ...(Array.isArray(o.localFiles) ? { localFiles: o.localFiles } : {}) } : {}), ...(o.byCoder ? { byCoder: o.byCoder } : {}), ...(o.byLine ? { byLine: o.byLine } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) { said.why = (r && r.body && typeof r.body.error === 'string' && r.body.error) || ''; return false; }
@@ -20969,7 +20981,9 @@
     if (GLOOPY || !DESKTOP_LOCAL) return { ok: false, why: 'only in the desktop app' };
     if (e.op === 'list') return { ok: true, chats: chatPeerList(run.id) };
     // (Gloopy on this computer hands coding to Coder: gloopy-coder.js.)
-    if (e.op === 'coder') return { coder: window.gfHanded && e.ask ? await window.gfHanded.ask(run.id, e.ask) : { error: 'Coder can’t be reached here' } };
+    // (Its files are taken off the step at once: they are not kept with Gloopy's chat.)
+    if (e.op === 'coder' && e.ask) { const a = { ...e.ask }; delete e.ask.attach; e.ask = { op: a.op }; if (window.gfHanded) return { coder: await window.gfHanded.ask(run.id, a) }; }
+    if (e.op === 'coder') return { coder: { error: 'Coder can’t be reached here' } };
     // (And makes calls and joins meetings: gloopy-calls.js.)
     if (e.op === 'line') return { line: window.gfMateLines && e.ask ? await window.gfMateLines.ask(run.id, e.ask) : { error: 'it can’t be reached here' } };
     const id = String(e.chat || '');
@@ -21121,6 +21135,13 @@
     heard: (id) => { if (!GLS()) return; if (id && S.project && S.project.id === id && S.phase === 'chat' && !S.running && !S.sending) reloadChat(id).catch(() => {}); if (S.root && !S.root.hidden) GL.refresh(); },
     onScreen: () => (S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur ? S.project.id : ''),
     show: (id) => { if (GLS()) return GL.openOne(id); try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ } },
+    /** A card of Coder's as Gloopy's chat shows it (gloopy-coder.js): what is asked, the whole step, its choices. */
+    cardFor: (e) => {
+      const c = rcCards([e], true)[0]; if (!c || c.kind === 'question') return c || null;
+      if (c.kind === 'plan') return { ...c, body: String(e.plan || ''), cut: !!e.withheld };
+      const L = permLine(e), txt = (x) => (typeof x === 'string' ? x : ''), lines = Array.isArray(e.lines) ? e.lines.filter((x) => typeof x === 'string') : [], ch = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((x) => typeof x === 'string') : [];
+      return { ...c, title: (txt(L.verb) + ' ' + txt(L.obj)).trim(), ask: txt(L.ask), why: [...(Array.isArray(L.detail) ? L.detail : []), L.count].filter((x) => typeof x === 'string' && x && x !== L.ask && !/^\d+ lines$/.test(x)).join(' · '), body: lines.length ? lines.join('\n') : ch.length ? (e.path || '') + '\n' + ch.join('\n') : c.what && c.what !== L.obj ? c.what : txt(e.path), cut: Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) };
+    },
     newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
     _state: S,
   };
