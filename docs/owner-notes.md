@@ -41,6 +41,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
 - Not in it yet: messages between people.
+
 ## 2026-12-25: The new first page of gofarther.dev
 
 - Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and
