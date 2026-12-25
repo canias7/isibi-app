@@ -1343,8 +1343,9 @@ export async function autofixFor(env, bucket, uid, meta, want, token, fetchFn = 
 /** One live stream's longest life (the page opens the next one), and how long each of its looks waits on the machine for news. */
 export const STREAM_MS = 5 * 60 * 1000;
 export const STREAM_WAIT_MS = 20_000;
-/** The least time between two looks of a live stream that brought nothing new. */
-export const STREAM_REST_MS = 500;
+/** The least time between two looks of a live stream that brought nothing new, and how often it says it is still there. */
+export const STREAM_REST_MS = 400;
+export const STREAM_ALIVE_MS = 20_000;
 /** How long a chat may say "working" with no machine answering before it is freed. */
 export const STALE_MS = 15 * 60 * 1000;
 /**
@@ -3421,7 +3422,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const w = writable.getWriter();
     const run = async () => {
       const end = Date.now() + STREAM_MS;
-      let quiet = 0;
+      let sent = Date.now(), was = "";
       try {
         await w.write(enc.encode(": open\n\n"));
         while (Date.now() < end) {
@@ -3429,13 +3430,19 @@ export async function handleCoder(request, env, ctx, deps) {
           const r = await self("/state?since=" + since + seenQ + (turn ? "&turn=" + turn : "&early=1") + "&wait=" + STREAM_WAIT_MS).catch(() => null);
           const d = r ? await r.json().catch(() => null) : null;
           if (!r || r.status !== 200 || !d) { await w.write(enc.encode("event: fail\ndata: " + JSON.stringify({ status: r ? r.status : 0 }) + "\n\n")); break; }
-          const news = (Array.isArray(d.events) && d.events.length) || d.ending || !d.running || d.reload || d.progress || d.drafting || d.phase;
-          if (news || ++quiet >= 2) { quiet = 0; await w.write(enc.encode("data: " + JSON.stringify(d) + "\n\n")); }
+          // (WHAT IS NEW, 2026-12-24: new steps, the end, or a start-up step, running lines or words other than those just sent. The same again is not
+          // news: it goes out only as a sign of life, STREAM_ALIVE_MS after the last.)
+          const steps = Array.isArray(d.events) && d.events.length > 0, over = !d.running || !!d.reload;
+          const now = JSON.stringify([d.ending === true, d.phase || "", d.phaseAt || 0, (d.progress || {}).at || 0, (d.drafting || {}).at || 0, d.asking === true]);
+          if (steps || over || now !== was || Date.now() - sent >= STREAM_ALIVE_MS) { sent = Date.now(); await w.write(enc.encode("data: " + JSON.stringify(d) + "\n\n")); }
+          const fresh = steps || now !== was;
+          was = now;
           since = d.next || since;
           if (d.ending && !turn) turn = Number(d.project && d.project.turn) || 0;
-          if (!d.running || d.reload) break;
-          // (Answered at once with nothing new, by a machine with older code or in a turn's last moments: a short rest, never a tight loop. 2026-12-24.)
-          if (!news && Date.now() - asked < STREAM_REST_MS) await new Promise((ok) => setTimeout(ok, STREAM_REST_MS));
+          if (over) break;
+          // (ANSWERED AT ONCE WITH NOTHING NEW, 2026-12-24: a message still starting, a machine still waking, a card waiting on a machine with
+          // older code. A short rest, never a tight loop.)
+          if (!fresh && Date.now() - asked < STREAM_REST_MS) await new Promise((ok) => setTimeout(ok, STREAM_REST_MS));
         }
       } catch { /* the page went away */ }
       try { await w.close(); } catch { /* closed */ }

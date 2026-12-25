@@ -86,3 +86,17 @@ test("AP4 while a permission card waits, the live stream waits too: it asked the
     await o.ctx.close();
   } finally { R.stop(); }
 });
+
+test("AP5 a live stream over a message that is still starting says so once and rests between looks; it asked without a pause", async () => {
+  const R = await world(); try {
+    const meta = { id: "shop-start1", name: "ana/shop", repo: "ana/shop", title: "x", base: "main", branch: "coder/shop-start1", turn: 1, saved: 1, status: "running", at: Date.now(), mode: "default", envId: "default", starting: { id: "s1", at: Date.now(), text: "hello" } };
+    await R.bucket.put("coder/u1/shop-start1/meta.json", JSON.stringify(meta));
+    let reads = 0; const get = R.bucket.get.bind(R.bucket); R.bucket.get = async (k) => { if (/shop-start1/.test(k)) reads++; return get(k); };
+    const res = await handleCoder(new Request("https://gofarther.dev/api/coder/projects/shop-start1/stream?since=0", { headers: { "x-user": "u1" } }), R.env, { waitUntil: () => {} }, R.deps);
+    const rd = res.body.getReader(), dec = new TextDecoder(); let got = "", looks = 0; const end = Date.now() + 2000;
+    while (Date.now() < end && looks++ < 200) { const x = await Promise.race([rd.read(), new Promise((r) => setTimeout(() => r(null), Math.max(1, end - Date.now())))]); if (!x || x.done) break; got += dec.decode(x.value); }
+    rd.cancel().catch(() => {});
+    assert.match(got, /"phase":"container"/); assert.equal(got.split("data: ").length - 1, 1, "the same thing is said once");
+    assert.ok(reads < 60, reads + " reads in 2 s");
+  } finally { R.stop(); }
+});
