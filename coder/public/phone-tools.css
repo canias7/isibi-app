@@ -13,9 +13,13 @@
 .gf-pt-sheet > b { padding: 0 8px 8px; font-weight: 600; }
 .gf-pt-list { overflow-y: auto; }
 .gf-pt-list button { display: block; width: 100%; min-height: 50px; border-radius: 12px; background: none; text-align: left; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-pt-list button:focus-visible { outline-offset: -2px; }
 .gf-pt-list button:active { background: var(--gl-on); }
 .gf-pt-sheet .gf-pt-no { margin-top: 8px; flex: none; }
 .cd-gset .gf-pt-set .cd-gset-what small { display: block; }
 .cd-gset .gf-pt-set .gf-pt-st { color: var(--gl-tx); }
 .cd-gset .gf-pt-set .gf-pt-st.is-bad { color: var(--gl-bad); }
-@media (max-width: 760px) { .cd-gset .gf-pt-set .cd-gset-row { flex-wrap: wrap; row-gap: 8px; } .cd-gset .gf-pt-set .cd-gset-what { flex: 1 1 60%; } }
+/* (The button under a thing's words, so every switch stays at the right.) */
+.cd-gset .gf-pt-set .cd-gset-row { flex-wrap: nowrap; }
+.cd-gset .gf-pt-set .cd-gset-what .cd-gset-pill { align-self: flex-start; margin-top: 8px; }
+.gls-sub + .gf-pt-set { margin-top: 14px; }
