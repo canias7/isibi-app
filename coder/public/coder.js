@@ -761,7 +761,7 @@
     if (typeof GLOOPY !== 'undefined' && GLOOPY && !(init && init.srv)) {
       const H = window.gfLocalGloopys, m = H && H.api ? /^\/projects\/(local-|gloopy-main\/schedules\?here=1$)/.exec(String(path || '')) : null;
       // (What belongs to the account, its permissions and Vault, is there with no cloud Mate too.)
-      const srv = (at, o) => (S.glCloud === false && !/^\/projects\/gloopy-main\/(permissions|rules|sites|options|signins|logins|cards|contacts)([/?]|$)/.test(at) ? Promise.resolve({ status: 503, data: { error: 'Mate is not on in the cloud for this account.' } }) : call(at, { ...(o || {}), srv: true }));
+      const srv = (at, o) => (S.glCloud === false && !/^\/projects\/gloopy-main\/(permissions|rules|sites|options|signins|logins|cards|contacts|watches)([/?]|$)/.test(at) ? Promise.resolve({ status: 503, data: { error: 'Mate is not on in the cloud for this account.' } }) : call(at, { ...(o || {}), srv: true }));
       if (m) return m[1] === 'local-' ? H.api(path, init, srv) : H.schedules(path.replace('?here=1', ''), init, srv);
       if (H && H.perms && path === '/projects/gloopy-main/permissions' && init && init.method === 'POST') return H.perms(srv(path, init));
     }
@@ -1169,7 +1169,9 @@
   const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), waits: gloopyWaits, load: () => load(), shown: () => (onNow() ? S.project.id : ''), pc: () => { if (S.web && S.web.mini) return phBig(true); if (S.web) webClose(); webOpen(false); }, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   const GLS = () => !!(GL && S.many);
-  const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
+  const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '', outcome: () => '' };
+  // (Its phone calls and meetings: gloopy-calls.js.)
+  const LB = GL && window.makeLineBubbles ? window.makeLineBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
   /** Saves one of Gloopy's files on this computer: the button names it (the chat's file card, and Settings' Files). */
   async function getFile(b) {
     const id = b.dataset.fileGet, name = b.dataset.fileName || 'file';
@@ -1328,7 +1330,8 @@
   // preview was an empty grey box). Under it is the page icon; the frame fades in over it when the page inside has content,
   // so a page that cannot be drawn there keeps a clean icon, not a blank box.
   function pageThumbLoaded(f) {
-    const show = () => f.classList.add('is-shown');
+    // (Remembered by its address: a redraw of the chat writes the frame's mark again, or the preview would go blank. 2026-12-25.)
+    const show = () => { f.classList.add('is-shown'); (window.gfThumbs = window.gfThumbs || new Set()).add(f.getAttribute('src')); };
     let d = null;
     try { d = f.contentDocument; } catch (_) { show(); return; }
     if (!d || !d.body) return;
@@ -7101,8 +7104,10 @@
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
       let ups = null;
       // (Coder's outcome came, for work Gloopy handed over: a line of its own, not something the person wrote. gloopy-coder.js.)
-      if (GLS() && ((e.type === 'user' && e.byCoder) || (e.type === 'note' && /^Coder (finished|stopped on|could not start) “/.test(e.text)))) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
+      if (GLS() && ((e.type === 'user' && e.byCoder) || (e.type === 'note' && /^Coder (finished|stopped on|could not start) “/.test(e.text)))) out.push('<p class="gls-time">' + esc(e.text) + '</p>' + HB.outcome(i));
       else if (e.type === 'coder') { if (GLS()) out.push(HB.html(e, i)); }
+      else if (e.type === 'line') { if (GLS()) out.push(LB.html(e)); }
+      else if (GLS() && window.gfLineOver && window.gfLineOver(e)) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
       else if (e.type === 'user' && e.sched && GLS()) out.push('<p class="gls-time">' + esc('Scheduled: ' + e.sched) + '</p>');
       else if (e.type === 'user' && (ups = userPastes(e.text, e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
@@ -7351,11 +7356,12 @@
         if (orderBefore(i).some((x) => x.type === 'approval' && x.order && typeof x.order === 'object' && (!e.site || x.site === e.site))) return;
         out.push('<div class="cd-receipt ' + (e.ok ? 'is-ok' : 'is-no') + '">' + (e.ok ? ICON.check : ICON.card) + '<span>' + (e.ok ? 'Paid ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + (e.payWith ? ' with ' + esc(e.payWith) : '') : 'Not paid on ' + esc(e.site || 'the site')) + (e.note ? '<small>' + esc(e.note) + '</small>' : '') + '</span></div>');
       }
+      else if (e.type === 'file' && e.made && window.gfMade) out.push(window.gfMade.html(e, { esc, call, draw, chat: (S.project && S.project.id) || '' })); // (A picture or video it made: gloopy-made.js.)
       else if (e.type === 'file') {
         // A FILE GLOOPY MADE (2026-11-09: "4"; Grok Bot's file cards): its name, size and Download (always saved, never opened here).
         const ext = (/\.([A-Za-z0-9]{1,6})$/.exec(String(e.name || '')) || [])[1] || '';
         // A PDF or a picture can be looked at here first (the audit, 2026-11-10).
-        const viewable = /^(pdf|png|jpe?g|gif|webp)$/i.test(ext);
+        const viewable = /^(pdf|png|jpe?g|gif|webp)$/i.test(ext) || (GLOOPY && /^mp4$/i.test(ext));
         // (Coder's SendUserFile, batch 8: "attach" is a download card only; in a Coder chat a picture only, as data: addresses.)
         const preview = viewable && e.display !== 'attach' && (GLOOPY || !/^pdf$/i.test(ext));
         out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 1000)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
@@ -7440,7 +7446,7 @@
         // by the browser (a CORS error in the console at every redraw) and the preview stayed blank. The wrapper is Coder's
         // own page; the published page inside it stays in the wrapper's own sandboxed frame.)
         // (Not while Coder works: the chat is drawn again every second or so then, and each time the frame would load anew.)
-        const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><span class="cd-pagecard-ph">' + ICON.page + '</span><iframe src="' + esc(own) + '" data-pthumb tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
+        const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><span class="cd-pagecard-ph">' + ICON.page + '</span><iframe src="' + esc(own) + '" data-pthumb' + (window.gfThumbs && window.gfThumbs.has(own) ? ' class="is-shown"' : '') + ' tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
         out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + (gone ? '' : pubLink + btns) + '</div>');
       }
       else if (e.type === 'quickstart') {
@@ -7905,7 +7911,7 @@
     const v = S.view;
     return '<div class="cd-view" id="cdView" role="dialog" aria-modal="true" aria-label="' + esc(v.name) + '"><div class="cd-view-box">' +
       '<div class="cd-view-bar"><b>' + esc(v.name) + '</b><button type="button" class="cd-card-no cd-sched-btn" data-file-get="' + esc(v.id) + '" data-file-name="' + esc(v.name) + '">Download</button><button type="button" class="cd-view-x" id="cdViewClose" aria-label="Close">×</button></div>' +
-      '<div class="cd-view-body">' + (v.type === 'application/pdf' ? '<iframe src="' + esc(v.url) + '" title="' + esc(v.name) + '"></iframe>' : '<img src="' + esc(v.url) + '" alt="' + esc(v.name) + '">') + '</div></div></div>';
+      '<div class="cd-view-body">' + (v.type === 'application/pdf' ? '<iframe src="' + esc(v.url) + '" title="' + esc(v.name) + '"></iframe>' : v.type === 'video/mp4' ? '<video controls playsinline src="' + esc(v.url) + '" aria-label="' + esc(v.name) + '"></video>' : '<img src="' + esc(v.url) + '" alt="' + esc(v.name) + '">') + '</div></div></div>';
   }
 
   // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17; the owner approved the design): the caption as plain
@@ -7914,7 +7920,7 @@
   // page); any other file a line with its type, name, size (a PDF's pages too), Open and Show in Finder (Explorer on Windows).
   // A file deleted since: "File no longer there". On the phone (Remote Control) and in a plain browser: the names only, and
   // "Open it on your computer". Nothing is a white card (the owner's rule, 2026-12-16): it floats, lined up with Coder's words.
-  const SENT_PIC = /\.(png|jpe?g|gif|webp)$/i;
+  const SENT_PIC = /\.(png|jpe?g|gif|webp|mp4)$/i; // (mp4: a video Mate made there, 2026-12-25; an app from before says no to it, and it stays a line with Open.)
   const SENT_REVEAL = /Mac/.test(navigator.platform || '') ? 'Show in Finder' : /Win/.test(navigator.platform || '') ? 'Show in Explorer' : 'Show in folder';
   const sentKey = (chat, path) => chat + '\n' + path;
   const sentHere = () => !!(DESKTOP_SENT && S.project && (S.project.here === true || localHere(S.project)));
@@ -7936,7 +7942,7 @@
         if (SENT_PIC.test(f.path) && f.display !== 'attach') {
           let r = null;
           try { r = await DESKTOP_SENT.read({ chat, path: f.path }); } catch (e) { r = null; }
-          st[k] = r && r.ok && typeof r.url === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(r.url) ? { there: true, url: r.url } : r && r.gone ? { gone: true } : { there: true };
+          st[k] = r && r.ok && typeof r.url === 'string' && /^data:(image\/(png|jpeg|gif|webp)|video\/mp4);base64,/.test(r.url) ? { there: true, url: r.url } : r && r.gone ? { gone: true } : { there: true };
         }
       }
       if (S.project && S.project.id === chat) draw();
@@ -7957,6 +7963,7 @@
       const s = st[sentKey(chat, f.path)] || { wait: true };
       if (s.gone) return row(n, 'File no longer there', '');
       if (s.unknown) return row(n, '', '');
+      if (s.url && s.url.startsWith('data:video/')) return '<div class="cd-made"><video class="cd-made-v" controls playsinline src="' + esc(s.url) + '" aria-label="' + esc(n) + '"></video><div class="cd-made-l"><span>' + esc(n) + '</span><button type="button" class="cd-made-b" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button></div></div>';
       if (s.url) return '<div class="cd-sentf-pic"><button type="button" class="cd-sentf-img" data-sent-view="' + esc(f.path) + '" data-sent-name="' + esc(n) + '" data-tip="See it full size"><img src="' + esc(s.url) + '" alt="' + esc(n) + '"></button><small>' + esc(n) + ' · tap to see it full size</small></div>';
       if (s.wait && SENT_PIC.test(f.path) && f.display !== 'attach') return '<div class="cd-sentf-pic is-wait"><span class="cd-sentf-ph" aria-hidden="true"></span><small>' + esc(n) + '</small></div>';
       const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
@@ -14394,7 +14401,7 @@
   async function ghLoad() {
     if (!ghCan()) return GH;
     const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy()).catch(() => null);
-    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); const H = GH.on && GH.folder ? ghHere() : null; if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } } else { delete window.gfLocalGloopys; delete window.gfHanded; } }
+    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); const H = GH.on && GH.folder ? ghHere() : null; if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } const L = ghCalls(); if (L) { window.gfMateLines = L; L.wake(); } if (!ghWatch && window.gfWatch) ghWatch = window.gfWatch.here({ call, ids: () => (GH.on && S.projects ? S.projects.filter((x) => x.gloopy && !x.archived && isGloopyHere(x)).map((x) => x.id) : []), run: ghEvent }); } else { delete window.gfLocalGloopys; delete window.gfHanded; delete window.gfMateLines; } }
     return GH;
   }
   /** Whether this local chat is one with Gloopy. */
@@ -14408,13 +14415,24 @@
    * THE GLOOPYS ON THIS COMPUTER, for Gloopy's own page (gloopy-here.js, window.gfLocalGloopys): there only while the app's switch is on.
    * This view runs their chats, as it runs every chat on this computer, and never shows them. What it gives that file:
    */
-  let ghPage = null, ghHanded = null;
+  let ghPage = null, ghHanded = null, ghLines = null;
   async function ghGo(id, o) { if (!S.pick) { S.pick = { model: MODELS[0].id, effort: MODELS[0].effort }; await loadSettings().catch(() => {}); } const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) { o.why = 'The desktop app could not be signed in. Sign in again and retry.'; return false; } return ltBgTurn(id, o); }
   /** The coding they hand to Coder (gloopy-coder.js): a Local chat of Coder's, as the person's own, and its outcome told back. */
   const ghCoder = () => ghHanded || (ghHanded = PANE || typeof window.makeGloopyCoder !== 'function' ? null : window.makeGloopyCoder({
-    S, LT, ENDING: LT_ENDING, call, turn: ghGo, scratch: scratchFolder, waiting: (id) => vmState(id).status === 'waiting', title: (p) => cleanTitle(p.title), told: (id) => ghPage.told(id),
+    S, LT, ENDING: LT_ENDING, call, turn: ghGo, scratch: scratchFolder, waiting: (id) => vmState(id).status === 'waiting', title: (p) => cleanTitle(p.title), evs: (id) => vmEvents(id).evs, told: (id) => ghPage.told(id),
     reattach: async (id) => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); const c = S.local.info && S.local.info.computerId; if (c) await ltReattach(id, c); },
     gone: async (id) => { if (!storeOn()) return false; const r = await storeAsk({ op: 'state', id }).catch(() => null); return !!r && r.state === 'none'; },
+    card: (id) => { const v = vmEvents(id), c = vmWaiting(v)[0]; return c ? v.evs.concat(v.late || []).find((e) => e && e.pid === c.pid) || null : null; },
+    // (The person's answer from Gloopy's chat, as if given on that chat's own card; first answer wins.)
+    answer: async (id, a) => {
+      const v = vmEvents(id), c = vmWaiting(v).find((y) => y.pid === a.pid); if (!c) return { error: 'That question was already answered.' };
+      if (c.kind !== 'question') return vmAnswer(id, a.choice, c.kind === 'plan', '', a.pid);
+      if (v.open) S.permSent = { ...(S.permSent || {}), [a.pid]: a.choice };
+      const r = await ltCall(id, 'POST', '/answer', { pid: a.pid, choice: a.choice, ...(a.answers ? { answers: a.answers } : {}) }).catch(() => null), ok = !!r && r.status === 200;
+      if (v.open) { if (!ok) delete S.permSent[a.pid]; draw(); }
+      return ok ? { ok: true } : { error: 'Your answer could not be sent. Try again.' };
+    },
+    stop: async (id) => { if (S.project && S.project.id === id && S.running) { await localStop(false, STOP_APP); return true; } if (!LT.has(id)) return !LT_ENDING.has(id) || !!(await LT_ENDING.get(id).then(() => true, () => true)); await ghStop(id); return !LT.has(id); },
     free: (id) => !LQ_OUT.has(id) && !(S.localQ || []).some((q) => q.id === id),
     create: async (folder) => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); return localChatIn(folder); },
     named: (p, title) => { S.projects = [{ ...entryOf(p), empty: false, title }, ...(S.projects || []).filter((x) => x.id !== p.id)]; saveChatTitle(p.id, title, { now: true }); drawSide(); },
@@ -14422,6 +14440,8 @@
     folder: async (name) => { const l = ((await Promise.resolve(DESKTOP_LOCAL.recent()).catch(() => [])) || []).filter((f) => f && f.path && f.path !== GH.folder), q = String(name).trim().toLowerCase().replace(/(.)[\\/]+$/, '$1'), same = l.filter((f) => nlFolderName(f.path).toLowerCase() === q); return l.find((f) => f.path.toLowerCase() === q || String(f.label || '').toLowerCase() === q) || (same.length === 1 ? same[0] : null); },
     askTrust: async (f) => { for (let i = 0; i < 100 && (!S.root || !S.phase || S.phase === 'loading'); i++) await new Promise((ok) => setTimeout(ok, 100)); await showPicker('new', true); await loadLocal(); return askTrustOf(f); },
   }));
+  /** The phone calls and meetings they ask for (gloopy-calls.js): the server's work, told back here. */
+  const ghCalls = () => ghLines || (ghLines = PANE || typeof window.makeMateLines !== 'function' ? null : window.makeMateLines({ S, call, turn: ghGo, told: (id) => ghPage.told(id), busy: (id) => LT.has(id) || LT_ENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)), free: (id) => !LQ_OUT.has(id) && !(S.localQ || []).some((q) => q.id === id) }));
   const ghHere = () => ghPage || (ghPage = typeof window.makeGloopyHere !== 'function' ? null : window.makeGloopyHere({
     S, LT, ENDING: LT_ENDING, GH, call, esc, ltCall, LOCAL: DESKTOP_LOCAL, DESK: DESKTOP_DESK, SCHED: DESKTOP_SCHED, load: ghLoad, ask: storeAsk, reattach: ltReattach, saving: lsPending, readB64, lid: localLid, short: homeShort,
     info: async () => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); return S.local.info || null; },
@@ -14430,7 +14450,7 @@
     end: async (id) => { ltDrop(id); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); },
     gone: (id) => { S.projects = (S.projects || []).filter((x) => x.id !== id); if (S.drafts) delete S.drafts[id]; },
     // (Coder's part of the page may not have shown yet: the model to use is read first.)
-    person: (id) => { if (window.gfHanded) window.gfHanded.person(id); }, turn: ghGo,
+    person: (id) => { if (window.gfHanded) window.gfHanded.person(id); if (window.gfMateLines) window.gfMateLines.person(id); }, turn: ghGo,
     asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, open: ghOpen, autoOff: () => !!S.autoOff,
     mode: () => closedLocalMode({ folder: GH.folder }), setMode: (m) => devSet(folderModeKey({ folder: GH.folder }), m),
   }));
@@ -14484,7 +14504,7 @@
     const id = run.gloopy;
     try {
       await ghLoad(); if (!GH.on || !ghHere()) throw new Error('Mate is turned off on this computer.');
-      await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id);
+      await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id); if (window.gfMateLines) window.gfMateLines.person(id);
       const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in. Sign in again and retry.');
       if ((await storeAsk({ op: 'state', id })).state !== 'kept') throw new Error('That Mate was deleted.');
       const till = Date.now() + 12 * 60000, busy = () => LT.has(id) || LT_ENDING.has(id) || LQ_OUT.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
@@ -14496,6 +14516,16 @@
       ghPage.told(id); watchScheduled(run, id);
     } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); lscChanged(); }
   }
+  // SOMETHING A MATE HERE WATCHES HAPPENED (2026-12-25; gloopy-watch.js asks each minute while the app is open): its job, as a due one's.
+  async function ghEvent(e) {
+    const id = e.chat;
+    if (!GH.on || !ghHere() || (await storeAsk({ op: 'state', id })).state !== 'kept' || LT.has(id) || LT_ENDING.has(id) || LQ_OUT.has(id) || (S.ltBusy && S.ltBusy.has(id))) return false; // (busy: given again in two minutes)
+    await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id);
+    const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) return false;
+    if (!(await ltBgTurn(id, { text: e.text, nobody: true, sched: String(e.name || '').slice(0, 80) || 'something it watches' }))) return false;
+    ghPage.told(id); return true;
+  }
+  let ghWatch = null;
   /** The other Gloopys here, told to the first one only: it makes another when asked. */
   const ghOthers = (p) => { const f = ghPage && ghPage.first(); return f && f.id === p.id ? { others: (S.projects || []).filter((x) => x.gloopy && !x.archived).map((x) => x.gloopy.name) } : {}; };
   /** What Gloopy's turn on this computer is given (container/coder-local.mjs gloopyTurn). */
@@ -16344,6 +16374,7 @@
         run.drafting = !!dNow; run.draft = dNow;
         // (A job's prompt is marked as one, so Gloopy's page shows it as a line and not as something the person wrote: ghScheduled.)
         if (run.sched) { const u = fresh.find((e) => e && e.type === 'user'); if (u) { u.sched = run.sched; run.sched = ''; } }
+        if (run.byLine) { const u = fresh.find((e) => e && e.type === 'user'); if (u) { u.byLine = true; run.byLine = false; } }
         if (run.byCoder) { const u = fresh.find((e) => e && e.type === 'user'); if (u) { u.byCoder = true; run.byCoder = false; } }
         const onlyDraft = on && !fresh.length && dNow && dWas && draftSoon();
         // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
@@ -16632,7 +16663,7 @@
       const bang = !o.wake && !turn && o.typed === true ? localBang(o.text) || '' : '';
       // (What waited, `items`: a message each, and the pictures and files of one that had some. As localSend.)
       const q0 = Array.isArray(o.items) && o.items[0].pics ? o.items[0] : null, qp = Array.isArray(o.items) && o.items.length > 1 && !o.shown ? o.items.map((q) => String(q.text).trim()) : null;
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.nobody === true ? { auto: true } : {}), ...(qp ? { parts: qp } : {}), ...(q0 && q0.pics.length ? { images: q0.pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(q0 && q0.att.length ? { localFiles: q0.att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(o.fromGloopy ? { fromGloopy: o.fromGloopy } : {}), ...(o.byCoder ? { byCoder: o.byCoder } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.nobody === true ? { auto: true } : {}), ...(qp ? { parts: qp } : {}), ...(q0 && q0.pics.length ? { images: q0.pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(q0 && q0.att.length ? { localFiles: q0.att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(o.fromGloopy ? { fromGloopy: o.fromGloopy, ...(Array.isArray(o.localFiles) ? { localFiles: o.localFiles } : {}) } : {}), ...(o.byCoder ? { byCoder: o.byCoder } : {}), ...(o.byLine ? { byLine: o.byLine } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) { said.why = (r && r.body && typeof r.body.error === 'string' && r.body.error) || ''; return false; }
@@ -16645,6 +16676,7 @@
       if (Array.isArray(o.items)) run.stand = lqStand(o.items, o.shown);
       if (o.sched) run.sched = o.sched;
       if (o.byCoder) run.byCoder = true;
+      if (o.byLine) run.byLine = true;
       if (ltOn(id)) { S.localTurnFrom = S.events.length; if (run.stand) { LQ_OUT.delete(id); S.events = S.events.concat(run.stand); } S.running = true; S.turnStartAt = Date.now(); stopBgWatch(); draw(true); }
       return !!run;
     } catch (er) { said.why = ipcWhy(er); return false; } finally { S.ltBusy.delete(id); }
@@ -21091,7 +21123,11 @@
     if (GLOOPY || !DESKTOP_LOCAL) return { ok: false, why: 'only in the desktop app' };
     if (e.op === 'list') return { ok: true, chats: chatPeerList(run.id) };
     // (Gloopy on this computer hands coding to Coder: gloopy-coder.js.)
-    if (e.op === 'coder') return { coder: window.gfHanded && e.ask ? await window.gfHanded.ask(run.id, e.ask) : { error: 'Coder can’t be reached here' } };
+    // (Its files are taken off the step at once: they are not kept with Gloopy's chat.)
+    if (e.op === 'coder' && e.ask) { const a = { ...e.ask }; delete e.ask.attach; e.ask = { op: a.op }; if (window.gfHanded) return { coder: await window.gfHanded.ask(run.id, a) }; }
+    if (e.op === 'coder') return { coder: { error: 'Coder can’t be reached here' } };
+    // (And makes calls and joins meetings: gloopy-calls.js.)
+    if (e.op === 'line') return { line: window.gfMateLines && e.ask ? await window.gfMateLines.ask(run.id, e.ask) : { error: 'it can’t be reached here' } };
     const id = String(e.chat || '');
     if (e.op !== 'read' && e.op !== 'start') return null;
     const one = await chatPeerOne(run.id, id);
@@ -21244,6 +21280,13 @@
     heard: (id) => { if (!GLS()) return; if (id && S.project && S.project.id === id && S.phase === 'chat' && !S.running && !S.sending) reloadChat(id).catch(() => {}); if (S.root && !S.root.hidden) GL.refresh(); },
     onScreen: () => (S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur && !(PHU() && PHU().listOpen()) ? S.project.id : ''),
     show: (id) => { if (GLS()) return GL.openOne(id); try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ } },
+    /** A card of Coder's as Gloopy's chat shows it (gloopy-coder.js): what is asked, the whole step, its choices. */
+    cardFor: (e) => {
+      const c = rcCards([e], true)[0]; if (!c || c.kind === 'question') return c || null;
+      if (c.kind === 'plan') return { ...c, body: String(e.plan || ''), cut: !!e.withheld };
+      const L = permLine(e), txt = (x) => (typeof x === 'string' ? x : ''), lines = Array.isArray(e.lines) ? e.lines.filter((x) => typeof x === 'string') : [], ch = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((x) => typeof x === 'string') : [];
+      return { ...c, title: (txt(L.verb) + ' ' + txt(L.obj)).trim(), ask: txt(L.ask), why: [...(Array.isArray(L.detail) ? L.detail : []), L.count].filter((x) => typeof x === 'string' && x && x !== L.ask && !/^\d+ lines$/.test(x)).join(' · '), body: lines.length ? lines.join('\n') : ch.length ? (e.path || '') + '\n' + ch.join('\n') : c.what && c.what !== L.obj ? c.what : txt(e.path), cut: Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) };
+    },
     newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
     _state: S,
   };

@@ -103,6 +103,9 @@ else:
 | Other info: code from a repository the person connects | the app's work; shared with the AI service |
 | Device or other IDs (only if notifications are on) | sending notifications |
 
+When Mate's phone calls and meetings are switched on, add phone number and voice
+files for them (the Privacy Policy already describes both).
+
 Not for ads, not for tracking, not sold. People can delete it: a chat at any
 time, the whole account in Settings, Profile.
 

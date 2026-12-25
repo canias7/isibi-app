@@ -18,6 +18,8 @@ import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
 import { canPush } from "./coder-ghcloud.mjs";
 import { branchIn } from "./coder-prfix.mjs";
+import { makeMedia } from "./gloopy-media.mjs";
+import { watchAsk } from "./gloopy-watches.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -172,6 +174,9 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
+  // (MATE ON THIS COMPUTER, 2026-12-25: a picture or a video made for it; the file goes back and nothing of it is kept here.)
+  if (action === "mate_media" && !priv) return answer(await makeMedia(env, bucket, { uid, local: true }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch }));
+  if (action === "mate_watch" && !priv) return answer(await watchAsk(env, bucket, { uid, email: who.user.email, chat: id }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch }));
   if (action === "plugin_zip") {
     const key = String(body.key || "");
     if (!key.startsWith("coder/" + uid + "/plugin-zips/") || key.includes("..")) return answer({ error: "error: not one of your plugins" }, 403);

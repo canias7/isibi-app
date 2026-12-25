@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
 import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, KIND_OF_TOOL, FIRST_ROWS, goneTools, cleanPermissions, permissionLines, toolPermission } from "../container/gloopy-permissions.mjs";
+import { LINE_TOOLS } from "../container/gloopy-lines.mjs";
+import { MEDIA_TOOLS } from "../container/gloopy-media.mjs";
+import { WATCH_TOOL } from "../container/gloopy-watch.mjs";
 import { coderTool } from "../container/gloopy-coder.mjs";
 import { plainLook } from "../container/gloopy-check.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
@@ -23,7 +26,7 @@ async function turn(steps, extra = {}) {
     { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...extra });
   return { out, events, cmds, reply: (id) => (out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content };
 }
-const ALL_TOOLS = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, coderTool()];
+const ALL_TOOLS = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, coderTool(), ...LINE_TOOLS, ...MEDIA_TOOLS, WATCH_TOOL];
 const LS = say("", [call("bash", { command: "ls -la" }, "b1"), call("bash", { command: "date" }, "b2")]);
 
 test("MP1 every tool that does something is on the list, once: by its own choice or by one of the kinds of step", () => {
@@ -34,14 +37,14 @@ test("MP1 every tool that does something is on the list, once: by its own choice
   // Each row covers one thing: a call falls under one of them, and no row's name is there twice.
   const labels = [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.label); assert.equal(new Set(labels).size, labels.length);
   const is = (name, args, o) => (toolPermission(name, args, o) || {}).key;
-  assert.deepEqual([is("bash", { command: "a" }), is("bash", { command: "a", run_in_background: true }), is("monitor", {}), is("read", {}), is("glob", {}), is("write", {}), is("edit", {}), is("edit", {}, { memory: true }), is("browser", { action: "click" }), is("browser", { action: "upload" }), is("files", { action: "send" }), is("files", { action: "get" }), is("schedule", { action: "remove" }), is("schedule", { action: "add" }), is("schedule", { action: "pause" }), is("pay", {})],
-    ["t_bash", "t_bg", "t_bg", "t_read", "t_find", "t_write", "t_edit", "t_memory", "t_browser", "t_upload", "t_files", "t_getfiles", "t_resched", undefined, undefined, undefined]);
+  assert.deepEqual([is("bash", { command: "a" }), is("bash", { command: "a", run_in_background: true }), is("monitor", {}), is("read", {}), is("glob", {}), is("write", {}), is("edit", {}), is("edit", {}, { memory: true }), is("browser", { action: "click" }), is("browser", { action: "upload" }), is("files", { action: "send" }), is("files", { action: "get" }), is("schedule", { action: "remove" }), is("schedule", { action: "add" }), is("schedule", { action: "pause" }), is("pay", {}), is("phone_call", { op: "call" }), is("phone_call", { op: "hang_up" }), is("phone_call", { op: "state" }), is("meeting", { op: "join" }), is("meeting", { op: "leave" })],
+    ["t_bash", "t_bg", "t_bg", "t_read", "t_find", "t_write", "t_edit", "t_memory", "t_browser", "t_upload", "t_files", "t_getfiles", "t_resched", undefined, undefined, undefined, "t_call", undefined, undefined, "t_meet", undefined]);
   // A choice made on a row before it was split holds on both; one made since holds by itself.
   const was = cleanPermissions({ t_read: "deny", t_write: "ask", t_bash: "ask", t_browser: "deny", t_files: "ask", schedule: "ask" });
   assert.deepEqual(["t_find", "t_edit", "t_bg", "t_upload", "t_download", "t_getfiles", "t_resched", "t_ask"].map((k) => was[k]), ["deny", "ask", "ask", "deny", "deny", "ask", "ask", "allow"]); assert.equal(cleanPermissions({ t_read: "deny", t_find: "allow" }).t_find, "allow");
   assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["security", "close"], "every other row starts on Always allow");
   // The order the page shows them in: what is used most first.
-  assert.deepEqual(TOOL_PERMISSIONS.filter((t) => !t.first).slice(0, 8).map((t) => t.label), ["Browser", "Upload files to sites", "Download files", "Web search", "Read web pages", "Commands", "Commands in the background", "Stop a running command"]);
+  assert.deepEqual(TOOL_PERMISSIONS.filter((t) => !t.first).slice(0, 8).map((t) => t.label), ["Browser", "Upload files to sites", "Download files", "Web search", "Read web pages", "Watch for changes", "Commands", "Commands in the background"]);
   assert.deepEqual(ALL_KEYS, [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.key)); assert.equal(PERMISSION_KEYS.some((k) => k.startsWith("t_")), false, "the check's own kinds stay as they were");
   assert.equal(cleanPermissions({ t_bash: "deny", t_read: "x" }).t_bash, "deny"); assert.equal(cleanPermissions({ t_read: "x" }).t_read, "allow");
   assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, powershell \(Commands\): never/); assert.doesNotMatch(permissionLines({}), /The tool/);
@@ -68,12 +71,12 @@ test("MP4 a tool asked for by the job (files): its OK holds until the job ends; 
 });
 test("MP7 every tool on the page, each of its three choices: Never refuses it and nothing runs; Ask shows a card, ends the turn and runs nothing; its OK, or Always allow, lets it through", async () => {
   const ARGS = { browser: { action: "open", url: "https://a.example" }, web_search: { query: "x" }, web_fetch: { url: "https://a.example" }, bash: { command: "ls" }, monitor: { command: "ls", description: "x" }, powershell: { command: "ls" }, screen: { action: "look" }, read: { path: "a" }, grep: { pattern: "a" }, glob: { pattern: "*" }, write: { path: "a", content: "x" }, edit: { path: "a", old_string: "a", new_string: "b" }, files: { action: "list" }, page: { action: "list" }, notify: { title: "x", message: "x" }, vault: { action: "list" }, request_secret: { name: "K" }, skill: { skill: "report" }, helpers: { tasks: [] }, coder: { task: "x" }, new_gloopy: { name: "Rosa", job: "x" } };
-  Object.assign(ARGS, { stop_job: { job: "x" }, handoff: { task: "x", reason: "x" }, ask_user: { questions: [{ question: "Which?", header: "Which", options: [{ label: "A" }, { label: "B" }] }] }, todo: { items: [{ text: "x", status: "pending" }] }, schedule: { action: "remove", id: "x" } });
+  Object.assign(ARGS, { stop_job: { job: "x" }, handoff: { task: "x", reason: "x" }, ask_user: { questions: [{ question: "Which?", header: "Which", options: [{ label: "A" }, { label: "B" }] }] }, todo: { items: [{ text: "x", status: "pending" }] }, schedule: { action: "remove", id: "x" }, watch: { action: "remove", id: "x" }, create_image: { prompt: "x" }, create_video: { prompt: "x" }, phone_call: { op: "call", number: "+1 415 555 0132", who: "Luigi's", goal: "Move the table to 8" }, meeting: { op: "join", link: "https://meet.google.com/abc-defg-hij" } });
   const OF = { t_upload: { browser: { action: "upload", ref: "e1", path: "a" } }, t_bg: { bash: { command: "ls", run_in_background: true }, powershell: { command: "ls", run_in_background: true } }, t_files: { files: { action: "send", path: "a" } }, t_memory: { write: { path: "/m/MEMORY.md", content: "x" }, edit: { path: "/m/MEMORY.md", old_string: "a", new_string: "b" } } };
   const CARDS = ["ask_user", "handoff"]; // (their own work is a card, so an allowed one ends on it)
   for (const t of TOOL_PERMISSIONS) for (const name of t.tools.filter((n) => n !== "update_scheduled_task")) {
     const tools = name === "powershell" ? [...ALL_TOOLS, { type: "function", function: { name, description: "", parameters: { type: "object", properties: {} } } }] : ALL_TOOLS;
-    let ran = 0; const one = say("", [call(name, (OF[t.key] || {})[name] || ARGS[name], "x1")]), more = { tools, memoryFiles: ["/m/MEMORY.md"], ownSkills: () => { ran++; return { name: "report", text: "RECIPE" }; }, coderChats: async () => { ran++; return { error: "no" }; } };
+    let ran = 0; const one = say("", [call(name, (OF[t.key] || {})[name] || ARGS[name], "x1")]), more = { tools, memoryFiles: ["/m/MEMORY.md"], ownSkills: () => { ran++; return { name: "report", text: "RECIPE" }; }, coderChats: async () => { ran++; return { error: "no" }; }, lines: async () => { ran++; return { error: "no" }; }, mateKits: [{ names: ["watch", "create_image", "create_video"], plan: (n) => ({ verb: n }), run: async () => { ran++; return { code: 0, output: "ok", reply: "ok" }; } }] };
     const no = await turn([one, say("ok")], { ...more, permissions: { [t.key]: "deny" } }); assert.match(no.reply("x1"), t.gone ? /no such tool|not available|isn.t (?:available|offered)|error/i : /never allows this tool/, name); assert.equal(no.cmds.length + ran, 0, name); assert.equal(no.out.approvalRequest, undefined);
     const ask = await turn([one, say("never")], { ...more, permissions: { [t.key]: "ask" } }), a = ask.out.approvalRequest; assert.equal(a && a.tool.key, t.key, name); assert.equal(ask.cmds.length + ran, 0, name); assert.equal(ask.events.filter((e) => e.type === "approval").length, 1);
     for (const o of [{ permissions: { [t.key]: "ask" }, granted: [a.tool.grant] }, {}]) { const yes = await turn([one, say("ok")], { ...more, ...o }); if (!CARDS.includes(name)) assert.equal(yes.out.approvalRequest, undefined, name); assert.doesNotMatch(yes.reply("x1"), /Permissions page|waiting for the owner/, name); }
@@ -161,7 +164,7 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
     const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.nextElementSibling.querySelectorAll(".gls-perm").length]));
     assert.deepEqual(await heads(), [["What Mate does for you", FIRST_ROWS.length], ["Its tools", ALL_KEYS.length - FIRST_ROWS.length], ["Plugins", 0]]);
-    assert.deepEqual(await p.$$eval(".gls-page .gls-list:first-of-type b", (l) => l.map((b) => b.textContent)), ["Buy or pay", "Book or reserve", "Send messages or emails", "Post or publish", "Sign up or subscribe", "Delete or cancel", "Change account settings", "Change passwords and security", "Close an account", "Share your personal details", "Sign in with saved logins", "Repeating schedules", "Change or remove schedules", "Wake-ups", "Start on events"]);
+    assert.deepEqual(await p.$$eval(".gls-page .gls-list:first-of-type b", (l) => l.map((b) => b.textContent)), ["Buy or pay", "Book or reserve", "Send messages or emails", "Make phone calls", "Join meetings", "Post or publish", "Sign up or subscribe", "Delete or cancel", "Change account settings", "Change passwords and security", "Close an account", "Share your personal details", "Sign in with saved logins", "Repeating schedules", "Change or remove schedules", "Wake-ups", "Start on events"]);
     assert.match(await p.innerText(".gls-page"), /No plugins connected yet\. Open Plugins/);
     const plugins = [{ id: "c1", name: "Gmail", tools: [{ name: "send", label: "Send an email", hint: "Sends it", mode: "allow" }, { name: "pay", label: "Pay", hint: "", mode: "ask", always: true }] }, { id: "c2", name: "Calendar", tools: [{ name: "add", label: "Add an event", hint: "", mode: "deny" }] }];
     g.plugins = plugins; g.answer = (m, path, b) => { if (m === "POST" && path.endsWith("/permissions") && b && b.plugin) plugins.find((x) => x.id === b.plugin).tools.find((x) => x.name === b.tool).mode = b.mode; return null; };

@@ -52,6 +52,50 @@ New on phones and the website:
 
 What each store still needs is listed in `coder/mobile/README.md`.
 
+## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
+
+- **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
+  chat with Download and are kept with Mate's files. From the AI company's price page: a picture is 4 cents. A normal video is 2 cents a second, so
+  12 cents for 6 seconds; one that follows several pictures, or ends on a picture, is 8 cents a second, so 48 cents. At most 10 pictures and 3 videos a job,
+  50 and 10 a day.
+- **"Tell me when this is back in stock."** Mate watches a page (up to 5) or a connected app and starts only when something is new. Looking uses no AI,
+  so a quiet day costs nothing. It stops by itself after 30 days unless you say otherwise.
+- **More ways to start a job:** new email, calendar event, GitHub, Linear, Sentry and PagerDuty. They are in New on the Schedule page, under "Start when",
+  and Mate sets them when asked. The same event never starts a job twice, and what an event says is never an order. No X, Slack or Teams.
+- **Limits, as Grok Bot's:** 50 schedules and 8 watched things a Mate, 20 runs kept of each. All that starts by itself: 20 an hour and 100 a day (was 24 a day).
+- **Permissions** has three new rows: Create pictures, Create videos, Watch for changes.
+- A Mate on your computer does all of this too, but watches only while the app is open.
+- Not tried live yet: a real picture and video, real answers from Gmail and the other apps, and GitHub's real news. No AI call was made. Tests:
+  `mate-media-1225`, `mate-watch-1225`, `mate-watch-page-1225`.
+
+## 2026-12-25: Ask Mate for an app and Coder builds it
+
+- Mate never builds an app itself. Ask it for an app, a site, a game or any coding and it hands the job to Coder with everything you said, and
+  the files and pictures you gave. Mate still makes simple reports.
+- **In Mate's chat** you see "Coder is building: Workout tracker" with what Coder is doing now, and Open in Coder.
+- **Coder's questions come to you there too.** A step to allow, a plan or a question shows in Mate's chat with its buttons; you can answer there
+  or in Coder. Mate can't answer for you, and Coder's own permissions decide what is asked. A secret key and "Trust this folder?" open in Coder.
+- **When it's ready:** a preview, its address, Open and Copy link, or a picture. "Make it blue" goes to the same Coder chat, and the
+  address and the saved data stay. "Stop it" stops Coder.
+- **The address** is one of Coder's Pages: private until you share it. It works on a phone and can keep a small amount of data.
+- It works from a schedule, and on the computer too (Local Mate gives it to Local Coder). It is off for as long as Mate and Coder's cloud are.
+- Tests: `mate-coder-apps-1225`, `gloopy-coder-1224`, `gloopy-coder-here-1224`, `gloopy-coder-page-1224`.
+
+## 2026-12-25: Mate can make phone calls and join meetings (built, switched off)
+
+- **Phone calls.** "Call the restaurant and move my table to 8": Mate calls, says first that it is an AI assistant calling for you and that it takes
+  notes, does only what you asked, and hangs up. The chat shows the number, the time and the words as they are said, with Hang up and Take
+  over (your own phone rings and you talk to them). Afterwards: the result, the whole text and the cost. The sound is never recorded.
+- **Its limits:** the United States and Canada to begin with; never emergency, short or premium numbers; 8:00 to 21:00 where the phone is, unless you
+  ask for that hour; 10 minutes a call, one at a time, 10 a day.
+- **Meetings.** Paste a Google Meet, Zoom or Teams link, or say "join my 10 o'clock" with your calendar connected, also in a schedule. Mate asks
+  to come in as a guest with your name and "Mate, taking notes", listens, leaves at the end, and writes a summary, decisions and to-dos. A
+  meeting can refuse it: somebody has to let it in, and some companies block guests like this.
+- **What people say there can't give Mate orders.** It reaches Mate marked as information only.
+- **Two new rows in Permissions:** Make phone calls and Join meetings. They say "not set up yet" until the accounts exist.
+- **Waiting on:** a Twilio account for calls and a Recall.ai account for meetings (steps in `coder/host/README.md`). Nothing was tried on a real call
+  or meeting yet. Tests: `gloopy-lines-1225`, `gloopy-calls-page-1225`.
+
 ## 2026-12-25: The cloud computers' machine takes more people, updates with one line and starts again by itself
 
 - **More people than places.** Ten computers have a place on the machine. Before, a place was somebody's for ever and the eleventh person was
