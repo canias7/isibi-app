@@ -56,7 +56,7 @@ export async function readSchedules(bucket, uid) {
     const s = cleanSchedule(x);
     // A webhook call waiting while Gloopy was busy (2026-11-09) is a one-time item carrying what the call brought.
     const ev = Number.isFinite(s && s.once) && x.event && typeof x.event === "object" && typeof x.event.data === "string" ? { event: { hook: String(x.event.hook || "").slice(0, 30), data: x.event.data.slice(0, HOOK_TEXT_MAX + 2000), at: Number(x.event.at) || 0 } } : {};
-    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...ev } : null;
+    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...ev } : null;
   }).filter((x) => x && x.next !== null).slice(0, SCHEDULES_MAX + HOOK_QUEUE_MAX);
   const plain = (t, max) => String(t == null ? "" : t).replace(/\s+/g, " ").replace(/[\p{Cf}\p{Cc}]/gu, "").trim().slice(0, max);
   const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}) })).slice(-LOG_MAX);
@@ -287,8 +287,9 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   const time = due.next, onward = () => { due.next = nextRun(due, Math.max(now, due.next)); if (due.next === null) data.items = data.items.filter((x) => x !== due); };
   const skip = async (why) => { logRun(data, due, "skipped", why, now); onward(); await noteInChat(bucket, rec.uid, "Skipped “" + due.name + "” (" + whenLocal(now, due.tz) + "): " + why, now, chat); await writeSchedules(bucket, rec.uid, rec.email, data); return "skipped"; };
   if (data.runs >= RUNS_PER_DAY) return skip("Mate already ran " + RUNS_PER_DAY + " scheduled tasks today, the most it runs in a day.");
-  if (now - time > WEEK_MS && back) return skip("Mate's computer was off for more than a week.");
-  const late = now - Math.max(time, back) > LATE_MS;
+  if (now - time > WEEK_MS && back && !due.held) return skip("Mate's computer was off for more than a week.");
+  // (One that waits for the plan to start again is never too late: it runs once when it can.)
+  const late = !due.held && now - Math.max(time, back) > LATE_MS;
   const meta = await metaOf(chat);
   if (meta && meta.status === "running") return late ? skip("Mate was busy with another message for 30 minutes.") : "waiting";
   // A CARD STILL WAITING FOR THE OWNER (the audit, 2026-11-10): the run waits for their answer, up to 30 minutes from the
@@ -313,11 +314,17 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
     if (fresh.day !== utcDay(now)) { fresh.day = utcDay(now); fresh.runs = 0; }
     fresh.runs++;
     logRun(fresh, it || due, "ran", "", now);
-    if (it) { it.last = now; it.runs++; it.next = nextRun(it, Math.max(now, time)); if (it.next === null) fresh.items = fresh.items.filter((x) => x !== it); }
+    if (it) { delete it.held; it.last = now; it.runs++; it.next = nextRun(it, Math.max(now, time)); if (it.next === null) fresh.items = fresh.items.filter((x) => x !== it); }
     await writeSchedules(bucket, rec.uid, rec.email, fresh);
     return "started";
   }
   if (once) await bucket.delete(mark).catch(() => {});
+  // THE PLAN'S LIMIT (2026-12-25, plan-meter.mjs): the task waits, said once in its chat, and runs when there is room again.
+  if (res && res.status === 402) {
+    const why = await res.json().then((x) => String((x && x.error) || ""), () => "");
+    if (!due.held) { due.held = now; await noteInChat(bucket, rec.uid, "Paused “" + due.name + "”: " + why + " It runs as soon as it can.", now, chat); await writeSchedules(bucket, rec.uid, rec.email, data); }
+    return "waiting";
+  }
   // No computer for it now: it waits a day at most, never skipped for being half an hour late.
   const said = res && res.status === 503 ? await res.json().catch(() => ({})) : {};
   if (said.waiting === true && said.why !== "elsewhere") return now - Math.max(time, back) > NO_COMPUTER_MS ? skip("there was no computer for it for a day.") : "waiting";

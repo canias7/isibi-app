@@ -740,7 +740,7 @@ export async function runMentionJobs(env, deps, now = Date.now()) {
         if (r.status === 409 && start && start.autofix === true && now - Number(job.at || 0) < JOB_MAX_MS) { await putJson(bucket, o.key, { ...rest, start }); return; }
         // NO MACHINE NOW, OR THE CHAT IS BUSY, on the owner's host: kept, and tried again in a minute. Said once, in the chat and
         // in the "On it" comment. Anything else may be over in a minute too: START_TRIES tries.
-        if (deps.cloud && r.data.archived !== true && now - Number(job.at || 0) < START_KEEP_MS && r.data.connect !== true && r.data.disk !== true && r.status !== 400 && r.status !== 404 && r.status !== 413) {
+        if (deps.cloud && r.data.archived !== true && r.status !== 402 && now - Number(job.at || 0) < START_KEEP_MS && r.data.connect !== true && r.data.disk !== true && r.status !== 400 && r.status !== 404 && r.status !== 413) {
           const wait = r.data.waiting === true || r.data.busy === true || r.status === 409 || r.status === 429, tries = (job.tries || 0) + (wait ? 0 : 1), why = r.data.waiting === true ? String(r.data.why || "error") : "";
           if (wait || tries < START_TRIES) {
             const say = why && why !== rest.waitSaid;

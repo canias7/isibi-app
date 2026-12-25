@@ -118,7 +118,7 @@
     const P = { cur: null };
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
-    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
+    const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
@@ -133,7 +133,8 @@
       ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
       // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
       // (THE NEW LAYOUT, on in the app since 2026-12-23, one-view.js: Permissions is here, as its sidebar has no More.)
-      ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity']]],
+      ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity'], ['plan', 'Plan and usage', 'plan']]],
+      // (PLAN AND USAGE, 2026-12-25, plans.js: listed only once plans are switched on.)
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
@@ -213,7 +214,7 @@
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
       const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
       page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + 'Back to app</button>' +
-        SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
+        SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.filter(([k]) => k !== 'plan' || k === hash || (window.gfPlan && window.gfPlan.on())).map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
         '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
@@ -847,6 +848,7 @@
       }
       end();
     }
+    if (r.status === 402 && window.gfPlan) window.gfPlan.refused(data);
     return { status: r.status, data };
   }
 
@@ -2235,6 +2237,7 @@
     drawSide();
     lscQueue = lscQueue.then(async () => {
       try {
+        await planHeld(run);
         S.local = S.local || {};
         if (!S.local.info) await loadLocal();
         const a = await authPair();
@@ -4499,7 +4502,7 @@
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
         : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
-      box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
+      box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + (window.gfPlan && window.gfPlan.on() ? '<button type="button" class="cd-gset-navb" data-pl="usage">' + GSET_ICON('<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/>') + '<span>Plan and usage</span></button>' : '') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
       { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
@@ -13862,6 +13865,8 @@
   // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
+  if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:cloud-env', () => { if (S.root && S.phase === 'pick') draw(); });
   const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, tab: 'gh', open: false, menu: '', q: '', cid: '', more: [], adding: false });
   /** At most this many repositories beside a chat's first one (as the server's). */
@@ -14368,6 +14373,7 @@
   async function ghScheduled(run) {
     const id = run.gloopy;
     try {
+      await planHeld(run);
       await ghLoad(); if (!GH.on || !ghHere()) throw new Error('Mate is turned off on this computer.');
       await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id);
       const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in. Sign in again and retry.');
@@ -16480,6 +16486,10 @@
     const upto = body.pageNotices ? Number(st.pageNotices.upto) || 0 : 0, resume = own === true && st.repliesPaused === true;
     if (upto || resume) call('/pages', { method: 'POST', body: JSON.stringify({ turnStarted: id, ...(upto ? { noticesUpto: upto } : {}), ...(resume ? { own: true } : {}) }) }).catch(() => null);
   }
+  // (The plan's own notice in place of the red line when that is what the line is about; else the red line. plans.js, 2026-12-25.)
+  function planOrErrorHTML() { const s = window.gfPlan ? window.gfPlan.strip(S.error || '') : null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : ''; }
+  // (A SCHEDULED TASK WHOSE ACCOUNT CAN'T START ANYTHING NOW: its History says so, and it runs once when it can again.)
+  async function planHeld(run) { const st = window.gfPlan ? await window.gfPlan.stoppedNow().catch(() => null) : null; if (!st) return; window.gfPlan.hold(run.name); throw new Error('Paused: ' + st.words + ' It runs once when it can again.'); }
   async function ltBgTurn(id, o) {
     // (Split view: a chat the other pane shows or follows gets its turn there. splitBgPeer.)
     { const peer = splitBgPeer(id); if (peer) return peer.bgTurn(id, o || {}); }
@@ -16491,6 +16501,7 @@
     if (S.ltBusy.has(id)) return false;
     S.ltBusy.add(id);
     const said = o || {}; // (`why`: what went wrong, for a caller that shows it: a scheduled run's History.)
+    { const st = window.gfPlan && window.gfPlan.stopped(); if (st) { S.ltBusy.delete(id); said.why = st.words; return false; } }
     try {
       const g = await call('/projects/' + encodeURIComponent(id));
       const p = g.status === 200 && g.data ? g.data.project : null;
@@ -19306,7 +19317,7 @@
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
       '</div>' +
-      (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') + lsNoticeHTML() +
+      planOrErrorHTML() + lsNoticeHTML() +
       (pend && !S.running ? nlPendComposerHTML() : composerHTML()) + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
   }
 
@@ -20650,10 +20661,10 @@
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
-    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
+    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'), connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },

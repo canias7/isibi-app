@@ -1,0 +1,103 @@
+// THE PLAN'S ADDRESSES (2026-12-25): /api/coder/plan and what is under it. All of it answers "off" while plans are not on.
+//   GET  /api/coder/plan            what the account has and has used (?fresh=1: the payment service is asked first)
+//   POST /api/coder/plan/checkout   { kind: "individual" | "pack", app } → { url } a page to pay on
+//   POST /api/coder/plan/portal     → { url } invoices, receipts, card
+//   POST /api/coder/plan/cancel     not renewed; it runs to the end of what is paid
+//   POST /api/coder/plan/resume     renewed after all
+//   POST /api/coder/plan/more       { on, cap } "Buy more": the switch, and the most a month in cents
+//   POST /api/coder/plan/contact    { name, email, company, people, message } a Custom plan, sent the way feedback is
+//   POST /api/coder/plan/webhook    the payment service's signed news (no sign-in)
+// THE PHONE APPS are told the plan and its use only: no price, no page to pay on, nothing that points to one. The app stores'
+// rules allow an account's plan from the web to work there, not selling it (README.md, "Memberships").
+import { PLAN, plansOn, freeEmail, money } from "./plan-config.mjs";
+import { account } from "./plan-ledger.mjs";
+import { stopWords } from "./plan-meter.mjs";
+import { checkout, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
+import { MFA_NEEDED } from "./coder-routes.mjs";
+import { submitReport } from "./coder-plugins.mjs";
+import { mailReport } from "./coder-feedback-mail.mjs";
+
+export const PLAN_PATH = "/api/coder/plan";
+export const PLAN_DONE_PATH = "/plan-done";
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const PAY_DOWN = "The payment page could not be reached. Nothing was charged. Try again in a minute.";
+const WHY = {
+  have: "This account already has a plan, or a payment being sorted out. Look in Settings, under Plan and usage.",
+  plan: "Packs are for an account with a running plan.",
+  off: "Turn on Buy more first.",
+  cap: "That would go over the monthly limit you set for packs. Nothing was bought.",
+  price: "Plans can't be bought just now. Nothing was charged.",
+  none: "There is nothing to change here.",
+};
+export const isPhoneApp = (request) => /GoFartherApp\//.test(String(request.headers.get("user-agent") || ""));
+
+async function viewOf(env, user, phone) {
+  const { view, late } = await account(env, user.id, "view", { free: freeEmail(env, user.email) });
+  const v = { ...view, ...(view.stopped ? { stopped: { ...view.stopped, words: stopWords(view.stopped) } } : {}) };
+  delete v.customer;
+  if (phone) { delete v.more; delete v.packs; if (v.stopped) delete v.stopped.more; return { late, out: { ok: true, on: true, phone: true, name: PLAN.name, notice: PLAN.noticeAt * 100, ...v } }; }
+  return { late, out: { ok: true, on: true, name: PLAN.name, price: money(PLAN.cents), notice: PLAN.noticeAt * 100, pack: { price: money(PLAN.packCents), share: Math.round((PLAN.pack / PLAN.month) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer, ...v } };
+}
+
+export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now = Date.now() } = {}) {
+  const url = new URL(request.url), what = url.pathname.slice(PLAN_PATH.length).replace(/^\//, ""), m = request.method;
+  if (!env || env.CODER_ON !== "on") return json({ error: "not found" }, 404);
+  // (News is taken also while plans are switched off for a while: what people pay for is still true.)
+  if (what === "webhook") return env.PLAN_ACCOUNT ? webhook(request, env, { fetchFn, now }) : json({ error: "not found" }, 404);
+  const user = await deps.authUser(request);
+  if (user && user.down === true && typeof user.id !== "string") return json({ error: "Sign-in could not be checked. Try again in a minute." }, 503);
+  if (user && user.mfa === true && typeof user.id !== "string") return json({ error: MFA_NEEDED, mfa: true }, 401);
+  if (!user || typeof user.id !== "string") return json({ error: "Sign in again.", signin: true }, 401);
+  if (!deps.coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
+  if (!plansOn(env)) return what === "" && m === "GET" ? json({ ok: true, on: false }) : json({ error: "Plans are not switched on yet." }, 404);
+  const uid = user.id, phone = isPhoneApp(request), origin = String(env.APP_ORIGIN || "https://gofarther.dev").replace(/\/+$/, "");
+  const now_ = async (extra = {}) => json({ ...(await viewOf(env, user, phone)).out, ...extra });
+  try {
+    if (what === "") {
+      if (m !== "GET") return json({ error: "method" }, 405);
+      const v = await viewOf(env, user, phone);
+      if (url.searchParams.get("fresh") === "1" || v.late) { try { await reconcile(env, uid, { fetchFn }); return await now_(); } catch (e) { console.log("plan: " + String(e.message).slice(0, 120)); } }
+      return json(v.out);
+    }
+    if (m !== "POST") return json({ error: "method" }, 405);
+    let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
+    if (what === "cancel" || what === "resume") { const r = await renew(env, uid, what === "resume", { fetchFn }); return r.why ? json({ error: WHY[r.why] }, 409) : await now_(); }
+    if (phone) return json({ error: "That isn't available in this app." }, 403);
+    if (what === "checkout") {
+      if (b.kind !== "individual" && b.kind !== "pack") return json({ error: "Pick a plan." }, 400);
+      if (freeEmail(env, user.email)) return json({ error: "This account doesn't need a plan." }, 409);
+      const r = await checkout(env, uid, { kind: b.kind, email: user.email, app: b.app === true, origin }, { fetchFn, now });
+      return r.url ? json({ ok: true, url: r.url }) : json({ error: WHY[r.why] || PAY_DOWN, why: r.why }, 409);
+    }
+    if (what === "portal") { const r = await portal(env, uid, { origin }, { fetchFn }); return r.url ? json({ ok: true, url: r.url }) : json({ error: "There are no receipts yet." }, 409); }
+    if (what === "more") {
+      const r = await account(env, uid, "more", { ...(typeof b.on === "boolean" ? { on: b.on } : {}), ...(b.cap !== undefined ? { cap: b.cap } : {}) });
+      return r.ok ? await now_() : json({ error: "Set a monthly limit from " + money(PLAN.packCents) + " to " + money(PLAN.packCapMax) + "." }, 400);
+    }
+    if (what === "contact") return await contact(request, env, ctx, user, b);
+    return json({ error: "not found" }, 404);
+  } catch (e) {
+    console.log("plan " + what + ": " + String((e && e.message) || e).slice(0, 160));
+    return json({ error: what === "" || what === "more" || what === "contact" ? "Your plan could not be reached. Try again in a minute." : PAY_DOWN, retry: true }, 503);
+  }
+}
+
+/** A Custom plan asked for: kept and emailed as a feedback report is, with area "Sales". */
+async function contact(request, env, ctx, user, b) {
+  const t = (v, n) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+  const name = t(b.name, 100), company = t(b.company, 120), people = t(b.people, 40), email = t(b.email, 200) || user.email, message = String(b.message || "").trim().slice(0, 4000);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Give an email address we can answer." }, 400);
+  if (!message) return json({ error: "Say in a few words what you need." }, 400);
+  const r = await submitReport(env.CODER_BUCKET, user.id, { title: "Contact sales" + (company ? ": " + company : ""), area: "Sales", details: "Name: " + (name || "(not given)") + "\nAnswer to: " + email + "\nCompany: " + (company || "(not given)") + "\nPeople: " + (people || "(not given)") + "\n\n" + message }, { ua: request.headers.get("user-agent") || "" });
+  if (!r.ok) return json({ error: r.error || "It could not be sent. Try again." }, r.status || 400);
+  const p = mailReport(env, env.CODER_BUCKET, r.receipt).catch(() => {});
+  if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+  return json({ ok: true, sent: true });
+}
+
+/** /plan-done: where a payment begun in the desktop app ends, in the computer's browser. Says nothing of the account. */
+export function donePage() {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Go Farther</title>
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:light-dark(#faf9f7,#1b1b1a);color:light-dark(#1f1e1d,#eceae6);text-align:center}main{padding:24px}h1{font-size:26px;font-weight:600;margin:0 0 6px}p{margin:0;color:light-dark(#6b6a67,#a5a39e)}</style></head>
+<body><main><h1>You can go back to the app</h1><p>Go Farther shows your plan as soon as the payment is in. You can close this page.</p></main></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", "x-content-type-options": "nosniff" } });
+}
