@@ -1045,6 +1045,8 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Assistant is Mate, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.
 
+- Mate's phone calls and meetings, once they are set up for your account: ask “Call the restaurant and move my table to 8”, or paste a Google Meet, Zoom or Teams link (“join my 10 o'clock” works with your calendar connected). A call shows live in the chat, with Hang up and Take over; a meeting's notes come when it ends. Somebody in the meeting has to let Mate in, and some meetings refuse guests like it. Both have their own row in Permissions.
+
 - Your name and picture at the bottom left open your profile, and the gear opens Settings.
 
 - Closing the window quits the app on Windows; on a Mac the app stays in the Dock.

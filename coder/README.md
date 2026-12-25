@@ -1130,6 +1130,25 @@ job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off:
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
 
+**Mate's phone calls and meetings** (2026-12-25; tools `phone_call` and `meeting` in `container/gloopy-lines.mjs`). All on the Worker, for cloud
+and local Mates alike: no computer holds a call. Each has its own switch, off. The variables (type Secret on `gofarther-coder`) are listed
+at the top of `src/gloopy-lines.mjs`, the set-up steps in `host/README.md`.
+- **A call** (`src/gloopy-phone.mjs`): Twilio dials and opens a WebSocket to the Worker (`phone-line/…`); the Worker joins it to Grok's
+  live voice. The first words, that it is an AI assistant calling for the person and takes notes, are fixed text the voice can't skip. The voice knows
+  only the goal, what it may agree to and the facts given, and has two tools: keys and hanging up. Never recorded.
+- **Which numbers** (`container/gloopy-numbers.mjs`): ordinary lines in the countries of `CALL_COUNTRIES` only; never emergency, short,
+  premium or +1 island numbers; 8:00 to 21:00 in the called place unless the person asked for that hour.
+- **A meeting** (`src/gloopy-meeting.mjs`): a Recall.ai guest, "<name>'s Mate, taking notes". Its words come as signed webhooks; how it goes is
+  asked of the service. No sound or video is kept there (`retention: null`).
+- **Limits, on the Worker:** 10 minutes a call, one call at a time, 10 a day for an account and 50 for everybody, 3 a day to one number; 3 hours a
+  meeting, 10 a day; 4 calls and meetings since the person's last message. The Permissions row is checked here again.
+- **The outcome:** once, right after it ends or on the host's tick (cloud), or by the page (local), as a turn with everything said in a frame
+  marked as information. Told locally, the text is kept on that computer and deleted here.
+- **Records:** `coder/<uid>/gloopy/lines/<mate>/`, `coder/gloopy-lines/<uid>.json`, `coder/gloopy-host/lines-day.json`; gone with the Mate or the account.
+- **The page:** `public/gloopy-calls.js` (bubbles, and `makeMateLines` for local Mates).
+- Tests: `test/gloopy-lines-1225.test.mjs`, `test/gloopy-calls-page-1225.test.mjs` (`CALLS_SHOTS=<folder>` for pictures); `test/fixtures/fake-lines.mjs`
+  stands in for the three services.
+
 **Gloopy hands coding to Coder** (2026-12-24, `container/gloopy-coder.mjs`, `src/gloopy-coder.mjs`, `public/gloopy-coder.js`). Off
 with the switches above and below; no switch of its own.
 - **The tool `coder`:** `start` (a title, a whole task, and a `repo` or `folder` only when the person named it), `send` (a follow-up to

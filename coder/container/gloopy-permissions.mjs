@@ -41,6 +41,8 @@ export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
  */
 export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_resched", label: "Change or remove schedules", hint: "Changes, restarts or removes one it set (pausing is always fine)", tools: ["schedule", "update_scheduled_task"], when: (a, name) => (name === "schedule" ? ["edit", "resume", "remove"].includes(a.action) : !(a.enabled === false && Object.keys(a).every((k) => k === "taskId" || k === "enabled" || a[k] == null))), does: "change your schedules", from: "schedule", first: "schedule" },
+  { key: "t_call", label: "Make phone calls", hint: "Calls a number for you and says it is your assistant", tools: ["phone_call"], when: (a) => a.op !== "state" && a.op !== "hang_up", does: "make a phone call", first: "send" },
+  { key: "t_meet", label: "Join meetings", hint: "Joins an online meeting as a guest and takes notes", tools: ["meeting"], when: (a) => a.op !== "state" && a.op !== "leave", does: "join a meeting", first: "send" },
   { key: "t_browser", label: "Browser", hint: "Opens sites, clicks, types and fills in forms", tools: ["browser"], does: "use its browser for this job", job: true },
   { key: "t_upload", label: "Upload files to sites", hint: "Gives a file to a site in its browser", tools: ["browser"], when: (a) => a.action === "upload", does: "upload a file to a site", under: "t_browser", from: "t_browser" },
   { key: "t_download", label: "Download files", hint: "Keeps a file a site gives its browser", tools: [], does: "keep the files its browser downloads in this job", job: true, from: "t_browser" },
@@ -82,7 +84,7 @@ export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
  */
 export function toolPermission(name, args = null, { memory = false } = {}) {
   const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name));
-  return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] ? mine[0] : null);
+  return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] && !(args && mine[0].when) ? mine[0] : null);
 }
 /** A row's choice with the row it is part of: Never in either stops it; else its own Ask, or the other's. { mode, by } */
 export function modeOf(row, perms) {
