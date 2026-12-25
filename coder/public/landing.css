@@ -18,6 +18,8 @@ html.gf-signin-view #gfLanding { flex: none; }
 html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav, html.gf-signin-view .lp-dl, html.gf-signin-view .lp-top [data-signin], html:not(.gf-signin-view) #lpBack { display: none !important; }
 html.gf-signin-view #gfGate { padding-top: 76px; }
 html.gf-signin-view .gf-card { padding-top: 54px; } /* (the way back is in its corner) */
+html.gf-inapp body:has(.gf-gate.signing:not([hidden])) { background: #efefef; }
+html[data-theme="dark"].gf-inapp body:has(.gf-gate.signing:not([hidden])) { background: #1b1b1b; }
 html[data-theme="dark"] .gf-gate.signing { background: #1b1b1b; } /* (one shade with the bar above it) */
 @media (max-height: 760px) { html.gf-signin-view #gfGate { padding: 62px 16px 12px; } html.gf-signin-view .gf-card { padding-top: 46px; padding-bottom: 14px; gap: 9px; } html.gf-signin-view .gf-cardback { left: 12px; top: 8px; } html.gf-signin-view .lp-top { height: 84px; } }
 /* (Waiting for the two-factor code, "Cancel and sign out" on the card is the way back.) */
@@ -134,3 +136,12 @@ html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; 
 @media (max-width: 300px) { #gfLanding .lp-hero h1 { font-size: 40px; } #gfLanding .lp-card h3 { font-size: 38px; } .lp-tabs button { padding: 9px 16px; } }
 @media (prefers-reduced-motion: reduce) { #gfLanding *, #gfLanding *::before { animation: none !important; transition: none !important; } html.gf-front { scroll-behavior: auto; } }
 @media (max-width: 560px) { .lp-ph { display: inline; } .lp-wd { display: none; } #gfLanding .lp-hero h1 { font-size: min(12vw, 58px); line-height: 1.1; } }
+/* ON A PHONE SIGNING IN IS THE WHOLE SCREEN, not a card (2026-12-25): one plain page, the figures standing whole over the title,
+   the way back over them. */
+@media (max-width: 520px) {
+  .gf-gate.signing, html.gf-signin-view body, html.gf-inapp body:has(.gf-gate.signing:not([hidden])) { background: #fff; }
+  .gf-gate.signing .gf-card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 14px 8px 0; }
+  .gf-gate.signing .gf-mates svg { margin-bottom: 0; }
+  html.gf-signin-view #gfGate { padding-top: 124px; align-items: start; }
+  html.gf-signin-view .gf-cardback { top: auto; bottom: calc(100% + 72px); left: -2px; }
+}

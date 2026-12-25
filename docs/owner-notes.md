@@ -13,7 +13,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - Three Mates and Coder's own sign, </_, drawn in the same pixels, look over the top of a bigger white card on light grey, titled "Sign in to meet your Mates". Chosen from five drawings. The Mates are the app's own moving figures; their eyes follow the pointer.
 - Back is a small arrow in the card's corner, not a button at the top of the page.
-- The same card is in the desktop app's window and the phone app. It fits a short laptop screen and a phone, in light and dark.
+- On a phone it is the whole screen, not a card: a plain page with the figures on top.
+- In the apps, for computers and phones, this card is the first screen; the phone app no longer opens on the old ask box. The website still opens on its front page. It fits a short laptop screen and a phone, in light and dark.
 - The green "Coder" tag and the row with Coder's own logo are gone, and the card starts at "Sign in": people sign in for their Mates too.
 - The download buttons and Docs are on the website's first page only: not on the sign-in page, and no Docs link in the phone app. On the working branch, for the next update.
 

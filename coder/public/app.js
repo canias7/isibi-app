@@ -120,17 +120,18 @@
     if (window.gfPhone) window.gfPhone.signedOut();
     if (inDesktop) { step = 1; openSignin(); return; }
     draw();
-    land('front');
+    if (!inApp) land('front');
     // (Opened from an invite to a team, 2026-12-25: the sign-in at once, and which email; team.js keeps the invite until then.)
     const invited = !!(window.gfTeam && window.gfTeam.invited && window.gfTeam.invited());
-    if (invited || (window.gfLanding && window.gfLanding.wants)) signinAsked();
+    // (An app opens on the card, 2026-12-25: the front page is the website's.)
+    if (invited || inApp || (window.gfLanding && window.gfLanding.wants)) signinAsked();
     if (invited && !mfaWait()) say('To join the team, sign in with the email the invite is for.', true);
   }
   // (Four Mates look over the top of the card; gloopy.js has the figures, and may come after this file.)
   function mates() { const m = $('gfMates'); if (m && !m.firstChild && window.gloopyHTML) m.innerHTML = ['robot', 'cat', 'coder', 'bunny'].map((k) => window.gloopyHTML(62, k)).join(''); }
   document.addEventListener('DOMContentLoaded', mates);
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
-  function openSignin() { mates(); $('gfGate').classList.add('signing'); land('signin'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
+  function openSignin() { mates(); $('gfGate').classList.add('signing'); land('signin'); drawProviders(); draw(); if (!inApp || inDesktop) setTimeout(() => $('gfMail').focus(), 0); } // (on a phone the keyboard would cover the card as the app opens)
   // What was typed in the ask box is kept for Coder's chat box after sign-in.
   function keepAsk() { try { const v = $('gfAskIn').value.trim(); if (v) { sessionStorage.setItem('gf_ask', v); sessionStorage.removeItem('gf_ask_who'); } } catch (e) { /* private mode */ } }
   // (Half way through signing in, waiting for the two-factor code: back to that step, not to the email.)

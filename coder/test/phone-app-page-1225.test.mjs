@@ -35,7 +35,7 @@ test("PA1 links: other sites, Terms and Privacy open in the browser sheet; this 
 test("PA2 signing in with a provider: its page in the sheet, then the app's link signs in; Apple is offered on the iPhone when it is switched on", skip, async () => {
   const a = await app({ ios: true, signedOut: true, api: (k) => (k === "GET /api/auth/providers" ? { providers: { apple: true, google: true, github: true } } : undefined) }), { p } = a;
   await p.evaluate(() => { window.__claimed = []; window.Auth.oauthStart = async (q, app) => "/api/auth/oauth/start?provider=" + q + "&from=" + (app ? "desktop" : "web"); window.Auth.oauthClaim = async (id) => { window.__claimed.push(id); throw new Error("Stopped here."); }; });
-  await p.click("#gfSignin"); await p.waitForSelector('[data-provider="apple"]');
+  assert.equal(await p.locator("#gfAsk").isVisible(), false); assert.notEqual(await p.evaluate(() => document.activeElement.id), "gfMail", "no keyboard over it as the app opens"); await p.waitForSelector('[data-provider="apple"]');
   assert.equal(await p.locator('[data-provider="apple"]').count(), 1);
   await p.click('[data-provider="google"]');
   assert.deepEqual((await a.calls("Browser.open")).map((x) => x.url), [ORIGIN + "/api/auth/oauth/start?provider=google&from=desktop"]);

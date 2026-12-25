@@ -134,7 +134,8 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-doclink { font-size: 15px; color: #151515; text-decoration: none; border-radius: 8px; padding: 9px 14px; }
 .gf-doclink:hover { background: #f3f3f3; }
 .gf-dlrow { position: absolute; top: 90px; right: 44px; }
-.gf-inapp .gf-dlrow, .gf-inapp .gf-doclink { display: none; } /* already in the app; Docs is the website's */
+.gf-inapp .gf-dlrow, .gf-inapp .gf-top, .gf-inapp .gf-ask { display: none; } /* an app opens on the sign-in card; the rest is the website's */
+.gf-inapp .gf-gate.signing { padding-top: 88px; }
 /* THE DESKTOP APP (owner, 2026-12-11): only the sign-in box, on a plain background. */
 .gf-desktop .gf-top, .gf-desktop .gf-dlrow, .gf-desktop .gf-ask { display: none !important; }
 .gf-desktop .gf-gate:not([hidden]) { padding-top: 88px; display: grid !important; place-items: center; }

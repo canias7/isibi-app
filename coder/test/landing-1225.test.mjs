@@ -135,8 +135,8 @@ test("LP4 its links: the two downloads as before, with their names on a phone to
 test("LP5 never in the desktop app, the phone app, an installed page or a pane, and never a flash of it for someone signed in or half way in", skip, async () => {
   const none = async (o, want, name) => { const { p, errors, ctx } = await open(o); await p.waitForFunction((w) => { const on = (q) => { const e = document.querySelector(q); return !!e && e.checkVisibility(); }; return on(w); }, want); const s = await shows(p); assert.equal(s.page, false, name); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("a")].filter((e) => e.checkVisibility() && /^\/(docs|download)/.test(e.getAttribute("href"))).map((e) => e.textContent)), [], name + ": Docs and the downloads are the website's"); assert.equal(s.title, "Go Farther · Coder", name); assert.ok(!(await p.evaluate(() => window.__seen)).some((c) => /gf-front/.test(c)), name + ": it flashed by"); assert.deepEqual(errors, []); await ctx.close(); return s; };
   assert.equal((await none({ ua: DESK_UA }, "#gfForm", "desktop app")).oldBar, false);
-  assert.deepEqual([await none({ ua: APP_UA, width: 390, height: 844 }, "#gfAsk", "phone app")].map((s) => [s.oldBar, s.oldBox, s.card]), [[true, true, false]], "the phone app's own first page, as before");
-  await none({ init: () => { const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/standalone/.test(q) ? { matches: true, addEventListener() {} } : m(q)); } }, "#gfAsk", "installed");
+  assert.deepEqual([await none({ ua: APP_UA, width: 390, height: 844 }, "#gfForm", "phone app")].map((s) => [s.oldBar, s.oldBox, s.card]), [[false, false, true]], "the phone app opens on the sign-in card");
+  await none({ init: () => { const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/standalone/.test(q) ? { matches: true, addEventListener() {} } : m(q)); } }, "#gfForm", "installed");
   for (const at of ["/", "/settings", "/gloopy"]) await none({ session: SESSION, at }, "#gfShell", "signed in at " + at);
   // Signed in, the two-factor code still to come; back from another site's sign-in; a session that just ended: the card, with no flash.
   for (const o of [{ session: { ...SESSION, mfa: true } }, { at: "/#gf_oauth_error=1" }, { init: () => sessionStorage.setItem("gf_signin_again", "1") }]) {
@@ -239,5 +239,14 @@ test("LP10 the sign-in card on a short laptop screen is whole, its Mates clear o
     const s = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return { end: r("#gfForm").bottom <= innerHeight, clear: r("#gfMates svg").top >= r(".lp-top .lp-logo").bottom && r("#lpBack").bottom <= r("#gfTitle").top + 4 && r("#lpBack").left > r("#gfForm").left, one: bg("body") === bg("#gfGate") }; });
     assert.deepEqual(s, { end: true, clear: true, one: true }, dark ? "dark" : "light");
     await p.fill("#gfMail", "maya@example.com"); await p.click("#gfGo"); await p.waitForSelector("#gfCode:visible"); assert.equal(await p.textContent("#gfTitle"), "Check your email"); assert.equal(await p.locator("#gfMates svg").count(), 4); await done();
+  }
+});
+
+test("LP11 on a phone, signing in is the whole screen and not a card, in the app and on the website, light and dark: one plain page, the figures whole, nothing past the edge", skip, async () => {
+  for (const ua of [APP_UA, undefined]) for (const dark of [false, true]) for (const [width, height] of [[390, 844], [320, 568]]) {
+    const { p, done } = await open({ width, height, dark, ua }); if (!ua) await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); await p.waitForSelector("#gfMates svg");
+    const s = await p.evaluate(() => { const c = getComputedStyle(document.querySelector("#gfForm")), bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor, r = (q) => document.querySelector(q).getBoundingClientRect(), b = document.querySelector("#lpBack");
+      return { card: [c.backgroundColor, c.boxShadow, c.borderTopWidth, c.borderTopLeftRadius], one: bg("body") === bg("#gfGate"), color: bg("#gfGate"), whole: r("#gfMates svg").bottom <= r("#gfForm").top + 1, side: document.documentElement.scrollWidth <= innerWidth, back: b.checkVisibility() && r("#lpBack").top >= r(".lp-top .lp-logo").bottom && r("#lpBack").bottom <= r("#gfMates svg").top + 8 }; });
+    assert.deepEqual(s, { card: ["rgba(0, 0, 0, 0)", "none", "0px", "0px"], one: true, color: dark ? "rgb(27, 27, 27)" : "rgb(255, 255, 255)", whole: true, side: true, back: !ua }, [ua ? "app" : "web", dark, width].join(" ")); await done();
   }
 });
