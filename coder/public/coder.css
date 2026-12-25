@@ -3819,8 +3819,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-cpr-go:disabled { opacity: .45; cursor: default; }
 #gfApp .cd-cpr-note, #gfApp .cd-cpr-err { margin: 2px 0 0; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
 #gfApp .cd-cpr-err { color: #b3382c; }
-#gfApp .cd-patch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 16px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
-#gfApp .cd-patch-err { padding: 0 16px 8px; }
+#gfApp .cd-cpr-patch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 16px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
+#gfApp .cd-cpr-patcherr { padding: 0 16px 8px; }
 /* CHAT AVATARS (owner-approved look, 2026-12-12): your round picture right of your message; Coder's round </_ logo once per
    turn on the left, the rest of the turn lined up after it. */
 #gfApp .cd-av-on { padding-left: 42px; }
@@ -3853,6 +3853,15 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-mini { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 #gfApp .cd-set-mini-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 #gfApp .cd-set-err { color: #b3261e; font-size: 13px; margin-top: 6px; }
+#gfApp .cd-set-del { margin-top: 16px; }
+#gfApp .cd-set-del > .cd-set-delbox { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 16px; border-top: 0 !important; }
+#gfApp .cd-set-delbox p { margin: 0; font-size: 13.5px; line-height: 1.45; color: #6b665e; }
+#gfApp .cd-set-delbox input { font: inherit; font-size: 14px; width: 230px; max-width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dcd8d0; border-radius: 9px; background: #fff; color: #1f1e1d; }
+#gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }
+#gfApp .cd-set-red:disabled { opacity: .45; cursor: default; }
+@media (--gf-dark) {
+  #gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }
+}
 /* SETTINGS, GENERAL (owner's design "1", 2026-12-13): grey uppercase section labels, each section a white rounded card of
    rows (title and one line on the left, the control on the right, thin lines between), switches in place of checkboxes. */
 #gfApp .cd-set-genpart > .cd-set-head { margin: 22px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #706c65; }

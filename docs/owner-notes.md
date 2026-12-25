@@ -17,6 +17,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   them, and says so if you type one.
 - **The box no longer keeps saying "Saving to the branch…"** after a cloud turn was saved in the background.
 - **"It waits and goes out next, by itself" goes away** once that message has gone out.
+- **Delete account is on the website and the phone too** (Settings, Profile), with DELETE typed in first. Only the desktop app had
+  it. Afterwards the sign-in card says "Your account was deleted."
 - **Download patch is back** (under See changes) for a repository you can only read: the chat already promised it, and there
   was no button.
 - **Push is back** when a push failed: "1 commit isn't on GitHub yet", with a Push button, above the pull request line.

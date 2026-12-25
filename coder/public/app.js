@@ -264,10 +264,12 @@
     $('gfCbs').addEventListener('focusin', (e) => { if (e.target.select) e.target.select(); });
     $('gfMfaOut').addEventListener('click', async () => { if (busy) return; busy = true; draw(); await window.Auth.signOut().catch(() => false); busy = false; step = 1; mfaClear(); say(''); draw(); });
     // SIGN OUT, from the settings screen's Profile (2026-12-11; it was the account menu's last item).
-    window.gfSignOut = async () => {
+    window.gfSignOut = async (o) => {
       const done = await window.Auth.signOut();
       // (Not confirmed by the server: signed out here, and told so, as the reference app's /logout says where to revoke it.)
       if (done === false) { try { sessionStorage.setItem('gf_out_note', '1'); } catch (e) {} }
+      // (After Delete account every session is over already: that is what is said, 2026-12-24.)
+      if (o && o.deleted === true) { try { sessionStorage.setItem('gf_out_note', 'deleted'); } catch (e) {} }
       location.href = '/';
     };
     // (The desktop app's session first, stage 2: in the app the page waits for it, then shows Coder or waits for the app.)
@@ -304,7 +306,8 @@
       // A SIGN-OUT THE SERVER DID NOT CONFIRM (L-server-16): said on the sign-in card, once.
       let outNote = null;
       try { outNote = sessionStorage.getItem('gf_out_note'); sessionStorage.removeItem('gf_out_note'); } catch (e) {}
-      if (outNote) { step = 1; openSignin(); say(OUT_NOTE); }
+      if (outNote === 'deleted') { step = 1; openSignin(); say('Your account was deleted.', true); }
+      else if (outNote) { step = 1; openSignin(); say(OUT_NOTE); }
       oauthReturn();
       // (The desktop app brings a finished sign-in back by changing the address's #.)
       addEventListener('hashchange', () => { if (!window.Auth.isSignedIn()) oauthReturn(); });

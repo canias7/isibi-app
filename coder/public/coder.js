@@ -3140,6 +3140,28 @@
     const prov = (A.provider && A.provider()) || '';
     const gh = S.github && S.github.connected ? S.github.login || '' : null;
     let out = false, editing = false, err = '', busy = '';
+    // DELETE ACCOUNT ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the same steps, DELETE typed in first.
+    const del = { open: false, busy: false, err: '', el: document.createElement('div') };
+    del.el.className = 'cd-set-card cd-set-rows cd-set-del'; del.el.id = 'cdSetDel';
+    const deleteDraw = () => {
+      del.el.innerHTML = '<div class="cd-set-kv"><span>Delete account</span><button type="button" class="cd-set-mini" id="cdSetDelOpen" aria-expanded="' + del.open + '"' + (del.busy ? ' disabled' : '') + '>' + (del.open ? 'Cancel' : 'Delete') + '</button></div>' +
+        (!del.open ? '' : '<div class="cd-set-delbox"><p>This removes everything your account has on Go Farther: cloud chats and their files, settings, connectors, plugins and pages. What is on GitHub or on your own computers stays. This can’t be undone.</p>' +
+          '<input type="text" id="cdSetDelIn" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm"' + (del.busy ? ' disabled' : '') + '>' +
+          (del.err ? '<span class="cd-set-err" role="alert">' + esc(del.err) + '</span>' : '') + '<button type="button" class="cd-set-mini cd-set-red" id="cdSetDelGo" disabled>' + (del.busy ? 'Deleting…' : 'Delete account') + '</button></div>');
+      const g = (id) => del.el.querySelector('#' + id), i = g('cdSetDelIn');
+      g('cdSetDelOpen').onclick = () => { del.open = !del.open; del.err = ''; deleteDraw(); if (del.open) g('cdSetDelIn').focus(); };
+      if (!i) return;
+      i.oninput = () => { g('cdSetDelGo').disabled = i.value.trim() !== 'DELETE'; };
+      i.onkeydown = (e) => { if (e.key === 'Enter' && !g('cdSetDelGo').disabled) g('cdSetDelGo').click(); };
+      g('cdSetDelGo').onclick = async () => {
+        if (del.busy || i.value.trim() !== 'DELETE') return;
+        del.busy = true; del.err = ''; deleteDraw();
+        const r = await call('/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }).catch(() => null);
+        if (r && r.status === 200 && r.data && r.data.ok === true) { if (window.gfSignOut) await window.gfSignOut({ deleted: true }); return; }
+        del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
+      };
+    };
+    const deleteRow = () => { if (!del.el.firstChild) deleteDraw(); box.append(del.el); };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
@@ -3166,6 +3188,7 @@
         '</div>' +
         '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
       if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
+      else if (!window.gofartherDesktop) deleteRow();
       box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
       if (!P) return;
       const $q = (id) => box.querySelector('#' + id);
@@ -8744,8 +8767,8 @@
   /** A repository you can only read: its work stays on the cloud computer, and this gives it to you as one file (back with cloud chats, 2026-12-24). */
   function patchHTML(p) {
     if (GLOOPY || !p.readOnly || p.where === 'local') return '';
-    return '<div class="cd-patch"><span>You can only read this repository, so this work stays on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdPatch"' + (S.patchBusy ? ' disabled' : '') + '>' + (S.patchBusy ? 'Preparing…' : 'Download patch') + '</button></div>' +
-      (S.patchErr && S.patchErr.id === p.id ? '<p class="cd-cpr-err cd-patch-err" role="alert">' + esc(S.patchErr.text) + '</p>' : '');
+    return '<div class="cd-cpr-patch"><span>You can only read this repository, so this work stays on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdCprPatch"' + (S.patchBusy ? ' disabled' : '') + '>' + (S.patchBusy ? 'Preparing…' : 'Download patch') + '</button></div>' +
+      (S.patchErr && S.patchErr.id === p.id ? '<p class="cd-cpr-err cd-cpr-patcherr" role="alert">' + esc(S.patchErr.text) + '</p>' : '');
   }
   async function patchGet() {
     const p = S.project; if (!p || S.patchBusy) return;
@@ -19367,7 +19390,7 @@
       if (wireKept.length && wireKept.some((k) => k === el || k.contains(el))) { const w = WIRED.get(el) || new Set(); if (w.has(sel + '|' + ev)) return; w.add(sel + '|' + ev); WIRED.set(el, w); }
       el.addEventListener(ev, fn);
     });
-    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdPatch', 'click', patchGet); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
+    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdCprPatch', 'click', patchGet); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
     on('#cdSaveRetry', 'click', () => { if (!S.project) return; const kick = S.lsKicks && S.lsKicks.get(S.project.id); if (kick) kick(); else lsRetry(S.project.id); });

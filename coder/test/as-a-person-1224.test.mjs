@@ -218,10 +218,10 @@ test("AP13 a repository you can only read: See changes says where the work is an
     assert.equal(await p.evaluate(() => window.CoderView._state.project.readOnly), true); assert.equal(await p.locator("#cdCpr, #cdCprLeft").count(), 0);
     await p.setViewportSize({ width: 390, height: 844 }); assert.ok((await p.locator(".cd-gh > svg").last().boundingBox()).width >= 14, "the GitHub sign keeps its size beside long words");
     await p.locator("button:visible", { hasText: "See changes" }).first().click(); await o.see("this work stays on your cloud computer");
-    const [d] = await Promise.all([p.waitForEvent("download"), p.click("#cdPatch")]);
+    const [d] = await Promise.all([p.waitForEvent("download"), p.click("#cdCprPatch")]);
     assert.match(d.suggestedFilename(), /^shop-.*\.patch$/); assert.match(readFileSync(await d.path(), "utf8"), /new\.txt[\s\S]*\+hi/);
     o.over = async (m, u) => (/\/patch$/.test(u) ? { status: 502, body: { error: "Coder's machine could not make the patch" } } : null);
-    await p.click("#cdPatch"); await o.see("could not make the patch"); assert.deepEqual(o.errors, []);
+    await p.click("#cdCprPatch"); await o.see("could not make the patch"); assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
 });
 
@@ -234,4 +234,22 @@ test("AP14 work a failed push left on the cloud computer is counted, with a Push
     rmSync(hook); await p.click("#cdCprPush"); await p.waitForFunction(() => !document.querySelector("#cdCprLeft"), null, { timeout: 15000 });
     assert.match(R.g.git("--git-dir", R.g.bare, "branch", "--list").toString(), /coder\/shop/); await p.waitForSelector("#cdCprMake"); assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
+});
+
+test("AP15 Delete account on the phone and the website: DELETE typed first, an error said plainly, then signed out and told so", skip, async () => {
+  const R = await world(); try {
+    const o = await openPage(await browser(), R, { phone: true, at: "/settings/profile" }), { p } = o;
+    await p.waitForSelector("#cdSetDelOpen"); await p.click("#cdSetDelOpen");
+    assert.equal(await p.isDisabled("#cdSetDelGo"), true); await p.fill("#cdSetDelIn", "delete"); assert.equal(await p.isDisabled("#cdSetDelGo"), true);
+    o.over = async (m, u) => (u === "account/delete" ? { status: 502, body: { error: "Some of your data could not be deleted. Try again in a minute." } } : null);
+    await p.fill("#cdSetDelIn", "DELETE"); await p.click("#cdSetDelGo"); await o.see("could not be deleted. Try again in a minute");
+    o.over = async (m, u) => (u === "account/delete" ? { status: 200, body: { ok: true } } : null);
+    await p.fill("#cdSetDelIn", "DELETE"); await Promise.all([p.waitForURL("https://gofarther.test/"), p.click("#cdSetDelGo")]);
+    assert.deepEqual(o.asked.filter((x) => x[1] === "account/delete").map((x) => JSON.parse(x[2])), [{ confirm: "DELETE" }, { confirm: "DELETE" }]); assert.deepEqual(o.errors, []);
+  } finally { R.stop(); }
+  // (The sign-in card after it: the note is read by the page a signed-out person gets.)
+  const b = await (await browser()).newContext({ serviceWorkers: "block" }); const p = await b.newPage(), pub = new URL("../public/", import.meta.url).pathname;
+  await b.addInitScript(() => sessionStorage.setItem("gf_out_note", "deleted"));
+  await b.route("**/*", (r) => { const u = new URL(r.request().url()); if (u.host !== "gofarther.test") return r.abort(); const f = u.pathname === "/" ? "index.html" : u.pathname.slice(1); try { return r.fulfill({ contentType: /\.js$/.test(f) ? "text/javascript" : /\.css$/.test(f) ? "text/css" : /html$/.test(f) ? "text/html" : "application/octet-stream", body: readFileSync(join(pub, f)) }); } catch { return r.fulfill({ status: 404, body: "" }); } });
+  await p.goto("https://gofarther.test/"); await p.waitForFunction(() => document.body.innerText.includes("Your account was deleted."), null, { timeout: 15000 }); await b.close();
 });
