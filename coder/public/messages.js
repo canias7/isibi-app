@@ -160,7 +160,7 @@
     address(o.replace); here(); read(); mates(); if (!touch()) focusBox();
   }
   const touch = () => matchMedia('(pointer: coarse)').matches, focusBox = () => { const t = $('#msIn'); if (t) t.focus({ preventScroll: true }); };
-  function address(replace) { if (!shown()) return; const to = '/messages' + (A.team ? '?team=' + A.team + (A.open ? '&c=' + A.open : '') : ''); if (location.pathname + location.search !== to) history[replace ? 'replaceState' : 'pushState']({ gfMsg: 1 }, '', to); }
+  function address(replace) { if (!shown()) return; const to = '/messages' + (A.team ? '?team=' + A.team + (A.open || want ? '&c=' + (A.open || want) : '') : ''); if (location.pathname + location.search !== to) history[replace ? 'replaceState' : 'pushState']({ gfMsg: 1 }, '', to); }
   const atEnd = () => { const el = $('.ms-log'); return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 60; }, toEnd = () => { const el = $('.ms-log'); if (el) el.scrollTop = el.scrollHeight; };
   function flash(id) { const el = $$('[data-m]').find((x) => x.dataset.m === id); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('is-found'); setTimeout(() => el.classList.remove('is-found'), 1800); }
   let readT = 0;
@@ -174,7 +174,7 @@
   // ── WRITING: shown at once, sent one after the other, each with its own number, so one sent twice is there once ──
   const keepPend = () => store.set(key('p'), A.pend.map(({ err, off, ...p }) => p));
   const nonce = () => 'n' + Date.now().toString(36) + '-' + [...crypto.getRandomValues(new Uint8Array(9))].map((x) => (x % 36).toString(36)).join('');
-  function saveDraft() { const t = $('#msIn'); if (t && A.open && !A.edit) store.set(key('d_' + A.open), t.value.trim() || A.reply ? { text: t.value, reply: A.reply ? A.reply.id : '' } : null); }
+  function saveDraft() { const t = $('#msIn'); if (!t || !A.open || A.edit) return; const k = key('d_' + A.open), l = A.lists.get(A.open), re = A.reply ? A.reply.id : l && l.loaded ? '' : (store.get(k, null) || {}).reply || ''; store.set(k, t.value.trim() || re ? { text: t.value, reply: re } : null); } // (its messages not here yet: what the draft answers is kept as it was)
   const bare = (t) => t.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, ' '), hasAt = (t, n) => new RegExp('(^|[^\\p{L}\\p{N}@])@' + rx(n) + '(?![\\p{L}\\p{N}])', 'iu').test(bare(t));
   /** Their Mates that a text calls (what the server will do: src/messages-ai.mjs `called`). */
   function calls(t) { const c = chatOf(A.open); if (!c || !t.includes('@')) return []; const ppl = new Set(c.people.map((u) => P(u).name.toLowerCase())); let left = bare(t); const out = []; for (const m of [...A.mates].sort((a, b) => b.name.length - a.name.length)) if (!m.local && hasAt(left, m.name) && (A.picked.has(m.id) || (!ppl.has(m.name.toLowerCase()) && A.mates.filter((x) => x.name === m.name).length === 1))) { out.push(m); left = left.replace(new RegExp('@' + rx(m.name), 'giu'), ' '); } return out; }
@@ -543,10 +543,10 @@
       if (window.gfOne && window.gfOne.to) { placeWas = 'coder'; if (document.documentElement.dataset.place !== 'coder') window.gfOne.to('coder'); } else if ($('#gfApp').hidden) { const b = $('.gf-tab[data-agent="coder"]'); if (b) b.click(); }
       root.hidden = false; document.documentElement.classList.add('gf-msg'); store.set('place', 1); settle();
     }
-    want = c || null; if (A.loaded) goTo();
-    address(location.pathname === '/messages'); drawAll(); toEnd(); read(); draw(); mark(); here(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
+    want = c || want; if (A.loaded) goTo(); // (Asked again before the list came: the chat asked for first still counts.)
+    address(location.pathname === '/messages'); if ($('.ms-main')._for !== A.open) drawAll(); /* (never over what is being written) */ toEnd(); read(); draw(); mark(); here(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
   }
-  function hide(leave) { if (!shown()) return; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history.pushState(null, '', '/'); } mark(); here(); }
+  function hide(leave) { if (!shown()) return; want = null; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history.pushState(null, '', '/'); } mark(); here(); }
   /** From coder.js: how to ask the server, and what else the page can do ({ open(chat), events(chat) }). */
   async function use(fn, h) {
     call = fn; hooks = h || {};
