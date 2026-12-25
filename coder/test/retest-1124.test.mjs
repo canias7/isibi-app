@@ -118,8 +118,8 @@ test("RT3 a failed check is heard the same way; at most 3 tries in a row; turned
   // CLOUD CHATS PAUSED (2026-12-03): this every-minute job ran on a cloud machine, so the Worker no longer starts it.
   assert.doesNotMatch(readFileSync(HERE("worker.js"), "utf8"), /job\(pollAutofix\(/);
   const routes = readFileSync(HERE("src/coder-routes.mjs"), "utf8");
-  assert.match(routes, /const next = \{ \.\.\.meta, autofix: body\.on !== false, autofixTries: 0 \};\s*await saveMeta\(bucket, uid, next\);[\s\S]{0,200}await watchAutofix\(bucket, uid, next\)/);
-  assert.match(routes, /if \(Object\.prototype\.hasOwnProperty\.call\(afMeta, "autofix"\)\) await watchAutofix\(bucket, uid, ended\)/);
+  assert.match(routes, /changeMeta\(bucket, metaKey, \(cur\) => \(\{ \.\.\.cur, \.\.\.fixSet\(cur, at\.repo, on\) \}\)\);[\s\S]{0,200}await watchAutofix\(bucket, uid, next, Date\.now\(\), at\.repo\)/);
+  assert.match(routes, /for \(const r of afRepos\) \{ await watchAutofix\(bucket, uid, ended, Date\.now\(\), r\)/);
 });
 
 test("RT4 enter_worktree's first try: the new worktree inside the chat's folder is handed to the AI's user, not refused as 'not a project folder'", async () => {

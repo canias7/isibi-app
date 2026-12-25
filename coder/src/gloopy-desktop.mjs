@@ -3,7 +3,7 @@
 // person's own computer (handleDesktopVault). There the values go from here to the app's main process and from it into the box on the
 // page: never to the chat's page, the chat's runner, or the AI.
 import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
-import { readLogins, saveLogin, editLogin, loginList, loginFor, loginSite, readCards, editCard, cardLabel, cardFor, cardsForTurn, readContacts, saveContact, editContact, CONTACTS_MAX, contactList } from "./gloopy-vault.mjs";
+import { readLogins, saveLogin, restoreLogin, editLogin, loginList, loginFor, loginSite, readCards, editCard, cardLabel, cardFor, cardsForTurn, readContacts, saveContact, editContact, CONTACTS_MAX, contactList } from "./gloopy-vault.mjs";
 
 export const DESKTOP_VAULT_PATH = "/api/coder/desktop/gloopy-vault";
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -15,10 +15,21 @@ export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false
   // password and saves the login, and the Bot never sees it"): kept before it is typed in, so it is never lost; not while
   // the owner's settings say never to sign up.
   if (body.save === true) {
+    // (`change`: the password of an account they have, by the row for that. The one before is given to fill in the page's box for
+    // it, and is kept beside the new one (saveLogin), so nothing is lost when the change doesn't go through. 2026-12-25.)
+    if (body.change === true) {
+      if (perms.security === "deny" || (perms.login !== "allow" && !asked)) return no();
+      const s = loginSite(body.site), u = String(body.username || "").trim(), had = s && (await readLogins(env, bucket, uid)).find((x) => loginSite(x.site) === s && x.username === u);
+      if (!had) return json({ error: "no login is saved for that site and username" }, 404);
+      const item = await saveLogin(env, bucket, uid, { site: s, username: u, password: body.password, made: true });
+      return item ? json({ ok: true, id: item.id, current: had.password }) : json({ error: "that login could not be kept" }, 400);
+    }
     if (perms.signup === "deny") return no();
     const item = await saveLogin(env, bucket, uid, { site: body.site, username: body.username, password: body.password, made: true });
     return item ? json({ ok: true, id: item.id }) : json({ error: "that login could not be kept" }, 400);
   }
+  // (The password from before a change that never went through is the login's again. It must be named: only who has it can.)
+  if (typeof body.restore === "string") return perms.login !== "deny" && (await restoreLogin(env, bucket, uid, body.restore, body.password)) ? json({ ok: true }) : no();
   // A LOGIN'S NICKNAME OR HINTS, CHANGED BY GLOOPY WHEN THE OWNER ASKS (owner, 2026-11-12: "yes do 1 and 2"; Grok Bot's
   // "A Bot can change ... an entry's nickname and hints, when you ask. Passwords, usernames, websites ... change only in
   // Settings → Vault"): only those two, of the one login of that site (and username) it names; never a password back.
@@ -66,7 +77,7 @@ export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false
   if (perms.login === "deny" || (perms.login !== "allow" && !asked)) return no();
   const pick = typeof body.id === "string" && body.id ? { id: body.id } : typeof body.username === "string" && body.username ? { username: body.username } : {};
   const it = loginFor(await readLogins(env, bucket, uid), body.site, pick);
-  return it ? json({ ok: true, username: it.username, password: it.password }) : json({ error: "no login is saved for that site" }, 404);
+  return it ? json({ ok: true, username: it.username, password: it.password, ...(it.before ? { id: it.id, before: it.before } : {}) }) : json({ error: "no login is saved for that site" }, 404);
 }
 
 /** Whether Mate on people's own computers is on: yes, unless GLOOPY_LOCAL says "off". */

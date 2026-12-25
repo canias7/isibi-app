@@ -125,6 +125,7 @@
       if (r.status !== 200) return { error: (r.data && r.data.error) || 'It could not be removed.' };
       for (const t of await tasks()) if (t.gloopy === id) await Promise.resolve().then(() => X.SCHED.remove(t.name)).catch(() => null);
       if (T()) T().gone(id, (rows().find((x) => x.id === id) || { gloopy: {} }).gloopy.name);
+      if (window.gfMateLines) window.gfMateLines.drop(id);
       X.gone(id); S.localQ = (S.localQ || []).filter((q) => q.id !== id); shut(id);
       return { ok: true };
     }

@@ -44,6 +44,95 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   same; not pressed yet. Not tried live with the real AI.
 - Tests: `gloopy-local-1224`, `gloopy-here-1224`, `gloopys-page-1224`, and in the desktop app `gloopy-home-1224`, `gloopy-app-1224`, `mate-local-1225`.
 
+## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
+
+- **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
+  chat with Download and are kept with Mate's files. From the AI company's price page: a picture is 4 cents. A normal video is 2 cents a second, so
+  12 cents for 6 seconds; one that follows several pictures, or ends on a picture, is 8 cents a second, so 48 cents. At most 10 pictures and 3 videos a job,
+  50 and 10 a day.
+- **"Tell me when this is back in stock."** Mate watches a page (up to 5) or a connected app and starts only when something is new. Looking uses no AI,
+  so a quiet day costs nothing. It stops by itself after 30 days unless you say otherwise.
+- **More ways to start a job:** new email, calendar event, GitHub, Linear, Sentry and PagerDuty. They are in New on the Schedule page, under "Start when",
+  and Mate sets them when asked. The same event never starts a job twice, and what an event says is never an order. No X, Slack or Teams.
+- **Limits, as Grok Bot's:** 50 schedules and 8 watched things a Mate, 20 runs kept of each. All that starts by itself: 20 an hour and 100 a day (was 24 a day).
+- **Permissions** has three new rows: Create pictures, Create videos, Watch for changes.
+- A Mate on your computer does all of this too, but watches only while the app is open.
+- Not tried live yet: a real picture and video, real answers from Gmail and the other apps, and GitHub's real news. No AI call was made. Tests:
+  `mate-media-1225`, `mate-watch-1225`, `mate-watch-page-1225`.
+
+## 2026-12-25: Ask Mate for an app and Coder builds it
+
+- Mate never builds an app itself. Ask it for an app, a site, a game or any coding and it hands the job to Coder with everything you said, and
+  the files and pictures you gave. Mate still makes simple reports.
+- **In Mate's chat** you see "Coder is building: Workout tracker" with what Coder is doing now, and Open in Coder.
+- **Coder's questions come to you there too.** A step to allow, a plan or a question shows in Mate's chat with its buttons; you can answer there
+  or in Coder. Mate can't answer for you, and Coder's own permissions decide what is asked. A secret key and "Trust this folder?" open in Coder.
+- **When it's ready:** a preview, its address, Open and Copy link, or a picture. "Make it blue" goes to the same Coder chat, and the
+  address and the saved data stay. "Stop it" stops Coder.
+- **The address** is one of Coder's Pages: private until you share it. It works on a phone and can keep a small amount of data.
+- It works from a schedule, and on the computer too (Local Mate gives it to Local Coder). It is off for as long as Mate and Coder's cloud are.
+- Tests: `mate-coder-apps-1225`, `gloopy-coder-1224`, `gloopy-coder-here-1224`, `gloopy-coder-page-1224`.
+
+## 2026-12-25: Mate can make phone calls and join meetings (built, switched off)
+
+- **Phone calls.** "Call the restaurant and move my table to 8": Mate calls, says first that it is an AI assistant calling for you and that it takes
+  notes, does only what you asked, and hangs up. The chat shows the number, the time and the words as they are said, with Hang up and Take
+  over (your own phone rings and you talk to them). Afterwards: the result, the whole text and the cost. The sound is never recorded.
+- **Its limits:** the United States and Canada to begin with; never emergency, short or premium numbers; 8:00 to 21:00 where the phone is, unless you
+  ask for that hour; 10 minutes a call, one at a time, 10 a day.
+- **Meetings.** Paste a Google Meet, Zoom or Teams link, or say "join my 10 o'clock" with your calendar connected, also in a schedule. Mate asks
+  to come in as a guest with your name and "Mate, taking notes", listens, leaves at the end, and writes a summary, decisions and to-dos. A
+  meeting can refuse it: somebody has to let it in, and some companies block guests like this.
+- **What people say there can't give Mate orders.** It reaches Mate marked as information only.
+- **Two new rows in Permissions:** Make phone calls and Join meetings. They say "not set up yet" until the accounts exist.
+- **Waiting on:** a Twilio account for calls and a Recall.ai account for meetings (steps in `coder/host/README.md`). Nothing was tried on a real call
+  or meeting yet. Tests: `gloopy-lines-1225`, `gloopy-calls-page-1225`.
+
+## 2026-12-25: The cloud computers' machine takes more people, updates with one line and starts again by itself
+
+- **More people than places.** Ten computers have a place on the machine. Before, a place was somebody's for ever and the eleventh person was
+  refused. Now the computer unused for longest is put away as an encrypted copy, checked before its place is freed, and comes back with
+  everything on it when its owner writes. One that runs, or has work not saved, is never put away. This needs `GLOOPY_BACKUP_KEY` on the machine.
+- **Turns.** While somebody waits, a computer awake for 30 minutes sleeps once its job is done. A job is never cut short. In a test with 25 accounts at
+  once, all got their turns.
+- **The chat shows your number in the line** ("Number 2 of 5 in line"), for Coder's cloud chats and for Mate, and says it when your computer is on its way back.
+- **One line updates everything:** `sudo gloopy-host update`. It tries the new system with a practice computer first and puts everything back when
+  something is wrong. **One line says how it is,** in plain words: `sudo gloopy-host health`.
+- **After a power cut or a Windows restart** it starts again by itself and says why. Old systems and logs are cleaned each night.
+- **Mate's computers take new code by themselves too,** as Coder's do, once the signing key is made (your press: `coder/README.md`, "Signed agent updates").
+- Still to try on the real PC: putting a computer away and bringing it back, the update, and the small Windows script that keeps Ubuntu on. Here only
+  pretend computers could be used. Steps: `coder/host/README.md`. Tests: `host-many-1225`, `host-update-1225`, `wait-line-1225`.
+
+## 2026-12-25: when Mate's safety check gets no answer from the AI
+
+- Before most steps that matter, a second, short AI call looks at what the step does. When that call fails, Mate now **tries it once more**.
+- If it still fails, Mate **looks at the words itself, without AI**: the button, the form, the page's title and address, in 15 languages. If it
+  looks like changing a password or security, or closing an account, your choice for it holds: Ask shows a card, Never leaves it undone. The
+  same goes for any other row you set to Ask or Never.
+- Every other step goes ahead with no question, as before. (If you set one of the ordinary kinds, such as buying or sending, to Ask or Never,
+  a step Mate can't place still asks, because it may be that one.)
+- New tests for changing a password in Mate's browser in the desktop app: what is typed where, what happens when it goes wrong, and going back to
+  the old password.
+- **The New Mate window was slow on a busy computer:** all thirty icons moved at once. Now only the one you chose moves, and the one under the
+  pointer. This is also why two tests of Mate's page failed on a busy machine; those tests now wait longer too.
+- Checked with a pretend AI, not live. Tests: `mate-perms-1224`, `gloopy`, `mate-page-1224`, `gloopys-page-1224`,
+  `desktop/test/gloopy-pane-1225`.
+
+## 2026-12-25: Mate can change a password or close an account, if you allow it, and a "⋯" on each Mate
+
+- **Two new permissions**, both starting on Ask: "Change passwords and security" and "Close an account". Before, Mate always handed these to
+  you. CAPTCHAs, a bank's check, passkeys and card numbers are still yours, because only a person can do them.
+- **Changing a password works from start to end:** the password you have now is typed in from your Vault, a strong new one is made and kept
+  there, and Mate never sees either. The old one is kept too: if the change didn't go through, the next sign-in uses it again by itself.
+  This also protects a saved password when a site refuses a new one. It needs "Sign in with saved logins" on Always allow.
+- **A plugin's tool you never chose for** now shows Always allow on Mate's Plugins page, because that is what Mate does. Coder's page is as it was.
+- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone it always shows, and holding a finger on a Mate
+  opens it too.
+- The tools on the Permissions page are in the order of what is used most: Browser, Upload, Download, Web search, Read web pages, Commands.
+- An old test about the AI key (CD138) failed because a line had been put in front of the one it reads; the line is moved and it passes.
+- Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,
+  `gloopy-connectors`, `gloopy`, `model-gate`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
@@ -60,7 +149,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The page is the only rule.** Always allow does it with no question, also in a scheduled run, a wake-up or a web address's call. Ask always
   shows a card first. Never doesn't do it. Before, a purchase or a message in a run you didn't start always waited for you, and a step the
   checker wasn't sure of asked by itself. What a web page, an email or a call to its address says is still information, never an order. Your own
-  written rules and sites still count, and passwords, card numbers and closing an account are still handed to you.
+  written rules and sites still count, and what only a person can do (a CAPTCHA, a bank's check, a passkey) is still handed to you.
 - **What Mate does for you comes first** (buy, book, send, post...), then its tools, then each connected plugin with a row for each of its tools.
 - **New rows:** Change or remove schedules, Upload files, Download files, Search files, Change files, Commands in the background, Stop a running
   command, Get files you sent it, Ask you questions, Checklist, Hand you the browser, Remember things about you. Choices you saved on a row that
@@ -75,6 +164,21 @@ Found by using Mate on the live site: a message disappeared, and after that each
 When a message was sent more than about a minute after the last one, and the page looked for news at the same moment, the
 cloud computer's last answer was taken for the new one. Now an answer counts only when it belongs to the message just sent.
 Coder's cloud chats had the same mistake and have the same fix. It is tested, and not live yet.
+
+## 2026-12-24: Auto-fix for each pull request of a cloud chat
+
+- **Each pull request has its own Auto-fix switch,** on its own line in the chat: the first repository's and each added one's. A repository you
+  can only read has none. Chats from before keep their switch as it was.
+- Each has its own 3 tries in a row, and only its own news wakes it. Several things at once wait in line in the same chat, one turn at a time, and
+  each turn says which repository and which pull request it is for.
+- **By asking:** paste any pull request's address in a cloud chat and say "auto-fix it". This worked for the chat's first repository only; now it works for
+  every one, and a repository the chat doesn't have is added to it. "Stop watching it" turns off that one only.
+- It stops by itself when the pull request is merged or closed, or when you take its repository out of the chat, or archive or delete the chat.
+- **Fixed on the way:** a merge conflict was fixed against an old copy of the main branch; Coder now fetches it first. A comment on a pull request already
+  merged could start a fix. Moving a chat to another pull request's branch could leave behind work not yet on GitHub: Coder now says so and
+  stays.
+- The guide now says how Coder answers (clear, unclear, nothing to do), and warns about projects where a comment can start a deployment.
+- Not changed: merging stays yours. Not tried live: it needs the cloud computer on. Tests: `autofix-each-1224`, `cloud-rest-page-1224` (CR6).
 
 ## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
 
@@ -95,7 +199,7 @@ it hid all of Windows' files, and one of them says where names are looked up. No
   and in a phone's browser once it is turned on there, and in the desktop app while it is open. A chat that waits for you has a dot in the list.
 - **One cloud chat can work on up to four repositories.** Pick them when starting, or add and take out with the + and ✕ under the message box.
   Each has its own branch, its own changes and its own pull request.
-- Not yet: notifications in the phone app itself (needs Apple's and Google's push keys), and Auto-fix on the added repositories' pull requests.
+- Not yet: notifications in the phone app itself (needs Apple's and Google's push keys). (Auto-fix on the added repositories' pull requests came later the same day: see its own entry.)
 - Not tried live yet: it needs a deploy and the host. Tests: `cloud-rest-1224`, `cloud-rest-page-1224`.
 
 ## 2026-12-24: Mate tried from end to end, and what was missing on its page

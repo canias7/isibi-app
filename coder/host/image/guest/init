@@ -10,7 +10,10 @@ chmod 600 /dev/vda /dev/vdb /dev/vdc
 say() { printf '%s' "$settings" | jq -r "$1"; }
 # A disk that was not closed cleanly (the power went) is checked first; a new one is made at once.
 if ! blkid -o value -s TYPE /dev/vdb | grep -q ext4; then mkfs.ext4 -q -m 1 -E lazy_itable_init=1,discard /dev/vdb || die "the disk could not be made"; fi
-if [ "$(say '.check')" = true ]; then e2fsck -fy /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"; else e2fsck -p /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"; fi
+if [ "$(say '.check')" = true ]; then e2fsck -fy /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"; else
+  # (What -p leaves to a person, after a power cut say, is put right the way "recover" does: this computer starts by itself again.)
+  e2fsck -p /dev/vdb || [ $? -lt 4 ] || e2fsck -fy /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"
+fi
 resize2fs /dev/vdb >/dev/null 2>&1 || true # (the disk was made bigger in the settings)
 mount -t tmpfs -o mode=0755,size=16m tmp /run
 mkdir -p /run/disk /run/root

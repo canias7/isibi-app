@@ -3,8 +3,11 @@
 import { hello } from "../../src/gloopy-hello.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_KEYS, permissionOn, cleanPermissions } from "../../container/gloopy-permissions.mjs";
 import * as M from "../../container/mate-core.mjs";
+import { checkWatch } from "../../container/gloopy-watch.mjs";
+import { shownWatch } from "../../src/gloopy-watches.mjs";
+import { okHost } from "../../container/coder-secrets.mjs";
 export const MAIN = "gloopy-main";
-export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], files = [], local = false, plugins = null } = {}) {
+export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], watches = [], apps = {}, log = [], files = [], local = false, plugins = null } = {}) {
   const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 : t.getTime(); };
   const one = (id, name, shape, last, when, extra) => ({ id, kind: "gloopy", name, title: name, look: { shape }, job: "", last, at: when, where: "cloud", status: "idle", waiting: null, pending: null, turn: 1, ...extra });
   const g = { chats: [one(MAIN, "Mate", "drip", "", at(7, 0)), ...(empty ? [] : [
@@ -16,7 +19,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
       { type: "user", at: at(8, 38), text: "Find flights to Austin Thursday, back Sunday. No red-eyes." }, { type: "text", text: "On it. Checking your calendar and a few sites." }, { type: "text", text: "You're free both days 👍" },
       { type: "text", text: "Best one is **nonstop for $218**. Leaves Thursday 8:10 AM, back Sunday 5:30 PM." }, { type: "approval", id: "a1", at: now, step: "Book this flight", detail: "$218 · card ending 4242" }],
       "gloopy-chat-money0000001": [{ type: "user", at: at(18, 0, 1), text: "Add up the receipts in my Taxes folder" }, { type: "done", text: "Done. 42 receipts, **$3,180** in total. I saved the list as receipts.xlsx in the same folder." }] },
-    files: [...files], own: {}, notes: "Lives in Austin.", schedules: [...schedules], paused: false, posts: [], n: 0, groups: [], routines: [] };
+    files: [...files], own: {}, notes: "Lives in Austin.", schedules: [...schedules], watches: structuredClone(watches), log: [...log], paused: false, posts: [], n: 0, groups: [], routines: [] };
   g.view = (x) => { const m = g.chats.map((c) => ({ id: c.id, name: c.name, job: c.job, look: c.look })); return { ...M.groupEntry(x, m), events: x.events, queue: x.queue.map((q) => q.to), now: x.now ? { to: x.now.to, by: "", at: x.now.at, on: true } : null, waits: x.waits, held: x.held || "" }; };
   const find = (id) => g.chats.find((c) => c.id === id), json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   /** The one whose turn it is in a group says this (and hands on). */
@@ -62,7 +65,18 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
       if (b.remove) g.schedules = g.schedules.filter((x) => x.id !== b.remove);
       for (const [k, v] of [["pause", true], ["resume", false]]) if (b[k]) g.schedules.find((x) => x.id === b[k]).paused = v;
       if (typeof b.paused === "boolean") g.paused = b.paused;
-      return say({ ok: true, schedules: g.schedules, paused: g.paused, log: [] });
+      return say({ ok: true, schedules: g.schedules, paused: g.paused, log: g.log });
+    }
+    if (action === "watches") {
+      const x = g.watches.find((w) => w.id === b.id), ready = (n) => ({ ok: true, name: n });
+      try {
+        if (b.action === "add") g.watches.push({ ...checkWatch(b, { now, okHost }), id: "w00000000" + String(++g.n).padStart(2, "0"), at: now, chat: b.chat, checked: Date.now() });
+        if (b.action === "edit") Object.assign(x, checkWatch(b, { now, okHost, was: x }), { chat: b.chat || x.chat });
+        if (b.action === "remove") g.watches = g.watches.filter((w) => w !== x);
+        if (b.action === "pause") x.paused = true;
+        if (b.action === "resume") { delete x.paused; delete x.ended; }
+      } catch (e) { return say({ error: e.message }, 400); }
+      return say({ ok: true, ...(b.action ? {} : { watches: g.watches.map((w) => ({ ...shownWatch(w), chat: w.chat })), apps: { mail: ready("Gmail"), calendar: ready("Google Calendar"), github: ready("ana"), linear: { ok: false, why: "Connect Linear in Plugins first." }, sentry: ready("Sentry"), pagerduty: ready("PagerDuty"), ...apps } }) });
     }
     if (action === "permissions") {
       if (b.set) g.perms = cleanPermissions({ ...g.perms, ...b.set });

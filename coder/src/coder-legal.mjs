@@ -6,7 +6,7 @@ export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "ter
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
 /** When each page last changed (2026-12-24: chats kept on the person's computer, and cloud chats). */
-const UPDATED = { privacy: "Last updated: 2026-12-24", terms: "Last updated: 2026-12-24" };
+const UPDATED = { privacy: "Last updated: 2026-12-25", terms: "Last updated: 2026-12-24" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
 function page(title, body, updated) {
@@ -46,6 +46,8 @@ const PRIVACY = page("Privacy Policy", `
 <p>A feedback report is sent only when you press Send. We then store what you wrote, your account id, the time, your app version, system and AI model, and the conversation if you chose to add it; the Go Farther team may also get the report by email, without the conversation. Deleting your account deletes the stored report, but not an email already sent.</p>
 <h2>The AI model</h2>
 <p>What you type to Coder or Mate, and the files and context they need, are sent through our server to a third-party AI model provider to produce answers.</p>
+<h2>Mate's phone calls and meetings</h2>
+<p>These are turned on account by account; if yours doesn't have them, nothing here applies to you. When Mate makes a phone call for you, the number and the sound of the call pass through a phone company (Twilio) and our AI model provider, and the call says at its start that it is an AI assistant and that it takes notes. When Mate joins a meeting, a meeting service (Recall.ai) joins as a guest whose name says it is taking notes, and turns what is said into text. We don't record the sound. What was said is kept as text with that chat, and is deleted with it.</p>
 <h2>GitHub</h2>
 <p>Coder reaches your GitHub account only if you choose to connect it, and only to do what you ask, such as reading a repository or opening a pull request. In a cloud chat your GitHub sign-in stays on our server and is never put on the computer the chat runs on. You can disconnect it at any time.</p>
 <h2>What we don't do</h2>

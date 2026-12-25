@@ -220,5 +220,5 @@ test("AD10 the Privacy page: delete it yourself from Profile → Delete account,
   const html = await handleLegal(new Request("https://gofarther.dev/privacy"), "/privacy").text();
   assert.match(html, /<h2>Deleting your account<\/h2>\n<p>You can delete your account yourself: in the Go Farther app, open Profile, then Delete account, and type DELETE to confirm\./);
   assert.match(html, /Chats, memory and files on your computer aren't touched; Delete data on this computer, in Profile, removes the chats and memory there\. You can also email us/);
-  assert.match(html, /Last updated: 2026-12-24/);
+  assert.match(html, /Last updated: 2026-12-25/);
 });

@@ -34,11 +34,11 @@ export function containerDriver(config, { run = realRun, pipe = realPipe, well =
   let imageId = "";
   const readImage = async () => { imageId = (await docker(["image", "inspect", "--format", "{{.Id}}", config.image])).out.trim(); return imageId; };
   const inspect = async (name) => { try { return JSON.parse((await docker(["container", "inspect", name])).out)[0]; } catch { return null; } };
-  const make = async (m) => {
+  const make = async (m, image = config.image) => {
     const n = boxNet(m.slot);
     if (!(await docker(["network", "inspect", n.name], { okCodes: [0, 1] })).out.includes('"Name"')) await docker(["network", "create", "--driver", "bridge", "--subnet", n.subnet, "--opt", "com.docker.network.bridge.name=" + n.bridge, "--opt", "com.docker.network.bridge.enable_icc=false", n.name]);
     await docker(["volume", "create", "--label", LABEL, m.name + "-data"]);
-    await docker(createArgs(m, config), { env: { ...process.env, CODER_CONTROL_KEY: m.key } });
+    await docker(createArgs(m, { ...config, image }), { env: { ...process.env, CODER_CONTROL_KEY: m.key } });
   };
   const address = async (m) => {
     const p = (await docker(["port", m.name, "8080/tcp"])).out.trim().split("\n")[0];
@@ -53,13 +53,15 @@ export function containerDriver(config, { run = realRun, pipe = realPipe, well =
     image: () => imageId,
     ready: readImage,
     async create(m) { if (!(await inspect(m.name))) await make(m); },
-    async start(m) {
+    /** `image`: the one it starts with (pool.mjs startIt); the newest when not said. */
+    async start(m, { image = "" } = {}) {
       // (Closed when unsure: the rules that keep it off the home network must be loaded first.)
       if (!netReady()) throw new Error("the network rules are not loaded (start gloopy-net.service)");
       await readImage();
+      const use = image || imageId;
       let c = await inspect(m.name), how = "woken";
       // A newer image, or other sizes: a new container on the same /data. (Things installed in the system go; files stay.)
-      if (!c || c.Image !== imageId || c.HostConfig.Memory !== m.memoryMb * 1048576 || c.HostConfig.NanoCpus !== m.cpus * 1e9) { if (c) await docker(["rm", "-f", m.name]); await make(m); how = c ? "moved to the newest system" : "new"; }
+      if (!c || c.Image !== use || c.HostConfig.Memory !== m.memoryMb * 1048576 || c.HostConfig.NanoCpus !== m.cpus * 1e9) { if (c) await docker(["rm", "-f", m.name]); await make(m, use); how = c ? "moved to the newest system" : "new"; }
       await docker(["start", m.name]);
       const url = await address(m);
       await well(url, { ms: 60_000, stillThere: async () => { const x = await inspect(m.name); return !!(x && x.State.Running); } });
@@ -71,6 +73,7 @@ export function containerDriver(config, { run = realRun, pipe = realPipe, well =
     async alive(m) { const c = await inspect(m.name); return !!(c && c.State.Running); },
     address,
     async list() { return (await docker(["ps", "-a", "--filter", "label=" + LABEL, "--format", "{{.Names}} {{.State}}"])).out.trim().split("\n").filter(Boolean).map((l) => { const [name, st] = l.split(" "); return { name, running: st === "running" }; }); },
+    hasImage: () => true, // (one that is gone from Docker can't be started, and that is said)
     async renew(m, how) {
       await docker(["rm", "-f", m.name], { okCodes: [0, 1] });
       if (how === "reset") await inImage(m, ["find", "/data", "-mindepth", "1", "-maxdepth", "1", "!", "-name", "work", "!", "-name", "browser", "!", "-name", "chats", "!", "-name", ".hub.json", "-exec", "rm", "-rf", "{}", "+"]);

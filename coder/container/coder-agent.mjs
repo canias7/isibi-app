@@ -107,7 +107,7 @@ import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, p
 import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, exitedWorktreeSince } from "./coder-context.mjs";
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
-import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
+import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
@@ -115,7 +115,8 @@ import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
-import { coderSaid } from "./gloopy-coder.mjs";
+import { coderSaid, filesFor } from "./gloopy-coder.mjs";
+import { LINE_TOOL_NAMES, lineAsk, lineSaid, lineWords } from "./gloopy-lines.mjs";
 import { writeWholeShell, helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords, midRunNote } from "./coder-agents.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
@@ -2052,8 +2053,8 @@ export const CODER_TOOLS = Object.freeze([
   // to auto-fix it", "tell Claude to stop watching the PR").
   { type: "function", function: {
     name: "auto_fix",
-    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address or number; it must be in this chat's repository (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch). It takes effect when your turn ends.",
-    parameters: { type: "object", properties: { pr: { type: "string" }, on: { type: "boolean" } }, required: ["pr"] },
+    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address, or its number with `repo` when the chat has several repositories. Each pull request has its own auto-fix: call this once for each one the owner names. One in a repository this chat doesn't have is given by its address, and that repository joins the chat (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch there). It takes effect when your turn ends.",
+    parameters: { type: "object", properties: { pr: { type: "string" }, repo: { type: "string", description: "owner/name, one of this chat's repositories" }, on: { type: "boolean" } }, required: ["pr"] },
   } },
   { type: "function", function: {
     name: "reply_review",
@@ -2402,8 +2403,10 @@ export const prStepDetail = (r, repo, pushed) => "pull request #" + r.number + (
 /** Auto-fix's step in the chat, "GitHub · Auto-fix" (2026-11-25): drawn before its card, whatever the answer. */
 export const autofixStep = (args) => {
   const on = !(args && args.on === false), pr = String((args && args.pr) || "").trim().slice(0, 200) || "a pull request";
-  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr) };
+  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr + (args && typeof args.repo === "string" && args.repo.trim() && !/github\.com/.test(pr) ? " in " + args.repo.trim().slice(0, 140) : "")) };
 };
+/** Is the pull request auto-fix is asked for in the chat's own repository, one the owner can only read? (An added one may be another matter.) */
+const fixReadOnly = (readOnly, a) => { if (!(readOnly && readOnly.main === true)) return false; const at = pullRefOf(a && a.pr).repo || String((a && a.repo) || "").trim(); return !at || !readOnly.repo || at.toLowerCase() === String(readOnly.repo).toLowerCase(); };
 /** What Coder reads after the owner denies auto-fix: it answers in words, never silently (live, 2026-11-25). */
 export const AUTOFIX_DENIED = "The owner said no: auto-fix was NOT turned on, and nothing else changed. Do not call auto_fix again in this turn. Answer the owner now in words: say auto-fix stays off and that they can turn it on later with the Auto-fix button.";
 export const GH_AUTOFIX_ASK_WHY = "Your GitHub connector asks before Coder turns on auto-fix (Connectors, GitHub, Auto-fix a pull request: Ask).";
@@ -3278,7 +3281,7 @@ export function bgDoneLine(kind, name, how) {
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
 const GLOOPY_OWN_WORDS = new Set(["browser", "sign_in", "pay", "handoff", "helpers", "vault"]);
-export async function runCoder(deps, { ownEffort = null, memoryFiles = null, cloudModes = false, coderChats = null, social = null, replied = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
+export async function runCoder(deps, { ownEffort = null, mateKits = null, memoryFiles = null, cloudModes = false, coderChats = null, social = null, replied = null, lines = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
   // A SCHEDULED TASK SET TO "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19; Claude Code's dontAsk and
   // permissions.denyInsteadOfPrompting, `--permission-prompts none` for an unattended run): its runs refuse instead of asking,
   // in Claude Code's words (DENY_INSTEAD_TEXT), and go on. Each step skipped is kept (`skippedAsks`, shared with its helpers
@@ -6979,9 +6982,9 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
     if (!v) {
       if (writeChecks >= WRITE_CHECKS_MAX) return { go: false, text: "Not sent: Mate's check has looked at " + WRITE_CHECKS_MAX + " requests in this job, the most it looks at in one job. Tell the owner what is left to send." };
       writeChecks++;
-      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines });
+      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines, perms });
       if (v.usage) usage.push(v.usage);
-      writeVerdicts.set(sig, v);
+      if (!v.failed) writeVerdicts.set(sig, v); // (One the AI did not answer is asked about again.)
     }
     const d0 = judged(v);
     const d = d0 === "allow" && unread && !stepsAllowed(perms) ? "ask" : d0;
@@ -8476,7 +8479,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       if (own && own.auto && c.name === EFFORT_TOOL_NAME) { const said = own.set(c.args.level); effort = own.level(); reply(said); continue; }
       await typedKept.settle(c);
       // A TOOL THIS AGENT WAS NOT OFFERED (Gloopy, 2026-11-09) is not run, even when its name is one of Coder's.
-      if (!offered && (c.name === "browser" || c.name === "screen" || c.name === "sign_in" || c.name === "pay" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "coder" || c.name === "todo")) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
+      if (!offered && (c.name === "browser" || c.name === "screen" || c.name === "sign_in" || c.name === "pay" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "coder" || c.name === "create_image" || c.name === "create_video" || c.name === "watch" || c.name === "todo" || LINE_TOOL_NAMES.includes(c.name))) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
       if (forkRun && c.name === "exit_plan_mode") { reply(FORK_NO_PLAN_EXIT); continue; }
       if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { const here = localGloopy ? { webhook: NO_WEBHOOK, files: NO_CLOUD_FILES, page: "error: in a chat on this computer, write it as an .html file in your folder and tell the owner where it is", request_secret: "error: keys can't be added to requests in a chat on this computer: the owner needs a cloud chat with you for that", schedule: "error: here you set a schedule with create_scheduled_task" }[c.name] : ""; if (here) { reply(here); continue; } reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }
@@ -8487,7 +8490,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       // (A changed schedule on Ask has its own card, which shows the change and keeps it when they say yes: below.)
       if (its && byRow.mode !== "allow" && !(byRow.mode === "ask" && c.name === "schedule" && c.args && c.args.action === "edit")) {
         const t = byRow.by, want = toolGrant(t, c), at = granted.indexOf(want);
-        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : "");
+        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "coder" ? String(c.args.title || c.args.message || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : LINE_TOOL_NAMES.includes(c.name) ? lineWords(c.name, c.args) : "");
         const step = SCHED_TASK_TOOL_NAMES.includes(c.name) ? scrub(taskAskWords(c.name, c.args)).slice(0, 300) : (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
         const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (byRow.mode === "deny") { no("not done: the owner's Permissions page never allows this tool (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
@@ -8757,7 +8760,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // (Auto, and the other chat in Bypass: a card all the same, as the reference app shows one. O4, 2026-12-21.)
           c.splitBypass = splitBypassAsks({ mode: modeNow(), other: f.chat && f.chat.mode });
         }
-        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
+        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !fixReadOnly(readOnly, c.args) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         // (And with it on Ask, and for pull_request: the one card is pushGate's, which says where the push goes and shows a pull
@@ -9879,7 +9882,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           about = { ...about, sends: stepSends(act, about) };
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           const g = granted.indexOf(step);
-          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
+          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms });
           if (v.usage) usage.push(v.usage);
           // The owner's choice for this site, over the check's answer: never over a Never rule, the check's block, a step
           // only the owner may do, or a step they already allowed. Ask first asks before opening the site and before each
@@ -9887,7 +9890,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // their Always allow rules (it counts in runs they didn't start too).
           let bySite = "";
           if (siteOn && g < 0 && v.rule !== "deny" && v.decision !== "block" && v.decision !== "handoff" && v.rule !== "handoff") {
-            const changes = act.action !== "open" && v.kind !== "none";
+            const changes = act.action !== "open" && (v.kind !== "none" || v.failed === true); // (No answer from the check: it may.)
             if (siteOn.mode === "ask" && (act.action === "open" || changes) && v.rule !== "ask") { v = { ...v, rule: "ask" }; bySite = siteOn.host; }
             else if (siteOn.mode === "handoff" && changes) v = { ...v, rule: "handoff", why: "Your setting for " + siteOn.host + " is to hand steps that change something there to you." };
             else if (siteOn.mode === "allow" && !v.rule) v = { ...v, rule: "allow" };
@@ -9896,7 +9899,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           if (d === "deny") { no(notDone(v, step)); continue; }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
-          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && v.kind !== "none"))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
+          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && (v.kind !== "none" || v.failed === true)))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             if (d === "ask") {
@@ -9994,7 +9997,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           expect = about.expect;
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           // (An OK is for that place at that moment, so it is never kept for a later step in the same words.)
-          const v = await gloopyCheck({ send: deps.send, model, step, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, screen: { window: scrub(about.window), picture: pic } });
+          const v = await gloopyCheck({ send: deps.send, model, step, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, screen: { window: scrub(about.window), picture: pic } });
           if (v.usage) usage.push(v.usage);
           const d = judged(v);
           if (d === "deny") { no(notDone(v, step)); continue; }
@@ -10070,21 +10073,31 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         // and kept in the owner's Vault by Coder's service, typed into the new-password field (and its confirm field);
         // nothing is sent. Never while the owner's settings say never to sign up; the form's button is checked as ever.
         if (newRef) {
-          if (perms.signup === "deny") { no("not done: the owner's settings say never to sign up for things (Sign up or subscribe: Never). Tell them; don't do it another way."); continue; }
+          // (With current_password_ref: the password of an account they have is changed, by the row for that. 2026-12-25.)
+          const currentRef = String(args.current_password_ref || "").trim();
+          if (currentRef && perms.security === "deny") { no("not done: the owner's settings say never to change passwords or security settings (Change passwords and security: Never). Tell them; don't do it another way."); continue; }
+          if (currentRef && perms.login !== "allow") { no("not done: the owner's settings don't let you use a saved login on your own (Sign in with saved logins), so their password can't be filled in here. Use handoff for them to type it."); continue; }
+          if (!currentRef && perms.signup === "deny") { no("not done: the owner's settings say never to sign up for things (Sign up or subscribe: Never). Tell them; don't do it another way."); continue; }
           if (!hub || typeof hub.makeLogin !== "function") { no("error: a password can't be made on this computer: ask the owner to type one on the sign-in card instead"); continue; }
           const confirmRef = String(args.confirm_ref || "").trim();
-          let field, conf = null;
-          try { field = await hub.describe(newRef); if (confirmRef) conf = await hub.describe(confirmRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+          let field, conf = null, cur = null;
+          try { field = await hub.describe(newRef); if (confirmRef) conf = await hub.describe(confirmRef); if (currentRef) cur = await hub.describe(currentRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           if (!field.element || !field.element.password) { no("error: new_password_ref is not a password field: look again and give the number of the form's new password field"); continue; }
           if (conf && (!conf.element || !conf.element.password)) { no("error: confirm_ref is not a password field: give the field that asks for the password again, or leave it out"); continue; }
           const site = String(field.frameHost || "");
           if (!site) { no("error: that password field has no web address of its own (it is in a frame that belongs to no site): open the site's own sign-up page"); continue; }
           if (conf && conf.frameHost !== site) { no("error: confirm_ref is on another site than the new password field (" + site + "): give the confirm field of the same form"); continue; }
+          if (cur && (!cur.element || !cur.element.password || cur.frameHost !== site || currentRef === newRef)) { no("error: current_password_ref is not a password field of the same form: give the field that asks for the password they have now, or leave it out"); continue; }
           const username = plain(scrub(String(args.username || ""))).slice(0, 500);
           if (!username) { no("error: give username: the email or username the new account uses (what you typed in the form), so the owner's Vault keeps the login under it"); continue; }
           let r = null;
-          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
+          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef } : {}), length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
           if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Mate's computer could not do it") + "). Look at the page again."); continue; }
+          if (currentRef) {
+            emit({ type: "result", id: c.id, code: 0, output: "Made a new password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a new password for " + site + " and saved it to your Vault" });
+            reply("typed the password they have now from the owner's Vault, made a strong new one, kept it there, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see either. Nothing is changed yet: press the form's button yourself (that click follows Change passwords and security). If it is not changed after all, the old one is still kept and is used at the next sign-in. Tell the owner what you did.");
+            continue;
+          }
           emit({ type: "result", id: c.id, code: 0, output: "Made a password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a password for " + site + " and saved it to your Vault" });
           reply("made a strong password for the new account on " + site + " (" + username + "), kept it in the owner's Vault, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see it. Nothing is sent yet: finish the form and press its button yourself (that click is checked like any sign-up). Tell the owner you made the account's password and saved it to their Vault.");
           continue;
@@ -10471,13 +10484,43 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         emit({ type: "result", id: c.id, code: got.error ? 1 : 0, output: got.error || "Loaded " + got.name, ...(got.error ? {} : { label: "Read the skill “" + got.name + "”" }) });
         reply(got.error || got.text);
         continue;
+      } else if (Array.isArray(mateKits) && mateKits.some((k) => k.names.includes(c.name))) {
+        // MATE'S TOOLS THAT CODER'S WORKER DOES FOR IT (2026-12-25): pictures and videos (gloopy-media.mjs), watches (gloopy-watch.mjs).
+        const kit = mateKits.find((k) => k.names.includes(c.name)), p = kit.plan(c.name, c.args || {});
+        emit({ type: "bash", id: c.id, tool: c.name, verb: p.verb, command: scrub(plain(String(p.command || ""))).slice(0, 300) });
+        const r = p.error ? { code: 1, output: p.error, reply: p.error } : await kit.run(p, {
+          read: (path, max) => readOwnFile(deps, path, { max }), sent: () => (convo.findLast((m) => m && m.role === "user" && !m.readPics && Array.isArray(m.images) && m.images.length) || { images: [] }).images,
+          get: async (fid) => { const f = deps.files && (await deps.files.get(fid)); return f ? f.data : null; },
+          save: async (name, data) => { const s = await appTool(deps, "save_file", { name, data }); const at = s.code === 0 ? s.output.trim() : ""; return at.includes("\n") ? "" : at; },
+          full: async (path) => { try { return JSON.parse((await deps.exec({ ...toolsCall({ tool: "file_facts", args: { path } }), timeoutS: 60, tool: true, here: true })).output).path || path; } catch { return path; } },
+          stopped, wait: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+        });
+        for (const u of r.usage || []) usage.push({ in: 0, cached: 0, out: 0, reasoning: 0, ...u });
+        if (r.stopped) { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Stopped." }); return stopNow(reply); }
+        emit({ type: "result", id: c.id, code: r.code, output: scrub(String(r.output || "")).slice(0, 2000), ...(r.label ? { label: r.label } : {}) });
+        for (const e of r.events || []) {
+          emit({ ...e, id: e.type === "file" ? e.id : c.id });
+          if (e.type === "sent_files" && typeof deps.sentFiles === "function") { try { await deps.sentFiles(e.files.map((f) => f.path)); } catch { /* the page still names them */ } }
+        }
+        reply(r.reply);
+        continue;
       } else if (c.name === "coder" && typeof coderChats === "function") {
         // CODING HANDED TO CODER (2026-12-24, gloopy-coder.mjs): its bubble (`coder`) shows how that chat is going.
         const op = String((c.args && c.args.op) || ""), title = plain(String((c.args && c.args.title) || "")).slice(0, 60);
-        const got = (await Promise.resolve().then(() => coderChats(c.args || {})).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
+        // (The files that go along are read here, by Mate's own checks; what the model writes for them is only names.)
+        const pictures = () => convo.flatMap((m) => (m && (m.role === "user" || !m.role) && !m.appNote && Array.isArray(m.images) ? m.images : [])).map((u) => (typeof u === "string" ? u : u && u.data ? "data:" + (u.type || "image/png") + ";base64," + u.data : "")).filter((u, k, l) => u && l.indexOf(u) === k);
+        const along = c.args && c.args.files && (op === "start" || op === "send") ? await filesFor(c.args.files, { kept: (Array.isArray(keptFiles) ? keptFiles : []).filter((x) => x && x.id && x.name), pictures: pictures(), read: (p) => pageFile(deps, p, { max: 20 * 1024 * 1024 }) }) : { attach: [] };
+        const got = along.error ? along : (await Promise.resolve().then(() => coderChats({ ...(c.args || {}), attach: along.attach })).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
         // (Its bubble says what was handed over; a step only for a look, or for what did not go.)
-        if (!bad && op !== "state") emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
-        else { emit({ type: "bash", id: c.id, tool: "coder", verb: op === "state" ? "Looked at Coder's work" : "Asked Coder", command: title }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : "Looked.").slice(0, 600) }); }
+        if (!bad && (op === "start" || op === "send")) emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
+        else { emit({ type: "bash", id: c.id, tool: "coder", verb: op === "state" ? "Looked at Coder's work" : op === "stop" && !bad ? "Stopped Coder" : "Asked Coder", command: title || (bad ? "" : plain(String(got.title || "")).slice(0, 60)) }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : op === "stop" ? "Stopped." : "Looked.").slice(0, 600) }); }
+        reply(said);
+        continue;
+      } else if (LINE_TOOL_NAMES.includes(c.name) && typeof lines === "function") {
+        // A PHONE CALL OR A MEETING (2026-12-25, gloopy-lines.mjs): its bubble (`line`) shows it live.
+        const a = lineAsk(c.name, c.args), got = a.error ? a : (await Promise.resolve().then(() => lines(a)).catch(() => null)) || { error: "" }, said = lineSaid(a, got), bad = said.startsWith("error: ");
+        if (!bad && a.op === "start") emit({ type: "line", line: String(got.id), kind: a.kind, title: plain(String(got.title || "")).slice(0, 80) });
+        else { emit({ type: "bash", id: c.id, tool: "line", verb: a.op === "state" ? "Looked at the " + (a.kind === "call" ? "call" : "meeting") : a.op === "end" ? (a.kind === "call" ? "Hung up" : "Left the meeting") : c.name === "meeting" ? "Tried to join a meeting" : "Tried to call", command: plain(String((c.args && (c.args.who || c.args.title)) || "")).slice(0, 80) }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said.replace(/^error: /, "") : "Done.").slice(0, 600) }); }
         reply(said);
         continue;
       } else if (social && social.names.includes(c.name)) {
@@ -11963,15 +12006,18 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       } else if (c.name === "auto_fix") {
         // From GitHub (strangers can write there) the owner's settings are never changed.
         if (github) { reply("error: auto-fix is turned on or off from the chat on gofarther.dev, not from GitHub; tell the owner in your answer"); continue; }
-        if (readOnly && readOnly.main === true && c.args.on !== false) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
+        if (c.args.on !== false && fixReadOnly(readOnly, c.args)) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
         const pr = String(c.args.pr || "").trim().slice(0, 300);
         if (!pr) { reply("error: give the pull request's address or number"); continue; }
-        autofixRequest = { pr, on: c.args.on !== false };
+        const fixRepo = typeof c.args.repo === "string" && !/github\.com/.test(pr) ? c.args.repo.trim().slice(0, 140) : "", one = { pr, ...(fixRepo ? { repo: fixRepo } : {}), on: c.args.on !== false };
+        // (Several in one turn, 2026-12-24: each pull request has its own.)
+        if (autofixRequest && [autofixRequest].flat().length >= 5) { reply("error: at most 5 of these in one turn; the rest with the owner's next message"); continue; }
+        autofixRequest = autofixRequest ? [autofixRequest, one].flat() : one;
         // (Its step, "GitHub · Auto-fix", as Claude Code shows its subscribe_pr_activity call; drawn already when a card asked.)
         if (!askedByRule) emit({ type: "bash", id: c.id, ...autofixStep(c.args) });
-        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
-        emit({ type: "pr", text: "Auto-fix " + (autofixRequest.on ? "on" : "off") + " for " + pr });
-        reply("ok: auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
+        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (one.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
+        emit({ type: "pr", text: "Auto-fix " + (one.on ? "on" : "off") + " for " + pr + (fixRepo ? " in " + fixRepo : "") });
+        reply("ok: auto-fix is turned " + (one.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
       } else if (c.name === "reply_review") {
         const cid = Number(c.args.comment_id), body = scrub(String(c.args.body || "").trim()).slice(0, 2000);
         if (!replyIds.includes(cid)) { reply("error: only the review comment this auto-fix job was started for can be answered" + (replyIds.length ? " (" + replyIds.join(", ") + ")" : " (none in this job)")); continue; }
@@ -12187,8 +12233,8 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // A TOOL ON ALWAYS ALLOW (2026-12-25) that would send, buy, delete…: the row for that kind says the same as anywhere
           // else. Looked at only while one of those rows is not on Always allow.
           let byPage = "", pageWhy = "";
-          if (t.readOnly !== true && t.perm !== "ask" && !t.always && !stepsAllowed(perms)) {
-            const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
+          if (t.readOnly !== true && t.perm !== "ask" && !t.always && (!stepsAllowed(perms) || (OWN_STEPS.some((k) => perms[k] !== "allow") && OWN_WORDS.test([t.label, t.description, JSON.stringify(c.args || {})].map((x) => String(x || "").slice(0, 2500)).join(" "))))) {
+            const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, args: c.args } });
             if (v.usage) usage.push(v.usage);
             const g = granted.indexOf(step);
             byPage = g >= 0 ? "allow" : judged(v); pageWhy = v.why;

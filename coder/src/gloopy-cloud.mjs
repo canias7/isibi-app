@@ -14,10 +14,12 @@
 //
 // THE TICK: the host calls POST /api/coder/gloopy-host every minute, and at once when a computer gets free. The Worker has no
 // timer of its own for this, so with the host off nothing runs, and nothing is lost: what waits, waits.
+import { watchTick } from "./gloopy-watches.mjs";
 import { hostLink, waitingLine, flushChat, openTo, bodyUpTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { handedTick } from "./gloopy-coder.mjs";
 import { matesTick } from "./mate-groups.mjs";
+import { linesTick } from "./gloopy-lines.mjs";
 import { coderTick } from "./coder-cloud.mjs";
 import { runWatchedJobs } from "./coder-watch.mjs";
 import { cardHolds, runGloopySchedules, RUNS_PREFIX } from "./gloopy-schedules.mjs";
@@ -35,7 +37,9 @@ export function waitWords({ why, place = 0 } = {}) {
     starting: "Mate's computer is still starting. " + kept + ", and goes out as soon as it is ready.",
     elsewhere: "Another of your Mates is using the computer. " + kept + ", and goes out when that is done.",
     disk: "There is no room for Mate's computer right now. " + kept + ", and goes out when there is.",
-    accounts: "There is no room for another computer right now. " + kept + ", and goes out when there is.",
+    accounts: "Every computer is in use right now, so Mate is waiting for one" + (place > 1 ? " (number " + place + " in line)" : "") + ". " + kept + ", and goes out by itself.",
+    turn: "Others are waiting for a computer too, so Mate waits for its next turn. " + kept + ", and goes out by itself.",
+    back: "Mate's computer was put away while you were gone and is on its way back, with everything on it. " + kept + ", and goes out in a few minutes.",
     "not-allowed": "Mate's computer isn't open to this account yet.",
   }[why] || "Mate's computer could not be started. " + kept + ", and is tried again every minute.";
 }
@@ -93,12 +97,14 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
   const out = { ok: true };
   // The accounts that are gone: their computers go too, before anything else (whatever the list says).
   await some(await keysUnder(bucket, ERASE_PREFIX), async ({ key }) => { const uid = key.slice(ERASE_PREFIX.length).replace(/\.json$/, ""); const r = await link.erase(uid); if (r.ok) await bucket.delete(key); });
-  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
+  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now, more) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
   // (What Gloopy handed to Coder: after both, so a job that just ended is told in the same minute.)
   if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed({ email: x.email }) && coderCloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
+  // (And its calls and meetings: the ones that are over are told, gloopy-lines.mjs.)
+  out.lines = await linesTick({ env, bucket, fetchFn: more.fetchFn || fetch }, coder, { only: (x) => !!cloud && cloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   return json({ ...out, ...g, ...(k ? { coder: k } : {}) }, 200);
 }
-async function gloopyTick(env, bucket, cloud, coder, back, now) {
+async function gloopyTick(env, bucket, cloud, coder, back, now, more = {}) {
   const mine = (x) => !!x && typeof x.uid === "string" && cloud.allowed({ email: x.email });
   const out = {};
   // The jobs that ended are saved, tab open or not.
@@ -110,6 +116,8 @@ async function gloopyTick(env, bucket, cloud, coder, back, now) {
   // (Group chats, and what one Mate handed another: mate-groups.mjs.)
   await matesTick(bucket, coder, { only: mine });
   out.schedules = await runGloopySchedules(env, { coder }, now, { only: mine, back, once: true });
+  // What it watches (gloopy-watches.mjs): pages and apps whose look is due.
+  out.watches = await watchTick(env, { coder, fetchFn: more.fetchFn || fetch, only: mine }, now);
   // (Once an hour: the marks of runs from more than two days ago.)
   if (new Date(now).getUTCMinutes() === 7) for (const o of await keysUnder(bucket, RUNS_PREFIX)) { const at = Number((/-(\d{10,16})\.json$/.exec(o.key) || [])[1]); if (at && now - at > 2 * 24 * 60 * 60 * 1000) await bucket.delete(o.key).catch(() => {}); }
   return out;
