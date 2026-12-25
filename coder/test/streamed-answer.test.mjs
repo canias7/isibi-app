@@ -110,7 +110,9 @@ test("the machine, the Worker and the page carry the draft", () => {
   assert.match(srv, /draft: \(text\) => \{ t\.drafting = /);
   assert.match(srv, /t\.running && t\.drafting \? \{ drafting: t\.drafting \}/);
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(routes, /d\.progress \|\| d\.drafting \|\| d\.phase/);
+  // (Since 2026-12-24 a look goes to the page when any of these changed: new words count, as a new phase or running line does.)
+  assert.match(routes, /const now = JSON\.stringify\(\[[^\n]*d\.phase \|\| ""[^\n]*\(d\.progress \|\| \{\}\)\.at[^\n]*\(d\.drafting \|\| \{\}\)\.at[^\n]*\]\);\n\s+if \(steps \|\| over \|\| now !== was/);
+  assert.match(srv, /t\.drafting = [^\n]*\bat: /);
   assert.match(routes, /\.\.\.\(drafting \? \{ drafting \} : \{\}\)/);
 });
 

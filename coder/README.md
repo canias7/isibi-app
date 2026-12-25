@@ -5166,6 +5166,8 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
 | `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take `CODER_TEST_STRIPE_SECRET_KEY`, `CODER_TEST_STRIPE_WEBHOOK_SECRET` and `CODER_TEST_STRIPE_PRICES`, and never the live ones |
+| `APNS_KEY_ID`, `APNS_KEY_P8`, `APPLE_TEAM_ID` | optional (2026-12-25), live only: notifications in the iPhone app; `APPLE_TEAM_ID` is sent only beside the key (see `coder/mobile/README.md`) |
+| `FCM_SERVICE_ACCOUNT` | optional (2026-12-25), live only: notifications in the Android app (see `coder/mobile/README.md`) |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -5186,7 +5188,7 @@ ones; a new test file needs no entry), every file in exactly one part.
 once more, alone; the run passes only when it passes then, and the file is
 named at the end of the log (on GitHub also as a warning and in the run's
 summary) so it gets fixed. More than 10 failed files is a real break: nothing
-is run again. A test file that runs for more than 6 minutes is stopped and
+is run again. A test file that runs for more than 8 minutes is stopped and
 counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
 

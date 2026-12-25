@@ -195,9 +195,9 @@ test("DE4 the page: a chat saved with steps twice (before this fix) shows each o
 });
 
 // ── BUG 4: THE WAITING CARD'S KEYS WITHOUT CLICKING IT ──
-async function cardPage(browser) {
+async function cardPage(browser, ask = { tool: "bash", lines: ["npm install express"], rules: ["Bash(npm install *)"] }) {
   const p = { id: "c1", title: "Run", repo: "ana/shop", base: "main", branch: "coder/c1", status: "running", mode: "default", turn: 1, at: Date.now() };
-  const card = { type: "permission", pid: "pkey1234", tool: "bash", id: "b1", lines: ["npm install express"], rules: ["Bash(npm install *)"], at: Date.now() };
+  const card = { type: "permission", pid: "pkey1234", id: "b1", ...ask, at: Date.now() };
   const answers = [], messages = [];
   const o = await openPage(browser, {
     project: p, events: [{ type: "user", text: "Install express", at: Date.now() - 2000 }, { type: "bash", id: "b1", command: "npm install express", at: Date.now() - 1000 }, card],
@@ -237,7 +237,7 @@ test("DE5 Esc in the empty box denies the waiting ask; with text in the box Esc 
   } finally { await browser.close(); }
 });
 
-test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter always; with text Enter queues the message and the ask stays (never Allow); Esc with nothing focused denies", { skip: !chromium && "playwright not installed" }, async () => {
+test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter is Always where the card has it and nothing where it has not; with text Enter queues the message and the ask stays (never Allow); Esc with nothing focused denies", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     {
@@ -247,10 +247,21 @@ test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter always; 
       assert.deepEqual(await answersSoon(answers), ["yes"]);
     }
     {
-      const { page, answers } = await cardPage(browser);
+      const { page, answers } = await cardPage(browser, { tool: "web_search", lines: ["express routing"], rules: ["WebSearch"] });
+      await page.waitForSelector('.cd-permin [data-perm-choice="always"]');
       await tryBox(page);
       await page.keyboard.press("Control+Enter");
       assert.deepEqual(await answersSoon(answers), ["always"]);
+    }
+    {
+      // (A command's card is Yes or No, in a cloud chat too since 2026-12-25: the keys never turn into the one-time Yes.)
+      const { page, answers, messages } = await cardPage(browser);
+      assert.deepEqual(await page.$$eval(".cd-permin [data-perm-choice]", (l) => l.map((b) => b.dataset.permChoice)), ["yes", "no"]);
+      await tryBox(page);
+      await page.keyboard.press("Control+Enter");
+      await wait(800);
+      assert.deepEqual([answers, messages], [[], []]);
+      assert.equal(await page.locator(".cd-permin .cd-pl.is-live").count(), 1, "the ask still waits");
     }
     {
       const { page, answers, messages } = await cardPage(browser);

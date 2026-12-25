@@ -207,8 +207,8 @@ test("CD412 a chat's background commands keep its saved keys and `gh` after its 
   assert.equal((await call("https://api.github.com/repos/ana/shop/pulls")).status, 302);
   // A network change reaches a chat whose background commands run (the machine, and the Worker's list of chats to tell).
   const fs = await import("node:fs");
-  assert.match(fs.readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /const bgRunning = \[\.\.\.JOBS\.values\(\)\]\.some\(\(j\) => j\.project === project && !j\.end\);\n\s+if \(!t \|\| \(!t\.running && !bgRunning\)\) return send\(200, \{ ok: true, applied: false \}\);/);
-  assert.match(fs.readFileSync(new URL("../src/coder-envroutes.mjs", import.meta.url), "utf8"), /if \(!m \|\| m\.where === "local" \|\| \(m\.status !== "running" && !bgOn\) \|\|/);
+  assert.match(fs.readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /const bgRunning = \[\.\.\.JOBS\.values\(\)\]\.some\(\(j\) => j\.project === project && !j\.end\);\n[\s\S]{0,700}?\n\s+if \(!t \|\| \(!t\.running && !bgRunning\)\) return send\(200, \{ ok: true, applied: false \}\);/);
+  assert.match(fs.readFileSync(new URL("../src/coder-envroutes.mjs", import.meta.url), "utf8"), /if \(!m \|\| m\.where === "local" \|\| \(m\.status !== "running" && !bgOn(?: && !termOn)?\) \|\|/);
 });
 
 test("CD413 an idle chat is woken at once when a background command of its ends or a monitor of its prints (Claude Code's tools reference: \"You keep working in the same session and Claude interjects when an event arrives\"), not at the next minute: its machine asks Coder's server with the chat's last job's pass, once for each new piece of news", async () => {

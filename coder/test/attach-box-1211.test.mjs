@@ -41,20 +41,23 @@ const LOCAL = { id: "local-shop1", name: "shop", repo: "", title: "Fix the cart"
 async function site(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", deviceScaleFactor: 2 });
   await ctx.addInitScript(BRIDGE);
-  const errors = [], api = [];
+  // (What the page saves is what it is given back: without it, the page read the chat again after 5 s and the sent message was gone,
+  // under the test's own clicks on a slow machine. 2026-12-25.)
+  const errors = [], api = [], first = [{ at: Date.now() - 60000, type: "user", text: "Fix the cart" }, { at: Date.now() - 50000, type: "done", text: "Fixed the cart total." }];
+  let saved = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
     if (u.pathname.startsWith("/api/")) {
       api.push([m, u.pathname + u.search, req.postData() || ""]);
       const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
-      if (m === "POST" && u.pathname.endsWith("/local-save")) return j({ ok: true, project: { ...LOCAL, turn: 2 } });
+      if (m === "POST" && u.pathname.endsWith("/local-save")) { const b = JSON.parse(req.postData() || "{}"); if (Array.isArray(b.events)) saved = b.events; return j({ ok: true, project: { ...LOCAL, turn: 2 } }); }
       if (u.pathname === "/api/coder/projects/local-shop1/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
       if (/^\/api\/coder\/projects\/local-shop1\/./.test(u.pathname)) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Not available in a local chat yet.", local: true }) });
       const API = {
         "GET /api/coder/github": { connected: false },
         "GET /api/coder/projects": { projects: [{ id: "local-shop1", title: "Fix the cart", repo: "", where: "local", computer: "Ana’s MacBook", computerId: CID, at: Date.now() }] },
-        "GET /api/coder/projects/local-shop1": { project: LOCAL, events: [{ at: Date.now() - 60000, type: "user", text: "Fix the cart" }, { at: Date.now() - 50000, type: "done", text: "Fixed the cart total." }], messages: [], queue: [] },
+        "GET /api/coder/projects/local-shop1": { project: LOCAL, events: [...first, ...saved], messages: [], queue: [] },
         "GET /api/coder/settings": { prefs: {} }, "GET /api/coder/connectors": { connectors: [] },
       };
       return j(API[m + " " + u.pathname] || {});

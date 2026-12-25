@@ -1141,7 +1141,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 Mate is an assistant that does jobs for you: files, the web, research, forms, reminders. In the desktop app for Mac and Windows it can work on your own computer. Its chats, its files and what it remembers stay there.
 
-- To make one: press the Assistant icon, then New Mate, and choose Local. You can have several, each with its own name, job and chat. On the website and the phone, Mates in the cloud are the only choice.
+- To make one: press the Mate icon, then New Mate, and choose Local. You can have several, each with its own name, job and chat. On the website and the phone, Mates in the cloud are the only choice.
 
 - Its folder. The first one makes a folder called Mate in your Documents. It works and saves there freely.
 
@@ -1225,7 +1225,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 ### Shopping and booking with Mate
 
-- Ask “find me a desk lamp under $60” or “a hotel in Lisbon in May”. The picks come as rows with picture, price and rating: Choose one, or Compare them side by side.
+- Once it is set up for your account: ask “find me a desk lamp under $60” or “a hotel in Lisbon in May”. The picks come as rows with picture, price and rating: Choose one, or Compare them side by side.
 
 - Spending limits on the Permissions page, for one purchase and for one month, are off until you switch them on. An order over a limit isn’t placed.
 
@@ -1408,50 +1408,6 @@ Everything in Coder works with the keyboard alone, and with a screen reader.
 - Ctrl and plus, minus or 0 (⌘ on a Mac) make everything bigger, smaller, or its usual size again.
 
 - Coder follows your computer's settings for contrast themes (Windows) and for less motion.
-
-## A team's security
-
-For teams, once they are switched on. Only the team's owner can see and change it, in the team's Settings, under Security.
-
-### Two-step sign-in for everyone
-
-- Turn the switch on, and everybody in the team needs a code from an authenticator app when they sign in. The owner has to have it first.
-
-- Somebody without it is asked to set it up before the team opens. Their Personal place stays open.
-
-- Press the count under the switch to see who has it and who has not.
-
-- Lost it? next to a name turns that person's second step off after 24 hours. They are told at once and can stop it. When it comes off they are signed out everywhere and set up a new one.
-
-### Company sign-in
-
-- People sign in on your company's own page (SAML), with Okta, Microsoft, Google or another. Press Set up and follow the steps.
-
-- 1. Your web domain. Add the line shown to your domain's DNS settings, so nobody else can sign people in with your company's addresses. Addresses such as gmail.com can't be used.
-
-- 2. Your company's side. Copy our name and the answer address there. The steps for each are shown.
-
-- 3. Connect. Paste the metadata link from your company's side, or upload its file.
-
-- 4. Test. Sign in once. Nothing changes for your team until that has worked and you turn it on.
-
-- Everyone uses it: the team opens only after the company's sign-in, every 12 hours. The owner can always get back in with an email code and a second step, so a set-up that goes wrong never locks the team.
-
-- New people join by themselves: off at first, so only people you invite come in. On, anybody your company lets in joins on a Standard seat, and each new person can add a seat to your bill.
-
-- Disconnect signs out everybody who is in through the company. They sign in with an email code instead, and their work in the team is as they left it.
-
-### Signing in through your company
-
-- Type your work email as usual. If your company signs its people in, press Continue to your company. It works on the website, in the desktop app and in the phone app.
-
-- It opens your team and nothing else. Your Personal place belongs to your email: press Email me a code instead to open it. The two are never joined, so your company can't reach what is in Personal.
-
-- When you leave the team, or your company switches the sign-in off, the team closes for you at once.
-
-### What happened
-
-- See list shows who turned what on or off, sign-ins that were refused and why, and second steps that were turned off.
 
 ## Sending feedback
 

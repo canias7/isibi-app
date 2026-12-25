@@ -124,7 +124,7 @@ test("GM4 one page, two views (Coder's and Mate's): the mode and connectors chip
   // Gloopy's Worker still makes /compact's summary itself (Coder's runs on its machine, as a turn).
   assert.match(ui, /if \(r\.data\.compacted \|\| r\.data\.handled\) \{ S\.project = r\.data\.project;/);
   // A message sent while Coder or Gloopy works waits in the chat's queue on the Worker (Gloopy's too since 2026-12-01).
-  assert.match(ui, /if \(S\.running(?: \|\| parkedWait)?(?: \|\| onWay)?\) \{\n[^\n]*\n\s+if \(GLOOPY && \(pics\.length \|\| att\.length \|\| !text\)\)[^\n]*\n\s+if \(pics\.length \|\| comments\.length \|\| att\.length \|\| !text\)/);
+  assert.match(ui, /if \(S\.running(?: \|\| parkedWait)?(?: \|\| onWay)?\) \{\n[^\n]*\n\s+if \(GLOOPY && \(pics\.length \|\| att\.length \|\| !text(?: \|\| replyTo)?\)\)[^\n]*\n\s+if \(pics\.length \|\| comments\.length \|\| att\.length \|\| !text\)/);
   // (Auto mode's 2-minute countdown is gone since batch 7 of "Go Claude Code way": Auto refuses a dangerous removal at once.)
   assert.doesNotMatch(ui, /data-block-at/);
   // No @-file list in Gloopy's chat.

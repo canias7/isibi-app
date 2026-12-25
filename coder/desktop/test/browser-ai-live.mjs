@@ -10,10 +10,11 @@
 // (fixtures/browser-host-electron.js), on test sites served on this computer. No page comes from the internet: every host name
 // but localhost is mapped to the test server. Computer control of the person's own desktop is not touched.
 //   BROWSERAI_DRY=1   no AI call: a scripted model makes each scenario's calls exactly as written (free; `npm test` through
-//                     coder/test/browser-limits-1222.test.mjs, and the test buttons' suite "browser-dry")
+//                     coder/test/browser-limits-1222 and -b-1222.test.mjs, and the test buttons' suite "browser-dry")
 //   otherwise         real Grok 4.7 at effort Low, told to make the same calls (PAID; suite "browser-ai", the owner's approval each
 //                     time): the scenarios marked `live`. XAI_API_KEY is read once, taken out of the environment, never printed.
 // BROWSERAI_ONLY, BROWSERAI_SKIP: scenario ids, comma-separated. BROWSERAI_MAX_USD: the hard stop, in the middle of a scenario too (default 1.2).
+// BROWSERAI_PART=1/2: only every second scenario of those, from the first (2/2: from the second).
 // BROWSERAI_EVENTS=1: also each scenario's events as the page gets them. BROWSERAI_OUT: where the log and results-<set>.json go. On Linux with no display it needs xvfb-run.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -33,6 +34,7 @@ delete process.env.XAI_API_KEY;
 const DRY = process.env.BROWSERAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
+const PART = /^([1-9])\/([1-9])$/.test(process.env.BROWSERAI_PART || "") ? process.env.BROWSERAI_PART.split("/").map(Number) : null;
 const ONLY = String(process.env.BROWSERAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
 // (A smaller budget for one press: "max=0.4" among the scenarios. It only lowers the limit.)
 const LOWER = ONLY.filter((x) => /^max=\d/.test(x)).map((x) => Number(x.slice(4)));
@@ -1391,7 +1393,7 @@ const SCEN = [
 // ── Run ──
 // (Live, "all" is the half this machine has: `live` names the one that runs it, so the two machines together call every tool. The other scenarios are for the scripted runs: each check there is a round of its own.)
 const SKIP = String(process.env.BROWSERAI_SKIP || "").split(/[\s,]+/);
-const LIST = SCEN.filter((s) => (ONLY.length ? ONLY.includes(s.id) : DRY || s.live === (WIN ? "windows" : "mac") || s.live === "both") && !SKIP.includes(s.id)).filter((s) => DRY || s.live);
+const LIST = SCEN.filter((s) => (ONLY.length ? ONLY.includes(s.id) : DRY || s.live === (WIN ? "windows" : "mac") || s.live === "both") && !SKIP.includes(s.id)).filter((s) => DRY || s.live).filter((s, i) => !PART || i % PART[1] === PART[0] - 1);
 log("browser-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + (DRY ? "scripted" : CODER_DEFAULT_MODEL) + " | scenarios " + LIST.map((s) => s.id).join(",") + (DRY ? "" : " | hard stop $" + MAX_USD));
 const results = [];
 for (const s of LIST) {

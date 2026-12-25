@@ -61,7 +61,7 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   for (const n of REMOVED) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n) && !CATALOG_LATER.some((k) => k.name === n), n);
   for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
   const routes = read("src/coder-routes.mjs");
-  assert.match(routes, /connectors: \(await readConnectors\(bucket, uid\)\)\.map\(connectorOut\), catalog: CATALOG, callback:/);
+  assert.match(routes, /connectors: \(await readConnectors\(bucket, uid\)\)\.map\(connectorOut\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
   assert.doesNotMatch(routes, /CATALOG_LATER/);
 });
 
@@ -189,7 +189,8 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
       });
       await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => { if (route.request().resourceType() === "image") outside.push(route.request().url()); return route.abort(); });
       await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("#cdSideNew", { timeout: 15000 });
+      // (A phone's width opens on the list of chats, with + for a new one, 2026-12-25.)
+      await page.waitForSelector(W <= 760 ? "#phAdd" : "#cdSideNew", { timeout: 15000 });
       await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
       await page.waitForSelector(".cx [data-tab='discover']");
       await page.click(".cx [data-tab='discover']");

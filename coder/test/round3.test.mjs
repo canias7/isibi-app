@@ -97,7 +97,8 @@ test("CD511 a failed Grok call is tried again as Claude Code does (the owner: \"
   assert.equal((await run([503], { CODER_MAX_RETRIES: "2" })).calls, 3);
   // The chat shows each wait (a note), as Claude Code's line does.
   const src = (await import("node:fs")).readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(src, /onRetry: \(x\) => emit\(\{ type: "note", text: retryLine\(x\), retry: true \}\)/);
+  // (Mate says it in its own words, 2026-12-25; Coder's line is as it was.)
+  assert.match(src, /onRetry: \(x\) => \{ const t = offered \? mateRetryLine\(x\) : retryLine\(x\); if \(t\) emit\(\{ type: "note", text: t, retry: true \}\); \}/);
 });
 
 test("CD512 Claude Code's cloud words (the owner: \"use the same claude code wording\"): a private address is refused with its proxy's 403 and no note; a repository the chat doesn't have, in its GitHub proxy's sentence", async () => {
