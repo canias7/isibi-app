@@ -34,9 +34,11 @@ const CRITTERS = {
   snowman: '...######.../...######.../.##########./...######.../..##*##*##../..########../...##oo##.../.##########./#####oo#####/############/.####oo####./..########..',
   mug: '..#..#..#.../...#..#...../..#..#..#.../............/#########.../###########./##**#**##.##/##**#**##..#/#########.##/###ooo#####./#########.../.#######....',
   computer: '############/#oooooooooo#/#oooooooooo#/#oo@oooo@oo#/#oo@oooo@oo#/#oooooooooo#/#oo######oo#/#oooooooooo#/############/....####..../..########../############',
+  // Coder's own sign, </_, as one of them: for the sign-in page, not a figure to pick for a Mate.
+  coder: '............/.##########./############/###o###o####/##o####o####/#o####o#####/##o##o######/###o#o##ooo#/############/############/############/.##########.',
 };
 // Their names, in the order New Gloopy shows them.
-window.gloopyCritters = Object.keys(CRITTERS);
+window.gloopyCritters = Object.keys(CRITTERS).filter((k) => k !== 'coder');
 // One path for all the squares of a kind, each row's neighbours as one piece and a hair taller, so no thin lines show
 // between them at any size.
 const squares = (rows, ch) => rows.map((r, y) => [...r.matchAll(new RegExp(ch + '+', 'g'))].map((m) => 'M' + m.index + ' ' + y + 'h' + m[0].length + 'v1.03h-' + m[0].length + 'z').join('')).join('');

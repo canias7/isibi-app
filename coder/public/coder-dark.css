@@ -40,6 +40,8 @@ body { background: #1b1b1b; color: #ededed }
 body.gf-side-open .gf-sidewrap { box-shadow: 0 0 40px rgba(21, 21, 21, 0.18) }
 body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 }
+.gf-cardback { color: #b5b5b5 }
+.gf-cardback:hover { background: #323232; color: #ededed }
 .gf-gate.signing { background: #333333 }
 .gf-signin { background: #262626; border: 1px solid #3d3d3d; color: #ededed }
 .gf-signin:hover { background: #303030 }

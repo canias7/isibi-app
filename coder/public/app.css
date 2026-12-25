@@ -115,6 +115,8 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
    The sign-in card shows only once asked for (.gf-gate.signing). */
 .gf-gate { position: relative; padding-top: 84px; }
 .gf-gate:not(.signing) .gf-card { display: none; }
+.gf-cardback { position: absolute; left: 16px; top: 16px; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: #545454; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.gf-cardback:hover { background: #f1f1f1; color: #151515; }
 /* (The Mates over the card: the window they stand in ends at its top edge, so their feet are behind it. Room for them above.) */
 .gf-mates { position: absolute; left: 0; right: 0; bottom: 100%; height: 72px; overflow: hidden; display: flex; justify-content: center; align-items: flex-end; gap: 22px; pointer-events: none; }
 .gf-mates svg { flex: none; margin-bottom: -9px; }

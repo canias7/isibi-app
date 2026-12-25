@@ -17,8 +17,9 @@ html.gf-web #gfGate > .gf-top, html.gf-web #gfGate > .gf-ask { display: none; }
 html.gf-signin-view #gfLanding { flex: none; }
 html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav, html.gf-signin-view .lp-dl, html.gf-signin-view .lp-top [data-signin], html:not(.gf-signin-view) #lpBack { display: none !important; }
 html.gf-signin-view #gfGate { padding-top: 76px; }
+html.gf-signin-view .gf-card { padding-top: 54px; } /* (the way back is in its corner) */
 html[data-theme="dark"] .gf-gate.signing { background: #1b1b1b; } /* (one shade with the bar above it) */
-@media (max-height: 760px) { html.gf-signin-view #gfGate { padding: 62px 16px 12px; } html.gf-signin-view .gf-card { padding-top: 22px; padding-bottom: 18px; gap: 10px; } html.gf-signin-view .lp-top { height: 84px; } }
+@media (max-height: 760px) { html.gf-signin-view #gfGate { padding: 62px 16px 12px; } html.gf-signin-view .gf-card { padding-top: 46px; padding-bottom: 14px; gap: 9px; } html.gf-signin-view .gf-cardback { left: 12px; top: 8px; } html.gf-signin-view .lp-top { height: 84px; } }
 /* (Waiting for the two-factor code, "Cancel and sign out" on the card is the way back.) */
 html.gf-signin-view:has(#gfStep3:not([hidden])) #lpBack { visibility: hidden; }
 

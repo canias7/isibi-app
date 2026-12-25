@@ -5,6 +5,7 @@
   const L = window.gfLanding, root = document.getElementById('gfLanding');
   if (!L || !L.web || !root) return;
   const V = 'ff4bf08e21', d = document.documentElement;
+  const backTo = document.getElementById('lpBack'); // (on the sign-in card)
   const $ = (q) => root.querySelector(q), $$ = (q) => [...root.querySelectorAll(q)];
 
   // ── the parts still to come (their words are in templates, so an ordinary visit has none of them) ──
@@ -22,8 +23,8 @@
     try { history.pushState({ gfSignin: true }, '', location.pathname + location.search); } catch (e) { /* the card opens all the same */ }
     open();
   }));
-  $('#lpBack').addEventListener('click', () => { if (history.state && history.state.gfSignin) history.back(); else leave(); });
-  $('.lp-top .lp-logo').addEventListener('click', (e) => { e.preventDefault(); if (signing()) $('#lpBack').click(); else scrollTo({ top: 0 }); });
+  backTo.addEventListener('click', () => { if (history.state && history.state.gfSignin) history.back(); else leave(); });
+  $('.lp-top .lp-logo').addEventListener('click', (e) => { e.preventDefault(); if (signing()) backTo.click(); else scrollTo({ top: 0 }); });
   addEventListener('popstate', (e) => { const card = !!(e.state && e.state.gfSignin); if (card && front()) open(); else if (!card && signing() && !/gf_oauth/.test(location.hash)) leave(); });
   window.gfLandingMoved = (to) => {
     // (Signed in: the page's note that the card was open is done with, or signing out would open the card again.)

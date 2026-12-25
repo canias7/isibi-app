@@ -11,7 +11,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-25: The sign-in page's new design
 
-- Four Mates look over the top of a bigger white card on light grey, titled "Sign in to meet your Mates". Chosen from five drawings. The Mates are the app's own moving figures; their eyes follow the pointer.
+- Three Mates and Coder's own sign, </_, drawn in the same pixels, look over the top of a bigger white card on light grey, titled "Sign in to meet your Mates". Chosen from five drawings. The Mates are the app's own moving figures; their eyes follow the pointer.
+- Back is a small arrow in the card's corner, not a button at the top of the page.
 - The same card is in the desktop app's window and the phone app. It fits a short laptop screen and a phone, in light and dark.
 - The green "Coder" tag and the row with Coder's own logo are gone, and the card starts at "Sign in": people sign in for their Mates too.
 - The download buttons and Docs are on the website's first page only: not on the sign-in page, and no Docs link in the phone app. On the working branch, for the next update.
