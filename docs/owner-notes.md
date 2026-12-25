@@ -56,6 +56,21 @@ When a message was sent more than about a minute after the last one, and the pag
 cloud computer's last answer was taken for the new one. Now an answer counts only when it belongs to the message just sent.
 Coder's cloud chats had the same mistake and have the same fix. It is tested, and not live yet.
 
+## 2026-12-24: Auto-fix for each pull request of a cloud chat
+
+- **Each pull request has its own Auto-fix switch,** on its own line in the chat: the first repository's and each added one's. A repository you
+  can only read has none. Chats from before keep their switch as it was.
+- Each has its own 3 tries in a row, and only its own news wakes it. Several things at once wait in line in the same chat, one turn at a time, and
+  each turn says which repository and which pull request it is for.
+- **By asking:** paste any pull request's address in a cloud chat and say "auto-fix it". This worked for the chat's first repository only; now it works for
+  every one, and a repository the chat doesn't have is added to it. "Stop watching it" turns off that one only.
+- It stops by itself when the pull request is merged or closed, or when you take its repository out of the chat, or archive or delete the chat.
+- **Fixed on the way:** a merge conflict was fixed against an old copy of the main branch; Coder now fetches it first. A comment on a pull request already
+  merged could start a fix. Moving a chat to another pull request's branch could leave behind work not yet on GitHub: Coder now says so and
+  stays.
+- The guide now says how Coder answers (clear, unclear, nothing to do), and warns about projects where a comment can start a deployment.
+- Not changed: merging stays yours. Not tried live: it needs the cloud computer on. Tests: `autofix-each-1224`, `cloud-rest-page-1224` (CR6).
+
 ## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
 
 Going to sleep saves the computer's whole memory to a file. Coder's computer, the bigger one, had too little room for that,
@@ -75,7 +90,7 @@ it hid all of Windows' files, and one of them says where names are looked up. No
   and in a phone's browser once it is turned on there, and in the desktop app while it is open. A chat that waits for you has a dot in the list.
 - **One cloud chat can work on up to four repositories.** Pick them when starting, or add and take out with the + and ✕ under the message box.
   Each has its own branch, its own changes and its own pull request.
-- Not yet: notifications in the phone app itself (needs Apple's and Google's push keys), and Auto-fix on the added repositories' pull requests.
+- Not yet: notifications in the phone app itself (needs Apple's and Google's push keys). (Auto-fix on the added repositories' pull requests came later the same day: see its own entry.)
 - Not tried live yet: it needs a deploy and the host. Tests: `cloud-rest-1224`, `cloud-rest-page-1224`.
 
 ## 2026-12-24: Mate tried from end to end, and what was missing on its page

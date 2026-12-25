@@ -2051,8 +2051,8 @@ export const CODER_TOOLS = Object.freeze([
   // to auto-fix it", "tell Claude to stop watching the PR").
   { type: "function", function: {
     name: "auto_fix",
-    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address or number; it must be in this chat's repository (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch). It takes effect when your turn ends.",
-    parameters: { type: "object", properties: { pr: { type: "string" }, on: { type: "boolean" } }, required: ["pr"] },
+    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address, or its number with `repo` when the chat has several repositories. Each pull request has its own auto-fix: call this once for each one the owner names. One in a repository this chat doesn't have is given by its address, and that repository joins the chat (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch there). It takes effect when your turn ends.",
+    parameters: { type: "object", properties: { pr: { type: "string" }, repo: { type: "string", description: "owner/name, one of this chat's repositories" }, on: { type: "boolean" } }, required: ["pr"] },
   } },
   { type: "function", function: {
     name: "reply_review",
@@ -2401,8 +2401,10 @@ export const prStepDetail = (r, repo, pushed) => "pull request #" + r.number + (
 /** Auto-fix's step in the chat, "GitHub · Auto-fix" (2026-11-25): drawn before its card, whatever the answer. */
 export const autofixStep = (args) => {
   const on = !(args && args.on === false), pr = String((args && args.pr) || "").trim().slice(0, 200) || "a pull request";
-  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr) };
+  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr + (args && typeof args.repo === "string" && args.repo.trim() && !/github\.com/.test(pr) ? " in " + args.repo.trim().slice(0, 140) : "")) };
 };
+/** Is the pull request auto-fix is asked for in the chat's own repository, one the owner can only read? (An added one may be another matter.) */
+const fixReadOnly = (readOnly, a) => { if (!(readOnly && readOnly.main === true)) return false; const at = pullRefOf(a && a.pr).repo || String((a && a.repo) || "").trim(); return !at || !readOnly.repo || at.toLowerCase() === String(readOnly.repo).toLowerCase(); };
 /** What Coder reads after the owner denies auto-fix: it answers in words, never silently (live, 2026-11-25). */
 export const AUTOFIX_DENIED = "The owner said no: auto-fix was NOT turned on, and nothing else changed. Do not call auto_fix again in this turn. Answer the owner now in words: say auto-fix stays off and that they can turn it on later with the Auto-fix button.";
 export const GH_AUTOFIX_ASK_WHY = "Your GitHub connector asks before Coder turns on auto-fix (Connectors, GitHub, Auto-fix a pull request: Ask).";
@@ -8732,7 +8734,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // (Auto, and the other chat in Bypass: a card all the same, as the reference app shows one. O4, 2026-12-21.)
           c.splitBypass = splitBypassAsks({ mode: modeNow(), other: f.chat && f.chat.mode });
         }
-        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
+        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !fixReadOnly(readOnly, c.args) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         // (And with it on Ask, and for pull_request: the one card is pushGate's, which says where the push goes and shows a pull
@@ -11914,15 +11916,18 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       } else if (c.name === "auto_fix") {
         // From GitHub (strangers can write there) the owner's settings are never changed.
         if (github) { reply("error: auto-fix is turned on or off from the chat on gofarther.dev, not from GitHub; tell the owner in your answer"); continue; }
-        if (readOnly && readOnly.main === true && c.args.on !== false) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
+        if (c.args.on !== false && fixReadOnly(readOnly, c.args)) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
         const pr = String(c.args.pr || "").trim().slice(0, 300);
         if (!pr) { reply("error: give the pull request's address or number"); continue; }
-        autofixRequest = { pr, on: c.args.on !== false };
+        const fixRepo = typeof c.args.repo === "string" && !/github\.com/.test(pr) ? c.args.repo.trim().slice(0, 140) : "", one = { pr, ...(fixRepo ? { repo: fixRepo } : {}), on: c.args.on !== false };
+        // (Several in one turn, 2026-12-24: each pull request has its own.)
+        if (autofixRequest && [autofixRequest].flat().length >= 5) { reply("error: at most 5 of these in one turn; the rest with the owner's next message"); continue; }
+        autofixRequest = autofixRequest ? [autofixRequest, one].flat() : one;
         // (Its step, "GitHub · Auto-fix", as Claude Code shows its subscribe_pr_activity call; drawn already when a card asked.)
         if (!askedByRule) emit({ type: "bash", id: c.id, ...autofixStep(c.args) });
-        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
-        emit({ type: "pr", text: "Auto-fix " + (autofixRequest.on ? "on" : "off") + " for " + pr });
-        reply("ok: auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
+        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (one.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
+        emit({ type: "pr", text: "Auto-fix " + (one.on ? "on" : "off") + " for " + pr + (fixRepo ? " in " + fixRepo : "") });
+        reply("ok: auto-fix is turned " + (one.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
       } else if (c.name === "reply_review") {
         const cid = Number(c.args.comment_id), body = scrub(String(c.args.body || "").trim()).slice(0, 2000);
         if (!replyIds.includes(cid)) { reply("error: only the review comment this auto-fix job was started for can be answered" + (replyIds.length ? " (" + replyIds.join(", ") + ")" : " (none in this job)")); continue; }

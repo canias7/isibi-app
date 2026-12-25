@@ -170,7 +170,7 @@ export const GH_TOOL_PARAMS = Object.freeze({
   pr_update: [{ op: { type: "string", enum: ["ready", "draft", "resolve", "reply", "comment"] }, pr: STR, repo: STR, comment_id: { type: "integer" }, body: STR }, ["op"]],
   pr_comments: [{ pr: STR, repo: STR, summary: STR, comments: { type: "array", items: FINDING_ON_LINE } }, ["summary", "comments"]],
   review: [{ kind: { type: "string", enum: ["code", "security"] }, pr: STR }, ["kind"]],
-  auto_fix: [{ pr: STR, on: { type: "boolean" } }, ["pr"]],
+  auto_fix: [{ pr: STR, repo: STR, on: { type: "boolean" } }, ["pr"]],
   reply_review: [{ comment_id: { type: "integer" }, body: STR }, ["comment_id", "body"]],
 });
 /** pull_request's inputs in a local chat (its definition there: coder-agent.mjs localTool). */
