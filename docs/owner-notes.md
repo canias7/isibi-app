@@ -16,6 +16,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   scan can only read there too. /output-style, /list-agents and /sandbox are about a folder on your own computer: a cloud chat no longer offers
   them, and says so if you type one.
 - **The box no longer keeps saying "Saving to the branch…"** after a cloud turn was saved in the background.
+- **"It waits and goes out next, by itself" goes away** once that message has gone out.
 - **A full cloud disk is said plainly:** "Your cloud computer's disk is full. Delete a cloud chat you no longer need…", not "Server error: wait a moment".
 - **Settings:** on a phone a long menu goes under its words instead of squeezing them; Keep chats for says it is about Local chats; the desktop app shows how long a
   background command may run in cloud chats.

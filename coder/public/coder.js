@@ -5269,7 +5269,7 @@
       if (q.status !== 200) keepMid(qkey, qmid, q); else S.unsentMid = null;
       // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
       if (q.status === 200 && q.data && q.data.queued) {
-        S.queue = q.data.queue || []; boxEmpty(); S.error = q.data.error ? String(q.data.error) : '';
+        S.queue = q.data.queue || []; boxEmpty(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
         // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
         if (opts && opts.now && S.running && queuedNow().length) { draw(true); return sendQueuedNow(queuedNow()[0].qid); }
         return draw(true);
@@ -5470,6 +5470,8 @@
   }
 
   // ONE STATE OF THE CHAT, from a look or from the live stream, drawn. false: nothing more to do now (an error, a reload).
+  /** What was said of a message waiting in line goes once nothing waits (2026-12-24: it stayed under the box after the message had gone out). */
+  function queueSaidOff() { if (!S.queueSaid || (S.queue || []).length) return; if (S.error === S.queueSaid) S.error = ''; S.queueSaid = ''; }
   function applyState(r, id) {
     // AFTER ERRORS THE PAGE ASKS LESS OFTEN (the audit), and says so after a few.
     if (r.status !== 200) {
@@ -5500,7 +5502,7 @@
       S.next = r.data.next || S.next;
       if (r.data.project) S.project = keepWanted(r.data.project);
       if (Array.isArray(r.data.background)) S.background = r.data.background;
-      if (Array.isArray(r.data.queue)) S.queue = r.data.queue;
+      if (Array.isArray(r.data.queue)) { S.queue = r.data.queue; queueSaidOff(); }
       const progWas = JSON.stringify(S.progress || null), draftWas = S.drafting ? S.drafting.text : '';
       S.progress = r.data.progress || null;
       S.drafting = r.data.drafting && typeof r.data.drafting.text === 'string' && r.data.drafting.text ? { at: Number(r.data.drafting.at) || 0, text: r.data.drafting.text } : null;
@@ -5555,6 +5557,7 @@
     S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
+    queueSaidOff();
     // (Saved, so nothing is being saved any more, 2026-12-24: the box went on saying "Saving to the branch…" until the next message.)
     S.ending = false;
     // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a

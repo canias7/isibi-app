@@ -190,3 +190,16 @@ test("AP11 a turn saved in the background leaves the box ready: it went on sayin
     assert.equal(await p.evaluate(() => !!window.CoderView._state.ending), false); assert.doesNotMatch(await p.getAttribute("#cdIn", "placeholder"), /Saving/); assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
 });
+
+test("AP12 what is said of a message that had to wait goes when the message goes out; it stayed under the box", skip, async () => {
+  const R = await world(); try {
+    R.answer = async (q) => (/first/.test(words(q)) && q.messages.at(-1).role !== "tool" ? run("sleep 3; echo slept") : say("Hello back."));
+    const o = await openPage(await browser(), R), { p } = o, said = "Coder's job is finishing, so it could not read your message in this turn: it waits and goes out next, by itself.";
+    await p.click('[data-cl-repo="ana/shop"]'); await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="auto"]').catch(() => {}); await o.send("first");
+    await p.waitForFunction(() => window.CoderView._state.running === true, null, { timeout: 20000 });
+    let real = null; o.over = async (m, u, t) => { if (m === "POST" && /\/message$/.test(u) && /second/.test(t) && !real) { real = t; const h = new Headers({ "x-user": "u1", "content-type": "application/json" }); const d = await (await handleCoder(new Request("https://gofarther.dev/api/coder/" + u, { method: "POST", headers: h, body: t }), R.env, { waitUntil: () => {} }, R.deps)).json(); return { body: { ...d, notRead: true, error: said } }; } return null; };
+    await o.send("second"); await o.see("could not read your message"); 
+    await p.waitForFunction(() => { const S = window.CoderView._state; return !S.running && !S.sending && !(S.queue || []).length; }, null, { timeout: 40000 });
+    await p.waitForTimeout(300); assert.doesNotMatch(await p.innerText("#gfApp"), /could not read your message/); assert.deepEqual(o.errors, []);
+  } finally { R.stop(); }
+});
