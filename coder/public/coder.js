@@ -3194,7 +3194,9 @@
         del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
       };
     };
-    const deleteRow = () => { if (!del.el.firstChild) deleteDraw(); box.append(del.el); };
+    // (The phone app has no page with these at its foot, and the stores want them inside it.)
+    const lawRow = () => { if (window.gfPhone) box.insertAdjacentHTML('beforeend', '<div class="cd-set-card cd-set-rows" id="cdSetLaw"><div class="cd-set-kv"><span>Privacy Policy</span><a class="cd-set-mini" href="/privacy" target="_blank" rel="noopener">Open</a></div><div class="cd-set-kv"><span>Terms of Service</span><a class="cd-set-mini" href="/terms" target="_blank" rel="noopener">Open</a></div></div>'); };
+    const deleteRow = () => { lawRow(); if (!del.el.firstChild) deleteDraw(); box.append(del.el); };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);

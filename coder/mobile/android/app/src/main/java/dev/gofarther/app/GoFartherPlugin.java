@@ -19,16 +19,26 @@ import java.io.OutputStream;
 public class GoFartherPlugin extends Plugin {
 
     /**
-     * push: whether this build has its Firebase settings (google-services.json). Asking the push plugin to register without
-     * them would close the app, so the page asks this first.
+     * push: whether notifications can work here: this build has its Firebase settings (google-services.json; asking the push
+     * plugin to register without them would close the app) and the phone has Google's services, which carry them. Without
+     * either the page never offers them, and everything else works the same.
      */
     @PluginMethod
     public void info(PluginCall call) {
         int id = getContext().getResources().getIdentifier("google_app_id", "string", getContext().getPackageName());
         JSObject r = new JSObject();
-        r.put("push", id != 0);
+        r.put("push", id != 0 && hasGoogle());
         r.put("save", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q);
         call.resolve(r);
+    }
+
+    /** Whether this phone has Google's services, switched on (the manifest's queries let the app see that one package). */
+    private boolean hasGoogle() {
+        try {
+            return getContext().getPackageManager().getApplicationInfo("com.google.android.gms", 0).enabled;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     /** Puts a file a chat made in the phone's Downloads: { name, type, data (base64) }. Android 10 and newer, no permission needed. */

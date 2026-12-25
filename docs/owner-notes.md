@@ -42,7 +42,15 @@ New on phones and the website:
 - Mate's screen: after Take control there is a row to type and scroll. On a phone there was no way to type.
 - A tapped button's label no longer stays on top of the next button.
 
-What the App Store and Google Play still need is listed in `coder/mobile/README.md`.
+**Ready for Samsung's Galaxy Store** (first; Google Play later with the same build and the same key):
+
+- The build button has a new box, **store**: it makes the signed file for the Galaxy Store and the one for Google Play, and refuses one the
+  stores would refuse. It needs a key made once on your own computer and kept for ever; the short steps are in `coder/mobile/README.md`.
+- The texts to paste, the answers for its forms, the icon and six pictures are in `coder/mobile/store/`.
+- The app doesn't need Google's services. On a phone without them everything works, and notifications are simply not offered.
+- The Privacy Policy and Terms are inside the app now (Settings, Profile), and the policy says what the phone app uses.
+
+What each store still needs is listed in `coder/mobile/README.md`.
 
 ## 2026-12-25: Mate can change a password or close an account, if you allow it, and a "⋯" on each Mate
 

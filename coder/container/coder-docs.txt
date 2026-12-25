@@ -855,7 +855,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - The small flag under an answer reports it to Go Farther. Take out anything private first.
 
-- To delete your account on your phone or on the website: Settings, Profile, Delete account, then type DELETE.
+- To delete your account on your phone or on the website: Settings, Profile, Delete account, then type DELETE. In the phone app the Privacy Policy and Terms are there too.
 
 ### What a cloud chat works on
 

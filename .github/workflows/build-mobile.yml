@@ -19,6 +19,17 @@ name: build phone apps
 #            certificate files are copied anywhere. The app must exist in App
 #            Store Connect (Apple's API cannot create it); the run says so plainly.
 #            It also switches on notifications for the app ID (2026-12-25).
+#   Stores:  tick "store" to also make the two signed Android files (2026-12-25):
+#              GoFarther-galaxy-store.apk   for Samsung's Galaxy Store
+#              GoFarther-google-play.aab    for Google Play, later
+#            Both are the same build, signed with the same key, which the owner
+#            makes once and keeps for ever (coder/mobile/README.md, "The key").
+#            Two GitHub secrets (names only here, never values):
+#              ANDROID_KEYSTORE_BASE64      the key's file, as text
+#              ANDROID_KEYSTORE_PASSWORD    its password
+#            Nothing is sent to a store: the files are kept with the run, and the
+#            owner uploads them. The ordinary .apk above is a test build; the
+#            stores refuse it.
 #   Notifications on Android are optional: with the secret GOOGLE_SERVICES_JSON
 #   (the google-services.json file of the Firebase project) the app can get
 #   them; without it the app is built as before. See coder/mobile/README.md.
@@ -28,6 +39,10 @@ on:
     inputs:
       testflight:
         description: "Sign the iPhone app and send it to TestFlight"
+        type: boolean
+        default: false
+      store:
+        description: "Also make the signed Android files for the Galaxy Store (.apk) and Google Play (.aab)"
         type: boolean
         default: false
       status:
@@ -47,6 +62,20 @@ jobs:
       run:
         working-directory: coder/mobile
     steps:
+      - name: Check the signing key is there
+        if: ${{ inputs.store }}
+        working-directory: ${{ runner.temp }}
+        env:
+          K: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          W: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$K" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$W" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secrets:$missing. How to make the key once and add them: coder/mobile/README.md, \"The key\"."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -80,6 +109,37 @@ jobs:
         with:
           name: GoFarther-android
           path: coder/mobile/GoFarther-android.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Build the signed files for the stores
+        if: ${{ inputs.store }}
+        working-directory: coder/mobile/android
+        env:
+          K: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GF_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GF_KEYSTORE: ${{ runner.temp }}/release.p12
+        run: |
+          umask 077
+          printf '%s' "$K" | tr -d ' \r\n' | base64 -d > "$GF_KEYSTORE" || { echo "::error::ANDROID_KEYSTORE_BASE64 is not the key's file as text."; exit 1; }
+          keytool -list -keystore "$GF_KEYSTORE" -storetype PKCS12 -storepass:env GF_KEYSTORE_PASSWORD -alias gofarther > /dev/null 2>&1 || { echo "::error::The key can't be opened: the password is wrong, the file is not the .p12 one, or it holds no key named gofarther."; exit 1; }
+          ./gradlew --no-daemon -PgfBuild=${{ github.run_number }} assembleRelease bundleRelease
+      - name: Check the signed file
+        if: ${{ inputs.store }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk GoFarther-galaxy-store.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab GoFarther-google-play.aab
+          node scripts/release-check.mjs GoFarther-galaxy-store.apk
+      - name: Remove the signing key
+        if: always()
+        working-directory: ${{ runner.temp }}
+        run: rm -f release.p12
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.store }}
+        with:
+          name: GoFarther-android-stores
+          path: |
+            coder/mobile/GoFarther-galaxy-store.apk
+            coder/mobile/GoFarther-google-play.aab
           if-no-files-found: error
           retention-days: 30
 

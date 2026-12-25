@@ -50,6 +50,38 @@ directly. iPhone: built for the simulator to check it compiles; tick
 **testflight** to sign it and send it to TestFlight, with the four Apple
 secrets the button's file names.
 
+Tick **store** to also get the two signed Android files, `GoFarther-galaxy-store.apk`
+and `GoFarther-google-play.aab` (needs the key below). The ordinary
+`GoFarther-android.apk` is a test build, signed with a test key: the stores refuse
+it, and a phone that has it must remove it before installing the store's app.
+
+## The key (once, for ever)
+
+Every Android release is signed with one key. A phone only accepts an update
+signed with the same key, so **if this file or its password is lost, the app can
+never be updated again**; people would have to install a new app. It is made once,
+on the owner's own computer, and never sent to anyone or put in this repository.
+
+1. In a terminal (`keytool` comes with Java and with Android Studio), in a folder
+   of your own:
+
+   ```
+   keytool -genkeypair -keystore gofarther-release.p12 -storetype PKCS12 -alias gofarther -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Go Farther"
+   ```
+
+   It asks for a password twice. Use a long one, from your password manager.
+2. Keep `gofarther-release.p12` in two safe places (the password manager and a
+   drive that is not this computer), with the password.
+3. Turn the file into text. Mac: `base64 -i gofarther-release.p12 | pbcopy`.
+   Windows PowerShell:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\gofarther-release.p12")) | Set-Clipboard`
+4. On GitHub: Settings, Secrets and variables, Actions, New repository secret:
+   `ANDROID_KEYSTORE_BASE64` (paste), then `ANDROID_KEYSTORE_PASSWORD` (the
+   password).
+5. Press **build phone apps** with **store** ticked. The run shows the key's public
+   fingerprint; it goes into `android/release-key.txt`, and from then on a build
+   with any other key is refused.
+
 ## Notifications
 
 Built, and off until the keys below exist. Until then the app never asks for
@@ -83,23 +115,73 @@ what is sent (`coder/src/coder-push.mjs`; the sending: `coder-push-native.mjs`).
 Check it: on the phone, Settings, General, turn on **On for this phone**, start a
 job that asks something, and close the app.
 
+## The Galaxy Store (first)
+
+The texts, answers and pictures, ready to paste, are in
+[`store/galaxy-store.md`](store/galaxy-store.md). Samsung's rules, read
+2026-12-25 in its Seller Portal guide and developer pages:
+
+- **Seller account:** an Android app, free ones too, needs **corporate commercial
+  seller** status, which needs a D-U-N-S number (free, a company number) and the
+  company's details; Samsung checks it, which can take up to about ten working
+  days. There is no yearly fee.
+- **File:** a signed `.apk` or `.aab`, not debuggable, made for Android 13 (API 33)
+  or newer, with a 64-bit half. Ours is made for API 36. We send the `.apk`: then
+  the key stays only with us, and an app once sent as `.aab` can't go back.
+- **Key:** the same one for every update, and the same one as in other stores.
+- **Pictures:** icon 512 by 512 PNG up to 1 MB; 4 to 8 screenshots, 320 to 3840
+  pixels a side (at most twice as tall as wide is accepted everywhere).
+- **Privacy:** a policy at a web address and inside the app (Settings, Profile), and
+  the Data safety form. Samsung has no separate rule about deleting accounts
+  beyond the policy saying how; ours can be deleted in the app.
+- **Age:** All, 4+, 12+, 16+ or 18+, chosen by the seller.
+- **Review:** a way to sign in is required. Our sign-in is by emailed code, so give a
+  test mailbox, or attach a short video of signing in and using it (up to 10 MB,
+  or a link). Samsung says up to 2 to 5 working days; some take longer. The app
+  goes on sale after the first check; a second one on real phones follows.
+- **Not allowed:** test versions, downloads of other apps inside the app (the
+  desktop download buttons are hidden in it), and naming other stores or phone
+  systems in the texts.
+- **Payments:** Samsung's own in-app payment is recommended, not required.
+
+The steps:
+
+1. Seller Portal: sign in, ask for commercial seller status, wait for the yes.
+2. Make the key and the two secrets (above). Do it before the first upload.
+3. The site is deployed first, then **build phone apps** with **store** ticked.
+4. Install `GoFarther-galaxy-store.apk` on a Samsung phone and try signing in, a
+   photo, a chat, the back button and turning the phone.
+5. Seller Portal, Add New App, Android: fill in from `store/galaxy-store.md`, upload
+   the `.apk` as **APK binary**, send it for review.
+
+## Google Play, later
+
+The same build and the same key. Make the app in Play Console, and at **Play App
+Signing**, before the first upload, choose to use your own key and send it with
+Google's PEPK tool (Play Console shows the exact line). Google then signs the
+installs with the same key as the Galaxy Store, and a phone can take updates from
+either. If Google makes its own key there instead, the two stores' apps can't
+update each other, and that is hard to change later. Then upload
+`GoFarther-google-play.aab`. Google suggests another, second key for uploading
+after that; the build can go on using this one.
+
 ## What the stores ask for
 
-Built: deleting the account inside the app (Settings, Profile), reporting an
-answer, the reasons shown before the camera and microphone, the iPhone privacy
-file, a build number that goes up.
+Built: deleting the account inside the app (Settings, Profile), the Privacy Policy
+and Terms there too, reporting an answer, the reasons shown before the camera and
+microphone, the iPhone privacy file, a build number that goes up, the signed
+Android files.
 
-Still needed, for both stores: screenshots of a phone and a tablet, a
-description, an age rating, the privacy answers (email and name, what is typed
-and attached, app activity; nothing for ads or tracking), Privacy Policy and
-support addresses, and an account the reviewers can sign in with (sign-in is by
-emailed code, so it needs a mailbox they can open or a code that stays the
-same).
+Still needed:
 
+- **All stores:** a support mailbox that is read (support@gofarther.dev is the address
+  the app's notices already give), and an account the reviewers can sign in with.
 - **App Store:** Sign in with Apple switched on, because Google's sign-in is
   offered (Supabase, Authentication, Providers, Apple; the app then shows it by
-  itself), and a clear word to people, with their yes, that what they write goes
-  to an outside AI service.
-- **Google Play:** a developer account, an upload signing key, a signed `.aab`
-  build in place of the test `.apk`, the Data safety form, and a web page where an
-  account can be deleted (Settings, Profile on the site does it).
+  itself); a clear word to people, with their yes, that what they write goes to an
+  outside AI service; the privacy labels, an age rating, and screenshots of an
+  iPhone and an iPad.
+- **Google Play:** a developer account, the Data safety form, an age rating, tablet
+  screenshots, and the web address where an account can be deleted
+  (gofarther.dev, Settings, Profile). Google has its own rules for paid plans sold
+  inside an app.

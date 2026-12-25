@@ -6,7 +6,7 @@ export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "ter
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
 /** When each page last changed (2026-12-24: chats kept on the person's computer, and cloud chats). */
-const UPDATED = { privacy: "Last updated: 2026-12-24", terms: "Last updated: 2026-12-24" };
+const UPDATED = { privacy: "Last updated: 2026-12-25", terms: "Last updated: 2026-12-24" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
 function page(title, body, updated) {
@@ -48,6 +48,8 @@ const PRIVACY = page("Privacy Policy", `
 <p>What you type to Coder or Mate, and the files and context they need, are sent through our server to a third-party AI model provider to produce answers.</p>
 <h2>GitHub</h2>
 <p>Coder reaches your GitHub account only if you choose to connect it, and only to do what you ask, such as reading a repository or opening a pull request. In a cloud chat your GitHub sign-in stays on our server and is never put on the computer the chat runs on. You can disconnect it at any time.</p>
+<h2>The phone app</h2>
+<p>The phone app asks for the microphone the first time you use voice typing, and takes a photo or a file only when you attach one. It doesn't read your contacts, your location or your other apps. If you turn on notifications, we keep the address your phone gives us for them, and each notice passes through Apple's or Google's notification service with a short title and line about the chat. It stops when you turn notifications off or sign out, and the address is deleted then or with your account.</p>
 <h2>What we don't do</h2>
 <p>We do not sell your data. We do not show ads, and we do not use your data for advertising.</p>
 <h2>Deleting your account</h2>
