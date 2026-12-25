@@ -58,6 +58,7 @@
   <link rel="stylesheet" href="/wait-line.css" />
   <link rel="stylesheet" href="/cloud-files.css" />
   <link rel="stylesheet" href="/landing.css" />
+  <link rel="stylesheet" href="/landing-mate.css" />
   <link rel="stylesheet" href="/phone-app.css" />
   <link rel="stylesheet" href="/phone-view.css" />
   <link rel="stylesheet" href="/phone-tools.css" />
@@ -80,12 +81,13 @@
         <div class="lp-see" id="lp-see">
           <div class="lp-tabrow">
             <div class="lp-tabs" role="tablist" aria-label="See it work"><button type="button" role="tab" id="lpTab-mate" aria-controls="lpPanel" aria-selected="true" data-clip="mate">Mates</button><button type="button" role="tab" id="lpTab-coder" aria-controls="lpPanel" aria-selected="false" tabindex="-1" data-clip="coder">Coder</button></div>
-            <button type="button" id="lpPlay" aria-label="Play the recording"><svg class="lp-p1" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><svg class="lp-p2" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button>
+            <button type="button" id="lpPlay" aria-label="Play"><svg class="lp-p1" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><svg class="lp-p2" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button>
           </div>
           <div class="lp-win" id="lpPanel" role="tabpanel" aria-labelledby="lpTab-mate">
-            <video id="lpVid" muted playsinline disablepictureinpicture preload="none" width="1600" height="1000" aria-hidden="true" tabindex="-1"></video>
+            <div class="lpm" id="lpMate" aria-hidden="true"></div>
+            <video id="lpVid" hidden muted playsinline disablepictureinpicture preload="none" width="1600" height="1000" aria-hidden="true" tabindex="-1"></video>
             <p class="lp-sr" data-says="coder" hidden>A recording of Coder in the app. Someone writes “Build a website for my coffee shop”. Coder writes the website, checks that everything on the menu has a price, and says it is ready. The website opens beside the chat: a welcome, a cup of coffee and the menu.</p>
-            <p class="lp-sr" data-says="mate">A recording of a Mate called Inbox in the app. Someone asks “What needs me in my inbox today?”. The Mate reads the new emails, says which three matter and why, writes a draft reply when asked, and says it will look again every morning at 8.</p>
+            <p class="lp-sr" data-says="mate">The app, making a new Mate. Someone picks a cat as its picture, names it Inbox and gives it a job: “Read my email every morning and tell me what matters.” The Mate says hello and asks what time to write. They pick 8:00 AM. It answers with the three emails that need them today, and a reply waiting in their drafts.</p>
           </div>
         </div>
       </div>
@@ -175,6 +177,7 @@
     </div>
   </main>
 
+  <script src="/landing-mate.js" defer></script>
   <script src="/landing.js" defer></script>
   <script src="/auth.js" defer></script>
   <script src="/phone-app.js" defer></script>

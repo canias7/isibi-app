@@ -10,6 +10,7 @@ import path from "node:path";
 import WORKER from "../worker.js";
 import { filesVersion } from "../make-landing-clips.mjs";
 import { landingParts } from "../src/coder-landing.mjs";
+import { hello } from "../src/gloopy-hello.mjs";
 import { chromium } from "./fixtures/cloud-page.mjs";
 
 const PUB = new URL("../public/", import.meta.url).pathname, SHOTS = process.env.SHOTS || "", html = readFileSync(PUB + "index.html", "utf8");
@@ -164,28 +165,39 @@ test("LP6 the Teams and Plans parts: nothing of them while off; each alone, and 
 });
 
 const clip = (p) => p.evaluate(() => { const v = document.querySelector("#lpVid"); return { src: v.currentSrc.replace(/.*\/landing\/|\?.*/g, ""), paused: v.paused, tab: document.querySelector("[role=tab][aria-selected=true]").textContent, says: document.querySelector("#lpPlay").getAttribute("aria-label"), muted: v.muted }; });
-const playing = (p, name) => p.waitForFunction((n) => { const v = document.querySelector("#lpVid"); return v.currentSrc.includes("/landing/" + n + ".") && !v.paused && v.currentTime > 0.1; }, name);
-test("LP7 the app window: nothing asked for until near; it plays by itself, muted; one ends and the other starts; tabs by mouse and keys; pause stays; off the screen it rests; the phone's own clips", skip, async () => {
-  const { p, done } = await open({ height: 500 }); const got = []; p.on("request", (r) => { if (/\/landing\/.*(mp4|webm|webp)/.test(r.url())) got.push(r.url()); });
-  assert.deepEqual(await p.$$eval("[role=tab]", (l) => l.map((b) => [b.textContent, b.getAttribute("aria-selected")])), [["Mates", "true"], ["Coder", "false"]], "the Mates first"); assert.match(await p.textContent("[data-says]:not([hidden])"), /inbox/);
-  await p.click("#lpTab-mate"); await playing(p, "mate"); assert.deepEqual([(await clip(p)).muted, (await clip(p)).says, (await clip(p)).tab], [true, "Pause the recording", "Mates"]);
-  await p.evaluate(() => { const v = document.querySelector("#lpVid"); v.currentTime = v.duration - 0.15; }); await playing(p, "coder"); assert.equal((await clip(p)).tab, "Coder", "the other started by itself"); assert.match(await p.textContent("[data-says]:not([hidden])"), /coffee shop/);
-  // (The button's name follows the video's own "paused" news, a moment after the press.)
-  await p.click("#lpPlay"); await p.waitForFunction(() => document.querySelector("#lpPlay").getAttribute("aria-label") === "Play the recording"); assert.equal((await clip(p)).paused, true);
-  await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector("#lp-see").scrollIntoView()); await p.waitForTimeout(700); assert.equal((await clip(p)).paused, true, "still paused by the person");
-  await p.click("#lpPlay"); await playing(p, "coder"); await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForFunction(() => document.querySelector("#lpVid").paused); await p.evaluate(() => document.querySelector("#lp-see").scrollIntoView()); await playing(p, "coder");
-  await p.focus("#lpTab-coder"); await p.keyboard.press("ArrowRight"); await playing(p, "mate"); assert.equal(await p.evaluate(() => document.activeElement.id), "lpTab-mate"); await p.keyboard.press("End"); await playing(p, "coder"); assert.equal(await p.getAttribute("#lpTab-mate", "tabindex"), "-1");
-  assert.ok(got.length && got.every((u) => /\?v=[0-9a-f]{10}$/.test(u)), "with their version"); await p.click("#lpSignin"); await p.waitForFunction(() => document.querySelector("#lpVid").paused); await done();
-  // Far below the screen: nothing is asked for yet; then, near it, only this size's clip.
-  const m = await open({ width: 390, height: 300 }), near = await m.p.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /landing\/.*(mp4|webm|webp)/.test(n))); assert.deepEqual(near.length ? await m.p.evaluate(() => document.querySelector("#lpPanel").getBoundingClientRect().top < innerHeight + 700) : false, near.length > 0);
-  await m.p.tap(".lp-two a"); await playing(m.p, "mate-phone"); assert.ok((await m.p.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /landing\/.*(mp4|webm|webp)/.test(n)))).every((n) => /-phone/.test(n))); await m.done();
+const playing = (p, name) => p.waitForFunction((n) => { const v = document.querySelector("#lpVid"); return v.currentSrc.includes("/landing/" + n + ".") && !v.hidden && !v.paused && v.currentTime > 0.1; }, name);
+/** The Mates window is code (landing-mate.js): `until` waits for something in it. */
+const until = (p, f, ms = 60000) => p.waitForFunction(f, null, { timeout: ms }), says = (p, w) => p.waitForFunction((x) => document.querySelector("#lpPlay").getAttribute("aria-label") === x, w);
+const asked = (p) => p.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /landing\/.*(mp4|webm|webp)/.test(n)));
+test("LP7 the app window: the Mates first, by themselves and with no recording; Coder's only when asked for; tabs by mouse and keys; pause stays; off the screen it rests; the phone's own clip", skip, async () => {
+  const { p, done } = await open({ height: 500 });
+  assert.deepEqual(await p.$$eval("[role=tab]", (l) => l.map((b) => [b.textContent, b.getAttribute("aria-selected")])), [["Mates", "true"], ["Coder", "false"]], "the Mates first"); assert.match(await p.textContent("[data-says]:not([hidden])"), /names it Inbox/);
+  await p.click(".lp-two a"); await until(p, () => document.querySelector("#lpMate .lpm-veil")); assert.equal((await clip(p)).says, "Pause"); assert.equal(await p.locator("#lpVid").isVisible(), false); assert.deepEqual(await asked(p), [], "no recording is asked for");
+  // Paused: it stands still, also after a scroll away and back; Play goes on from there.
+  await p.click("#lpPlay"); await says(p, "Play"); const now = () => p.evaluate(() => document.querySelector("#lpMate").innerHTML); await p.waitForTimeout(400); const was = await now(); await p.waitForTimeout(900); assert.equal(await now(), was, "it stands still");
+  await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector("#lp-see").scrollIntoView()); await p.waitForTimeout(700); assert.equal(await now(), was, "still paused by the person");
+  await p.click("#lpPlay"); await says(p, "Pause"); await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await says(p, "Play"); await p.evaluate(() => document.querySelector("#lp-see").scrollIntoView()); await says(p, "Pause");
+  await p.click("#lpTab-coder"); await playing(p, "coder"); assert.deepEqual([(await clip(p)).muted, (await clip(p)).says, await p.locator("#lpMate").isVisible()], [true, "Pause", false]); assert.match(await p.textContent("[data-says]:not([hidden])"), /coffee shop/);
+  await p.evaluate(() => { const v = document.querySelector("#lpVid"); v.currentTime = v.duration - 0.15; }); await until(p, () => !document.querySelector("#lpMate").hidden); assert.equal((await clip(p)).tab, "Mates", "Coder's ends, and the Mates come back");
+  await p.focus("#lpTab-mate"); await p.keyboard.press("ArrowRight"); await playing(p, "coder"); assert.equal(await p.evaluate(() => document.activeElement.id), "lpTab-coder"); await p.keyboard.press("Home"); await says(p, "Pause"); assert.equal(await p.getAttribute("#lpTab-coder", "tabindex"), "-1"); assert.equal((await clip(p)).paused, true);
+  const got = await asked(p); assert.ok(got.length && got.every((u) => /\/coder[a-z-]*\.\w+\?v=[0-9a-f]{10}$/.test(u)), "with their version"); await p.click("#lpSignin"); await says(p, "Play"); await done();
+  const m = await open({ width: 390, height: 300 }); await m.p.tap(".lp-two a"); await until(m.p, () => document.querySelector("#lpMate.ph .lpm-s")); await m.p.tap("#lpTab-coder"); await playing(m.p, "coder-phone"); assert.ok((await asked(m.p)).every((n) => /-phone/.test(n))); await m.done();
 });
 
-test("LP8 someone who asked for less motion: a still picture and Play; one clip at a time", skip, async () => {
-  const { p, done } = await open({ calm: true }); await p.click(".lp-two a"); await p.waitForFunction(() => document.querySelector("#lpVid").poster); await p.waitForTimeout(500);
-  let c = await clip(p); assert.deepEqual([c.paused, c.says], [true, "Play the recording"]); assert.match(await p.evaluate(() => document.querySelector("#lpVid").poster), /\/mate\.webp\?v=/, "the finished picture");
-  await p.click("#lpTab-coder"); await p.waitForTimeout(400); assert.equal((await clip(p)).paused, true, "a tab doesn't start it");
-  await p.click("#lpPlay"); await playing(p, "coder"); await p.evaluate(() => { const v = document.querySelector("#lpVid"); v.currentTime = v.duration - 0.1; }); await p.waitForFunction(() => document.querySelector("#lpVid").ended); await p.waitForTimeout(1900); c = await clip(p); assert.deepEqual([c.tab, c.says], ["Coder", "Play the recording"], "the other does not start by itself");
+for (const [name, o] of [["a computer", { width: 1280, height: 900 }], ["a phone", { width: 390, height: 844 }]]) test("LP7b a Mate is made, on " + name + ": its figure picked, its name and job typed, what it says is what the app says, the morning's email; then round again", skip, async () => {
+  const { p, done } = await open(o); await p.evaluate(() => { window.__on = []; new MutationObserver(() => { const e = document.querySelector("#lpMate .lpm-cols .on"); if (e && window.__on.at(-1) !== e.dataset.k) window.__on.push(e.dataset.k); }).observe(document.querySelector("#lpMate"), { subtree: true, childList: true, attributes: true }); document.querySelector("#lpPanel").scrollIntoView({ block: "center", behavior: "instant" }); });
+  await until(p, () => /drafts/.test((document.querySelector("#lpMate .lpm-log") || {}).textContent)); assert.deepEqual(await p.evaluate(() => window.__on), ["drip", "cat"], "one figure is picked, no trying of others");
+  const s = await p.evaluate(() => { const q = (x) => document.querySelector("#lpMate " + x), box = q(".lpm-box").getBoundingClientRect(), end = q(".lpm-log").lastElementChild.getBoundingClientRect(), w = document.querySelector("#lpPanel").getBoundingClientRect(); return { first: q(".lpm-m").textContent, hello: q(".lpm-ai").textContent, head: q(".lpm-head b").textContent, clear: end.bottom < box.top, inside: box.right <= w.right && box.left >= w.left, focus: document.querySelectorAll("#lpMate :is(a,button,input,textarea,[tabindex])").length }; });
+  assert.match(s.first, /^Inboxnow3 emails need you today$/); assert.deepEqual([s.head, s.clear, s.inside, s.focus], ["Inbox", true, true, 0]);
+  const real = hello({ name: "Inbox", job: "Read my email every morning and tell me what matters.", person: "Maya", has: () => true }).events[0].text; assert.equal(s.hello.replace(/’/g, "'"), real.replace(/’/g, "'"), "the app's own first words");
+  await until(p, () => /Austin/.test(document.querySelector("#lpMate .lpm-log").textContent)); await done();
+});
+
+test("LP8 someone who asked for less motion: the finished picture, still, and Play; one at a time", skip, async () => {
+  const { p, done } = await open({ calm: true }); await p.click(".lp-two a"); await until(p, () => /drafts/.test((document.querySelector("#lpMate .lpm-log") || {}).textContent), 5000);
+  let c = await clip(p); assert.deepEqual([c.paused, c.says], [true, "Play"]); await p.click("#lpPlay"); await until(p, () => /Austin/.test(document.querySelector("#lpMate .lpm-log").textContent)); await says(p, "Pause");
+  await p.click("#lpPlay"); await p.click("#lpTab-coder"); await p.waitForTimeout(400); assert.equal((await clip(p)).paused, true, "a tab doesn't start it");
+  await p.click("#lpPlay"); await playing(p, "coder"); await p.evaluate(() => { const v = document.querySelector("#lpVid"); v.currentTime = v.duration - 0.1; }); await p.waitForFunction(() => document.querySelector("#lpVid").ended); await p.waitForTimeout(1900); c = await clip(p); assert.deepEqual([c.tab, c.says], ["Coder", "Play"], "the Mates do not start by themselves");
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector(".lp-un path")).animationName), "none"); await done();
 });
 

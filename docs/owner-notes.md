@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The first page's Mates window is code, not a video
+
+- The window shows a Mate being made, the way the app does it: press +, pick a picture, give it a name and a job, Create, choose a time, and its first morning's email. It goes round by itself; the button beside the tabs pauses it.
+- It is drawn by the page itself (`coder/public/landing-mate.js`, `landing-mate.css`), so it stays sharp at any size, follows light and dark, and has its own layout on a phone. The emails in it are made up.
+- Coder's window still plays its recording. On the working branch, not live yet.
+
 ## 2026-12-25: The first page's new headline
 
 - "Your new team of @mates is ready." replaces "Your next idea, a little farther." on the first page, in the tab's title and in the picture shown when the
