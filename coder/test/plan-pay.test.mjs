@@ -1,7 +1,8 @@
 // PAYING (2026-12-25), against a pretend Stripe: every state, news in any order, two taps, two devices, and never a second charge.
 import test from "node:test";
+import { TEAM } from "../src/plan-config.mjs";
 import assert from "node:assert/strict";
-import { handlePlan, donePage } from "../src/plan-routes.mjs";
+import { handlePlan, donePage, teamNote } from "../src/plan-routes.mjs";
 import { reconcile, closePlan, signedByStripe, endWithCredit, teamPaid } from "../src/plan-stripe.mjs";
 import { gate } from "../src/plan-meter.mjs";
 import { account } from "../src/plan-ledger.mjs";

@@ -102,7 +102,7 @@ test("a bigger plan in the middle of a month holds the difference for the days l
 });
 test("a margin changed later counts from the next month, not in the middle", () => {
   const s = member(); L.roll(s, T); Object.assign(s.month, { margin: 0.5, full: dollars(10), max: dollars(10) }); L.roll(s, T + DAY_MS); assert.equal(s.month.max, dollars(10));
-  L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, T); assert.equal(s.month.max, dollars(50), "a change of plan keeps the month's own margin"); L.roll(s, END + 1); assert.equal(s.month.max, M);
+  L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, T); assert.equal(s.month.max, dollars(50), "a change of plan keeps the month's own margin"); L.roll(s, END + 1); assert.equal(s.month.max, dollars(100));
 });
 test("paid by the year: the use comes month by month from the day it started, never a year's at once; it runs to the end of the year", () => {
   const S0 = Date.UTC(2027, 0, 31, 15), YE = Date.UTC(2028, 0, 31, 15), s = L.fresh(); s.customer = "cus"; const sub = { id: "s", status: "active", plan: "pro", every: "year", start: S0, end: YE }; L.apply(s, { seq: 1, customer: "cus", sub }, S0);

@@ -195,6 +195,11 @@ async function pageSetUp(env, kind, o) {
   pages.set(key, c.id);
   return c.id;
 }
+/** One of those pages opened. (Its set-up remembered here may have been switched off there: looked up again, once.) */
+async function openPage(env, kind, body, o) {
+  const go = async () => stripe(env, "POST", "/billing_portal/sessions", { ...body, configuration: await pageSetUp(env, kind, o) }, o);
+  try { return await go(); } catch (e) { if (e.status !== 400 || !pages.size) throw e; pages.clear(); return go(); }
+}
 
 /**
  * ANOTHER PLAN, or the same paid another way. More (or by the year): { url } Stripe's page, which shows the difference, takes it and changes
@@ -216,8 +221,8 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
   if (move === "now") {
     const back = app ? origin + "/plan-done" : origin + "/plans?paid=" + plan + "-" + every;
     if (idOf(live.schedule)) await unplan(env, live, o);
-    const s = await stripe(env, "POST", "/billing_portal/sessions", {
-      customer, configuration: await pageSetUp(env, "change", o), return_url: app ? origin + "/plan-done?back=1" : origin + "/plans",
+    const s = await openPage(env, "change", {
+      customer, return_url: app ? origin + "/plan-done?back=1" : origin + "/plans",
       flow_data: { type: "subscription_update_confirm", after_completion: { type: "redirect", redirect: { return_url: back } }, subscription_update_confirm: { subscription: sub.id, items: { 0: { id: item.id, price, quantity: 1 } } } },
     }, o);
     return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "price" };
@@ -273,7 +278,7 @@ export async function teamPaid(env, uid, o = {}) { return TEAM.endsPersonal ? en
 export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {
   const { customer } = await account(env, uid, "who");
   if (!customer) return { why: "none" };
-  const s = await stripe(env, "POST", "/billing_portal/sessions", { customer, configuration: await pageSetUp(env, "bills", { fetchFn }), return_url: origin + "/settings/plan" }, { fetchFn });
+  const s = await openPage(env, "bills", { customer, return_url: origin + "/settings/plan" }, { fetchFn });
   return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "none" };
 }
 /** Not renewed (the plan runs to its paid end), or, `on: true`, renewed after all. */
