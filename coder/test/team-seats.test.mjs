@@ -8,7 +8,7 @@ import { account } from "../src/plan-ledger.mjs";
 
 const DAY = 86400000;
 const run = (name, fn, o) => test(name, async () => { const w = world(o); try { await fn(w); } finally { w.end(); } });
-const used = async (w, place, usd) => { await account(w.env, place, "open", { id: "c" + Math.random(), est: 1, quiet: false }); const k = "c" + Math.random(); await account(w.env, place, "open", { id: k, est: 1 }); await account(w.env, place, "close", { id: k, ticks: dollars(usd) }); };
+const used = async (w, place, usd) => { const k = "c" + Math.random(); await account(w.env, place, "open", { id: k, est: 1 }); await account(w.env, place, "close", { id: k, ticks: dollars(usd) }); };
 const part = (w, place) => { const m = w.env.PLAN_ACCOUNT.of(place).month; return Math.round((m.max / dollars(1)) * 100) / 100; };
 
 test("what a team costs: the owner's own Premium seat, then each seat by its kind", () => {

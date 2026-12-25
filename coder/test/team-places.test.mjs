@@ -22,6 +22,7 @@ run("a setting, a name and a memory of one place are not in the other, for the s
   const { leo, t } = await three(w), o = { team: t.id };
   await leo.post("/profile", { name: "Leo at home" }); await leo.post("/profile", { name: "Leo at work", does: "Orders" }, o);
   assert.equal((await leo.get("/profile")).d.name, "Leo at home"); assert.equal((await leo.get("/profile", o)).d.name, "Leo at work");
+  await leo.post("/team/" + t.id + "/agree", { ver: 1 });
   await leo.post("/settings", { instructions: "home words" }); await leo.post("/settings", { instructions: "work words" }, o);
   const inTeam = JSON.stringify((await leo.get("/settings", o)).d), own = JSON.stringify((await leo.get("/settings")).d);
   assert.ok(!inTeam.includes("home words") && !own.includes("work words"));
@@ -103,7 +104,7 @@ run("Owner, Premium, Standard: what each may do, asked of the server itself", as
 });
 run("a hundred at most, waiting invites among them, and two at once can't pass it", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id;
-  for (let i = 0; i < 4; i++) { const n = i === 3 ? 24 : 25; assert.equal((await ana.post(url + "/invite", { emails: Array.from({ length: n }, (_, k) => "p" + i + "x" + k + "@shop.test"), kind: "standard" })).status, 200); }
+  for (let i = 0; i < 5; i++) { const n = i === 4 ? 19 : 20; assert.equal((await ana.post(url + "/invite", { emails: Array.from({ length: n }, (_, k) => "p" + i + "x" + k + "@shop.test"), kind: "standard" })).status, 200); }
   const more = await ana.post(url + "/invite", { emails: ["last@shop.test"], kind: "standard" }); assert.equal(more.d.why, "full"); assert.equal(more.d.max, 100);
   assert.equal((await ana.get(url)).d.count, 100);
 });

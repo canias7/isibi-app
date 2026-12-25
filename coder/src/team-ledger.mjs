@@ -231,8 +231,8 @@ export function remove(s, { by, uid, pages }, now) {
   const me = who(s, by), p = who(s, uid);
   if (!me) return no("role");
   if (!p) return no("gone");
-  if (p.role === "owner") return no("owner");
   if (by !== uid && !can(me, "run")) return no("role");
+  if (p.role === "owner") return no("owner");
   Object.assign(p, { removed: now, pagesOpen: by !== uid && pages === true });
   for (const i of s.invites) if (i.email === p.email && !i.used) i.cancelled = now;
   delete s.asks[uid]; delete p.next;
@@ -423,7 +423,7 @@ export function bought(s, { n: k, session }) { const b = s.bill, t = b.tries.fin
 const OPS = {
   make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind, hand, set: setTeam, agree, chat: openChat, did, view, seats, apply: applyBill, buy, bought,
   // "ASK FOR MORE": the Owner is told once a day at most (`tell`), and the person sees what came of it.
-  ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
+  ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (!!a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
   wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = when(until); return { ok: true }; },
   // THEIR OWN NAME, PICTURE AND WHAT THEY DO, as the team sees them (team-profile.mjs); the Owner can only take one away.
   profile: (s, a) => { const p = who(s, a.uid); if (!p) return no("gone"); p.name = text(a.name, 60); p.pic = when(a.pic); if (a.does !== undefined) p.does = text(a.does, 60); return { ok: true, does: p.does || "" }; },
@@ -441,7 +441,7 @@ const OPS = {
   erased: (s, { place }) => { const p = Object.values(s.people).find((x) => x.place === place); if (p && s.deleted) p.erased = 1; return { ok: true }; },
   // (A person deleted their own account: the team keeps the work, not who they were.)
   forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); return { ok: true }; },
-  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "" }; },
+  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), here: taken(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "" }; },
   customer: (s, a) => { if (!s.bill.customer) s.bill.customer = String(a.id || ""); return { ok: true, customer: s.bill.customer }; },
   seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),
   // (One change of the paid seats at a time.)

@@ -117,7 +117,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
     }
     const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = user.id, boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill");
-    const seen = async (extra = {}) => json({ ...(await shown(id, by, owner, boss)), ...extra });
+    const seen = async (extra = {}) => json({ ...(await shown(id, by)), ...extra });
     if (m === "GET") {
       if (what === "") {
         if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); await settleSeats(env, id, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
@@ -314,14 +314,15 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (!r.ok) return no(r.why);
     await bucket.delete(shutKey(r.place));
     await pushSeats(env, id, user.id);
+    if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
     return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
   }
   function pricesOut() {
     const x = (k) => both((e) => seatCents(k, e));
     return { start: both((e) => teamCents(ONE, e)), startCents: teamCents(ONE), seats: PRICE.seats.map((s) => ({ id: s.id, name: s.name, cents: s.cents, price: x(s.id), premium: isPremium(s.id), times: Math.round((s.times / PRICE.seats[0].times) * 10) / 10 })), more: Math.floor(seatBy("premium").times / seatBy("standard").times), yearPays: priceFor(1, "year"), save: yearSave(), max: TEAM.max };
   }
-  async function shown(id, by, owner, boss) {
-    const v = await team(env, id, "view", { by }, now);
+  async function shown(id, by) {
+    const v = await team(env, id, "view", { by }, now), boss = !!v.log, owner = !!v.bill;
     // (`place` is how this server finds a person's work: no page needs anybody's but their own.)
     const row = async ({ place, chats, open, ...p }) => {
       if (!chats) return p;

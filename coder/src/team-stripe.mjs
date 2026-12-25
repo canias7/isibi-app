@@ -53,7 +53,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
   const start = ms(base.current_period_start || s.current_period_start), end = ms(base.current_period_end || s.current_period_end);
   const of = (k) => { const i = one("team_" + k); return i ? Number(i.quantity) || 0 : 0; }, id = (n) => (one(n) || {}).id || "";
   const seats = counts(of), m = paidOf(s.metadata.paid), about = ms(s.metadata.paid_from) === start;
-  const paid = m && about ? counts((k) => Math.max(m[k], seats[k])) : seats;
+  const paid = m && about ? m : seats;
   const mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent))), now = mine.filter((c) => ms(c.created) >= start - 120_000);
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended", refundedSub = "";
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
@@ -92,7 +92,7 @@ async function alone(env, id, fn) {
 }
 /** The bill made to renew for the seats needed then. Costs nothing, and gives nothing back. */
 export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
-  const right = (w) => !w.sub || !RUNS.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats) || !covers(w.paid, w.want);
+  const right = (w) => !w.sub || !RUNS.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats) || !covers(w.paid, w.here);
   if (right(await team(env, id, "who"))) return;
   await alone(env, id, async () => {
     const w = await team(env, id, "who");
