@@ -234,6 +234,8 @@ export async function autofixLooks(env, deps, now = Date.now()) {
       if (!prof || !deps.allowed(prof.email)) continue;
       const meta = await getJson(bucket, metaKey(w.uid, w.id), null);
       if (!meta || meta.autofix !== true || !meta.pr || Number(meta.pr.number) !== Number(w.pr)) { await bucket.delete(key); continue; }
+      // (Archived: nothing is looked at; what is still open is found once it is unarchived. 2026-12-24.)
+      if (meta.archived) continue;
       // (Three in a row with nobody writing in the chat: nothing is asked of GitHub until they do.)
       if ((Number(meta.autofixTries) || 0) >= AUTOFIX_MAX) continue;
       await updateJson(bucket, key, (x) => (x ? { ...x, lookedAt: now, soon: false } : undefined));

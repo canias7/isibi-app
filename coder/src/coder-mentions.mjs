@@ -422,6 +422,7 @@ export async function pollAutofix(env, deps, { now = Date.now(), appJwtFn = appJ
     if (!w || !w.uid || !w.id) { await bucket.delete(o.key); continue; }
     const meta = await getJson(bucket, "coder/" + w.uid + "/" + w.id + "/meta.json");
     if (!meta || meta.autofix !== true || !meta.pr || Number(meta.pr.number) !== Number(w.pr)) { await bucket.delete(o.key); continue; }
+    if (meta.archived) continue;
     const gh = await getJson(bucket, "coder/" + w.uid + "/github.json");
     const ownerLogin = String((gh && gh.login) || "").toLowerCase();
     if (!ownerLogin) continue;
@@ -529,6 +530,8 @@ export async function startAutofix(env, deps, f, now = Date.now()) {
   if (look.status === 404) await bucket.delete(branchKey(f.repo, f.branch)).catch(() => {});
   if (look.status !== 200 || !look.data.project) return { ok: false, why: "chat gone" };
   let meta = look.data.project;
+  // (An archived chat starts nothing: it is looked at again once it is unarchived.)
+  if (meta.archived) return { ok: false, why: "archived" };
   // (PER REPOSITORY, 2026-12-24: with its switch on, a chat nobody switched off itself watches its pull request from now on.)
   if (deps.cloud && meta.autofix === undefined && f.number) meta = (await watchedByRepo(bucket, owner, f.repo, { number: f.number }, now)) || meta;
   // OFF UNTIL TURNED ON, for each pull request (owner item 2, like Claude Code: "turn on Auto-fix" in the
@@ -733,10 +736,11 @@ export async function runMentionJobs(env, deps, now = Date.now()) {
         if (r.status === 200 && deps.cloud && !job.ackId && !job.number) { await bucket.delete(o.key); started++; return; }
         if (r.status === 200) { const t = Number(r.data && r.data.project && r.data.project.turn); await putJson(bucket, o.key, { ...rest, at: now, sentAt, ...(Number.isInteger(t) ? { turn: t } : {}) }); started++; return; }
         // AUTO-FIX WHILE THE CHAT IS BUSY: kept for the next minute's check (up to JOB_MAX_MS), never dropped unseen.
+        if (r.status === 409 && r.data.archived === true && !job.ackId && !job.number) { await bucket.delete(o.key); return; }
         if (r.status === 409 && start && start.autofix === true && now - Number(job.at || 0) < JOB_MAX_MS) { await putJson(bucket, o.key, { ...rest, start }); return; }
         // NO MACHINE NOW, OR THE CHAT IS BUSY, on the owner's host: kept, and tried again in a minute. Said once, in the chat and
         // in the "On it" comment. Anything else may be over in a minute too: START_TRIES tries.
-        if (deps.cloud && now - Number(job.at || 0) < START_KEEP_MS && r.data.connect !== true && r.data.disk !== true && r.status !== 400 && r.status !== 404 && r.status !== 413) {
+        if (deps.cloud && r.data.archived !== true && now - Number(job.at || 0) < START_KEEP_MS && r.data.connect !== true && r.data.disk !== true && r.status !== 400 && r.status !== 404 && r.status !== 413) {
           const wait = r.data.waiting === true || r.data.busy === true || r.status === 409 || r.status === 429, tries = (job.tries || 0) + (wait ? 0 : 1), why = r.data.waiting === true ? String(r.data.why || "error") : "";
           if (wait || tries < START_TRIES) {
             const say = why && why !== rest.waitSaid;

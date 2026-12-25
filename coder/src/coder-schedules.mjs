@@ -239,11 +239,11 @@ export function rearmBlocked(t, old, next, L, now) {
 }
 /**
  * A RUN'S HISTORY WORD (routines.md: "Cancelled: the run didn't fail, and its session was archived. If you archive the session
- * of a run that succeeded, the run changes to Cancelled"): a run that started whose chat the owner has since deleted.
+ * of a run that succeeded, the run changes to Cancelled"): a run that started whose chat the owner has since archived or deleted.
  */
 export async function runStatus(bucket, uid, r) {
   const row = runRow(r);
-  if (row.status === "SUCCEEDED" && r.chat && !(await getJson(bucket, ["coder", uid, r.chat, "meta.json"].join("/"), null))) row.status = "CANCELLED";
+  if (row.status === "SUCCEEDED" && r.chat) { const m = await getJson(bucket, ["coder", uid, r.chat, "meta.json"].join("/"), null); if (!m || m.archived) row.status = "CANCELLED"; }
   return row;
 }
 /**
@@ -328,6 +328,9 @@ async function runCronDue(env, bucket, deps, rec, L, now) {
   if (d.runs >= L.runsPerHour) { await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "waiting"; }
   const meta = await getJson(bucket, ["coder", rec.uid, rec.chat, "meta.json"].join("/"), null);
   if (!meta) { await drop(bucket, cronsKey(rec.uid, rec.chat)); await drop(bucket, cronDueKey(rec.uid, rec.chat)); return "skipped"; }
+  // (AN ARCHIVED CHAT RUNS NOTHING, 2026-12-24: a repeating prompt moves on to its next time quietly and runs again once the chat
+  // is unarchived; one meant to run once is over, and the chat says so.)
+  if (meta.archived) { if (due.kind === "cron" && due.it.recurring) { onward(); await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "skipped"; } return skip("this chat was archived."); }
   // Only while the chat is idle (and not waiting on a card): else it waits however long the turn takes, and then fires ONCE
   // (scheduled-tasks.md#limitations: "No catch-up for missed fires. If a task's scheduled time passes while Claude is busy on
   // a long-running request, it fires once when Claude becomes idle, not once per missed interval"; onward() moves a recurring
