@@ -2,6 +2,7 @@
 // They come from a JSON file (/etc/gloopy/host.json, or $GLOOPY_HOST_CONFIG); secrets never do: those are environment
 // variables only (SECRETS below), typed in by the person who runs the machine.
 import { readFileSync } from "node:fs";
+import { isIPv4 } from "node:net";
 
 const KIND_RE = /^[a-z]{2,20}$/;
 export const DEFAULTS = Object.freeze({
@@ -66,6 +67,7 @@ const LIMITS = {
 };
 /** Settings checked: a wrong one stops the host with words that say which, never silently replaced. */
 export function checkConfig(raw = {}) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("The host's settings must be a list of names and values in { }.");
   const c = { ...DEFAULTS, ...raw };
   const bad = [];
   // (Only what is changed needs saying: { "machines": { "gloopy": { "memoryMb": 6144 } } }.)
@@ -79,15 +81,15 @@ export function checkConfig(raw = {}) {
   for (const [kind, size] of Object.entries(c.machines)) {
     if (!KIND_RE.test(kind) || !isMap(size)) { bad.push('"machines.' + kind + '" is not a kind of computer and its size'); delete c.machines[kind]; continue; }
     const s = c.machines[kind] = Object.freeze({ ...(DEFAULTS.machines[kind] || DEFAULTS.machines.gloopy), ...size });
-    for (const k of Object.keys(size)) if (!(k in SIZES)) bad.push('"machines.' + kind + "." + k + '" is not a setting');
+    for (const k of Object.keys(size)) if (!Object.hasOwn(SIZES, k)) bad.push('"machines.' + kind + "." + k + '" is not a setting');
     for (const [k, [lo, hi]] of Object.entries(SIZES)) if (!Number.isInteger(s[k]) || s[k] < lo || s[k] > hi) bad.push('"machines.' + kind + "." + k + '" must be a whole number from ' + lo + " to " + hi);
     if (Number(s.memoryMb) > Number(c.totalMemoryMb)) bad.push('"machines.' + kind + '.memoryMb" is more than totalMemoryMb, so none could ever start');
   }
-  for (const k of Object.keys(raw)) if (!(k in DEFAULTS)) bad.push('"' + k + '" is not a setting');
+  for (const k of Object.keys(raw)) if (!Object.hasOwn(DEFAULTS, k)) bad.push('"' + k + '" is not a setting');
   for (const [k, [lo, hi]] of Object.entries(LIMITS)) if (!Number.isInteger(c[k]) || c[k] < lo || c[k] > hi) bad.push('"' + k + '" must be a whole number from ' + lo + " to " + hi);
   if (!["microvm", "container"].includes(c.driver)) bad.push('"driver" must be "microvm" or "container"');
   if (!Array.isArray(c.ownerAccounts) || c.ownerAccounts.some((x) => !/^[\w-]{1,100}$/.test(String(x)))) bad.push('"ownerAccounts" must be a list of account ids');
-  if (!Array.isArray(c.dns) || !c.dns.length || c.dns.some((x) => !/^\d{1,3}(\.\d{1,3}){3}$/.test(String(x)))) bad.push('"dns" must be a list of IPv4 addresses');
+  if (!Array.isArray(c.dns) || !c.dns.length || c.dns.some((x) => !isIPv4(String(x)))) bad.push('"dns" must be a list of IPv4 addresses');
   for (const k of ["dataDir", "runDir"]) if (!/^\/[\w.-]+(\/[\w.-]+)*$/.test(String(c[k]))) bad.push('"' + k + '" must be a full path');
   for (const k of ["backupDir", "awayDir", "windowsDisk"]) if (c[k] && !/^\/[\w./ -]+$/.test(String(c[k]))) bad.push('"' + k + '" must be a full path');
   if (!/^[a-z0-9][\w./:-]{0,200}$/.test(String(c.image))) bad.push('"image" is not an image name');

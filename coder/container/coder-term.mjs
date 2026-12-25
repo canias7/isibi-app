@@ -12,6 +12,7 @@
 //
 // AN OPEN TERMINAL DOESN'T KEEP THE COMPUTER AWAKE FOR EVER: one where nothing runs is closed after half an hour without typing, and one
 // where something runs after two hours without typing. (Time the computer slept is not counted.)
+import { randomBytes } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 
 export const TERM_ID = /^[a-z0-9-]{6,60}$/;
@@ -95,12 +96,13 @@ const frame = (k, d) => { const h = Buffer.alloc(5); h.write(k, 0, "latin1"); h.
  */
 export function makeTerms({ start, stop, terms = TERMS, now = Date.now, keep = TERM_KEEP, idleMs = TERM_IDLE_MS, longMs = TERM_LONG_MS, sweepMs = SWEEP_MS, streamMs = STREAM_MS }) {
   const me = Symbol("service"); // (more than one service in one program: the tests)
+  const run = randomBytes(6).toString("hex"); // (which start of this service it is: a terminal missing from the same one was closed, not lost)
   const hear = new Set(); // (the open streams: called when something is new)
   let told = null;
   const news = () => { if (told) return; told = setTimeout(() => { told = null; for (const f of [...hear]) f(); }, 12); };
   const row = (x) => ({ id: x.id, n: x.n, at: x.off + x.buf.length, busy: x.busy, ...(x.end ? { end: x.end } : {}) });
   const of = (project) => [...terms.values()].filter((x) => x.project === project && x.me === me).sort((a, b) => a.n - b.n);
-  const list = (project) => ({ ok: true, terms: of(project).map(row) });
+  const list = (project) => ({ ok: true, run, terms: of(project).map(row) });
   const mine = (project, id) => { const x = terms.get(String(id || "")); return x && x.project === project && x.me === me ? x : null; };
 
   function ended(x, code, why = "") {
@@ -149,7 +151,7 @@ export function makeTerms({ start, stop, terms = TERMS, now = Date.now, keep = T
   }
 
   function input(project, body = {}) {
-    const x = mine(project, body.id); if (!x || x.end || !x.child) return { ok: false, gone: true };
+    const x = mine(project, body.id); if (!x || x.end || !x.child) return { ok: false, gone: true, run };
     const from = String(body.from || "").slice(0, 40), seq = Number(body.seq);
     if (from && Number.isInteger(seq)) { if (seq <= (x.seqs.get(from) || 0)) return { ok: true, again: true }; x.seqs.delete(from); x.seqs.set(from, seq); while (x.seqs.size > 20) x.seqs.delete(x.seqs.keys().next().value); }
     const d = Buffer.from(String(body.data ?? ""), "utf8"); if (d.length > INPUT_MAX) return { ok: false, why: "too much at once" };
@@ -177,13 +179,14 @@ export function makeTerms({ start, stop, terms = TERMS, now = Date.now, keep = T
     const flush = () => {
       if (over || full) return;
       const l = of(project).filter((x) => !x.opening), now1 = JSON.stringify(l.map((x) => [x.id, x.n, x.end, x.busy]));
-      if (now1 !== rows) { rows = now1; say({ list: l.map(row) }); }
+      if (now1 !== rows) { rows = now1; say({ list: l.map(row), run }); }
       for (const x of l) {
         if (full) return;
         let from = has.has(x.id) ? has.get(x.id) : 0; const end = x.off + x.buf.length;
         // (What it has is gone from what is kept, or is another shell's: drawn afresh.)
-        const again = from < x.off || from > end; if (again) from = x.off;
-        if (from === end && !again && has.has(x.id)) continue;
+        // (And one the page has no place for: whatever it shows of it is drawn afresh, never a second time under the first.)
+        const again = from < x.off || from > end || !has.has(x.id); if (again) from = x.off;
+        if (from === end && !again) continue;
         has.set(x.id, end); say({ id: x.id, at: end, data: x.buf.slice(from - x.off), ...(again ? { fresh: true } : {}) });
       }
     };

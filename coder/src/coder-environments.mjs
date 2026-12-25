@@ -19,6 +19,7 @@
 
 import { seal, unseal } from "./coder-github.mjs";
 import { normNetwork, normSecret } from "../container/coder-secrets.mjs";
+import { updateJson } from "./coder-store.mjs";
 
 export const ENV_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
 export const ENV_NAME_MAX = 64;
@@ -42,11 +43,25 @@ export async function listEnvs(bucket, uid) {
   let x = null;
   const o = await bucket.get(indexKey(uid));
   if (o) { try { x = JSON.parse(await o.text()); } catch { x = null; } }
+  return listOf(x);
+}
+function listOf(x) {
   const list = (x && Array.isArray(x.list) ? x.list : []).filter((e) => e && ENV_ID.test(String(e.id)) && typeof e.name === "string");
   if (!list.some((e) => e.id === DEFAULT_ENV)) list.unshift({ id: DEFAULT_ENV, name: "Default", at: 0, repos: [] });
   return list;
 }
+/** The list written whole (for a first set-up; a change goes through changeEnvs). */
 export const saveEnvList = (bucket, uid, list) => put(bucket, indexKey(uid), JSON.stringify({ list }));
+/**
+ * A CHANGE TO THE LIST (2026-12-25): made to the list as it is at that moment, and made again when another change got in first (two
+ * windows, or a message being sent while one is renamed), so neither undoes the other. `fn(list)` changes it in place, or answers
+ * false to leave it. Answers the list. It may run more than once.
+ */
+export async function changeEnvs(bucket, uid, fn) {
+  let list = [];
+  await updateJson(bucket, indexKey(uid), async (x) => { list = listOf(x); return (await fn(list)) === false ? undefined : { list }; }, { tries: 10 });
+  return list;
+}
 
 /**
  * WHERE ITS SETUP SCRIPT STARTS (E7 of recheck 2, 2026-11-14): since then in the folder that holds the repository checkouts,
@@ -60,16 +75,28 @@ const legacyScript = (v) => (v.scriptIn === "repo" || (v.scriptIn === undefined 
 export async function readEnvData(env, bucket, uid, id) {
   const o = await bucket.get(envDataKey(uid, id));
   if (!o) return empty();
+  let rec = null; try { rec = JSON.parse(await o.text()); } catch { /* damaged: said below */ }
+  return openData(env, rec);
+}
+async function openData(env, rec) {
   try {
-    const rec = JSON.parse(await o.text()); const v = await unseal(env, rec.box);
+    const v = await unseal(env, rec.box);
     return { script: String(v.script || ""), vars: v.vars && typeof v.vars === "object" ? v.vars : {}, secrets: (Array.isArray(v.secrets) ? v.secrets : []).map(normSecret).filter(Boolean), network: normNetwork(v.network), ...legacyScript(v) };
   // (A record that can't be opened any more: never taken for one that allows the internet. The page says so: `unreadable`.)
   } catch { return { ...empty(), network: normNetwork({ mode: "none" }), unreadable: true }; }
 }
 /** (`e.scriptIn` "repo" only for a script saved before 2026-11-14 and not changed since: a changed or new one leaves it out.) */
 export async function writeEnvData(env, bucket, uid, id, e) {
+  await put(bucket, envDataKey(uid, id), JSON.stringify(await sealData(env, e)));
+}
+async function sealData(env, e) {
   const scriptIn = e.scriptIn === "repo" && String(e.script || "").trim() ? "repo" : "checkouts";
-  await put(bucket, envDataKey(uid, id), JSON.stringify({ at: Date.now(), box: await seal(env, { script: e.script, vars: e.vars, secrets: e.secrets, network: e.network, scriptIn }) }));
+  return { at: Date.now(), box: await seal(env, { script: e.script, vars: e.vars, secrets: e.secrets, network: e.network, scriptIn }) };
+}
+/** One environment's settings, changed as they are at that moment (as changeEnvs): `fn(settings)` answers the new ones, or null to
+ *  leave them. Two keys saved at the same moment are both kept. */
+export async function changeEnvData(env, bucket, uid, id, fn) {
+  await updateJson(bucket, envDataKey(uid, id), async (rec, found) => { const next = await fn(found ? await openData(env, rec) : empty()); return next ? sealData(env, next) : undefined; }, { tries: 10 });
 }
 
 /** A new id from the name, not used yet. */
@@ -96,12 +123,15 @@ export async function envForRepo(bucket, uid, repo, list0) {
   if (!hit) {
     const old = await bucket.get(oldEnvKey(uid, repo));
     if (old) {
-      const short = String(repo).split("/").pop();
-      const id = envIdFor(short, list);
-      await put(bucket, envDataKey(uid, id), await old.text()); // still sealed; the old file stays where it was
-      hit = { id, name: uniqueName(short, list), at: Date.now(), fromRepo: repo, repos: [repo] };
-      list.push(hit);
-      await saveEnvList(bucket, uid, list);
+      const short = String(repo).split("/").pop(), text = await old.text();
+      const now = await changeEnvs(bucket, uid, async (l) => {
+        hit = l.find((e) => e.fromRepo === repo); if (hit) return false; // (moved a moment ago, by another request)
+        const id = envIdFor(short, l);
+        await put(bucket, envDataKey(uid, id), text); // still sealed; the old file stays where it was
+        hit = { id, name: uniqueName(short, l), at: Date.now(), fromRepo: repo, repos: [repo] };
+        l.push(hit);
+      });
+      list.splice(0, list.length, ...now);
     }
   }
   // The one used (or made) most recently with this repo.
@@ -125,12 +155,12 @@ export async function envIdOf(bucket, uid, meta) {
 
 /** A chat of this repo used this environment: it is offered first for the repo's next chat. */
 export async function markUsed(bucket, uid, id, repo) {
-  const list = await listEnvs(bucket, uid);
-  const e = list.find((x) => x.id === id);
-  if (!e) return;
-  e.repos = [...new Set([...(Array.isArray(e.repos) ? e.repos : []), repo].filter(Boolean))].slice(-50);
-  e.used = Date.now();
-  await saveEnvList(bucket, uid, list);
+  await changeEnvs(bucket, uid, (list) => {
+    const e = list.find((x) => x.id === id);
+    if (!e) return false;
+    e.repos = [...new Set([...(Array.isArray(e.repos) ? e.repos : []), repo].filter(Boolean))].slice(-50);
+    e.used = Date.now();
+  });
 }
 
 /** What the page may see of the list (names, descriptions and the projects each was used with; nothing sealed). */

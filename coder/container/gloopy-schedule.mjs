@@ -27,9 +27,16 @@ export function okZone(tz) {
   try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; }
 }
 
+/** (Making a clock is most of the work, and one cron asks it hundreds of times: the last zones' are kept.) */
+const CLOCKS = new Map();
+function clockOf(tz) {
+  let f = CLOCKS.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short" }); if (CLOCKS.size >= 20) CLOCKS.clear(); CLOCKS.set(tz, f); }
+  return f;
+}
 /** The wall clock in `tz` at instant `ms`: { y, m, d, h, mi, wd } (wd: 0 is Sunday). */
 export function localParts(ms, tz) {
-  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short" });
+  const f = clockOf(tz);
   const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour) % 24, mi: Number(p.minute), wd: DAYS.indexOf(String(p.weekday).slice(0, 3).toLowerCase()) };
 }

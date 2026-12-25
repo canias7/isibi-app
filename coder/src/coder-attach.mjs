@@ -10,6 +10,8 @@
 // project's .coder-files folder (never saved to the branch), and Coder is told where. Nothing here is ever deleted: past
 // the chat's limits a new file is refused, never an old one dropped (stored data is only deleted on the owner's word).
 
+import { updateJson } from "./coder-store.mjs";
+
 /** At most: one file (as Gloopy's attachments); files with one message (Claude Code: "past the first 20 were left out"). */
 export const ATTACH_FILE_MAX = 25 * 1024 * 1024, ATTACH_PER_MESSAGE = 20;
 /** At most this many files, and this much in all, kept with one chat; past either, a new file is refused (none is dropped). */
@@ -23,7 +25,7 @@ const fileKey = (uid, id, fid) => ["coder", uid, id, "attach", fid].join("/");
 export function attachName(name) {
   let n = String(name == null ? "" : name).split(/[/\\]/).pop().replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/[<>:"|?*]/g, "_").replace(/\s+/g, " ").trim();
   n = n.replace(/^\.+/, "").trim();
-  if (n.length > 120) { const m = /\.([A-Za-z0-9]{1,10})$/.exec(n); const e = m ? "." + m[1] : ""; n = n.slice(0, 120 - e.length).trim() + e; }
+  if (n.length > 120) { const m = /\.([A-Za-z0-9]{1,10})$/.exec(n); const e = m ? "." + m[1] : ""; n = n.slice(0, 120 - e.length).replace(/[\uD800-\uDBFF]$/, "").trim() + e; }
   return n;
 }
 
@@ -47,11 +49,17 @@ export async function keepAttach(bucket, uid, id, { name, bytes, out = false }, 
   const size = bytes ? bytes.byteLength : 0;
   if (!size) return { error: "That file is empty." };
   if (size > ATTACH_FILE_MAX) return { error: "That file is over " + ATTACH_FILE_MAX / 1048576 + " MB." };
-  const list = await readAttach(bucket, uid, id);
-  if (list.length >= ATTACH_KEPT_MAX || list.reduce((a, x) => a + x.size, 0) + size > ATTACH_TOTAL_MAX) return { error: "This chat already keeps as many attached files as it can. Start a new chat to attach more." };
+  const full = (list) => list.length >= ATTACH_KEPT_MAX || list.reduce((a, x) => a + x.size, 0) + size > ATTACH_TOTAL_MAX;
+  const FULL = { error: "This chat already keeps as many attached files as it can. Start a new chat to attach more." };
+  if (full(await readAttach(bucket, uid, id))) return FULL;
   const item = { id: "a" + crypto.randomUUID().replace(/-/g, "").slice(0, 12), name: n, size, at: now, ...(out ? { out: true } : {}) };
   await bucket.put(fileKey(uid, id, item.id), bytes, { httpMetadata: { contentType: "application/octet-stream" }, customMetadata: { name: n } });
-  await bucket.put(listKey(uid, id), JSON.stringify([...list, item]), { httpMetadata: { contentType: "application/json" } });
+  // (Read, checked and written as one step: of several files sent at the same moment only the last one was in the list, and the
+  // message that named the others was refused. 2026-12-25.)
+  let kept = false;
+  try { await updateJson(bucket, listKey(uid, id), (l) => { const now = Array.isArray(l) ? l : []; kept = !full(now.filter((x) => x && x.size > 0)); return kept ? [...now, item] : undefined; }, { fallback: [], tries: 12 }); }
+  catch (e) { console.warn("attach list:", String((e && e.message) || e).slice(0, 200)); await bucket.delete(fileKey(uid, id, item.id)).catch(() => {}); return { error: "That file could not be kept. Try again." }; }
+  if (!kept) { await bucket.delete(fileKey(uid, id, item.id)).catch(() => {}); return FULL; }
   return item;
 }
 

@@ -7552,9 +7552,9 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     } catch (e) { return fail(500, String((e && e.message) || e).slice(0, 200)); }
     // CONTINUED FROM A LOCAL CHAT (2026-12-25, coder-handoff.mjs): its files, put in the folder before the first message's work.
     if (handoff && body.handoff && typeof body.handoff === "object") {
-      let h; try { h = await handoff.put(body.handoff.id, dir); } catch (e) { h = { why: "The files from your computer could not be put in the chat's folder: " + String((e && e.code) || "no reason given") + "." }; }
+      let h; try { h = await handoff.put(body.handoff.id, dir); } catch (e) { if (e && e.code === "ENOSPC") return fail(507, "The disk is full."); h = { why: "The files from your computer could not be put in the chat's folder: " + String((e && e.code) || "no reason given") + "." }; }
       if (h.why || (h.lost && body.handoff.first === true)) return fail(502, h.why || PACK_LOST);
-      if (h.files !== undefined) t.events.push({ at: Date.now(), type: "note", text: (h.files === 1 ? "1 file" : h.files + " files") + " from your computer put in this chat's folder." + (h.missed.length ? " Not put there, since something else has the name: " + h.missed.slice(0, 5).join(", ") + (h.missed.length > 5 ? " and " + (h.missed.length - 5) + " more" : "") + "." : "") });
+      if (h.files !== undefined) t.events.push({ at: Date.now(), type: "note", text: (h.files === 1 ? "1 file" : h.files + " files") + " from your computer put in this chat's folder." + (h.missed.length ? " Not put there, since something else has the name: " + h.missed.slice(0, 5).join(", ") + (h.missed.length > 5 ? " and " + (h.missed.length - 5) + " more" : "") + "." : "") + ((h.long || []).length ? " Not put there, since their names are too long: " + h.long.slice(0, 5).map((x) => x.slice(0, 80)).join(", ") + (h.long.length > 5 ? " and " + (h.long.length - 5) + " more" : "") + "." : "") });
     }
     // THE CHAT'S OTHER REPOSITORIES (2026-11-06, like Claude Code's several repos in
     // one session; owner: "Finish all this"): each in its own folder next to this

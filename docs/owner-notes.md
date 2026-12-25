@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Coder in the cloud, tried at every limit
+
+Tried on this side with a pretend AI, GitHub and cloud computer, in a browser, on a computer's and a phone's width. Not yet on the live site.
+
+- **Things done at the same moment are all kept**: messages waiting in line, files added to a message, environments and their keys, repositories, scheduled tasks. Before, one could undo the other.
+- **What you change while a cloud computer wakes or a task starts stays**: a new name, the mode, archiving, a task turned off or deleted.
+- **A schedule like "every minute" is refused at once.** Before, it could hold the page for half a minute. A task's instructions over 4,000 characters are refused, not cut.
+- **Terminal**: a tab you closed no longer comes back, and an ended one does not print its words twice.
+- **Preview**: a wrong port or address is said in words. Before, nothing happened.
+- **Continue in cloud**: files whose names the cloud can't hold are named and left out; the rest go. Files keep names in any language when you download them.
+- **The waiting line**: whoever is told to wait is always in the line. If your turn ran out just as you asked again, you could be told to wait without being in it.
+- The cloud computer's own part takes effect with its next update. No new set-up step.
+
 ## 2026-12-25: The site is live; the desktop apps go out as 0.1.99
 
 - **gofarther.dev has everything built this week.** Memberships and teams stay off. Opened as a visitor on a computer's and a phone's screen: no errors. Not tried yet: signing in there and a chat with the real AI.

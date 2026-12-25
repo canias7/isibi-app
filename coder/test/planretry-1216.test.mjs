@@ -201,7 +201,7 @@ test("PR2b listChats reads past 1,000 keys (R2's largest page): 120 chats with 1
 
 test("PR2c the cap is gone from local chats in the code, and stays only for the paused cloud chats", () => {
   const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  const local = src.indexOf('if (body.where === "local") {'), cap = src.indexOf("at most \" + most + \" projects");
+  const local = src.indexOf('if (body.where === "local") {'), cap = src.indexOf("\" cloud chats, the most an account can have");
   assert.ok(local > 0 && cap > 0);
   assert.ok(cap > local, "the cap is checked only after a local chat has been made");
   assert.match(src, /index\.filter\(\(x\) => x && x\.where !== "local" && !!x\.auto === !!auto\)\.length >= most/, "local chats never count toward it");

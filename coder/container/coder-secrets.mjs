@@ -300,7 +300,8 @@ export function normSecret(s) {
  */
 export const VAR_DROPPED_RE = /^(PATH$|HOME$|SHELL$|USER$|LD_|NODE_OPTIONS$|BASH_ENV$|ENV$|SHELLOPTS$|BASHOPTS$|CDPATH$|OTEL_|CLAUDE_CODE_OTEL_DIAG_STDERR$)/i;
 export const varsDropped = (vars) => Object.keys(vars && typeof vars === "object" ? vars : {}).filter((k) => VAR_DROPPED_RE.test(k));
-export function parseEnv(text) {
+/** (`max`: a longer value is cut there; the page's route asks for one more than it takes, so that it can say so.) */
+export function parseEnv(text, max = 4000) {
   const out = {}; const src = String(text || "").replace(/\r/g, "");
   // (Only spaces and tabs around "=": "A=" then "B=2" are two variables, audit M-d-03. No silent cut at 50: the route refuses.)
   const re = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*("(?:[^"\\]|\\.)*"|'[^']*'|[^\n#]*?)[ \t]*(?:#.*)?$/gm;
@@ -314,7 +315,7 @@ export function parseEnv(text) {
     // next save of the box even when that variable wasn't touched.
     if (v.startsWith('"')) v = v.slice(1, -1).replace(/\\(["\\n])/g, (_, c) => (c === "n" ? "\n" : c));
     else if (v.startsWith("'")) v = v.slice(1, -1);
-    out[m[1]] = v.slice(0, 4000); n++;
+    out[m[1]] = v.slice(0, max); n++;
   }
   return out;
 }

@@ -11,7 +11,7 @@
 //
 // A network or key change reaches this environment's chats that are working now (reachRunning); variables go with a chat's
 // next message; a setup script only runs in chats started after.
-import { listEnvs, saveEnvList, readEnvData, writeEnvData, envIdFor, envIdOf, envListOut, nameHolder, nameTakenText, ENV_NAME, MAX_ENVS, DEFAULT_ENV } from "./coder-environments.mjs";
+import { listEnvs, changeEnvs, readEnvData, writeEnvData, changeEnvData, envIdFor, envIdOf, envListOut, nameHolder, nameTakenText, ENV_NAME, MAX_ENVS, DEFAULT_ENV } from "./coder-environments.mjs";
 import { okPattern, HEADER_RE, KEY_RE, PREFIXES, PATH_RE, SECRET_KINDS, normSecret, normNetwork, normConfig, credentialHeader, credentialPrefix, parseEnv, toEnv, varsDropped, notSentWhy } from "../container/coder-secrets.mjs";
 import { egressPass, machineKeyRules, EGRESS_PATH } from "./coder-egress.mjs";
 import { PROJECT_ID } from "../container/coder-checks.mjs";
@@ -34,13 +34,13 @@ export const secretList = (secrets) => { const list = (secrets || []).map(normSe
 export function readVars(text) {
   const src = String(text).replace(/\r/g, "");
   if (src.length > 100_000) return bad("The variables are too long.", 413);
-  const vars = parseEnv(src);
+  const vars = parseEnv(src, VAR_VALUE_MAX + 1);
   // (Several lines in quotes are one value; what is left once the quoted values are out must be NAME=value, a comment or empty.)
   for (const line of src.replace(/=[ \t]*("(?:[^"\\]|\\.)*"|'[^']*')/g, "=q").split("\n")) if (line.trim() && !/^\s*#/.test(line) && !/^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*[ \t]*=/.test(line)) return bad("Each variable is one line like NAME=value. This one is not: " + line.trim().slice(0, 40));
   const names = Object.keys(vars);
   if (names.length > VARS_MAX) return bad("An environment can have at most " + VARS_MAX + " variables.");
   const wrong = names.find((k) => k.length > 64); if (wrong) return bad("That variable's name is too long: " + wrong.slice(0, 40));
-  const long = names.find((k) => vars[k].length >= VAR_VALUE_MAX); if (long) return bad("The value of " + long + " is too long (at most " + VAR_VALUE_MAX + " characters).");
+  const long = names.find((k) => vars[k].length > VAR_VALUE_MAX); if (long) return bad("The value of " + long + " is too long (at most " + VAR_VALUE_MAX + " characters).");
   return { vars };
 }
 /** The network as the page sends it, on top of what is saved: { network } or { error }. */
@@ -169,12 +169,14 @@ export async function reachRunning({ env, bucket, uid, envId, cur, container, ow
   return reached;
 }
 
+const TOO_MANY_ENVS = bad("You have " + MAX_ENVS + " environments, the most an account can have. Archive one first.", 409);
+
 /** The routes under /environments, for the signed-in account `uid`. `parts` is the path, "environments" first. */
 export async function environmentRoutes({ request, url, env, bucket, uid, parts, container }) {
   const list = await listEnvs(bucket, uid);
   const shown = (e, d) => ({ id: e.id, name: e.name, isDefault: e.id === DEFAULT_ENV, ...(e.archived ? { archived: true } : {}), script: d.script, varsText: toEnv(d.vars), varsDropped: varsDropped(d.vars), network: d.network, secrets: secretList(d.secrets), ...(d.unreadable ? { unreadable: true } : {}) });
   const no = (r) => json({ error: r.error, ...(r.existing ? { existing: r.existing } : {}) }, r.status);
-  const naming = (raw, except) => { const name = String(raw == null ? "" : raw).trim(); if (!ENV_NAME.test(name)) return bad("Give it a name (up to 64 characters, no < or >)."); const h = nameHolder(list, name, except); return h ? bad(nameTakenText(h), 409) : { name }; };
+  const naming = (raw, except, list) => { const name = String(raw == null ? "" : raw).trim(); if (!ENV_NAME.test(name)) return bad("Give it a name (up to 64 characters, no < or >)."); const h = nameHolder(list, name, except); return h ? bad(nameTakenText(h), 409) : { name }; };
   if (request.method !== "GET" && request.method !== "POST" && request.method !== "DELETE") return json({ error: "method" }, 405);
   let body = {}; if (request.method === "POST") { try { body = (await request.json()) || {}; } catch { body = {}; } if (typeof body !== "object" || Array.isArray(body)) body = {}; }
   if (parts.length === 1) {
@@ -187,48 +189,64 @@ export async function environmentRoutes({ request, url, env, bucket, uid, parts,
     }
     if (request.method === "GET") return json({ ok: true, environments: envListOut(list) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    if (list.filter((e) => !e.archived).length >= MAX_ENVS) return json({ error: "You have " + MAX_ENVS + " environments, the most an account can have. Archive one first." }, 409);
-    const n = naming(body.name); if (n.error) return no(n);
-    const c = changed({ script: "", vars: {}, secrets: [], network: normNetwork(null) }, body); if (c.error) return no(c);
-    const e = { id: envIdFor(n.name, list), name: n.name, at: Date.now(), repos: [] };
-    await writeEnvData(env, bucket, uid, e.id, c.data);
-    list.push(e); await saveEnvList(bucket, uid, list);
-    return json({ ok: true, environment: shown(e, c.data), environments: envListOut(list) });
+    // (Checked against the list as it is when it is added: two made at the same moment are two, never the same name twice.)
+    let e = null, wrong = null, c = null;
+    const now = await changeEnvs(bucket, uid, async (l) => {
+      e = null; wrong = l.filter((x) => !x.archived).length >= MAX_ENVS ? TOO_MANY_ENVS : null; if (wrong) return false;
+      const n = naming(body.name, null, l); if (n.error) { wrong = n; return false; }
+      c = changed({ script: "", vars: {}, secrets: [], network: normNetwork(null) }, body); if (c.error) { wrong = c; return false; }
+      e = { id: envIdFor(n.name, l), name: n.name, at: Date.now(), repos: [] };
+      await writeEnvData(env, bucket, uid, e.id, c.data);
+      l.push(e);
+    });
+    if (wrong) return no(wrong);
+    return json({ ok: true, environment: shown(e, c.data), environments: envListOut(now) });
   }
   // (Only in this account's own list: another's id is simply not there.)
-  const e = list.find((x) => x.id === parts[1]);
+  let e = list.find((x) => x.id === parts[1]);
   if (!e || parts.length > 3) return json({ error: "There is no such environment." }, 404);
-  const cur = await readEnvData(env, bucket, uid, e.id);
+  let cur = await readEnvData(env, bucket, uid, e.id);
   const reach = (d) => reachRunning({ env, bucket, uid, envId: e.id, cur: d, container });
   if (parts.length === 3) {
     if (parts[2] !== "secret" || request.method === "GET") return json({ error: "not found" }, 404);
-    if (cur.unreadable) return json({ error: UNREADABLE }, 409);
-    if (request.method === "DELETE") {
-      cur.secrets = secretsWithout(cur.secrets, url.searchParams.get("id"));
-    } else {
-      const r = secretFrom({ ...body, hosts: Array.isArray(body.hosts) ? body.hosts : [] }, cur.secrets); if (r.error) return no(r);
-      if (cur.secrets.length >= SECRETS_MAX) return json({ error: "An environment can have at most " + SECRETS_MAX + " saved keys." }, 400);
-      cur.secrets = [...cur.secrets, r.sec];
-    }
-    await writeEnvData(env, bucket, uid, e.id, cur);
+    let wrong = null;
+    await changeEnvData(env, bucket, uid, e.id, (d) => {
+      wrong = d.unreadable ? bad(UNREADABLE, 409) : null; if (wrong) return null;
+      if (request.method === "DELETE") return (cur = { ...d, secrets: secretsWithout(d.secrets, url.searchParams.get("id")) });
+      const r = secretFrom({ ...body, hosts: Array.isArray(body.hosts) ? body.hosts : [] }, d.secrets); if (r.error) { wrong = r; return null; }
+      if (d.secrets.length >= SECRETS_MAX) { wrong = bad("An environment can have at most " + SECRETS_MAX + " saved keys."); return null; }
+      return (cur = { ...d, secrets: [...d.secrets, r.sec] });
+    });
+    if (wrong) return no(wrong);
     return json({ ok: true, secrets: secretList(cur.secrets), reached: await reach(cur) });
   }
   if (request.method === "GET") return json({ ok: true, environment: shown(e, cur) });
   if (request.method !== "POST") return json({ error: "method" }, 405);
   if (e.id === DEFAULT_ENV && (body.archive !== undefined || (body.name !== undefined && String(body.name).trim() !== e.name))) return json({ error: "The Default environment keeps its name and can't be archived." }, 400);
-  if (body.name !== undefined && e.id !== DEFAULT_ENV) { const n = naming(body.name, e); if (n.error) return no(n); e.name = n.name; }
-  const c = changed(cur, body); if (c.error) return no(c);
-  // (Archived: no longer offered; the chats that use it go on with it.)
-  if (body.archive === true) e.archived = true;
-  if (body.archive === false) delete e.archived;
-  await saveEnvList(bucket, uid, list);
+  let c = changed(cur, body), wrong = c.error ? c : null, now = list; if (wrong) return no(wrong);
+  if (body.name !== undefined || typeof body.archive === "boolean") {
+    now = await changeEnvs(bucket, uid, (l) => {
+      wrong = null; const at = l.find((x) => x.id === e.id); if (!at) return false;
+      if (body.name !== undefined && at.id !== DEFAULT_ENV) { const n = naming(body.name, at, l); if (n.error) { wrong = n; return false; } at.name = n.name; }
+      // (Archived: no longer offered; the chats that use it go on with it. Taken back: only while there is room and its name is free.)
+      if (body.archive === true) at.archived = true;
+      if (body.archive === false && at.archived) {
+        if (l.filter((x) => !x.archived).length >= MAX_ENVS) { wrong = TOO_MANY_ENVS; return false; }
+        const n = naming(at.name, at, l); if (n.error) { wrong = n; return false; }
+        delete at.archived;
+      }
+      e = at;
+    });
+    if (wrong) return no(wrong);
+  }
   let reached = 0;
   if (["script", "varsText", "network"].some((k) => body[k] !== undefined)) {
-    delete c.data.unreadable;
-    await writeEnvData(env, bucket, uid, e.id, c.data);
-    if (JSON.stringify(c.data.network) !== JSON.stringify(cur.network)) reached = await reach(c.data);
+    let was = cur.network;
+    await changeEnvData(env, bucket, uid, e.id, (d) => { was = d.network; c = changed(d, body); if (c.error) { wrong = c; return null; } delete c.data.unreadable; return c.data; });
+    if (wrong) return no(wrong);
+    if (JSON.stringify(c.data.network) !== JSON.stringify(was)) reached = await reach(c.data);
   }
-  return json({ ok: true, environment: shown(e, c.data), environments: envListOut(list), reached });
+  return json({ ok: true, environment: shown(e, c.data), environments: envListOut(now), reached });
 }
 /** Said when an environment's settings can't be opened (its record is damaged, or was sealed with another key). */
 export const UNREADABLE = "This environment's saved settings can't be read any more. Fill them in again and save, then add its keys again.";
