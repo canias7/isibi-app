@@ -1531,6 +1531,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-title-menu { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: 4px; min-width: 120px; padding: 4px; border-radius: 8px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 #gfApp .cd-title-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13.5px; }
 #gfApp .cd-title-menu button:hover { background: #f3f0ea; }
+/* An open cloud chat's ⋯ at the bar's right end, and the line in place of an archived chat's message box (2026-12-24). */
+#gfApp .cd-chatmore { margin-left: 0; flex: none; }
+#gfApp .cd-chatmore .cd-title-menu { left: auto; right: 0; min-width: 160px; }
+#gfApp .cd-title-sep { display: block; height: 1px; background: #e6e2db; margin: 4px 2px; }
+#gfApp .cd-title-menu .cd-title-del { color: #cf222e; }
+#gfApp .cd-local-away.cd-arch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 /* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
 #gfApp .cd-title-bar[role="button"] { cursor: text; border-radius: 6px; padding: 2px 6px; margin: 0 -6px; }
 #gfApp .cd-title-bar[role="button"]:hover { background: rgba(127,127,127,.12); }
@@ -4058,3 +4064,43 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-picks .cd-pick-place svg { flex: none; }
 #gfApp .cd-center #cdOpenApp { margin-top: 14px; }
 @media (max-width: 640px) { #gfApp .cd-nl .cd-nl-left { position: relative; } #gfApp .cd-nl .cd-nl-left > .cd-nl-wrap { position: static; } }
+/* SEVERAL REPOSITORIES IN A CLOUD CHAT (2026-12-24): the added ones on the new chat's screen, and every one under the box. */
+#gfApp .cd-cl-more { width: 520px; max-width: 100%; margin: 0 auto 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
+#gfApp .cd-cl-mrow { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 10px 2px 12px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-cl-mrow > svg { flex: none; width: 16px; height: 16px; }
+#gfApp .cd-cl-mrow > .cd-ell { flex: 1 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-cl-mrow > .cd-nl-chip { flex: 0 1 auto; min-width: 0; max-width: 50%; }
+#gfApp .cd-cl-mrow > .cd-nl-x { width: 24px; height: 24px; margin: 0; }
+#gfApp .cd-cl-mmenu { width: 100%; max-height: 220px; overflow-y: auto; padding: 0 4px 6px 34px; text-align: left; }
+#gfApp .cd-cl-add { align-self: center; display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; border-radius: 9px; padding: 7px 12px; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-cl-add:hover { background: #ecebe6; }
+#gfApp .cd-cl-addh { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 4px 0 12px; font: 14px Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-chatrepos { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; max-width: 100%; margin-right: auto; }
+#gfApp .cd-chatrepos > .cd-ghline { margin-right: 0; max-width: 100%; min-height: 26px; box-sizing: border-box; }
+#gfApp .cd-composewrap .cd-picks > .cd-chatrepos.has-more { flex: 1 0 100%; order: -1; }
+#gfApp .cd-repo-add > span { display: none; }
+#gfApp .cd-chatmore .cd-title-menu button { font-family: Inter, system-ui, sans-serif; }
+#gfApp .cd-composewrap .cd-picks > .cd-chatrepos + * { margin-left: auto; }
+#gfApp .cd-chatrepos .cd-nl-x { margin: 0; }
+#gfApp .cd-chatrepos .cd-nl-x:disabled, #gfApp .cd-repo-add:disabled { opacity: .4; cursor: default; }
+#gfApp .cd-repo-addw { display: inline-flex; }
+#gfApp .cd-composewrap .cd-picks > .cd-chatrepos { position: relative; }
+#gfApp .cd-repo-add { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: none; color: #4b5563; cursor: pointer; }
+#gfApp .cd-repo-add:hover:not(:disabled), #gfApp .cd-repo-add[aria-expanded="true"] { background: #ecebe6; }
+#gfApp .cd-repo-menu { max-height: min(340px, 50vh); overflow-y: auto; }
+#gfApp .cd-repo-row { display: flex; align-items: center; min-width: 0; }
+#gfApp .cd-repo-row > .cd-nl-item { flex: 1 1 auto; width: auto; }
+#gfApp .cd-repo-row > .cd-nl-x { width: 30px; height: 30px; margin: 0; }
+#gfApp .cd-repo-row > .cd-nl-x svg { width: 14px; height: 14px; }
+#gfApp .cd-repo-err { flex: 1 0 100%; margin: 2px 8px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #b3382c; }
+#gfApp .cd-cpr-repo { font-weight: 500; color: #1f1e1d; }
+@media (max-width: 720px) {
+  #gfApp .cd-chatrepos.has-more > .cd-ghline { flex: 1 0 100%; }
+  #gfApp .cd-chatrepos .cd-ghmore .cd-nl-x { width: 28px; height: 28px; margin-left: auto; }
+  #gfApp .cd-cpr { flex-wrap: wrap; }
+  #gfApp .cd-cpr-t { flex: 1 1 calc(100% - 40px); }
+  #gfApp .cd-compare { flex-wrap: wrap; }
+  #gfApp .cd-compare label { flex: 0 0 auto; }
+  #gfApp .cd-chatrepos.has-more .cd-repo-add { width: auto; gap: 6px; padding: 0 8px; font: 13px Inter, system-ui, sans-serif; }
+  #gfApp .cd-chatrepos.has-more .cd-repo-add > span { display: inline; }
+}

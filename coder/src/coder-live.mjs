@@ -18,7 +18,7 @@
 // needs more than a few dozen objects, read or deleted at once.
 
 import { seal, unseal } from "./coder-github.mjs";
-import { pushesFor, notifyOwner } from "./coder-push.mjs";
+import { pushesFor, notifyOwner, keepNews, closeNews } from "./coder-push.mjs";
 import { hiddenValues, changeRules, ruleStepsOf } from "./coder-routes.mjs";
 
 export const LIVE_PATH = "/api/coder/live";
@@ -199,6 +199,13 @@ export async function handleLive(request, env, { fetchFn = fetch, waitUntil = nu
       if (values.length) for (const p of list) { p.title = hide(p.title); p.body = hide(p.body); }
       const work = (async () => { for (const p of list) await notifyOwner(env, uid, { ...p, chat: id }, { fetchFn, now }).catch(() => null); })();
       if (typeof waitUntil === "function") waitUntil(work); else await work;
+    }
+    // (And for the desktop app and the open pages, which ask for it: keepNews.)
+    if (fresh.length && meta.kind !== "gloopy") {
+      await keepNews(bucket, uid, id, fresh, list, now);
+      // (Deleted or stopped while this was on its way: nothing of it waits.)
+      const m = await bucket.get("coder/" + uid + "/" + id + "/meta.json").then((o) => (o ? o.text() : "")).then((t) => (t ? JSON.parse(t) : null)).catch(() => meta);
+      if (!m || m.status !== "running" || String(m.turn) !== turn) await closeNews(bucket, uid, id, { gone: !m });
     }
   }
   // (`whole`: the job's auto-compact summarized the conversation, so this is all of it, the summary first, not the job's part

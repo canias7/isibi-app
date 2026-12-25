@@ -3278,7 +3278,7 @@ menu's **Notifications** panel turns them on for a device (the page's service
 worker, `public/sw.js`, shows a push and opens its chat; it caches nothing) and
 holds Claude Code's two switches: **Push when Coder decides** (Coder's `notify`
 tool, for "notify me when the tests finish", at most 3 a job; and the end of a
-job of 3 minutes or more) and **Push when actions are required** (its question,
+job: every one of Coder's since 2026-12-24, Mate's of 3 minutes or more) and **Push when actions are required** (its question,
 a key it needs, an environment change it proposes). They go out as the job's
 steps reach the Worker (`handleLive`), each step once, never about a chat the
 owner is looking at (the page's polls say so while visible and focused). A
@@ -3290,6 +3290,17 @@ the same notifications with the same switches (the chat list's `waiting`, what
 a job left for the owner, and `ran`, how long it took), turned on per app. The
 phone app (Capacitor) has none yet: native push needs the owner's Firebase and
 Apple accounts.
+For cloud chats the desktop app and every open page read `GET /push/news` (2026-12-24; `keepNews`): which chats wait on a card
+(the dot in the list) and the last 20 things to tell, kept as the steps arrive, so a chat not on screen is told in the desktop app
+too. A page that stops looking at a chat says so at once (`POST /push/away`).
+
+**An archived cloud chat** (2026-12-24): archiving stops its job, background commands and Auto-fix; a message to it is refused (409,
+`ARCHIVED_SAID`) until it is unarchived; its own timers are skipped, and a scheduled task's run in it reads Cancelled. Files stay.
+
+**Several repositories in one cloud chat** (2026-12-24): `repos` in `POST /projects`, or `POST`/`DELETE /projects/:id/repos` between
+jobs; up to 3 beside the first, each with its own starting branch. On the machine each has its own folder (`<chat>-x<slot>`), kept when another is taken
+out (`withRepo`, `withoutRepo`). `meta.repoWork` counts what GitHub does not have of each; taking one out or deleting the chat
+pushes that first. `?repo=` on changes, branches and the pull request picks one of them. Auto-fix is for the first one only.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each

@@ -401,12 +401,12 @@ test("CD304 (the owner, 2026-11-09: \"yes i want that\"; Claude Code's Claude-Se
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   // (Since part 12 they go through commitWho, which adds the owner as co-author: audit M-d-20.)
   assert.equal((routes.match(/chatUrl: await chatLinkFor\(env, bucket, uid, meta, id\)/g) || []).length, 1, "commitWho");
-  assert.equal((routes.match(/\.\.\.\(await commitWho\(env, bucket, uid, meta, id/g) || []).length, 4, "two undos, Rewind's restore (2026-11-13) and a push (pushChat, 2026-11-16)");
+  assert.equal((routes.match(/\.\.\.\(await commitWho\(env, bucket, uid, meta, id/g) || []).length, 5, "two undos, Rewind's restore (2026-11-13), a push (pushChat, 2026-11-16) and the push of one repository before it is taken out of the chat (2026-12-24)");
   // (The save reads the link once, with its other reads, and uses it for its commit, its undo and its pull requests: 2026-11-16.)
   assert.equal((routes.match(/chatUrl: chatLink,/g) || []).length, 2, "the save and its undo");
   assert.equal((routes.match(/madeWith\(chatLink, attribution\)/g) || []).length, 2, "the save's pull requests");
   assert.ok(routes.includes("gitWork ? chatLinkFor(env, bucket, uid, meta, id) : \"\","));
-  assert.equal((routes.match(/madeWith\(await chatLinkFor\(env, bucket, uid, meta, id\), meta\.attribution\)/g) || []).length, 1, "the third way a pull request is opened");
+  assert.equal((routes.match(/madeWith\(await chatLinkFor\(env, bucket, uid, meta, id\), meta\.attribution\)/g) || []).length, 2, "the third way a pull request is opened, and the same for one of the chat's other repositories (2026-12-24)");
   assert.doesNotMatch(routes, /"\\n\\nMade with Coder\."/);
 });
 
