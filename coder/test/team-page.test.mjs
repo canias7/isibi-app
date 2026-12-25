@@ -121,3 +121,9 @@ run("the phone's menu: where they are, the Team line for those who have it, and 
   await menu(x, true); await x.p.click('.tm-menu [data-to=""]'); await into(x, ""); await x.p.click("#phMenu"); await x.see("Leo Personal", ".ph-draw"); assert.equal(await x.p.locator(".ph-draw [data-team]").count(), 0);
   const m = await page(s.mia, { where: "phone", team: s.t }); await into(m, s.t.id); await menu(m, true); await m.p.click('.tm-menu [data-to="profile"]'); await m.see("Your profile in Sunny Shop"); assert.equal(await m.p.locator(".ph-veil").count(), 0); await m.p.keyboard.press("Escape"); await m.p.click("#phMenu"); assert.equal(await m.p.locator(".ph-draw [data-team]").count(), 0);
 });
+run("an invite opened signed out: the sign-in at once, saying which email", shop, async (s, page) => {
+  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard" }), u = new URL(r.d.sent[0].link), x = await page(jo, { at: "/" });
+  await x.p.evaluate(() => { window.Auth.signOut().catch(() => {}); }); await x.p.waitForFunction(() => window.Auth && !window.Auth.isSignedIn() && !document.querySelector("#gfGate").hidden); await x.p.waitForTimeout(800);
+  await x.p.goto("https://gofarther.test" + u.pathname + u.hash); await x.p.waitForSelector("#gfMail:visible"); await x.see("To join the team, sign in with the email the invite is for."); assert.ok(!x.p.url().includes("#")); await shot(x.p, "invite-signed-out");
+  await x.p.goto("https://gofarther.test/"); await x.p.waitForTimeout(500); assert.ok(!(await x.text("body")).includes("To join the team"));
+});

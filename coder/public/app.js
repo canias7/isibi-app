@@ -121,7 +121,10 @@
     if (inDesktop) { step = 1; openSignin(); return; }
     draw();
     land('front');
-    if (window.gfLanding && window.gfLanding.wants) signinAsked();
+    // (Opened from an invite to a team, 2026-12-25: the sign-in at once, and which email; team.js keeps the invite until then.)
+    const invited = !!(window.gfTeam && window.gfTeam.invited && window.gfTeam.invited());
+    if (invited || (window.gfLanding && window.gfLanding.wants)) signinAsked();
+    if (invited && !mfaWait()) say('To join the team, sign in with the email the invite is for.', true);
   }
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
   function openSignin() { $('gfGate').classList.add('signing'); land('signin'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
