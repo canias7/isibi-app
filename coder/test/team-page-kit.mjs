@@ -53,6 +53,8 @@ export async function open(w, person, { where = "web", dark = false, at = "/", t
       calls.push([m, u.pathname + u.search, q.headers()["x-coder-proof"] || "", q.postData()]);
       if (ctl.down) return route.abort();
       const own = ctl.map && ctl.map(u.pathname, m); if (own) return route.fulfill({ status: own.status || 200, contentType: "application/json", body: JSON.stringify(own.body) });
+      // (GitHub is another service: connected, with one repository.)
+      const git = { "/api/coder/github": { ok: true, connected: true, login: "sunny" }, "/api/coder/github/repos": { ok: true, repos: [{ repo: "sunny/shop" }] } }[u.pathname]; if (git) return route.fulfill({ contentType: "application/json", body: JSON.stringify(git) });
       const h = await q.allHeaders(); for (const k of Object.keys(h)) if (k.startsWith(":")) delete h[k];
       const r = await w.fetch(new Request(q.url(), { method: m, headers: h, ...(m === "GET" || m === "HEAD" ? {} : { body: q.postDataBuffer() || "" }) }));
       return route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) });
