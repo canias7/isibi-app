@@ -9640,7 +9640,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
         // (`interrupting`: its Interrupt hooks still run, the milliseconds they may still take.)
         const hooksLeft = t.interrupting ? Math.max(0, t.interrupting.until - Date.now()) : 0;
-        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(hooksLeft > 0 ? { interrupting: hooksLeft } : {}), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(secBusy(project) ? { secReviewing: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
+        return send(200, { running: t.running, started: t.started, ...(t.start ? { start: t.start } : {}), ...phaseOf(t), ...(hooksLeft > 0 ? { interrupting: hooksLeft } : {}), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(secBusy(project) ? { secReviewing: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
@@ -9833,6 +9833,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // A LEASE, NOT FOR GOOD (2026-11-16, the all-tools live test: a turn answered, then the chat stayed busy for 6
         // minutes): a save started in the background that was cut off, or failed, left the turn claimed and nobody could save
         // it. Claimed again after CLAIM_LEASE_MS (longer than any save), so the next look of the page saves it.
+        // (Only by the start it is the end of: a look while the next message is on its way must not take the last one's. 2026-12-25.)
+        if (t && t.start && typeof body.start === "string" && body.start && body.start !== t.start) return send(200, { ok: false });
         if (!t || !t.result || (t.claimed && Date.now() - Number(t.claimed) < CLAIM_LEASE_MS)) return send(200, { ok: false });
         t.claimed = Date.now();
         // (With the whole job's steps and its end, so the Worker needs no second look: 2026-11-16.)

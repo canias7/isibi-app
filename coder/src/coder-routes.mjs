@@ -1357,6 +1357,19 @@ const filesKept = (env) => !!env && env.CODER_CLOUD_ON === "on" && !!env.GLOOPY_
 export const lostJobLine = (env, start) => start + " What it did so far is above; " + (filesKept(env) ? "the files it changed are kept" : "its unsaved changes are gone") + ". Send your message again to carry on.";
 export const START_GRACE_MS = 8 * 60 * 1000;
 /**
+ * WHAT THE MACHINE STILL HOLDS OF AN EARLIER MESSAGE (live test, 2026-12-25: Mate answered each message with the answer to the
+ * one before). The chat says "running" a moment before the machine is handed the message; a look in that moment found the last
+ * turn there, whose end can be claimed again once CLAIM_LEASE_MS is over, and took it for this message's. So an end counts only
+ * when it is this start's own: by its id, or, from a machine that doesn't say it yet, by when it began.
+ */
+export const OLD_TURN_MS = 30_000;
+export function ofThisTurn(s, meta) {
+  if (!s || !meta || meta.status !== "running") return s;
+  const old = typeof s.start === "string" && s.start && meta.start ? s.start !== meta.start : Number(meta.startAt) > 0 && Number(s.started) > 0 && Number(s.started) < Number(meta.startAt) - OLD_TURN_MS;
+  if (!old) return s;
+  return { running: false, events: [], ...(s.background ? { background: s.background } : {}) };
+}
+/**
  * A MESSAGE STILL STARTING (live test, 2026-11-12: after a card's answer, Gloopy's next turn never began; the message came
  * back "still working" and the failed start put the chat back over the turn's start). Gloopy's chat is marked as starting
  * before the slow part of a start (a long chat's summary, up to CODER_CALL_MS), so another message meanwhile is told
@@ -3219,7 +3232,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // to review comment threads"): only one GitHub's news started the job for; kept for its end.
       const rt = body.autofix === true && body.fromGithub === true && body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null;
       const replyTo = rt && Number.isInteger(rt.pr) && rt.pr > 0 && Array.isArray(rt.ids) ? { pr: rt.pr, ids: rt.ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 10) } : null;
-      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, ...(mid ? { mid } : {}), waiting: null, parked: null, autofixTries: body.autofix === true ? (meta.autofixTries || 0) + 1 : 0, marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
+      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, startAt: Date.now(), ...(mid ? { mid } : {}), waiting: null, parked: null, autofixTries: body.autofix === true ? (meta.autofixTries || 0) + 1 : 0, marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
       // (The chat's scheduled prompts and the owner's cloud scheduled tasks, for cron_list and remote_trigger: src/coder-schedules.mjs.)
       // (With the owner's time zone, from their device with this message or the last one: crons are in local time.)
       const ownTz = typeof body.tz === "string" && okZone(body.tz) ? body.tz : typeof meta.tz === "string" && okZone(meta.tz) ? meta.tz : "";
@@ -3475,6 +3488,7 @@ export async function handleCoder(request, env, ctx, deps) {
       s = young ? await Promise.race([look, new Promise((res) => setTimeout(() => res(null), START_LOOK_MS))]) : await look;
       look.catch(() => {});
     } catch { s = null; }
+    s = ofThisTurn(s, meta);
     // An ended job leaves the watch list at once (coder-watch.mjs).
     const unwatch = () => (typeof bucket.delete === "function" ? bucket.delete(watchKey(uid, id, meta.turn)).catch(() => {}) : null);
     // A CHAT NEVER STAYS "WORKING" FOR GOOD (the audit): a machine that lost the
@@ -3542,7 +3556,7 @@ export async function handleCoder(request, env, ctx, deps) {
     async function saveTurn(bg) {
       // THE TURN'S END IS DONE ONCE (the audit): the machine hands it to the
       // first asker only, so two tabs never push or save it twice.
-      const claim = await post("/claim", { project: id }).then((r) => r.json()).catch(() => ({ ok: false }));
+      const claim = await post("/claim", { project: id, ...(meta.start ? { start: meta.start } : {}) }).then((r) => r.json()).catch(() => ({ ok: false }));
       if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
       // (The claim brings the job's steps and end; a machine from before 2026-11-16 is asked again.)
       const all = Array.isArray(claim.events) ? claim : await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
@@ -4770,7 +4784,7 @@ async function startGloopy(g) {
   const carried = !sched && (body.card === true || (meta.waiting === "question" && !meta.pending)) ? oldRun : null;
   if (oldRun && !carried) await endRun(bucket, uid, oldRun.id, "failed", sched ? "It was still waiting for you when Mate's next run began." : meta.pending ? "Its card closed: you sent a new message instead." : "You sent a new message instead.");
   const run = sched && sched.id ? { id: sched.id } : carried;
-  const next = { ...meta, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, ran: [], marks, ...(!sched || !(sched.coder || sched.wake) ? { chainFrom: meta.turn + 1 } : {}), bg: !!sched, denied, run, ...(tz ? { tz } : {}) };
+  const next = { ...meta, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, startAt: Date.now(), ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, ran: [], marks, ...(!sched || !(sched.coder || sched.wake) ? { chainFrom: meta.turn + 1 } : {}), bg: !!sched, denied, run, ...(tz ? { tz } : {}) };
   const rules = await readRules(bucket, uid);
   // GLOOPY'S KEYS (2026-11-09, as Coder's): its machine gets where they apply and this job's pass for the Worker's egress,
   // which adds them; their values are kept sealed here to hide them in its chat.
@@ -4967,6 +4981,7 @@ async function gloopyState(g) {
   }
   let s = null;
   try { const r = await call("/state?project=" + id + "&since=" + since, { method: "GET" }); s = r.ok ? await r.json() : null; } catch { s = null; }
+  s = ofThisTurn(s, meta);
   const unwatch = () => (typeof bucket.delete === "function" ? bucket.delete(watchKey(uid, id, meta.turn)).catch(() => {}) : null);
   const free = async (why) => {
     const { steps, ev, idle, readQids } = await endLostJob(env, bucket, uid, meta, { type: "error", text: why });
@@ -4989,7 +5004,7 @@ async function gloopyState(g) {
   }
   // THE TURN ENDED: the chat and Gloopy's notes are kept, once (the machine hands the end to the first asker only).
   if (s.result && meta.status === "running" && meta.saved < meta.turn) {
-    const claim = await post("/claim", { project: id }).then((r) => r.json()).catch(() => ({ ok: false }));
+    const claim = await post("/claim", { project: id, ...(meta.start ? { start: meta.start } : {}) }).then((r) => r.json()).catch(() => ({ ok: false }));
     if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
     const all = await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
     const old = await getJson(bucket, keyOf(uid, id, "events.json"), []);

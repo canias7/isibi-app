@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Each message gets its own answer in cloud chats
+
+Found by using Mate on the live site: a message disappeared, and after that each message showed the answer to the one before.
+When a message was sent more than about a minute after the last one, and the page looked for news at the same moment, the
+cloud computer's last answer was taken for the new one. Now an answer counts only when it belongs to the message just sent.
+Coder's cloud chats had the same mistake and have the same fix. It is tested, and not live yet.
+
 ## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
 
 Going to sleep saves the computer's whole memory to a file. Coder's computer, the bigger one, had too little room for that,
