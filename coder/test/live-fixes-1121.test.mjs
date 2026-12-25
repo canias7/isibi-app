@@ -137,7 +137,9 @@ test("LF-D1 sending empties the box on the page as well as the draft, before the
   const send = src.slice(src.indexOf("async function send(text, opts) {"), src.indexOf("function startPoll()"));
   const a = send.indexOf("S.sending = true; S.error = ''; boxEmpty();"), b = send.indexOf("const r = await call('/projects/'");
   assert.ok(a > 0 && b > a, "emptied before the call");
-  assert.match(send, /q\.data\.queued\) \{\s*S\.queue = q\.data\.queue \|\| \[\]; boxEmpty\(\);/);
+  assert.match(send, /q\.data\.queued\) \{\s*S\.queue = q\.data\.queue \|\| \[\]; sentOut\(\);/);
+  // (Words typed while it was on its way stay in the box: 2026-12-25.)
+  assert.match(send, /sentOut = \(\) => \{ if \(\(S\.draft \|\| ''\) === was\) boxEmpty\(\); \};/);
 });
 
 // ── E ─────────────────────────────────────────────────────────────────────────

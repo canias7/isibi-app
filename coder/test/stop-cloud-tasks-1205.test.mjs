@@ -179,7 +179,7 @@ test("ST6 one of Mate's old web addresses: refused before anything is read or wr
 test("ST7 a deploy applies the stop by itself: the Worker always says cloudPaused, its timer knows only code review (stopped too, while paused), and the timer is gone from the settings (2026-12-05)", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   const calls = src.match(/handleCoder\(re\w*, env, ctx, \{[^}]*\}\)/g) || [];
-  assert.equal(calls.length, 2, "both of the Worker's ways into Coder's routes");
+  assert.equal(calls.length, 3, "all of the Worker's ways into Coder's routes: the page, a chat woken, and a team chat's message to a Mate");
   for (const c of calls) assert.match(c, /cloudPaused: true/);
   const tick = src.slice(src.indexOf("export async function everyMinute("), src.indexOf("async fetch("));
   assert.match(tick, /if \(cloudPaused === true\) return 0;[\s\S]*runReviewJobs\(/, "the pause comes before code review's jobs");

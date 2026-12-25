@@ -155,6 +155,8 @@ test("AB3 browser: a sent message's picture and file are small chips above it; a
     await p.click(".cd-user-att .cd-file-chip");
     await p.waitForSelector("#cdPeek");
     assert.match(await p.textContent("#cdPeek .cd-peek-text"), /Austin,420/);
+    // (It stays open while the chat goes on and redraws under it: a new message, then a whole new answer. 2026-12-25.)
+    await p.waitForTimeout(1200); assert.equal(await p.locator("#cdPeek").count(), 1, "a preview stays until it is closed");
     await p.keyboard.press("Escape");
     await p.click(".cd-user-att .cd-thumbs img");
     await p.waitForSelector("#cdPeek .cd-peek-img");
