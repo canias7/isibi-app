@@ -118,7 +118,7 @@ test("CR3 Settings: the two switches and this device's own, on the website, the 
   assert.deepEqual(o.errors, []); await o.ctx.close();
 }));
 
-test("CR4 several repositories: picked on the new chat's screen with a branch each, shown under the box, their changes and pull requests one by one, one added and one taken out", skip, each(EVERY, async (r, where, dark) => {
+for (const place of EVERY) test("CR4 (" + place[0] + (place[1] ? ", dark" : "") + ") several repositories: picked on the new chat's screen with a branch each, shown under the box, their changes and pull requests one by one, one added and one taken out", skip, each([place], async (r, where, dark) => {
   await r.scratch(); const o = await open(r, { where, dark }), { p } = o, pick = async (n) => { await p.waitForSelector('[data-cl-repo="' + n + '"]'); await p.click('[data-cl-repo="' + n + '"]'); };
   for (const n of ["ana/shop"]) await may(r, "", n);
   await o.newChat(); await pick("ana/shop"); await p.waitForSelector("#cdClAdd"); assert.deepEqual(await o.outside(), []); await shot(o, "repos-1-one-picked");
