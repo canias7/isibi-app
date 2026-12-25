@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
-const git = (cwd, ...a) => execFileSync("git", a, { cwd, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
+// (Without the machine's own git settings, as the tests that look at the copy: Git for Windows writes other line endings there, and every file looked changed.)
+const git = (cwd, ...a) => execFileSync("git", a, { cwd, env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" }, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
 
 /** `f`: makeFolders' answer; `file`: its list; `from`: the repository standing for GitHub's. -> { path, trusted, repo } */
 export function oldCopy({ f, file, home, from, repo = "ana/shop" }) {

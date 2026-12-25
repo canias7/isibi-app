@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The site is live; the desktop apps go out as 0.1.99
+
+- **gofarther.dev has everything built this week.** Memberships and teams stay off. Opened as a visitor on a computer's and a phone's screen: no errors. Not tried yet: signing in there and a chat with the real AI.
+- The site needed three tries: the second stopped on a check of the deploy's own time limit, which had just been changed.
+- **0.1.98 was not published.** Three tests failed on Windows only, by their own mistakes: one built a wrong Windows path, and a helper used other line endings than the test. The next build has the next number, so the new version is 0.1.99.
+
 ## 2026-12-25: The first try to go live stopped at the tests
 
 - **Nothing went out**: the site stayed as it was. Four test files failed on GitHub's machines only.

@@ -11,13 +11,14 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { oldCopy } from "./fixtures/old-copy.mjs";
 
 const require = createRequire(import.meta.url);
 const { makeFolders } = require("../folders.js"), S = require("../scheduled.js"), { makeRemote } = require("../remote.js");
 const made = [], tmp = () => { const d = realpathSync.native(mkdtempSync(path.join(tmpdir(), "fo-"))); made.push(d); return d; };
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
-const here = new URL("../", import.meta.url).pathname;
+const here = fileURLToPath(new URL("../", import.meta.url)); // (.pathname is "/D:/..." on Windows)
 
 test("FO1 no clone, no branch list, no GitHub event and no token in the app; its own git stays", () => {
   const read = (f) => readFileSync(path.join(here, f), "utf8");
