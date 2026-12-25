@@ -36,13 +36,15 @@ export function bucketOf() {
 let fresh = 0;
 const madeBy = async () => (fresh ? (await import("../../container/server.mjs?again=" + fresh)).createApp : createApp);
 export const LINKED = (url) => ({ GLOOPY_ON: "on", GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, GLOOPY_USERS: "me@x.y, two@x.y" });
-export async function rig({ over = {}, worker = false, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
+export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
   const r = { seen: [], gates: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [] };
   const machines = new Map(), on = new Set();
   const machine = async (name) => {
     if (machines.has(name)) return machines.get(name);
     const t = () => mkdtempSync(join(tmpdir(), "glc-")), dirs = { root: t(), gitRoot: t(), memRoot: t(), bgRoot: t() };
-    const app = (make) => make({ ...dirs, ...(worker ? { filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps) } : {}), send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
+    // (What its service asks of the Worker, files, the Vault and copies, goes to this one: never out to the internet. 2026-12-25.)
+    const toWorker = async (u, o) => handleCoder(new Request(String(u), { ...o, body: o && o.body ? await new Response(o.body).arrayBuffer() : undefined }), r.env, {}, r.deps);
+    const app = (make) => make({ ...dirs, filesFetch: toWorker, vaultFetch: toWorker, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
     const m = { app: app(await madeBy()), off: false, async again() { fresh++; m.app = app(await madeBy()); } }, srv = http.createServer((q, s) => (m.off ? q.socket.destroy() : m.app(q, s)));
     await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
     machines.set(name, { srv, m, url: "http://127.0.0.1:" + srv.address().port });

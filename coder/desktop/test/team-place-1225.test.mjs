@@ -55,6 +55,14 @@ test("a call begun in one place is never tried again in the other", async () => 
   const c = a.call("/api/coder/save", {}); await new Promise((r) => setTimeout(r, 20)); await a.setPlace(""); go();
   assert.ok((await c).error); assert.deepEqual(w.seen.filter(([p]) => p === "/api/coder/save").map((x) => x[1]), ["p-ana~" + ID]);
 });
+test("jobs working on this computer: counted only for a real move to a place that is theirs, and then nothing changes until they may stop", async () => {
+  const w = world(), a = w.open(); await w.signIn(a, "ana"); let asked = 0, n = 2; const jobs = async () => { asked++; return n; }, moves = () => w.kinds.filter((k) => k === "place").length;
+  assert.ok((await a.setPlace("000000000000", jobs)).error); assert.equal((await a.setPlace("", jobs)).ok, true); assert.equal(asked, 0); const m = moves();
+  assert.deepEqual(await a.setPlace(ID, jobs), { ask: 2 }); assert.deepEqual([a.pageSession().user.id, asked, moves()], ["ana", 1, m]);
+  n = 0; assert.deepEqual(await a.setPlace(ID, jobs), { ok: true }); n = 1; assert.deepEqual(await a.setPlace(ID, jobs), { ok: true }); assert.equal(asked, 2, "already there");
+  assert.deepEqual(await a.setPlace("", jobs), { ask: 1 }); assert.equal(a.pageSession().user.id, PLACE); assert.deepEqual(await a.setPlace(""), { ok: true }); assert.equal(a.pageSession().user.id, "ana");
+  assert.ok((await a.setPlace(ID, async () => { await a.signOut(); return 0; })).error, "signed out while they were counted"); assert.equal(a.pageSession(), null);
+});
 test("Mate's folder on this computer is each place's own, and an account's from before keeps its folder", () => {
   const { makeGloopyHome } = require("../gloopy-home.js"), top = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "mate-"))), docs = join(top, "Documents"); fs.mkdirSync(docs);
   const at = (id, place, file = id) => makeGloopyHome({ file: join(top, file + ".json"), home: top, documents: () => docs, owner: () => (id ? { id, place } : null) });

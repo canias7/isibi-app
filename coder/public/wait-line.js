@@ -30,11 +30,12 @@
       silent = shown() ? '' : id; paint();
       plan(every());
     }
-    /** Only the pill itself is drawn again: the chat does not move, and what is being typed stays. */
+    /** Only the pill itself is drawn again: the chat does not move (one at its end stays there), and what is being typed stays. */
     function paint() {
       const el = S.root && S.root.querySelector('.wl'); if (!el) return;
-      const on = shown(), html = on ? inner() : '';
+      const on = shown(), html = on ? inner() : '', log = el.closest('.cd-log'), end = log && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
       el.hidden = !on; el.toggleAttribute('data-silent', quiet()); if (el.dataset.was !== html) { el.dataset.was = html; el.innerHTML = html; }
+      if (end) log.scrollTop = log.scrollHeight;
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden && here()) look(); });
     return { html() { if (!here()) { got = null; return ''; } if (!timer && !asking) plan(0); return '<div class="wl" role="status" aria-live="polite"' + (quiet() ? ' data-silent' : '') + (shown() ? '>' + inner() : ' hidden>') + '</div>'; } };

@@ -44,7 +44,16 @@
   window.addEventListener('focus', stale);
   setInterval(() => { if (here() && document.visibilityState === 'visible') stale(); }, 15000);
   T.use = (c, m) => { ask = c; T.mount = m; stale(); };
-  const go = T.go = async (team, to) => { try { await Au().goTo(team, to); return ''; } catch (e) { return (e && e.message) || 'That didn’t work. Try again.'; } };
+  // (`stop`: jobs on this computer may end. Without it, any that are working are asked about first. → '' or what to say.)
+  const STAYED = 'You stayed where you were. Your work goes on.';
+  const go = T.go = async (team, to, stop) => { try { await Au().goTo(team, to, stop); return ''; } catch (e) { return e && e.jobs ? askJobs(e.jobs, team, to) : (e && e.message) || 'That didn’t work. Try again.'; } };
+  /** "2 jobs are still working on this computer. Switching stops them." The desktop app only: elsewhere no work is on the computer. */
+  const askJobs = (n, team, to) => new Promise((ok) => {
+    let said = STAYED; const menu = document.querySelector('.tm-menu'); if (menu) { menu.remove(); $('gfEmail').focus(); }
+    T.window({ title: 'Switch to ' + (team ? team.name || 'the team' : 'Personal') + '?', gone: () => ok(said), body: () => '<p>' + (n === 1 ? '1 job is still working on this computer. Switching stops it.' : n + ' jobs are still working on this computer. Switching stops them.') + '</p>', buttons: () => [['Switch', async () => { const bad = await go(team, to, true); said = bad; return bad || false; }, 'main'], ['Stay']] });
+  });
+  /** Out of the team they are in, for good: to Personal; staying, the page says they are not in it. */
+  T.left = async () => { const bad = await go(null); if (bad !== STAYED) return bad || false; await T.load(true); return ''; };
 
   // ── FACES ── A picture is asked for once, with the sign-in; until it is there, and without one, the first letter.
   const pics = new Map();
@@ -61,7 +70,7 @@
   // answer with words: what went wrong, said in the window. `fixed`: only its buttons close it.
   T.window = (o) => {
     const from = document.activeElement, back = document.createElement('div'); back.className = 'tm-over'; let busy = false;
-    const close = () => { document.removeEventListener('keydown', key, true); back.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
+    const close = () => { document.removeEventListener('keydown', key, true); back.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
     const w = { box: null, close, say(t) { const e = w.box.querySelector('.tm-err'); e.textContent = t || ''; e.hidden = !t; }, draw() {
       const f = document.activeElement, k = f && back.contains(f) ? f.id : '', buttons = o.buttons();
       back.innerHTML = '<div class="tm-win" role="dialog" aria-modal="true" aria-labelledby="tmWinT" tabindex="-1">' + (o.head ? o.head() : '<h2 id="tmWinT">' + esc(o.title) + '</h2>') + o.body() + '<p class="tm-err" role="alert" hidden></p><div class="tm-btns">' + buttons.map(([words, , look], i) => '<button type="button" class="tm-btn' + (look === 'main' ? ' is-main' : look === 'bad' ? ' is-bad' : '') + '" data-win="' + i + '">' + esc(words) + '</button>').join('') + '</div></div>';
@@ -71,6 +80,7 @@
     } };
     const key = (e) => {
       if (!back.isConnected) return document.removeEventListener('keydown', key, true);
+      if ([...document.querySelectorAll('.tm-over')].pop() !== back) return; // (another one is over it)
       if (e.key === 'Escape') { e.stopPropagation(); if (!o.fixed && !busy) close(); }
       if (e.key === 'Tab') { const f = [...back.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,a[href]')], i = f.indexOf(document.activeElement); if (!f.length) return; if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
     };
@@ -247,18 +257,20 @@
   /** This page was opened from an invite. */
   T.invited = () => location.pathname === '/team-invite' && !!invite();
   function invitePage() {
-    const i = invite(), st = { d: null, err: '', busy: false };
+    const i = invite(), st = { d: null, err: '', busy: false, in: null }, enter = async (t) => { st.in = { ...t, name: t.name || (st.d && st.d.team.name) || 'your team' }; st.err = await go(t); };
     const forget = () => { try { sessionStorage.removeItem(INV); } catch (e) { /* gone with the tab */ } };
     const p = page('team-invite', () => {
       if (!i) return say('This invite doesn’t work', 'Open the whole link from the invite, or ask for a new one.');
+      if (st.in) return say('You’re in', st.err || 'Opening ' + st.in.name + '…', st.err ? btn('tmOpen', 'Open it', true) : '');
       if (!st.d) return st.err ? say('This invite can’t be used', st.err, st.again ? btn('tmAgain', 'Try again') : '') : say('Your invite', 'One moment…');
       const t = st.d.team, prem = t.kind !== 'standard';
       return '<h1>Join ' + esc(t.name) + '</h1><p class="tm-sub">' + esc(t.from || 'Its owner') + ' invited ' + esc(st.d.email) + ', as ' + (prem ? 'Premium' : 'Standard') + '.</p><ul class="tm-ul"><li>You get a place of its own in <b>' + esc(t.name) + '</b>, for work. Your team pays for it.</li><li>' + esc(names(t.readers || [])) + ' can read what you ask Coder and Mate there. You’re asked to agree before you write.</li>' + (prem ? '<li>With a Premium seat you can read what Standard seats ask the AI.</li>' : '') + '<li>If you leave or are removed, those chats stay with the team, and you can’t open them any more.</li><li>Your <b>Personal</b> place stays yours: nobody in the team can see it.</li></ul>' + (st.err ? '<p class="tm-err" role="alert">' + esc(st.err) + '</p>' : '') + '<div class="tm-btns">' + btn('tmJoin', st.busy ? 'One moment…' : 'Join ' + t.name, true, st.busy) + btn('tmNo', 'Not now', false, st.busy) + '</div>';
     }, () => {
+      if ($('tmOpen')) $('tmOpen').onclick = async () => { await enter(st.in); p.draw(); };
       if ($('tmAgain')) $('tmAgain').onclick = look; if ($('tmNo')) $('tmNo').onclick = () => { forget(); location.href = '/'; };
-      if ($('tmJoin')) $('tmJoin').onclick = async () => { st.busy = true; st.err = ''; p.draw(); const r = await call('/join', i); if (r.status === 200) { forget(); st.err = await go(r.data.team); } else st.err = why(r); st.busy = false; p.draw(); };
+      if ($('tmJoin')) $('tmJoin').onclick = async () => { st.busy = true; st.err = ''; p.draw(); const r = await call('/join', i); if (r.status === 200) { forget(); await enter(r.data.team); } else st.err = why(r); st.busy = false; p.draw(); };
     });
-    async function look() { st.err = ''; p.draw(); const r = await call('/invite', i); if (r.status === 200) st.d = r.data; else { st.err = why(r); st.again = !r.status || r.status >= 500; if (r.data && r.data.why === 'inside') { forget(); await T.load(); const t = T.list && T.list.teams.find((x) => x.id === i.team); if (t) { st.err = await go(t); } } } if (p.on()) p.draw(); }
+    async function look() { st.err = ''; p.draw(); const r = await call('/invite', i); if (r.status === 200) st.d = r.data; else { st.err = why(r); st.again = !r.status || r.status >= 500; if (r.data && r.data.why === 'inside') { forget(); await T.load(); const t = T.list && T.list.teams.find((x) => x.id === i.team); if (t) await enter(t); } } if (p.on()) p.draw(); }
     if (i) look();
   }
   T.show = (key) => {

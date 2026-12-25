@@ -39,8 +39,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     get: () => ipcRenderer.invoke("account:page"),
     refresh: (refused) => ipcRenderer.invoke("account:pageRefresh", String(refused || "")),
     signOut: () => ipcRenderer.invoke("account:pageSignOut"),
-    // (Personal or one of the person's teams, for the whole app: 2026-12-25.)
-    setPlace: (id) => ipcRenderer.invoke("account:pagePlace", String(id || "")),
+    // (Personal or one of the person's teams, for the whole app: 2026-12-25. → { ask: n } when n jobs here would stop; `stop`: let them.)
+    setPlace: (id, stop) => ipcRenderer.invoke("account:pagePlace", String(id || ""), stop === true),
     // (Refused for two-factor, 2026-12-19: the app checks, and asks for the code on its card when it is needed.)
     mfa: () => ipcRenderer.invoke("account:pageMfa"),
     onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },

@@ -25,6 +25,24 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - On a phone it is a third button at the bottom, after Mate and Coder.
 - Before it is turned on: a new version of the desktop app.
 
+## 2026-12-25: Mate in the cloud, used like a person: what was found and fixed
+
+- **A card open in two windows** is one answer. The other window now shows the chat as it is, not an error.
+- **The first Mate, cleared, keeps its name, job and icon.** It went back to being called Mate. A name changed while Mate is answering stays too.
+- **Two choices changed quickly on the Permissions page both hold**, and so do two logins, cards or contacts saved in the Vault at the same moment.
+- **Stop works while Mate is thinking.** Before, its whole answer still came, however long it took.
+- **On a phone, a Mate with a long name** no longer pushes the top bar's buttons out of place, and a table keeps its words whole.
+- **Two messages sent quickly while Mate or Coder works** both wait in line. The second was dropped, and words typed at that moment were wiped.
+- **The line about a computer that is off or busy** comes into view by itself; it could appear below the edge.
+- **A file Mate sends** shows its kind (CSV) on one line on its picture; the letters stood one below the other.
+- **In the chat:** a long command is on its card once, not twice; something set to Never says "not done", not "error"; an answer with no words says
+  "No answer came back. Send it again."; an answered question is one quiet line.
+- **A schedule you stop stays stopped** when a call to Mate's web address comes in at that moment.
+- **Ask and Never also cover single keys** that do something on a page, and addresses that do something when they are opened.
+- **A plugin's tool set to Never while its card waits** is not used by an Allow once pressed after that.
+- **The first hello's cards** no longer say Mate asks before it sends anything: that is up to you, in Permissions.
+- Tests: `mate-steady-1225`, `mate-as-a-person-1225`, `gloopy-connectors`.
+
 ## 2026-12-25: Teams, a secure workspace: company sign-in and two steps for everyone (built, switched off)
 
 - **Off with the teams.** Nothing changes for anybody until teams are switched on.
@@ -56,6 +74,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
+- **Switching while something works on your computer asks first** (desktop app): "2 jobs are still working on this computer. Switching stops them." with
+  Switch and Stay. Nothing working: it switches at once. Cloud chats always go on.
 
 ## 2026-12-25: The new first page of gofarther.dev
 

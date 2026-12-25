@@ -115,6 +115,14 @@ test("DA12 right-click in the real page: the box, a link, picked words; not on e
   const o = run("context", true); assert.deepEqual(o.box[0].map((x) => x.replace("-", "")), ["Cut", "Copy", "Paste", "Select all"]); assert.deepEqual([o.link, o.words, o.nothing, o.own], [[process.platform === "darwin" ? ["Copy link", "Copy"] : ["Copy link"]], [["Copy"]], [], []]); /* (a Mac picks the word that is right-clicked) */ assert.equal(o.copied, "https://example.com/x");
 });
 
+// PERSONAL AND A TEAM (2026-12-25; account.js setPlace): the runners are made up, as below.
+for (const [look, one] of LOOKS) test("DA17 a switch while chats work, " + look + ": asked first; Stay changes nothing; Switch ends them and only then goes; nothing working, it goes at once; the page that is left is refused", T, () => {
+  const o = run("signin-place", one), team = "a1b2c3d4-e5f6-8aaa-8aaa-aaaaaaaaaaaa";
+  assert.equal(o.asked, "Switch to Sunny Shop? 2 jobs are still working on this computer. Switching stops them. Switch Stay");
+  assert.deepEqual(o.stay, ["You stayed where you were. Your work goes on.", "u1", ["local-aa", "local-bb", "local-cc"]]);
+  assert.deepEqual(o.went, [team, []]); assert.deepEqual(o.idle, { ok: true }); assert.deepEqual(o.leftPage, ["refused", "refused"]); assert.deepEqual(o.back, ["u1", []]);
+});
+
 // QUITTING WHILE CODER WORKS (2026-12-22; quit-ask.js): the app asks first. The chats' runners are made up (fixtures/quit-runner.js).
 const ASK = "Coder is still working. Quit anyway?";
 for (const [look, one] of LOOKS) {

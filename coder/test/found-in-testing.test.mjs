@@ -1484,7 +1484,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   // (live, deploy 73; the owner, 2026-11-09: "Yes fix").
   // Then bash and connectors (both live-tested; the owner, 2026-11-13: "do the docs live now for the tools we have done in
   // the coder"). Then tool search (live since 2026-11-14; the owner, "yes pls all of that": the recheck's TS-9).
-  const sections = [...page.matchAll(/<section id="([a-z-]+)"/g)].map((m) => m[1]);
+  const sections = [...page.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<section id="([a-z-]+)"/g)].map((m) => m[1]);
   // (And "Your other chats", the owner's decisions of 2026-12-14 on messages between chats: chatmsg2-1214.)
   // (And "Scheduled tasks", 2026-12-15: sched-1215.)
   // (And "Voice mode", the owner's one-chat-at-a-time design of 2026-12-17: voicechat-1217.)
