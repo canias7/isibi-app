@@ -218,7 +218,7 @@
   function drawStop() {
     const n = stop.teamName || 'Your team';
     st.at = 'stop';
-    if (stop.place === 'sso') return show(n + ' uses company sign-in', '<p>Sign in through your company to open the team. It lasts 12 hours.</p><p class="ts-dm">Your Personal place stays open.</p>' + (st.wait ? '<p class="ts-dm" role="status">Finish in your browser, then come back here.</p>' : ''), (st.wait ? bt('s_again', 'I’m done', 'is-main') : bt('s_sso', 'Continue to your company', 'is-main')) + (personal() || bt('s_out', 'Sign out')), { stuck: true });
+    if (stop.place === 'sso') return show(n + ' uses company sign-in', '<p>Sign in through your company to open the team. It lasts 12 hours.</p><p class="ts-dm">Your Personal place stays open.</p>' + (st.wait ? '<p class="ts-dm" role="status">Finish in your browser, then come back here.</p>' : ''), (st.wait ? bt('s_again', 'I’m done', 'is-main') + bt('s_sso', 'Open it again') : bt('s_sso', 'Continue to your company', 'is-main')) + (personal() || bt('s_out', 'Sign out')), { stuck: true });
     if (stop.place !== 'mfa') return show(stop.place === 'personal' ? 'This is for your Personal place' : 'Company sign-in is off', '<p>' + esc(stop.error) + '</p>', (stop.place === 'personal' && window.gfTeam ? bt('s_team', 'Back to the team', 'is-main') + bt('s_out', 'Sign out') : bt('s_out', 'Sign out', 'is-main')) + (stop.place === 'personal' ? '' : personal()), { stuck: true });
     const t = TF();
     if (!t || !tf) return show(n + ' asks for two-step sign-in', '<p>When you sign in, you also enter a code from an app on your phone. Set it up once to open the team.</p><p class="ts-dm">You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password. Your Personal place stays open.</p>', (t ? bt('s_tf', 'Set it up', 'is-main') : '<p class="ts-dm">Set it up under Settings, Profile.</p>') + (personal() || bt('s_out', 'Sign out')), { stuck: true });
@@ -228,7 +228,7 @@
   async function goPlace(key, where) { st.busy = key; st.err = ''; drawStop(); const t = await where(); const bad = t === undefined ? 'Go Farther could not be reached. Check your connection.' : await window.gfTeam.go(t); st.busy = ''; if (bad) { st.err = bad; drawStop(); } }
   const STOP = {
     s_sso: () => leave(stop.team).then(() => { if (stop) drawStop(); }),
-    s_again: async () => { st.busy = 's_again'; drawStop(); const r = await call('mine', null, stop.team); st.busy = ''; st.wait = false; if (r.status === 200) location.reload(); else { st.err = why(r); drawStop(); } },
+    s_again: async () => { st.busy = 's_again'; drawStop(); const r = await call('mine', null, stop.team); st.busy = ''; if (r.status === 200 && r.data.stop !== stop.place) { location.reload(); return; } st.err = r.status === 200 ? 'You are not signed in there yet. Finish in your browser first.' : why(r); drawStop(); },
     s_me: () => goPlace('s_me', async () => null),
     s_team: () => goPlace('s_team', async () => { const T = window.gfTeam; if (!T.list) await T.load(); return ((T.list && T.list.teams) || [])[0]; }),
     s_out: () => { if (window.gfSignOut) window.gfSignOut(); },

@@ -129,7 +129,7 @@ for (const [where, dark] of LOOKS) run("a team that asks for more, " + where + (
   const x = await go({ who: here(leo), where, dark, at: "/", as: { email: "leo@sunny-shop.com" } }), { p, see, press, shot } = x;
   await see("Sunny Shop uses company sign-in"); await shot("40-needs-company"); await x.fits(); await p.keyboard.press("Escape"); await see("Sunny Shop uses company sign-in");
   await press("Continue to your company");
-  if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); await see("I’m done"); await shot("41-needs-company-browser"); await press("I’m done"); await p.waitForSelector(".ts-err"); await w.call(w.company(url, x.ctl.as)); await press("I’m done"); }
+  if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); await see("I’m done"); await shot("41-needs-company-browser"); await press("I’m done"); await see("You are not signed in there yet."); await shot("41-not-yet"); await x.fits(); await w.call(w.company(url, x.ctl.as)); await press("I’m done"); }
   await p.waitForFunction(() => !document.querySelector(".ts-dlg") && document.getElementById("gfShell") && !document.getElementById("gfShell").hidden && !location.hash); await p.waitForTimeout(600); assert.equal(await p.locator(".ts-dlg").count(), 0);
   // Two steps asked for: set up here, and the team opens.
   await w.sec(t.owner, t.id, "sso", { need: false }); await w.sec(t.owner, t.id, "mfa", { on: true, also: true });
@@ -140,6 +140,6 @@ for (const [where, dark] of LOOKS) run("a team that asks for more, " + where + (
 run("a second step about to come off is said, and stopped", async (w, go) => {
   w.env.CODER_PLANS = "on";
   const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), leo = await w.twoStep(await w.join(t.owner, t.id, "leo@sunny-shop.com")); await w.call("/api/coder/projects", { who: leo, team: t.id });
-  const o = await go({ who: t.owner }); await o.press("2 of 2 people have it", ".ts"); await o.press("Lost it?"); await o.see("Turn off leo’s second step?"); await o.shot("50-reset"); await o.press("Turn it off in 24 hours"); await o.see("asked by ana"); await o.shot("51-reset-asked");
-  const x = await go({ who: leo }); await x.see("asked to turn off your two-step sign-in", ".ts-note"); await x.shot("52-reset-told"); await x.fits(); await x.press("Keep it on", ".ts-note"); await x.p.waitForFunction(() => !document.querySelector(".ts-note")); assert.deepEqual(w.kept(t.id).sec.resets, {});
+  const o = await go({ who: inside(t.owner, t.id) }); await o.press("2 of 2 people have it", ".ts"); await o.press("Lost it?"); await o.see("Turn off leo’s second step?"); await o.shot("50-reset"); await o.press("Turn it off in 24 hours"); await o.see("asked by ana"); await o.shot("51-reset-asked");
+  const x = await go({ who: leo, at: "/" }); await x.see("asked to turn off your two-step sign-in", ".ts-note"); await x.shot("52-reset-told"); await x.fits(); await x.press("Keep it on", ".ts-note"); await x.p.waitForFunction(() => !document.querySelector(".ts-note")); assert.deepEqual(w.kept(t.id).sec.resets, {});
 });

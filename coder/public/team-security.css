@@ -15,14 +15,14 @@ html[data-theme="dark"] { --ts-bg: #2e2d2b; --ts-ln: #43413c; --ts-ed: #55524c; 
 .ts-bt.is-main:hover:not(:disabled) { background: var(--ts-dk); opacity: .88; }
 .ts-bt.is-sm { min-height: 32px; padding: 4px 13px; font-size: 13.5px; }
 .ts-bt:disabled, .ts-sw:disabled { opacity: .5; cursor: default; }
-.ts-ln { border: 0; background: none; padding: 6px 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+.ts-ln { border: 0; background: none; padding: 6px 2px; font: 500 14px/1.4 Inter, system-ui, sans-serif; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
 .ts-ln.is-bad { color: var(--ts-bad); text-decoration: none; }
 .ts-g .ts-ln { padding: 0; font-size: 13px; color: var(--ts-dm); }
 .ts-bt:focus-visible, .ts-ln:focus-visible, .ts-sw:focus-visible, .ts-in:focus-visible, .ts-pick:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
-.ts-sw { width: 42px; height: 24px; border-radius: 99px; border: 0; background: var(--ts-off); position: relative; flex: none; cursor: pointer; padding: 0; transition: background .15s; }
-.ts-sw::after { content: ""; position: absolute; width: 20px; height: 20px; border-radius: 50%; background: #fff; left: 2px; top: 2px; transition: transform .15s; }
+.ts-sw { width: 36px; height: 20px; border-radius: 99px; border: 0; background: var(--ts-off); position: relative; flex: none; cursor: pointer; padding: 0; transition: background .15s; }
+.ts-sw::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; left: 2px; top: 2px; transition: transform .15s; }
 .ts-sw[aria-checked="true"] { background: var(--ts-dk); }
-.ts-sw[aria-checked="true"]::after { transform: translateX(18px); }
+.ts-sw[aria-checked="true"]::after { transform: translateX(16px); }
 html[data-theme="dark"] .ts-sw[aria-checked="true"]::after { background: #1f1e1d; }
 .ts-err { color: var(--ts-bad); font-size: 14px; }
 .ts-ok { color: var(--ts-ok); font-size: 14px; }

@@ -115,7 +115,12 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
   const by = user.id;
   // (What a person needs to get back in is not behind the thing they are missing. Only being in the team is asked for these three.)
   const mine = async () => { const r = await team(env, id, "sec.mine", { uid: by }, now); if (!r.ok) throw new PlaceStop("gone"); return r; };
-  if (what === "mine") { const { provider, ...r } = await mine(); return json({ ...r, two: !!(user.how && user.how.two) }); }
+  if (what === "mine") {
+    const { provider, ...r } = await mine();
+    // (`stop`: what still keeps this session out of the team, so "I'm done" can say it isn't done yet.)
+    const stop = await memberNow(env, id, { uid: by }, { user, request }).then(() => "", (e) => { if (!(e instanceof PlaceStop)) throw e; return e.why; });
+    return json({ ...r, two: !!(user.how && user.how.two), stop });
+  }
   if (what === "go") {
     const test = b.test === true;
     if (!test) await mine(); else if (!can(await memberNow(env, id, { uid: by }, { user, request }), "secure")) return refused({ why: "role" });

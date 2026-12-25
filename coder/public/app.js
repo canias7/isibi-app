@@ -211,8 +211,9 @@
   }
   /** `/?company=<domain>` (the link a company puts on its own page of apps), and what the sign-in service says when an answer was no good. */
   function companyReturn() {
+    if (!location.search && !/gf_sso/.test(location.hash || '')) return false;
     const q = new URLSearchParams(location.search), h = new URLSearchParams(String(location.hash || '').slice(1)), W = window.gfSecurity;
-    const name = String(q.get('company') || '').toLowerCase(), bad = q.get('error_code') || q.get('error'), w = h.get('gf_sso');
+    const name = String(q.get('company') || '').toLowerCase(), bad = [q.get('error'), q.get('error_code')].join(' ').trim(), w = h.get('gf_sso');
     if (!name && !bad && !w) return false;
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
     if (!name && !w && !/saml|sso|server_error|invalid_request|validation|access_denied/.test(bad)) return false;
