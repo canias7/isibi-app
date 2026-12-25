@@ -10,16 +10,16 @@
 // one sent again after a lost answer is the first one.
 import { team } from "./team-ledger.mjs";
 import { memberNow, mayWrite, PlaceStop, PLACE_WORDS, TEAM_ID } from "./team-place.mjs";
-import { M, RATES, REPO, cleanText, cleanGroup, fileKey, picKey, shareKey, roomDir } from "./messages-config.mjs";
-import { askedOf, askText, sendAsk, lookAsk, stopAsk } from "./messages-ai.mjs";
+import { M, RATES, cleanText, cleanGroup, fileKey, picKey, shareKey, roomDir } from "./messages-config.mjs";
+import { called, askText, sendAsk, lookAsk, stopAsk } from "./messages-ai.mjs";
 import { quietNow, cleanQuiet, pushTo } from "./messages-notify.mjs";
 import { attachName } from "./coder-attach.mjs";
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS people (uid TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, place TEXT NOT NULL, pic INTEGER NOT NULL, does TEXT NOT NULL, here INTEGER NOT NULL, gone INTEGER NOT NULL, quiet TEXT NOT NULL DEFAULT '');
-CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, pic INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL, at INTEGER NOT NULL, repo TEXT NOT NULL DEFAULT '', pair TEXT UNIQUE, ver INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS inchat (chat TEXT NOT NULL, uid TEXT NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL, notify TEXT NOT NULL DEFAULT '', archived INTEGER NOT NULL DEFAULT 0, out INTEGER NOT NULL DEFAULT 0, mate TEXT NOT NULL DEFAULT '', PRIMARY KEY (chat, uid));
+CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, pic INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL, at INTEGER NOT NULL, pair TEXT UNIQUE, ver INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS inchat (chat TEXT NOT NULL, uid TEXT NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL, notify TEXT NOT NULL DEFAULT '', archived INTEGER NOT NULL DEFAULT 0, out INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (chat, uid));
 CREATE INDEX IF NOT EXISTS inchat_uid ON inchat (uid, out);
 CREATE TABLE IF NOT EXISTS msgs (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, chat TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, low TEXT NOT NULL, extra TEXT NOT NULL, reply TEXT NOT NULL, edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, nonce TEXT UNIQUE, ver INTEGER NOT NULL DEFAULT 1, rev INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS msgs_chat ON msgs (chat, n);
@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS msgs_rev ON msgs (rev);
 CREATE TABLE IF NOT EXISTS reacts (msg TEXT NOT NULL, uid TEXT NOT NULL, emoji TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (msg, uid, emoji));
 CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, chat TEXT NOT NULL, uid TEXT NOT NULL, msg TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS files_msg ON files (msg);
-CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, ask TEXT NOT NULL, chat TEXT NOT NULL, uid TEXT NOT NULL, who TEXT NOT NULL, stage TEXT NOT NULL, ai TEXT NOT NULL, repo TEXT NOT NULL, turn INTEGER NOT NULL, at INTEGER NOT NULL, next INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, ask TEXT NOT NULL, chat TEXT NOT NULL, uid TEXT NOT NULL, stage TEXT NOT NULL, ai TEXT NOT NULL, name TEXT NOT NULL, sent TEXT NOT NULL DEFAULT '', since INTEGER NOT NULL DEFAULT 0, turn INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, next INTEGER NOT NULL);
 `;
 const id = (p) => p + [...crypto.getRandomValues(new Uint8Array(10))].map((x) => x.toString(16).padStart(2, "0")).join("");
 const no = (why, more = {}) => ({ ok: false, why, ...more });
@@ -97,7 +97,7 @@ export class MessagesRoom {
   drop(keys) { const b = this.env.CODER_BUCKET; if (b && keys.length) this.state.waitUntil((async () => { for (let i = 0; i < keys.length; i += 1000) await b.delete(keys.slice(i, i + 1000)); })().catch((e) => console.log("messages: " + String(e && e.message).slice(0, 120)))); }
   person(uid) { return this.one("SELECT * FROM people WHERE uid = ? AND here = 1", String(uid || "")); }
   /** This person in this chat now, or null: the same for a chat that is not there. */
-  seat(chat, uid) { return typeof chat === "string" ? this.one("SELECT i.*, c.kind, c.name, c.by, c.repo, c.ver FROM inchat i JOIN chats c ON c.id = i.chat WHERE i.chat = ? AND i.uid = ? AND i.out = 0", chat, String(uid || "")) : null; }
+  seat(chat, uid) { return typeof chat === "string" ? this.one("SELECT i.*, c.kind, c.name, c.by, c.ver FROM inchat i JOIN chats c ON c.id = i.chat WHERE i.chat = ? AND i.uid = ? AND i.out = 0", chat, String(uid || "")) : null; }
   /** A message this person can see, with their seat. */
   mine(mid, uid) { const m = typeof mid === "string" ? this.msg(mid) : null, s = m && this.seat(m.chat, uid); return s && m.n > s.since ? { m, s } : null; }
   inside(chat) { return this.rows("SELECT uid, since, seen, notify, archived FROM inchat WHERE chat = ? AND out = 0", chat); }
@@ -119,7 +119,7 @@ export class MessagesRoom {
       const q = this.msg(m.reply);
       if (!q || q.n <= since) out.reply = { id: "", uid: "", text: "", gone: q ? "early" : "deleted" };
       else if (q.deleted) out.reply = { id: m.reply, uid: q.uid, text: "", gone: "deleted" };
-      else { const x = parse(q.extra); out.reply = { id: m.reply, uid: q.uid, ...(x.ai ? { ai: x.ai.who } : {}), text: q.text.slice(0, 200) || (x.files && x.files.length ? x.files[0].name : x.share ? x.share.title : "") }; }
+      else { const x = parse(q.extra); out.reply = { id: m.reply, uid: q.uid, ...(x.ai ? { ai: x.ai.name } : {}), text: q.text.slice(0, 200) || (x.files && x.files.length ? x.files[0].name : x.share ? x.share.title : "") }; }
     }
     const r = this.rows("SELECT uid, emoji FROM reacts WHERE msg = ? ORDER BY at", m.id);
     if (r.length) { out.reacts = {}; for (const x of r) (out.reacts[x.emoji] = out.reacts[x.emoji] || []).push(x.uid); }
@@ -128,14 +128,14 @@ export class MessagesRoom {
     if (e.nonce && m.uid === uid) out.nonce = e.nonce;
     if (e.share) out.share = { id: e.share.off ? "" : e.share.id, kind: e.share.kind, title: e.share.title, ...(e.share.off ? { off: true } : {}) };
     // (What it needs, its chat, and pages only they can open are the asker's alone; the others see that it works, then its answer.)
-    if (e.ai) { const { chat, needs, error, pages = [], ...a } = e.ai; out.ai = m.uid === uid ? { ...a, chat, needs, error, pages } : { ...a, state: ["needs", "repo", "wait"].includes(a.state) ? "working" : a.state, pages: pages.filter((p) => p.shared && p.link) }; }
+    if (e.ai) { const { chat, needs, error, pages = [], ...a } = e.ai; out.ai = m.uid === uid ? { ...a, chat, needs, error, pages } : { ...a, state: ["needs", "wait"].includes(a.state) ? "working" : a.state, pages: pages.filter((p) => p.shared && p.link) }; }
     return out;
   }
   chatFor(cid, uid) {
     const c = this.one(PRESENT, cid), people = this.inside(cid), me = people.find((p) => p.uid === uid), last = this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", cid, me.since);
     if (c.kind === "dm" && !last && c.by !== uid) return null;
     const unread = this.one("SELECT count(*) AS k FROM (SELECT 1 FROM msgs WHERE chat = ? AND n > ? AND (uid <> ? OR kind = 'ai') AND deleted = 0 AND kind <> 'note' LIMIT 100)", cid, Math.max(me.seen, me.since), uid).k;
-    return { id: cid, kind: c.kind, name: c.name, pic: c.pic, by: c.by, at: c.at, repo: c.repo, ver: c.ver, unread, notify: me.notify || (c.kind === "dm" ? "all" : "me"), archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? this.look(last, uid, me.since) : null };
+    return { id: cid, kind: c.kind, name: c.name, pic: c.pic, by: c.by, at: c.at, ver: c.ver, unread, notify: me.notify || (c.kind === "dm" ? "all" : "me"), archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? this.look(last, uid, me.since) : null };
   }
   chats(uid) { return this.rows("SELECT chat FROM inchat WHERE uid = ? AND out = 0", uid).map((c) => this.chatFor(c.chat, uid)).filter(Boolean).sort((a, b) => (b.last ? b.last.n : 0) - (a.last ? a.last.n : 0)); }
   people() { const here = this.hereNow(); return this.rows("SELECT uid, name, role, does, pic, here, gone FROM people").map((p) => ({ uid: p.uid, name: p.gone ? "Former member" : p.name, role: p.role, does: p.does, pic: p.pic, in: !!p.here, here: here.has(p.uid) })); }
@@ -217,18 +217,18 @@ export class MessagesRoom {
     this.sql.exec("UPDATE msgs SET text = ?, low = ?, extra = ?, edited = ?, deleted = ?, ver = ver + 1, rev = ?, n = ? WHERE id = ?", x.text, x.text.toLowerCase(), x.extra, x.edited, x.deleted, this.up("rev"), x.n, m.id);
   }
   /** Who is named in a message: by @name (the longest name first), or all of them by @everyone. */
-  namedIn(text, seats) {
+  namedIn(text, seats, mates = []) {
     const out = new Set();
     if (!text.includes("@")) return out;
     if (/(^|[^\w@])@(everyone|channel|all)(?!\w)/i.test(text)) for (const s of seats) out.add(s.uid);
     let left = text;
-    const l = seats.map((s) => ({ uid: s.uid, name: this.named(s.uid).toLowerCase() })).filter((x) => x.name);
+    const not = new Set(mates.map((m) => m.name.toLowerCase())), l = seats.map((s) => ({ uid: s.uid, name: this.named(s.uid).toLowerCase() })).filter((x) => x.name && !not.has(x.name));
     for (const n of [...new Set(l.map((x) => x.name))].sort((a, b) => b.length - a.length)) { const re = new RegExp("(^|[^\\p{L}\\p{N}@])@" + esc(n) + "(?![\\p{L}\\p{N}])", "giu"), was = left; left = left.replace(re, "$1 "); if (left !== was) for (const x of l) if (x.name === n) out.add(x.uid); }
     return out;
   }
   /** Who is told of a message, by each one's choice for the chat, and not in their quiet hours; pushed to those with no page in front of them. */
   tell(m, chat, seats, named, replied) {
-    const tell = new Set(), push = [], e = parse(m.extra), from = e.ai ? (e.ai.who === "mate" ? "Mate" : "Coder") : this.named(m.uid);
+    const tell = new Set(), push = [], e = parse(m.extra), from = e.ai ? e.ai.name : this.named(m.uid);
     for (const s of seats) {
       if (s.uid === m.uid && !e.ai) continue;
       const how = s.notify || (chat.kind === "dm" ? "all" : "me"), p = this.person(s.uid);
@@ -243,7 +243,7 @@ export class MessagesRoom {
     return tell;
   }
 
-  // ── what does its work later: asks of Coder and Mate, a daily tidy, and the end of a deleted team ──
+  // ── what does its work later: asks of Mates, a daily tidy, and the end of a deleted team ──
   arm() {
     const j = this.one("SELECT min(next) AS t FROM jobs").t, [deleted, until] = this.get("deleted", [0, 0]);
     this.state.storage.setAlarm(Math.max(Date.now() + 50, Math.min(this.get("tidy", 0) + M.day, j === null ? Infinity : j, deleted ? until : Infinity)));
@@ -288,29 +288,28 @@ export class MessagesRoom {
     const end = (state, text, more = {}) => { this.sql.exec("DELETE FROM jobs WHERE id = ?", j.id); this.bubble(j.id, { state, needs: "", ...more }, text); }, fail = (why) => end("failed", "", { error: why });
     const there = () => !!this.one("SELECT 1 FROM jobs WHERE id = ?", j.id), got = this.mine(j.ask, j.uid);
     if (!got || got.m.deleted) return fail("The message was deleted.");
-    if (parse(this.msg(j.id).extra).ai.state === "repo") return fail("No repository was chosen.");
     let person;
     try { person = await memberNow(this.env, this.team, { uid: j.uid }); const w = mayWrite(person); if (w) throw w; } catch (e) { if (e instanceof PlaceStop) return fail(PLACE_WORDS[e.why]); throw e; }
     const who = { id: person.place, email: person.email, person: person.uid, place: person }, b = this.env.CODER_BUCKET, age = Date.now() - j.at, old = age > M.askMs;
     if (j.stage === "send") {
-      const { m, s } = got, along = this.chain(m, s, j.ai), files = this.rows("SELECT * FROM files WHERE msg = ?", m.id);
-      const r = await sendAsk(b, this.coder, who, { who: j.who, ai: j.ai, repo: j.repo, title: askText(m.text, []).split("\n")[0].slice(0, 60), text: askText(m.text, along, { chat: s.kind === "dm" ? "between two people" : s.name, n: j.id }), mid: "team-" + j.id, n: along.length ? j.id : "", private: s.kind !== "all",
-        files: files.map((f) => ({ name: f.name, bytes: async () => { const o = await b.get(fileKey(this.team, f.id)); return o ? o.arrayBuffer() : null; } })) },
-      async (ai) => { this.sql.exec("UPDATE jobs SET ai = ? WHERE id = ?", ai, j.id); if (j.who === "mate") this.sql.exec("UPDATE inchat SET mate = ? WHERE chat = ? AND uid = ?", ai, j.chat, j.uid); });
-      if (!there()) { if (r.turn) await stopAsk(this.coder, who, r.ai); return; } // (its message was deleted meanwhile)
+      const { m, s } = got, along = this.chain(m, s, j.ai), files = this.rows("SELECT * FROM files WHERE msg = ?", m.id), text = askText(m.text, along, { chat: s.kind === "dm" ? "between two people" : s.name, n: j.id, name: j.name });
+      // (What is sent is kept first: it is how its answer is told from the rest of that chat.)
+      this.sql.exec("UPDATE jobs SET sent = ? WHERE id = ?", text.slice(0, 4000), j.id);
+      const r = await sendAsk(b, this.coder, who, { ai: j.ai, text, mid: "team-" + j.id, n: along.length ? j.id : "", private: s.kind !== "all", files: files.map((f) => ({ name: f.name, bytes: async () => { const o = await b.get(fileKey(this.team, f.id)); return o ? o.arrayBuffer() : null; } })) });
+      if (!there()) { if (r.turn) await stopAsk(this.coder, who, j.ai); return; } // (its message was deleted meanwhile)
       if (r.error) return fail(r.error);
-      if (r.wait && old) return fail("There was no computer for it for a day.");
-      if (r.wait) this.sql.exec("UPDATE jobs SET ai = ?, next = ? WHERE id = ?", r.ai, Date.now() + 15_000, j.id);
-      else this.sql.exec("UPDATE jobs SET ai = ?, stage = 'look', turn = ?, next = ? WHERE id = ?", r.ai, r.turn, Date.now() + 5000, j.id);
-      return this.bubble(j.id, { state: r.wait ? "wait" : "working", chat: r.ai });
+      if (r.wait && old) return fail("It was busy for a whole day. Ask it again.");
+      if (r.wait) this.sql.exec("UPDATE jobs SET next = ? WHERE id = ?", Date.now() + 15_000, j.id);
+      else this.sql.exec("UPDATE jobs SET stage = 'look', turn = ?, since = ?, next = ? WHERE id = ?", r.turn, r.from, Date.now() + 5000, j.id);
+      return this.bubble(j.id, { state: r.wait ? "wait" : "working" });
     }
-    const s = await lookAsk(b, this.coder, who, j), title = j.who === "mate" ? "" : s.title || "";
+    const s = await lookAsk(b, this.coder, who, { ai: j.ai, turn: j.turn, from: j.since, sent: j.sent });
     if (!there()) return;
-    if (s.state === "done") return end("done", s.text, { title, pages: s.pages, ...(s.more ? { more: true } : {}) });
+    if (s.state === "done") return end("done", s.text, { pages: s.pages, ...(s.more ? { more: true } : {}), ...(s.elsewhere ? { elsewhere: true } : {}) });
     if (s.state === "failed") return fail(s.text);
     if (old) return fail("It is still not done after a day. Open it to see where it stands.");
     this.sql.exec("UPDATE jobs SET next = ? WHERE id = ?", Date.now() + (age < 60_000 ? 5000 : age < 600_000 ? 12_000 : 30_000), j.id);
-    this.bubble(j.id, { state: s.state, title, needs: s.state === "needs" ? String(s.kind || "answer") : "" });
+    this.bubble(j.id, { state: s.state, needs: s.state === "needs" ? String(s.kind || "answer") : "" });
   }
   /** Up the line of replies from a message, nearest first: only this chat's, and only what this person can see. */
   *above(m, s) { for (let at = m.reply, i = 0; at && i < M.chain; i++) { const q = this.one("SELECT * FROM msgs WHERE id = ? AND chat = ? AND n > ?", at, m.chat, s.since); if (!q) return; yield { q, e: parse(q.extra) }; at = q.reply; } }
@@ -319,12 +318,12 @@ export class MessagesRoom {
     const out = [];
     for (const { q, e } of this.above(m, s)) {
       if (ai && e.ai && q.uid === m.uid && e.ai.chat === ai) break;
-      if (!q.deleted) out.push({ name: e.ai ? (e.ai.who === "mate" ? "Mate" : "Coder") : this.named(q.uid), text: [q.text, ...(e.files || []).map((f) => "[file: " + f.name + "]"), ...(e.share ? ["[shared a chat: " + e.share.title + "]"] : [])].filter(Boolean).join("\n") });
+      if (!q.deleted) out.push({ name: e.ai ? e.ai.name + " (" + this.named(q.uid) + "'s Mate)" : this.named(q.uid), text: [q.text, ...(e.files || []).map((f) => "[file: " + f.name + "]"), ...(e.share ? ["[shared a chat: " + e.share.title + "]"] : [])].filter(Boolean).join("\n") });
     }
     return out.reverse();
   }
-  /** Which chat of that person an ask goes on in: the one whose answer they reply to, somewhere up the line; Mate's is one for each chat. */
-  goesOn(m, who, s) { for (const { q, e } of this.above(m, s)) if (e.ai && q.uid === m.uid && e.ai.who === who && e.ai.chat) return e.ai.chat; return who === "mate" ? s.mate : ""; }
+  /** Teammates' Mates that have answered in a chat, as this person sees it: { name, uid }. */
+  others(chat, uid, since) { return this.rows("SELECT uid, extra FROM msgs WHERE chat = ? AND kind = 'ai' AND uid <> ? AND n > ? AND deleted = 0 ORDER BY n DESC LIMIT 200", chat, uid, since).map((x) => ({ uid: x.uid, name: parse(x.extra).ai.name })); }
   async stops(me, ids) { try { const p = await memberNow(this.env, this.team, { uid: me.uid }); for (const x of ids) await stopAsk(this.coder, { id: p.place, email: p.email, person: p.uid, place: p }, x); } catch { /* it ends by itself */ } }
 }
 
@@ -365,14 +364,15 @@ op("send", function (me, b) {
   if (files.some((x) => !x)) return no("file");
   let to = null;
   if (b.reply) { to = this.mine(b.reply, me.uid); if (!to || to.m.chat !== b.chat || to.m.kind === "note") return no("reply"); }
-  const asks = share ? [] : askedOf(text);
+  // (`own`: the writer's Mates, looked up by this server; `mates`: which of them they picked from the list.)
+  const { call: asks, quiet } = share ? { call: [], quiet: [] } : called(text, { own: b.own || [], picked: Array.isArray(b.mates) ? b.mates : [], people: seats.map((x) => this.named(x.uid)), others: text.includes("@") ? this.others(b.chat, me.uid, s.since) : [] });
   if (asks.length && this.slow(me.uid, "ask")) return no("asks");
   const { m, ais } = this.whole(() => {
     const m = this.put(b.chat, me.uid, share ? "share" : "text", text, { nonce: String(b.nonce), ...(files.length ? { files: files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, ...(f.w ? { w: f.w, h: f.h } : {}) })) } : {}), ...(share ? { share: { id: share.id, kind: share.kind, title: share.title } } : {}) }, to ? to.m.id : "", nonce);
     for (const f of files) this.sql.exec("UPDATE files SET msg = ? WHERE id = ?", m.id, f.id);
-    const ais = asks.map((who) => {
-      const ai = this.goesOn(m, who, s), ready = who === "mate" || !!ai || !!s.repo, x = this.put(b.chat, me.uid, "ai", "", { ai: { who, state: ready ? "working" : "repo", chat: ai } }, m.id), now = Date.now();
-      this.sql.exec("INSERT INTO jobs (id, ask, chat, uid, who, stage, ai, repo, turn, at, next) VALUES (?, ?, ?, ?, ?, 'send', ?, ?, 0, ?, ?)", x.id, m.id, b.chat, me.uid, who, ai, s.repo, now, ready ? now : now + 7 * M.day);
+    const ais = asks.map((mate) => {
+      const x = this.put(b.chat, me.uid, "ai", "", { ai: { name: mate.name, shape: mate.shape, state: "working", chat: mate.id } }, m.id), now = Date.now();
+      this.sql.exec("INSERT INTO jobs (id, ask, chat, uid, stage, ai, name, at, next) VALUES (?, ?, ?, ?, 'send', ?, ?, ?, ?)", x.id, m.id, b.chat, me.uid, mate.id, mate.name, now, now);
       return x;
     });
     this.sql.exec("UPDATE inchat SET seen = ? WHERE chat = ? AND uid = ?", this.get("n", 0), b.chat, me.uid);
@@ -380,10 +380,10 @@ op("send", function (me, b) {
     return { m, ais };
   });
   if (first && s.kind === "dm") this.lists(seats.map((x) => x.uid).filter((u) => u !== me.uid));
-  this.out(m.id, this.tell(m, s, seats, this.namedIn(text, seats), to ? to.m.uid : ""));
+  this.out(m.id, this.tell(m, s, seats, this.namedIn(text, seats, asks), to ? to.m.uid : ""));
   for (const x of ais) this.out(x.id);
   if (ais.length) this.arm();
-  return { ok: true, m: this.look(m, me.uid, s.since), ...(ais.length ? { ais: ais.map((x) => this.look(x, me.uid, s.since)) } : {}) };
+  return { ok: true, m: this.look(m, me.uid, s.since), ...(ais.length ? { ais: ais.map((x) => this.look(x, me.uid, s.since)) } : {}), ...(quiet.length ? { quiet } : {}) };
 }, { writes: true });
 op("edit", function (me, { id: mid, text: t, ver }) {
   const g = this.mine(mid, me.uid); if (!g) return no("gone");
@@ -461,17 +461,16 @@ op("group", function (me, b) {
   this.lists([me.uid, ...people]);
   return { ok: true, id: c, chat: this.chatFor(c, me.uid) };
 }, { writes: true, rate: "group" });
-/** A chat's name, picture and Coder's repository. Two people at once: the second is told, and sees what it is now. */
+/** A group's name and picture. Two people at once: the second is told, and sees what it is now. */
 op("set", function (me, b) {
   const s = this.seat(b.chat, me.uid); if (!s) return no("gone");
   if (Number(b.ver) !== s.ver) return no("ver", { chat: this.chatFor(b.chat, me.uid) });
-  if ((b.name !== undefined || b.pic !== undefined) && s.kind !== "group") return no("role");
-  const name = b.name === undefined ? s.name : cleanGroup(b.name), repo = b.repo === undefined ? s.repo : String(b.repo);
-  if (!name && s.kind !== "dm") return no("name");
-  if (repo && repo !== "none" && !REPO.test(repo)) return no("bad");
+  if (s.kind !== "group") return no("role");
+  const name = b.name === undefined ? s.name : cleanGroup(b.name);
+  if (!name) return no("name");
   const rows = [];
   this.whole(() => {
-    this.sql.exec("UPDATE chats SET name = ?, repo = ?, ver = ver + 1 WHERE id = ?", name, repo, b.chat);
+    this.sql.exec("UPDATE chats SET name = ?, ver = ver + 1 WHERE id = ?", name, b.chat);
     if (name !== s.name) rows.push(this.note(b.chat, me.uid, "named", { name }));
     if (b.pic !== undefined) { this.sql.exec("UPDATE chats SET pic = ? WHERE id = ?", b.pic ? Date.now() : 0, b.chat); rows.push(this.note(b.chat, me.uid, "pic")); }
     this.up("rev");
@@ -486,7 +485,7 @@ op("add", function (me, b) {
   const add = people.filter((u) => !into.has(u));
   if (add.length) {
     // (What was written before they came stays between those who were there.)
-    const m = this.whole(() => { const n = this.get("n", 0); for (const u of add) this.sql.exec("INSERT INTO inchat (chat, uid, since, seen) VALUES (?, ?, ?, ?) ON CONFLICT (chat, uid) DO UPDATE SET out = 0, since = excluded.since, seen = excluded.seen, archived = 0, notify = '', mate = ''", b.chat, u, n, n); this.sql.exec("UPDATE chats SET ver = ver + 1 WHERE id = ?", b.chat); return this.note(b.chat, me.uid, "added", { who: add }); });
+    const m = this.whole(() => { const n = this.get("n", 0); for (const u of add) this.sql.exec("INSERT INTO inchat (chat, uid, since, seen) VALUES (?, ?, ?, ?) ON CONFLICT (chat, uid) DO UPDATE SET out = 0, since = excluded.since, seen = excluded.seen, archived = 0, notify = ''", b.chat, u, n, n); this.sql.exec("UPDATE chats SET ver = ver + 1 WHERE id = ?", b.chat); return this.note(b.chat, me.uid, "added", { who: add }); });
     this.lists(this.inside(b.chat).map((p) => p.uid)); this.out(m.id);
   }
   return { ok: true, chat: this.chatFor(b.chat, me.uid) };
@@ -560,15 +559,7 @@ op("unshare", function (me, { id: mid }) {
   return { ok: true };
 }, { rate: "change" });
 
-// An ask of Coder: where it works, chosen by the one who asked; or stopped by them.
-op("where", function (me, { id: mid, repo, always }) {
-  const g = this.mine(mid, me.uid), j = this.one("SELECT * FROM jobs WHERE id = ? AND uid = ?", String(mid), me.uid); if (!g || !j || parse(g.m.extra).ai.state !== "repo") return no("gone");
-  if (repo !== "none" && !REPO.test(String(repo || ""))) return no("bad");
-  this.sql.exec("UPDATE jobs SET repo = ?, at = ?, next = ? WHERE id = ?", repo, Date.now(), Date.now(), j.id);
-  if (always === true) { this.sql.exec("UPDATE chats SET repo = ?, ver = ver + 1 WHERE id = ?", repo, j.chat); this.lists(this.inside(j.chat).map((p) => p.uid)); }
-  this.bubble(j.id, { state: "working" }); this.arm();
-  return { ok: true };
-}, { writes: true, rate: "change" });
+/** A Mate at work, stopped by its person. */
 op("halt", async function (me, { id: mid }) {
   const g = this.mine(mid, me.uid), j = this.one("SELECT * FROM jobs WHERE id = ? AND uid = ?", String(mid), me.uid); if (!g || !j) return no("gone");
   this.sql.exec("DELETE FROM jobs WHERE id = ?", j.id);
@@ -579,5 +570,5 @@ op("halt", async function (me, { id: mid }) {
 /** A person's own copy of the chats they are in, a part at a time. */
 op("export", function (me, { after }) {
   const l = this.rows("SELECT m.*, i.since AS s0 FROM msgs m JOIN inchat i ON i.chat = m.chat AND i.uid = ? AND i.out = 0 WHERE m.n > ? AND m.n > i.since AND m.deleted = 0 AND m.kind <> 'note' ORDER BY m.n LIMIT 500", me.uid, Number(after) || 0);
-  return { ok: true, next: l.length === 500 ? l.at(-1).n : 0, ...(Number(after) ? {} : { chats: this.chats(me.uid).map((c) => ({ id: c.id, name: c.kind === "dm" ? this.named(c.people.find((u) => u !== me.uid)) : c.name })) }), messages: l.map((m) => { const e = parse(m.extra); return { chat: m.chat, at: m.at, from: e.ai ? (e.ai.who === "mate" ? "Mate" : "Coder") : this.named(m.uid), text: m.text, ...(e.files ? { files: e.files.map((f) => f.name) } : {}), ...(e.share ? { shared: e.share.title } : {}) }; }) };
+  return { ok: true, next: l.length === 500 ? l.at(-1).n : 0, ...(Number(after) ? {} : { chats: this.chats(me.uid).map((c) => ({ id: c.id, name: c.kind === "dm" ? this.named(c.people.find((u) => u !== me.uid)) : c.name })) }), messages: l.map((m) => { const e = parse(m.extra); return { chat: m.chat, at: m.at, from: e.ai ? e.ai.name + " (" + this.named(m.uid) + "'s Mate)" : this.named(m.uid), text: m.text, ...(e.files ? { files: e.files.map((f) => f.name) } : {}), ...(e.share ? { shared: e.share.title } : {}) }; }) };
 }, { rate: "look" });

@@ -8,18 +8,18 @@
 //   POST /messages/<team>/ticket         { ticket } good for one line, for a minute
 //   GET  /messages/<team>/live           the line: a WebSocket, asked for with the ticket (never with the sign-in)
 //   GET  /messages/<team>/chat?id=&before=|around=      a chat's messages       GET …/find?q=&before=   words in them
-//   POST /messages/<team>/<what>         send edit delete react read · dm group set add out own · where halt · unshare share
+//   POST /messages/<team>/<what>         send edit delete react read · dm group set add out own · halt · unshare share
 //   POST /messages/<team>/files?chat=    one file's bytes (x-file-name), then its id goes with a message   GET …/files/<id>
 //   POST /messages/<team>/pic?chat=&ver= a group's picture      GET …/pic/<chat>
 //   GET  /messages/<team>/shared/<id>    a chat somebody shared, to read        GET …/chats   the person's own, to share one
-//   GET  /messages/<team>/repos          their repositories, for an ask of Coder
+//   GET  /messages/<team>/mates          the person's own Mates, for @ in the message box
 //   GET  /messages/<team>/export?after=  their own copy of their chats
 import { memberNow, PlaceStop, stopAnswer, TEAM_ID } from "./team-place.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { sniffImage } from "./coder-profile.mjs";
 import { getJson, putJson } from "./coder-store.mjs";
 import { readable } from "./team-chats.mjs";
-import { closePrivate, withoutLines, asPerson } from "./messages-ai.mjs";
+import { closePrivate, withoutLines, asPerson, matesOf } from "./messages-ai.mjs";
 import { M, messagesOn, room, fileKey, picKey, shareKey } from "./messages-config.mjs";
 
 export const MESSAGES_PATH = "/api/coder/messages";
@@ -33,7 +33,7 @@ const WHY = {
 };
 const refuse = (r) => { const w = WHY[r.why] || WHY.gone, { ok, ...more } = r; return json({ ...more, error: w[0] }, w[1]); };
 const send = (r) => (r.ok ? json(r) : refuse(r));
-const POSTS = new Set(["send", "edit", "delete", "react", "read", "dm", "group", "set", "add", "out", "own", "where", "halt", "unshare", "ticket"]);
+const POSTS = new Set(["send", "edit", "delete", "react", "read", "dm", "group", "set", "add", "out", "own", "halt", "unshare", "ticket"]);
 const CHAT = /^[a-z0-9][a-z0-9-]{2,40}$/, isGif = (u) => u.length > 6 && /^GIF8[79]a$/.test(String.fromCharCode(...u.slice(0, 6)));
 /** (Whatever it is, it is only ever a file to save, or a picture by its own first bytes: nothing runs from here.) */
 const bytesOut = (body, type, name) => new Response(body, { status: 200, headers: { "content-type": type || "application/octet-stream", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "content-disposition": (type ? "inline" : "attachment") + (name ? "; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16)) : "") } });
@@ -69,7 +69,7 @@ export async function handleMessages(request, env, ctx, { authUser, coderAllowed
       case "chat": return send(await ask("chat", { chat: q.get("id") || "", before: Number(q.get("before")) || 0, around: q.get("around") || "" }));
       case "find": return send(await ask("find", { q: q.get("q") || "", before: Number(q.get("before")) || 0 }));
       case "export": return send(await ask("export", { after: Number(q.get("after")) || 0 }));
-      case "repos": { const r = await asPerson(coder, as, "/github/repos"); return json({ ok: true, repos: (Array.isArray(r.repos) ? r.repos : []).map((x) => x.repo).filter((x) => typeof x === "string").slice(0, 500), ...(r.status !== 200 ? { note: r.connect ? "Connect GitHub in Coder to work on a repository." : "Your repositories could not be loaded." } : {}) }); }
+      case "mates": { const r = await matesOf(coder, as); return json({ ok: true, mates: r.mates }); }
       case "chats": return json({ ok: true, chats: await ownChats() });
     }
     if (third && what === "files") { const f = await ask("file", { id: third }), o = f.ok && (await bucket.get(fileKey(id, third))); return o ? bytesOut(o.body, f.type, f.name) : refuse({ why: "gone" }); }
@@ -97,7 +97,9 @@ export async function handleMessages(request, env, ctx, { authUser, coderAllowed
   if (!b || typeof b !== "object" || Array.isArray(b)) return refuse({ why: "bad" });
   if (what === "share") return await share(b);
   if (!POSTS.has(what)) return json({ error: "not found" }, 404);
-  const { share: _never, ...args } = b;
+  // (Which Mates are theirs is looked up here: never taken from what was sent.)
+  const { share: _never, own: _nor, ...args } = b;
+  if (what === "send" && String(args.text || "").includes("@")) args.own = (await matesOf(coder, as)).mates;
   return send(await ask(what, args));
 
   /** The person's own Coder and Mate chats in this team, the last used first. */

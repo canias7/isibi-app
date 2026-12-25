@@ -31,7 +31,6 @@ export const shareKey = (teamId, id) => roomDir(teamId) + "shares/" + id + ".jso
 /** What somebody wrote, as kept: line breaks stay; characters that can't be seen, or that turn the line around, go. */
 export const cleanText = (s) => String(s == null ? "" : s).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\n{4,}/g, "\n\n\n").trim();
 export const cleanGroup = (s) => cleanText(s).replace(/\s+/g, " ").slice(0, M.nameMax).trim();
-export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 
 /** The room of a team, asked. Throws when it can't be reached. */
 export async function room(env, teamId, op, args = {}, who = null) {

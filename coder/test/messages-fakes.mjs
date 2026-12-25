@@ -1,4 +1,4 @@
-// Fakes for the tests of a team's Messages: the room on a real SQLite in memory, with its open lines and its alarm; Coder and Mate
+// Fakes for the tests of a team's Messages: the room on a real SQLite in memory, with its open lines and its alarm; Coder and Mates
 // scripted (no AI call, no network). The people, the team and the Worker are the teams' own fakes (team-fakes.mjs).
 import { DatabaseSync } from "node:sqlite";
 import { world } from "./team-fakes.mjs";
@@ -46,30 +46,32 @@ export function rooms(make) {
   return { all, idFromName: (n) => n, get(n) { if (!all.has(n)) all.set(n, build(n)); return { fetch: async (a, init) => { const r = all.get(n), out = await r.it.fetch(a instanceof Request ? a : new Request(a, init)); await r.settle(); return out; } }; } };
 }
 /**
- * Coder and Mate, scripted: a chat is made, takes a message, and is as the test says (`ai.turn(chat, how, text)`). What was asked, and
- * as whom, is in `ai.asked`.
+ * Coder's own API and the Mates, scripted: a Mate is there (`ai.mate`), takes a message, and is as the test says (`ai.turn`). What was
+ * asked, and as whom, is in `ai.asked`.
  */
 export function scripted(bucket) {
-  const S = { asked: [], n: 0, refuse: null };
+  const S = { asked: [], refuse: null };
   const put = (who, id, f, v) => bucket.put("coder/" + who + "/" + id + "/" + f, JSON.stringify(v)), read = (who, id, f) => bucket.json("coder/" + who + "/" + id + "/" + f);
+  /** A Mate of somebody's (`who`: their place in the team). */
+  S.mate = async (who, id, name, more = {}) => { await put(who, id, "meta.json", { id, kind: "gloopy", name, title: name, look: { shape: "cat" }, status: "idle", turn: 0, at: Date.now(), ...more }); await put(who, id, "events.json", []); return id; };
   S.coder = async (req, who) => {
     const path = new URL(req.url).pathname.replace("/api/coder", ""), b = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     S.asked.push({ m: req.method, path, b, who: who.id, person: who.person, email: who.email });
     if (S.refuse && req.method === "POST") return Response.json(S.refuse.body, { status: S.refuse.status });
-    if (path === "/github/repos") return Response.json({ ok: true, repos: [{ repo: "sunny/website" }, { repo: "sunny/shop" }] });
     if (req.method === "GET" && path === "/projects") return Response.json({ ok: true, projects: S.list || [] });
-    if (req.method === "GET" && path === "/gloopy/chats") return Response.json({ ok: true, chats: [] });
-    if (path === "/projects" || path === "/gloopy/chats") { const id = path === "/projects" ? "chat-" + (++S.n) : "gloopy-" + (++S.n), meta = { id, name: b.repo || "From scratch", ...(b.repo ? { repo: b.repo } : {}), status: "idle", turn: 0, at: Date.now() }; await put(who.id, id, "meta.json", meta); await put(who.id, id, "events.json", []); return Response.json({ ok: true, project: meta }); }
+    if (req.method === "GET" && path === "/gloopy/chats") return Response.json({ ok: true, chats: bucket.keys("coder/" + who.id + "/").filter((k) => /\/gloopy-[^/]+\/meta\.json$/.test(k)).map((k) => bucket.json(k)) });
     const m = /^\/projects\/([^/]+)\/(message|stop|state)$/.exec(path), id = m && m[1], meta = id && read(who.id, id, "meta.json");
     if (!meta) return Response.json({ error: "not found" }, { status: 404 });
     if (m[2] === "message") {
-      if (meta.status === "running") return Response.json({ error: "busy" }, { status: 409 });
+      if (meta.status === "running" && meta.mid !== b.mid) return Response.json({ error: "busy" }, { status: 409 });
       if (meta.mid !== b.mid) { Object.assign(meta, { mid: b.mid, status: "running", turn: meta.turn + 1 }); await put(who.id, id, "events.json", [...read(who.id, id, "events.json"), { type: "user", text: b.text }]); await put(who.id, id, "meta.json", meta); }
       return Response.json({ ok: true, project: meta });
     }
     if (m[2] === "stop") { await S.turn(who.id, id, "stopped", "You stopped it."); return Response.json({ ok: true }); }
     return Response.json({ ok: true, running: meta.status === "running", asking: S.asking === id, events: [], next: 0 });
   };
+  /** Its person writes in it themselves. */
+  S.own = async (who, id, text) => { const meta = read(who, id, "meta.json"); await put(who, id, "events.json", [...read(who, id, "events.json"), { type: "user", text }]); await put(who, id, "meta.json", { ...meta, status: "running", turn: meta.turn + 1, mid: "own" + meta.turn }); };
   /** The turn ends: "done", "error" or "stopped", with these words. */
   S.turn = async (who, id, how, text, more = []) => { await put(who, id, "events.json", [...read(who, id, "events.json"), ...more, { type: how, text }]); await put(who, id, "meta.json", { ...read(who, id, "meta.json"), status: "idle" }); };
   return S;
@@ -77,7 +79,7 @@ export function scripted(bucket) {
 /** The teams' world with Messages on. `w.ai`: the scripted Coder, unless `real` (then the Worker's own room, with Coder's real routes). */
 export function talk({ real = false, messages = "on", ...o } = {}) {
   installSockets();
-  const w = world({ ...o, more: { CODER_MESSAGES: messages, ...(o.more || {}) } });
+  const w = world({ ...o, more: { CODER_MESSAGES: messages, GLOOPY_ON: "on", GLOOPY_USERS: "everyone", GLOOPY_HOST_URL: "http://127.0.0.1:1", GLOOPY_HOST_SECRET: "test-only-".repeat(8), ...(o.more || {}) } });
   w.ai = scripted(w.bucket);
   w.env.TEAM_ROOM = rooms((state) => (real ? new TeamRoom(state, w.env) : new MessagesRoom(state, w.env, { coder: w.ai.coder })));
   w.room = (t) => w.env.TEAM_ROOM.all.get(t.id);

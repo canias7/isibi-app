@@ -106,13 +106,13 @@ run("an account deleted: “Former member”, and what they shared is taken back
   assert.equal((await A.msgs(all)).find((m) => m.share).share.off, true); assert.equal((await A.get("/shared/" + s.share.id)).status, 404); assert.equal(w.bucket.keys(base + "shares/").length, 0);
   assert.ok(!JSON.stringify([now, await A.msgs(all)]).includes("leo@"));
   await w.join(t, ana, w.as("tom"));
-  const line = await I.line(); await ana.post("/team/" + t.id + "/delete", { name: "Sunny Shop" }); 
+  const line = await I.line(); await ana.post("/team/" + t.id + "/delete", { confirm: "Sunny Shop" }); 
   assert.ok(w.env.TEAM.of(t.id).deleted > 0, "deleted"); assert.equal(line.open, false); assert.equal((await A.get("/start")).status, 403);
   await w.pass(t, 13 * DAY); assert.equal(w.bucket.keys(base).length, 1); assert.ok(!w.room(t).wiped);
   await w.pass(t, 2 * DAY); assert.equal(w.bucket.keys(base).length, 0); assert.equal(w.room(t).wiped, true); assert.equal(w.room(t).it.one("SELECT count(*) AS k FROM msgs").k, 0);
 });
 run("a deleted team brought back in time has all its messages", async (w) => {
-  const { t, A, ana, leo } = await shop(w), g = await A.group("Website", leo); await A.say(g, "kept"); await ana.post("/team/" + t.id + "/delete", { name: "Sunny Shop" }); await w.pass(t, 5 * DAY);
+  const { t, A, ana, leo } = await shop(w), g = await A.group("Website", leo); await A.say(g, "kept"); await ana.post("/team/" + t.id + "/delete", { confirm: "Sunny Shop" }); await w.pass(t, 5 * DAY);
   assert.equal((await ana.post("/team/" + t.id + "/undo")).status, 200); assert.deepEqual(words(await A.msgs(g)), ["kept"]); await w.pass(t, 20 * DAY); assert.deepEqual(words(await A.msgs(g)), ["kept"]);
 });
 run("edit and delete are for one's own; the second of two edits is told; a deleted one leaves no words, quotes or files", async (w) => {
