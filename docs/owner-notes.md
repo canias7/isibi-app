@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - "Your new team of @mates is ready." replaces "Your next idea, a little farther." on the first page, in the tab's title and in the picture shown when the
   address is shared. Three lines on a phone, two on anything wider. It is on the working branch; it goes live with the app's new look.
+- The app window opens on the Mates and their card comes first, then Coder's.
 - Windows and Mac 0.1.99 are both out.
 
 ## 2026-12-25: The site is live; the desktop apps go out as 0.1.99

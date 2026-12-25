@@ -39,7 +39,7 @@
   // ── the app window ──
   const vid = $('#lpVid'), play = $('#lpPlay'), tabs = $$('[role=tab]'), panel = $('#lpPanel');
   const small = matchMedia('(max-width:820px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
-  let now = 'coder', near = false, seen = false, stopped = calm.matches, next = 0;
+  let now = 'mate', near = false, seen = false, stopped = calm.matches, next = 0;
   const file = (ext) => '/landing/' + now + (small.matches ? '-phone' : '') + ext + '?v=' + V;
   const mark = () => { const on = !vid.paused && !vid.ended; play.setAttribute('aria-label', on ? 'Pause the recording' : 'Play the recording'); play.classList.toggle('on', on); };
   const start = () => { const p = vid.play(); if (p) p.catch((e) => { if (e && e.name === 'NotAllowedError') { stopped = true; vid.poster = file('.webp'); vid.load(); mark(); } }); };
