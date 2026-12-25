@@ -15,6 +15,36 @@
 // back but the machine's service, for the site it is on, during a Gloopy job that is running.
 
 import { seal, unseal } from "./coder-github.mjs";
+import { StoreError, condUnsupported } from "./coder-store.mjs";
+
+/**
+ * A CHANGE TO THE VAULT, MADE ON THE VAULT AS IT IS (2026-12-25): `fn(ver)` reads with `ver` (a box that is there but can't be
+ * opened is an error then, never an empty list to write over) and writes with it (only over the version it read). When
+ * another window got in first, it is read and changed again.
+ */
+const BUSY = Symbol("changed meanwhile");
+async function changing(fn) {
+  for (let i = 0; i < 6; i++) {
+    try { return await fn({}); } catch (e) { if (e !== BUSY) throw e; }
+    await new Promise((r) => setTimeout(r, 15 * (i + 1)));
+  }
+  throw new StoreError("busy", "vault");
+}
+async function openBox(env, bucket, key, ver) {
+  const o = await bucket.get(key);
+  if (ver) ver.tag = o ? o.httpEtag || (o.etag ? '"' + o.etag + '"' : "") : null;
+  if (!o) return [];
+  try { const v = await unseal(env, JSON.parse(await o.text()).box); return Array.isArray(v) ? v : []; }
+  catch (e) { if (ver) throw new StoreError("bad", "vault", e); return []; }
+}
+async function keepBox(env, bucket, key, list, ver) {
+  const text = JSON.stringify({ at: Date.now(), box: await seal(env, list) }), type = { httpMetadata: { contentType: "application/json" } };
+  const onlyIf = !ver || ver.tag === "" ? null : new Headers(ver.tag === null ? { "if-none-match": "*" } : { "if-match": ver.tag });
+  let r;
+  try { r = await bucket.put(key, text, onlyIf ? { ...type, onlyIf } : type); }
+  catch (e) { if (!onlyIf || !condUnsupported(e)) throw new StoreError("write", "vault", e); await bucket.put(key, text, type); return; }
+  if (r === null) throw BUSY;
+}
 
 /** At most this many saved logins per person (a password manager's whole export fits); a hint's and a password's most. */
 export const LOGINS_MAX = 1000, HINT_MAX = 200, NICKNAME_MAX = 60, PASSWORD_MAX = 1000, USERNAME_MAX = 500;
@@ -42,17 +72,10 @@ export const cleanHint = (t) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc
 export const cleanNickname = (t) => cleanHint(t).slice(0, NICKNAME_MAX);
 
 /** The saved logins, unsealed: [{ id, site, username, password, nickname?, hint?, made?, at }]. */
-export async function readLogins(env, bucket, uid) {
-  const o = await bucket.get(key(uid));
-  if (!o) return [];
-  try {
-    const v = await unseal(env, JSON.parse(await o.text()).box);
-    return (Array.isArray(v) ? v : []).filter((x) => x && typeof x.id === "string" && SITE.test(x.site) && typeof x.password === "string" && x.password).slice(-LOGINS_MAX);
-  } catch { return []; }
+export async function readLogins(env, bucket, uid, ver) {
+  return (await openBox(env, bucket, key(uid), ver)).filter((x) => x && typeof x.id === "string" && SITE.test(x.site) && typeof x.password === "string" && x.password).slice(-LOGINS_MAX);
 }
-async function writeLogins(env, bucket, uid, list) {
-  await bucket.put(key(uid), JSON.stringify({ at: Date.now(), box: await seal(env, list) }), { httpMetadata: { contentType: "application/json" } });
-}
+const writeLogins = (env, bucket, uid, list, ver) => keepBox(env, bucket, key(uid), list, ver);
 
 /** What the page and Gloopy may know of them: never a password. */
 export const loginList = (list) => list.map((x) => ({ id: x.id, site: x.site, username: x.username, ...(x.nickname ? { nickname: x.nickname } : {}), ...(x.hint ? { hint: x.hint } : {}), ...(x.made ? { made: true } : {}), at: x.at }));
@@ -61,18 +84,18 @@ export const loginList = (list) => list.map((x) => ({ id: x.id, site: x.site, us
  * A login kept for a site (one per site and username: saving again replaces it, keeping its id and, unless a new one is
  * given, its hint); the oldest goes past LOGINS_MAX. `made`: a password Gloopy's computer made for a new account.
  */
-export async function saveLogin(env, bucket, uid, { site, username = "", password, hint, nickname, made = false }, now = Date.now()) {
+export const saveLogin = (env, bucket, uid, { site, username = "", password, hint, nickname, made = false }, now = Date.now()) => changing(async (ver) => {
   const s = loginSite(site);
   if (!s || typeof password !== "string" || !password || password.length > PASSWORD_MAX) return null;
   const u = String(username == null ? "" : username).trim().slice(0, USERNAME_MAX);
-  const all = await readLogins(env, bucket, uid);
+  const all = await readLogins(env, bucket, uid, ver);
   const old = all.find((x) => loginSite(x.site) === s && x.username === u);
   const h = typeof hint === "string" ? cleanHint(hint) : old && old.hint ? old.hint : "";
   const nick = typeof nickname === "string" ? cleanNickname(nickname) : old && old.nickname ? old.nickname : "";
   const item = { id: old ? old.id : newId(), site: s, username: u, password, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(made ? { made: true } : {}), at: now };
-  await writeLogins(env, bucket, uid, [...all.filter((x) => x !== old), item].slice(-LOGINS_MAX));
+  await writeLogins(env, bucket, uid, [...all.filter((x) => x !== old), item].slice(-LOGINS_MAX), ver);
   return item;
-}
+});
 
 /**
  * A SAVED LOGIN CHANGED IN SETTINGS (Grok Bot's Vault: "select it in Settings → Vault and edit it"): its website,
@@ -80,8 +103,8 @@ export async function saveLogin(env, bucket, uid, { site, username = "", passwor
  * site and username gives way to it. { item } or { error } in the owner's words. (Gloopy changes only a nickname and
  * hints, when the owner asks: Grok Bot's "A Bot can change ... an entry's nickname and hints, when you ask".)
  */
-export async function editLogin(env, bucket, uid, id, change = {}, now = Date.now()) {
-  const all = await readLogins(env, bucket, uid);
+export const editLogin = (env, bucket, uid, id, change = {}, now = Date.now()) => changing(async (ver) => {
+  const all = await readLogins(env, bucket, uid, ver);
   const it = all.find((x) => x.id === id);
   if (!it) return { error: "No saved login has that id." };
   const c = change && typeof change === "object" ? change : {};
@@ -93,9 +116,9 @@ export async function editLogin(env, bucket, uid, id, change = {}, now = Date.no
   const h = c.hint !== undefined ? cleanHint(c.hint) : it.hint || "";
   const nick = c.nickname !== undefined ? cleanNickname(c.nickname) : it.nickname || "";
   const next = { id: it.id, site: s, username: u, password: typed ? c.password : it.password, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(it.made && !typed ? { made: true } : {}), at: now };
-  await writeLogins(env, bucket, uid, [...all.filter((x) => x.id !== id && !(loginSite(x.site) === s && x.username === u)), next]);
+  await writeLogins(env, bucket, uid, [...all.filter((x) => x.id !== id && !(loginSite(x.site) === s && x.username === u)), next], ver);
   return { item: next };
-}
+});
 
 /**
  * LOGINS BROUGHT OVER FROM A PASSWORD MANAGER (Grok Bot's "Import from CSV…"): [{ site, username, password }], read from
@@ -103,8 +126,8 @@ export async function editLogin(env, bucket, uid, id, change = {}, now = Date.no
  * no website or no password: left out; the same site and username twice in the file: the later row. As many as fit
  * under LOGINS_MAX. Answers { added, skipped, bad, over }.
  */
-export async function importLogins(env, bucket, uid, rows, now = Date.now()) {
-  const all = await readLogins(env, bucket, uid);
+export const importLogins = (env, bucket, uid, rows, now = Date.now()) => changing(async (ver) => {
+  const all = await readLogins(env, bucket, uid, ver);
   const have = new Set(all.map((x) => loginSite(x.site) + "\n" + x.username));
   const fresh = new Map();
   let skipped = 0, bad = 0;
@@ -118,17 +141,17 @@ export async function importLogins(env, bucket, uid, rows, now = Date.now()) {
     fresh.set(k, { id: newId(), site: s, username: u, password: pw, at: now });
   }
   const add = [...fresh.values()].slice(0, Math.max(0, LOGINS_MAX - all.length));
-  if (add.length) await writeLogins(env, bucket, uid, [...all, ...add]);
+  if (add.length) await writeLogins(env, bucket, uid, [...all, ...add], ver);
   return { added: add.length, skipped, bad, over: fresh.size - add.length };
-}
+});
 
 /** A saved login taken away. */
-export async function removeLogin(env, bucket, uid, id) {
-  const list = await readLogins(env, bucket, uid);
+export const removeLogin = (env, bucket, uid, id) => changing(async (ver) => {
+  const list = await readLogins(env, bucket, uid, ver);
   if (!list.some((x) => x.id === id)) return false;
-  await writeLogins(env, bucket, uid, list.filter((x) => x.id !== id));
+  await writeLogins(env, bucket, uid, list.filter((x) => x.id !== id), ver);
   return true;
-}
+});
 
 /** The sites with a saved login. */
 export const loginSites = (list) => [...new Set(list.map((x) => loginSite(x.site) || x.site))];
@@ -202,17 +225,10 @@ export function checkCard(body, { needCvc = true, now = Date.now() } = {}) {
 }
 
 /** The saved cards, unsealed: [{ id, brand, last4, number, month, year, name, postal, at }]. */
-export async function readCards(env, bucket, uid) {
-  const o = await bucket.get(cardsKey(uid));
-  if (!o) return [];
-  try {
-    const v = await unseal(env, JSON.parse(await o.text()).box);
-    return (Array.isArray(v) ? v : []).filter((x) => x && typeof x.id === "string" && /^\d{12,19}$/.test(String(x.number || ""))).slice(0, CARDS_MAX);
-  } catch { return []; }
+export async function readCards(env, bucket, uid, ver) {
+  return (await openBox(env, bucket, cardsKey(uid), ver)).filter((x) => x && typeof x.id === "string" && /^\d{12,19}$/.test(String(x.number || ""))).slice(0, CARDS_MAX);
 }
-async function writeCards(env, bucket, uid, list) {
-  await bucket.put(cardsKey(uid), JSON.stringify({ at: Date.now(), box: await seal(env, list) }), { httpMetadata: { contentType: "application/json" } });
-}
+const writeCards = (env, bucket, uid, list, ver) => keepBox(env, bucket, cardsKey(uid), list, ver);
 
 /**
  * What the page and Gloopy may know of them: never the number (its last 4 digits) nor the security code (only whether
@@ -228,19 +244,19 @@ const cleanCvc = (c) => (/^\d{3,4}$/.test(String(c == null ? "" : c).trim()) ? S
  * given), with its security code when one is given; the oldest goes past CARDS_MAX. `default`: the one Gloopy pays with
  * first (only one is).
  */
-export async function saveCard(env, bucket, uid, { number, month, year, name = "", postal = "", cvc = "", nickname, hint, default: dflt }, now = Date.now()) {
+export const saveCard = (env, bucket, uid, { number, month, year, name = "", postal = "", cvc = "", nickname, hint, default: dflt }, now = Date.now()) => changing(async (ver) => {
   const digits = String(number || "").replace(/\D/g, "");
   if (!/^\d{12,19}$/.test(digits) || !luhn(digits) || !(month >= 1 && month <= 12) || !(year >= 2000)) return null;
-  const all = await readCards(env, bucket, uid), old = all.find((x) => x.number === digits);
+  const all = await readCards(env, bucket, uid, ver), old = all.find((x) => x.number === digits);
   const nick = typeof nickname === "string" ? cleanNickname(nickname) : old && old.nickname ? old.nickname : "";
   const h = typeof hint === "string" ? cleanHint(hint) : old && old.hint ? old.hint : "";
   const code = cleanCvc(cvc) || (old && old.cvc) || "";
   const isDefault = typeof dflt === "boolean" ? dflt : !!(old && old.default);
   const item = { id: old ? old.id : "c" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), brand: cardBrand(digits), last4: digits.slice(-4), number: digits, month: Number(month), year: Number(year), name: String(name || "").replace(/\s+/g, " ").trim().slice(0, 100), postal: String(postal || "").trim().slice(0, 12), ...(code ? { cvc: code } : {}), ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(isDefault ? { default: true } : {}), at: now };
   const rest = all.filter((x) => x !== old).map((x) => (isDefault && x.default ? (({ default: _d, ...y }) => y)(x) : x));
-  await writeCards(env, bucket, uid, [...rest, item].slice(-CARDS_MAX));
+  await writeCards(env, bucket, uid, [...rest, item].slice(-CARDS_MAX), ver);
   return item;
-}
+});
 
 /**
  * A SAVED CARD CHANGED IN SETTINGS (Grok Bot's Vault: "To change a card's number, remove the card and add it again"): its
@@ -248,8 +264,8 @@ export async function saveCard(env, bucket, uid, { number, month, year, name = "
  * empty one keeps it; `forgetCode` drops it, so the card form asks for it each time). Gloopy changes only a nickname and
  * hints, when the owner asks. { item } or { error } in the owner's words.
  */
-export async function editCard(env, bucket, uid, id, change = {}, now = Date.now()) {
-  const all = await readCards(env, bucket, uid);
+export const editCard = (env, bucket, uid, id, change = {}, now = Date.now()) => changing(async (ver) => {
+  const all = await readCards(env, bucket, uid, ver);
   const it = all.find((x) => x.id === id);
   if (!it) return { error: "No saved card has that id." };
   const c = change && typeof change === "object" ? change : {};
@@ -267,9 +283,9 @@ export async function editCard(env, bucket, uid, id, change = {}, now = Date.now
   const name = c.name !== undefined ? String(c.name || "").replace(/\s+/g, " ").trim().slice(0, 100) : it.name || "";
   const postal = c.postal !== undefined ? String(c.postal || "").trim().slice(0, 12) : it.postal || "";
   const next = { id: it.id, brand: it.brand, last4: it.last4, number: it.number, month, year, name, postal, ...(code ? { cvc: code } : {}), ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(isDefault ? { default: true } : {}), at: now };
-  await writeCards(env, bucket, uid, all.map((x) => (x.id === id ? next : isDefault && x.default ? (({ default: _d, ...y }) => y)(x) : x)));
+  await writeCards(env, bucket, uid, all.map((x) => (x.id === id ? next : isDefault && x.default ? (({ default: _d, ...y }) => y)(x) : x)), ver);
   return { item: next };
-}
+});
 
 /**
  * THE CARD TO PAY WITH (Grok Bot's "Default payment method, which Grok Bot pays with first"; its hints pick between
@@ -290,12 +306,12 @@ export const cardsForTurn = (list, now = Date.now()) => cardList(list).map(({ at
   return { ...x, label: cardLabel(x), ...(gone ? { expired: true } : {}) };
 });
 /** A saved card taken away. */
-export async function removeCard(env, bucket, uid, id) {
-  const list = await readCards(env, bucket, uid);
+export const removeCard = (env, bucket, uid, id) => changing(async (ver) => {
+  const list = await readCards(env, bucket, uid, ver);
   if (!list.some((x) => x.id === id)) return false;
-  await writeCards(env, bucket, uid, list.filter((x) => x.id !== id));
+  await writeCards(env, bucket, uid, list.filter((x) => x.id !== id), ver);
   return true;
-}
+});
 
 // THE OWNER'S CONTACT INFO (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's Vault: "Contact info:
 // names, addresses, phone numbers, and emails for shipping and billing", "It can see your contact info ... and type
@@ -326,34 +342,27 @@ export function checkContact(body) {
 }
 
 /** The contact entries, unsealed: [{ id, name?, line1?, line2?, city?, region?, postal?, country?, phone?, email?, nickname?, hint?, at }]. */
-export async function readContacts(env, bucket, uid) {
-  const o = await bucket.get(contactsKey(uid));
-  if (!o) return [];
-  try {
-    const v = await unseal(env, JSON.parse(await o.text()).box);
-    return (Array.isArray(v) ? v : []).filter((x) => x && typeof x.id === "string").slice(-CONTACTS_MAX);
-  } catch { return []; }
+export async function readContacts(env, bucket, uid, ver) {
+  return (await openBox(env, bucket, contactsKey(uid), ver)).filter((x) => x && typeof x.id === "string").slice(-CONTACTS_MAX);
 }
-async function writeContacts(env, bucket, uid, list) {
-  await bucket.put(contactsKey(uid), JSON.stringify({ at: Date.now(), box: await seal(env, list) }), { httpMetadata: { contentType: "application/json" } });
-}
+const writeContacts = (env, bucket, uid, list, ver) => keepBox(env, bucket, contactsKey(uid), list, ver);
 
 /** What the page and Gloopy see of them: all of it (contact info is not a secret). */
 export const contactList = (list) => list.map((x) => ({ ...x }));
 
 /** A contact entry kept (a new one; the oldest goes past CONTACTS_MAX). { item } or { error }. */
-export async function saveContact(env, bucket, uid, body, now = Date.now()) {
+export const saveContact = (env, bucket, uid, body, now = Date.now()) => changing(async (ver) => {
   const ok = checkContact(body);
   if (ok.error) return { error: ok.error };
   const nick = cleanNickname(body && body.nickname), h = cleanHint(body && body.hint);
   const item = { id: "p" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...ok.contact, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), at: now };
-  await writeContacts(env, bucket, uid, [...(await readContacts(env, bucket, uid)), item].slice(-CONTACTS_MAX));
+  await writeContacts(env, bucket, uid, [...(await readContacts(env, bucket, uid, ver)), item].slice(-CONTACTS_MAX), ver);
   return { item };
-}
+});
 
 /** A contact entry changed: each part given replaces it (an empty one clears it). { item } or { error }. */
-export async function editContact(env, bucket, uid, id, change = {}, now = Date.now()) {
-  const all = await readContacts(env, bucket, uid);
+export const editContact = (env, bucket, uid, id, change = {}, now = Date.now()) => changing(async (ver) => {
+  const all = await readContacts(env, bucket, uid, ver);
   const it = all.find((x) => x.id === id);
   if (!it) return { error: "No contact entry has that id." };
   const c = change && typeof change === "object" ? change : {};
@@ -364,17 +373,17 @@ export async function editContact(env, bucket, uid, id, change = {}, now = Date.
   const nick = c.nickname !== undefined ? cleanNickname(c.nickname) : it.nickname || "";
   const h = c.hint !== undefined ? cleanHint(c.hint) : it.hint || "";
   const next = { id: it.id, ...ok.contact, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), at: now };
-  await writeContacts(env, bucket, uid, all.map((x) => (x.id === id ? next : x)));
+  await writeContacts(env, bucket, uid, all.map((x) => (x.id === id ? next : x)), ver);
   return { item: next };
-}
+});
 
 /** A contact entry taken away. */
-export async function removeContact(env, bucket, uid, id) {
-  const all = await readContacts(env, bucket, uid);
+export const removeContact = (env, bucket, uid, id) => changing(async (ver) => {
+  const all = await readContacts(env, bucket, uid, ver);
   if (!all.some((x) => x.id === id)) return false;
-  await writeContacts(env, bucket, uid, all.filter((x) => x.id !== id));
+  await writeContacts(env, bucket, uid, all.filter((x) => x.id !== id), ver);
   return true;
-}
+});
 
 /** A contact entry in one line, as the page and Gloopy say it: "Home · Ana Example, 1 Main St, Springfield, IL 62701, United States · +1 555 0100 · ana@example.com". */
 export function contactLine(x) {

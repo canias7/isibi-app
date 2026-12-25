@@ -20,8 +20,8 @@ export function jobSentence(job) {
   return said + (said.endsWith("…") ? "" : ".");
 }
 const NEEDS = [
-  { what: "email", like: /\b(?:e-?mails?|inbox|gmail|outlook)\b/i, title: "To start, I need your email", text: "I ask you before I send anything.", yes: "Connect Gmail", other: "Other email", say: "I use another email, not Gmail. Help me connect it." },
-  { what: "calendar", like: /\b(?:calendar|meetings?|appointments?)\b/i, title: "To start, I need your calendar", text: "I ask you before I add or change anything.", yes: "Connect Google Calendar", other: "Other calendar", say: "I use another calendar, not Google's. Help me connect it." },
+  { what: "email", like: /\b(?:e-?mails?|inbox|gmail|outlook)\b/i, title: "To start, I need your email", text: "What I may do with it is up to you, in Permissions.", yes: "Connect Gmail", other: "Other email", say: "I use another email, not Gmail. Help me connect it." },
+  { what: "calendar", like: /\b(?:calendar|meetings?|appointments?)\b/i, title: "To start, I need your calendar", text: "What I may do with it is up to you, in Permissions.", yes: "Connect Google Calendar", other: "Other calendar", say: "I use another calendar, not Google's. Help me connect it." },
 ];
 const DAILY = /\b(?:every|each)\s+(?:day|morning|weekday)\b|\bdaily\b/i, HOUR = /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b/i;
 /**

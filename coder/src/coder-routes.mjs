@@ -970,6 +970,12 @@ const gloopyPermsKey = (uid) => ["coder", uid, "gloopy", "permissions.json"].joi
 /** What the owner changed in Gloopy's settings since its last message (changedNote), kept apart from the chat's own record so a run ending at the same moment is never written over. */
 const gloopyChangedKey = (uid) => ["coder", uid, "gloopy", "changed.json"].join("/");
 export const readPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+/** Some of them changed, on the page as it is now (2026-12-25: two rows changed one right after the other both hold). Answers { was, next }. */
+async function changePermissions(bucket, uid, set) {
+  let was = null;
+  const { value } = await updateJson(bucket, gloopyPermsKey(uid), (cur) => { was = cleanPermissions(cur); return cleanPermissions({ ...was, ...set }); }, { fallback: {}, tries: 10 });
+  return { was, next: value };
+}
 /** THE OWNER'S CUSTOM RULES FOR GLOOPY (2026-11-09: Always allow, Ask first or Never, in their own words), kept here. */
 const gloopyRulesKey = (uid) => ["coder", uid, "gloopy", "rules.json"].join("/");
 const newRuleId = () => "r" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
@@ -1915,6 +1921,8 @@ export const pausedAnswer = (gloopy = false) => new Response(JSON.stringify({ er
 export const MENTION_RE = /@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i;
 /** What work that starts by itself needs on the owner's host (src/coder-schedules.mjs, src/coder-ghcloud.mjs), or nothing. */
 const cloudWork = (cloud) => (cloud ? { cloud } : {});
+/** A part of an address as written there; "" when it can't be read (a stray %), which is no one's page or file. */
+const unescaped = (s) => { try { return decodeURIComponent(s); } catch { return ""; } };
 export async function handleCoder(request, env, ctx, deps) {
   if (!coderOn(env)) return json({ error: "Coder is not switched on yet." }, 404);
   const bucket = env.CODER_BUCKET;
@@ -1931,16 +1939,16 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // ── ONE OF GLOOPY'S PAGES, SHOWN (2026-11-09; src/gloopy-pages.mjs): a plain visit from the page's frame, with no
   // sign-in header; its signed address says whose page it is, for 10 minutes. ──
-  if (parts[0] === "gloopy-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
+  if (parts[0] === "gloopy-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, unescaped(parts[1]), parts[2], url);
   // ── ONE OF CODER'S ARTIFACTS (2026-11-23; src/coder-artifacts.mjs): from its signed 10-minute address (the owner's Open),
   // or from its public link while it is marked public. ──
-  if (parts[0] === "artifact-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, decodeURIComponent(parts[1]), parts[2], url, Date.now(), "artifacts");
-  if (parts[0] === "artifact-db" && parts.length === 3) return serveArtifactDb(request, env, bucket, decodeURIComponent(parts[1]), parts[2], url);
+  if (parts[0] === "artifact-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, unescaped(parts[1]), parts[2], url, Date.now(), "artifacts");
+  if (parts[0] === "artifact-db" && parts.length === 3) return serveArtifactDb(request, env, bucket, unescaped(parts[1]), parts[2], url);
   // (A page's files beside it, its assets, and a public link to a page with files: src/coder-artifact-files.mjs, 2026-11-30.)
-  if (parts[0] === "artifact-files" && parts.length >= 4 && request.method === "GET") return serveArtifactFile(env, bucket, decodeURIComponent(parts[1]), parts[2], parts[3], parts.slice(4).join("/") + (url.pathname.endsWith("/") && parts.length > 4 ? "/" : ""), (u) => artifactsOf(bucket, u));
-  if (parts[0] === "artifact-asset" && parts.length === 4 && request.method === "GET") return serveArtifactAsset(bucket, decodeURIComponent(parts[1]), parts[2], parts[3]);
-  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") { const u = decodeURIComponent(parts[1]), one = PAGE_ID_RE.test(parts[2]) && /^[\w-]{1,80}$/.test(u) ? (await artifactsOf(bucket, u)).find((x) => x.id === parts[2]) : null; if (one && one.public === true && (await servedWithFiles(bucket, u, one))) { const to = await filesAddress(env, u, one.id, { pub: true }); if (to && url.searchParams.get("k") === to.split("/k.")[1].split("/")[0]) return Response.redirect(to, 302); } }
-  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") return servePublicArtifact(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
+  if (parts[0] === "artifact-files" && parts.length >= 4 && request.method === "GET") return serveArtifactFile(env, bucket, unescaped(parts[1]), parts[2], parts[3], parts.slice(4).join("/") + (url.pathname.endsWith("/") && parts.length > 4 ? "/" : ""), (u) => artifactsOf(bucket, u));
+  if (parts[0] === "artifact-asset" && parts.length === 4 && request.method === "GET") return serveArtifactAsset(bucket, unescaped(parts[1]), parts[2], parts[3]);
+  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") { const u = unescaped(parts[1]), one = PAGE_ID_RE.test(parts[2]) && /^[\w-]{1,80}$/.test(u) ? (await artifactsOf(bucket, u)).find((x) => x.id === parts[2]) : null; if (one && one.public === true && (await servedWithFiles(bucket, u, one))) { const to = await filesAddress(env, u, one.id, { pub: true }); if (to && url.searchParams.get("k") === to.split("/k.")[1].split("/")[0]) return Response.redirect(to, 302); } }
+  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") return servePublicArtifact(env, bucket, unescaped(parts[1]), parts[2], url);
   // ── WHAT A PAGE'S OWN LINK SHOWS (owner, 2026-11-30; gofarther.dev/page/<link>): a public page for anyone, a private one only
   // for its owner, signed in and in CODER_USERS (the same checks as below); anyone else gets the same plain "not there". ──
   if (parts[0] === "page-link" && parts.length === 2 && request.method === "GET") return pageLinkInfo(env, bucket, parts[1], async () => {
@@ -1983,7 +1991,7 @@ export async function handleCoder(request, env, ctx, deps) {
     },
   });
   // ── ONE OF GLOOPY'S FILES, SHOWN (the audit, 2026-11-10; src/gloopy-files.mjs): a PDF or a picture, the same way. ──
-  if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
+  if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, unescaped(parts[1]), parts[2], url);
   // ── A SAVED LOGIN, FOR GLOOPY'S MACHINE (2026-11-09; src/gloopy-vault.mjs): asked by its service with the running
   // job's own pass (as the Worker's egress is), for the one site its browser is on; never by the page or the AI. ──
   if (parts[0] === "gloopy-vault" && parts.length === 1 && request.method === "POST") return gloopyVaultAsk(request, env, bucket);
@@ -5118,7 +5126,8 @@ async function deleteGloopyChat(g) {
     for (const w of await readWebhooks(bucket, uid)) if (w.chat === id) await removeWebhook(bucket, uid, w.id);
     return json({ ok: true });
   }
-  const fresh = newGloopy();
+  // (Cleared, not made anew: the name, job and icon the person gave it stay.)
+  const fresh = { ...newGloopy(), ...Object.fromEntries(["name", "title", "job", "look"].filter((k) => meta[k]).map((k) => [k, meta[k]])) };
   await saveMeta(bucket, uid, fresh);
   return json({ ok: true, project: fresh });
 }
@@ -5278,7 +5287,8 @@ async function gloopyState(g) {
     if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, paused ? "failed" : st === "done" ? (waits ? "waiting" : "succeeded") : "failed", paused || (st === "done" ? (waits ? "It is waiting for your answer." : "") : RUN_FAILED[st] || String(s.result.summary || "Something went wrong.").slice(0, 200)));
     // (What the message's AI calls used, as Coder's chats keep it: `usage`, 2026-11-15, the owner: "yes pls".)
     const ended = { ...meta, asked: null, marks, notesMark, saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || s.result.summary) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
-    await saveMeta(bucket, uid, ended);
+    // (A name, job or icon changed while this was saved stays, and a chat deleted meanwhile is not made again.)
+    await updateJson(bucket, g.metaKey, (cur) => (cur ? { ...ended, ...Object.fromEntries(["name", "title", "job", "look"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])) } : undefined));
     // (The other Gloopys the owner asked the first one to make: its `new_gloopy` tool.)
     if (id === GLOOPY_ID && Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
       let n = (await gloopyChats(bucket, uid)).length;
@@ -5375,9 +5385,10 @@ async function closeCard(bucket, uid, id, meta, p, text, note, now = Date.now(),
   if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, "failed", runWhy);
   const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
   await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: now, type: "expired", id: String(p.id || ""), text }].slice(-MAX_EVENTS));
-  const next = { ...meta, pending: null, waiting: null, run: null, note: [meta.note, note].filter(Boolean).join("\n\n") };
-  await saveMeta(bucket, uid, next);
-  return next;
+  const over = (cur) => ({ ...cur, pending: null, waiting: null, run: null, note: [cur.note, note].filter(Boolean).join("\n\n") });
+  // (On the chat as it is now, and only while it is still this card that waits.)
+  const { value } = await updateJson(bucket, keyOf(uid, id, "meta.json"), (cur) => (cur && cur.pending && cur.pending.id === p.id ? over(cur) : undefined));
+  return value || over(meta);
 }
 
 /**
@@ -5406,20 +5417,34 @@ async function closeForSettingsIn(bucket, uid, id, meta) {
 async function gloopyCard(g, action) {
   const { request, env, bucket, uid, id, post } = g;
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  if (g.meta.status === "running") return json({ error: "Mate is still working on the last message" }, 409);
+  if (g.meta.status === "running") return json({ error: "Mate is still working on the last message", ...(body.id ? { answered: true } : {}) }, 409);
   // Its time up (a card from a run the owner did not start): over, and said so.
   const was = g.meta.pending && typeof g.meta.pending === "object" ? g.meta.pending : null;
   const meta = await expireCard(bucket, uid, id, g.meta);
   if (was && !meta.pending && String(was.id || "") === String(body.id || "")) return json({ error: "This card has expired: it waited 30 minutes for you. Nothing was done.", expired: true, project: meta }, 409);
   const p = meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   const kind = { approve: "approval", signin: "signin", handoff: "handoff", card: "card", key: "key" }[action];
-  if (!p || p.kind !== kind || p.id !== String(body.id || "")) return json({ error: { approve: "Nothing is waiting for your OK.", signin: "No sign-in is waiting.", handoff: "Mate isn't waiting for you in its browser.", card: "Mate isn't waiting for a card.", key: "Mate isn't waiting for your security key." }[action] }, 409);
+  if (!p || p.kind !== kind || p.id !== String(body.id || "")) return json({ error: { approve: "Nothing is waiting for your OK.", signin: "No sign-in is waiting.", handoff: "Mate isn't waiting for you in its browser.", card: "Mate isn't waiting for a card.", key: "Mate isn't waiting for your security key." }[action], ...(body.id ? { answered: true } : {}) }, 409);
   // WHAT THE BROWSER MUST DO FOR THIS CARD NEEDS THE COMPUTER NOW (2026-12-24): off, or busy in another chat, the card stays open
   // and nothing typed on it is kept.
   if (g.gcloud && body.skip !== true && !(action === "approve" && (p.webhook || p.edit || p.schedule || p.connector || p.write || p.tool || body.decision === "deny"))) {
     const w = await gloopyReady({ ...g, claim: true });
     if (w) return json({ error: shortWords(w) + " Your card is still open: answer it a little later.", waiting: true, project: meta }, 409);
   }
+  // ANSWERED ONCE (2026-12-25): the same card open in two windows, or tapped twice, is one answer; the later one is told so.
+  // An answer that was turned back (a mistyped code) leaves the card open.
+  const mine = await updateJson(bucket, g.metaKey, (cur) => (cur && cur.status !== "running" && cur.pending && cur.pending.id === p.id && !(Date.now() - Number(cur.pending.answering) < ANSWERING_MS) ? { ...cur, pending: { ...cur.pending, answering: Date.now() } } : undefined));
+  if (!mine.wrote) return json({ error: "This card is being answered already.", answered: true }, 409);
+  const open = () => updateJson(bucket, g.metaKey, (cur) => { if (!cur || !cur.pending || cur.pending.id !== p.id || !cur.pending.answering) return undefined; const { answering: _a, ...pending } = cur.pending; return { ...cur, pending }; }).catch(() => {});
+  let res;
+  try { res = await answerCard(g, action, body, meta, p); } catch (e) { await open(); throw e; }
+  if (res.status !== 200) await open();
+  return res;
+}
+/** (An answer still on its way after this long was lost with the Worker that had it: the card can be answered again.) */
+const ANSWERING_MS = 3 * 60_000;
+async function answerCard(g, action, body, meta, p) {
+  const { env, bucket, uid, id, post } = g;
   const site = String(p.site || "the site");
   let note = "", said = "", grant = "", madeRoom = "", filled = null;
   if (action === "approve" && p.webhook) {
@@ -5472,9 +5497,11 @@ async function gloopyCard(g, action) {
       said = "Denied: " + p.step;
     } else {
       const which = await jobTool(bucket, uid, id, meta.turn, p.connector.tool);
+      // (Set to Never on the Permissions page while its card waited, 2026-12-25: this once is no longer theirs to have meant; "always" is.)
+      const cn = which ? (await readConnectors(bucket, uid)).find((x) => x.id === which.id) : null, never = decision === "once" && !!(cn && cn.perms && cn.perms[which.tool] === "block");
       const always = decision === "always" && p.connector.every !== true && !!which;
       if (always) await setPerms(bucket, uid, which.id, { tool: which.tool, perm: "allow" }).catch(() => null);
-      const r = which ? await callTool(env, bucket, uid, which.id, which.tool, p.connector.args, { fetchFn: g.fetchFn || fetch }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
+      const r = never ? { text: "error: the owner set this tool to Never on the Permissions page", isError: true } : which ? await callTool(env, bucket, uid, which.id, which.tool, p.connector.args, { fetchFn: g.fetchFn || fetch }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
       const out = String((r && r.text) || "");
       const shown = out.length > CONNECTOR_NOTE_MAX ? out.slice(0, CONNECTOR_NOTE_MAX) + "\n…(cut: the answer was " + out.length.toLocaleString("en-US") + " characters)" : out;
@@ -5489,7 +5516,7 @@ async function gloopyCard(g, action) {
     const t = TOOL_PERMISSIONS.find((x) => x.key === p.tool.key), decision = ["once", "always"].includes(body.decision) ? body.decision : "deny";
     if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step; }
     else {
-      if (decision === "always") await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await readPermissions(bucket, uid)), [t.key]: "allow" }));
+      if (decision === "always") await changePermissions(bucket, uid, { [t.key]: "allow" });
       grant = p.tool.grant;
       note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " this tool from now on" : t.job ? " this tool for this job" : ", this once") + ": " + p.step + ". It has not run yet: make " + (t.job || decision === "always" ? "the call you were about to make" : "that same call again, exactly as it was") + " now, and go on with the job.)";
       said = (decision === "always" ? "Always allow: " : "Allowed: ") + p.step;
@@ -5582,7 +5609,7 @@ async function gloopyCard(g, action) {
       // SAVED FOR NEXT TIME (when ticked): only a card that went into the page, sealed, with its security code (so it fills
       // in without the form next time).
       // The first card saved is the default one (Grok Bot's "Default payment method").
-      const kept = r && r.ok && !saved && body.save === true ? await saveCard(env, bucket, uid, { ...card, ...((await readCards(env, bucket, uid)).length ? {} : { default: true }) }) : null;
+      const kept = r && r.ok && !saved && body.save === true ? await saveCard(env, bucket, uid, { ...card, ...((await readCards(env, bucket, uid)).length ? {} : { default: true }) }).catch(() => null) : null;
       if (r && r.ok) note = "(Note from Mate's app, not the owner: the owner gave their card (" + label + ") through the private card form, and it was typed into the payment form on " + site + ". You never see it." + (kept ? " They saved it in their Vault (as " + cardLabel(kept) + "): next time it fills in at checkout without the card form." : "") + " Nothing is paid until the order is placed: look at the page; if it shows what the owner asked for and the total (" + total + ") with no error, place the order, then tell them what you did (pay with result). Your browser's page is “" + String(r.title || "") + "” at " + String(r.url || "") + ".)";
       else note = "(Note from Mate's app, not the owner: the owner's card could not be typed into the payment form on " + site + " (" + String((r && (r.why || r.error)) || "Mate's computer could not be reached") + "). Nothing was paid. Look at the page again; use pay again only if the card fields are still there.)";
       said = r && r.ok ? "Gave my card (" + label + ") to pay " + total + " on " + site : "Tried to give my card to pay on " + site;
@@ -5633,7 +5660,7 @@ async function gloopyCard(g, action) {
     try { r = await post("/gloopy/signin", { project: id, id: p.id, username, password }).then((x) => x.json()); } catch { r = null; }
     filled = { ok: !!(r && r.ok), why: r && !r.ok ? String(r.why || r.error || "") : !r ? "Mate's computer could not be reached" : "" };
     // SAVED FOR NEXT TIME (2026-11-09, when ticked): only a login that worked, sealed (src/gloopy-vault.mjs).
-    const kept = r && r.ok && !r.still && body.save === true ? await saveLogin(env, bucket, uid, { site: p.site, username, password }) : null;
+    const kept = r && r.ok && !r.still && body.save === true ? await saveLogin(env, bucket, uid, { site: p.site, username, password }).catch(() => null) : null;
     if (r && r.ok && !r.still) await noteSignin(bucket, uid, p.site, "form");
     if (r && r.ok && !r.still) note = "(Note from Mate's app, not the owner: the owner signed in to " + site + " through the private sign-in form. You never see what they typed." + (kept ? " They saved this login: next time you sign in to " + site + ", it is used for you." : "") + " Your browser's page is now “" + String(r.title || "") + "” at " + String(r.url || "") + ". Look at it before you go on.)";
     else if (r && r.ok) note = "(Note from Mate's app, not the owner: the owner's sign-in to " + site + " was typed in, but the site still shows a sign-in form: the username or password may be wrong, or the site asks for another step (a code, a CAPTCHA). Look at the page and tell the owner plainly; ask them to sign in again only if it makes sense.)";
@@ -5651,8 +5678,10 @@ async function gloopyCard(g, action) {
   // A handoff done says where the browser is now, so the plainer "the owner used your browser" note is not needed too.
   // A step the owner said no to is not tried or asked about again until their own next message (the docs, 2026-11-10).
   const saidNo = action === "approve" && !p.schedule && !p.edit && !p.webhook && body.decision !== "once" && body.decision !== "always";
-  const next = { ...meta, pending: null, waiting: null, note, grant, ...(action === "handoff" && body.skip !== true ? { used: false } : {}), ...(saidNo ? { denied: [...(Array.isArray(meta.denied) ? meta.denied : []), String(p.step || "")].filter(Boolean).slice(-20) } : {}), at: Date.now() };
-  await saveMeta(bucket, uid, next);
+  const answered = (cur) => ({ ...cur, ...(cur.pending && cur.pending.id !== p.id ? {} : { pending: null, waiting: null }), note, grant, ...(action === "handoff" && body.skip !== true ? { used: false } : {}), ...(saidNo ? { denied: [...(Array.isArray(cur.denied) ? cur.denied : []), String(p.step || "")].filter(Boolean).slice(-20) } : {}), at: Date.now() });
+  // (On the chat as it is now: a name or a setting changed while this went on stays.)
+  const { next } = await changeMeta(bucket, g.metaKey, answered);
+  if (!next) return json({ error: STORE_TROUBLE, retry: true }, 503);
   // The form's result goes back to the open page too, which shows it on the card at once (live test, 2026-11-13: "Could not
   // fill into the page" showed only after a reload, as the page's chat updates carry the machine's steps, not this).
   return json({ ok: true, said, project: next, ...(filledEv ? { filled: filledEv } : {}), ...(action === "card" ? { cards: cardList(await readCards(env, bucket, uid)) } : {}) });
@@ -5775,14 +5804,13 @@ async function gloopyPermissions(g) {
   const set = body.set && typeof body.set === "object" ? body.set : {};
   const bad = Object.entries(set).find(([k, v]) => !ALL_KEYS.includes(k) || !GLOOPY_MODES.includes(v));
   if (bad || !Object.keys(set).length) return json({ error: "Give set: one or more of " + ALL_KEYS.join(", ") + ", each ask, allow or deny." }, 400);
-  const next = cleanPermissions({ ...now, ...set });
-  await putJson(bucket, gloopyPermsKey(uid), next);
-  const diff = Object.fromEntries(ALL_KEYS.filter((k) => next[k] !== now[k]).map((k) => [k, next[k]]));
+  const { was: before0, next } = await changePermissions(bucket, uid, set);
+  const diff = Object.fromEntries(ALL_KEYS.filter((k) => next[k] !== before0[k]).map((k) => [k, next[k]]));
   const before = Object.keys(diff).length ? await getJson(bucket, keyOf(uid, g.id, "meta.json"), g.meta) : null;
   const meta = before ? await closeForSettings(bucket, uid, g.id, before) : null;
   // Kept for Gloopy's next message (changedNote): what the owner changed, as it is now.
   if (Object.keys(diff).length) await tellPermissions(g, next);
-  if (Object.keys(diff).length) { const was = await getJson(bucket, gloopyChangedKey(uid), {}); await putJson(bucket, gloopyChangedKey(uid), { ...(was && typeof was === "object" ? was : {}), ...diff }); }
+  if (Object.keys(diff).length) await updateJson(bucket, gloopyChangedKey(uid), (was) => ({ ...(was && typeof was === "object" ? was : {}), ...diff }), { fallback: {}, tries: 10 });
   return json({ ...(await (await out(next)).json()), ...(meta && meta !== before ? { closed: true, project: meta } : {}) });
 }
 
@@ -6154,11 +6182,10 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   if (!w) { if (typeof bucket.delete === "function") await bucket.delete(HOOK_PREFIX + hook + ".json"); return no(404, "There is no webhook at this address."); }
   if ((await readPermissions(bucket, uid)).events === "deny") return no(403, "Mate's settings don't allow starting on events right now.");
   if (String(request.headers.get("x-github-event") || "") === "ping") return json({ ok: true, ping: true });
-  const now = Date.now();
-  const sd = await readSchedules(bucket, uid);
+  const now = Date.now(), first = await readSchedules(bucket, uid);
   // GLOOPY'S BACKGROUND WORK PAUSED by the owner (the audit, 2026-11-10): the call is not run (kept in the history).
-  if (sd.paused) { logRun(sd, { id: hook, name: w.name, event: { hook } }, "skipped", "Mate was paused", now); await writeSchedules(bucket, uid, rec.email, sd); return json({ error: "Mate is paused: this call was not run.", paused: true }, 503); }
-  if (!runsLeft(sd, now)) { await writeSchedules(bucket, uid, rec.email, sd); return no(429, "Mate has already run its most scheduled tasks and events for today."); }
+  if (first.paused) { logRun(first, { id: hook, name: w.name, event: { hook } }, "skipped", "Mate was paused", now); await writeSchedules(bucket, uid, rec.email, first); return json({ error: "Mate is paused: this call was not run.", paused: true }, 503); }
+  if (!runsLeft(first, now)) { await writeSchedules(bucket, uid, rec.email, first); return no(429, "Mate has already run its most scheduled tasks and events for today."); }
   const data = callData(request.headers, raw);
   w.calls++; w.last = now;
   await writeWebhooks(bucket, uid, list);
@@ -6169,9 +6196,11 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   const waitsForCard = !!card && now - Number(card.at || meta.at || 0) < LATE_MS && !(Number(card.expires) > 0 && now > Number(card.expires));
   if (!(meta && meta.status === "running") && !waitsForCard) {
     const res = await handleCoder(new Request(new URL("/api/coder/projects/" + chat + "/message", request.url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: eventText(w.name, w.task, data, now), scheduled: { id: hook, name: w.name, when: "a call to its web address", event: true } }) }), env, ctx, { ...deps, authUser: async () => ({ id: uid, email: String(rec.email || "") }) }).catch(() => null);
-    if (res && res.status === 200) { sd.runs++; logRun(sd, { id: hook, name: w.name, event: { hook } }, "ran", "", now); await writeSchedules(bucket, uid, rec.email, sd); return json({ ok: true, started: true }); }
+    // (Read again: a start can take a while, and the person may have changed their schedules meanwhile.)
+    if (res && res.status === 200) { const sd2 = await readSchedules(bucket, uid); runsLeft(sd2, now); sd2.runs++; logRun(sd2, { id: hook, name: w.name, event: { hook } }, "ran", "", now); await writeSchedules(bucket, uid, rec.email, sd2); return json({ ok: true, started: true }); }
   }
   // Gloopy is busy (or its computer did not start): the call waits its turn, tried each minute for 30 minutes.
+  const sd = await readSchedules(bucket, uid);
   if (!queueEvent(sd, { hook, name: w.name, task: w.task, data, at: now, chat })) return no(429, "Too many calls are waiting for Mate already. Try again in a few minutes.");
   await writeSchedules(bucket, uid, rec.email, sd);
   return json({ ok: true, queued: true }, 202);

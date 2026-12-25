@@ -1,10 +1,10 @@
 // MATE'S REAL PAGE OVER ITS REAL SERVER SIDE, FOR TESTS (2026-12-24): one-site.mjs's page, with everything it asks about Mate answered by
-// Coder's Worker, host and machine service in this process (mate-rig.mjs). Only the model is a stand-in. No network, no AI call.
+// (`rig`: another page's, for a second window of the same account.) Coder's Worker, host and machine service in this process (mate-rig.mjs). Only the model is a stand-in. No network, no AI call.
 import { handleCoder } from "../../src/coder-routes.mjs";
 import { oneSite } from "./one-site.mjs";
 import { rig } from "./mate-rig.mjs";
 export async function matePage(browser, o = {}) {
-  const r = await rig(), x = await oneSite(browser, { dark: false, gloopy: {}, ...o }), { p } = x; r.pageAsks = [];
+  const r = o.rig || await rig(), x = await oneSite(browser, { dark: false, gloopy: {}, ...o }), { p } = x; r.pageAsks = [];
   p.setDefaultTimeout(10_000);
   await p.route(/\/api\/coder\/(?:projects\/gloopy-|(?:gloopy|owner-skills|plugins|connectors|settings)(?:[/?]|$))/, async (route) => {
     const q = route.request(), u = new URL(q.url()), method = q.method();
@@ -17,5 +17,5 @@ export async function matePage(browser, o = {}) {
   await p.evaluate(() => window.GloopyView.attention());
   if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
   await p.waitForSelector("#gfGloopyApp.gls #cdForm");
-  return { ...x, r, end: async () => { await x.ctx.close(); r.stop(); } };
+  return { ...x, r, end: async () => { await x.ctx.close(); if (!o.rig) r.stop(); } };
 }

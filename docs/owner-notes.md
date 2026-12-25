@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate in the cloud, used like a person: what was found and fixed
+
+- **A card open in two windows** is one answer. The other window now shows the chat as it is, not an error.
+- **The first Mate, cleared, keeps its name, job and icon.** It went back to being called Mate. A name changed while Mate is answering stays too.
+- **Two choices changed quickly on the Permissions page both hold**, and so do two logins, cards or contacts saved in the Vault at the same moment.
+- **A schedule you stop stays stopped** when a call to Mate's web address comes in at that moment.
+- **Ask and Never also cover single keys** that do something on a page, and addresses that do something when they are opened.
+- **A plugin's tool set to Never while its card waits** is not used by an Allow once pressed after that.
+- **The first hello's cards** no longer say Mate asks before it sends anything: that is up to you, in Permissions.
+- Tests: `mate-steady-1225`, `mate-as-a-person-1225`, `gloopy-connectors`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,

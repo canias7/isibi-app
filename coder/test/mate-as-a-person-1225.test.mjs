@@ -1,0 +1,58 @@
+// MATE IN THE CLOUD, USED AS A PERSON WOULD, SECOND ROUND (2026-12-25): the real page over the real Worker, host and machine service
+// (fixtures/mate-page.mjs), with a stand-in model. No network, no AI call.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { matePage } from "./fixtures/mate-page.mjs";
+import { say } from "./fixtures/mate-rig.mjs";
+
+const pw = [process.env.PLAYWRIGHT_DIR, "/opt/node22/lib/node_modules"].filter(Boolean).map((d) => { try { return createRequire(d + "/")("playwright"); } catch { return null; } }).find(Boolean);
+const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
+const ok = () => say('{"decision":"allow","kind":"none","why":""}');
+const walk = (name, o, f) => test(name, { timeout: 120_000 }, async (t) => {
+  if (!pw) return t.skip("no browser"); const b = await pw.chromium.launch();
+  const x = await matePage(b, o), { p, r } = x;
+  x.phone = o.on === false;
+  x.side = async () => { if (x.phone) await p.click("#gfGloopyApp #cdMenu"); };
+  x.send = async (s) => { await p.fill("#gfGloopyApp #cdIn", s); await p.press("#gfGloopyApp #cdIn", "Enter"); };
+  x.see = (s, ms = 30000) => p.waitForFunction((w) => document.querySelector("#gfGloopyApp").innerText.includes(w), s, { timeout: ms });
+  // (A reload on the desktop opens the app's own first place: Mate's is one press away, as for a person.)
+  x.reload = async () => { await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForFunction(() => window.GloopyView && document.querySelector(".gf-place, .gf-tab")); await p.waitForTimeout(800); if (!(await p.locator("#gfGloopyApp.gls #cdForm").isVisible())) { await p.evaluate(() => window.GloopyView.attention()); await p.evaluate((ph) => document.querySelector(ph ? '.gf-tab[data-agent="gloopy"]' : '.gf-place[data-place="assistant"]').click(), x.phone); } };
+  x.steps = (l) => { let i = 0; r.answer = (q) => ((q.tools || []).length ? l[Math.min(i++, l.length - 1)] : ok()); };
+  x.make = async (n, job) => { await x.side(); await p.click("#glsNew"); await p.fill("#glsName", n); await p.fill("#glsJob", job); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((w) => document.querySelector(".gls-me b")?.textContent === w, n); };
+  try { await f(x, t).catch(async (e) => { console.log((await p.innerText("body")).slice(-900).replace(/\n+/g, " | ")); throw e; }); assert.deepEqual(x.errors.filter((e) => !/sandboxed/.test(e)), []); } finally { await x.end(); await b.close(); }
+});
+const DESK = {};
+
+walk("MP1: the same card open in two windows is one answer, and the other window shows the chat as it is now", DESK, async (x) => {
+  const { p, r } = x, b = p.context().browser(); await x.make("Rosa", "Tidy up");
+  await r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_bash: "ask" } } });
+  const c = { command: "echo hi > made.txt" }; x.steps([say("", [call("bash", c, "b1")]), say("", [call("bash", c, "b2")]), say("It is made.")]);
+  await x.send("Make it"); await p.waitForSelector('#gfGloopyApp [data-approve="once"]'); await r.settle();
+  const y = await matePage(b, { rig: r }); try {
+    await y.p.click('.gls-bot:has-text("Rosa")'); await y.p.waitForSelector('#gfGloopyApp [data-approve="deny"]');
+    await p.click('#gfGloopyApp [data-approve="once"]'); await x.see("It is made."); await r.settle();
+    await y.p.evaluate(() => document.querySelector('#gfGloopyApp [data-approve="deny"]')?.click());
+    await y.p.waitForFunction(() => document.querySelector("#gfGloopyApp").innerText.includes("It is made.") && !document.querySelector("#gfGloopyApp [data-approve]"));
+    assert.doesNotMatch(await y.p.innerText("#gfGloopyApp"), /waiting for your OK|being answered already/); assert.deepEqual(y.errors, []);
+  } finally { await y.end(); }
+  assert.equal((await p.innerText("#gfGloopyApp")).split("It is made.").length - 1 <= 2, true, "one answer (and its line in the sidebar)");
+});
+
+walk("MP2: with the keyboard alone: a Mate made, a message, Stop, an OK given, its page of permissions and back", DESK, async (x) => {
+  const { p, r } = x, to = async (sel) => { for (let i = 0; i < 80; i++) { if (await p.evaluate((s) => !!document.activeElement?.matches(s), sel)) return; await p.keyboard.press("Tab"); } assert.fail("not reached by Tab: " + sel); };
+  await to("#glsNew"); await p.keyboard.press("Enter"); await to("#glsName"); await p.keyboard.type("Kay"); await to("#glsJob"); await p.keyboard.type("Keys"); await to('.gls-dlg [type="submit"]'); await p.keyboard.press("Enter");
+  await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Kay");
+  r.hold = (q) => (q.tools || []).length > 0; x.steps([say("never")]); await to("#cdIn"); await p.keyboard.type("long job"); await p.keyboard.press("Enter"); await r.gate(); await to("#cdStop"); await p.keyboard.press("Enter"); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp #cdStop:not([hidden])")); r.open(); await r.settle();
+  await to("#glsPerm"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-perm"); await to('[name="t_bash"]'); await p.keyboard.press("ArrowRight"); await p.waitForFunction(() => document.querySelector('[name="t_bash"][value="ask"]').checked && !document.querySelector('[name="t_bash"]').closest("fieldset").disabled);
+  await to(".cd-page-back"); await p.keyboard.press("Enter"); const c = { command: "echo k" }; x.steps([say("", [call("bash", c, "b1")]), say("", [call("bash", c, "b2")]), say("Pressed.")]);
+  await to("#cdIn"); await p.keyboard.type("go"); await p.keyboard.press("Enter"); await p.waitForSelector('#gfGloopyApp [data-approve="once"]'); await to('[data-approve="once"]'); await p.keyboard.press("Enter"); await x.see("Pressed.");
+});
+
+walk("MP3: three Mates busy, the person in Coder in the middle and back: each has its own answer, once", DESK, async (x) => {
+  const { p, r } = x; for (const n of ["Ann", "Ben", "Cy"]) await x.make(n, "Job " + n);
+  r.hold = (q) => (q.tools || []).length > 0; r.answer = (q) => { const all = JSON.stringify(q.messages || q.input); return (q.tools || []).length ? say("Done for " + (all.match(/ask-(Ann|Ben|Cy)/g) || ["?"]).at(-1)) : ok(); };
+  for (const n of ["Ann", "Ben", "Cy"]) { await p.click('.gls-bot:has-text("' + n + '")'); await p.waitForFunction((w) => document.querySelector(".gls-me b")?.textContent === w, n); await x.send("ask-" + n); }
+  await p.click('.gf-place:not([data-place="assistant"])'); await p.waitForTimeout(500); r.open(); await r.settle(); await p.click('.gf-place[data-place="assistant"]');
+  for (const n of ["Ben", "Ann", "Cy"]) { await p.click('.gls-bot:has-text("' + n + '")'); await x.see("Done for ask-" + n, 40000); assert.equal((await p.innerText("#gfGloopyApp")).split("Done for ask-" + n).length - 1 <= 2, true); }
+});

@@ -72,10 +72,21 @@ export function coderReport({ chat, title, state, text }) {
 /** The line in Gloopy's chat above that answer. */
 export const reportShown = ({ title, state }) => (state === "done" ? "Coder finished “" : state === "failed" ? "Coder could not start “" : "Coder stopped on “") + line(title, 80) + "”";
 
-/** The person's own words in a conversation: never an app's note, Coder's report or what a call from outside carried. */
+/**
+ * WHAT THE PERSON THEMSELVES SAID IN A MESSAGE OF A CHAT (2026-12-25), or "": many a turn opens with something else. Coder's
+ * outcome, an app's note (a card's answer, with what a service sent back) and a wake-up Mate set for itself are none of
+ * their words; of a call to a web address only its task is, never what the call carried; a note the app added to their
+ * message is cut off.
+ */
+export function ownPart(text) {
+  const t = String(text || "");
+  if (t.startsWith(REPORT_HEAD) || /^\(Note from /.test(t) || /^\(Scheduled run of “[^\n]*”: the wake-up you set /.test(t)) return "";
+  return (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t).replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();
+}
+/** The person's own words in a conversation. */
 export function personWords(messages, now = "") {
   const own = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user" && !m.appNote && !m.agentNote && !m.summary).map((m) => (typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("\n") : ""));
-  return [...own, String(now || "")].filter((t) => !t.startsWith(REPORT_HEAD)).map((t) => (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t)).join("\n");
+  return [...own, String(now || "")].map(ownPart).filter(Boolean).join("\n");
 }
 const plain = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Whether the person named this project or folder themselves: the last part of its name is in their words. */

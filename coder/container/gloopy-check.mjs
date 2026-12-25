@@ -13,6 +13,7 @@
 // done. The owner's own rules and sites hold as they wrote them. A web request one of Mate's commands sends with one of their saved
 // keys, other than a read, is checked the same way before the key is added.
 
+import { ownPart } from "./gloopy-coder.mjs";
 import { PERMISSIONS, PERMISSION_KEYS, cleanPermissions } from "./gloopy-permissions.mjs";
 
 export const RULES_MAX = 20, RULE_MAX = 1000;
@@ -54,6 +55,19 @@ export function needsCheck(a) {
   if (x.action === "type") return x.submit === true;
   if (x.action === "press") return /(?:^|\+)(?:Enter|Space)$/.test(String(x.key || ""));
   return false;
+}
+
+/**
+ * STEPS THAT MAY DO SOMETHING WITHOUT A CLICK (2026-12-25): a single key (many sites have keys that archive, delete or send) and
+ * an address that by its words does something when it is opened. Checked like a click while a row of the Permissions page for what
+ * a step does is not on Always allow; with all of them on it, nothing could come of the check.
+ */
+const DOES = /(?:^|[/?&=_.-])(?:unsubscribe|opt-?out|subscribe|sign-?up|delete|remove|cancel|confirm|approve|accept|submit|send|buy|order|pay|checkout|share|book|reserve)(?:[/?&=_.-]|$)/i;
+export function mayAct(a) {
+  const x = a || {};
+  if (x.action === "press") return /^(?:Shift\+)?(?:[A-Za-z0-9]|Delete|Backspace)$/.test(String(x.key || ""));
+  if (x.action !== "open") return false;
+  try { const u = new URL(String(x.url || "")); return DOES.test(u.pathname + u.search); } catch { return false; }
 }
 
 /**
@@ -103,10 +117,10 @@ export function ownerWords(convo, most = 3) {
   for (let i = (Array.isArray(convo) ? convo.length : 0) - 1; i >= 0 && out.length < most; i--) {
     const m = convo[i];
     if (!m || m.role !== "user" || m.appNote === true || m.summary === true || typeof m.content !== "string") continue;
-    if (/^\(Note from /.test(m.content)) continue;
     // Only the owner's own words: a note the app added to their message (a download's name, a part of a page they
     // marked, the steps they taught) is the app's and the sites', never theirs (the second docs check, 2026-11-10).
-    const own = m.content.replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();
+    // Nor is what a call to a web address carried, Coder's outcome or a wake-up of Mate's own (2026-12-25).
+    const own = ownPart(m.content);
     if (!own) continue;
     out.unshift(own.slice(0, 1500));
   }
