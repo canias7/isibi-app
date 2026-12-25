@@ -3807,6 +3807,28 @@ load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_N
 the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
 `save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
 
+## Mate's phone tools (2026-12-25)
+
+Used when the person has the phone app; the whole picture, by phone, is in
+`mobile/README.md`. How a request travels:
+
+1. The tool (`container/gloopy-phonetools.mjs`) passes the Permissions gate, then the
+   machine posts it to the Worker (`gloopy-phone`, with the job's own pass).
+2. The Worker (`src/gloopy-phonetools.mjs`) keeps it with the account and sends a
+   notification if no phone is open. It waits 60 seconds, or 5 minutes once the
+   phone has a question on its screen.
+3. The app asks for its requests while it is on the screen (every 4 seconds while
+   a Mate works, else 20), and takes one: a request is given to one phone, once.
+   A phone has an id and a secret of its own, made on it, and belongs to the
+   account that is signed in.
+4. The answer is checked and kept once. Calendar and contact text reaches Mate
+   marked as information, never as an order.
+5. Not reached: a card waits an hour on the phone, and how it went comes to that
+   Mate as a message.
+
+Tests: `test/mate-phone-1225.test.mjs`, `test/mate-phone-page-1225.test.mjs`,
+`mobile/test/app.test.mjs`.
+
 ## Private chats (2026-12-19)
 
 The new-chat screen's switch "Private: don't save this chat" (off by default; Claude Code's `CLAUDE_CODE_SKIP_PROMPT_HISTORY`,

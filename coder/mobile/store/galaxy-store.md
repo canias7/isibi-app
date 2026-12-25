@@ -30,6 +30,7 @@ MATE
 • Give it a task, like finding flights, comparing prices, sorting out information or preparing a file.
 • It has its own computer in the cloud. Watch it work live, take control whenever you want, or stop it.
 • You choose what it may do by itself, what it must ask about first, and what it may never do.
+• When you ask, it can use your phone's calendar, contacts, location and alarms, or get a call or message ready for you to send. Your phone asks you first, and you can switch each one off.
 • Make more than one Mate, each with its own name and job, and give them schedules.
 
 CODER
@@ -99,6 +100,9 @@ else:
 | Name, email address, user ID | signing in, the account |
 | Other in-app messages (what is typed to Mate and Coder) | the app's work; shared with the AI service |
 | Photos; files and documents (only what the person attaches) | the app's work; shared with the AI service |
+| Contacts (only the person looked up) | what the person asked Mate for; shared with the AI service |
+| Calendar events (only the days asked about) | what the person asked Mate for; shared with the AI service |
+| Approximate and precise location (once each time, never in the background) | what the person asked Mate for; shared with the AI service |
 | Voice recordings (only while voice typing is on) | the app's work; shared with the AI service |
 | Other info: code from a repository the person connects | the app's work; shared with the AI service |
 | Device or other IDs (only if notifications are on) | sending notifications |
@@ -126,8 +130,9 @@ To try it:
 2. Press Mate, open the first chat and write: Find three quiet cafes in Paris and list them.
 3. The small picture at the top of the chat shows its cloud computer at work. Tap it for full screen, Take control and Stop.
 4. Press Coder, then +, choose "Start from scratch" and write: Make a small to-do page.
-5. Settings, Profile has the Privacy Policy, the Terms of Service and Delete account.
-6. The flag under an answer reports it to us.
+5. Back in Mate, write: What is on my calendar this week? The phone asks for the calendar then, and only then. Contacts, location and alarms work the same way; Mate's Settings, This phone, has a switch for each.
+6. Settings, Profile has the Privacy Policy, the Terms of Service and Delete account.
+7. The flag under an answer reports it to us.
 
 The app has no ads and sells nothing inside it. It works without Google Mobile Services; notifications are then simply not offered.
 ```

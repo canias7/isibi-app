@@ -59,6 +59,7 @@ import { readOnlyChat } from "./coder-readonly.mjs";
 import { mediaTools, MEDIA_LINE } from "./gloopy-media.mjs";
 import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
+import { phoneTools, phoneLine, askPhone } from "./gloopy-phonetools.mjs";
 import { LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
 import { cleanPermissions } from "./gloopy-permissions.mjs";
 import { FIND_TOOL } from "./gloopy-buying.mjs";
@@ -9370,6 +9371,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const r = await (filesFetch || fetch)(filesAt("gloopy-coder"), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(a) }).catch(() => null);
         return (r && (await r.json().catch(() => null))) || null;
       }) });
+      // (THE PERSON'S PHONE, gloopy-phonetools.mjs: asked of the Worker, which asks the phone; only when the account has one with the app.)
+      if (gloopy && phoneTools(body.phone).length && jobHeaders && eg && /^https?:\/\//.test(String(eg.url))) {
+        const its = phoneTools(body.phone);
+        Object.assign(gloopyOpts, { system: gloopyOpts.system + phoneLine(body.phone), tools: [...gloopyOpts.tools, ...its], holdBack: [...gloopyOpts.holdBack, ...its.map((x) => x.function.name)], phone: (name, args, stopped) => askPhone({ stopped, post: async (b) => {
+          const r = await (filesFetch || fetch)(filesAt("gloopy-phone"), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(b), signal: AbortSignal.timeout(40_000) }).catch(() => null);
+          return (r && r.status < 500 && (await r.json().catch(() => null))) || null;
+        } }, name, args) });
+      }
       if (gHere && gHere.coder) Object.assign(hereOpts, { system: hereOpts.system + CODER_LINE, tools: [...hereOpts.tools, coderTool({ here: true })], coderChats: toCoder(async (a) => { const e = { ...a }, v = await chatAsker(t)("coder", { ask: e }, 60_000); delete e.attach; return (v && v.coder) || null; }) });
       // (PHONE CALLS AND MEETINGS, gloopy-lines.mjs: always the Worker's work. In the cloud asked with this job's pass; on this computer
       // asked of the page, which is signed in. Held back until needed; the Worker says it when they aren't set up.)

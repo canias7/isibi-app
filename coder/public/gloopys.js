@@ -164,7 +164,7 @@
     }
 
     // ── THE LIST, kept fresh: when a turn ends, and now and then while it shows ──
-    const taken = async (l) => { const L = LOCAL(), here = L && typeof L.list === 'function' ? await Promise.resolve().then(() => L.list()).catch(() => null) : null; S.gloopys = [...l.filter((g) => g && g.id), ...(Array.isArray(here) ? here : []).map((g) => ({ ...g, where: 'local' }))]; };
+    const taken = async (l) => { const L = LOCAL(), here = L && typeof L.list === 'function' ? await Promise.resolve().then(() => L.list()).catch(() => null) : null; S.gloopys = [...l.filter((g) => g && g.id), ...(Array.isArray(here) ? here : []).map((g) => ({ ...g, where: 'local' }))]; window.dispatchEvent(new CustomEvent('gf:mates', { detail: S.gloopys.filter((g) => g.where !== 'local') })); };
     async function refresh() {
       // (The cloud's could not be read, or there are none for this account: the ones on this computer are still told apart.)
       const r = S.glCloud === false ? null : await call('/gloopy/chats'), got = r && r.status === 200 && r.data && Array.isArray(r.data.chats);

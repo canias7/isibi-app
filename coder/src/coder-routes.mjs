@@ -39,6 +39,8 @@ import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { watchAsk, watchHere, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
+import { phoneJob, phonePage, phoneForTurn, PAGE_BODY_MAX as PHONE_BODY_MAX } from "./gloopy-phonetools.mjs";
+import { phoneWords } from "../container/gloopy-phonetools.mjs";
 import { lineView } from "./cloud-line.mjs";
 import { askedOfLines, linesRoute, linesOff, lineForTurn, tellMate, dropLines, phoneLineRoute, phoneStateRoute, meetingWordsRoute } from "./gloopy-lines.mjs";
 import { lineReport, lineShown } from "../container/gloopy-lines.mjs";
@@ -2065,6 +2067,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── GLOOPY HANDS CODING TO CODER (2026-12-24; src/gloopy-coder.mjs): asked by its machine with the running job's own pass;
   // what follows are that person's own requests to Coder. ──
   if (parts[0] === "gloopy-coder" && parts.length === 1 && request.method === "POST") return gloopyCoderAsk(request, env, ctx, deps, bucket, coderHost);
+  // ── MATE ASKS THE PERSON'S PHONE (2026-12-25; src/gloopy-phonetools.mjs), the same way. ──
+  if (parts[0] === "gloopy-phone" && parts.length === 1 && request.method === "POST") return gloopyPhoneAsk(request, env, bucket, fetchFn);
   // ── MATE'S CALLS AND MEETINGS (2026-12-25; src/gloopy-lines.mjs): asked by its machine with the running job's own pass; and what the
   // phone and meeting services send, each checked by its own key and the service's signature. ──
   if (parts[0] === "gloopy-line" && parts.length === 1 && request.method === "POST") return gloopyLineAsk(request, env, bucket, fetchFn, gloopyHost);
@@ -2538,6 +2542,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE CODER CHATS IT STARTED (src/gloopy-coder.mjs), for their bubbles: GET ?chats=<id>,<id> → each { title, state }.
   if (parts[0] === "gloopy" && parts[1] === "coder" && parts.length === 2 && request.method === "GET" && !gloopyPaused) return json({ ok: true, chats: await handedStates(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), { id: uid, email: user.email }, String(url.searchParams.get("chats") || "").split(",").slice(0, 20)) });
 
+  // THE PERSON'S PHONE (2026-12-25; src/gloopy-phonetools.mjs): the phone app asks here for what Mate wants of it, and answers.
+  if (parts[0] === "gloopy" && parts[1] === "phone" && !gloopyPaused) return phoneRoute(request, bucket, uid, parts.slice(2), (path, body) => handleCoder(new Request(url.origin + "/api/coder/" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), env, ctx, { ...deps, authUser: async () => user }));
   // MATE'S CALLS AND MEETINGS, FOR THEIR BUBBLES (src/gloopy-lines.mjs), and what a Mate on this person's own computer asks for.
   if (parts[0] === "gloopy" && parts[1] === "lines") return linesRoute({ env, bucket, fetchFn }, request, url, user, parts, { phone: async () => (((await readContacts(env, bucket, uid)).find((c) => c.phone)) || {}).phone || "" });
 
@@ -5042,6 +5048,8 @@ async function startGloopy(g) {
   const sched = body.scheduled && typeof body.scheduled === "object" && typeof body.scheduled.name === "string" ? { id: typeof body.scheduled.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.scheduled.id) ? body.scheduled.id : "", name: body.scheduled.name.replace(/\s+/g, " ").slice(0, 60), when: String(body.scheduled.when || "").replace(/\s+/g, " ").slice(0, 120), wake: body.scheduled.wake === true, event: body.scheduled.event === true, test: body.scheduled.test === true }
     // (CODER'S OUTCOME for what it was handed, 2026-12-24, src/gloopy-coder.mjs: a run of its own too, as the person did not write it.)
     : body.fromCoder && typeof body.fromCoder === "object" ? { id: "", name: "Coder", when: "", coder: { title: String(body.fromCoder.title || ""), state: String(body.fromCoder.state || "") } }
+    // (WHAT THE PHONE SAID LATE, 2026-12-25, src/gloopy-phonetools.mjs: the same.)
+    : body.fromPhone && typeof body.fromPhone === "object" ? { id: "", name: "Your phone", when: "", phone: String(body.fromPhone.words || "").replace(/\s+/g, " ").slice(0, 200) }
     : lineRec ? { id: "", name: lineRec.title, when: "", line: lineRec } : null;
   // THE OWNER'S COMMANDS FOR GLOOPY'S BACKGROUND WORK (the audit, 2026-11-10), as /compact is: no job runs. /pause and
   // /resume (schedules, wake-ups and webhook calls), /schedules (each one, with Run now and Pause, and the last runs).
@@ -5175,7 +5183,7 @@ async function startGloopy(g) {
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch }).catch(() => {}));
   let r;
   try {
-    r = await post("/turn", { agent: "gloopy", ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -6286,6 +6294,27 @@ async function gloopyCoderAsk(request, env, ctx, deps, bucket, host) {
   const body = await request.json().catch(() => null);
   const coder = (req, w) => handleCoder(req, env, ctx, { ...deps, authUser: async () => w });
   return json(await askedOfCoder({ bucket, coder, who, gloopy, args: body }));
+}
+async function gloopyPhoneAsk(request, env, bucket, fetchFn) {
+  const uid = await gloopyJob(request, env, bucket);
+  if (!uid) return json({ error: "not allowed" }, 403);
+  const chat = String(request.headers.get("x-coder-chat") || "").split("/")[1], meta = await getJson(bucket, keyOf(uid, chat, "meta.json"), null);
+  const push = async (words) => (await notifyOwner(env, uid, { kind: "actions", title: String((meta && meta.name) || "Mate") + " needs your phone", body: "Open Go Farther to let it " + words + ".", chat }, { fetchFn })).sent;
+  return json(await phoneJob({ bucket, job: { uid, chat, turn: String(request.headers.get("x-coder-turn")) }, body: await request.json().catch(() => null), perms: await readPermissions(bucket, uid), push }));
+}
+/** The phone app's own requests. `ask(path, body)`: Coder's API as this person, for an answer that came after Mate had stopped waiting. */
+async function phoneRoute(request, bucket, uid, path, ask) {
+  let body = {};
+  if (request.method === "POST") { const raw = await bodyUpTo(request, PHONE_BODY_MAX); if (!raw) return json({ error: "that is too large" }, 413); try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { body = {}; } }
+  const works = (m) => m.status === "running" || !!startingOf(m);
+  const r = await phonePage({ bucket, uid, method: request.method, path, body, busy: async () => (await gloopyChats(bucket, uid)).some(works), tell: async (a, { text, photo }) => {
+    const m = await getJson(bucket, keyOf(uid, a.chat, "meta.json"), null);
+    // (Its Mate was deleted: nobody to tell. Busy, or waiting for the person's answer: later.)
+    if (!isGloopy(m)) return true;
+    if (works(m) || cardHolds(m, Date.now())) return false;
+    return (await ask("projects/" + a.chat + "/message", { text, mid: "phone-" + a.id, fromPhone: { words: phoneWords(a.act, a.args) }, ...(photo ? { images: [photo] } : {}) })).status === 200;
+  } });
+  return json(r.body, r.status);
 }
 /** Mate's `phone_call` and `meeting`, from its machine: for the person whose running job it is, while Mate's cloud is on for them. */
 async function gloopyLineAsk(request, env, bucket, fetchFn, host) {

@@ -130,7 +130,7 @@ test("M7 (2026-12-25) one version everywhere, and each Android build newer than 
   const v = JSON.parse(read("package.json")).version;
   assert.equal(JSON.parse(read("capacitor.config.json")).appendUserAgent, "GoFartherApp/" + v);
   assert.match(read("android/app/build.gradle"), new RegExp('versionName "' + v.replace(/\./g, "\\.") + '"'));
-  assert.deepEqual([...read("ios/App/App.xcodeproj/project.pbxproj").matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((m) => m[1]), [v, v]);
+  assert.deepEqual([...read("ios/App/App.xcodeproj/project.pbxproj").matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((m) => m[1]), [v, v, v, v], "the app and its place in the Share sheet");
   assert.match(read("android/app/build.gradle"), /versionCode\(\(project\.findProperty\("gfBuild"\)/);
   assert.match(WF(), /assembleDebug/); assert.match(WF(), /gradlew --no-daemon -PgfBuild=\$\{\{ github\.run_number \}\} assembleDebug/);
 });
@@ -179,4 +179,42 @@ test("M10 (2026-12-25) the Apple check switches notifications on for the app ID 
   assert.deepEqual(first.posts, [["/bundleIdCapabilities", { data: { type: "bundleIdCapabilities", attributes: { capabilityType: "PUSH_NOTIFICATIONS" }, relationships: { bundleId: { data: { type: "bundleIds", id: "BID9" } } } } }]]);
   const again = await go(true, true); assert.equal(again.r.push, true); assert.deepEqual(again.posts, []);
   const no = await go(false, false); assert.equal(no.r.push, false); assert.equal(no.r.appExists, true); assert.match(no.log, /::warning::Notifications could not be switched on/);
+});
+
+const PT = () => read("ios/App/App/PhoneTools.swift"), DROID = () => read("android/app/src/main/java/dev/gofarther/app/PhoneToolsPlugin.java");
+test("M11 (2026-12-25) Mate's phone tools: both apps do each thing the page may ask, say why with the page's words, and are switched on in the app", async () => {
+  const { phoneAsk, PHONE_CODES } = await import("../../container/gloopy-phonetools.mjs"), S = "2026-12-27T09:00";
+  const acts = [["phone_calendar", "see"], ["phone_calendar", "add"], ["phone_calendar", "change"], ["phone_calendar", "delete"], ["phone_contacts", ""], ["phone_location", ""], ["phone_alarm", "alarm"], ["phone_alarm", "timer"], ["phone_open", "map"], ["phone_open", "call"], ["phone_open", "message"]];
+  const only = [["phone_reminders", "see"], ["phone_reminders", "add"], ["phone_reminders", "change"], ["phone_reminders", "delete"], ["phone_alarm", "list"], ["phone_alarm", "cancel"]]; // (an Android keeps no reminders, and its Clock app says nothing back)
+  const act = ([t, op]) => { const r = phoneAsk(t, { op, id: "1", title: "a", query: "a", name: "a", start: S, at: S, minutes: 5, place: "a", to: t === "phone_open" ? "+15550100" : "", text: "a" }); assert.ok(r.act, t + op + r.error); return r.act; };
+  for (const a of [...acts, ...only]) assert.ok(PT().includes('"' + act(a) + '"'), "iPhone: " + act(a)); for (const a of acts) assert.ok(DROID().includes('case "' + act(a) + '"'), "Android: " + act(a));
+  const page = readFileSync(new URL("../../public/phone-tools.js", import.meta.url), "utf8"), why = page.match(/return \[('denied'[^\]]+)\]/)[1];
+  for (const c of [...PT().matchAll(/Why\("([a-z0-9]+)"\)/g), ...DROID().matchAll(/new Why\("([a-z0-9]+)"\)/g)].map((m) => m[1])) { assert.ok(PHONE_CODES.includes(c), c); assert.ok(c === "failed" || why.includes("'" + c + "'"), "the page passes on " + c); }
+  assert.match(read("android/app/src/main/java/dev/gofarther/app/MainActivity.java"), /registerPlugin\(PhoneToolsPlugin\.class\)/); assert.match(PT(), /registerPluginInstance\(PhoneTools\(\)\)/); assert.match(read("ios/App/App/SceneDelegate.swift"), /rootViewController = MainViewController\(\)/);
+});
+
+test("M12 (2026-12-25) what the phone asks and the stores read: a plain reason for each thing on the iPhone, only the permissions used on Android, and nothing that calls, texts or follows by itself", () => {
+  const plist = read("ios/App/App/Info.plist"), droid = read("android/app/src/main/AndroidManifest.xml"), priv = read("ios/App/App/PrivacyInfo.xcprivacy");
+  for (const k of ["NSCalendarsFullAccess", "NSCalendars", "NSRemindersFullAccess", "NSReminders", "NSContacts", "NSLocationWhenInUse", "NSAlarmKit"]) assert.match(plist, new RegExp("<key>" + k + "UsageDescription</key>\\s*<string>Go Farther [^<]*only when[^<]{10,}</string>"), k);
+  assert.doesNotMatch(plist, /NSLocationAlways|UIBackgroundModes[\s\S]*location/);
+  assert.deepEqual([...droid.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1].split(".").pop()).sort(), ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "INTERNET", "MODIFY_AUDIO_SETTINGS", "READ_CALENDAR", "READ_CONTACTS", "RECORD_AUDIO", "SET_ALARM", "WRITE_CALENDAR"], "a new one is a new question at the store");
+  assert.doesNotMatch(DROID(), /ACTION_CALL\b(?!, which)|SmsManager/); assert.match(DROID(), /ACTION_DIAL/); assert.match(PT(), /MFMessageComposeViewController/);
+  for (const c of ["Contacts", "PreciseLocation", "CoarseLocation", "PhotosorVideos", "OtherUserContent"]) assert.match(priv, new RegExp("NSPrivacyCollectedDataType" + c + "<")); assert.match(priv, /CategoryUserDefaults[\s\S]*CA92\.1/); assert.doesNotMatch(priv, /Tracking<\/key>\s*<true/);
+});
+
+test("M13 (2026-12-25) from other apps: only a file another app hands over, never this app's own; nothing from Android is ever sent by itself; the iPhone's question from Siri is; shares are read once", () => {
+  const d = DROID(), swift = read("ios/App/App/Intake.swift"), sh = read("ios/App/ShareToMate/Shared.swift"), ent = read("ios/App/ShareToMate/ShareToMate.entitlements"), droid = read("android/app/src/main/AndroidManifest.xml");
+  assert.match(d, /SCHEME_CONTENT\.equals\(u\.getScheme\(\)\)[^\n]*getPackageName/); assert.doesNotMatch(d, /"send"/); assert.match(d, /FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY/);
+  assert.match(swift, /Intake\.shared\.ask\(question, mate: mate\?\.id, send: true\)/); assert.match(swift, /ask\("", mate: nil, send: false\)/); assert.equal((swift.match(/send: true/g) || []).length, 1);
+  assert.match(droid, /android:name="\.ShareToMate"[\s\S]*android\.intent\.action\.SEND_MULTIPLE/); assert.match(read("android/app/src/main/res/xml/shortcuts.xml"), /dev\.gofarther\.app\.ASK/); assert.match(d, /ASK = "dev\.gofarther\.app\.ASK"/); assert.match(read("ios/App/App/Info.plist"), /UIApplicationShortcutItemType<\/key>\s*<string>dev\.gofarther\.app\.ask</); assert.match(swift, /"dev\.gofarther\.app\.ask"/);
+  // (The app's own keychain name in both: another one, and nothing shared would ever arrive.)
+  assert.match(ent, /\$\(AppIdentifierPrefix\)dev\.gofarther\.app</); assert.match(read("ios/App/ShareToMate/Info.plist"), /GFKeychainGroup<\/key>\s*<string>\$\(AppIdentifierPrefix\)dev\.gofarther\.app</); assert.match(sh, /SecItemDelete/);
+  const proj = read("ios/App/App.xcodeproj/project.pbxproj"), used = new Set(proj.match(/\bC0DE1225[0-9A-F]{16}\b/g)); for (const i of used) assert.match(proj, new RegExp("^\\t\\t" + i + "[^\\n]*= \\{", "m"), "defined: " + i);
+  assert.match(proj, /productType = "com\.apple\.product-type\.app-extension"/); assert.equal((proj.match(/PRODUCT_BUNDLE_IDENTIFIER = dev\.gofarther\.app\.share;/g) || []).length, 2);
+});
+
+test("M14 (2026-12-25) the Apple check registers the Share sheet part's app ID once", async () => {
+  const { generateKeyPairSync } = await import("node:crypto"), { appleCheck } = await import("../scripts/apple-check.mjs"), key = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" });
+  const go = async (ids) => { const posts = []; await appleCheck({ kid: "K", iss: "I", key, bundleId: "dev.gofarther.app", appName: "Go Farther", parts: [["dev.gofarther.app.share", "Go Farther Share"]], log: () => {}, fetchFn: async (url, init) => { if (init.method === "POST") posts.push(JSON.parse(init.body).data.attributes.identifier); return Response.json({ data: url.includes("/bundleIds?") ? ids.map((identifier) => ({ id: "B", attributes: { identifier } })) : init.method === "POST" ? { id: "B" } : [{ id: "A" }] }); } }); return posts; };
+  assert.deepEqual(await go(["dev.gofarther.app"]), ["dev.gofarther.app.share"]); assert.deepEqual(await go(["dev.gofarther.app", "dev.gofarther.app.share"]), []);
 });

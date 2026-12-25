@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate can use your phone
+
+With the phone app (now 1.2.0, not sent out yet) open on your phone, a Mate can use some of it when you ask, from any device:
+
+- **Calendar** (see, add, change, delete), **contacts** (find a person), **reminders** (iPhone), **alarms and timers** (Android in the Clock
+  app; iPhone from iOS 26), **location** (once), **a photo** (a card asks, you pick it), and **a map, a call or a message** opened ready. You press
+  the last button: it never calls or texts by itself.
+- Events that repeat or have other people in them are left to you, so nobody gets a surprise change. Nobody is ever invited.
+- The phone asks you the first time each thing is needed. **This phone**, in Mate's Settings, has a switch for each; on the website it is **Your
+  phone** and lists your phones. Permissions has a row for each, marked **Phone only**; all start on Always allow.
+- If the phone isn't reachable Mate says so. The request waits an hour, and a card on the phone asks **Do it now** or **Not now**.
+- **Share to Mate** from any app, **Ask Mate** when you hold the app's icon, and on an iPhone "Ask Go Farther" to Siri or in Shortcuts.
+- What stays impossible: an iPhone can't set alarms before iOS 26, Android's Clock app doesn't tell us whether an alarm was set, and nothing works
+  while the app is closed. Apple Home isn't in it.
+- New reasons shown by the phone, and what to answer in the stores' forms, are in `coder/mobile/README.md`. The Privacy page has a new part, Your phone.
+- Tests: `mate-phone-1225`, `mate-phone-page-1225`, and M11 to M14 in the phone app. Not tried on a real phone yet. No cost.
+
 ## 2026-12-25: The phone apps and the website, ready for cloud chats
 
 The phone apps were last built on 6 November, before cloud chats and Mate. They are now version 1.1.0, not sent out yet: the
