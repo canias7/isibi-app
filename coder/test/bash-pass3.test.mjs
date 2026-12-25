@@ -212,7 +212,8 @@ test("CD346 the sweep keeps a running command's processes that left its process 
   assert.deepEqual([...procs.keys()].sort(), [10, 11]);
   // The machine gives the sweep its kept commands' marks.
   // (And, with Stop's choice off in Settings, the marks of stopped commands whose processes the owner lets go on: CD380.)
-  assert.match(src("server.mjs"), /keepMarks: new Set\(\[\.\.\.live\.map\(\(j\) => j\.mark\)\.filter\(Boolean\), \.\.\.kept\]\)/);
+  // (Since 2026-12-25 an open terminal's and an app preview's too: `keepers`.)
+  assert.match(src("server.mjs"), /keepMarks: new Set\(\[\.\.\.live, \.\.\.keepers\]\.map\(\(j\) => j\.mark\)\.filter\(Boolean\)\.concat\(kept\)\)/);
 });
 
 test("CD347 rules on one of the command's settings, such as Bash(run_in_background:true) (Claude Code's permissions docs, \"Match by input parameter\")", async () => {

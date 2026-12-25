@@ -13,7 +13,9 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 const ROUTES = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
 
 test("GC1 the page's code: one connectGithub (GET /github/start, then GitHub in this window); Settings and the picker use it", () => {
-  assert.match(PAGE, /async function connectGithub\(\) \{\s*const r = await call\('\/github\/start'\);\s*if \(r\.status === 200 && r\.data && r\.data\.url\) \{ location\.href = r\.data\.url;/);
+  assert.match(PAGE, /async function connectGithub\(\) \{\s*const r = await call\('\/github\/start'\);\s*if \(r\.status === 200 && r\.data && r\.data\.url\) \{ outSignIn\(r\.data\.url\); return true; \}/);
+  // (In the phone app a sign-in opens in the phone's own browser sheet, 2026-12-24; everywhere else in this window.)
+  assert.match(PAGE, /const outSignIn = \(url\) => \{ if \(window\.gfPhone\) window\.gfPhone\.signIn\(url\); else window\.location\.href = url; \};/);
   // (Settings' Connect and Disconnect moved to the Connectors page: owner, 2026-12-11, gh-ui-1211.)
   assert.ok(!/id="cdSetGhOn"/.test(PAGE) && !/id="cdSetGhOff"/.test(PAGE));
   assert.match(PAGE, /data-act="ghon" id="cxGhConnect"/);

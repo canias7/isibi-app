@@ -42,7 +42,7 @@ test("IC1 the page: no window pieces left (cover, blur, focus trap, page-hide ru
   assert.doesNotMatch(CSS + DARK, /cd-permmodal/);
   assert.doesNotMatch(CSS, /\.cd-permin[^{]*\{[^}]*(position: fixed|backdrop-filter|z-index: 2147483000)/);
   // (Drawn in the markup just above the box, so redraws keep its node and focus.)
-  assert.match(JS, /turnLineHTML\(\) \+ permInlineHTML\(\) \+ (?:\(cvOn\(\) \? window\.gfOne\.voice\.line\(\) : ''\) \+ )?'<form class="cd-compose/);
+  assert.match(JS, /turnLineHTML\(\) \+ permInlineHTML\(\) \+ (?:\(MM\(\) \? MM\(\)\.bar\(\) : ''\) \+ )?(?:\(cvOn\(\) \? window\.gfOne\.voice\.line\(\) : ''\) \+ )?'<form class="cd-compose/);
   assert.match(JS, /function stepsHTML\(\) \{\n    S\.permInline = \[\];/);
   // (A page over the chat: the card takes no keys and no focus.)
   assert.match(JS, /const pageOverChat = \(\) => !!document\.querySelector\('\.cd-page'\);/);

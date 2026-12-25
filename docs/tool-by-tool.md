@@ -4020,7 +4020,7 @@ but localhost is mapped to that server, so no page came from the internet. The o
 | Mac, real Grok 4.7 at Low, run 50945447893 | 25 | 21 |
 | Windows, real Grok 4.7 at Low, run 50945451093 | 17 | 12 |
 
-`coder/test/browser-limits-1222.test.mjs` runs the scripted half on Linux and lists each open finding's checks. It needs the desktop
+`coder/test/browser-limits-1222.test.mjs` and `browser-limits-b-1222.test.mjs` run the scripted scenarios on Linux, half each, and list each open finding's checks. It needs the desktop
 folder's own install for Electron and is skipped without it, so the deploy button's tests skip it.
 
 ### 20a. Tabs, addresses and sites

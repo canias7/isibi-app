@@ -95,12 +95,15 @@ test("PN4 the page: the verdict's order, and each notify answered to the runner,
 
 test("PN9 a chat covered by another screen is not being looked at: New chat, Pages, Schedule, Settings (2026-12-22: its notifications were kept back there, a waiting card's too)", () => {
   const at = PAGE.indexOf("const chatOnScreen = "), src = PAGE.slice(at, PAGE.indexOf("\n", PAGE.indexOf("const ltViewing = ", at)));
-  const make = (phase, cur, focus = true, vis = "visible") => new Function("S", "PAGE", "ltOn", "document", "const isGloopyChat = () => false; " + src + "; return { ltViewing, chatOnScreen };")({ phase, project: { id: "a", where: "local" } }, { cur }, (id) => id === "a", { visibilityState: vis, hasFocus: () => focus });
+  const make = (phase, cur, focus = true, vis = "visible", list = null) => new Function("S", "PAGE", "ltOn", "document", "PHU", "const isGloopyChat = () => false; " + src + "; return { ltViewing, chatOnScreen };")({ phase, project: { id: "a", where: "local" } }, { cur }, (id) => id === "a", { visibilityState: vis, hasFocus: () => focus }, () => (list === null ? null : { listOpen: () => list }));
   assert.equal(make("chat", null).ltViewing("a"), true, "the chat itself, in front");
   assert.equal(make("chat", null).ltViewing("b"), false, "another chat");
   assert.equal(make("pick", null).ltViewing("a"), false, "New chat is open");
   assert.equal(make("chat", {}).ltViewing("a"), false, "Pages, Schedule or Settings is open over it");
   assert.equal(make("chat", null, false).ltViewing("a"), false, "the window is not in front");
+  // (On a phone the list covers the chat, 2026-12-25.)
+  assert.equal(make("chat", null, true, "visible", true).ltViewing("a"), false, "a phone, on its list");
+  assert.equal(make("chat", null, true, "visible", false).ltViewing("a"), true, "a phone, in the chat");
   assert.equal(make("pick", null).chatOnScreen(), "", "the chat list's own look uses the same");
   assert.match(PAGE, /openId: chatOnScreen\(\), focused: document\.hasFocus\(\)/);
 });

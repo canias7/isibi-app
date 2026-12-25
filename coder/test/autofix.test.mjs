@@ -58,6 +58,12 @@ test("CD170 Coder's tools: auto_fix only when the owner asks in the chat (never 
   assert.match(r.messages.find((m) => m.tool_call_id === "a1").content, /^ok: auto-fix is turned on for that pull request when your turn ends/);
   r = await run([call("auto_fix", { pr: "12", on: false }, "a1")]);
   assert.deepEqual(r.autofixRequest, { pr: "12", on: false });
+  // (Another of the chat's repositories, by its name; anything but a name turns nothing on.)
+  r = await run([call("auto_fix", { pr: "12", repo: "ana/api" }, "a1")]);
+  assert.deepEqual(r.autofixRequest, { pr: "12", repo: "ana/api", on: true });
+  r = await run([call("auto_fix", { pr: "12", repo: 7 }, "a1")]);
+  assert.equal(r.autofixRequest, undefined);
+  assert.match(r.messages.find((m) => m.tool_call_id === "a1").content, /`repo` type is expected as `string` but provided as `number`/);
   r = await run([call("auto_fix", { pr: "12" }, "a1")], { github: true });
   assert.equal(r.autofixRequest, undefined, "never from a job GitHub started");
   // reply_review: only the comment this job was started for.

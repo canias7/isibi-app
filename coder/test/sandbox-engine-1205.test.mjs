@@ -18,6 +18,7 @@ import { connect } from "node:net";
 import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 import * as SB from "../container/coder-local-sandbox.mjs";
+import { forOtherUser } from "./fixtures/other-user.mjs";
 import { runSelfTest, runBuilt, SELFTEST_TOTAL } from "../container/coder-sandbox-selftest.mjs";
 import * as RUN from "../container/coder-local.mjs";
 
@@ -687,9 +688,10 @@ real("ER9 a site not on the list waits for the answer: Allow lets the fetch comp
 });
 
 // (The same engine, in a process of a normal user: what was first seen as root only.)
+// (Its code from a folder that user can read: fixtures/other-user.mjs.)
 const USER_SCRIPT = `
-import * as SB from ${JSON.stringify(ENGINE)};
-import { runBuilt } from ${JSON.stringify(SELFTEST)};
+import * as SB from ${JSON.stringify(forOtherUser("coder-local-sandbox.mjs"))};
+import { runBuilt } from ${JSON.stringify(forOtherUser("coder-sandbox-selftest.mjs"))};
 const [proj, home] = process.argv.slice(1);
 const env = { PATH: process.env.PATH, HOME: home };
 const box = SB.makeLocalSandbox({ folder: proj, home, env, cmdEnv: env, config: () => SB.fullConfig({ enabled: true }) });

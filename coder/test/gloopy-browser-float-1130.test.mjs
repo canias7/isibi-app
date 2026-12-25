@@ -59,6 +59,9 @@ async function openGloopy(browser, data, viewport = { width: 1280, height: 860 }
   await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
   await page.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click());
   await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
+  // (A phone's width opens on the list, 2026-12-25. This window is for a Mate with a browser and no screen; the server gives both or neither
+  // now, and the list is of those with both, so the chat is brought up by the page's own way. With a screen: phone-list-1225, PV5 and PV6.)
+  if (viewport.width <= 760) { assert.equal(await page.evaluate(() => window.gfPhoneUI.listOpen()), true); await page.evaluate(() => window.gfPhoneUI.side(false)); await page.waitForFunction(() => !window.gfPhoneUI.listOpen()); }
   return { page, errors, posts };
 }
 

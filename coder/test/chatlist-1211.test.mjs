@@ -44,7 +44,7 @@ test("CL1 a new chat joins Recents at once, titled from its first message", () =
 });
 
 test("CL2 the row menu has Rename, Pin, a line and Delete (owner, 2026-12-11; Archive left the menu; a cloud chat's has it again, 2026-12-24)", () => {
-  assert.match(PAGE, /data-rename="' \+ esc\(x\.id\) \+ '">Rename<\/button>(?:' \+ \(isPrivateId\(x\.id\) \? '' : ')?<button type="button" role="menuitem" data-pin="' \+ esc\(x\.id\) \+ '">' \+ \(isPinned\(x\.id\) \? 'Unpin' : 'Pin'\) \+ '<\/button>(?:'\) \+ (?:\([^)]*window\.gfCloudEnv[^)]*\([^)]*\) : ''\) \+ )?(?:\(isCloudChat\(x\) \? archItemHTML\(x\) : ''\) \+ )?')?<div class="gf-rowmenu-sep" role="separator"><\/div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="/);
+  assert.match(PAGE, /data-rename="' \+ esc\(x\.id\) \+ '">Rename<\/button>(?:' \+ \(isPrivateId\(x\.id\) \? '' : ')?<button type="button" role="menuitem" data-pin="' \+ esc\(x\.id\) \+ '">' \+ \(isPinned\(x\.id\) \? 'Unpin' : 'Pin'\) \+ '<\/button>(?:'\) \+ (?:\([^)]*window\.gfCloud(?:Env|Continue)[^)]*\([^)]*\) : ''\) \+ )*(?:\(isCloudChat\(x\) \? archItemHTML\(x\) : ''\) \+ )?')?<div class="gf-rowmenu-sep" role="separator"><\/div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="/);
   assert.match(PAGE, /\[data-delete\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.rowMenu = ''; drawSide\(\); removeChat\(/);
   assert.match(PAGE, /\[data-rename\]', 'click', \(e\) => \{ e\.stopPropagation\(\); renameChat\(/);
   assert.match(grab("  async function saveChatTitle(id, v, o = {})", "  // PINNED CHATS"), /method: 'POST', body: JSON\.stringify\(\{ title: t \}\)/);
@@ -85,7 +85,9 @@ test("CL6 the name opens the settings screen, whose Profile has Sign out", () =>
   assert.doesNotMatch(HTML, /id="gfOut"/);
   assert.match(APP, /\$\('gfEmail'\)\.addEventListener\('click', openSettings\)/);
   assert.match(APP, /\$\('gfMeAv'\)\.addEventListener\('click', openSettings\)/);
-  assert.match(APP, /window\.gfSignOut = async \(\) => \{\s*const done = await window\.Auth\.signOut\(\);/);
+  assert.match(APP, /window\.gfSignOut = async \((?:o)?\) => \{\s*(?:if \(window\.gfPhone\) await window\.gfPhone\.signingOut\(\);[^\n]*\s*)?const done = await window\.Auth\.signOut\(\);/);
+  // (The phone app stops its notifications first, 2026-12-24: a few seconds at most, and a failure there never keeps anyone signed in.)
+  assert.match(readFileSync(new URL("../public/phone-app.js", import.meta.url), "utf8"), /const signingOut = \(\) => \(store\.get\(ON\) \? Promise\.race\(\[push\.off\(\)\.catch\(\(\) => \{\}\), new Promise\(\(ok\) => setTimeout\(ok, 3000\)\)\]\) : Promise\.resolve\(\)\);/);
 });
 
 test("CL7 'are you sure?' closes on answer, on a second one and on navigation", async () => {

@@ -69,6 +69,10 @@ test("G3b a network path asks the owner on the outside card before the search ru
   const block = src.slice(i, i + 2500);
   assert.match(block, /askOwner\(card\)/);
   assert.match(block, /networkWhy\(c\.name, where\)/);
+  assert.match(block, /if \(m0 !== "bypassPermissions" && !netReadsOk && !\(localGloopy && perms\.t_outside === "allow"\)\) \{/);
+  assert.match(src, /const localGloopy = isLocal && !!offered && !!gloopyHere && /);
+  assert.match(src, /const hereOn = !!gloopyHere && [^\n]*;/);
+  assert.match(src, /const hereHelper = hereOn && asHelper === true;/);
   assert.match(block, /m0 === "dontAsk"/, "dontAsk refuses");
   assert.match(block, /bypassPermissions/, "bypass runs it");
   assert.ok(i < src.indexOf("try { r = (await early.take(c.id"), "asked before the tool runs");
@@ -79,7 +83,8 @@ test("G3b a network path asks the owner on the outside card before the search ru
   // (Since 2026-12-14 the outside card's choice lives in `outsidePlan`, shared by the before-the-run and after-the-run
   // paths: one-card-1214.test.mjs. The network path's earlier Yes is handed to it as `netOk`.)
   // (Since 2026-12-15 the Permissions page's Folders row decides a read outside, `orv`, and its Never refuses: `never`.)
-  assert.match(src, /const ok = !never && \(m1 === "bypassPermissions" \|\| netOk0 \|\| ruleOk \|\| \(isRead && \(orv === "allow" \|\| \(!orv && \(outsideReadsAsk === false \|\| m1 === "auto"\)\) \|\| readOpen\(\)\)\)\);/, "one card, not two");
+  // (Mate on this computer goes by its own page's row, 2026-12-25: its Always allow is the one more way past, and only for Mate.)
+  assert.match(src, /const ok = !never && \(m1 === "bypassPermissions" \|\| \(\(localGloopy \|\| hereHelper\) && perms\.t_outside === "allow"\) \|\| netOk0 \|\| ruleOk \|\| \(isRead && \(orv === "allow" \|\| \(!orv && \(outsideReadsAsk === false \|\| m1 === "auto"\)\) \|\| readOpen\(\)\)\)\);/, "one card, not two");
   assert.match(src, /outsidePlan\(outErr\[1\], netOk\)/, "the network path's Yes reaches the outside card's choice");
 });
 

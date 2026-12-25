@@ -298,7 +298,7 @@ test("CD530 with Stop's choice off, the admin sandbox stays while what the stopp
   const server = await readFile(new URL("../container/server.mjs", import.meta.url), "utf8");
   // (And for a chat's language-server keeper in it, kept as a background command is: LSP_KEEPERS, 2026-11-14.)
   assert.match(server, /const boxKept = BOX && \(live\.some\(\(j\) => j\.box\) \|\| keepers\.some\(\(k\) => k\.box\) \|\| keptInBox\(kept\)\) \? BOX : null;/);
-  assert.match(server, /keepMarks: new Set\(\[\.\.\.live\.map\(\(j\) => j\.mark\)\.filter\(Boolean\), \.\.\.kept\]\)/);
+  assert.match(server, /keepMarks: new Set\(\[\.\.\.live, \.\.\.keepers\]\.map\(\(j\) => j\.mark\)\.filter\(Boolean\)\.concat\(kept\)\)/);
 });
 
 test("CD531 Maven downloads through Coder's gate (round 5: it could download nothing, as Maven 3.9's resolver ignores Java's proxy settings unless told otherwise, and Coder's sealed network has no other way out)", async () => {

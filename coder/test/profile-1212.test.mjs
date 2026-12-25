@@ -94,7 +94,7 @@ test("profile: sniffImage reads the magic numbers; the page loads profile.js bef
   assert.ok(html.indexOf("/auth.js") < html.indexOf("/profile.js") && html.indexOf("/profile.js") < html.indexOf("/coder.js"));
   assert.doesNotMatch(read("src/coder-profile.mjs"), /supabase/i);
   assert.doesNotMatch(read("public/profile.js") + read("src/coder-profile.mjs"), /Claude|Anthropic/);
-  assert.match(read("public/app.js"), /addEventListener\('gf-profile', meFoot\)/);
+  assert.match(read("public/app.js"), /addEventListener\('gf-profile', (?:meFoot\)|\(\) => \{ meFoot\(\);)/);
 });
 
 // ── THE PAGE, IN A BROWSER ──

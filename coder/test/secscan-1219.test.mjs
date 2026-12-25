@@ -66,7 +66,10 @@ test("SS1 /security-scan is registered: the / menu (both wordings), a local chat
   assert.equal(t.text, S.SECSCAN_TEXT);
   const f = R.slashTurn("/security-scan the payments API", { local: true });
   assert.match(f.text, /The person added \(an area to focus on, or something about the system\): the payments API$/);
-  assert.equal(R.slashTurn("/security-scan", { local: false }), null, "a cloud chat (paused) does not run it without the read-only runner");
+  // (Cloud chats run it too since 2026-12-24, and as here only with the read-only runner: the flag goes to their computer with the turn.)
+  const cloud = R.slashTurn("/security-scan", { local: false });
+  assert.deepEqual([cloud.secScan, cloud.text], [true, S.SECSCAN_TEXT]);
+  assert.match(ROUTES, /post\("\/turn", \{[^\n]*secScan/, "a cloud turn hands the flag to its computer");
   assert.ok(ROUTES.includes("...(turn.secScan ? { secScan: true } : {})"), "local-setup hands the flag to the page");
   assert.ok(SERVER.includes("secScan: !gloopy && body.github !== true && body.secScan === true"), "the runner passes it to runCoder");
 });
