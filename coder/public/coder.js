@@ -118,7 +118,8 @@
     const P = { cur: null };
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
-    const PATHS = { ...Object.fromEntries(['', '/people', '/person', '/usage', '/shared', '/billing', '/settings', '/new', '/you'].map((k) => ['team' + k.replace('/', '-'), '/team' + k])), 'team-invite': '/team-invite', plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
+    const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
+    ['', '/people', '/person', '/usage', '/shared', '/billing', '/settings', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
