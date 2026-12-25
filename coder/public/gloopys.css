@@ -221,3 +221,5 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-coder-st.is-working i { animation: gls-pulse 1.4s ease-in-out infinite; }
 @keyframes gls-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .gls-coder-st.is-working i { animation: none; } }
+/* (A row only a Mate on this computer, or only one in the cloud, has.) */
+.gls-on { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--gl-ln); border-radius: 6px; font-size: 11.5px; font-style: normal; font-weight: 400; color: var(--gl-dm); vertical-align: 1px; white-space: nowrap; }

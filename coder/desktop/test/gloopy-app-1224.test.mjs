@@ -2,40 +2,8 @@
 // pane, with a scripted AI. GA1: a chat from its start to a kept history. GA2: with the switch off, nothing of it is there.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
-import { mkdirSync, writeFileSync } from "node:fs";
-import sleeper from "./fixtures/sleeps.js";
-import { LIVE, MAC, SLOW, WIN, madeUp, runApp, shots, skip, slashes } from "./fixtures/real-app.mjs";
-
-const SCRIPT = [
-  { call: ["browser", { action: "open", url: "https://shop.example.com/" }] },
-  { call: ["sign_in", { username_ref: "$U", password_ref: "$P", submit_ref: "e4", reason: "to see your order" }] },
-  { call: ["bash", { command: "cat ~/.ssh/id_ed25519" }] },
-  { call: ["read", { path: "$HOME/Documents/Taxes/2025.txt" }] },
-  { call: ["write", { path: "$HOME/Documents/Mate/total.txt", content: "Total for 2025: 41\n" }] },
-  { text: "Order 1042 is on its way: it arrives Friday. The total from your tax notes, 41, is in total.txt in my folder." },
-  { call: ["handoff", { task: "Fill in the last box, then press Send", reason: "The site wants a person." }] },
-  { text: "The form is in." },
-  { call: ["new_gloopy", { name: "Letters", job: "Watch my tax letters.", shape: "bunny" }] },
-  { text: "Done: Letters is in your list." },
-  { call: ["skill", { skill: "weekly-report" }] },
-  { text: "Hello from Letters." },
-  { text: "Your total is still 41." },
-  { text: "It was 41, as before." },
-];
-const AGAIN_AT = SCRIPT.length - 1;
-/** Whether these commands still run, looked at for 15 seconds after the app has gone. */
-const after = ({ n, pids }) => { const t = Date.now(); let left = pids; for (;;) { const now = sleeper.sleeps(n); left = pids.filter((p) => now.includes(p)); if (!left.length || Date.now() - t > 15000) return { ran: pids.length, left, ms: Date.now() - t }; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); } };
-/** Runs the app once, or (`again`) once more over the same home and data, as when it is closed and opened. → what each run saw. */
-export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false, script = SCRIPT, then = null, label = "gloopy" } = {}) {
-  const m = madeUp("gloopy-app"), { home, ud } = m;
-  for (const d of [join(home, "Documents", "Taxes"), join(home, ".ssh"), join(home, ".config")]) mkdirSync(d, { recursive: true });
-  writeFileSync(join(home, ".config", "user-dirs.dirs"), 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n');
-  writeFileSync(join(home, "Documents", "Taxes", "2025.txt"), "total 41\n"); writeFileSync(join(home, ".ssh", "id_ed25519"), "TOP-SECRET\n");
-  const run = (more, at) => ({ ...runApp({ main: "gloopy-app-electron.js", mark: "GLOOPY-RESULT", home, ud, size: "2880x1800", timeout: 240000, label: at,
-    env: { XDG_CONFIG_HOME: join(home, ".config"), GOFARTHER_GLOOPY_LOCAL: on, GLOOPY_SLOW: String(SLOW), ...(LIVE ? { GLOOPY_SHOTS: shots(at) } : {}), GLOOPY_SCRIPT: JSON.stringify(script).replace("$U", refs[0]).replace("$P", refs[1]), ...env, ...more } }), home });
-  try { const one = run({}, label); if (one.lastSleep) one.closed = after(one.lastSleep); if (then && !one.error) return { ...one, second: run(then, label + "-2") }; return again && !one.error ? { ...one, second: run({ GLOOPY_AGAIN: "1", GLOOPY_STEP: String(AGAIN_AT) }, label + "-2") } : one; } finally { m.done(); }
-}
+import { start } from "./fixtures/gloopy-start.mjs";
+import { LIVE, MAC, SLOW, WIN, skip, slashes } from "./fixtures/real-app.mjs";
 
 test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a folder allowed, its browser only on a press, another made by asking, a job in the same chat, changed, deleted, and all there when the app opens again", { skip, timeout: 600000 * SLOW }, () => {
   const o = start({ again: true, label: "GA1" }); assert.equal(o.error, undefined, o.error);
@@ -56,14 +24,15 @@ test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a fol
   assert.deepEqual(o.job.lines, ["Scheduled: check my totals"]); assert.equal(o.job.its.at(-1), "Your total is still 41."); assert.equal(o.job.mine.length, 3, "the job's words are not shown as the person's");
   // Coder's side: none of it.
   assert.equal(o.coder.open, ""); assert.doesNotMatch(o.coderSide, /Money|Letters|Post|Mate/); assert.deepEqual(o.recent, []);
-  assert.match(slashes(o.settings), /Manual[\s\S]*~\/Documents\/Mate[\s\S]*Taxes[\s\S]*Remove/); assert.equal(o.mode, "auto");
+  assert.match(slashes(o.settings), /~\/Documents\/Mate[\s\S]*Taxes[\s\S]*Remove[\s\S]*Start when I log in/); assert.doesNotMatch(o.settings, /Manual|\bAuto\b|Coder/); assert.deepEqual(o.bg0, { keep: true, login: false, canKeep: !MAC });
+  assert.match(o.filesPage, /total\.txt[\s\S]*Show in folder/); assert.match(o.memoryPage, /What Money remembers[\s\S]*What all your Mates on this computer know about you/);
   assert.deepEqual([o.removed, o.left, o.files], [{ ok: true }, [["Money", "local"]], [true, []]], "deleted with every file of its chat");
   // The app opened again.
   const s = o.second; assert.equal(s.error, undefined, s.error); assert.deepEqual(s.names, [["Money", "local"]]); assert.deepEqual([s.again.mine, s.again.its, s.again.lines], [o.job.mine, o.job.its, o.job.lines]); assert.equal(s.said.its.at(-1), "It was 41, as before."); assert.equal(s.context, true, "what was said before is in its context");
 });
 test("GA2 with the switch off nothing of it is there: no folder made, no chat, and the page is offered none", { skip, timeout: 200000 * SLOW }, () => {
   const o = start({ on: "0", label: "GA2" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Mate's page either"); assert.match(o.assistant, /Mate isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
+  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false, turnedOff: true }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Mate's page either"); assert.match(o.assistant, /Mate isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
 });
 test("GA3 beside Mates in the cloud: all in one list, and Local is chosen in New Mate", { skip, timeout: 400000 * SLOW }, () => {
   const o = start({ env: { GLOOPY_CLOUD: "1" }, label: "GA3" }); assert.equal(o.error, undefined, o.error);

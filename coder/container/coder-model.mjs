@@ -152,6 +152,17 @@ export function apiErrorText(e, clean = (x) => x) {
   if (status >= 400) return "API Error: " + status + (text ? " " + text : "");
   return "The AI could not be reached: " + msg.slice(0, 220);
 }
+/** THE SAME FOR MATE (2026-12-25), whose reader is anyone: no codes, no counts, and what to do next. The day's calls used up, and a refused request, say why. */
+export function mateErrorText(e, clean = (x) => x) {
+  const t = apiErrorText(e, clean), status = Number((/^API Error: (\d{3})/.exec(t) || [])[1]) || 0;
+  if (/^You have used today's/.test(t)) return t;
+  if (/Repeated 529|\(429\)/.test(t)) return "The AI is busy right now. Try again in a minute.";
+  if (t === "Request timed out") return "The AI took too long to answer. Try again in a moment.";
+  if (status >= 500 || !/^API Error/.test(t)) return "The AI could not be reached. Try again in a few minutes.";
+  return "The AI didn't take this message" + (t.replace(/^API Error: \d* ?/, "") ? ": " + t.replace(/^API Error: \d* ?/, "") : ".");
+}
+/** Its line while the call is tried again: one the second time, one when it goes on longer; "" for the others. */
+export const mateRetryLine = ({ attempt }) => (attempt === 2 ? "The AI isn't answering. Trying again\u2026" : attempt === 6 ? "Still no answer. Trying for a few more minutes\u2026" : "");
 export const retryLine = ({ attempt, maxRetries, waitMs, error }) =>
   (attempt >= Math.min(3, maxRetries) || /^(?:AI call failed: 429|Connection error)/.test(String(error || "")) ? String(error || "API error").replace(/\s+/g, " ").slice(0, 300) : "API error") +
   " · Retrying in " + Math.max(1, Math.ceil((Number(waitMs) || 0) / 1000)) + "s · attempt " + attempt + "/" + maxRetries;

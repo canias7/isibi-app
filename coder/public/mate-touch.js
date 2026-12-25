@@ -89,7 +89,7 @@
 
   /** IN MATE'S OWN CHAT (coder.js's Gloopy view): `S`, `call`, `esc`, `draw`; `name()`: the open Mate's; `open(id)` another's chat. */
   window.makeMateMarks = function ({ S, call, esc, draw, name, open, ask, tell }) {
-    const canReact = () => !!S.project && !S.glOff && !S.project.here;
+    const canReact = () => !!S.project && !S.glOff && (!S.project.here || !!window.gfLocalGroups);
     let sending = '', bad = '';
     /** A person's message: what it answers over it, and Mate's reaction under it. `h`: as drawn. */
     function user(out, e, i, h) {
@@ -109,14 +109,14 @@
       if (e.type === 'note' && /^(In the group “|Handed over by )/.test(String(e.text))) return '<p class="gls-time mg-line">' + esc(e.text) + '</p>';
       if (e.type === 'routine_done') return '';
       if (e.type !== 'routine') return null;
-      const done = S.events.find((x) => x.type === 'routine_done' && x.id === e.id), later = Date.now() - Number(e.at || Date.now()) > 7 * 864e5;
+      const done = e.did ? e : S.events.find((x) => x.type === 'routine_done' && x.id === e.id), later = Date.now() - Number(e.at || Date.now()) > 7 * 864e5;
       const st = done ? (done.did === 'add' ? 'Added to Schedule' : 'Dismissed') : later ? 'No longer offered' : '';
       return '<div class="cd-secret gls-ok mg-routine" role="group" aria-label="A suggested routine"><small>A suggestion</small><b class="cd-secret-t">Do this ' + esc(e.when || 'again') + '?</b><p>' + esc(e.name) + '</p><p class="mg-task">' + esc(cut(String(e.task || ''), 220)) + '</p>' +
         (st ? '<small role="status">' + st + '</small>' : (bad && bad[0] === e.id ? '<p class="gls-err" role="alert">' + esc(bad[1]) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-yes" data-mg-routine="add" data-id="' + esc(e.id) + '"' + (sending === e.id ? ' disabled' : '') + '>Add</button><button type="button" class="cd-card-no" data-mg-routine="dismiss" data-id="' + esc(e.id) + '"' + (sending === e.id ? ' disabled' : '') + '>Dismiss</button></div>') + '</div>';
     }
     async function routine(id, did) {
       if (sending) return; const chat = S.project && S.project.id; sending = id; bad = ''; draw();
-      const r = await call('/gloopy/routines', { method: 'POST', body: JSON.stringify({ id, do: did, chat }) });
+      const r = await (S.project && S.project.here && window.gfLocalGroups ? window.gfLocalGroups.call : call)('/gloopy/routines', { method: 'POST', body: JSON.stringify({ id, do: did, chat }) });
       sending = ''; if (!S.project || S.project.id !== chat) return;
       if (r.status === 200 && r.data && r.data.event) S.events = [...S.events, r.data.event]; else bad = [id, (r.data && r.data.error) || 'That did not go through. Try again.'];
       draw();
@@ -132,7 +132,7 @@
     function wire(root) {
       if (root._mg) return; root._mg = true;
       const find = (el) => { const at = Number(el.dataset.mm), mine = !!el.closest('.cd-user'), e = S.events.find((x) => x.at === at && (mine ? x.type === 'user' : ['text', 'done'].includes(x.type))); return e ? { at, mine, who: mine ? 'You' : name(), text: e.text, emoji: e.react || '' } : null; };
-      window.mateTouch(root, { esc, msg: find, reply, react: (m, e) => (canReact() ? react(m, e) : tell('Reactions are not kept for a Mate on this computer yet.')) });
+      window.mateTouch(root, { esc, msg: find, reply, react: (m, e) => (canReact() ? react(m, e) : tell('Reactions can’t be kept right now.')) });
       root.addEventListener('click', (e) => {
         const t = e.target.closest && e.target.closest('[data-mg-unreply],[data-mg-open],[data-mg-routine]'); if (!t) return;
         if (t.hasAttribute('data-mg-unreply')) { S.replyTo = null; draw(); const i = root.querySelector('#cdIn'); if (i) i.focus(); }

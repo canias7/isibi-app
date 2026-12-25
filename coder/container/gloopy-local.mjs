@@ -213,6 +213,34 @@ export function shieldArgs({ platform = process.platform, places = [], exists = 
   return { file: bin, args, probe: [...args, "true"] };
 }
 
+/**
+ * THE PERSON'S OWN PLACES A COMMAND NAMES INSIDE ITS TEXT, which Coder's reader of a command's words does not see: a path in a script given
+ * on the command line (`python3 -c "open('/Users/ana/Documents/a.csv')"`), after an option (`--from=~/Desktop/x`), or of a program it
+ * doesn't know. → full paths that are there, under the home folder (its hidden folders and the ones programs keep left out) or on another
+ * disk. Only for the question about files outside its folder; what is never opened is looked for by neverInCommand.
+ */
+export function placesInText(command, { home = "", platform = process.platform, exists = existsSync } = {}) {
+  const win = platform === "win32", h = slash(home), out = new Set(), text = String(command || "").replace(/\\\\/g, "\\");
+  if (!h) return [];
+  const re = win ? /(?:~|\$\{?HOME\}?|\$env:USERPROFILE|%USERPROFILE%|(?<![A-Za-z0-9:/\\])[A-Za-z]:|(?<![\w:/.])\/[a-z](?=\/))[\\/][^"'`<>|*?;,(){}\n\r]*/gi : /(?:(?<![\w/.])~|\$\{?HOME\}?|(?<![\w:/.])(?=\/))\/[^"'`<>|*?;,(){}\n\r]*/g;
+  for (const [m] of text.matchAll(re)) {
+    let p = m.replace(/\\ /g, " ").replace(/\\/g, "/").replace(/^(?:~|\$\{?HOME\}?|\$env:USERPROFILE|%USERPROFILE%)/i, () => h);
+    if (win) p = p.replace(/^\/([a-z])(?=\/)/i, (x, d) => d.toUpperCase() + ":");
+    // (Where the path ends isn't known: the longest beginning, cut at a space, that is there.)
+    const parts = p.split(" ");
+    for (let n = Math.min(parts.length, 12); n > 0; n--) {
+      const at = slash(parts.slice(0, n).join(" ").trim());
+      if (!at || !exists(at)) continue;
+      const a = plainPath(at, win), hh = plainPath(h, win);
+      if (a === hh) out.add(at);
+      else if (a.startsWith(hh + "/")) { const first = a.slice(hh.length + 1).split("/")[0]; if (!first.startsWith(".") && !["library", "appdata", "applications", "go", "node_modules"].includes(first)) out.add(at); }
+      else if (win ? !/^c:/.test(a) || /^c:\/users\//.test(a) : /^\/(?:volumes|media|mnt|users|home)\/[^/]/.test(a)) out.add(at);
+      break;
+    }
+  }
+  return [...out];
+}
+
 /** The folder "Always allow this folder" is about: the one the file is in, or the folder itself. "" where that is too much to give
  *  (a disk, a home folder, or one with a password place in it): then the question is Yes or No for this once. */
 export function folderToAllow(full, { home = "", platform = process.platform, places = [], isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } }, exists = existsSync } = {}) {
@@ -241,11 +269,11 @@ export function localGloopySystem(system, { folder = "", allowed = [], platform 
 
 WHERE YOU ARE: THE OWNER'S OWN COMPUTER (a ${os})
 - Your folder is ${folder}. Your commands start there. Work and save there freely, and put what you make for the owner there, named so they can find it; say where it is. Your notes about the owner are kept apart, not in that folder.
-${allowed.length ? "- The owner also always allows these folders: " + allowed.join(", ") + ".\n" : ""}- Anything else on this computer is the owner's. When the task needs a file outside, just use it: the owner is asked on a card first and can allow that folder for good. Never copy, move or change more than the task needs, and never go looking around in their files.
+${allowed.length ? "- The owner also always allows these folders: " + allowed.join(", ") + ".\n" : ""}- Anything else on this computer is the owner's: YOUR PERMISSIONS say what holds there. Never copy, move or change more than the task needs, and never go looking around in their files.
 - Never, whatever they answer: saved passwords and keys (browsers' profiles, password managers, keychains, ssh and cloud keys, this app's own sign-in), and commands that erase a disk or a home folder. Those are refused. Don't look for a way round: say it can't be done here.
 - You can't use the owner's mouse, keyboard, screen or own browser, and you don't try to with a command.
 ${browser ? "- Your browser is your own, apart from theirs, with its own sign-ins that stay from chat to chat. The owner sees it in the Browser pane beside this chat and can click and type in it at any time.\n- When a site needs the owner's account, use sign_in. A login they saved in their Vault is typed in by the app; otherwise the owner types it into the page in the Browser pane, and tells you when it is done. You never see it. For a code the site sent them, sign_in with code_ref. For an account they asked you to create, fill in its details, then sign_in with new_password_ref: the app makes the password and keeps it in their Vault. Never type a password or a code yourself, and never ask for one in the chat.\n- At a checkout the owner asked for, use pay: the app fills in a card they saved, or the owner types one into the page. Then check the page and place the order yourself, and after it use pay with result. Never type card numbers yourself.\n" : "- There is no browser of yours in this chat. For web pages use web_search and web_fetch.\n"}- What you make stays in your folder on this computer: there is nothing to send. Say where the file is.
-- Schedules and wake-ups here run only while the Go Farther app is open and this computer is awake. Say so when you set one. A message that starts with "(Scheduled run" is one of them: do its task. For something that must run with the computer off, or start from a web address (a webhook), the owner needs a cloud chat with you: say so.
+- Schedules and wake-ups here run while this computer is on and awake and the Go Farther app runs, its window open or closed; one missed meanwhile runs once when it is back. Say so in a few words when you set one. A message that starts with "(Scheduled run" is one of them: do its task. For something that must run with the computer off, or start from a web address (a webhook), the owner needs a cloud chat with you: say so.
 - What programs this computer has is the owner's choice. Install something only when the task needs it, and say what you installed.`;
 }
 
@@ -273,12 +301,13 @@ export function makeGloopyBrowser(ask) {
       const { downloads, frames, opened: _o, ...rest } = r || {};
       let text = String(rest.text || "");
       for (const f of Array.isArray(frames) ? frames : []) text += "\n\nIn the frame " + f.id + " (" + (f.host || "another site") + "):\n" + String(f.text || "");
-      for (const d of (Array.isArray(downloads) ? downloads : []).slice(0, 10)) {
+      // (What the site gave it to download: kept only by `save`, which the turn calls when the Permissions page's Download files row says so. 2026-12-25.)
+      const given = (Array.isArray(downloads) ? downloads : []).slice(0, 10).map((d) => ({ name: String(d.file || "file").slice(0, 120), save: async () => {
         const name = JSON.stringify(String(d.file || "file").slice(0, 120));
         const got = await say("cc", { op: "download", id: d.id }, k).catch((e) => ({ why: err(e) }));
-        text += "\n\nDownload: " + (got && got.path ? name + " is saved: " + got.path + "." : got && got.going ? name + " is still downloading, into " + got.dir + "." : name + " could not be saved: " + ((got && got.why) || "no answer") + ".");
-      }
-      return { ...rest, text };
+        return "Download: " + (got && got.path ? name + " is saved: " + got.path + "." : got && got.going ? name + " is still downloading, into " + got.dir + "." : name + " could not be saved: " + ((got && got.why) || "no answer") + ".");
+      } }));
+      return { ...rest, text, ...(given.length ? { given } : {}) };
     };
     const act = async (a) => {
       const { keep: _keep, full: _full, ...rest } = a || {}, k = await lane();
@@ -286,7 +315,8 @@ export function makeGloopyBrowser(ask) {
       if (!next || !(await tabs()).includes(next)) return first;
       at = next;
       const look = await say("act", { action: "look" }, next - 1).then((x) => told(x, next - 1), (e) => ({ text: "The new tab could not be read: " + err(e) }));
-      return { ...first, ...look, text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
+      const given = [...(first.given || []), ...(look.given || [])];
+      return { ...first, ...look, ...(given.length ? { given } : {}), text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
     };
     const describe = async (ref) => { const d = (await say("describeFull", { ref: String(ref || "") }, await lane())) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
     return { say, act, describe, lane };
@@ -296,6 +326,8 @@ export function makeGloopyBrowser(ask) {
   return {
     act: main.act, describe: main.describe, running: () => main.say("running").catch(() => false),
     stage: async (x) => main.say("stage", x), collect: async () => null,
+    /** Signed in there: kept by the app for its list of sites. (An app from before it says nothing.) */
+    signed: async (site, how) => { try { await main.say("signed", { site, how }); } catch { /* not kept */ } },
     signInSaved: (x) => secret("signin", x), payWithSaved: (x) => secret("pay", x), makeLogin: (x) => secret("make", x),
     /** The Vault's names, hints and contact info, changed when the owner asks: no page, and no password. */
     vault: (x) => secret("edit", x),
