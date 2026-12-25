@@ -4634,7 +4634,7 @@
         '<p class="cd-vault-foot">Mate never sees a saved password. It sees each login’s website, username and hints, so it can pick the right one, and its computer types the password in for it.</p></section>';
     };
     const paint = () => {
-      const top = box.querySelector('.cd-gset-body') ? box.querySelector('.cd-gset-body').scrollTop : 0;
+      const same = st.drawn === st.page, was = (q, k) => (box.querySelector(q) || {})[k] || 0, top = same ? was('.cd-gset-body', 'scrollTop') : 0, along = was('.cd-gset-nav', 'scrollLeft');
       // What is being typed in a password or card box is put back after the redraw (it is never kept in this page's state).
       const typed = ['gsVaultPass', 'gsCardNumber', 'gsCardExp', 'gsCardCvc'].map((k) => { const n = box.querySelector('#' + k); return [k, n ? n.value : '']; }), focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
       // GLOOPY'S SETTINGS AS GROK BOT'S (owner, 2026-11-12: "yes make the menu like grok bot , very similar"): a menu down
@@ -4692,6 +4692,8 @@
       // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
       { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.ms-purchases'), c = box.querySelector('.ms-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
+      // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
+      { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
       if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
     };
@@ -6164,7 +6166,7 @@
     write: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM12 18v-6M9 15h6', grep: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
     glob: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', lsp: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
     web_fetch: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20', web_search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
-    connector: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
+    connector: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4', phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
     // (EVERY BROWSER STEP HAS THE GLOBE, owner 2026-12-12: the title bar's Browser button's own globe, not the old window.)
     browser: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18', sign_in: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', vault: 'M7.5 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.7 12.3L21 2M16 7l3 3M14 9l2 2', pay: 'M2.5 7.5a2.5 2.5 0 0 1 2.5-2.5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5zM2.5 10h19M6.5 15h4', webhook: 'M13 2L4 14h8l-1 8 9-12h-8l1-8z', files: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3', handoff: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M9 14l2 2 4-4', schedule: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', helpers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.7', page: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
     setup: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
@@ -6377,7 +6379,7 @@
       (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>Monitor</b> · ' + esc(desc) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
   }
   function stepIcon(e) {
-    const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
+    const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : /^phone_/.test(e.tool || '') ? 'phone' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
     return '<span class="cd-sic" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + STEP_ICON[k] + '"/></svg></span>';
   }
   /** How long a running command has run, and its timeout ("12s · timeout 2m"). */

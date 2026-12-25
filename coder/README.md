@@ -5338,3 +5338,19 @@ Tests: `test/permissions-1215.test.mjs`.
 
   Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
 - Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).
+
+## The first page of gofarther.dev (2026-12-25)
+
+Someone signed out, in a browser, sees `#gfLanding` (`public/index.html`, `landing.css`, `landing.js`). `public/landing-boot.js` decides before the first
+paint: never in the desktop app, the phone app, an installed page or split view's pane, and never as a flash for someone signed in. **Sign in** and **Get
+started** open today's card (`app.js`), under the same top bar; Back and the browser's own Back return to the page. The phone app's own first page is still
+the older bar and ask box in `#gfGate`.
+
+- **Two parts wait behind a switch**, off until set to `on` on the Worker: `LANDING_TEAMS_ON` (Teams) and `LANDING_PLANS_ON` (Plans, with its prices), each
+  with its menu link. `src/coder-landing.mjs` writes the ones that are on into the page as it is served. To follow a feature's own switch, change its line
+  in `PARTS` there.
+- **The recordings** (`public/landing/`) are made by `node make-landing-clips.mjs` from the real page and the real agent with written answers in place of the
+  AI: no network, no cost. It needs ffmpeg, Playwright and the Inter font. It also writes the files' version into `landing.js`; the Worker lets browsers keep
+  them a year with that version, and answers in parts (`Range`), without which Safari plays no video.
+- Its font, DM Sans, is served from here; its licence is in `public/landing/dm-sans-LICENSE.txt` and the notices file.
+- Tests: `test/landing-1225.test.mjs` (`SHOTS=<folder>` saves a picture at each width).

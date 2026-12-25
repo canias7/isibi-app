@@ -26,6 +26,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
 - Not in it yet: signing in with the company's account and two steps for everybody (a place is ready in Settings), and messages between people.
+## 2026-12-25: The new first page of gofarther.dev
+
+- Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and
+  Mates do, and "What will you make first?". **Sign in** and **Get started** open the same sign-in card as before; **Back** returns to the page. The two
+  downloads are under Sign in, icons only on a phone. Docs, Privacy and Terms are there too.
+- **The recordings** are the real page and the real Coder; only the AI's answers were written for it, so they cost nothing. Coder makes a small coffee shop
+  website, checks its menu and opens it. A Mate reads the inbox, says what matters, drafts a reply and does it again every morning. No shopping, as that isn't
+  switched on. To make them again: `node make-landing-clips.mjs` in `coder/`.
+- **Teams and Plans are hidden** until they are ready, each with its own switch on the server: `LANDING_TEAMS_ON` and `LANDING_PLANS_ON`.
+- The desktop app, the phone app and anyone signed in see what they saw before. The old "Ask Coder" box stays only in the phone app's first page.
+- Tests: `landing-1225`. The page also has a dark version, for someone who chose Dark.
 
 ## 2026-12-25: Mate can use your phone
 
@@ -60,6 +71,7 @@ sideways, tablet and computer sizes, light and dark. Both offer cloud chats only
 - A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
 - While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
   picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- Mate's Settings fill the screen under Back: its pages are tabs in a row, and only the page below them scrolls. A Mate's phone steps have a small phone icon.
 - A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
 
 New in the phone apps:

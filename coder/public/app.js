@@ -77,7 +77,10 @@
   }
   // (Narrow, the left side is the list a phone opens on: phone-view.js.)
   function sideOpen(on) { document.body.classList.toggle('gf-side-open', !!on); }
+  // THE FIRST PAGE IN A BROWSER (2026-12-25, landing-boot.js): 'front' (the page), 'signin' (the card under its top bar), '' (the app).
+  const land = (to) => { if (window.gfLanding) window.gfLanding.show(to); };
   function showApp() {
+    land('');
     $('gfGate').hidden = true;
     $('gfShell').hidden = false;
     const mail = window.Auth.email();
@@ -116,11 +119,16 @@
     if (window.gfPhone) window.gfPhone.signedOut();
     if (inDesktop) { step = 1; openSignin(); return; }
     draw();
+    land('front');
+    if (window.gfLanding && window.gfLanding.wants) signinAsked();
   }
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
-  function openSignin() { $('gfGate').classList.add('signing'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
+  function openSignin() { $('gfGate').classList.add('signing'); land('signin'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
   // What was typed in the ask box is kept for Coder's chat box after sign-in.
   function keepAsk() { try { const v = $('gfAskIn').value.trim(); if (v) { sessionStorage.setItem('gf_ask', v); sessionStorage.removeItem('gf_ask_who'); } } catch (e) { /* private mode */ } }
+  // (Half way through signing in, waiting for the two-factor code: back to that step, not to the email.)
+  function signinAsked() { if (mfaWait()) { openSignin(); mfaStep(); return; } step = 1; say(''); openSignin(); }
+  window.gfSignin = signinAsked;
   $('gfSignin').addEventListener('click', () => { keepAsk(); step = 1; openSignin(); });
   $('gfAsk').addEventListener('submit', (e) => { e.preventDefault(); keepAsk(); openSignin(); });
   $('gfAskIn').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); keepAsk(); openSignin(); } });
