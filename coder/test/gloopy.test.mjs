@@ -472,7 +472,7 @@ test("GL16 (2026-11-09) the job loop checks a step that could change something: 
   assert.equal(g.seen.length, 1, "the turn ended on the card");
   const card = events.find((e) => e.type === "approval");
   assert.match(card.id, /^ap[a-z0-9]+$/);
-  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", id: "", at: 0, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart", why: "This would place the order and charge your card." });
+  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", id: "", at: 0, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart", why: "This would place the order and charge your card.", warn: "This spends money." }, "(2026-12-25: a last button counts as buying even when the check names no kind)");
   assert.deepEqual(out.approvalRequest, { id: card.id, args: { action: "click", ref: "e5" }, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart" });
   assert.equal(events.find((e) => e.type === "result" && e.id === "c2").label, "Asked you first: " + STEP_ORDER);
   assert.match(out.messages.find((m) => m.tool_call_id === "c2").content, /^waiting for the owner's OK to: Click the button “Place order” \(This would place the order and charge your card\.\)\. Your turn ends here/);
@@ -5840,7 +5840,7 @@ test("GL116 (2026-11-11) live test: a secure site refused for its certificate wh
   assert.match(server, /send\(200, \{ \.\.\.\(await browserHub\(\)\.input\(body\)\), control: true, working: false \}\); \}\n\s+catch \(e\) \{ return send\(200, \{ error: String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\), control: true \}\); \}/);
   assert.ok((CERT + ROUTE_CERT_NOTE).length < 700);
   const agent = await readFile(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(agent, /try \{ r = await hub\.act\(act\); \} catch \(e\) \{ no\("error: " \+ String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\)\); continue; \}/);
+  assert.match(agent, /try \{ r = await hub\.act\(act\); \} catch \(e\) \{ no\("error: " \+ String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\) \+ \(placing \? buying\.UNSURE : ""\)\); continue; \}/);
 });
 
 test("GL117 (2026-11-11) live test: when the link to the owner's computer ends, Mate's computer notes why (cut off, closed by the app with its code, a message too big, not a WebSocket message, gone quiet, or turned off here) and the live view's data carries it; a link gone quiet with no goodbye (a laptop asleep) is let go; the link never keeps Mate's computer awake; turning routing off lets the owner's computer go, not only leaves it unused", async () => {

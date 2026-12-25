@@ -34,7 +34,7 @@ test("GH1 (2026-11-15) Mate's first request leaves out the 8 held-back tools, ad
   const n = notes(t.seen[0]);
   assert.equal(n.length, 1, "one note");
   const listed = n[0].content.slice(n[0].content.indexOf(DEFERRED_NOW) + DEFERRED_NOW.length).replace(/\)$/, "").trim().split("\n");
-  assert.deepEqual(listed, [...GLOOPY_HELD_BACK].sort(), "the 8, by name, sorted as Claude Code lists them");
+  assert.deepEqual(listed, [...GLOOPY_HELD_BACK].sort(), "the 8, by name, sorted");
   const tokens = (list) => JSON.stringify(list).length / 4;
   const saved = tokens(GLOOPY_TOOLS) - tokens(t.seen[0].tools);
   assert.ok(saved > 3000, "lighter by about 3,600 tokens a call (" + Math.round(saved) + ")");
