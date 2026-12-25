@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Every Mate in its own color
+
+- The Mates' figures are no longer all black: each animal has its own color, so you find the one you want without reading names. A blue cat, a pink bunny, a teal robot, a purple owl, an orange fox, and so on. Eight colors, black among them.
+- The first Mate and Coder's sign stay black, as the logo. Buttons, bubbles and tabs stay black, white and grey.
+- It shows everywhere the figures do: the front page and its moving window, the sign-in and code screens, the list, the chats, groups and team messages, in light and dark. On the working branch, for the next update.
+- Still to come, with the New Mate screen: picking a Mate's color yourself.
+
 ## 2026-12-25: The sign-in page's new design
 
 - Three Mates and Coder's own sign, </_, drawn in the same pixels, look over the top of a bigger white card on light grey, titled "Sign in to meet your Mates". Chosen from five drawings. The Mates are the app's own moving figures; their eyes follow the pointer.

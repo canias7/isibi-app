@@ -16,10 +16,11 @@ const read = (f) => readFileSync(here + f, "utf8");
 const pngSize = (f) => { const b = readFileSync(here + f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 const SHAPES = ['<rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"/>', '<path d="M35.5 36L22 50L35.5 64"', '<path d="M53 31H61.5L47.5 69H39Z" fill="#fbfbfb"/>', '<path d="M63 61.5H81V69H63Z" fill="#fbfbfb"/>'];
 
-test("LG1 the sidebar's top-left logo and the sign-in card show the </_ tile, not GF", () => {
+test("LG1 the sidebar's top-left logo shows the </_ tile, not GF; the sign-in card has no logo (2026-12-25: the Mates are on it)", () => {
   const html = read("public/index.html");
   const spans = html.match(/<span class="gf-logo" aria-hidden="true">[\s\S]*?<\/span>/g);
-  assert.equal(spans.length, 3, "the top bar, the sign-in card and the sidebar");
+  assert.equal(spans.length, 2, "the top bar and the sidebar");
+  assert.doesNotMatch(html.slice(html.indexOf('id="gfSignin"') < 0 ? html.indexOf('id="gfMates"') : html.indexOf('id="gfSignin"'), html.indexOf('class="gf-colbrand"')), /gf-logo/);
   for (const s of spans) { for (const x of SHAPES) assert.ok(s.includes(x.replace(/ fill="#fbfbfb"\/>$/, "")), x); assert.doesNotMatch(s, /GF|<text/); }
   assert.match(html, /<div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg/);
   assert.doesNotMatch(read("public/app.css"), /\.gf-logo \{[^}]*background/);

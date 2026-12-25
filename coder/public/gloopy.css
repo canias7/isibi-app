@@ -1,10 +1,14 @@
-/* GLOOPY'S FIGURE (2026-12-24; gloopy.js): black in both themes, with a thin light edge on dark, as Coder's logo has.
+/* GLOOPY'S FIGURE (2026-12-24; gloopy.js): each critter in its own colour (2026-12-25), a little lighter on dark; a black one
+   has a thin light edge there, as Coder's logo has. Every colour stands out 3 to 1 or more on the page and on a picked row.
    Its eyes look at the pointer (--ex, --ey: squares), glance about by themselves when it is still, and blink, each in its own
    time (--gg); the critter
    under the pointer gives a small hop. It is never still: it bobs, sways or squashes (one of three, by critter), jumps now and
    then, and leans toward the pointer. */
 svg.st-gloopy{display:block;overflow:visible}
 .gg-body,.gg-pupil{fill:#1e1e1e}
+[data-tint="blue"]{--gt:#2f6fed}[data-tint="pink"]{--gt:#d6457f}[data-tint="green"]{--gt:#2a8a48}[data-tint="purple"]{--gt:#7a4fd0}[data-tint="orange"]{--gt:#d0501c}[data-tint="teal"]{--gt:#0e857a}[data-tint="gold"]{--gt:#a87200}
+html[data-theme="dark"] [data-tint="blue"]{--gt:#6f9bff}html[data-theme="dark"] [data-tint="pink"]{--gt:#f07ba8}html[data-theme="dark"] [data-tint="green"]{--gt:#55c47a}html[data-theme="dark"] [data-tint="purple"]{--gt:#a985f2}html[data-theme="dark"] [data-tint="orange"]{--gt:#f58555}html[data-theme="dark"] [data-tint="teal"]{--gt:#3cc0ad}html[data-theme="dark"] [data-tint="gold"]{--gt:#dca93a}
+.gg-body{fill:var(--gt,#1e1e1e)}
 .gg-white{fill:#fbfbfb}
 .gg-eyes{animation:gg-glance 9s steps(1) var(--gg,0s) infinite;transition:transform .12s ease-out}
 .is-looking .gg-eyes{animation:none;transform:translate(var(--ex,0),var(--ey,0))}
@@ -13,7 +17,7 @@ svg.st-gloopy{display:block;overflow:visible}
 .gg-jump{animation:gg-jump 11s ease-out var(--gg,0s) infinite;transition:translate .25s ease-out}
 .is-looking .gg-jump{translate:calc(var(--ex,0px)*.55) calc(var(--ey,0px)*.35)}
 .gg-lid{animation:gg-blink 4.6s steps(1) var(--gg,0s) infinite}
-html[data-theme="dark"] .gg-body{stroke:#8a8a8a;stroke-width:.5;paint-order:stroke}
+html[data-theme="dark"] [data-tint="black"] .gg-body{stroke:#8a8a8a;stroke-width:.5;paint-order:stroke}
 @media (hover:hover){:is(button,label,li,.gls-hi,.gls-big):hover>svg.st-gloopy,:is(button,label,li,.gls-hi,.gls-big):hover>:is(.gls-g,span)>svg.st-gloopy,:is(label,.gls-big):hover .gls-g>svg.st-gloopy{animation:gg-hop .36s steps(4) 1}}
 @keyframes gg-blink{0%,96%{opacity:1}97%,99%{opacity:0}100%{opacity:1}}
 @keyframes gg-glance{0%,40%{transform:none}41%,52%{transform:translate(.9px,0)}53%,70%{transform:none}71%,82%{transform:translate(-.9px,0)}83%,100%{transform:none}}
