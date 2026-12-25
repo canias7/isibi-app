@@ -86,6 +86,9 @@ test("the preview: not set up, nothing running, the app live from its own addres
   await p.locator('#cvPane [data-cv="phone"]').click(); assert.ok((await p.locator("#cvBody iframe").boundingBox()).width <= 390); await shot(o, "preview-web-light-phonesize");
   const [tab] = await Promise.all([o.ctx.waitForEvent("page"), p.locator('#cvPane [data-cv="tab"]').click()]); await tab.getByText("Page /basket").waitFor(); assert.equal(await tab.evaluate(() => window.opener), null); await tab.close();
   await p.locator("#ctBtn").click(); await p.locator("#ctPane .xterm").first().waitFor(); assert.equal(await p.locator("#cvPane").isVisible(), false, "one at a time");
+  // The Files pane is one of them.
+  const seen = () => p.evaluate(() => ["#cfPane", "#ctPane", "#cvPane"].filter((x) => { const e = document.querySelector(x); return !!e && e.getBoundingClientRect().height > 0; }));
+  for (const [b, one] of [["#cfBtn", "#cfPane"], ["#ctBtn", "#ctPane"], ["#cfBtn", "#cfPane"], ["#cvBtn", "#cvPane"]]) { await p.locator(b).click(); await p.locator(one).waitFor(); assert.deepEqual(await seen(), [one]); }
   assert.deepEqual(o.errors, []);
   for (const [phone, dark] of [[true, false], [true, true], [false, true]]) { const x = await go(await openPage(C, R, { phone, dark, at: "/?chat=" + R.id })); if (phone) { await x.p.locator("#cdChatMore").click(); await x.p.locator(".cv-item").click(); } else await x.p.locator("#cvBtn").click(); await x.p.frameLocator("#cvBody iframe").getByText("Fresh bread").waitFor({ timeout: 20000 }); await shot(x, "preview-" + (phone ? "phone" : "web") + "-" + (dark ? "dark" : "light")); assert.deepEqual(x.errors, []); }
 });

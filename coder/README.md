@@ -4418,7 +4418,7 @@ Tests: `test/gh-cloud-1224.test.mjs`, `test/gh-cloud-tools-1224.test.mjs`, `test
 Turning the preview on (once):
 
 1. A domain used for nothing else, in the same Cloudflare account. Not gofarther.dev or a name under it: that is refused, since the apps are
-   anybody's code. One already owned costs nothing more; a new one is about $10 a year.
+   anybody's code. One already owned costs nothing more; a new one costs its yearly price.
 2. In Cloudflare, that domain, DNS: an `AAAA` record, name `*`, address `100::`, proxied (the orange cloud). Its free certificate covers
    `*.<domain>`, one level deep, which is all the previews use.
 3. In `wrangler.jsonc`: `"CODER_PREVIEW_HOST": "<domain>"` under `vars`, and `{ "pattern": "*.<domain>/*", "zone_name": "<domain>" }` under
