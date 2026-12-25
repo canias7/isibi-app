@@ -6,8 +6,8 @@
 // cut off before that is counted from what was sent and what came. While plans are off, `metered` IS the fetch it was given.
 //
 // test/plan-paths.test.mjs reads src/ and fails when a file reaches the AI without this.
-import { plansMode, freeEmail, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND } from "./plan-config.mjs";
-import { account } from "./plan-ledger.mjs";
+import { plansMode, freeEmail, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND } from "./plan-config.mjs";
+import { usage } from "./plan-ledger.mjs";
 
 const AI = /^https:\/\/api\.x\.ai\/v1\//;
 const enc = new TextEncoder();
@@ -52,7 +52,7 @@ export function callKind(url, init = {}) {
   }
   if (path === "/v1/tts" && post) return { kind: "speech", est: Math.round(String(jsonOf(init.body).text || "").length * SPOKEN_CHAR) };
   if (/^\/v1\/images\/(generations|edits)$/.test(path) && post) return { kind: "picture", est: PICTURE * Math.min(10, Math.max(1, Number(jsonOf(init.body).n) || 1)) };
-  if (/^\/v1\/videos\/(generations|edits|extensions)$/.test(path) && post) return { kind: "video", est: VIDEO_SECOND * Math.min(30, Math.max(1, Number(jsonOf(init.body).duration) || 8)) };
+  if (/^\/v1\/videos\/(generations|edits|extensions)$/.test(path) && post) return { kind: "video", est: (/-lite$/.test(modelIn(init.body)) ? VIDEO_LITE_SECOND : VIDEO_SECOND) * Math.min(30, Math.max(1, Number(jsonOf(init.body).duration) || 8)) };
   const look = /^\/v1\/videos\/([\w-]{1,100})$/.exec(path);
   if (look && !post) return { kind: "look", video: look[1], est: 0 };
   return { kind: "", est: 0 };
@@ -99,6 +99,7 @@ const day = (t) => new Date(t).toLocaleDateString("en-US", { weekday: "long", mo
 /** The words for a limit, the same everywhere: in the chat, from the server, in a schedule's note. (No price and no "buy": the phone apps show it too, and their rules allow neither. The page adds its own button where it may.) */
 export function stopWords(stop) {
   const s = stop || {}, again = s.resetsAt ? " It starts again on " + day(s.resetsAt) + "." : "";
+  if (s.short) return "This needs more than what is left of " + (s.which === "week" ? "this week's part of your plan." : s.which === "month" ? "this month's plan." : "your plan.") + again;
   if (s.which === "week") return "You've used this week's part of your plan." + again;
   if (s.which === "month") return "You've used all of this month's plan." + again;
   if (s.which === "past_due") return "Your last payment didn't go through, so your plan is paused. Your chats and files are all still here.";
@@ -115,16 +116,16 @@ const downAnswer = () => new Response(JSON.stringify({ error: { message: DOWN } 
 const later = (ctx, p) => { const q = Promise.resolve(p).catch((e) => console.log("plan meter: " + String((e && e.message) || e).slice(0, 200))); try { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(q); } catch { /* the request is over */ } return q; };
 
 /** Keeps what one call will cost, before a path that doesn't go through `metered`: → { stop } or { close(ticks) }. */
-export async function hold(env, uid, { est, turn = "", who = "coder", email, ctx, now } = {}) {
+export async function hold(env, uid, { est, turn = "", who = "coder", email, ctx, now, whole = false } = {}) {
   const mode = plansMode(env);
   if (mode === "off" || !uid) return { close: async () => {} };
   const id = crypto.randomUUID();
   let r;
-  try { r = await account(env, uid, "open", { id, est, turn, who, quiet: mode !== "on", ...(email !== undefined ? { free: freeEmail(env, email) } : {}) }, now); }
+  try { r = await usage(env, uid, "open", { id, est, turn, who, ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeEmail(env, email) } : {}) }, now); }
   catch (e) { if (mode === "on") return { down: true, stop: null, close: async () => {} }; return { close: async () => {} }; }
   if (!r.ok) return { stop: r.stop, close: async () => {} };
   let done = false;
-  const once = (op, args) => { if (done) return Promise.resolve(); done = true; return later(ctx, account(env, uid, op, { id, ...args })); };
+  const once = (op, args) => { if (done) return Promise.resolve(); done = true; return later(ctx, usage(env, uid, op, { id, ...args })); };
   return { close: (ticks) => once("close", { ticks }), keepAs: (to) => once("rename", { to }) };
 }
 
@@ -141,7 +142,9 @@ export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", e
     const c = callKind(to, init);
     if (!c.kind) return fetchFn(url, init);
     if (c.kind === "look") return lookAt(env, uid, c.video, await fetchFn(url, init), ctx);
-    const h = await hold(env, uid, { est: c.est, turn, who: c.kind === "speech" ? "voice" : c.kind === "picture" || c.kind === "video" ? "media" : who, email, ctx });
+    // (A picture or a video starts only when what it will cost is left.)
+    const dear = c.kind === "picture" || c.kind === "video";
+    const h = await hold(env, uid, { est: c.est, turn, who: c.kind === "speech" ? "voice" : dear ? "media" : who, email, ctx, whole: dear });
     if (h.down) return downAnswer();
     if (h.stop) return stopAnswer(h.stop);
     let r;
@@ -184,7 +187,7 @@ function again(body, r) { const headers = new Headers(r.headers); for (const k o
 async function lookAt(env, uid, video, r, ctx) {
   if (!r.ok) return r;
   const text = await r.text(), j = jsonOf(text), cost = costIn(j.usage), st = String(j.status || "");
-  if (st === "done" || st === "failed" || st === "expired" || cost !== null) await later(ctx, account(env, uid, "close", { id: "v-" + video, ticks: cost !== null ? cost : st === "done" ? null : 0 }));
+  if (st === "done" || st === "failed" || st === "expired" || cost !== null) await later(ctx, usage(env, uid, "close", { id: "v-" + video, ticks: cost !== null ? cost : st === "done" ? null : 0 }));
   return again(text, r);
 }
 
@@ -197,7 +200,7 @@ export function startsWork(method, parts) {
 export async function gate(env, uid, email, { mate = "" } = {}) {
   if (plansMode(env) !== "on") return null;
   let r;
-  try { r = await account(env, uid, "may", { ...(email === undefined ? {} : { free: freeEmail(env, email) }), ...(mate ? { mate } : {}) }); }
+  try { r = await usage(env, uid, "may", { ...(email === undefined ? {} : { free: freeEmail(env, email) }), ...(mate ? { mate } : {}) }); }
   catch { return plain({ error: DOWN, retry: true }, 503); }
   return r.ok ? null : plain(stopBody(r.stop), 402);
 }

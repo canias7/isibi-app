@@ -61,11 +61,11 @@ const writeFiles = (bucket, uid, list) => bucket.put(listKey(uid), JSON.stringif
  * A FILE KEPT (the owner's attachment, "in", or one Gloopy sent, "out"): its name checked, its size within its limit;
  * the oldest go past FILES_MAX or FILES_TOTAL_MAX. Answers it, or { error } in the owner's words.
  */
-export async function keepFile(bucket, uid, { name, bytes, dir }, now = Date.now()) {
+export async function keepFile(bucket, uid, { name, bytes, dir, max: most = 0 }, now = Date.now()) {
   const n = cleanName(name);
   if (!n) return { error: "That kind of file can't be attached: documents, spreadsheets, slides, PDFs, text and data files, pictures, sound, video and zip files can." };
   const size = bytes ? bytes.byteLength : 0;
-  const max = dir === "out" ? FILE_OUT_MAX : FILE_IN_MAX;
+  const max = most || (dir === "out" ? FILE_OUT_MAX : FILE_IN_MAX); // (`max`: a picture or video it created, gloopy-media.mjs.)
   if (!size) return { error: "That file is empty." };
   if (size > max) return { error: "That file is over " + max / 1048576 + " MB." };
   const item = { id: "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 12), name: n, size, type: FILE_TYPES[extOf(n)], dir: dir === "out" ? "out" : "in", at: now };
@@ -115,8 +115,8 @@ export const sizeWords = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB"
 // PDF or a picture, shown in the page's own viewer by a plain visit from its frame or picture (no sign-in header), at a
 // signed address that says whose file it is, for VIEW_PASS_MS (as Gloopy's pages are). Only these kinds, served as
 // their own type and never sniffed, so a file is never opened as a page of this site; anything else is downloaded.
-export const PREVIEW_TYPES = Object.freeze({ pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" });
-export const VIEW_PASS_MS = 10 * 60 * 1000;
+export const PREVIEW_TYPES = Object.freeze({ pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", mp4: "video/mp4" });
+export const VIEW_PASS_MS = 10 * 60 * 1000, VIDEO_PASS_MS = 6 * 60 * 60 * 1000;
 const enc = new TextEncoder();
 const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 async function viewPass(env, uid, id, until) {
@@ -130,21 +130,31 @@ export const canPreview = (name) => !!PREVIEW_TYPES[extOf(name)];
 /** The address that shows one of the owner's files, for the next VIEW_PASS_MS (the page asks for it with their sign-in); "" when it can't be shown. */
 export async function fileViewAddress(env, uid, item, now = Date.now()) {
   if (!item || !canPreview(item.name)) return "";
-  const until = now + VIEW_PASS_MS;
+  const until = now + (extOf(item.name) === "mp4" ? VIDEO_PASS_MS : VIEW_PASS_MS); // (A video is watched for longer than a picture is loaded.)
   const t = await viewPass(env, uid, item.id, until);
   return t ? "/api/coder/gloopy-view/" + encodeURIComponent(uid) + "/" + item.id + "?e=" + until + "&t=" + t : "";
 }
 /** A FILE, SHOWN (a plain visit with its signed address): a PDF or a picture as its own type, inline; anything wrong is "not found". */
-export async function serveFileView(env, bucket, uid, id, url, now = Date.now()) {
+export async function serveFileView(env, bucket, uid, id, url, now = Date.now(), { range = "" } = {}) {
   const nope = () => new Response("This file could not be shown. Open it again from Mate's chat.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   const until = Number(url.searchParams.get("e"));
   const given = String(url.searchParams.get("t") || "");
-  if (!FILE_ID.test(String(id || "")) || !/^[\w-]{1,80}$/.test(String(uid || "")) || !Number.isFinite(until) || until < now || until > now + VIEW_PASS_MS + 60_000 || !given) return nope();
+  if (!FILE_ID.test(String(id || "")) || !/^[\w-]{1,80}$/.test(String(uid || "")) || !Number.isFinite(until) || until < now || until > now + VIDEO_PASS_MS + 60_000 || !given) return nope();
   const want = await viewPass(env, uid, id, until);
   if (!want || want.length !== given.length) return nope();
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
   if (diff) return nope();
+  // A VIDEO IN PARTS (2026-12-25): its player asks for the piece it plays (Safari plays nothing without), and jumps by it.
+  const item = (await readFiles(bucket, uid)).find((x) => x.id === id);
+  if (item && extOf(item.name) === "mp4") {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || "").trim()), size = item.size, head = { "content-type": "video/mp4", "accept-ranges": "bytes", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, max-age=3600", "content-security-policy": "default-src 'none'; media-src 'self'" };
+    let from = 0, to = size - 1;
+    if (m && (m[1] || m[2])) { from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])); to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; if (from > to) return new Response(null, { status: 416, headers: { ...head, "content-range": "bytes */" + size } }); }
+    const part = !!m && !!(m[1] || m[2]), o = await bucket.get(fileKey(uid, id), part ? { range: { offset: from, length: to - from + 1 } } : undefined);
+    if (!o) return nope();
+    return new Response(o.body !== undefined ? o.body : await o.arrayBuffer(), { status: part ? 206 : 200, headers: { ...head, "content-length": String(to - from + 1), ...(part ? { "content-range": "bytes " + from + "-" + to + "/" + size } : {}) } });
+  }
   const f = await fileOf(bucket, uid, id);
   const type = f ? PREVIEW_TYPES[extOf(f.item.name)] : "";
   if (!f || !type) return nope();

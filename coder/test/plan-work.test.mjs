@@ -22,7 +22,7 @@ const burn = async (env, uid = "u1") => { await account(env, uid, "open", { id: 
 
 test("Mate: no plan starts nothing and keeps everything readable; with a plan it works; off, as before", async () => {
   const r = await rig(); try {
-    assert.equal((await r.send(GLOOPY_ID, "hello")).status, 200); await r.until(GLOOPY_ID); const had = r.seen.length;
+    await r.json("gloopy"); assert.equal((await r.send(GLOOPY_ID, "hello")).status, 200); await r.until(GLOOPY_ID); const had = r.seen.length;
     plansOnIn(r);
     const no = await r.send(GLOOPY_ID, "again"); assert.equal(no.status, 402); assert.equal(no.plan.which, "none"); assert.match(no.error, /no plan yet/);
     assert.equal(r.seen.length, had); assert.equal((await r.json("projects/" + GLOOPY_ID)).status, 200); assert.equal((await r.json("projects")).status, 200);
@@ -32,7 +32,7 @@ test("Mate: no plan starts nothing and keeps everything readable; with a plan it
 });
 test("Mate's schedule at the limit: waits, says so once, runs once when it can", async () => {
   const r = await rig(); try {
-    await r.send(GLOOPY_ID, "hello"); await r.until(GLOOPY_ID); plansOnIn(r); await member(r.env); await burn(r.env); const had = r.seen.length;
+    await r.json("gloopy"); await r.send(GLOOPY_ID, "hello"); await r.until(GLOOPY_ID); plansOnIn(r); await member(r.env); await burn(r.env); const had = r.seen.length;
     await writeSchedules(r.bucket, "u1", "me@x.y", { items: [r.schedule("u1")] });
     for (let i = 0; i < 4; i++) await r.tick();
     assert.equal(r.seen.length, had); assert.equal(r.events(GLOOPY_ID).filter((e) => /Paused “News”/.test(e.text || "")).length, 1);
@@ -67,7 +67,7 @@ test("a talk is counted by the minute, and ends when the plan is used up", async
   const m = talkMeter(env, "u1", { onStop: (w) => { stopped = w; }, now: () => t, timer: () => 1, untimer: () => {} }); assert.equal(await m.start(), null);
   m.said("text"); t = 60_000; await m.roll(); t = 90_000; await m.end(); await m.end();
   assert.equal(env.PLAN_ACCOUNT.of("u1").month.used, Math.round(VOICE_MINUTE * 1.5) + VOICE_TEXT);
-  const n = talkMeter(env, "u1", { onStop: (w) => { stopped = w; }, now: () => t, timer: () => 1, untimer: () => {} }); await n.start(); await burn(env); await n.roll(); assert.match(stopped, /used this week's part/);
+  const n = talkMeter(env, "u1", { onStop: (w) => { stopped = w; }, now: () => t, timer: () => 1, untimer: () => {} }); await n.start(); await burn(env); await n.roll(); assert.match(stopped, /^You've used (all|this week's part) of/);
 });
 test("the voice line: handed on both ways, the server's key never sent to the app, closed and counted once", async () => {
   const env = await member(planEnv("on", { CODER_TOKEN_KEY: "t".repeat(40) })), sock = () => { const l = {}; return { sent: [], l, accept() {}, send(x) { this.sent.push(x); }, close(c) { this.closed = c; }, addEventListener(k, f) { (l[k] = l[k] || []).push(f); }, on(k, e) { for (const f of l[k] || []) f(e); } }; };
@@ -80,12 +80,12 @@ test("the voice line: handed on both ways, the server's key never sent to the ap
   assert.equal((await voiceLine(req("nope"), env, null, o)).status, 403); assert.equal((await voiceLine(req((await voicePass(env, "u9", "grok-voice-3.0")).token), env, null, o)).status, 402); assert.equal((await voiceLine(req(v.token), planEnv("off"), null, o)).status, 404);
 });
 test("deleting the account: the plan ends first; if that can't be done nothing is deleted; no plan, no obstacle", async () => {
-  const S = fakeStripe(), gone = [], env = planEnv(); env.CODER_BUCKET = { async get() { return null; }, async put() { return {}; }, async head() { return null; }, async list() { return { objects: [{ key: "coder/u1/a.json" }], truncated: false }; }, async delete(k) { gone.push(...[].concat(k)); } };
-  const c = await (await S.fetch("https://api.stripe.com/v1/customers", { method: "POST", body: "metadata[uid]=u1", headers: { authorization: "Bearer " + KEYS.STRIPE_SECRET_KEY } })).json(); await account(env, "u1", "customer", { id: c.id });
+  const U = "11111111-1111-4111-8111-111111111111", V = "22222222-2222-4222-8222-222222222222", S = fakeStripe(), gone = [], env = planEnv(); env.CODER_BUCKET = { async get() { return null; }, async put() { return {}; }, async head() { return null; }, async list() { return { objects: [{ key: "coder/" + U + "/a.json" }], truncated: false }; }, async delete(k) { gone.push(...[].concat(k)); } };
+  const c = await (await S.fetch("https://api.stripe.com/v1/customers", { method: "POST", body: "metadata[uid]=" + U, headers: { authorization: "Bearer " + KEYS.STRIPE_SECRET_KEY } })).json(); await account(env, U, "customer", { id: c.id });
   S.subs.push({ id: "sub_1", customer: c.id, status: "active", items: { data: [] } });
   const del = (uid) => accountDeleteRoute(new Request("https://gofarther.dev/api/coder/account/delete", { method: "POST", body: '{"confirm":"DELETE"}', headers: { "content-type": "application/json", authorization: "Bearer t" } }), env, env.CODER_BUCKET, { id: uid, email: uid + "@x.test" }, { fetchFn: (u, i) => (String(u).startsWith("https://api.stripe.com") ? S.fetch(u, i) : Promise.resolve(new Response("{}", { status: 200 }))) });
-  S.down = true; const no = await del("u1"); assert.equal(no.status, 502); assert.match((await no.json()).error, /nothing was deleted/); assert.equal(gone.filter((k) => k === "coder/u1/a.json").length, 0);
-  S.down = false; assert.equal((await del("u1")).status, 200); assert.equal(S.subs[0].status, "canceled"); assert.ok(gone.includes("coder/u1/a.json")); assert.equal((await del("u2")).status, 200);
+  S.down = true; const no = await del(U); assert.equal(no.status, 502); assert.match((await no.json()).error, /nothing was deleted/); assert.equal(gone.filter((k) => k === "coder/" + U + "/a.json").length, 0);
+  S.down = false; assert.equal((await del(U)).status, 200); assert.equal(S.subs[0].status, "canceled"); assert.ok(gone.includes("coder/" + U + "/a.json")); assert.equal((await del(V)).status, 200);
 });
 test("Privacy and Terms speak of paying only while plans are on", async () => {
   const get = async (p, plans) => handleLegal(new Request("https://gofarther.dev" + p), p, { plans }).text();

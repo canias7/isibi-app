@@ -1,6 +1,8 @@
 // THE PLAN'S ADDRESSES (2026-12-25): /api/coder/plan and what is under it. All of it answers "off" while plans are not on.
 //   GET  /api/coder/plan            what the account has and has used (?fresh=1: the payment service is asked first)
-//   POST /api/coder/plan/checkout   { kind: "individual" | "pack", app } → { url } a page to pay on
+//   POST /api/coder/plan/checkout   { kind: "plan", plan, every: "month" | "year", app } or { kind: "pack", app } → { url } a page to pay on
+//   POST /api/coder/plan/change     { plan, every, app } another plan → { url } (more: the difference is paid there, at once), or what the account has (less: from the end of what is paid)
+//   POST /api/coder/plan/stay       that change taken back
 //   POST /api/coder/plan/portal     → { url } invoices, receipts, card
 //   POST /api/coder/plan/cancel     not renewed; it runs to the end of what is paid
 //   POST /api/coder/plan/resume     renewed after all
@@ -9,10 +11,10 @@
 //   POST /api/coder/plan/webhook    the payment service's signed news (no sign-in)
 // THE PHONE APPS are told the plan and its use only: no price, no page to pay on, nothing that points to one. The app stores'
 // rules allow an account's plan from the web to work there, not selling it (README.md, "Memberships").
-import { PLAN, plansOn, freeEmail, money } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, TEAM, seatsNow, canSellTeams, givesNow, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { stopWords } from "./plan-meter.mjs";
-import { checkout, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
+import { checkout, change, stay, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { submitReport } from "./coder-plugins.mjs";
 import { mailReport } from "./coder-feedback-mail.mjs";
@@ -28,6 +30,9 @@ const WHY = {
   cap: "That would go over the monthly limit you set for packs. Nothing was bought.",
   price: "Plans can't be bought just now. Nothing was charged.",
   none: "There is nothing to change here.",
+  same: "That is the plan you have.",
+  ending: "Your plan is cancelled. Keep it first, then change it.",
+  next: "Another change is waiting already. Take it back first.",
 };
 export const isPhoneApp = (request) => /GoFartherApp\//.test(String(request.headers.get("user-agent") || ""));
 
@@ -35,8 +40,18 @@ async function viewOf(env, user, phone) {
   const { view, late } = await account(env, user.id, "view", { free: freeEmail(env, user.email) });
   const v = { ...view, ...(view.stopped ? { stopped: { ...view.stopped, words: stopWords(view.stopped) } } : {}) };
   delete v.customer;
-  if (phone) { delete v.more; delete v.packs; if (v.stopped) delete v.stopped.more; return { late, out: { ok: true, on: true, phone: true, name: PLAN.name, notice: PLAN.noticeAt * 100, ...v } }; }
-  return { late, out: { ok: true, on: true, name: PLAN.name, price: money(PLAN.cents), notice: PLAN.noticeAt * 100, pack: { price: money(PLAN.packCents), share: Math.round((PLAN.pack / PLAN.month) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer, ...v } };
+  // `plan`: which one the account has or had, by name.
+  const mine = planBy(view.plan), of = (id, every) => ({ id, name: planBy(id).name, every, ...(phone ? {} : { price: money(priceOf(id, every)) }) });
+  v.plan = mine ? of(mine.id, view.every) : null; delete v.every;
+  if (view.next) v.next = { ...of(view.next.plan, view.next.every), at: view.next.at };
+  const out = { ok: true, on: true, notice: PLAN.noticeAt * 100, ...v };
+  if (phone) { delete out.more; delete out.packs; if (out.stopped) delete out.stopped.more; return { late, out: { ...out, phone: true } }; }
+  const now = mine && ["active", "ending", "past_due"].includes(view.state) ? { plan: mine.id, every: view.every } : null, both = (f) => Object.fromEntries(EVERY.map((e) => [e, f(e)]));
+  return { late, out: { ...out,
+    plans: PLANS.map((p) => ({ id: p.id, name: p.name, head: p.head, about: p.about, ...(p.best ? { best: true } : {}), use: p.use || p.times + "x the usage of " + PLANS[0].name, price: both((e) => money(priceOf(p.id, e))), ...(now ? { move: both((e) => moveOf(now, { plan: p.id, every: e })) } : {}) })),
+    gives: givesNow(), save: yearSave(),
+    team: { open: canSellTeams(env), price: both((e) => money(priceFor(TEAM.cents, e))), seats: seatsNow().map((x) => ({ id: x.id, name: x.name, price: both((e) => money(priceFor(x.cents, e))) })), people: TEAM.people, most: TEAM.maxPeople, ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
+    pack: { price: money(PLAN.packCents), share: Math.round((packOf() / monthOf(mine ? mine.id : PLANS[0].id)) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer } };
 }
 
 export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now = Date.now() } = {}) {
@@ -64,11 +79,17 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
     if (what === "cancel" || what === "resume") { const r = await renew(env, uid, what === "resume", { fetchFn }); return r.why ? json({ error: WHY[r.why] }, 409) : await now_(); }
     if (phone) return json({ error: "That isn't available in this app." }, 403);
     if (what === "checkout") {
-      if (b.kind !== "individual" && b.kind !== "pack") return json({ error: "Pick a plan." }, 400);
+      if (b.kind !== "pack" && !picked(b)) return json({ error: "Pick a plan." }, 400);
       if (freeEmail(env, user.email)) return json({ error: "This account doesn't need a plan." }, 409);
-      const r = await checkout(env, uid, { kind: b.kind, email: user.email, app: b.app === true, origin }, { fetchFn, now });
+      const r = await checkout(env, uid, { kind: b.kind === "pack" ? "pack" : "plan", plan: b.plan, every: b.every, email: user.email, app: b.app === true, origin }, { fetchFn, now });
       return r.url ? json({ ok: true, url: r.url }) : json({ error: WHY[r.why] || PAY_DOWN, why: r.why }, 409);
     }
+    if (what === "change") {
+      if (!picked(b)) return json({ error: "Pick a plan." }, 400);
+      const r = await change(env, uid, { plan: b.plan, every: b.every, app: b.app === true, origin }, { fetchFn, now });
+      return r.url ? json({ ok: true, url: r.url }) : r.why ? json({ error: WHY[r.why] || PAY_DOWN, why: r.why }, 409) : await now_();
+    }
+    if (what === "stay") { const r = await stay(env, uid, { fetchFn }); return r.why ? json({ error: WHY[r.why] }, 409) : await now_(); }
     if (what === "portal") { const r = await portal(env, uid, { origin }, { fetchFn }); return r.url ? json({ ok: true, url: r.url }) : json({ error: "There are no receipts yet." }, 409); }
     if (what === "more") {
       const r = await account(env, uid, "more", { ...(typeof b.on === "boolean" ? { on: b.on } : {}), ...(b.cap !== undefined ? { cap: b.cap } : {}) });
@@ -82,6 +103,7 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
   }
 }
 
+const picked = (b) => !!planBy(b.plan) && EVERY.includes(b.every);
 /** A Custom plan asked for: kept and emailed as a feedback report is, with area "Sales". */
 async function contact(request, env, ctx, user, b) {
   const t = (v, n) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);

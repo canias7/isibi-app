@@ -1,12 +1,15 @@
 // ONE ACCOUNT'S PLAN AND USE (2026-12-25): what it pays for, how much of it is used, and every AI call counted once.
 //
+// WHO PAYS AND WHO USES ARE TWO THINGS. A record belongs to the account that PAYS; every call on it says which PERSON it was for (`by`).
+// For a personal plan they are the same. payerOf(), at the end, is the one place that says who pays for a person.
+//
 // Each account has one Durable Object (PlanAccount, below), the one place its numbers change. All of an account's calls, from
 // its computer, its cloud machines, its phone and its schedules, reach this same object, one after the other, so many at once
 // can't each see the same room. The object works on its record in memory and writes it before it answers.
 //
 // A call is `open`ed before it goes out, with a guess of its cost that holds its place, and `close`d with its real cost. A call
 // never closed (the Worker stopped, the network went) is counted at its guess after a while (sweep), so nothing is free.
-import { PLAN, WEEK_MS, DAY_MS } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, WEEK_MS, DAY_MS } from "./plan-config.mjs";
 
 /** A call not closed after this long is counted at its guess (an AI call is ended by its caller long before). */
 export const LOST_MS = 75 * 60 * 1000;
@@ -16,29 +19,56 @@ const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))
 /** (A payment service can be late with its news of a new month: the plan goes on this long past the end it last told us.) */
 export const LATE_NEWS_MS = 2 * DAY_MS;
 
-export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, week: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
+export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, week: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
 
 /** Is a paid plan running now, and as what: "active", "ending" (cancelled, runs to its end), "past_due" in its days of grace; else "". */
 export function running(s, now) {
   const p = s.sub;
   if (!p || !p.start) return "";
   if (PAID.has(p.status)) return now < p.end + (p.status === "ending" ? 0 : LATE_NEWS_MS) ? p.status : "";
-  if (p.status === "past_due") return now < p.start + PLAN.graceDays * DAY_MS ? "past_due" : "";
+  if (p.status === "past_due") return now < (p.since || p.start) + PLAN.graceDays * DAY_MS ? "past_due" : "";
   return "";
 }
 
+/** The same day `k` months later (the 31st: the last day of a shorter month). */
+export function addMonths(t, k) {
+  const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return t - Date.UTC(y, d.getUTCMonth(), d.getUTCDate()) + Date.UTC(y, m, Math.min(d.getUTCDate(), last));
+}
+/** The month `now` is in: what is paid for, or, paid by the year, one of its twelve, counted from the day it started. */
+function monthAt(p, now) {
+  const year = p.every === "year", over = now >= p.end && p.status === "active", start = over ? p.end : p.start, end = !over ? p.end : year ? addMonths(p.end, 12) : p.end + (p.end - p.start);
+  if (!year) return [start, end];
+  let k = 0; while (k < 11 && addMonths(start, k + 1) <= now) k++;
+  return [addMonths(start, k), k === 11 ? end : Math.min(addMonths(start, k + 1), end)];
+}
 /** The month and the week of now: started again when their time is up. */
 export function roll(s, now) {
   if (!running(s, now)) return;
-  const p = s.sub, start = now >= p.end && p.status === "active" ? p.end : p.start, end = start === p.start ? p.end : p.end + (p.end - p.start);
-  if (!s.month || s.month.start !== start) s.month = { start, end, used: 0 };
-  s.month.end = end;
+  const p = s.sub, plan = planBy(p.plan) ? p.plan : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
+  if (!was || was.start !== start) {
+    // (The month is a new one before the last was over: the plan went from the month to the year. The money for the days left was given
+    // back, so what was used past the days gone by comes along.)
+    const early = was && was.sub === p.id && start > was.start && start < was.end - DAY_MS;
+    const used = early ? Math.max(0, was.used - Math.round((was.max * (start - was.start)) / (was.end - was.start))) : 0, full = monthOf(plan);
+    s.month = { start, end, used, sub: p.id, plan, margin: MARGIN, full, max: full };
+  }
+  const m = s.month; m.end = end;
+  // (Another plan in the middle of a month: it holds the difference for the days left, as the difference in price is for those days.)
+  if (m.plan !== plan) {
+    const full = monthOf(plan, m.margin), left = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
+    m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); m.full = full; m.plan = plan;
+  }
   const k = Math.max(0, Math.floor((now - start) / WEEK_MS)), ws = start + k * WEEK_MS;
   if (!s.week || s.week.start !== ws) s.week = { start: ws, end: ws + WEEK_MS, used: 0 };
   s.week.end = Math.min(ws + WEEK_MS, end);
 }
+/** The most this month and this week hold. (A renewal not paid yet holds little, whatever the plan.) */
+function maxOf(s, now) {
+  const m = s.month, w = Math.round(m.full * PLAN.weekShare), grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
+  return grace ? { month: Math.min(m.max, PLAN.graceMost), week: Math.min(w, PLAN.graceMost) } : { month: m.max, week: w };
+}
 
-const weekMax = () => Math.round(PLAN.month * PLAN.weekShare);
 const packsLeft = (s) => s.packs.reduce((a, p) => a + (p.gone ? 0 : p.left), 0);
 const held = (s) => Object.values(s.open).reduce((a, o) => a + (o.quiet ? 0 : o.est), 0);
 
@@ -48,7 +78,7 @@ export function room(s, now) {
   const packs = packsLeft(s), on = running(s, now), stopped = s.sub && s.sub.status === "disputed";
   if (stopped) return { left: 0, over: 0, which: "stopped", resetsAt: 0, packs };
   if (on) {
-    const m = PLAN.month - s.month.used, w = weekMax() - s.week.used;
+    const x = maxOf(s, now), m = x.month - s.month.used, w = x.week - s.week.used;
     // (When both are used up the later of the two resets is the one that matters.)
     const which = m <= 0 ? "month" : "week";
     return { left: Math.max(0, Math.min(m, w)) + packs, over: Math.max(0, -Math.min(m, w)), which, resetsAt: which === "month" ? s.month.end : s.week.end, packs };
@@ -57,9 +87,14 @@ export function room(s, now) {
   return { left: packs, over: s.loose || 0, which: !s.sub ? "none" : s.sub.status === "past_due" ? "past_due" : "ended", resetsAt: 0, packs };
 }
 
-/** `ticks` put on the day's count, by what they were for (kept for the account's page, and for "count"). */
-export function spend(s, ticks, now, who = "coder") {
+/** `ticks` put on the month's count of the person they were for (`by`), and on the day's, by what they were for (kept for the account's page, and for "count"). */
+export function spend(s, ticks, now, who = "coder", by = "") {
   const c = n(ticks);
+  if (by) {
+    const from = s.month ? s.month.start : 0, x = s.people[by];
+    s.people[by] = { from, used: (x && x.from === from ? x.used : 0) + c };
+    const ks = Object.keys(s.people); if (ks.length > 300) for (const k of ks) if (s.people[k].from !== from) delete s.people[k];
+  }
   const day = new Date(now).toISOString().slice(0, 10), d = s.days[day] || (s.days[day] = {});
   d[who] = (d[who] || 0) + c;
   const keys = Object.keys(s.days).sort();
@@ -70,7 +105,7 @@ function charge(s, ticks, now) {
   let c = n(ticks);
   roll(s, now);
   const on = !!running(s, now), add = (x) => { if (on) { s.month.used += x; s.week.used += x; } else s.loose = (s.loose || 0) + x; };
-  const left = on ? Math.max(0, Math.min(PLAN.month - s.month.used, weekMax() - s.week.used)) : 0;
+  const most = on ? maxOf(s, now) : null, left = on ? Math.max(0, Math.min(most.month - s.month.used, most.week - s.week.used)) : 0;
   const inc = Math.min(c, left);
   add(inc); c -= inc;
   for (const p of s.packs) { if (!c) break; if (p.gone) continue; const x = Math.min(p.left, c); p.left -= x; c -= x; }
@@ -79,7 +114,7 @@ function charge(s, ticks, now) {
 
 /** Calls nobody closed: counted at their guess. */
 export function sweep(s, now) {
-  for (const [id, o] of Object.entries(s.open)) if (now - o.at > (o.for || LOST_MS)) { delete s.open[id]; spend(s, o.est, now, o.who); if (!o.quiet) charge(s, o.est, now); }
+  for (const [id, o] of Object.entries(s.open)) if (now - o.at > (o.for || LOST_MS)) { delete s.open[id]; spend(s, o.est, now, o.who, o.by); if (!o.quiet) charge(s, o.est, now); }
   for (const [k, t] of Object.entries(s.turns)) if (now - t.at > LOST_MS) delete s.turns[k];
   const ks = Object.keys(s.turns);
   if (ks.length > TURNS_KEPT) for (const k of ks.sort((a, b) => s.turns[a].at - s.turns[b].at).slice(0, ks.length - TURNS_KEPT)) delete s.turns[k];
@@ -94,15 +129,17 @@ export function stopOf(s, now) {
 /**
  * ONE CALL ABOUT TO GO OUT. `turn` names the piece of work it belongs to: work under way when a limit is reached may finish
  * (PLAN.finishMs, finishOver); new work may not start. `quiet`: counted only (plans not switched on).
- * `lasts`: how long it may take, when that is longer than an answer does (a meeting). → { ok: true } or { ok: false, stop }
+ * `lasts`: how long it may take, when that is longer than an answer does (a meeting). `by`: the person
+ * it is for. `whole`: a dear one (a picture, a video, a call): it starts only when all of its guess is left. → { ok: true } or { ok: false, stop }
  */
-export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0 } = {}, now) {
+export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0, by = "", whole = false } = {}, now) {
   sweep(s, now);
   if (typeof free === "boolean") s.free = free;
   if (s.open[id]) return { ok: true };
-  const put = () => { s.open[id] = { at: now, est: n(est), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
+  const put = () => { s.open[id] = { at: now, est: n(est), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(by ? { by: String(by) } : {}), ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
   if (quiet || s.free) return put();
   const r = room(s, now), left = r.left - held(s);
+  if (whole) return left > 0 && left >= n(est) ? put() : { ok: false, stop: { ...stopOf(s, now), ...(left > 0 ? { short: true } : {}) } };
   if (left > 0) { if (turn) s.turns[turn] = { at: now }; return put(); }
   const t = turn && s.turns[turn];
   if (r.which !== "stopped" && t && now - t.at < PLAN.finishMs && r.over - left < PLAN.finishOver) return put();
@@ -114,7 +151,7 @@ export function close(s, { id, ticks } = {}, now) {
   if (!o) return { ok: true, again: true };
   delete s.open[id];
   const c = ticks === null || ticks === undefined ? o.est : n(ticks);
-  spend(s, c, now, o.who);
+  spend(s, c, now, o.who, o.by);
   if (!o.quiet) charge(s, c, now);
   return { ok: true };
 }
@@ -132,7 +169,7 @@ const pct = (a, b) => Math.min(100, Math.max(0, a > 0 ? Math.max(1, Math.floor((
 /** What the person's own page is told: percentages and times, never the cost of AI. */
 export function view(s, now) {
   sweep(s, now); roll(s, now);
-  const on = running(s, now), p = s.sub, r = room(s, now);
+  const on = running(s, now), p = s.sub, r = room(s, now), most = on ? maxOf(s, now) : null;
   const state = s.free ? "free" : on === "past_due" ? "past_due" : on ? on : p ? (p.status === "disputed" || p.status === "refunded" ? p.status : p.status === "past_due" ? "unpaid" : "ended") : "none";
   const packed = s.packs.filter((x) => !x.gone);
   const parts = {};
@@ -141,8 +178,8 @@ export function view(s, now) {
   const all = Object.values(parts).reduce((a, b) => a + b, 0);
   return {
     state,
-    ...(on ? { month: { used: pct(s.month.used, PLAN.month), resetsAt: s.month.end }, week: { used: pct(s.week.used, weekMax()), resetsAt: s.week.end } } : {}),
-    ...(p ? { start: p.start, end: p.end, ...(p.status === "past_due" ? { graceUntil: p.start + PLAN.graceDays * DAY_MS } : {}) } : {}),
+    ...(on ? { month: { used: pct(s.month.used, most.month), resetsAt: s.month.end }, week: { used: pct(s.week.used, most.week), resetsAt: s.week.end } } : {}),
+    ...(p ? { plan: p.plan, every: p.every, start: p.start, end: p.end, ...(p.next && on ? { next: p.next } : {}), ...(p.status === "past_due" ? { graceUntil: (p.since || p.start) + PLAN.graceDays * DAY_MS } : {}) } : {}),
     packs: { left: packed.length ? pct(packsLeft(s), packed.reduce((a, x) => a + x.ticks, 0)) : 0, count: packed.filter((x) => x.left > 0).length },
     more: { on: s.more.on, cap: s.more.cap, spent: spentOnPacks(s, now) },
     parts: all ? Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round((v / all) * 100)])) : {},
@@ -168,43 +205,51 @@ export function setMore(s, { on, cap } = {}) {
 }
 /**
  * A CHECKOUT ABOUT TO BE MADE. Two taps get the same number, so the payment service gives both the same page (plan-stripe.mjs
- * closes any earlier one first).
+ * closes any earlier one first). `kind`: "plan" or "pack"; `what`: which plan, and by the month or the year.
  */
-export function tryBuy(s, { kind, until } = {}, now) {
+export function tryBuy(s, { kind, what = "", until } = {}, now) {
   s.tries = s.tries.filter((t) => t.until > now);
   const on = running(s, now);
-  if (kind === "individual" && (on || (s.sub && (s.sub.status === "disputed" || s.sub.status === "past_due")))) return { ok: false, why: "have" };
+  if (kind === "plan" && (on || (s.sub && (s.sub.status === "disputed" || s.sub.status === "past_due")))) return { ok: false, why: "have" };
   if (kind === "pack") {
     if (!on || on === "past_due") return { ok: false, why: "plan" };
     if (!s.more.on) return { ok: false, why: "off" };
   }
-  const same = s.tries.find((t) => t.kind === kind && now - t.at < 15_000);
+  const same = s.tries.find((t) => t.kind === kind && (t.what || "") === what && now - t.at < 15_000);
   if (same) return { ok: true, n: same.n, until: same.until };
   s.tries = s.tries.filter((t) => t.kind !== kind);
   if (kind === "pack" && spentOnPacks(s, now) + PLAN.packCents > s.more.cap) return { ok: false, why: "cap" };
   s.buyN += 1;
-  s.tries.push({ n: s.buyN, kind, at: now, until, session: "" });
+  s.tries.push({ n: s.buyN, kind, what, at: now, until, session: "" });
   return { ok: true, n: s.buyN, until };
 }
 export function tried(s, { n: k, session } = {}) { const t = s.tries.find((x) => x.n === k); if (t) { if (session) t.session = session; else s.tries = s.tries.filter((x) => x !== t); } return { ok: true }; }
 
 /**
  * THE PAYMENT SERVICE'S OWN TRUTH, whole, as read at `seq` (asked for before the reading started): a reading that began earlier
- * never takes the place of a later one, whatever order they arrive in. `sub`: null or { id, status, start, end };
+ * never takes the place of a later one, whatever order they arrive in. `sub`: null or { id, status, plan, every, start, end, next };
  * `packs`: [{ id, session, cents, at, gone }].
  */
 export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
   if (!s.customer || customer !== s.customer) return { ok: false, why: "customer" };
   if (!(seq > s.applied)) return { ok: true, old: true };
   s.applied = seq;
-  if (sub && STATUSES.has(sub.status) && sub.start > 0 && sub.end > sub.start) s.sub = { id: String(sub.id), status: sub.status, start: sub.start, end: sub.end };
+  if (sub && STATUSES.has(sub.status) && sub.start > 0 && sub.end > sub.start) {
+    const was = s.sub && s.sub.id === String(sub.id) ? s.sub : null, late = sub.status === "past_due";
+    // (A bigger plan counts only once it is paid.)
+    const plan = !planBy(sub.plan) ? (was && was.plan) || PLANS[0].id : late && was && planBy(was.plan) && planBy(sub.plan).times > planBy(was.plan).times ? was.plan : sub.plan;
+    const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
+    // (Since when it is not paid: its renewal, or a payment in the middle that failed.)
+    const since = !late ? 0 : was && was.status === "past_due" && was.start === sub.start ? was.since || sub.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
+    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}) };
+  }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
   const had = new Map(s.packs.map((p) => [p.id, p]));
   for (const p of packs) {
     const old = had.get(p.id);
     // (A pack given back or fought over holds nothing; one won back holds what it had left.)
     if (old) old.gone = !!p.gone;
-    else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: PLAN.pack, left: PLAN.pack, cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
+    else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: packOf(), left: packOf(), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
   }
   s.packs.sort((a, b) => a.at - b.at);
   if (running(s, now)) s.loose = 0;
@@ -268,3 +313,11 @@ export async function account(env, uid, op, args = {}, now = Date.now()) {
     } catch (e) { if (i) throw e; }
   }
 }
+
+/**
+ * WHO PAYS FOR WHAT A PERSON USES: the account whose record their calls are counted on. A personal plan: their own. (A team's people
+ * would be answered with their team's here; everything that counts use goes through usage() below, everything about paying through account().)
+ */
+export async function payerOf(env, person) { return String(person); }
+/** One of the counting ops (open, close, rename, may) for a person, on the record of whoever pays for them. */
+export async function usage(env, person, op, args = {}, now = Date.now()) { return account(env, await payerOf(env, person), op, { ...args, by: String(person) }, now); }

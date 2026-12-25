@@ -1126,6 +1126,26 @@ tool holds until the job ends. With no cloud for the account, the list, the rule
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
 
+**Mate's pictures and videos** (2026-12-25; `container/gloopy-media.mjs`, `src/gloopy-media.mjs`, `public/gloopy-made.js`): the tools `create_image` and
+`create_video`. The Worker makes them with the app's own AI key (`XAI_API_KEY`); the machine asks at `POST /gloopy-media` with its job's pass, a local
+Mate through its desktop call `mate_media`. A video is started, then looked at every 5 seconds. The cloud's are kept as Mate's files; a local one's go to
+its folder and the Worker keeps nothing of them. Models, prices and the limits (`MADE_PER_JOB`, `MADE_PER_DAY`) are constants at the top of
+`gloopy-media.mjs`. What each cost, as the AI's answer says, is in `coder/<uid>/gloopy/made.json` and in the usage. Tests: `mate-media-1225`.
+
+**What Mate watches** (2026-12-25; `container/gloopy-watch.mjs`, `src/gloopy-watches.mjs`, `public/gloopy-watch.js`): the tool `watch`, and New on the Schedule
+page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calendar`, `github`, `linear`, `sentry`, `pagerduty`, and `app` (any reading tool of a connector, named by Mate).
+- **Looking costs no AI call.** The host's tick looks at what is due (pages every 15 minutes at least, apps every 10), compares, and starts Mate
+  only for something new, with it as fenced data, as a webhook's call is. What is there when a watch is made counts as seen. Each is
+  taken with a conditional write before it is looked at, and a GitHub delivery leaves a mark in `coder/gloopy-once/`, so nothing starts twice.
+- **Pages** are read by the Worker: https, public names only (checked again at each redirect), 2 MB, no scripts run. Clock times, "3 minutes ago" and long
+  codes don't count as a change. **Apps** go through the person's connector, only with a tool marked as reading and not set to Ask or Never;
+  `findTool` and `argsFor` pick it from the connector's own list. **GitHub** comes from Coder's signed webhook (`githubForMate`, called by `coder-mentions.mjs`), for a
+  repository the person's own sign-in can see. The App must be subscribed to: pull requests, reviews, review comments, issue comments, issues, check runs, check suites.
+- **A local Mate's** (chat `local-…`) are looked at while the desktop app is open: the page asks each minute (`look`), gets what is new, starts the job there and says so (`took`).
+- **Limits:** 8 a Mate, 5 pages in all, 30 days unless said (90 at most). Schedules: 50 a Mate, 20 runs kept of each, 20 runs an hour and 100 a
+  day for everything that starts by itself (`container/gloopy-schedule.mjs`). A webhook call with the same delivery id starts nothing again.
+- Tests: `mate-watch-1225`, `mate-watch-page-1225`.
+
 **Mate's effort** (`container/gloopy-effort.mjs`, 2026-12-25): each job starts on low; Mate sets it with the internal tool `effort`, and the
 app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes, or changes or closes an account. It lasts over the
 job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off: one fixed level, no tool. The chat's record keeps

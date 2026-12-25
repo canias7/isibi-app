@@ -1,4 +1,4 @@
-import { PLAN, money } from "./plan-config.mjs";
+import { PLAN, PLANS, YEAR_PAYS, money, priceOf } from "./plan-config.mjs";
 /**
  * THE PRIVACY POLICY AND TERMS OF SERVICE (2026-12-13): two plain public pages, /privacy and /terms, that Google's
  * sign-in consent screen links to. No sign-in, no scripts, the app's light look with system fonts.
@@ -89,12 +89,13 @@ const PAID = {
 <p>If you buy a plan, you pay on a page run by Stripe. Your card number goes to Stripe and never reaches us. We send Stripe your email address and an account number, and get back what you bought, when it renews and whether it was paid. We keep that, and how much of your plan you have used, while you have an account. We don't keep what you typed as part of this count. Stripe keeps its own records of payments as the law requires; see <a href="https://stripe.com/privacy">Stripe's privacy policy</a>.</p>
 `,
   terms: `<h2 id="plans">Plans and payment</h2>
-<p>The Individual plan is ${money(PLAN.cents)} a month, plus tax where it applies, for one person. It includes a set amount of use each month, with a part for each week. Your use is shown in Settings, under Plan and usage. When it is used up, new work waits until it starts again, or until you buy more. We never charge you for going over.</p>
-<p><b>Renewal.</b> The plan renews by itself every month, and your card is charged ${money(PLAN.cents)} plus tax each time, until you cancel.</p>
-<p><b>Cancelling.</b> You can cancel any time in Settings, under Plan and usage, with no call and no questions. The plan then runs to the end of the month you paid for and doesn't renew. Deleting your account cancels it at once.</p>
+<p>The plans for one person are ${PLANS.map((p) => p.name + " (" + money(p.cents) + " a month, or " + money(priceOf(p.id, "year")) + " a year)").join(", ").replace(/, (?=[^,]*$)/, " and ")}, plus tax where it applies. They have the same features; the amount of use is different. The use is given each month, with a part for each week, also when you pay by the year. It is shown in Settings, under Plan and usage. When it is used up, new work waits until it starts again, or until you buy more. We never charge you for going over.</p>
+<p><b>Renewal.</b> A plan renews by itself, every month or every year as you chose, and your card is charged its full price plus tax each time, until you cancel. A yearly plan is paid for the whole year at once: ${YEAR_PAYS} months' price for 12 months. You get an email well before a yearly plan renews, with the date, the price and how to cancel.</p>
+<p><b>Changing your plan.</b> When you go to a bigger plan, or from paying monthly to yearly, it starts at once: you are shown what it costs first, and what is left of your old plan is taken off it. When you go to a smaller plan, or from yearly to monthly, it starts when what you have paid for ends.</p>
+<p><b>Cancelling.</b> You can cancel any time in Settings, under Plan and usage, with no call and no questions. The plan then runs to the end of the month or the year you paid for and doesn't renew. Deleting your account cancels it at once.</p>
 <p><b>Packs.</b> A pack is ${money(PLAN.packCents)} plus tax, paid once. Packs are off until you turn on "Buy more", and never go over the monthly limit you set. A pack is used after the plan's own amount and doesn't run out with the month.</p>
-<p><b>Refunds.</b> If something went wrong, write to us within 14 days of a payment and we'll look at it fairly. Where the law gives you a right to a refund, you have it. When a month is refunded, the plan ends.</p>
-<p><b>If a payment fails.</b> The plan keeps running for ${PLAN.graceDays} days while your card is tried again, then pauses. Your chats, files and settings stay.</p>
+<p><b>Refunds.</b> If something went wrong, write to us within 14 days of a payment and we'll look at it fairly. Where the law gives you a right to a refund, you have it. For a yearly plan this counts from the day the year was paid, at the start and at each renewal. When a payment for a plan is refunded in full, the plan ends.</p>
+<p><b>If a payment fails.</b> The plan keeps running, with less use, for ${PLAN.graceDays} days while your card is tried again, then pauses. Your chats, files and settings stay.</p>
 <p><b>Price changes.</b> We'll email you at least 30 days before a price change, and you can cancel before it starts.</p>
 <p>Payments are handled by Stripe, which may be the seller named on your receipt.</p>
 `,

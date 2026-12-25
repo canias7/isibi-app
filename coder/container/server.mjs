@@ -56,6 +56,8 @@ import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
+import { mediaTools, MEDIA_LINE } from "./gloopy-media.mjs";
+import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
 import { LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
 import { cleanPermissions } from "./gloopy-permissions.mjs";
@@ -9360,6 +9362,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return (r && (await r.json().catch(() => null))) || null;
       });
       if (gHere) withLines(hereOpts, async (a) => { const v = await chatAsker(t)("line", { ask: a }, 60_000); return (v && v.line) || null; });
+      // (WHAT CODER'S WORKER DOES FOR MATE, 2026-12-25: pictures and videos (gloopy-media.mjs), and what it watches (gloopy-watch.mjs). In the cloud asked with this job's pass; on
+      // this computer with the person's sign-in, as every call of a local chat's to Coder's server.)
+      const kits = (ask, here) => [mediaTools({ ask: (b) => ask("media", b), here }), watchTools({ ask: (b) => ask("watch", b) })];
+      const kitTools = (o, list) => ({ system: o.system + MEDIA_LINE + WATCH_LINE, tools: [...o.tools, ...list.flatMap((k) => k.tools)], holdBack: [...o.holdBack, ...list.flatMap((k) => k.names)], mateKits: list });
+      if (gloopy && jobHeaders && eg && /^https?:\/\//.test(String(eg.url))) Object.assign(gloopyOpts, kitTools(gloopyOpts, kits(async (what, b) => {
+        const r = await (filesFetch || fetch)(filesAt("gloopy-" + what), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(b), signal: AbortSignal.timeout(180_000) });
+        return r.json();
+      }, false)));
+      if (gHere && typeof localServer === "function") Object.assign(hereOpts, kitTools(hereOpts, kits(async (what, b) => { const r = await localServer({ action: "mate_" + what, ask: b }); return r && r.ok !== undefined ? r : null; }, true)));
       // (THE FIRST GLOOPY ON THIS COMPUTER MAKES ANOTHER WHEN ASKED, and the account's skills are its own there too. 2026-12-24.)
       if (gHere && gHere.others) Object.assign(hereOpts, { tools: [...hereOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...hereOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: gHere.others });
       if (gHere && skillsOf.length) Object.assign(hereOpts, { tools: [...hereOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: (name, args, asked) => gloopySkillText(skillsOf, name, args, asked) });

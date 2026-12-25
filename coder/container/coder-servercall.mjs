@@ -31,7 +31,7 @@ export function remoteAliases(name) {
 export const REMOTE_SOURCE = "dynamic";
 
 /** The actions whose whole answer goes back to the tool that asked (coder-resources.mjs, coder-plugins.mjs, coder-projects.mjs). */
-export const WHOLE_ANSWER = new Set(["artifact", "mcp_resources", "mcp_wait", "plugins_list", "plugins_search", "skills_owner", "skills_catalog", "connectors_fit", "guide_share", "projects"]);
+export const WHOLE_ANSWER = new Set(["artifact", "mcp_resources", "mcp_wait", "plugins_list", "plugins_search", "skills_owner", "skills_catalog", "connectors_fit", "guide_share", "projects", "mate_media", "mate_watch"]);
 // (pull_request's base and head, kept: live, 2026-11-26, they were dropped here, so the card under the answer and the step's
 // detail named the chat's branch for a pull request opened from the branch the owner named.)
 const branchOk = (v) => (typeof v === "string" && /^[A-Za-z0-9._\/-]{1,250}$/.test(v) ? v : "");
@@ -75,7 +75,7 @@ export function envCaller(via, fetchFn = fetch) {
     let r;
     // (Big uploads sent compressed, 2026-12-07; Claude Code changelog: "large page uploads are now sent compressed".)
     const sent = (await frameBody(body)) || (await packBody(JSON.stringify(body)));
-    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json", ...sent.headers }, body: sent.body, signal: AbortSignal.timeout(callMs(sent.body)) }); }
+    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json", ...sent.headers }, body: sent.body, signal: AbortSignal.timeout(callMs(sent.body) + (body && body.action === "mate_media" ? 120_000 : 0)) }); }
     catch { return { error: "error: Coder's server could not be reached" }; }
     const j = await r.json().catch(() => null);
     if (!j || typeof j !== "object") return { error: "error: Coder's server did not answer (" + r.status + ")" };

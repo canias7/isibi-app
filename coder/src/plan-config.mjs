@@ -1,5 +1,5 @@
-// THE MEMBERSHIPS' NUMBERS, ALL IN THIS ONE PLACE (2026-12-25): the price, what is included, the limits and the
-// packs. Change them here only; the page, the Worker, the Privacy and Terms pages and the tests all read them from here.
+// THE MEMBERSHIPS' NUMBERS, ALL IN THIS ONE PLACE (2026-12-25): the plans, their prices, what is included, the
+// limits and the packs. Change them here only; the page, the Worker, the Privacy and Terms pages and the tests all read them from here.
 //
 // OFF UNTIL SWITCHED ON. The Worker variable CODER_PLANS says which:
 //   "off" (or nothing)  as if this did not exist: nothing is counted, nobody is limited, no screen shows it.
@@ -16,38 +16,96 @@ export const dollars = (n) => Math.round(n * TICKS);
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const WEEK_MS = 7 * DAY_MS;
 
+/**
+ * WHAT WE KEEP of a price for ourselves, as a share of it (0.25: a quarter): the rest is the AI use it holds. 0 while testing: a $20
+ * plan holds $20 of use, at cost. A change here counts from each person's next month (plan-ledger.mjs), and for packs bought after it.
+ */
+export const MARGIN = 0;
+/** PAID BY THE YEAR: this many months' price for twelve months. (The page works out "Save 17%" from it.) The use is given month by month all the same. */
+export const YEAR_PAYS = 10;
+export const yearSave = () => Math.round((1 - YEAR_PAYS / 12) * 100);
+
+/**
+ * THE PERSONAL PLANS, smallest first. They have the same features; ONLY THE USE CHANGES: nothing else in the code may ask which plan
+ * somebody has. `cents`: a month, before tax. `times`: the use, as so many times the first plan's. `id` never changes (it is in the
+ * records); the names and the numbers may. The prices at the payment service must be the same (STRIPE_PRICES).
+ */
+export const PLANS = Object.freeze([
+  { id: "pro", name: "Pro", cents: 2000, times: 1, head: "For everyday work", about: "Coder and Mate together.", use: "Usage for everyday work" },
+  { id: "max", name: "Max", cents: 10000, times: 5, head: "For heavy work", about: "When you use it most of the day.", best: true },
+  { id: "ultra", name: "Ultra", cents: 20000, times: 10, head: "For all day, every day", about: "When you never want to stop." },
+].map(Object.freeze));
+/** What every plan gives, the same for all, in the order its card lists it ([the name in bold, the rest]). Only what is really there. */
+export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mate", "does tasks for you"], ["Screen control", "works your computer for you"]]);
+/** Screen control's line is shown only once screen control itself is on for people who pay: then, and only then, this is true. */
+export const SCREEN_CONTROL_SHOWN = false;
+export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
+/**
+ * THE TEAM PLAN's numbers. `people`: how many are inside the first price. `seats`: the kinds of seat, each one's price for a person more and
+ * its use, as so many times the first personal plan's; the same features in both. A seat with no price yet (null) is not shown and not sold. `open`: a team can be made (until
+ * then its card says "Coming soon" and lists only its price). `gives`: what its card lists then; `strong`: the one in bold.
+ */
+export const TEAM = Object.freeze({ open: false, cents: 10000, people: 1, maxPeople: 100, seats: Object.freeze([Object.freeze({ id: "standard", name: "Standard", cents: 3000, times: 1 }), Object.freeze({ id: "premium", name: "Premium", cents: null, times: null })]), strong: "Secure workspace with SAML SSO and MFA", gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]) });
+
+export const EVERY = Object.freeze(["month", "year"]);
+/** The seats that have a price. */
+export const seatsNow = () => TEAM.seats.filter((x) => x.cents > 0 && x.times > 0);
+export const seatBy = (id) => seatsNow().find((x) => x.id === id) || null;
+export const planBy = (id) => PLANS.find((p) => p.id === id) || null;
+/** A price in cents for a month or a year. */
+export const priceFor = (cents, every) => (every === "year" ? cents * YEAR_PAYS : cents);
+export const priceOf = (id, every) => priceFor(planBy(id).cents, every);
+/** The AI use one month of a plan holds, and a pack. */
+export const monthOf = (id, margin = MARGIN) => Math.round((planBy(id) || PLANS[0]).times * dollars(PLANS[0].cents / 100) * (1 - margin));
+export const packOf = (margin = MARGIN) => Math.round(dollars(PLAN.packCents / 100) * (1 - margin));
+/** From one plan and way of paying to another: "same"; "now" (more use, or the same by the year: the difference is paid at once); "later" (less, or by the month again: from the end of what is paid). */
+export function moveOf(from, to) {
+  if (from.plan === to.plan && from.every === to.every) return "same";
+  const up = planBy(to.plan).times - planBy(from.plan).times;
+  return up >= 0 && !(from.every === "year" && to.every === "month") ? "now" : "later";
+}
+
+/** The limits and the packs: the same for every plan. */
 export const PLAN = Object.freeze({
-  id: "individual",
-  name: "Individual",
-  /** What a person pays a month, in US cents, before tax. The payment service's price must be the same (STRIPE_PRICE_INDIVIDUAL). */
-  cents: 2000,
-  /** What the AI may cost us in a month of the plan. People are only ever shown percentages of it. */
-  month: dollars(10),
   /** The softer weekly part: at most this much of the month's in any one week, so a month is never gone in a day. */
   weekShare: 0.4,
-  /** A pack of more use: what it costs, and the AI cost it holds (half a month's). Packs don't end. */
+  /** A pack of more use: what it costs. Packs don't end. */
   packCents: 1000,
-  pack: dollars(5),
   /** The most a person may set as their monthly spending on packs. */
   packCapMax: 20000,
   /** The small notice shows from here. */
   noticeAt: 0.8,
-  /** Days a plan goes on after a payment that failed, counted from the day it was due. */
+  /** Days a plan goes on after a renewal that wasn't paid, and the most use it gives in them (whatever the plan: nobody has paid for it yet). */
   graceDays: 7,
+  graceMost: dollars(5),
   /** What was already working when a limit is reached may finish: for this long, and for at most this much more. */
   finishMs: 30 * 60 * 1000,
   finishOver: dollars(0.5),
 });
 
-/** The names of the keys and ids the payment account gives (values are never in the code). */
-export const NEEDS = Object.freeze(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_INDIVIDUAL", "STRIPE_PRICE_PACK"]);
+/**
+ * What the payment account gives (values are never in the code). STRIPE_PRICES holds the ids of its prices, by name, in one line:
+ * pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…
+ */
+export const NEEDS = Object.freeze(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES"]);
+export const PRICE_NAMES = Object.freeze([...PLANS.flatMap((p) => EVERY.map((e) => p.id + "_" + e)), "pack"]);
+/** The Team plan's, in the same line: team_month, team_year (the first price), then for each seat with a price team_standard_month, … Not needed until a team can be made. */
+export const teamPriceNames = () => EVERY.flatMap((e) => ["team_" + e, ...seatsNow().map((x) => "team_" + x.id + "_" + e)]);
+export const canSellTeams = (env) => { const p = pricesOf(env); return TEAM.open && canSell(env) && teamPriceNames().every((n) => p[n]); };
+export function pricesOf(env) {
+  const out = {};
+  for (const x of word(env, "STRIPE_PRICES").split(/[\s,]+/)) { const m = /^([a-z_]{1,40})=(price_\w{1,100})$/.exec(x); if (m) out[m[1]] = m[2]; }
+  return out;
+}
 
 const word = (env, k) => String((env && env[k]) || "").trim();
+/** Everything the payment account must give is there. */
+export const canSell = (env) => { const p = pricesOf(env); return NEEDS.every((k) => word(env, k)) && PRICE_NAMES.every((n) => p[n]); };
 /** "off", "count" or "on" (see above). */
 export function plansMode(env) {
   const w = word(env, "CODER_PLANS").toLowerCase();
   if ((w !== "on" && w !== "count") || !env.PLAN_ACCOUNT) return "off";
-  return w === "on" && NEEDS.every((k) => word(env, k)) ? "on" : "count";
+  return w === "on" && canSell(env) ? "on" : "count";
 }
 export const plansOn = (env) => plansMode(env) === "on";
 
@@ -61,7 +119,7 @@ export function freeEmail(env, email) {
   return emailsOf(env && env.CODER_USERS).includes(e) || emailsOf(env && env.CODER_FREE_USERS).includes(e);
 }
 
-export const money = (cents) => "$" + (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
+export const money = (cents) => "$" + (cents / 100).toLocaleString("en-US", cents % 100 ? { minimumFractionDigits: 2 } : {});
 
 /**
  * THE AI'S PRICES, used only for a call that ended before its own cost came (cut off half way): dollars for a million tokens
@@ -83,7 +141,7 @@ export const VOICE_MINUTE = dollars(0.08), VOICE_TEXT = dollars(0.004);
 export const SPOKEN_CHAR = TICKS * 15 / 1_000_000;
 /** Dictation: the Worker's own speech reader, about $0.00051 a minute of sound. */
 export const DICTATION_SECOND = Math.ceil(dollars(0.00051) / 60);
-export const PICTURE = dollars(0.04), VIDEO_SECOND = dollars(0.08);
+export const PICTURE = dollars(0.04), VIDEO_SECOND = dollars(0.08), VIDEO_LITE_SECOND = dollars(0.02);
 /** Mate's phone calls: the phone part of a call outside the US and Canada, a minute. An upper guess for a mobile; the other prices are in src/gloopy-lines.mjs. */
 export const ABROAD_MINUTE = dollars(0.15);
 
