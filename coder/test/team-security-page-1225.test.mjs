@@ -127,7 +127,7 @@ for (const [where, dark] of LOOKS) run("a team that asks for more, " + where + (
   const t = await w.withSso(), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com"), here = (p) => inside(p, t.id);
   await w.sec(t.owner, t.id, "sso", { need: true });
   const x = await go({ who: here(leo), where, dark, at: "/", as: { email: "leo@sunny-shop.com" } }), { p, see, press, shot } = x;
-  await see("Sunny Shop uses company sign-in"); await shot("40-needs-company"); await x.fits(); await p.keyboard.press("Escape"); await see("Sunny Shop uses company sign-in");
+  await see("Sunny Shop uses company sign-in"); assert.equal((await p.innerText("body")).includes("not open to this account"), false); await shot("40-needs-company"); await x.fits(); await p.keyboard.press("Escape"); await see("Sunny Shop uses company sign-in");
   await press("Continue to your company");
   if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); await see("I’m done"); await shot("41-needs-company-browser"); await press("I’m done"); await see("You are not signed in there yet."); await shot("41-not-yet"); await x.fits(); await w.call(w.company(url, x.ctl.as)); await press("I’m done"); }
   await p.waitForFunction(() => !document.querySelector(".ts-dlg") && document.getElementById("gfShell") && !document.getElementById("gfShell").hidden && !location.hash); await p.waitForTimeout(600); assert.equal(await p.locator(".ts-dlg").count(), 0);

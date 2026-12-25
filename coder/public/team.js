@@ -35,7 +35,7 @@
   T.load = (paid) => {
     if (loading && !paid) return loading;
     const p = call(paid ? '?paid=1' : '').then((r) => {
-      if (r.status === 200 && r.data && r.data.ok) { const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } } else T.err = why(r);
+      if (r.status === 200 && r.data && r.data.ok && Array.isArray(r.data.teams)) { const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } } else T.err = why(r);
       return r;
     }).finally(() => { if (loading === p) loading = null; });
     return (loading = p);

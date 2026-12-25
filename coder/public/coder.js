@@ -1122,7 +1122,7 @@
     if (DESKTOP_LOCAL && !PANE && typeof DESKTOP_LOCAL.dropPrivate === 'function') Promise.resolve().then(() => DESKTOP_LOCAL.dropPrivate()).catch(() => null);
     const g = await call('/github');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
-    if (g.status === 403) { S.phase = 'error'; S.error = 'Coder is not open to this account yet.'; return draw(); }
+    if (g.status === 403) { S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Coder is not open to this account yet.'; return draw(); }
     // (Coder's server can't be reached, but this computer keeps its chats: they open all the same. GitHub's state is asked again
     // when it is needed, ghEnsure. 2026-12-24.)
     if (g.status !== 200) {
@@ -1217,7 +1217,7 @@
     // (Not on in the cloud for this account, but on this computer: its page, with the ones here. 2026-12-24.)
     if (off && mine && GL) { S.many = true; S.cards = []; S.logins = []; const id = await GL.load({}); return id ? openProject(id, true) : GL.none(); }
     if (off) { S.phase = 'error'; S.error = g.data.error || 'Mate is not on yet.'; return draw(); }
-    if (g.status === 403) { S.phase = 'error'; S.error = 'Mate is not open to this account yet.'; return draw(); }
+    if (g.status === 403) { S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Mate is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Mate could not be reached.'; return draw(); }
     S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true; S.many = !!GL && (S.screenOK || mine === true);
     // (Among several Gloopys, its Files and what it remembers are in Settings, not in the sidebar. 2026-12-24.)

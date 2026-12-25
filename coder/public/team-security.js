@@ -177,8 +177,7 @@
     if (r.status !== 200 || !/^https:\/\//.test(to || '')) { st.err = why(r); return false; }
     try { sessionStorage.setItem('gf_ts_back', location.pathname); } catch (e) { /* back at the start */ }
     if (FROM === 'web') { location.assign(to); return true; }
-if (PHONE) window.gfPhone.signIn(to); else window.open(to, '_blank', 'noopener');
-    if (B && B.open) B.open({ url: to }); else window.open(to, '_blank', 'noopener');
+    if (PHONE) window.gfPhone.signIn(to); else window.open(to, '_blank', 'noopener');
     st.wait = true; return true;
   }
   function click(e) {
