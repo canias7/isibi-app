@@ -4982,6 +4982,8 @@
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
     if (!r || !r.status) return 'Connection lost: check your internet connection and any VPN or proxy you use, then send your message again.' + tail;
+    // (The cloud computer's disk is full: said plainly, 2026-12-24. Waiting a moment does not help, so it is not "Server error".)
+    if (r.status === 507 && own) return own + tail;
     if (r.status >= 500) return 'Server error: wait a moment, then send your message again.' + tail + (own ? ' (' + own + ')' : '');
     return (own || 'The message was not sent.') + tail;
   }

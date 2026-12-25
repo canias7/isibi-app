@@ -164,3 +164,16 @@ test("AP9 Settings on a phone: no menu is wider than its card; and beside an ope
     assert.ok(Math.abs(a.y - b.y) < 6 && a.x < b.x, JSON.stringify([a, b]));
   } finally { R.stop(); }
 });
+
+test("AP10 the cloud computer's disk is full: the chat says that and what to do, not \"Server error: wait a moment\"; sent again, it goes", skip, async () => {
+  const R = await world(); try {
+    R.answer = async () => say("Hello back.");
+    const o = await openPage(await browser(), R), { p } = o;
+    await p.click('[data-cl-repo="ana/shop"]'); await o.send("first"); await o.see("Hello back."); await o.idle();
+    R.turnSays = [507, { error: "disk", free: 1, total: 2 }]; await o.send("second"); await o.see("disk is full");
+    const t = await p.innerText("#gfApp"); assert.doesNotMatch(t, /Server error/); assert.match(t, /disk is full\. Delete a cloud chat you no longer need, then send this again\. Your message is back in the box\./);
+    assert.equal(await p.inputValue("#cdIn"), "second");
+    R.turnSays = null; await p.press("#cdIn", "Enter"); await p.waitForFunction(() => document.body.innerText.split("Hello back.").length > 2, null, { timeout: 20000 });
+    assert.doesNotMatch(await p.innerText("#gfApp"), /disk is full/); assert.deepEqual(o.errors, []);
+  } finally { R.stop(); }
+});

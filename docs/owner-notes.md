@@ -15,6 +15,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **/copy, /diff, /fork and /security-scan now work in cloud chats** as they do on your computer; they went to the AI as plain words. The security
   scan can only read there too. /output-style, /list-agents and /sandbox are about a folder on your own computer: a cloud chat no longer offers
   them, and says so if you type one.
+- **A full cloud disk is said plainly:** "Your cloud computer's disk is full. Delete a cloud chat you no longer need…", not "Server error: wait a moment".
 - **Settings:** on a phone a long menu goes under its words instead of squeezing them; Keep chats for says it is about Local chats; the desktop app shows how long a
   background command may run in cloud chats.
 - **Beside an open pane,** "Local" and the folder's name share one line under the message box.
