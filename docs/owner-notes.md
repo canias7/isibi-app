@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The last full test run, and what it showed
+
+- **A preview you open stays open** while the chat goes on under it. Before, a new answer could close a picture, a file or a question window by itself.
+- **A cloud chat whose program had just stopped gets your message anyway**: it starts again and the message arrives once.
+- A scheduled task's name is in the same font as everything else.
+- The rest were checks that had to follow what was changed on purpose. Two test files never closed at their end; they do now.
+
 ## 2026-12-25: The rest used together: pull requests, schedules, Mate and Coder, deleting, reading, the keyboard
 
 Used on this side with a pretend AI, payment and GitHub, in a browser. Not yet tried on the live site.

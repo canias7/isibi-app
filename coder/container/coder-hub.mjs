@@ -298,15 +298,23 @@ export function makeHub({ key, base = "/data", walls = false, box = true, env = 
       const [, chat, path] = at, quiet = quietOf(req.method, u.pathname);
       if (quiet && !live.has(chat)) return say(200, quiet(u));
       if (NEW_JOB.has(req.method + " " + path)) { const d = diskFree(); if (d.free < DISK_LOW) return say(507, { error: "disk", free: d.free, total: d.total }); }
-      const got = await serviceOf(chat);
+      let got = await serviceOf(chat);
       if (!got.l) return say(got.status, { error: got.error, ...(got.why ? { why: got.why } : {}) });
-      const l = got.l;
+      let l = got.l;
       try {
         const gone = new AbortController(); res.on("close", () => gone.abort());
-        const headers = { "x-coder-key": l.key };
+        const headers = {};
         for (const k of ["content-type", "accept"]) if (req.headers[k]) headers[k] = req.headers[k];
+        const pass = () => fetchFn(l.url + path + u.search, { method: req.method, headers: { ...headers, "x-coder-key": l.key }, body: req.method === "GET" || req.method === "HEAD" ? undefined : body, redirect: "manual", signal: gone.signal });
         let r;
-        try { r = await fetchFn(l.url + path + u.search, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body, redirect: "manual", signal: gone.signal }); }
+        // (A service that just ended, its end not heard of yet: one that refused the connection read nothing of this, so the next one gets it,
+        // once. Cut in the middle, it may have been read: said, never sent twice. 2026-12-25.)
+        try { r = await pass().catch(async (e) => {
+          let t; const over = await Promise.race([l.gone.then(() => true), new Promise((ok) => { t = setTimeout(ok, 1500, false); })]); clearTimeout(t);
+          if (!over || quiet || gone.signal.aborted || !(e && e.cause && e.cause.code === "ECONNREFUSED")) throw e;
+          l.inflight--; got = await serviceOf(chat); if (!got.l) { l.inflight++; throw e; }
+          l = got.l; return pass();
+        }); }
         catch { return quiet ? say(200, quiet(u)) : say(502, { error: "the chat's computer did not answer" }); }
         res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream", "x-coder-machine": "1" });
         if (r.body) for await (const part of r.body) if (!res.write(part)) await new Promise((ok) => { res.once("drain", ok); res.once("close", ok); });

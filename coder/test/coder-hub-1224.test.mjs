@@ -67,6 +67,20 @@ test("a service that ends is started again, with its chat's files", async () => 
     assert.equal((await r.ask("POST", "/c/chat-a/say")).d.kept, "still here");
   } finally { await r.stop(); }
 });
+test("a message that finds its chat's service just ended starts it again and arrives once; one cut in the middle is said, never sent twice", async () => {
+  let code = "", n = 0; const r = await rig({ fetchFn: async (u, o) => {
+    if (code && /\/say$/.test(String(u))) { const c = code; code = ""; n++; for (const l of r.hub.live.values()) l.child.kill("SIGKILL"); throw Object.assign(new TypeError("fetch failed"), { cause: { code: c } }); }
+    return fetch(u, o);
+  } });
+  try {
+    await r.ask("POST", "/c/chat-a/keep", "still here"); const first = (await r.ask("POST", "/c/chat-a/say")).d;
+    code = "ECONNREFUSED"; const a = await r.ask("POST", "/c/chat-a/say", "hello");
+    assert.deepEqual([a.status, a.d.body, a.d.kept, n], [200, "hello", "still here", 1]); assert.notEqual(a.d.pid, first.pid);
+    code = "ECONNRESET"; assert.deepEqual([(await r.ask("POST", "/c/chat-a/say", "again")).status, n], [502, 2]);
+    assert.equal((await r.ask("POST", "/c/chat-a/say", "next")).d.body, "next");
+    assert.ok([...r.hub.live.values()].every((l) => l.inflight === 0), "nothing counted as still going");
+  } finally { await r.stop(); }
+});
 test("asleep only when no chat works; an idle chat's service is ended, a working one's never", async () => {
   const r = await rig();
   try {
