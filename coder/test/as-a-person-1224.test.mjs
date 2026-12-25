@@ -237,7 +237,7 @@ test("AP14 work a failed push left on the cloud computer is counted, with a Push
     const o = await openPage(await browser(), R), { p } = o;
     await p.click('[data-cl-repo="ana/shop"]'); await o.send("make it"); await o.see("Hello back."); await rested(p);
     await o.see("1 commit isn\u2019t on GitHub yet"); await p.click("#cdCprPush"); await o.see("Not pushed");
-    rmSync(hook); await p.click("#cdCprPush"); await p.waitForFunction(() => !document.querySelector("#cdCprLeft"), null, { timeout: 15000 });
+    rmSync(hook); await p.click("#cdCprPush"); await p.waitForFunction(() => !document.querySelector("#cdCprLeft"));
     assert.match(R.g.git("--git-dir", R.g.bare, "branch", "--list").toString(), /coder\/shop/); await p.waitForSelector("#cdCprMake"); assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
 });

@@ -116,17 +116,21 @@ test("SC8 a scripted turn: it looks (no check), clicks (checked with a picture o
   assert.ok(t.pics.includes("data:image/jpeg;base64,SHOT"));
 });
 test("SC9 a click that would send, buy or delete waits for the owner's card, with the picture; refused is not done; a failed or unclear check asks", async () => {
-  for (const v of [{ kind: "send", decision: "ask", why: "This sends the letter." }, { rubbish: 1 }]) {
-    const t = turn([say("", [call({ action: "click", x: 10, y: 10, what: "the Send button" }, "c1"), call({ action: "key", key: "Enter" }, "c2")]), say("never asked")], [v]);
-    const out = await t.go("look at my letter"); assert.deepEqual(t.acted, []); assert.equal(t.seen.length, 1, "the turn ended on the card");
+  // (A check whose answer can't be read is made once more, 2026-12-25; unread twice, it asks, by what the step looks like.)
+  for (const v of [[{ kind: "send", decision: "ask", why: "This sends the letter." }], [{ rubbish: 1 }, { rubbish: 2 }], [{ rubbish: 1 }, { kind: "send", decision: "allow", why: "Sends it." }]]) {
+    const n = v.length, t = turn([say("", [call({ action: "click", x: 10, y: 10, what: "the Send button" }, "c1"), call({ action: "key", key: "Enter" }, "c2")]), say("never asked")], v);
+    const out = await t.go("look at my letter"); assert.equal(t.checks.length, n); assert.deepEqual(t.acted, []); assert.equal(t.seen.length, 1, "the turn ended on the card");
     const card = t.events.find((e) => e.type === "approval"); assert.match(card.step, /Send button/); assert.equal(card.screen, true); assert.equal(out.approvalRequest.kind2, "screen"); assert.deepEqual([out.approvalRequest.id, out.approvalRequest.expect.id], [card.id, 7]);
     assert.deepEqual(t.events.find((e) => e.type === "result" && e.id === "c1").thumbs, ["data:image/jpeg;base64,CROP"]); assert.equal(out.messages.find((m) => m.tool_call_id === "c2").content, "not run: you asked the owner first");
   }
   // An OK given for the same words before is not kept: another place may be there now.
   const again = turn([say("", [call({ action: "click", x: 10, y: 10, what: "the Send button" }, "c1")])], [{ kind: "send", decision: "ask", why: "Sends." }]);
   const step = screenWords({ action: "click", what: "the Send button" }, { title: "Mail" }); await again.go("Allowed: " + step, { granted: [step] }); assert.deepEqual(again.acted, []);
-  const deny = turn([say("", [call({ action: "click", x: 10, y: 10 }, "c1")]), say("I could not.")], [{ kind: "delete", decision: "deny", why: "No." }]);
-  const o = await deny.go("x", { permissions: { ...ON.permissions, delete: "deny" } }); assert.deepEqual(deny.acted, []); assert.equal(o.status, "done");
+  // Never on the Permissions page, whatever the check says of it, and the check's own no.
+  for (const v of [{ kind: "delete", decision: "allow", why: "Deletes it." }, { kind: "delete", decision: "block", why: "No." }, { kind: "none", decision: "block", why: "No." }]) {
+    const deny = turn([say("", [call({ action: "click", x: 10, y: 10 }, "c1")]), say("I could not.")], [v]);
+    const o = await deny.go("x", { permissions: { ...ON.permissions, delete: "deny" } }); assert.deepEqual(deny.acted, []); assert.equal(deny.checks.length, 1); assert.equal(o.status, "done");
+  }
 });
 test("SC10 the last way, and only where there is a screen: the order in its instructions; held back until needed; not without a screen, and not a helper's", async () => {
   const at = ["a connected app's tools", "commands and files", "your browser tool", "the screen tool last"].map((x) => SCREEN_RULES.indexOf(x)); assert.ok(at[0] > 0 && at.every((n, i) => !i || n > at[i - 1]), String(at));

@@ -40,15 +40,22 @@ test("LO2 the page's code: no Connect GitHub screen, button or sign-in start; Di
   assert.match(ROUTES, /\/api\/coder\/github\/start/); assert.match(ROUTES, /\/api\/coder\/github\/disconnect/);
 });
 
-test("LO3 the Memory page's code: no Edit button and nothing that saves; /memory in a chat edits nothing either (2026-12-05)", () => {
+test("LO3 the Memory page's code: nothing here saves through the server; /memory in a chat edits nothing either (2026-12-05)", () => {
   assert.ok(MEMFN.length > 2000);
   // (The page edits again since 2026-12-16, owner: "SURE LET IT EDIT TOO", through the desktop app's writer only:
   // memedit-1216.test.mjs. The old ways stay gone: the memorySave call, the Worker, the chat's runner, askArea.)
-  // (2026-12-24: a cloud chat's auto memory switch saves one setting of the account; that one call is the only POST here.)
-  const SWITCH = "await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: on } }) })";
-  assert.equal(MEMFN.split(SWITCH).length, 2);
-  const NOSWITCH = MEMFN.replace(SWITCH, "");
-  for (const bad of ["memorySave", "saveFolderFile", "askArea(", "method: 'POST'", "'POST'"]) assert.equal(NOSWITCH.includes(bad), false, bad);
+  // (2026-12-25: a cloud chat's memory is kept on the server and has its own page, showCloudMemory, with Edit too: these are all it
+  // sends, each to the cloud's own addresses. This computer's page still sends the server nothing.)
+  const from = MEMFN.indexOf("  async function showCloudMemory() {"), to = MEMFN.indexOf("  async function showMemory() {");
+  assert.ok(from > 0 && to > from);
+  const CLOUD = MEMFN.slice(from, to), HERE = MEMFN.slice(0, from) + MEMFN.slice(to);
+  for (const bad of ["memorySave", "saveFolderFile", "askArea(", "method: 'POST'", "'POST'", "call('/"]) assert.equal(HERE.includes(bad), false, bad);
+  for (const bad of ["memorySave", "saveFolderFile", "askArea(", "localCall(", "memWrite(", "memDelete("]) assert.equal(CLOUD.includes(bad), false, bad);
+  assert.deepEqual([...CLOUD.matchAll(/call\(('[^\n]{1,80}?), \{ method: 'POST', body: JSON\.stringify\(\{ (op: '\w+'|\w+)/g)].map((m) => m[1].replace(/' \+ encodeURIComponent\(c\.id\) \+ '/, "ID") + " " + m[2]),
+    ["'/projects/ID/memfile' op: 'list'", "'/settings' prefs", "'/projects/ID/memfile' op: 'write'", "'/memory' item"]);
+  assert.equal(CLOUD.split("'POST'").length - 1, 4);
+  // (And the cloud's page is never a chat's on this computer: only where there is no desktop app, or by its own button there.)
+  assert.match(HERE, /if \(!DESKTOP_LOCAL && S\.cloudOn && !GLOOPY\) return showCloudMemory\(\);/);
   // /memory in a local chat (owner, 2026-12-05): the auto memory switch and the way to the view-only Memory page. The box
   // with a file's text and Save is gone from the page, with its call that wrote the file.
   const LM = PAGE.slice(PAGE.indexOf("  async function localMemory() {"), PAGE.indexOf("  // /add-dir <path> IN A LOCAL CHAT"));

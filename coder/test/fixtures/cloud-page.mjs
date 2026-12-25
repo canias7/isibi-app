@@ -65,10 +65,10 @@ export async function openPage(b, R, { phone = false, dark = false, at = "/", se
     if (!existsSync(f) || statSync(f).isDirectory()) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ contentType: TYPES[path.extname(f)] || "application/octet-stream", body: readFileSync(f) }).catch(() => {});
   });
-  const p = (o.p = await ctx.newPage()); p.setDefaultTimeout(15000);
+  const p = (o.p = await ctx.newPage()); p.setDefaultTimeout(30000); // (15 s was not enough on a machine running many tests at once, 2026-12-25)
   p.on("pageerror", (e) => o.errors.push(String(e)));
   await p.goto("https://gofarther.test" + at, { waitUntil: "domcontentloaded" });
-  o.see = (t, ms = 15000) => p.waitForFunction((x) => document.body.innerText.includes(x), t, { timeout: ms });
+  o.see = (t, ms = 30000) => p.waitForFunction((x) => document.body.innerText.includes(x), t, { timeout: ms });
   o.send = async (t) => { const l = p.locator("#cdNlIn:visible, #cdIn:visible").first(); await l.fill(t); if (t.startsWith("/")) await p.keyboard.press("Escape"); await l.press("Enter"); };
   o.idle = () => p.waitForFunction(() => !document.querySelector(".cd-stop"), null, { timeout: 30000 });
   o.count = (sel, t) => p.evaluate(([s, x]) => [...document.querySelectorAll(s)].filter((e) => e.getBoundingClientRect().height && e.innerText.includes(x)).length, [sel, t]);

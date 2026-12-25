@@ -79,7 +79,10 @@ test("LB6 the schedule count says how many are shown when a filter hides some", 
 // only when the task has one, never "No repository".)
 test("LB7 an old cloud task's Runs with names its repository only when it has one", () => {
   assert.match(page, /\(x\.repo \? ri\(ICON\.gh, x\.repo\) : ''\)/);
-  assert.equal(page.includes("'No repository'"), false);
+  // (Its own section only: the Memory page says "No repository" of chats started from scratch, 2026-12-25.)
+  const runs = page.split("\n").filter((l) => l.includes(">Runs with</h4>"));
+  assert.ok(runs.length >= 1);
+  for (const l of runs) assert.equal(l.includes("No repository"), false, l.slice(0, 200));
 });
 
 // I. No empty "Running" header when nothing runs.

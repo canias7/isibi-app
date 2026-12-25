@@ -166,6 +166,8 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     await pg.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await pg.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await pg.waitForSelector("#cdIn", { timeout: 15000 });
+    // (A phone's width opens on the list of chats, 2026-12-25: the chat is pressed there.)
+    if (await pg.evaluate(() => innerWidth <= 760)) await pg.click('.gf-item[data-chat="c1"]');
     await pg.waitForSelector(".cd-bglink", { timeout: 15000 });
     return pg;
   }

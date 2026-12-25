@@ -2,7 +2,8 @@
 // (/data and /run are memory there, gone when it ends). Prints one line of JSON: what was seen.
 import http from "node:http";
 import { chownSync, mkdirSync, writeFileSync } from "node:fs";
-import { makeHub, canWall, canBox } from "../../container/coder-hub.mjs";
+import { forOtherUser } from "./other-user.mjs"; // (the chats run as another user, who must be able to read the code)
+const { makeHub, canWall, canBox } = await import(forOtherUser("coder-hub.mjs"));
 const out = (o) => { console.log("SEEN " + JSON.stringify(o)); process.exit(0); };
 const env = { PATH: process.env.PATH, CODER_DATA: "/data", CODER_RUN_UID: "1001", CODER_RUN_GID: "1001" }, key = "k".repeat(20);
 if (!canWall()) out({ skip: "no walls here" });

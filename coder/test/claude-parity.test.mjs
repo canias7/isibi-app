@@ -286,7 +286,9 @@ test("CD107 network and key changes reach jobs that are running, like Claude Cod
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   // (A chat whose background commands still run after its job gets the change too: Bash docs pass 8, CD412.)
-  assert.match(src, /if \(url\.pathname === "\/network" && req\.method === "POST"\) \{\n[\s\S]{0,300}?const bgRunning = \[\.\.\.JOBS\.values\(\)\]\.some\(\(j\) => j\.project === project && !j\.end\);\n\s+if \(!t \|\| \(!t\.running && !bgRunning\)\) return send\(200, \{ ok: true, applied: false \}\);/);
+  assert.match(src, /if \(url\.pathname === "\/network" && req\.method === "POST"\) \{\n[\s\S]{0,300}?const bgRunning = \[\.\.\.JOBS\.values\(\)\]\.some\(\(j\) => j\.project === project && !j\.end\);\n[\s\S]{0,700}?\n\s+if \(!t \|\| \(!t\.running && !bgRunning\)\) return send\(200, \{ ok: true, applied: false \}\);/);
+  // (An open terminal with nothing else running, 2026-12-25: its walls take the change, and when they can't it is closed, never left open.)
+  assert.match(src, /if \(\(!t \|\| \(!t\.running && !bgRunning\)\) && terms && terms\.any\(project\)\) \{\n\s+const w = await termWalls\(project, body\);\n\s+if \(w\.why\) for \(const x of terms\.list\(project\)\.terms\) terms\.close\(project, \{ id: x\.id \}\);\n\s+return send\(w\.why \? 500 : 200, /);
   assert.match(src, /px\.setNetwork\(net\); px\.setSecrets\(list\); px\.setEgress\(body\.egress \|\| null\);\n\s+if \(t\.extraEnv\) \{ Object\.assign\(t\.extraEnv, px\.env\(\)\);/);
   assert.match(src, /if \(net\.limited\) fwOn = firewall\(true, RUN_UID\);\n\s+\}\n\s+if \(!net\.limited && fwOn\) fwOn = !firewall\(false, RUN_UID\);/);
 });
@@ -330,7 +332,7 @@ test("CD108 keys are added outside the machine, like Claude Code: the Worker add
   // The machine gets where keys apply, never their values; the Worker answers at /api/coder/egress before any sign-in.
   assert.deepEqual(E.machineKeyRules([{ kind: "headers", hosts: ["a.com"], paths: [], headers: [{ name: "Authorization", value: "zzzzzzzz" }] }]), [{ kind: "headers", hosts: ["a.com"], paths: [], egress: true }]);
   const { readFileSync } = await import("node:fs");
-  assert.match(readFileSync(new URL("../worker.js", import.meta.url), "utf8"), /\} else if \(url\.pathname === EGRESS_PATH\) \{[\s\S]{0,200}res = await handleEgress\(request, env\);\n\s+\} else if \(url\.pathname\.startsWith\(GIT_PATH\)\) \{[\s\S]{0,200}res = await handleGit\(request, env\);\n\s+\} else if \(url\.pathname === MODEL_PATH\) \{[\s\S]{0,600}: await handleModel\(request, env, \{ ctx \}\);\n[\s\S]{0,600}\} else if \(url\.pathname === LIVE_PATH\) \{[\s\S]{0,200}res = await handleLive\(request, env, \{ waitUntil: \(p\) => ctx\.waitUntil\(p\) \}\);\n\s+\} else if \(url\.pathname === LIVE_PIC_PATH\) \{[\s\S]{0,200}res = await handleLivePic\(request, env\);\n\s+\} else if \(url\.pathname\.startsWith\("\/api\/coder\/"\)\)/);
+  assert.match(readFileSync(new URL("../worker.js", import.meta.url), "utf8"), /\} else if \(url\.pathname === EGRESS_PATH\) \{[\s\S]{0,200}res = await handleEgress\(request, env\);\n\s+\} else if \(url\.pathname\.startsWith\(GIT_PATH\)\) \{[\s\S]{0,200}res = await handleGit\(request, env\);\n\s+\} else if \(url\.pathname === MODEL_PATH\) \{[\s\S]{0,600}: await handleModel\(request, env, \{ ctx \}\);\n[\s\S]{0,600}\} else if \(url\.pathname === LIVE_PATH\) \{[\s\S]{0,200}res = await handleLive\(request, env, \{ waitUntil: \(p\) => ctx\.waitUntil\(p\) \}\);\n\s+\} else if \(url\.pathname === LIVE_PIC_PATH\) \{[\s\S]{0,200}res = await handleLivePic\(request, env\);\n(?:\s+\} else if \((?:isSecurePath\(url\.pathname\)|url\.pathname === (?:TEAM|MESSAGES)_PATH \|\| url\.pathname\.startsWith\((?:TEAM|MESSAGES)_PATH \+ "\/"\))\) \{\n(?:(?!\s+\} else if )[^\n]*\n)*)*\s+\} else if \(url\.pathname\.startsWith\("\/api\/coder\/"\)\)/); // (a team's own addresses stand between, 2026-12-25)
 });
 
 test("CD109 the Worker's signing gives exactly what the machine's did (AWS, Google Cloud, body keys)", async () => {
@@ -444,7 +446,7 @@ test("CD111 several repositories in one chat, like Claude Code: up to 3 more, ad
   // Wiring: the job start and the save carry them; the page adds and removes them before the first message.
   const { readFileSync } = await import("node:fs");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(routes, /post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, (?:personalRefused: [^,\n]+, )?(?:noRepo: isNoRepo\(meta\), )?(?:\.\.\.\(meta\.scratch === true \? \{ scratch: true \} : \{\}\), )?extra: extraFor\(meta\),/);
+  assert.match(routes, /post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, (?:personalRefused: [^,\n]+, )?(?:noRepo: isNoRepo\(meta\), )?(?:\.\.\.\(meta\.scratch === true \? \{ scratch: true \} : \{\}\), )?(?:\.\.\.\(meta\.handoff \? \{ handoff: [^\n]{1,90}? \} : \{\}\), )?extra: extraFor\(meta\),/);
   assert.match(routes, /post\("\/push", \{ project: id, repo: meta\.repo, branch: meta\.branch, git: await gitAccess\(env, uid, id, meta\.turn\), message: turnTitle\(s\.result\), chatUrl: chatLink, coAuthor: await coAuthorFor\(env, bucket, uid, fetchFn\), extra: extraFor\(meta\), \.\.\.\(meta\.readOnly \? \{ noPush: true \} : pushNow \? \{\} : \{ commitOnly: true \}\) \}\)/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   // (The page's + Repository chip was cloud-only, deleted 2026-12-03.)

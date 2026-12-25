@@ -5,8 +5,9 @@ import { mkdtemp, writeFile, readFile, stat, chmod, mkdir } from "node:fs/promis
 import { spawnSync, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { forOtherUser } from "./fixtures/other-user.mjs";
 
-const script = new URL("../container/coder-tools.mjs", import.meta.url).pathname;
+const script = forOtherUser("coder-tools.mjs");
 const asRoot = process.getuid && process.getuid() === 0;
 async function box() {
   const dir = await mkdtemp(join(tmpdir(), "coder-b12-"));

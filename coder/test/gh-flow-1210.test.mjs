@@ -25,9 +25,13 @@ test("GF2 the AI's push and pull request ask: aiPushWhy, wired before the checke
   for (const c of ["git push", "git push -u origin HEAD", "cd x && git -C sub push origin main", "git -c a=b push", "gh pr create --title x", "npm test; gh  pr create"]) assert.ok(G.aiPushWhy(c), c);
   for (const c of ["git status", "git log --grep push", "git stash push -m x", "gh pr view 3", "echo pushed", "npm run push-docs"]) assert.equal(G.aiPushWhy(c), "", c);
   const at = AGENT.indexOf("if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;");
-  const wire = AGENT.indexOf("if (!ask && onLocal && !c.rerun && !(plainGitPush(command) && pushRowOf(c.ps ? \"PowerShell\" : \"Bash\") === \"allow\")) { const pw = aiPushWhy(command, ");
+  const wire = AGENT.indexOf("if (!ask && onLocal && !localGloopy && !c.rerun && !(plainGitPush(command) && pushRowOf(c.ps ? \"PowerShell\" : \"Bash\") === \"allow\")) { const pw = aiPushWhy(command, ");
+  // (Mate on this computer goes by its own Permissions page, 2026-12-25, so this ask is Coder's; and only Mate itself is left out: the
+  // name is true for nothing else, and nothing between here and the checker takes the ask away again.)
+  assert.match(AGENT, /const localGloopy = isLocal && !!offered && !!gloopyHere && !\(subagent && typeof subagent === "object"\);/);
   const checker = AGENT.indexOf("let wantsCheck = !c.rerun && !!checker");
   assert.ok(at > 0 && wire > at && checker > wire, "after the owner's-words skip (so it can't be skipped), before the checker (so Auto asks)");
+  assert.doesNotMatch(AGENT.slice(wire, checker), /[^\w.]ask = null;/);
   assert.match(AGENT, /import \{ aiPushWhy[^}]*\} from "\.\/local-git\.mjs";/);
   // (An ask goes to the card in every mode, and its card has no "don't ask again": `once` holds for every ask.)
   assert.match(AGENT, /const once = !!\(rmWhy \|\| ask \|\|/);

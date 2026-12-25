@@ -90,7 +90,9 @@ async function site({ W = 1400, H = 820, extra = "", desktop = true, scale = 1 }
   ctx.on("page", (pg) => pg.on("pageerror", (e) => errors.push(String(e))));
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-  await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
+  // (The website at a phone's width opens on the list, with + for a new chat. A wait that fails closes the browser: left open, it kept
+  // this file from ending until its time limit.)
+  try { await p.waitForSelector(!desktop && W <= 760 ? "#phAdd" : "#cdSideNew:not([disabled])", { timeout: 15000 }); } catch (e) { await browser.close(); throw e; }
   if (!desktop) { await p.waitForTimeout(400); return { browser, p, errors }; }
   await p.waitForFunction(() => { const S = window.CoderView._state; return S.phase === "chat" && S.project && S.project.id === "local-a"; }, null, { timeout: 15000 });
   await p.waitForSelector("#cdIn");
@@ -168,16 +170,23 @@ test("MW2 the new-chat screen in the desktop app at 768: the sidebar, no ☰, no
   } finally { await browser.close(); }
 });
 
-test("MW3 the website in a normal browser keeps its own layouts: the phone's at 375 (☰, sliding sidebar), the narrow one at 768 (the icon strip beside the list)", skip, async () => {
+test("MW3 the website in a normal browser keeps its own layouts: the phone's at 375 (the list fills it, a chat covers the list and its arrow leads back), the narrow one at 768 (the icon strip beside the list)", skip, async () => {
   for (const W of [375, 768, 900]) {
     const { browser, p } = await site({ W, H: 760, desktop: false });
     try {
-      const L = await p.evaluate(() => { const s = document.getElementById("gfSideWrap"), cs = getComputedStyle(s), r = s.getBoundingClientRect();
-        return { desktop: document.documentElement.classList.contains("gf-desktop"), pos: cs.position, dir: cs.flexDirection, right: r.right, w: Math.round(r.width), sw: document.documentElement.scrollWidth,
+      const look = () => p.evaluate(() => { const s = document.getElementById("gfSideWrap"), cs = getComputedStyle(s), r = s.getBoundingClientRect();
+        return { shown: cs.visibility === "visible" && r.right > 0, desktop: document.documentElement.classList.contains("gf-desktop"), pos: cs.position, dir: cs.flexDirection, right: r.right, w: Math.round(r.width), sw: document.documentElement.scrollWidth,
           menu: [...document.querySelectorAll("#gfApp .cd-menu")].some((m) => getComputedStyle(m).display !== "none" && m.getBoundingClientRect().width > 0) }; });
+      let L = await look();
       const at = W + ": " + JSON.stringify(L);
       assert.equal(L.desktop, false);
-      if (W === 375) { assert.equal(L.pos, "fixed", "the sidebar slides in, " + at); assert.ok(L.right <= 0, "hidden until ☰, " + at); assert.ok(L.menu, "☰ shows, " + at); }
+      if (W === 375) {
+        assert.equal(L.pos, "fixed", at); assert.ok(L.shown && L.w === 375 && L.sw <= 375, "the list fills the screen, " + at);
+        await p.click("#phAdd"); await p.waitForTimeout(500); L = await look();
+        assert.ok(!L.shown && L.menu && L.sw <= 375, "a chat covers it, with its arrow, " + JSON.stringify(L));
+        await p.click("#gfApp #cdMenu"); await p.waitForTimeout(500); L = await look();
+        assert.ok(L.shown && L.w === 375, "the arrow leads back, " + JSON.stringify(L));
+      }
       else if (W === 768) { assert.notEqual(L.pos, "fixed"); assert.equal(L.dir, "row", "the icon strip beside the list, " + at); assert.equal(L.menu, false); }
       else { assert.equal(L.dir, "column"); assert.equal(L.w, 300); assert.equal(L.menu, false); }
     } finally { await browser.close(); }

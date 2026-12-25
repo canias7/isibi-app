@@ -103,7 +103,7 @@ const cards = (j) => j.events.filter((e) => e.type === "permission");
 
 test("PR4 the wiring: the push card only on Ask; a force push, a pull request and the secret scan unchanged", () => {
   const AGENT = readFileSync(path.join(ROOT, "container/coder-agent.mjs"), "utf8");
-  assert.match(AGENT, /if \(!ask && onLocal && !c\.rerun && !\(plainGitPush\(command\) && pushRowOf\(c\.ps \? "PowerShell" : "Bash"\) === "allow"\)\)/);
+  assert.match(AGENT, /if \(!ask && onLocal && !localGloopy && !c\.rerun && !\(plainGitPush\(command\) && pushRowOf\(c\.ps \? "PowerShell" : "Bash"\) === "allow"\)\)/);
   assert.match(AGENT, /aiPushWhy\(command, pushHostOf\(command, /);
   // (The secret scan comes after, for every push: an Always allow push is scanned too, BV7.)
   const wire = AGENT.indexOf("pushRowOf(c.ps ? \"PowerShell\" : \"Bash\") === \"allow\"");

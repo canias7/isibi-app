@@ -84,11 +84,14 @@ test("CP5 the page shows the paused note on the cloud start screen; no vendor na
   assert.match(read("public/coder.css"), /\.cd-cloud-paused \{/);
 });
 
-test("CP6 the Worker has no container: no Durable Object binding, the class deleted by a migration, no image", async () => {
+test("CP6 the Worker has no container: no Durable Object binding for one, the class deleted by a migration, no image", async () => {
   const c = JSON.parse(stripJsonc(read("wrangler.jsonc")));
   assert.equal(c.containers, undefined);
-  assert.equal(c.durable_objects, undefined);
-  assert.deepEqual(c.migrations, [{ tag: "v1", new_sqlite_classes: ["CoderContainer"] }, { tag: "v2", deleted_classes: ["CoderContainer"] }]);
+  // (The three there are since 2026-12-25 keep small records, no machine: an account's use, a team, a team's Messages. A new one is
+  // added here on purpose, and the first two migrations never change.)
+  const KEPT = ["PlanAccount", "Team", "TeamRoom"];
+  assert.deepEqual(c.durable_objects.bindings.map((b) => b.class_name).sort(), KEPT);
+  assert.deepEqual(c.migrations, [{ tag: "v1", new_sqlite_classes: ["CoderContainer"] }, { tag: "v2", deleted_classes: ["CoderContainer"] }, { tag: "v3", new_sqlite_classes: ["PlanAccount"] }, { tag: "v4", new_sqlite_classes: ["Team"] }, { tag: "v5", new_sqlite_classes: ["TeamRoom"] }]);
   const w = read("worker.js");
   assert.doesNotMatch(w, /class CoderContainer|@cloudflare\/containers|getContainer/);
   assert.match(w, /cloudPaused: true/);

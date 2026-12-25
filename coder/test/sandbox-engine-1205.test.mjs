@@ -687,6 +687,7 @@ real("ER9 a site not on the list waits for the answer: Allow lets the fetch comp
 });
 
 // (The same engine, in a process of a normal user: what was first seen as root only.)
+// (Its code from a folder that user can read: fixtures/other-user.mjs.)
 const USER_SCRIPT = `
 import * as SB from ${JSON.stringify(ENGINE)};
 import { runBuilt } from ${JSON.stringify(SELFTEST)};

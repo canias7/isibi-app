@@ -3,7 +3,8 @@
  "seconds": {
   "gloopy.test.mjs": 400,
   "github-limits-1222.test.mjs": 243,
-  "browser-limits-1222.test.mjs": 300,
+  "browser-limits-1222.test.mjs": 150,
+  "browser-limits-b-1222.test.mjs": 150,
   "symlink-paths-1214.test.mjs": 170,
   "helpers-limits-1221.test.mjs": 153,
   "z5-page.test.mjs": 134,

@@ -2311,12 +2311,13 @@ test("CD266 a read-only file is edited all the same and stays read-only, as Clau
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { runCoder } = await import("../container/coder-agent.mjs");
+  const { forOtherUser } = await import("./fixtures/other-user.mjs"), script = forOtherUser("coder-tools.mjs");
   const dir = await mkdtemp(join(tmpdir(), "coder-readonly-"));
   // Root may write any file: the tool runs as Coder's commands do, as another user, when the tests run as root.
   const asRoot = process.getuid() === 0;
   const tool = (args) => {
     const b64 = Buffer.from(JSON.stringify({ tool: "edit", args })).toString("base64");
-    const r = asRoot ? spawnSync("setpriv", ["--reuid=1001", "--regid=1001", "--clear-groups", "env", "HOME=/tmp", "node", "--no-warnings", toolsScript, b64], { cwd: dir, encoding: "utf8" }) : spawnSync("node", ["--no-warnings", toolsScript, b64], { cwd: dir, encoding: "utf8" });
+    const r = asRoot ? spawnSync("setpriv", ["--reuid=1001", "--regid=1001", "--clear-groups", "env", "HOME=/tmp", "node", "--no-warnings", script, b64], { cwd: dir, encoding: "utf8" }) : spawnSync("node", ["--no-warnings", script, b64], { cwd: dir, encoding: "utf8" });
     return String(r.stdout || "").trim();
   };
   await writeFile(join(dir, "ro.txt"), "locked line\n");
