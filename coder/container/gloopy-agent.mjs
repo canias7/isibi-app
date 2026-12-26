@@ -340,8 +340,11 @@ export function gloopySkills(list) {
     .map((s) => ({ name: s.name, description: visible(s.description || "", " ").replace(/\s+/g, " ").trim().slice(0, 250), body: s.body, ...(Array.isArray(s.argNames) && s.argNames.length ? { argNames: s.argNames } : {}), ...(s.model === false ? { asked: true } : {}), ...(s.plugin ? { plugin: true } : {}) }))];
 }
 const GLOOPY_SKILLS_CHARS = 12000;
-/** The skills as Gloopy is told of them: a line each, the names alone once the lines are too many. "" for none. */
-export function gloopySkillsLine(skills) {
+/** What a Mate is told when its skills could not be read as the job began (the Worker's `mateSkillsDown`): never that there are none. */
+const SKILLS_DOWN = "THE OWNER'S SKILLS could not be loaded for this job, because of trouble on our side. The owner may have some; you can't see which or load one, and any list of them from earlier can't be used now. If they name a skill, or the job is one a skill of theirs would be for, say plainly that their skills couldn't be loaded just now and that they can ask again in a minute, then do what you can without it. Never guess what a skill says, and never say they have none. When no skill is needed, don't bring it up.";
+/** The skills as Gloopy is told of them: a line each, the names alone once the lines are too many. "" for none. `down`: they could not be read. */
+export function gloopySkillsLine(skills, down = false) {
+  if (down) return SKILLS_DOWN;
   if (!Array.isArray(skills) || !skills.length) return "";
   let used = 0;
   const lines = skills.map((s) => { const l = "- " + s.name + (s.asked ? " (only when the owner names it)" : "") + (s.description ? ": " + s.description : ""), t = used + l.length > GLOOPY_SKILLS_CHARS ? "- " + s.name : l; used += t.length; return t; });
@@ -561,11 +564,11 @@ function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
   ];
 }
 /** Gloopy's context as one text, as its system message had it until 2026-11-15 (and a helper's still has it). */
-export function gloopyContext(opts = {}) { return [...gloopyParts(opts), ...selfParts(opts), gloopySkillsLine(opts.skills)].filter(Boolean).join("\n\n"); }
+export function gloopyContext(opts = {}) { return [...gloopyParts(opts), ...selfParts(opts), gloopySkillsLine(opts.skills, opts.skillsDown)].filter(Boolean).join("\n\n"); }
 /** Gloopy's context as pieces, for its conversation (coder-context.mjs piece): the parts with something to say, each with its key. */
 export function gloopyContextPieces(opts = {}) {
   const parts = [...gloopyParts(opts), ...selfParts(opts)], keys = [...GLOOPY_CONTEXT_KEYS, ...GLOOPY_SELF_KEYS], out = [];
   parts.forEach((t, i) => { if (t) out.push({ key: keys[i], text: (out.length ? "\n\n" : "") + t }); });
-  const sk = gloopySkillsLine(opts.skills); if (sk) out.push({ key: "s:THE OWNER'S SKILLS", text: (out.length ? "\n\n" : "") + sk });
+  const sk = gloopySkillsLine(opts.skills, opts.skillsDown); if (sk) out.push({ key: "s:THE OWNER'S SKILLS", text: (out.length ? "\n\n" : "") + sk });
   return out;
 }

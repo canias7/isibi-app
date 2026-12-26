@@ -1189,12 +1189,14 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
   `{ mateSkills: true }`. A file comes for `{ mateSkillFile: { skill, file } }`, from `/api/coder/environment` with the job's pass or from
   `/api/coder/mcp`, and only while its skill is on. An app from before asks `{ skills: true, commands: false }` and gets the same skills in the
   old shape. A use is counted from a cloud turn's steps, or by `{ mateSkillUsed: id }`; a private chat's is not counted.
+- **When the skills can't be read** as a cloud turn starts, they are asked for twice more, a moment apart; then the turn goes on with
+  `mateSkillsDown: true`, and the Mate is told they could not be loaded, so it can say so when one was needed. Its files stay on its computer.
 - **A team's skill** is read from the team each time (`team-<name>`), can be switched off for oneself, and is changed only by the team's admin.
 - **In a Mate's share link** (`src/mate-share.mjs`) a skill goes as words, without its files; an unchanged Marketplace one is added from there, files too.
 - **When an answer is lost:** a write of the list that fails is looked at again before its files are touched, so a skill never loses them. The same
   new skill sent again within ten minutes is the one already saved. A `SKILL.md` whose settings are over 16,000 characters is taken as an
   ordinary file.
-- Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-share-1225` (SH1b).
+- Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-skills-down-1226`, `mate-share-1225` (SH1b).
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The

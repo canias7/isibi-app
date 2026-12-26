@@ -1,0 +1,39 @@
+// THE SETTINGS AT THE TOP OF A SKILL, AN AGENT OR A RULE, READ IN ONE PASS (2026-12-26; container/coder-yaml.mjs): long lines and many levels are
+// answered quickly for everything that reads them, and ordinary files give what they gave. No network, no AI call.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { yamlParse, frontmatterOf, frontmatterHooks } from "../container/coder-yaml.mjs";
+import { skillFrom } from "../container/coder-skills.mjs";
+import { parseAgentFile } from "../container/coder-agents.mjs";
+import { ruleParts } from "../container/server.mjs";
+import { menuEntryOf } from "../src/coder-repo-skills.mjs";
+import { skillFromText } from "../src/mate-skill-read.mjs";
+
+const N = 400_000, many = (u, n = N) => u.repeat(Math.floor(n / u.length)), lines = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
+const LONG = {
+  "spaces in a value": "description: x" + many(" ") + "y", "spaces in a key": "a" + many(" ") + "b", "spaces after a quoted key": '"a"' + many(" ") + "b", notes: "description: x" + many(" #"),
+  "a quote over many lines": 'description: "x' + many('\n  \\"'), "a single quote over many lines": "description: 'x" + many("\n  y"), "a list over many lines": "a: [x" + many("\n  y,"), "quotes in a list": "a: [x" + many("'a") + "]", "two quotes again and again": "'" + many("''"),
+  "many blocks": lines(N / 8, () => "a: |\n  b"), "many blocks on dashes": many("\n", N / 4) + many("- a: |\n"),
+};
+test("a long line, or very many, is read in a moment, by each reader", { timeout: 60_000 }, async (t) => {
+  for (const [name, x] of Object.entries(LONG)) await t.test(name, () => {
+    const file = "---\nname: x\n" + x + "\n---\nhi";
+    for (const read of [frontmatterOf, frontmatterHooks, (f) => skillFrom(f, "x", "/d"), (f) => parseAgentFile(f, "x.md"), ruleParts, (f) => menuEntryOf(f, { name: "x" }), (f) => skillFromText(f, true)]) { const at = performance.now(); read(file); assert.ok(performance.now() - at < 2500, read.name + " took " + Math.round(performance.now() - at) + " ms"); }
+  });
+});
+test("many levels: up to a hundred in lines and 32 in a list; more doesn't parse, and never fails in another way", () => {
+  const nest = (k) => lines(k, (i) => " ".repeat(i) + "a:"), dash = (k) => lines(k, (i) => " ".repeat(2 * i) + "- a:"), list = (k, v = "x") => "a: " + "[".repeat(k) + v + "]".repeat(k);
+  assert.ok(yamlParse(nest(100))); assert.equal(yamlParse(nest(101)), undefined); assert.ok(yamlParse(dash(50))); assert.equal(yamlParse(dash(51)), undefined);
+  for (const v of ["x", "1"]) { assert.ok(yamlParse(list(32, v)), v); assert.equal(yamlParse(list(33, v)), undefined, v); }
+  for (const x of [nest(3000), dash(1500), list(200_000), list(200_000, "1"), "a: " + "[".repeat(200_000)]) { assert.equal(yamlParse(x), undefined); assert.equal(frontmatterOf("---\n" + x + "\n---\n"), null); }
+  assert.match(parseAgentFile("---\nname: a\ndescription: b\n" + nest(3000) + "\n---\nhi").skip, /doesn't parse/); const issues = []; skillFrom("---\n" + nest(3000) + "\n---\nhi", "x", "/d", { issues }); assert.equal(issues[0].kind, "broken");
+  // (Side by side is not inside: a long file of small lists is as it was.)
+  assert.equal(yamlParse(lines(500, (i) => "k" + i + ":\n  - [a, [b]]\n  - c: d")).k499[1].c, "d"); assert.equal(yamlParse("a: [" + many("[x], ", 5000) + "]").a.length, 1000);
+});
+test("ordinary files, and odd ones, give what they gave", () => {
+  for (const [x, want] of [
+    ["name: x\ndescription: Does: this # a note\nn: 3\non: true\nnone: ~", { name: "x", description: "Does: this", n: 3, on: true, none: null }], ["a: b # n", { a: "b" }], ["a: b#c", { a: "b#c" }], ["a: x #1 #2", { a: "x" }], ["a : b\n'k': v\n\"q\\\"r\" : 1", { a: "b", k: "v", 'q"r': 1 }], ["'it''s': y", { "it's": "y" }], ["'a'' : x", undefined], ["a:b: c", undefined], ["-x: y", { "-x": "y" }],
+    ["a: \"one\n  two\\\" three\"\nb: c", { a: 'one two" three', b: "c" }], ["a: 'one\n  it''s'", { a: "one it's" }], ["a: \"open\n  b", undefined], ["a: [x, 'y, z',\n  \"w\", # note\n  [1, 2]]\nb: 1", { a: ["x", "y, z", "w", [1, 2]], b: 1 }], ["a: {\"x\": 1}", { a: { x: 1 } }], ["a: [x", undefined], ["a: one\n  two\n  three", { a: "one two three" }],
+    ["a: |\n  one\n\n    two\nb: >-\n  x\n  y", { a: "one\n\n  two", b: "x y" }], ["hooks:\n  Stop:\n    - matcher: x\n      hooks:\n        - type: command\n          command: |\n            a\n            b", { hooks: { Stop: [{ matcher: "x", hooks: [{ type: "command", command: "a\nb" }] }] } }], ["a:\n- b\n- c: d\n  e: f", { a: ["b", { c: "d", e: "f" }] }], ["\ta: b", undefined], ["", null], ["# only", null], ["a: [it's, b]", { a: ["it's", "b"] }], ["a: b\u2028c", undefined], ["a: b\u00a0# n", { a: "b" }],
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+});
