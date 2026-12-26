@@ -13,7 +13,8 @@
 //      code review settings and results, Gloopy's hooks and timers, sign-in (oauth) flows, Fly leftovers;
 //   3. share records coder-shared/<id>.json ({ uid, id }) and sent feedback coder-feedback/... (each names a uid).
 // Kept, always: Coder's app-wide config (KEEP: the push key pair coder/push/vapid.json), any loose file at the top of coder/,
-// coder-shared/'s sub-folders (the voice samples coder-shared/voice-samples/, app-wide), and every key outside coder/,
+// coder-shared/'s sub-folders (the voice samples coder-shared/voice-samples/ and how often each Marketplace
+// skill was added, coder-shared/mate-market/: app-wide, no names), and every key outside coder/,
 // coder-shared/ and coder-feedback/ (the old app's site files). Also kept: the marks of deleted accounts, coder/deleted/
 // (DELETED_DIR: a uid and a time, nothing else), which stop a deleted account signing in again.
 

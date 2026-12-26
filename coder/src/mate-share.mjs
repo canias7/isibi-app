@@ -15,7 +15,9 @@ import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readSchedules, changeSchedules, addSchedule, setPaused } from "./gloopy-schedules.mjs";
 import { cleanSchedule, okZone, whenWords } from "../container/gloopy-schedule.mjs";
 import { GLOOPY_ID, cleanLook, gloopyFields } from "../container/gloopy-chats.mjs";
-import { readSavedSkills, saveSkill, cleanSkill } from "./coder-plugins.mjs";
+import { ownSkills, saveSkill, addFromMarket } from "./mate-skills.mjs";
+import { cleanFields, nameKey, WHEN_MAX } from "./mate-skill-read.mjs";
+import { marketSkill } from "./mate-market.mjs";
 import { splitSkill } from "../container/coder-skill-names.mjs";
 import { looksSecret } from "../container/mate-core.mjs";
 
@@ -28,10 +30,16 @@ const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 /** 22 letters nobody can guess (over 125 bits; each byte that would favour some letters is drawn again). */
 function newLink() { let s = ""; while (s.length < 22) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 224 && s.length < 22) s += ABC[b % 56]; return "mate-" + s; }
 
-/** A skill without its settings block: what a skill may do without asking is never passed on, nor taken from a link. */
+/**
+ * A skill's words without a settings block, which is never passed on nor taken from a link. Its files stay with its owner; one that is as the
+ * Marketplace has it says so (`from`), and is added from there with its files. (A link from before 2026-12-26 may hold a longer description.)
+ */
 function bareSkill(s) {
-  const c = s && cleanSkill({ name: s.name, description: s.description, body: splitSkill(String(s.body || "")).text });
-  return c && !splitSkill(c.body).head ? { name: c.name, description: c.description || "", body: c.body } : null;
+  if (!s) return null;
+  const d = [...String(s.description || "")], c = cleanFields({ name: s.name, when: d.length > WHEN_MAX ? d.slice(0, WHEN_MAX - 1).join("") + "…" : d.join(""), text: splitSkill(String(s.body || "")).text });
+  if (c.error || splitSkill(c.text).head) return null;
+  const m = marketSkill(s.from), same = m && m.name === c.name && m.when === c.when && m.text === c.text;
+  return { name: c.name, description: c.when, body: c.text, ...(same ? { from: m.id } : {}) };
 }
 /** A schedule as a link holds it: what and when, with no zone, owner or history. */
 function barePlan(x) {
@@ -60,11 +68,11 @@ export async function shareRoutes({ request, parts, bucket, user, chats, coder, 
     if (!here && !g) return json({ error: "That Mate was deleted." }, 404);
     const mine = (await getJson(bucket, mineKey(uid), null)) || {}, was = mine[chat] ? await getJson(bucket, linkKey(mine[chat]), null) : null;
     if (method === "DELETE") { await dropLink(bucket, uid, chat); return json({ ok: true, link: null }); }
-    const saved = await readSavedSkills(bucket, uid), plans = here ? [] : (await readSchedules(bucket, uid)).items.filter((x) => (x.chat || GLOOPY_ID) === chat && x.every);
+    const saved = (await ownSkills(bucket, uid)).map((s) => ({ name: s.name, description: s.when, body: s.text, from: s.from, files: s.files.length })), plans = here ? [] : (await readSchedules(bucket, uid)).items.filter((x) => (x.chat || GLOOPY_ID) === chat && x.every);
     if (method === "GET") {
       // (Turned on at first: what its job names, or what it has used in this chat.)
-      const seen = here ? "" : JSON.stringify((await getJson(bucket, "coder/" + uid + "/" + chat + "/events.json", [])).filter((e) => e && e.type === "tool" && e.name === "skill")), job = String((g && g.job) || "").toLowerCase();
-      return json({ ok: true, skills: saved.map(bareSkill).filter(Boolean).map((s) => ({ ...s, used: seen.includes('"' + s.name + '"') || job.includes(s.name.toLowerCase()) })), schedules: plans.map((x) => ({ id: x.id, ...barePlan(x) })).filter((x) => x.name), link: out(was) });
+      const seen = new Set(here ? [] : (await getJson(bucket, "coder/" + uid + "/" + chat + "/events.json", [])).filter((e) => e && e.type === "bash" && e.tool === "skill").map((e) => nameKey(e.command))), job = String((g && g.job) || "").toLowerCase();
+      return json({ ok: true, skills: saved.map((s) => { const c = bareSkill(s); return c && { ...c, ...(s.files && !c.from ? { files: s.files } : {}) }; }).filter(Boolean).map((s) => ({ ...s, used: seen.has(nameKey(s.name)) || job.includes(s.name.toLowerCase()) })), schedules: plans.map((x) => ({ id: x.id, ...barePlan(x) })).filter((x) => x.name), link: out(was) });
     }
     if (method !== "POST") return json({ error: "method" }, 405);
     const wants = (l) => (Array.isArray(l) ? l.map(String) : []), from = here ? (b.mate && typeof b.mate === "object" ? b.mate : {}) : g;
@@ -90,7 +98,7 @@ export async function shareRoutes({ request, parts, bucket, user, chats, coder, 
     project = d.project;
   }
   // (A skill of the person's own by the same name stays as it is.)
-  const kept = [], full = []; for (const s of c.mate.skills) { const r = await saveSkill(bucket, uid, s); if (!r || !r.ok) (r && (r.exists || r.taken) ? kept : full).push(s.name); }
+  const kept = [], full = []; for (const s of c.mate.skills) { const r = await (s.from ? addFromMarket(bucket, uid, s.from) : saveSkill(bucket, uid, "", { name: s.name, when: s.description, text: s.body })).catch(() => ({ error: "storage" })); if (r.error || r.already) (r.exists || r.already ? kept : full).push(s.name); }
   let late = 0;
   if (project && c.mate.schedules.length) {
     const tz = okZone(b.tz) ? b.tz : "UTC";

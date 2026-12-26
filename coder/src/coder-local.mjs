@@ -20,6 +20,7 @@ import { chatKind } from "../container/chat-kind.mjs";
 import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
 import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, readConnectorSettings, toolsFor, jobToolsKey } from "./coder-mcp.mjs";
 import { isPrivateChat, privateMeta } from "../container/coder-private.mjs";
+import { skillsForMate, skillFile, countUses } from "./mate-skills.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { metered } from "./plan-meter.mjs";
@@ -269,7 +270,13 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   // out of the chat. 2026-12-22.)
   // (THE ACCOUNT'S SKILLS, 2026-12-06: saved "Yours" skills and the account plugins' skills, as the cloud route sent them with
   // each turn (ownerSkills). No model call. Live check: a skill added from Discover was "Unknown command" in a local chat.)
-  if (body && body.skills === true) { try { return json({ ok: true, skills: await ownerSkills(bucket, uid, body.commands === false ? { commands: false } : {}) }); } catch { return err(STORE_TROUBLE, 503); } }
+  // (`commands: false` is how a Mate on this computer asks in an app from before 2026-12-26: it gets the Mates' own skills, by the shape it knows.)
+  if (body && body.skills === true) { try { return json({ ok: true, skills: body.commands === false ? await skillsForMate(bucket, uid, { user: who.user, old: true }) : await ownerSkills(bucket, uid, {}) }); } catch { return err(STORE_TROUBLE, 503); } }
+  // THE MATES' OWN SKILLS (mate-skills.mjs, 2026-12-26): the ones that are on, one of their files, and that one was used. (Not counted from a
+  // private chat, which leaves nothing on the server.)
+  if (body && body.mateSkills === true) { try { return json({ ok: true, mateSkills: await skillsForMate(bucket, uid, { user: who.user }) }); } catch { return err(STORE_TROUBLE, 503); } }
+  if (body && body.mateSkillFile) return skillFile(bucket, uid, body.mateSkillFile);
+  if (body && typeof body.mateSkillUsed === "string") { if (!isPrivateChat(chat)) try { await countUses(bucket, uid, { [body.mateSkillUsed]: 1 }, now); } catch { return err(STORE_TROUBLE, 503); } return json({ ok: true }); }
   return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
 }
 

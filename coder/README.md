@@ -32,7 +32,8 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `make-notices.mjs` | Writes the third-party notices for the desktop apps, the phone apps and the page from the lockfiles (`--check` only checks) |
 | `src/coder-legal.mjs` | The public Privacy Policy and Terms pages (`/privacy`, `/terms`) |
 | `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
-| `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Plugins, saved skills and plugin marketplaces |
+| `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Coder's plugins, saved skills and plugin marketplaces |
+| `src/mate-skills.mjs`, `src/mate-skill-read.mjs`, `src/mate-market.mjs` | The Mates' own skills: the list, their files and routes; the limits and reading a SKILL.md or a zip; the Marketplace's skills. See "The Mates' skills" |
 | `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (they answer "paused" while their switch is off) |
 | `src/coder-kept.mjs` | The small record of a local chat whose history is kept on its computer, and the copy a shared link shows; see "Where a local chat's history is kept" |
 | `src/coder-git.mjs` | Cloud chats only. Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
@@ -189,7 +190,7 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
   **What gets around it.** On Windows there is no wall: a script that makes a path as it goes, a variable or encoded text is not seen.
   Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
-  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`), without the plugins' slash commands (`commands: false` on the request). No screen, webhook, cloud file, page or
+  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the Mates' own skills are read by name (`skill`). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
   was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
@@ -1125,10 +1126,33 @@ pause below. Coder's cloud chats have a switch of their own.
   only when it is there. The first Gloopy has a `new_gloopy` tool.
 - **Schedules on the page:** `GET`/`POST /projects/<id>/schedules` gives every Gloopy's with its `chat` and `next`; POST `add`, `edit`,
   `pause`, `resume`, `remove`.
-- **Skills** (`gloopySkills` in `container/gloopy-agent.mjs`): the account's saved skills and its plugins', a line each in Gloopy's
-  context, loaded by name with its own `skill` tool. Words only: hooks, !`commands`, model and tool settings, a plugin's helpers
-  and commands do nothing; a skill with `disable-model-invocation` loads only when the person's message names it; what a skill
-  says to do still goes through Gloopy's permissions and checks. The Plugins page is Coder's, with one list for both.
+- **Skills**: the Mates' own list, apart from Coder's saved skills and plugins; see "The Mates' skills" below. A line each in the Mate's
+  context, loaded by name with its own `skill` tool. What a skill says to do still goes through the Mate's permissions and checks.
+
+**The Mates' skills** (2026-12-26; `src/mate-skills.mjs`). One list for each account (in a team, for each seat): a name, when to use it,
+instructions, and files. Coder's saved skills and plugins are Coder's alone and never reach a Mate; a skill a team shares reaches both.
+- **Kept** in `coder/<uid>/mate-skills.json`, changed with a conditional write. Uses are in `mate-skills-used.json`, apart, so counting never
+  gets in an edit's way. A file's bytes are in `mate-skill-files/<file>` and never change. A file uploaded and in no skill yet has a mark in
+  `mate-skill-staged/`; it can be saved in a skill for a day, and is deleted the next time the list is read or a file is uploaded after that.
+  It all goes with the account, or with a deleted team's places.
+- **Limits** (`src/mate-skill-read.mjs`): name 60 characters, any language, one of each whatever its capitals; when to use it 250;
+  instructions 20,000; 100 skills; 20 files in a skill, 10 MB each, 25 MB together; file names 120. Over one, the answer names it; nothing is cut.
+- **Routes** under `/api/coder/mate-skills`: `GET` the list and the Marketplace; `GET`, `PUT`, `DELETE /<id>`; `POST` a new one; `POST /<id>/on`;
+  `GET /<id>/files/<file>`; `POST /upload?name=` (one file, kept until it is saved); `POST /read?name=` (a SKILL.md or a zip with one: the
+  form's fields and its files, or `notSkill`); `GET /market/<id>`, its files, and `POST /market/<id>/add`. A `PUT` carries the `rev` it was
+  opened at: 409 with `changed` when somebody changed it since. A file is always sent as a download, never as a page that runs.
+- **From a zip:** its list is checked before anything is unpacked (paths that leave it, links, sizes, how many), and unpacking stops at the size
+  the list gives. A skill's files have no folders: `scripts/add.py` becomes `add.py`, and the instructions are changed to say so.
+- **The Marketplace** holds Go Farther's own skills (`src/mate-market.mjs`), in the code. Add puts a copy in the person's list; an edited copy
+  says "Edited by you" and no longer counts as reviewed. How many added each is in `coder-shared/mate-market/adds-<0-7>.json`, no names,
+  one of the eight picked at random so many people can add at once; a person counts once for each. Nobody else can publish there yet: `upload: false`.
+- **To the Mate:** a cloud turn's body has `mateSkills` (only the ones that are on); on a computer the app asks `POST /api/coder/mcp`
+  `{ mateSkills: true }`. A file comes for `{ mateSkillFile: { skill, file } }`, from `/api/coder/environment` with the job's pass or from
+  `/api/coder/mcp`, and only while its skill is on. An app from before asks `{ skills: true, commands: false }` and gets the same skills in the
+  old shape. A use is counted from a cloud turn's steps, or by `{ mateSkillUsed: id }`; a private chat's is not counted.
+- **A team's skill** is read from the team each time (`team-<name>`), can be switched off for oneself, and is changed only by the team's admin.
+- **In a Mate's share link** (`src/mate-share.mjs`) a skill goes as words, without its files; an unchanged Marketplace one is added from there, files too.
+- Tests: `mate-skills-1226`, `mate-share-1225` (SH1b).
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
