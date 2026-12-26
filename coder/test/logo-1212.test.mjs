@@ -16,19 +16,19 @@ const read = (f) => readFileSync(here + f, "utf8");
 const pngSize = (f) => { const b = readFileSync(here + f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 const SHAPES = ['<rect class="cl-tile" width="100" height="100" rx="22" fill="#1e1e1e"/>', '<path d="M35.5 36L22 50L35.5 64"', '<path d="M53 31H61.5L47.5 69H39Z" fill="#fbfbfb"/>', '<path d="M63 61.5H81V69H63Z" fill="#fbfbfb"/>'];
 
-test("LG1 the sidebar's top-left logo and the sign-in card show the </_ tile, not GF", () => {
+test("LG1 the sign-in card and the side menu's markup have the </_ tile, not GF", () => {
   const html = read("public/index.html");
   const spans = html.match(/<span class="gf-logo" aria-hidden="true">[\s\S]*?<\/span>/g);
-  assert.equal(spans.length, 3, "the top bar, the sign-in card and the sidebar");
+  assert.equal(spans.length, 2, "the sign-in card and the sidebar (where it is not shown: the places are at its top, 2026-12-25)");
   for (const s of spans) { for (const x of SHAPES) assert.ok(s.includes(x.replace(/ fill="#fbfbfb"\/>$/, "")), x); assert.doesNotMatch(s, /GF|<text/); }
-  assert.match(html, /<div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg/);
+  assert.match(html, /<div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg/); assert.match(read("public/app.css"), /^\.gf-colbrand \{ display: none; \}/m);
   assert.doesNotMatch(read("public/app.css"), /\.gf-logo \{[^}]*background/);
 });
 
-test("LG2 the title bar and the tab draw the </_ tile through coderLogoHTML", () => {
+test("LG2 the title bar draws the </_ tile through coderLogoHTML, the tab Coder's own figure", () => {
   const ui = read("public/coder.js"), app = read("public/app.js");
   assert.match(ui, /'<span class="cd-cl-av" aria-hidden="true">' \+ coderFig\(26\) \+ '<\/span>'/);
-  assert.match(app, /\$\('gfTabCoder'\)\.innerHTML = window\.coderLogoHTML\(34\)/);
+  assert.match(app, /\$\('gfTabCoder'\)\.innerHTML = window\.gloopyHTML\(25, 'coder'\)/);
   const window = { matchMedia: () => ({ matches: false }) };
   vm.runInNewContext(read("public/coder-logo.js"), { window, document: { addEventListener() {}, querySelectorAll: () => [] }, performance: { now: () => 0 }, setTimeout, clearTimeout });
   const svg = window.coderLogoHTML(26);

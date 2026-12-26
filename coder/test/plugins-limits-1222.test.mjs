@@ -7,6 +7,7 @@
 // (fixed, or a new failure) shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { openChat } from "./fixtures/phone-open.mjs";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -80,8 +81,8 @@ async function openPage(browser, { events, width = 1000, bucket = bucketOf(), fa
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+  await openChat(page);
   await page.waitForSelector("#gfApp .cpx-card, #gfApp .cd-sg", { timeout: 15000, state: "attached" });
-  await page.evaluate(() => window.gfPhoneUI && window.gfPhoneUI.listOpen() && window.dispatchEvent(new CustomEvent("gf:side", { detail: false }))); // (a phone's width opens on the list, 2026-12-25)
   return { page, ctx, errors, posts, bucket };
 }
 const cat = (n) => { const p = W.PLUGIN_CATALOG.find((x) => x.name === n); return { name: n, description: p.description, contents: W.contentsOf(p), installed: false }; };

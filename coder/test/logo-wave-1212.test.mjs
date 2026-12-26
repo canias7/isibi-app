@@ -32,7 +32,7 @@ test("LW1 the tile's three pieces are separate groups, in coder-logo.js and inde
   const { window } = load();
   assert.match(window.coderLogoHTML(26), GROUPS);
   const spans = read("public/index.html").match(/<span class="gf-logo" aria-hidden="true">[\s\S]*?<\/span>/g);
-  assert.equal(spans.length, 3);
+  assert.equal(spans.length, 2);
   for (const s of spans) assert.match(s, GROUPS);
 });
 

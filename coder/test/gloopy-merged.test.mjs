@@ -171,6 +171,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Mate's has neither; ea
     const closeAll = () => page.evaluate(() => document.querySelectorAll(".cd-sure, .cx").forEach((x) => x.remove()));
     // (The gear opens the settings screen since 2026-12-11, no menu; Connectors and Notifications by their events.)
     const menu = async (id) => { if (id === "gfSettings") await page.click("#gfGear"); else await page.evaluate((ev) => window.dispatchEvent(new CustomEvent(ev)), id === "gfConnectors" ? "gf:connectors" : "gf:notify"); await page.waitForTimeout(700); };
+    await page.addInitScript(() => localStorage.setItem("gf_last_place", "coder")); // (somebody who was in Coder last)
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfApp #cdPlanSw"), 1, "Coder's Plan switch");

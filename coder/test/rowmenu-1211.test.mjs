@@ -3,7 +3,7 @@
 //   RM2  Rename turns the row's name into a box in the sidebar: Enter saves (POST title), Esc puts it back, at most 80.
 //   RM3  Pin moves the chat to a "Pinned" group above Recents, kept under gf_pinned; the menu then says Unpin.
 //   RM4  Delete asks "Delete this chat? This can't be undone." with Cancel and Delete, then deletes.
-//   RM5  The sidebar is 300px wide on a wide screen; the chat box is not under it at 960x600 or 1280x800.
+//   RM5  The sidebar is 276px wide on a wide screen; the chat box is not under it at 960x600 or 1280x800.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -18,11 +18,11 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const skip = !chromium && "playwright not installed";
 const SHOTS = process.env.ROWMENU_SHOTS || "";
 
-test("RM0 the source: no × remove button, no Archive item written in for every chat, red Delete, 300px sidebar", () => {
+test("RM0 the source: no × remove button, no Archive item written in for every chat, red Delete, 276px sidebar", () => {
   assert.doesNotMatch(PAGE, /class="gf-x"/);
   assert.doesNotMatch(PAGE, /data-archive="/);
   assert.match(CSS, /\.gf-rowmenu \.gf-rowmenu-del \{ color: #cf222e; \}/);
-  assert.match(CSS, /\.gf-sidewrap \{ flex-direction: column; width: 300px; \}/);
+  assert.match(CSS, /^\.gf-sidewrap \{[^}]*flex-direction: column;[^}]*width: 276px;/m);
   assert.match(PAGE, /maxlength="80" aria-label="Chat name"/);
   assert.match(PAGE, /localStorage\.getItem\('gf_pinned'/);
 });
@@ -122,12 +122,12 @@ test("RM1-RM4 the row menu in the browser", { skip }, async () => {
 });
 
 for (const size of [{ width: 960, height: 600 }, { width: 1280, height: 800 }]) {
-  test("RM5 the sidebar is 300px and the chat box clears it at " + size.width + "x" + size.height, { skip }, async () => {
+  test("RM5 the sidebar is 276px and the chat box clears it at " + size.width + "x" + size.height, { skip }, async () => {
     const browser = await chromium.launch();
     try {
       const { page, errors } = await openPage(browser, size);
       const side = await page.$eval(".gf-sidewrap", (e) => e.getBoundingClientRect().width);
-      assert.equal(Math.round(side), 300);
+      assert.equal(Math.round(side), 276);
       const box = await page.evaluate(() => { const b = [...document.querySelectorAll("textarea")].find((t) => t.getClientRects().length && t.getBoundingClientRect().width > 50); return b ? b.getBoundingClientRect().left : null; });
       if (box !== null) assert.ok(box >= 300, "the message box starts right of the sidebar: " + box);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
@@ -136,7 +136,7 @@ for (const size of [{ width: 960, height: 600 }, { width: 1280, height: 800 }]) 
   });
 }
 
-test("RM6 the settings screen fits beside the 300px sidebar at 960x600 and 1280x800", { skip }, async () => {
+test("RM6 the settings screen fits beside the 276px sidebar at 960x600 and 1280x800", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     for (const size of [{ width: 960, height: 600 }, { width: 1280, height: 800 }]) {

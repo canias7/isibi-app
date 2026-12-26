@@ -875,7 +875,7 @@ test("CD29 the landing page's Download for Mac / Windows go to gofarther.dev's o
   assert.match(html, /Download for Windows/);
   assert.match(html, /<a class="dl-app" href="\/api\/desktop\/darwin\/universal\/dmg\/latest\/redirect"/);
   assert.match(html, /<a class="dl-app" href="\/api\/desktop\/win32\/x64\/setup\/latest\/redirect"/);
-  assert.doesNotMatch(html, /aria-disabled="true"/);
+  assert.doesNotMatch(html, /class="dl-app"[^>]*aria-disabled="true"/);
   assert.doesNotMatch(html, /github\.com[^"']*(releases|download)/i);
   assert.match(html, /id="gfAsk"/);
   assert.match(html, /id="gfSignin"/);

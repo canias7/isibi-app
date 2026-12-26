@@ -120,6 +120,8 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls.gls-home .cd-compose > :is(.cd-attach, .cd-mic) { background: var(--gl-it); color: var(--gl-tx); }
 #gfGloopyApp.gls.gls-home .cd-compose > textarea { font-size: 17px; }
 #gfGloopyApp.gls.gls-home .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode) svg { width: 21px; height: 21px; }
+/* (Under an open page it is covered: not read out, no Tab into it.) */
+#gfGloopyApp.gls.gls-home:has(.cd-page) :is(.cd-log, .cd-composewrap) { visibility: hidden; }
 #gfGloopyApp.gls.gls-home .gls-wh { justify-content: center; padding-left: 0; }
 #gfGloopyApp.gls.gls-home .gls-wh.is-pick { justify-content: flex-start; flex-wrap: wrap; padding: 10px 6px 0; } .gls-wh.is-pick [role="alert"] { color: var(--gl-bad); }
 .gls-wh > .gls-off:first-child::before { content: none; }

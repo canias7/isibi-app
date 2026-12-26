@@ -133,7 +133,7 @@ test("LF2 the four panes float alike; the chat narrows to their left; the Browse
     // Closing a pane gives the chat its room back.
     await p.click("#cdBrwClose");
     await p.waitForFunction(() => !document.getElementById("gfApp").classList.contains("has-pane"));
-    assert.equal((await rect(p, "#cdLog"))[2], 980);
+    assert.equal((await rect(p, "#cdLog"))[2], 1004); // (1280 less the side, 276)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
