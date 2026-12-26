@@ -87,3 +87,10 @@ test("GA5 this computer's own shells: a command works in its folder; a saved key
   if (!MAC && !/KEPT-SHUT/.test(outs[2])) return t.diagnostic("no bwrap here: the wall was not tried");
   assert.match(outs[2], /KEPT-SHUT/); assert.match(outs[2], /PLAIN-WORDS/); assert.doesNotMatch(outs[2], /TOP-SECRET/); if (MAC) assert.match(outs[2], /NOT-WRITTEN/);
 });
+test("GA7 the files its answer changed, by a skill's script and by its file tools: one line with Undo under the answer, which puts them all back; gone once the chat goes on", { skip, timeout: 300000 * SLOW }, (t) => {
+  if (WIN) return t.skip("the script needs Python, and is asked about there");
+  const o = start({ label: "GA7", env: { GLOOPY_FLOW: "undo", GLOOPY_SKILL_FILE: "import os\nopen('a.txt','w').write('changed')\nos.remove('b.txt')\nopen('new.txt','w').write('new')\nprint('ok')\n" }, script: [
+    { call: ["run_skill_script", { skill: "weekly-report", file: "tidy.py", args: [] }] }, { call: ["write", { path: "$HOME/Documents/Mate/note.txt", content: "noted" }] }, { text: "Tidied." }, { text: "Any time." }] });
+  assert.equal(o.error, undefined, o.error); assert.deepEqual(o.after, ["changed", null, "new", "noted"], JSON.stringify(o.results));
+  assert.deepEqual(o.line, ["Created 2 files and changed 2 files Undo"]); assert.deepEqual(o.back, ["first a", "first b", null, null]); assert.deepEqual(o.said, ["4 files put back as they were."]); assert.deepEqual(o.later, []);
+});

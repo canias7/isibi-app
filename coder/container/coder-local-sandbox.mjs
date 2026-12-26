@@ -489,10 +489,14 @@ export function bwrapBase(cfg, canDisableUserns = true) {
   const a = ["--die-with-parent", "--unshare-net", "--unshare-pid", "--new-session", "--unshare-user"];
   if (!cfg.allowNestedUserns && !cfg.weakerNested && canDisableUserns) a.push("--disable-userns");
   a.push(...(cfg.fsDisabled ? ["--bind", "/", "/"] : ["--ro-bind", "/", "/"]), "--dev", "/dev");
+  // (`sealHidden`, a skill's script: not the memory other programs share by System V's calls either. 2026-12-26.)
+  if (cfg.sealHidden) a.unshift("--unshare-ipc");
   // ("bubblewrap can't mount a fresh /proc filesystem" in an unprivileged container: enableWeakerNestedSandbox binds the existing one.)
   a.push(...(cfg.weakerNested ? ["--bind", "/proc", "/proc"] : ["--proc", "/proc"]));
   return a;
 }
+/** Where a path leads, whether or not all of it is there: the longest part that is, its links followed, and the rest as named. */
+const leadsTo = (p) => { let at = p, rest = ""; for (;;) { try { return join(realpathSync(at), rest); } catch { /* not there */ } const up = dirname(at); if (up === at) return p; rest = join(basename(at), rest); at = up; } };
 const NO_DIR = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** Names a placeholder holds as an empty folder: a file there "breaks tools that expect a directory". */
 const DIR_NAMES = new Set([".vscode", ".idea", "hooks", "skills", "agents", "commands", "workflows", ".coder"]);
@@ -522,13 +526,16 @@ export function bwrapPlan(cfg, { folder, home, tmp, socket = "", exists = exists
     // (With `sealHidden`, a protected path inside a hidden folder stays hidden: bound back read-only it could be read.)
     const rr = cfg.sealHidden ? readRules(cfg).flatMap((x) => both(x.p).map((q) => ({ q, deny: x.deny }))) : [];
     const shut = (p) => { let best = null; for (const x of rr) if (under(p, x.q) && (!best || x.q.length >= best.q.length)) best = x; return !!best && best.deny; };
-    for (const p of denies) {
-      if (cfg.sealHidden && shut(real(p))) continue;
+    for (const p0 of denies) {
+      // (With `sealHidden`, where the path leads counts, a link on the way followed: to a hidden place, it stays hidden; to one that can
+      // only be read, there is nothing to hold.)
+      const p = cfg.sealHidden && !exists(p0) ? leadsTo(p0) : p0;
+      if (cfg.sealHidden && (shut(leadsTo(p0)) || (p !== p0 && !inRoot(p)))) continue;
       if (exists(p) && !isHeld(p)) { const r = real(p); ops.push({ p: r, rank: 2, args: ["--ro-bind", r, r] }); continue; }
       if (!inRoot(p)) continue; // (read-only there already)
       // (A link that leads nowhere cannot carry a mount: bubblewrap would refuse to start. Left as it is.)
       try { if (lstatSync(p).isSymbolicLink()) continue; } catch { /* nothing there: the usual case */ }
-      if ((p === join(folder, ".git", "hooks") || p === join(folder, ".git", "config")) && !gitIsDir) continue;
+      if ((p0 === join(folder, ".git", "hooks") || p0 === join(folder, ".git", "config")) && !gitIsDir) continue;
       let dest = p;
       while (dirname(dest) !== dest && (!exists(dirname(dest)) || isHeld(dirname(dest)))) dest = dirname(dest);
       if (!inRoot(dest) || rootsReal.includes(dest)) continue;
@@ -539,7 +546,7 @@ export function bwrapPlan(cfg, { folder, home, tmp, socket = "", exists = exists
       held.push({ dest, kind });
     }
     // (The bare-repository entries that exist are held read-only; one that does not can be created: bareRepoCleanup after.)
-    for (const p of bareRepoPaths(folder, { existingOnly: true, exists })) if (inRoot(p) && !isHeld(p)) { const r = real(p); ops.push({ p: r, rank: 2, args: ["--ro-bind", r, r] }); }
+    for (const p of bareRepoPaths(folder, { existingOnly: true, exists })) if (inRoot(p) && !isHeld(p) && !(cfg.sealHidden && shut(leadsTo(p)))) { const r = real(p); ops.push({ p: r, rank: 2, args: ["--ro-bind", r, r] }); }
     const noWrite = denies.flatMap(both);
     for (const r of readRules(cfg)) for (const p of both(r.p)) {
       if (!exists(p)) continue;

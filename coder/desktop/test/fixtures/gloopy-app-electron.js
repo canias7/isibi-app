@@ -44,13 +44,16 @@ const reply = (body) => {
   while (script[step] && script[step].if && !(body.tools || []).some((t) => t.name === script[step].if)) { (out.passed = out.passed || []).push(script[step].if); step++; }
   return script[Math.min(step++, script.length - 1)] || { text: "Done." };
 };
+// (`GLOOPY_SKILL_FILE`: the words of a script, tidy.py, that comes with its skill.)
+const SKILL_FILE = process.env.GLOOPY_SKILL_FILE || "";
 const srv = http.createServer((q, r) => {
   let t = ""; q.on("data", (c) => { t += c; }); q.on("end", () => {
     let b = {}; try { b = JSON.parse(t); } catch { b = {}; }
     const json = (x) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify(x)); };
     if (q.url === "/api/coder/desktop/register") return json({ credential: "cred" });
     if (q.url === "/api/coder/desktop/gloopy-vault") { out.vault.push(Object.keys(b)); return json({ ok: true, username: "sam@example.com", password: PASSWORD }); }
-    if (b.mateSkills === true) return json({ ok: true, mateSkills: [{ id: "sk-0123456789abcdef", name: "weekly-report", when: "How I like my weekly report", text: "Three lines, the money first.", by: "Ana", reviewed: false, files: [] }] });
+    if (b.mateSkills === true) return json({ ok: true, mateSkills: [{ id: "sk-0123456789abcdef", name: "weekly-report", when: "How I like my weekly report", text: "Three lines, the money first.", by: "Ana", reviewed: false, files: SKILL_FILE ? [{ id: "f-tidy", name: "tidy.py", size: Buffer.byteLength(SKILL_FILE), sha256: require("crypto").createHash("sha256").update(SKILL_FILE).digest("hex") }] : [] }] });
+    if (b.mateSkillFile) return r.end(SKILL_FILE);
     if (b.mateSkillUsed) { out.usedSkill = b.mateSkillUsed; return json({ ok: true }); }
     if (b.skills === true) out.coderSkills = true; if (b.skills === true) return json({ ok: true, skills: [{ name: "weekly-report", description: "How I like my weekly report", body: "Three lines, the money first.", source: "saved" }] });
     if (q.url !== "/api/coder/model") return json({});
@@ -233,6 +236,14 @@ async function shells() {
       await send("And a game"); out.game = await says("Snake game", "Working"); await wait(1500); return done(out);
     }
     if (/^p-/.test(process.env.GLOOPY_FLOW || "")) { await require("./mate-person.js")[process.env.GLOOPY_FLOW.slice(2)]({ USER, out, js, until, press, send, card, idle, look, names, make, shot, wait, read, money, HOME, WIN, SLOW, BaseWindow, setPerms: (o) => js("window.gfLocalGloopys && fetch('/api/coder/projects/gloopy-main/permissions', { method: 'POST', body: " + JSON.stringify(JSON.stringify({ set: o })) + " }).then((r) => r.ok)"), aiDown: (v) => { down = v; }, page }); return done(out); }
+    // (`GLOOPY_FLOW=undo`: a skill's script and a file tool change files in its folder; Undo under the answer puts them back.)
+    if (process.env.GLOOPY_FLOW === "undo") {
+      const dir = path.join(HOME, "Documents", "Mate"), files = () => ["a.txt", "b.txt", "new.txt", "note.txt"].map((n) => (fs.existsSync(path.join(dir, n)) ? read(path.join(dir, n)) : null)), line = () => js("[...document.querySelectorAll('#gfGloopyApp .gls-undo')].map((x) => x.innerText.trim())");
+      fs.writeFileSync(path.join(dir, "a.txt"), "first a"); fs.writeFileSync(path.join(dir, "b.txt"), "first b");
+      await send("Tidy my folder"); await idle("Tidied"); await wait(600); out.after = files(); out.line = await line(); out.results = Object.values(out.outs).slice(-3); await shot("undo-offered");
+      await press("#gfGloopyApp [data-here-undo]"); await until(async () => /put back/.test((await line())[0] || ""), "put back"); out.back = files(); out.said = await line(); await shot("undo-done");
+      await send("Thanks"); await idle("Any time"); await wait(400); out.later = await line(); return done(out);
+    }
     if (process.env.GLOOPY_FLOW === "shells") { await shells(); return done(out); }
     if (process.env.GLOOPY_FLOW === "busy") {
       const works = () => until(() => js("window.GloopyView._state.running && window.GloopyView._state.events.some((e) => e.type === 'bash' && !window.GloopyView._state.events.some((r) => r.type === 'result' && r.id === e.id))"), "it works");

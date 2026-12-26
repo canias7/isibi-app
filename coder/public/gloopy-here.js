@@ -202,6 +202,13 @@
       const p = rows().find((x) => x.id === id);
       return ok({ reload: true, ...(p ? { project: project(p) } : {}) });
     }
+    /** The files its last answer changed, put back as they were before the person's message. */
+    async function undo(id, since) {
+      const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
+      if (busy(id) || X.goingOut(id)) return bad(409, 'Mate is still working. Undo once it is done.');
+      const r = await Promise.resolve().then(() => X.undo(p, Number(since) || 0)).catch(() => null);
+      return r ? ok(r) : bad(503, 'The files could not be put back. Try again.');
+    }
     async function put(raw) {
       if (!raw || raw.size > 25 * 1048576) return bad(413, 'That file is over 25 MB.');
       const data = await X.readB64(raw); if (data === null) return bad(400, 'That file could not be read.');
@@ -227,6 +234,7 @@
       if (act === 'react' && post && T()) { const run = LT.get(id), S1 = window.GloopyView && window.GloopyView._state, e = ((run && run.evs) || []).concat((S1 && S1.project && S1.project.id === id && S1.events) || []).find((x) => x && x.at === b.at && typeof x.text === 'string'); return T().react(id, b, e && e.text); }
       if (act === 'queue') return queue(id, b);
       if (act === 'stop') return stop(id);
+      if (act === 'undo' && post) return undo(id, b.since);
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
       // (Always allow on its card: the Permissions page's choice becomes that, for all the person's Mates, and then this step goes on.)
       if (act === 'answer' && b.choice === 'always') {

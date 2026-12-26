@@ -44,11 +44,11 @@ export function computer() {
   return { top, home, dir, other, root: join(home, ".coder", "mate-skills"), done: () => { openAll(top); rmSync(top, { recursive: true, force: true }); } };
 }
 /** A runner to send turns to: turn(steps, { answers, gloopy, body, onState }) → { tools, events, cards, … }. */
-export async function mate(c, w, { dirs = [], env = {}, platform = "linux", readOnly = false, noAsk = false } = {}) {
+export async function mate(c, w, { dirs = [], env = {}, platform = "linux", readOnly = false, noAsk = false, chat: project = "gloopy-here1" } = {}) {
   let steps = [], i = 0, sent = [];
   const send = async (req) => { if (!(req.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); sent.push(JSON.parse(JSON.stringify(req))); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; };
-  const r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, send, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false", ...env }, platform, readOnly, gloopy: { dirs, guard: [join(c.home, "app-data")] }, chat: "gloopy-here1", model: { url: "https://gofarther.dev/api/coder/model", token: "t", proof: "p", desktop: "d", chat: "gloopy-here1" }, fetchFn: w.fetch });
-  const project = "gloopy-here1"; let messages = [];
+  const r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, send, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false", ...env }, platform, readOnly, gloopy: { dirs, guard: [join(c.home, "app-data")] }, chat: project, model: { url: "https://gofarther.dev/api/coder/model", token: "t", proof: "p", desktop: "d", chat: "gloopy-here1" }, fetchFn: w.fetch });
+  let messages = [];
   return {
     r,
     async turn(st0, { answers = () => ({ choice: "yes" }), gloopy = {}, body = {}, onState = null, text = "do it" } = {}) {
