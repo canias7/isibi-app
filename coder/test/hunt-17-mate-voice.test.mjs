@@ -87,5 +87,5 @@ test("H17-8 a clear yes in two words of a language written without spaces is a y
 test("H17-9 a dictation whose words take long doesn't hold the talk back", { skip }, async () => {
   const t = await open(); let asked = 0; await t.p.route("**/api/coder/transcribe**", () => { asked++; }); // (never answers)
   await t.p.click("#gfGloopyApp #cdMic"); await t.p.waitForSelector("#gfGloopyApp #cdVoiceRow"); await t.v(() => window.__v.mic(true)); await t.p.waitForTimeout(1300);
-  await t.v(() => window.gfMateVoice.start(window.GloopyView._state.project)); await t.p.waitForFunction(() => (document.querySelector(".mv-st") || {}).textContent === "Listening", null, { timeout: 8000 }); assert.ok(asked > 0, "its words were on the way"); await t.end();
+  await t.v(() => { window.gfMateVoice.start(window.GloopyView._state.project); }); await t.p.waitForFunction(() => (document.querySelector(".mv-st") || {}).textContent === "Listening", null, { timeout: 8000 }); assert.ok(asked > 0, "its words were on the way"); await t.end();
 });
