@@ -132,7 +132,7 @@ test("AP7 Schedule on a phone: the GitHub event reads whole; a weekly or monthly
   assert.equal(cronWords("30 8 1 * *"), "every month on day 1 at 08:30 UTC");
   const R = await world(); try {
     const o = await openPage(await browser(), R, { phone: true }), { p } = o;
-    await p.tap("#gfApp #cdMenu"); await p.tap('#phNav [data-go="schedule"]'); await p.click("#cdScNew");
+    await p.tap("#gfApp #cdMenu"); await p.tap("#gfSideBtn"); await p.tap('.ph-pop [data-go="schedule"]'); await p.click("#cdScNew");
     await p.fill("#cdScfName", "Weekly look"); await p.fill("#cdScfPrompt", "Look at it"); await p.selectOption("[data-sc-ttype]", "github"); await p.waitForSelector("[data-sc-tev]");
     const room = await p.evaluate(() => { const s = document.querySelector("[data-sc-tev]"), g = getComputedStyle(s), c = document.createElement("canvas").getContext("2d"); c.font = g.font; return s.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight) - 24 - c.measureText(s.selectedOptions[0].textContent).width; });
     assert.ok(room >= 0, "short by " + -room);

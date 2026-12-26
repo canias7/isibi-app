@@ -57,7 +57,7 @@ async function openGloopy(browser, data, viewport = { width: 1280, height: 860 }
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
   await page.waitForSelector('.gf-tab[data-agent="gloopy"]:not([hidden])', { state: "attached", timeout: 15000 });
-  await page.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click());
+  await page.evaluate(() => { const b = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (!b.classList.contains("on")) b.click(); }); // (pressed while it is on, a phone shows its list)
   await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
   // (This window is for a Mate with a browser and no screen; the server gives both or neither
   // now, and on a phone the chat is up already. With a screen: phone-list-1225, PV5 and PV6.)

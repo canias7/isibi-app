@@ -45,7 +45,7 @@ for (const [where, dark] of LOOKS) {
     if (!phone) { await go("team-billing", "next bill"); await see("Ends in", ".tm-page"); t = await text(); assert.match(t, /\$260 next bill/); assert.match(t, /1 Premium seat Leo \$100/); assert.match(t, /2 Standard seats Mia, Sam \$60/); assert.match(t, /Save 17%, \$2,600 a year/); await shot(p, "billing-" + tag); }
     else { await p.evaluate(() => window.gfTeam.show("team-billing")); await p.waitForTimeout(400); assert.ok(!(await text()).includes("next bill"), "no bill in the phone app"); }
     await go("team-you", "Nobody. You’re the owner."); await shot(p, "you-owner-" + tag);
-    await p.evaluate(() => window.CoderPage.close()); await menu(x, phone); await shot(p, "switch-" + tag); t = (await p.innerText(phone ? "#phYou" : ".tm-menu")).replace(/\s+/g, " "); assert.match(t, phone ? /Ana .*· Owner Edit profile S Sunny Shop .* Personal .*Team You and this team General .*Help Sign out/ : /Personal Only you .*Sunny Shop Team · 4 people/); assert.equal(/Create a team/.test(t), !phone, "no way to buy in the phone app");
+    await p.evaluate(() => window.CoderPage.close()); await menu(x, phone); await shot(p, "switch-" + tag); t = (await p.innerText(phone ? "#phYou" : ".tm-menu")).replace(/\s+/g, " "); assert.match(t, phone ? /Ana .*· Owner Edit profile S Sunny Shop .* Personal .*Team (\d+ )?You and this team General .*Help Sign out/ : /Personal Only you .*Sunny Shop Team · 4 people/); assert.equal(/Create a team/.test(t), !phone, "no way to buy in the phone app");
   });
   run("what a Premium seat sees, and a chat read: " + tag, busy, async (s, page) => {
     const x = await page(s.leo, { where, dark, team: s.t, at: "/team/people" }), { p, see, text } = x; await see("Mia", ".tm-page");

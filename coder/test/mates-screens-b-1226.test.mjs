@@ -21,21 +21,20 @@ async function open(o = {}) {
 /** A finger drawn from one point to another. */
 const swipe = async (x, a, b) => { const c = await x.x.ctx.newCDPSession(x.p); await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: a[0], y: a[1] }] }); await c.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: b[0], y: b[1] }] }); await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
 
-test("SB1 the phone's menu: the page slides right, rounded and faded; a tap on it, a swipe, and Escape close it; nothing in it can be reached meanwhile", skip, async () => {
+test("SB1 the phone's list is a whole page over the chat, with the tabs on it; what is under it can't be reached; a scroll or a swipe leaves it open", skip, async () => {
   const x = await open(), { p, box } = x; await x.side();
-  const page = await box("#gfGloopyApp"); assert.equal(Math.round(page.x), Math.round(393 * .87)); assert.equal(page.height, 852);
-  assert.deepEqual(await p.evaluate(() => { const a = document.querySelector("#gfGloopyApp"), c = getComputedStyle(a); return [c.borderTopLeftRadius, getComputedStyle(a.firstElementChild).opacity, a.inert, document.querySelector(".gf-rail").inert]; }), ["44px", "0.4", true, true]);
+  const l = await box("#gfSideWrap"); assert.deepEqual([l.x, l.y, l.width, l.height], [0, 0, 393, 852]);
+  assert.deepEqual(await p.evaluate(() => [document.querySelector("#gfGloopyApp").inert, document.querySelector(".gf-rail").inert, !!document.elementFromPoint(380, 400).closest("#gfSideWrap"), document.querySelector("#gfTabYou").checkVisibility({ checkVisibilityCSS: true })]), [true, false, true, true]);
   assert.equal(await p.evaluate(() => [innerWidth, document.documentElement.scrollWidth].join()), "393,393", "the phone does not zoom out");
-  await p.touchscreen.tap(375, 400); await x.on(false); await p.waitForTimeout(400); assert.equal((await box("#gfGloopyApp")).x, 0); assert.equal(await p.isVisible(".ph-logo"), false); assert.equal(await p.evaluate(() => document.querySelector("#gfGloopyApp").inert), false);
-  await x.side(); await swipe(x, [300, 500], [120, 510]); await x.on(false); await p.waitForTimeout(400);
-  await x.side(); await swipe(x, [200, 300], [190, 600]); assert.equal(await p.evaluate(() => window.gfPhoneUI.listOpen()), true, "a scroll of the list does not"); await p.keyboard.press("Escape"); await x.on(false); await x.end(); // (Back: home-screen-1225.test.mjs, HS9)
+  for (const [a, b] of [[[300, 500], [120, 510]], [[200, 300], [190, 600]]]) { await swipe(x, a, b); await p.waitForTimeout(200); assert.equal(await p.evaluate(() => window.gfPhoneUI.listOpen()), true); }
+  await p.click('.gf-tab[data-agent="coder"]'); await x.on(true); await p.click('.gf-tab[data-agent="gloopy"]'); await p.click('[data-gl="gloopy-rosa"]'); await x.on(false); assert.equal((await box("#gfGloopyApp")).x, 0); assert.equal(await p.isVisible(".ph-logo"), false); assert.equal(await p.evaluate(() => document.querySelector("#gfGloopyApp").inert), false); await x.end(); // (Back: phone-nav-1226.test.mjs)
 });
 
-test("SB2 what is in it, as drawn: the logo and +, the main Mate left of the search, the list, the account at the bottom; the main Mate opens its chat", skip, async () => {
+test("SB2 what is in it, as drawn: the two lines, the name and +, the main Mate left of the search, the list, the tabs at the bottom; the main Mate opens its chat", skip, async () => {
   const x = await open(), { p, box } = x; await x.side();
-  const logo = await box(".ph-logo"), plus = await box("#phAdd"), main = await box("#glsMain"), find = await box("#glsFind label"), row = await box(".gls-bot"), me = await box("#phMe button");
-  assert.ok(logo.x < 30 && plus.x + plus.width < 342 && Math.round(plus.width) === 46 && Math.abs(plus.y + 23 - logo.y - logo.height / 2) < 4);
-  assert.ok(main.x + main.width <= find.x && find.y > plus.y && Math.round(find.height) === 52 && row.y > find.y + 52 && row.y - find.y - 52 < 24 && me.y > row.y && Math.round(me.x) === 16);
+  const logo = await box(".ph-logo"), plus = await box("#phAdd"), main = await box("#glsMain"), find = await box("#glsFind label"), row = await box(".gls-bot"), two = await box("#gfSideBtn"), tab = await box("#gfTabYou");
+  assert.ok(Math.round(two.x) === 16 && Math.round(two.width) === 46 && two.y === plus.y && Math.abs(logo.x + logo.width / 2 - 196.5) < 4 && Math.round(plus.x + plus.width) === 377 && Math.round(plus.width) === 46 && Math.abs(plus.y + 23 - logo.y - logo.height / 2) < 4);
+  assert.ok(main.x + main.width <= find.x && find.y > plus.y && Math.round(find.height) === 52 && row.y > find.y + 52 && row.y - find.y - 52 < 24 && tab.y > row.y && tab.y + tab.height <= 852);
   assert.equal(await p.$eval("#glsMain svg", (e) => e.dataset.tint), "black"); assert.equal(await p.locator('.gls-bot[data-gl="gloopy-main"]').count(), 0, "not twice");
   const t = await p.innerText("#gfSideWrap"); for (const w of ["Schedule", "Plugins", "Permissions", "Team", "Settings", "Your Mates", "Show more"]) assert.ok(!t.includes(w), w);
   // (Searched for, the main one is a row too.)
@@ -43,19 +42,17 @@ test("SB2 what is in it, as drawn: the logo and +, the main Mate left of the sea
   await p.click("#glsMain"); await x.on(false); await p.waitForFunction(() => /The file is in this chat/.test(document.querySelector("#gfGloopyApp").innerText)); await x.end();
 });
 
-test("SB3 the account: a team's first letter and name with the person's own under it; it holds Schedule, Plugins, Permissions, Settings and the way to another account; long names, dark, small", skip, async () => {
+test("SB3 the profile in a team: the person, the team with a check and Personal, each with its first letter; long names, dark, small", skip, async () => {
   for (const o of [{}, { dark: true, width: 320, height: 568 }]) {
-    const x = await open({ ...o, who: "u", init: inTeam, api: { answer: (k) => (k === "GET /team" ? { ...TEAM, teams: [{ ...TEAM.teams[0], name: o.dark ? "The Very Long Name Of A Shop By The Sea" : "Sunny Shop" }] } : undefined) } }), { p } = x; await x.side();
-    await p.waitForFunction((n) => (document.querySelector("#phMe b") || {}).textContent === n, o.dark ? "The Very Long Name Of A Shop By The Sea" : "Sunny Shop"); assert.deepEqual([await p.innerText("#phMe .is-team"), await p.innerText("#phMe small")], [o.dark ? "T" : "S", "Ana Silva"]);
-    const m = await misfits(p); assert.deepEqual([m.wide, m.out, m.small], [0, [], []]);
-    await p.click("#phMe button"); const l = await p.$$eval(".ph-sheet b", (l) => l.map((e) => e.textContent)); assert.deepEqual(l.slice(0, 3), ["Schedule", "Plugins", "Permissions"]); assert.equal(l.at(-1), "Settings"); assert.ok(l.includes("Personal and teams"));
-    await p.click('.ph-sheet button:has-text("Personal and teams")'); await p.waitForSelector(".tm-menu"); const b = await x.box(".tm-menu"); assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= (o.width || 393) && b.y + b.height <= (o.height || 852), JSON.stringify(b));
-    await p.keyboard.press("Escape"); assert.equal(await p.locator(".tm-menu").count(), 0); await x.end();
+    const name = o.dark ? "The Very Long Name Of A Shop By The Sea" : "Sunny Shop", x = await open({ ...o, who: "u", init: inTeam, api: { answer: (k) => (k === "GET /team" ? { ...TEAM, teams: [{ ...TEAM.teams[0], name }] } : undefined) } }), { p } = x; await p.click("#gfTabYou");
+    await p.waitForFunction((n) => (document.querySelector("#phYou .ph-card button span") || {}).textContent === n, name); assert.equal(await p.innerText("#phYou h1"), "Ana Silva");
+    assert.deepEqual(await p.$$eval("#phYou .ph-card >> nth=0 >> button", (l) => l.map((b) => [b.querySelector(".ph-ltr").textContent, b.getAttribute("aria-current")])), [[o.dark ? "T" : "S", "true"], ["A", null]]);
+    assert.deepEqual(await p.$$eval("#phYou .ph-card >> nth=1 >> button", (l) => l.map((b) => b.textContent.trim())), ["You and this team"], "a Standard seat has no team page"); const m = await misfits(p); assert.deepEqual([m.wide, m.out, m.small], [0, [], []]); await x.end();
   }
 });
 
-test("SB4 reduced motion: the page is simply there", skip, async () => {
-  const x = await open({ reduced: true }), { p } = x; await p.click("#gfGloopyApp #cdMenu"); await x.on(true); assert.equal(Math.round((await x.box("#gfGloopyApp")).x), 342); await x.end();
+test("SB4 reduced motion: the popup and the panel are simply there", skip, async () => {
+  const x = await open({ reduced: true }), { p } = x; await x.side(); await p.click("#gfSideBtn"); assert.equal(await p.$eval(".ph-pop", (e) => getComputedStyle(e).animationName), "none"); await p.keyboard.press("Escape"); await p.click("#phAdd"); assert.equal(await p.$eval(".ph-sheet", (e) => getComputedStyle(e).animationName), "none"); await x.end();
 });
 
 // ── A CHAT WITH A MATE, AND A GROUP ──
@@ -82,14 +79,14 @@ test("SB5 a chat on a computer: the pill with its figure, name and state, its co
   }
 });
 
-test("SB6 a chat on a phone: two lines, not an arrow, the pill in the middle, …; the messages go under it; a long name is cut", skip, async () => {
+test("SB6 a chat on a phone: the arrow with its count, the pill in the middle between it and the …; the messages go under it; a long name is cut", skip, async () => {
   for (const [width, height, name] of [[393, 852, "Rosa"], [320, 568, "A name forty characters long, exactly so"]]) {
     const x = await chat({ width, height, api: rosa(ASK, false, { pending: "k1", name }) }), { p, box } = x;
-    const m = await box("#gfGloopyApp #cdMenu"), c = await box(".gls-chip"), d = await box("#cdPhMore"); assert.deepEqual([m.x, m.width, c.height, width - d.x - d.width].map(Math.round), [16, 46, 46, 16]); assert.ok(Math.abs(c.x + c.width / 2 - width / 2) <= 1 && c.x > m.x + m.width && c.x + c.width < d.x);
-    assert.equal(await p.getAttribute("#gfGloopyApp #cdMenu", "aria-label"), "Menu"); assert.equal((await box("#gfGloopyApp #cdLog")).y, 0, "the messages scroll behind the pill"); assert.ok((await box("#gfGloopyApp .gls-time")).y >= 60, "and start under it");
+    const m = await box("#gfGloopyApp #cdMenu"), c = await box(".gls-chip"), d = await box("#cdPhMore"); assert.deepEqual([m.x, m.height, c.height, width - d.x - d.width].map(Math.round), [16, 46, 46, 16]); assert.ok(m.width >= 46 && m.width <= 90); assert.ok(Math.abs(c.x + c.width / 2 - (m.x + m.width + d.x) / 2) <= 1 && c.x > m.x + m.width && c.x + c.width < d.x);
+    assert.match(await p.getAttribute("#gfGloopyApp #cdMenu", "aria-label"), /^Back/); assert.equal((await box("#gfGloopyApp #cdLog")).y, 0, "the messages scroll behind the pill"); assert.ok((await box("#gfGloopyApp .gls-time")).y >= 60, "and start under it");
     assert.deepEqual(await p.$$eval("#gfGloopyApp .gls-nm", (l) => l.map((e) => e.textContent)), ["Ana", name]); assert.equal(await p.locator("#gfGloopyApp .gls-aav").count(), 0);
     const f = await misfits(p); assert.deepEqual([f.wide, f.out, f.small], [0, [], []]);
-    await p.click("#gfGloopyApp #cdMenu"); await x.on(true); await p.keyboard.press("Escape"); await x.on(false); await p.waitForTimeout(400); await p.click("#cdPhMore"); await p.waitForSelector(".ph-sheet"); await x.end();
+    await p.click("#gfGloopyApp #cdMenu"); await x.on(true); await p.click('[data-gl="gloopy-rosa"]'); await x.on(false); await p.click("#cdPhMore"); await p.waitForSelector(".ph-sheet"); await x.end();
   }
 });
 

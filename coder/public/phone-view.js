@@ -100,7 +100,7 @@
   window.addEventListener('popstate', (e) => {
     if (!on()) return; if (skip) { skip = false; return e.stopImmediatePropagation(); }
     if (shut) { e.stopImmediatePropagation(); shut(); skip = true; return history.forward(); }
-    if (going && !listOpen()) { going = false; e.stopImmediatePropagation(); skip = true; return history.forward(); } // (a row was tapped before the step back to the list was done)
+    if (going && (mine || !listOpen())) { going = false; e.stopImmediatePropagation(); skip = true; return history.forward(); } // (a row or the profile was tapped before the step back to the list was done)
     const s = history.state || {}, own = going || !listOpen(), at = /^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder'; going = false; came = own || !!mine || last !== at;
     if (s.ph === 'menu' && /^(gloopy|coder)$/.test(last) && last !== at && !mine && own && !R.classList.contains('gf-msg') && !(window.CoderPage && window.CoderPage.cur) && /^\/(gloopy\/?)?$/.test(location.pathname)) history.replaceState(s, '', last === 'gloopy' ? '/gloopy' : '/');
   });
