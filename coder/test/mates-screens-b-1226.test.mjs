@@ -52,7 +52,7 @@ test("SB3 the profile in a team: the person, the team with a check and Personal,
 });
 
 test("SB4 reduced motion: the popup and the panel are simply there", skip, async () => {
-  const x = await open({ reduced: true }), { p } = x; await x.side(); await p.click("#gfSideBtn"); assert.equal(await p.$eval(".ph-pop", (e) => getComputedStyle(e).animationName), "none"); await p.keyboard.press("Escape"); await p.click("#phAdd"); assert.equal(await p.$eval(".ph-sheet", (e) => getComputedStyle(e).animationName), "none"); await x.end();
+  const x = await open({ reduced: true }), { p } = x; await x.side(); await p.click("#gfSideBtn"); assert.equal(await p.$eval(".ph-pop", (e) => getComputedStyle(e).animationName), "none"); await p.keyboard.press("Escape"); await p.click("#phAdd"); assert.equal(await p.$eval(".mg-new", (e) => getComputedStyle(e).animationName), "none"); await x.end();
 });
 
 // ── A CHAT WITH A MATE, AND A GROUP ──

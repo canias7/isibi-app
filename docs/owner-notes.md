@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mates' new look, everywhere
+
+**Computers (website, Mac, Windows).** The tabs sit in one grey bar with the round + beside it, and Screen control is a mouse cursor. The + opens a small panel: New Mate or New group. New group shows the picked Mates' big figures and a grid to pick from. Mates opens on your latest chat; with no Mates yet it says "Create your first Mate", and the empty starting Mate is not listed (if you ever wrote to it, it stays). Press a Mate's name at the top to change it: share, look and delete in one row, then name and job. Its voice is no longer in that window; what you had chosen is kept. Share has the new look and still shows everything a link holds before you make it.
+
+**Phones.** The tabs are always at the bottom: Mates, # for a team, Coder, and your photo or first letter. They hide for the keyboard and while talking. The list of Mates is a full page. In a chat, the arrow at the top left goes back to it and shows how many other chats have something new; the phone's own Back does the same. Two lines open a small glass menu with Schedule, Plugins and Permissions. The last tab is your profile.
+
+**Dictation and voice.** Dictating shows your words in black as you speak, with moving bars, the time, a check to keep the words and an arrow to send them. On a computer, talking with a Mate opens a black panel on the right while the chat stays live; on a phone the chat goes soft and only the words being said show. The settings are voice, language, speed and volume.
+
+**A Mate's computer.** A small laptop at the top right shows if it is on or off. On a phone it opens as a window: _ hides it to a small pill and the Mate keeps working, ✕ stops that Mate's job. If taking control stopped a job, it goes on by itself after you hand it back.
+
+Also fixed: spoken words no longer hide the buttons of a waiting payment card, and a first message that waits for a computer keeps its chat in the list. Screen control's own bar in the desktop apps changes with the next app version.
+
+Tests: `mates-shell-1226`, `phone-nav-1226` and `mate-computer-1226` in `coder/test/`, and the older page tests now check the new look.
+
 ## 2026-12-26: Three small things on the Mates' screens
 
 - A group chat opened on a phone stops at its very end. The last card was half under the box.

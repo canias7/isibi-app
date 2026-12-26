@@ -64,10 +64,11 @@ test("PN5 the browser's Back: a chat opened by a link leads to the list; from a 
 });
 
 test("PN6 no Mates yet: the list's own bar over their page, its popup and the tabs; there is no list to go back to", skip, async () => {
-  const x = await phone({ ua: ANDROID_UA, init: shell() }), { p } = x;
-  await p.evaluate(() => { window.gfPhoneUI.none(true); const h = document.createElement("div"); h.className = "cd-head gls-top"; h.id = "tNone"; h.innerHTML = window.gfPhoneUI.topBar(); document.querySelector("#gfGloopyApp .cd-head").replaceWith(h); });
-  assert.deepEqual(await p.$$eval("#tNone > *", (l) => l.map((e) => e.getAttribute("aria-label") || e.textContent)), ["Pages", "gofarther", "New Mate or group"]); await fits(p, "bar");
-  await p.tap("#tNone [data-ph-two]"); assert.deepEqual((await p.locator(".ph-pop button").allInnerTexts()).map((t) => t.trim()), ["Schedule", "Plugins", "Permissions"]); await x.native(); assert.equal(await p.locator(".ph-pop").count(), 0);
+  const main = { id: "gloopy-main", name: "Mate", status: "idle", at: 0, last: "", turn: 0 }; // (a new account: the starting Mate, never written to)
+  const x = await phone({ ua: ANDROID_UA, init: shell(), api: { groups: [], mates: [main], answer: (k) => (k === "GET /gloopy" ? { ok: true, gloopy: { ...main, kind: "gloopy" }, chats: [main], browser: true, screen: true, cards: [], logins: [] } : k === "GET /projects/gloopy-main" ? { project: { ...main, title: "Mate", kind: "gloopy", agent: "gloopy" }, events: [], messages: [], queue: [] } : undefined) } }), { p } = x;
+  await p.waitForSelector(".gls-start"); const bar = "#gfGloopyApp .cd-head.is-none";
+  assert.deepEqual(await p.$$eval(bar + " > *", (l) => l.map((e) => e.getAttribute("aria-label") || e.textContent)), ["Pages", "gofarther", "New Mate or group"]); await fits(p, "bar");
+  await p.tap(bar + " [data-ph-two]"); assert.deepEqual((await p.locator(".ph-pop button").allInnerTexts()).map((t) => t.trim()), ["Schedule", "Plugins", "Permissions"]); await x.native(); assert.equal(await p.locator(".ph-pop").count(), 0);
   await x.tab("gloopy"); await x.is("chat"); await x.tab("you"); await x.is("you"); await x.native(); await x.is("chat"); await x.native(); await p.waitForFunction(() => window.__native.of("App.minimizeApp").length === 1); await x.end();
 });
 
