@@ -21,17 +21,21 @@ const line = (v) => (typeof v === "string" ? visible(v, " ").replace(/\s+/g, " "
 export const NAME_MAX = 40, JOB_MAX = 2000;
 /** Its face: two short words the page draws by (which shapes and colours there are is the page's to say). */
 export const DEFAULT_LOOK = Object.freeze({ shape: "drip", color: "blue" });
-/** The first one's. (Every Gloopy is drawn black, 2026-12-24: the colour kept here is not shown.) */
+/** The first one's. (A plain colour here is one nobody picked, and is drawn black: TINTS.) */
 export const MAIN_LOOK = Object.freeze({ shape: "drip", color: "yellow" });
 /** The critters the page offers (public/gloopy.js). */
 export const SHAPES = Object.freeze(["drip", "cat", "dog", "bunny", "bear", "fox", "mouse", "pig", "frog", "owl", "penguin", "chick", "bat", "fish", "whale", "octopus", "crab", "turtle", "snail", "robot", "alien", "ufo", "star", "cloud", "mushroom", "cactus", "pumpkin", "snowman", "mug", "computer"]);
+/** The colours a person can pick for one, kept as `color: "pick-pink"` beside its shape (2026-12-26). Any other colour is one nobody picked: black. */
+export const TINTS = Object.freeze(["black", "pink", "blue", "teal", "green", "gold", "orange", "purple"]);
+export const tintOf = (look) => { const c = look && typeof look.color === "string" && look.color.startsWith("pick-") ? look.color.slice(5) : ""; return TINTS.includes(c) ? c : "black"; };
+const colorOk = (c) => typeof c === "string" && /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/.test(c) && (!c.startsWith("pick-") || TINTS.includes(c.slice(5)));
 /** The critter for one made without a word on it: not the first one's, and another than the one made before it. */
 export const nextShape = (made) => SHAPES[1 + (Math.max(0, Number(made) || 0) % (SHAPES.length - 1))];
 /** The last thing said, for the list: one plain line. */
 export const lastLine = (t) => { const s = [...line(String(t == null ? "" : t).slice(0, 2000).replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*\|?[ \t]*:?-{3,}[-:| \t]*$/gm, "").replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "").replace(/[*`~|]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, ""))]; return s.length > 120 ? s.slice(0, 119).join("").trimEnd() + "…" : s.join(""); };
 export const cleanLook = (v, was = DEFAULT_LOOK) => {
   const o = v && typeof v === "object" ? v : {}, old = was && typeof was === "object" ? was : DEFAULT_LOOK;
-  return { shape: typeof o.shape === "string" && /^[a-z][a-z0-9-]{0,23}$/.test(o.shape) ? o.shape : old.shape || DEFAULT_LOOK.shape, color: typeof o.color === "string" && /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/.test(o.color) ? o.color : old.color || DEFAULT_LOOK.color };
+  return { shape: typeof o.shape === "string" && /^[a-z][a-z0-9-]{0,23}$/.test(o.shape) ? o.shape : old.shape || DEFAULT_LOOK.shape, color: colorOk(o.color) ? o.color : old.color || DEFAULT_LOOK.color };
 };
 /** How a Mate sounds (its Edit window; the voice chat, public/mate-voice.js, and its phone calls): Grok's voices, the languages they are
  *  told to expect ("" finds out by itself), and the speeds they take. */

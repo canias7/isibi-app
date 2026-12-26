@@ -1,8 +1,8 @@
 /* SEVERAL GLOOPYS (2026-12-24; gloopys.js). Everything is under .gls (Gloopy's page), body.gls-side (its sidebar) or this
    sheet's own gls- names, which exist only when the account's Gloopy has a computer. The dark colours are here too, from
    html[data-theme]: this sheet is not one of those coder-dark.css is made from. */
-html { --gl-hm: #ffffff; --gl-bg: #fbfbfb; --gl-side: #f4f4f4; --gl-ln: #e6e6e6; --gl-tx: #1e1e1e; --gl-dm: #666666; --gl-on: #e5e5e5; --gl-bx: #ffffff; --gl-you: #1e1e1e; --gl-yout: #ffffff; --gl-it: #efefef; --gl-live: #2c7a49; --gl-bad: #b3261e; }
-html[data-theme="dark"] { --gl-hm: #1b1b1b; --gl-bg: #1b1b1b; --gl-side: #202020; --gl-ln: #3d3d3d; --gl-tx: #efefef; --gl-dm: #aaaaaa; --gl-on: #3c3c3c; --gl-bx: #262626; --gl-you: #efefef; --gl-yout: #1b1b1b; --gl-it: #313131; --gl-live: #7cc796; --gl-bad: #ff9d92; }
+html { --gl-hm: #ffffff; --gl-bg: #fbfbfb; --gl-side: #f4f4f4; --gl-ln: #e6e6e6; --gl-tx: #1e1e1e; --gl-dm: #666666; --gl-on: #e5e5e5; --gl-bx: #ffffff; --gl-you: #1e1e1e; --gl-yout: #ffffff; --gl-it: #efefef; --gl-live: #2c7a49; --gl-bad: #b3261e; --gl-rl: #dedede; --gl-sq: #ebebeb; --gl-go: #151515; }
+html[data-theme="dark"] { --gl-hm: #1b1b1b; --gl-bg: #1b1b1b; --gl-side: #202020; --gl-ln: #3d3d3d; --gl-tx: #efefef; --gl-dm: #aaaaaa; --gl-on: #3c3c3c; --gl-bx: #262626; --gl-you: #efefef; --gl-yout: #1b1b1b; --gl-it: #313131; --gl-live: #7cc796; --gl-bad: #ff9d92; --gl-rl: #4a4a4a; --gl-sq: #454545; --gl-go: #efefef; }
 .gls-g { display: inline-grid; place-items: center; flex: none; }
 .gls-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -270,11 +270,50 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
   #gfGloopyApp.gls :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused), #gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 88%; }
   #gfGloopyApp.gls .cd-compose > textarea { font-size: 16px; }
   .gls-dlg { padding: 16px 18px 20px; }
-  .gls-cols { grid-template-columns: repeat(6, 1fr); } .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
+  .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
   .gls-in { font-size: 16px; }
   .gls-page { padding: 16px 16px 32px; } .gls-list li { gap: 8px; } .gls-list li:has(.gls-perm) { display: block; } .gls-perm { margin-top: 9px; } .gls-perm label { flex: 1; text-align: center; }
   .gls-list li[data-hook] { flex-wrap: wrap; } .gls-list li[data-hook] > div { flex: 1 0 100%; }
 }
+/* ── New Mate, and the same window to change one (2026-12-26): its figure in the colour picked, thirty critters in black, eight colours.
+   A window on a computer, the whole screen on a phone. ── */
+.gls-dlg.is-mate { width: 500px; padding: 20px 26px 24px; border-radius: 34px; background: var(--gl-hm); box-shadow: 0 24px 70px -14px #00000059; }
+html[data-theme="dark"] .gls-dlg.is-mate { background: var(--gl-bx); }
+.is-mate .gls-dh { font-size: 18px; } .is-mate .gls-dh b { font-weight: 600; white-space: nowrap; }
+.is-mate .gls-x { box-sizing: border-box; width: 42px; height: 42px; margin: 0; border: 1px solid var(--gl-rl); border-radius: 50%; background: var(--gl-hm); box-shadow: 0 6px 18px -8px #00000024; }
+html[data-theme="dark"] .is-mate .gls-x { background: none; }
+.is-mate .gls-x:hover { background: var(--gl-it); } .is-mate .gls-x svg { width: 20px; height: 20px; }
+.is-mate .gls-big { min-height: 88px; margin: 2px 0 12px; line-height: 0; }
+.is-mate .gls-cols { gap: 3px; margin: 0; } .is-mate .gls-cols label > span { height: 39px; border-radius: 14px; }
+.is-mate .gls-cols input:checked + span { background: var(--gl-sq); } .is-mate .gls-cols label:hover input:not(:checked) + span { background: color-mix(in srgb, var(--gl-sq) 50%, transparent); }
+.gls-tints { display: flex; justify-content: center; gap: 14px; min-width: 0; margin: 14px 0 4px; padding: 0; border: 0; }
+.gls-tints label { position: relative; flex: none; width: 24px; height: 24px; cursor: pointer; } .gls-tints label[data-tint="black"] { --gt: #1e1e1e; }
+.gls-tints input { position: absolute; inset: -7px; width: auto; height: auto; margin: 0; opacity: 0; cursor: pointer; }
+.gls-tints span { display: block; height: 100%; border-radius: 50%; background: var(--gt); }
+html[data-theme="dark"] .gls-tints label[data-tint="black"] span { background: #1e1e1e; box-shadow: inset 0 0 0 1.5px #8a8a8a; } html[data-theme="dark"] .gls-tints label[data-tint="black"] { --gt: #8a8a8a; }
+.gls-tints input:checked + span, html[data-theme="dark"] .gls-tints label[data-tint="black"] input:checked + span { outline: 2px solid var(--gt); outline-offset: 3px; }
+.gls-tints input:focus-visible + span { outline: 2px solid var(--gl-tx) !important; outline-offset: 5px !important; }
+.is-mate .gls-l { margin: 12px 4px 6px; font-size: 13.5px; }
+.is-mate .gls-in { padding: 10px 17px; border-color: var(--gl-rl); border-radius: 23px; background: var(--gl-hm); font-size: 16px; line-height: 1.4; }
+html[data-theme="dark"] .is-mate .gls-in { background: none; }
+.is-mate textarea.gls-in { min-height: 44px; resize: none; } .is-mate .gls-in::placeholder { opacity: 1; }
+.is-mate .gls-seg { margin: 12px 0 0; } .is-mate .gls-seg .gls-l { margin: 0 4px 6px; } .is-mate .gls-seg > div { padding: 4px; border-radius: 23px; background: var(--gl-it); }
+.is-mate .gls-seg label > span { box-sizing: border-box; height: 38px; padding: 0 8px; border-radius: 19px; font-size: 15.5px; font-weight: 500; color: var(--gl-tx); }
+.is-mate .gls-seg input:checked + span { background: var(--gl-hm); color: var(--gl-tx); box-shadow: 0 1px 4px #00000024; }
+html[data-theme="dark"] .is-mate .gls-seg input:checked + span { background: #525252; }
+.is-mate .gls-seg input:disabled + span { opacity: .35; } .is-mate .gls-seg .gls-sub { margin: 6px 4px 0; font-size: 13px; text-align: right; }
+.is-mate .gls-pill.is-wide { box-sizing: border-box; height: 50px; margin-top: 18px; padding: 0 16px; border: 0; border-radius: 25px; background: var(--gl-go); font-size: 16.5px; font-weight: 600; text-align: center; }
+html.ph .gls-veil:has(> .is-mate) { padding: 0; background: var(--gl-hm); }
+html.ph .gls-dlg.is-mate { display: flex; flex-direction: column; width: 100%; min-height: 100%; margin: 0; padding: calc(4px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(4px + max(10px, env(safe-area-inset-bottom, 0px) - 8px)) calc(20px + env(safe-area-inset-left, 0px)); border-radius: 0; background: var(--gl-hm); box-shadow: none; }
+html.ph .is-mate > * { flex: none; }
+html.ph .is-mate .gls-dh { position: relative; justify-content: center; height: 46px; margin: 0 -4px 18px; padding: 0 56px; } html.ph .is-mate .gls-x { position: absolute; left: 0; top: 0; width: 46px; height: 46px; } html.ph .is-mate .gls-x svg { width: 23px; height: 23px; }
+html.ph .is-mate .gls-big { min-height: 92px; margin: 0 0 14px; }
+html.ph .is-mate .gls-cols { grid-template-columns: repeat(8, 1fr); gap: 2px; margin: 0 -8px; } html.ph .is-mate .gls-cols label > span { height: 44px; border-radius: 15px; }
+html.ph .gls-tints { gap: 15px; margin: 16px 0 4px; } html.ph .gls-tints label { width: 28px; height: 28px; }
+html.ph .is-mate .gls-l { margin: 16px 6px 7px; font-size: 14.5px; } html.ph .is-mate .gls-in { padding: 12px 19px; border-radius: 26px; font-size: 17px; }
+html.ph .is-mate .gls-pill.is-wide { height: 56px; margin-top: auto; border-radius: 28px; font-size: 18px; } html.ph .is-mate :is(#glsJob, .mv-ed) { margin-bottom: 20px; }
+@media (max-width: 350px) { html.ph .is-mate .gls-cols svg { width: 27px; height: 27px; } html.ph .gls-tints { gap: 10px; } }
+
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }
 
 /* ── Coding it handed to Coder (gloopy-coder.js): a bubble with the Coder chat's name and how it goes ── */

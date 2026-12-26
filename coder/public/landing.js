@@ -34,7 +34,7 @@
   };
 
   // ── the figures ──
-  addEventListener('DOMContentLoaded', () => { if (window.gloopyHTML) $$('[data-critter]').forEach((e) => { e.innerHTML = window.gloopyHTML(60, e.dataset.critter); }); });
+  addEventListener('DOMContentLoaded', () => { if (window.gloopyHTML) $$('[data-critter]').forEach((e) => { e.innerHTML = window.gloopyHTML(60, e.dataset.critter + ' own'); }); });
 
   // ── the app window: a Mate being made, drawn with code (landing-mate.js), and Coder's recording ──
   const vid = $('#lpVid'), stage = $('#lpMate'), play = $('#lpPlay'), tabs = $$('[role=tab]'), panel = $('#lpPanel');

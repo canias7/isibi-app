@@ -495,7 +495,7 @@ op("send", async function (me, b) {
   if (asks.length && this.slow(me.uid, "ask")) return no("asks");
   // (All of it sealed first, then put in as one.)
   const one = await this.made(b.chat, me.uid, share ? "share" : "text", text, { nonce: String(b.nonce), ...(files.length ? { files: files.map((f, i) => ({ id: f.id, name: about[i].name, type: about[i].type, size: f.size, ...(about[i].w ? { w: about[i].w, h: about[i].h } : {}) })) } : {}), ...(share ? { share: { id: share.id, kind: share.kind, title: share.title } } : {}) });
-  const calls = await Promise.all(asks.map(async (mate) => { const x = await this.made(b.chat, me.uid, "ai", "", { ai: { name: mate.name, shape: mate.shape, state: "working", chat: mate.id } }); return { x, ai: mate.id, name: await this.seal.text(mate.name, AT.job(x, "name")) }; }));
+  const calls = await Promise.all(asks.map(async (mate) => { const x = await this.made(b.chat, me.uid, "ai", "", { ai: { name: mate.name, shape: mate.shape, ...(mate.tint ? { tint: mate.tint } : {}), state: "working", chat: mate.id } }); return { x, ai: mate.id, name: await this.seal.text(mate.name, AT.job(x, "name")) }; }));
   const { m, ais } = this.whole(() => {
     const m = this.put(one, to ? to.m.id : "", nonce);
     for (const f of files) this.sql.exec("UPDATE files SET msg = ? WHERE id = ?", m.id, f.id);

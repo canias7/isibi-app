@@ -11,7 +11,7 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7.2 19.700l-.1.1a2 2 0 1 1-2.9-2.900l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.3 7.200l-.1-.1a2 2 0 1 1 2.9-2.900l.1.1A1.7 1.7 0 0 0 10 3.100V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.200l.1-.1a2 2 0 1 1 2.9 2.900l-.1.1A1.7 1.7 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   };
   const ic = (n, s, w) => '<svg viewBox="0 0 24 24" width="' + (s || 18) + '" height="' + (s || 18) + '" fill="none" stroke="currentColor" stroke-width="' + (w || 1.8) + '" stroke-linecap="round" stroke-linejoin="round">' + I[n] + '</svg>';
-  const fig = (s, k) => '<span class="lpm-f">' + (window.gloopyHTML ? window.gloopyHTML(s, k) : '') + '</span>';
+  const fig = (s, k) => '<span class="lpm-f">' + (window.gloopyHTML ? window.gloopyHTML(s, k + ' own') : '') + '</span>';
   const NAME = 'Inbox', JOB = 'Read my email every morning and tell me what matters.', ONE = 'cat';
   const row = (k, n, t, w, c) => '<i class="lpm-m ' + (c || '') + '">' + fig(35, k) + '<i class="w"><span><b>' + n + '</b><small>' + t + '</small></span><em>' + w + '</em></i></i>';
   const head = (k, n, s) => '<span class="lpm-back">' + ic('back', 20) + '</span>' + fig(24, k) + '<b>' + n + '</b><small>' + s + '</small>' + ic('pc', 17);

@@ -1,21 +1,41 @@
 /* THE PAGE ON A PHONE (2026-12-25; phone-view.js puts the class `ph` on <html> at a phone's width): the empty home, the menu,
    the places' tabs, the panel from the bottom, a chat's bar, and Mate's live picture. The dark colours are here too. */
-html { --ph-tabs: calc(10px + env(safe-area-inset-bottom, 0px) * .5); --ph-top: #ffffff; --ph-rl: #dedede; --ph-tab: #f0f0f0; --ph-bg: #fbfbfb; --ph-tx: #1e1e1e; --ph-dm: #696969; --ph-ln: #e8e8e8; --ph-bx: #eeeeee; --ph-ok: #2c8a52; --ph-on: #1e1e1e; --ph-onx: #ffffff; --ph-bad: #b3261e; --ph-veil: rgba(18, 18, 18, .42); }
-html[data-theme="dark"] { --ph-top: #1b1b1b; --ph-rl: #444444; --ph-tab: #353535; --ph-bg: #1b1b1b; --ph-tx: #efefef; --ph-dm: #aaaaaa; --ph-ln: #3b3b3b; --ph-bx: #313131; --ph-ok: #7cc796; --ph-on: #efefef; --ph-onx: #1b1b1b; --ph-bad: #ff9d92; --ph-veil: rgba(0, 0, 0, .55); }
+html { --ph-tabs: calc(10px + env(safe-area-inset-bottom, 0px) * .5); --ph-top: #ffffff; --ph-rl: #dedede; --ph-tab: #f0f0f0; --ph-bg: #fbfbfb; --ph-tx: #1e1e1e; --ph-dm: #696969; --ph-ln: #e8e8e8; --ph-bx: #eeeeee; --ph-ok: #2c8a52; --ph-on: #1e1e1e; --ph-onx: #ffffff; --ph-bad: #b3261e; --ph-veil: rgba(18, 18, 18, .42); --ph-ink: #151515; --ph-inkx: #ffffff; --ph-edge: #e4e4e4; }
+html[data-theme="dark"] { --ph-top: #1b1b1b; --ph-rl: #444444; --ph-tab: #353535; --ph-bg: #1b1b1b; --ph-tx: #efefef; --ph-dm: #aaaaaa; --ph-ln: #3b3b3b; --ph-bx: #313131; --ph-ok: #7cc796; --ph-on: #efefef; --ph-onx: #1b1b1b; --ph-bad: #ff9d92; --ph-veil: rgba(0, 0, 0, .55); --ph-ink: #efefef; --ph-inkx: #1b1b1b; --ph-edge: #3f3f3f; }
 #phTitle, #phAdd, #phNav { display: none; }
 .ph-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ph-ok); }
 .ph-new { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ph-tx); }
 
-/* ── The menu: the left side, over the whole screen ── */
-html.ph .gf-sidewrap { right: 0; width: auto; border: 0; box-shadow: none; background: var(--ph-bg); visibility: hidden; transition: transform .22s ease, visibility .22s; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+/* ── The menu: the left side. Beside the page, which slides away over it; Messages' own list is the whole screen ── */
+html.ph { --ph-w: min(87vw, 440px); }
+html.ph .gf-sidewrap { right: 0; width: auto; border: 0; box-shadow: none; background: var(--ph-bg); visibility: hidden; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
 html.ph body.gf-side-open .gf-sidewrap { visibility: visible; box-shadow: none; }
 html.ph body .gf-scrim, html.ph #gfTopRight { display: none; }
+html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) { background: var(--ph-top); overflow: hidden; }
+html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) .gf-shell { overflow-x: clip; } /* (or the phone zooms out to show what slid away) */
+html.ph:not(.gf-msg) .gf-sidewrap { z-index: 0; transform: none; transition: none; box-sizing: border-box; padding-right: calc(100vw - var(--ph-w)); background: var(--ph-top); }
+html.ph:not(.gf-msg) body.ph-slide .gf-sidewrap { visibility: visible; }
+html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) .gf-shell > .gf-app { position: relative; z-index: 1; overflow: hidden; box-sizing: border-box; margin: calc(-1 * env(safe-area-inset-top, 0px)) 0 calc(-1 * env(safe-area-inset-bottom, 0px)); padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); background: var(--ph-page, var(--ph-top)); transition: transform .3s cubic-bezier(.3, .8, .3, 1), border-radius .3s, box-shadow .3s; }
+html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) .gf-shell > .gf-app > * { transition: opacity .3s; }
+html.ph:not(.gf-msg) body.gf-side-open .gf-shell > .gf-app { transform: translateX(var(--ph-w)); border-radius: 44px; box-shadow: 0 0 0 1px var(--ph-edge), -8px 0 26px rgba(0, 0, 0, .1); }
+html.ph:not(.gf-msg) body.gf-side-open .gf-shell > .gf-app > * { opacity: .4; }
+html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) .gf-rail { transition: transform .3s cubic-bezier(.3, .8, .3, 1), opacity .3s; }
+html.ph:not(.gf-msg) body.gf-side-open .gf-rail { transform: translateX(var(--ph-w)); opacity: .4; } html.ph:not(.gf-msg) body.gf-side-open .gf-tab { pointer-events: none; }
+/* (Its close button is all of the page that still shows.) */
+html.ph:not(.gf-msg) #gfSideBtn { position: absolute; z-index: 2; top: 0; bottom: 0; right: 0; left: var(--ph-w); width: auto; height: auto; border: 0; border-radius: 44px 0 0 44px; background: none; box-shadow: none; opacity: 1; }
+html.ph:not(.gf-msg) #gfSideBtn > svg { display: none; } html.ph:not(.gf-msg) #gfSideBtn:focus-visible { outline: 2px solid var(--ph-tx); outline-offset: -4px; }
+html.ph:not(.gf-msg) body.gf-side-open .gf-sidewrap { z-index: auto; }
 html.ph .gf-sidetop { box-sizing: border-box; height: auto; gap: 12px; padding: calc(4px + env(safe-area-inset-top, 0px)) 16px 8px; color: var(--ph-tx); }
 html.ph .gf-rb { flex: none; width: 46px; height: 46px; background: var(--ph-top); border-color: var(--ph-rl); color: var(--ph-tx); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); }
 html.ph .gf-rb svg { width: 24px; height: 24px; }
 html.ph .gf-rb:active { opacity: .6; }
 html.ph #phAdd { display: grid; }
 html.ph #phTitle { display: block; flex: 1; min-width: 0; margin: 0; text-align: center; font: 600 19px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.ph:not(.gf-msg) .gf-sidetop { padding-left: 24px; padding-right: 18px; padding-bottom: 12px; min-height: 66px; } html.ph:not(.gf-msg) #phTitle { text-align: left; font-size: 22px; }
+.ph-logo { display: none; }
+html.ph:not(.gf-msg) body.gls-side .ph-logo { flex: 1; display: flex; align-items: flex-end; gap: 5px; min-width: 0; font: 700 27px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.05em; color: var(--ph-tx); } .ph-logo svg { flex: none; width: 25px; height: 25px; margin-bottom: 5px; }
+html.ph:not(.gf-msg) body.gls-side #phTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html.ph:not(.gf-msg) #phAdd { border: 0; background: var(--ph-ink); color: var(--ph-inkx); box-shadow: none; } html.ph:not(.gf-msg) #phAdd svg { stroke-width: 2; }
 html.ph .gf-col { margin-bottom: max(10px, env(safe-area-inset-bottom, 0px)); padding: 4px 0 0; background: none; overscroll-behavior: contain; }
 html.ph .gf-col > :is(.gf-colbrand, .gf-rec, .gf-coltools, .gf-pinned) { display: none; }
 html.ph #phNav { flex: none; display: block; }
@@ -31,6 +51,24 @@ html.ph .gls-sr label, html.ph .gf-search { display: flex; align-items: center; 
 html.ph body.gls-side .gf-search, html.ph body:not(.gls-side) #glsFind { display: none; }
 html.ph .gls-sr input, html.ph .gf-search input { flex: 1; min-width: 0; height: auto; min-height: 40px; padding: 0; border: 0; background: none; outline: 0; box-shadow: none; color: var(--ph-tx); font: 16px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 html.ph .gf-search input::placeholder { color: var(--ph-dm); opacity: 1; }
+html.ph:not(.gf-msg) body.gls-side #gfTeamNav { display: none; }
+html.ph:not(.gf-msg) .gf-me { background: var(--ph-top); }
+/* Mates' menu: its main Mate and the search, the list, and the account under it. */
+#phMe { display: none; }
+html.ph:not(.gf-msg) body.gls-side .gf-col { display: flex; flex-direction: column; overflow: hidden; margin: 0; padding: 0; } html.ph:not(.gf-msg) body.gls-side .gf-col > .gf-me { display: none; }
+html.ph:not(.gf-msg) body.gls-side .gf-col > .gf-recents { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 44px; scrollbar-width: none; }
+html.ph #glsFind { align-items: center; gap: 13px; margin: 0 16px 16px 22px; }
+html.ph #glsFind label { min-height: 52px; padding: 0 17px; gap: 11px; border: 1px solid var(--ph-rl); border-radius: 32px; background: var(--ph-top); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); } html.ph #glsFind label:focus-within { border-color: var(--ph-tx); box-shadow: 0 0 0 1px var(--ph-tx); }
+html.ph #glsFind input { min-height: 48px; font-size: 17.5px; } html.ph #glsFind label svg { flex: none; }
+.ph-main { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 48px; margin: 0 -3px; padding: 0; border: 0; border-radius: 16px; background: none; cursor: pointer; -webkit-touch-callout: none; } .ph-main[hidden] { display: none; }
+.ph-main .ph-new { position: absolute; top: 3px; right: 0; box-shadow: 0 0 0 2px var(--ph-top); } .ph-main:focus-visible, #phMe > button:focus-visible { outline: 2px solid var(--ph-tx); outline-offset: 1px; }
+html.ph:not(.gf-msg) body.gls-side #phMe { position: relative; z-index: 2; flex: none; display: block; padding: 0 16px calc(max(14px, env(safe-area-inset-bottom, 0px) - 8px)); background: var(--ph-top); }
+#phMe::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 44px; background: linear-gradient(transparent, var(--ph-top)); pointer-events: none; }
+#phMe > button { display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: 100%; padding: 0; border: 0; border-radius: 26px; background: none; color: var(--ph-tx); font: 600 17px/1.25 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; }
+.ph-pic { flex: none; box-sizing: border-box; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--ph-rl); border-radius: 50%; overflow: hidden; background: var(--ph-top); font-size: 17px; box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); }
+.ph-pic img { width: 100%; height: 100%; object-fit: cover; } .ph-pic.is-team { border: 0; background: #b86e00; color: #ffffff; font-size: 21px; font-weight: 700; box-shadow: none; }
+.ph-name { min-width: 0; padding-right: 8px; } .ph-name > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ph-name b { font-weight: 600; } .ph-name small { font-size: 14px; font-weight: 400; color: var(--ph-dm); }
+#phMe .tm-n { font-style: normal; }
 html.ph .gf-recents { display: block; flex: none; overflow: visible; padding: 0 0 16px; }
 html.ph .gf-recents > :is(.gf-none, .gls-none) { margin: 40px 28px; padding: 0; text-align: center; font: 15px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); }
 html.ph .gf-recents > :is(.gf-none, .gls-none) button { margin-top: 12px; }
@@ -38,7 +76,8 @@ html.ph .gf-archived { margin: 8px 18px; min-height: 44px; }
 .ph-h { margin: 0; padding: 12px 18px 2px; font: 600 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); }
 html.ph .ph-row { position: relative; display: flex; box-sizing: border-box; width: 100%; padding: 0 18px; border: 0; border-radius: 0; background: none; color: var(--ph-tx); text-align: left; cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 html.ph .ph-row:active { background: var(--ph-bx); }
-html.ph .gls-bot.ph-row { gap: 14px; align-items: center; }
+html.ph .gls-bot.ph-row { gap: 12px; align-items: center; padding: 9px 10px; border-radius: 24px; }
+html.ph .gls-bot .ph-tx { padding: 0; border: 0; } html.ph .gls-bot .ph-l b { font-size: 17.5px; line-height: 1.35; } html.ph .gls-bot .ph-av { width: 33px; } html.ph .gls-bot .ph-m > span { flex: 1; } html.ph .gls-bot .ph-m.is-new { font-weight: 700; } html.ph .gls-bot .ph-new { margin-right: 2px; }
 html.ph .gf-item.ph-row { flex-direction: column; align-items: stretch; gap: 1px; padding: 11px 0; margin: 0 18px; width: auto; border-bottom: 1px solid var(--ph-ln); }
 .ph-av { flex: none; width: 46px; display: grid; place-items: center; }
 .ph-tx { flex: 1; min-width: 0; padding: 11px 0; border-bottom: 1px solid var(--ph-ln); }
@@ -58,11 +97,11 @@ html.ph .ph-row .gf-item-in { font-size: 16px; }
 .ph-stk > span + span { left: auto; top: auto; right: 0; bottom: 0; }
 
 /* ── The places' tabs, over the bottom: on the empty home, in a chat with a Mate or a group, and under Messages' own list; never
-   in the menu, over a page or while the keyboard is open (`ph-keys`: phone-view.js) ── */
+   over a page or while the keyboard is open (`ph-keys`: phone-view.js) ── */
 html.ph .gf-rail { position: fixed; z-index: 41; left: 0; right: 0; bottom: var(--ph-tabs); display: flex; justify-content: center; gap: 34px; padding: 0; visibility: hidden; pointer-events: none; }
 html.ph.gf-msg body.gf-side-open .gf-rail,
-html.ph:not(.gf-msg) body:not(.cd-set-open, .gf-side-open):has(#gfGloopyApp:not([hidden]) #cdForm):not(:has(#gfGloopyApp:not([hidden]) :is(.cd-page, .ph-scr))) .gf-rail,
-html.ph:not(.gf-msg) body:not(.cd-set-open, .gf-side-open):has(.ph-home.gf-app:not([hidden]), .gf-app:not([hidden]) .ph-home):not(:has(.gf-app:not([hidden]) .cd-page)) .gf-rail { visibility: visible; }
+html.ph:not(.gf-msg) body:not(.cd-set-open):has(#gfGloopyApp:not([hidden]) #cdForm):not(:has(#gfGloopyApp:not([hidden]) :is(.cd-page, .ph-scr))) .gf-rail,
+html.ph:not(.gf-msg) body:not(.cd-set-open):has(.ph-home.gf-app:not([hidden]), .gf-app:not([hidden]) .ph-home):not(:has(.gf-app:not([hidden]) .cd-page)) .gf-rail { visibility: visible; }
 html.ph .gf-rail:has(.gf-tab[data-agent="gloopy"][hidden]):not(:has(.ms-spot)) { display: none; }
 html.ph .gf-tab { flex: none; width: 76px; height: 48px; border-radius: 26px; pointer-events: auto; color: var(--ph-tx); }
 html.ph.ph-keys .gf-rail { visibility: hidden !important; }
@@ -148,7 +187,7 @@ html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6
   .ph-sheet { animation: ph-up .2s ease-out; } .ph-veil { animation: ph-fade .2s ease-out; }
   @keyframes ph-up { from { transform: translateY(60%); } } @keyframes ph-fade { from { background: transparent; } }
 }
-@media (prefers-reduced-motion: reduce) { html.ph .gf-sidewrap { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html.ph:not(.gf-msg) body .gf-shell > .gf-app, html.ph:not(.gf-msg) body .gf-shell > .gf-app > *, html.ph:not(.gf-msg) body .gf-rail { transition: none !important; } }
 
 /* MATE'S SETTINGS (2026-12-25): the whole screen under Back: the pages as tabs in a row, and one part that scrolls. */
 html.ph #gfGloopyApp .cd-page:has(> .cd-gset-wrap) { display: flex; flex-direction: column; overflow: hidden; background: var(--ph-bg); }

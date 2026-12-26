@@ -14,8 +14,8 @@
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.500l4 4"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
   };
   const ic = (n, s) => svg(I[n], s || 18);
-  // Every Gloopy is black: which critter it is tells it from the others (gloopy.js).
   const SHAPES = (window.gloopyCritters || ['drip']).map((k) => [k, k === 'ufo' ? 'UFO' : k[0].toUpperCase() + k.slice(1)]);
+  const TINTS = (window.gloopyTints || ['black']).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), tintOf = (g) => (window.gloopyTint ? window.gloopyTint(g && g.look) : 'black');
   const MAIN = 'gloopy-main', DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const LOCAL = () => (window.gfLocalGloopys && typeof window.gfLocalGloopys.create === 'function' ? window.gfLocalGloopys : null);
 
@@ -24,6 +24,8 @@
   window.makeGloopys = function (X) {
     const { S, call, esc } = X;
     const shapeOf = (g) => (g && g.look && SHAPES.some((c) => c[0] === g.look.shape) ? g.look.shape : 'drip');
+    /** How it is drawn: its critter in the colour picked for it (gloopy.js), black until one is. */
+    const faceOf = (g) => shapeOf(g) + ' ' + tintOf(g);
     const fig = (h, shape) => '<span class="gls-g" aria-hidden="true">' + (typeof window.gloopyHTML === 'function' ? window.gloopyHTML(h, shape) : '') + '</span>';
     const nameOf = (g) => { const n = (g && (g.name || g.title)) || 'Mate'; return n === 'Gloopy' && g.id === 'gloopy-main' ? 'Mate' : n; }; // (its first name, until 2026-12-24)
     /** The open one; while its chat is being read, as the list knows it. */
@@ -82,21 +84,24 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden && X.shown && X.shown()) seenNow(onNow(X.shown())); });
     window.addEventListener('gf:mate-groups', () => X.drawSide());
     function phPeople(sd, U) {
-      const q = String(S.glQ || '').trim().toLowerCase(), G = U.groups(), all = [...(G && G.list ? G.list() : []), ...listed()];
+      const q = String(S.glQ || '').trim().toLowerCase(), G = U.groups(), every = [...(G && G.list ? G.list() : []), ...listed()];
       const shown = onNow(X.shown ? X.shown() : ''); let seen = seenAll();
-      if (!seen && all.length) { seen = {}; for (const g of all) seen[g.id] = Number(g.at) || 0; seenPut(seen); } // (this phone's first look: nothing is new)
+      if (!seen && every.length) { seen = {}; for (const g of every) seen[g.id] = Number(g.at) || 0; seenPut(seen); } // (this phone's first look: nothing is new)
       const line = (g) => {
         const busy = g.group ? g.working : g.status === 'running' || (S.project && S.project.id === g.id && S.running), asks = g.group ? g.needs : g.asking || (S.project && S.project.id === g.id && (X.waits(S.project) || (X.asks && X.asks())));
-        if (asks) return [g.group ? g.needs + ' needs your OK' : 'Needs your OK', true];
-        if (busy) return [g.group ? g.working + ' is working on it…' : 'Working on it…', false, true];
+        if (asks) return [g.group ? g.needs + ' needs your OK' : 'Needs your OK', true, true];
+        if (busy) return [g.group ? g.working + ' is working on it…' : 'Working on it…', false];
         return [g.last || (g.group ? (g.members || []).map(nameOf).join(', ') : (g.job || '').split('\n')[0] || 'Say hello'), !!g.last && g.id !== shown && !/^You: /.test(g.last) && (Number(g.at) || 0) > (Number((seen || {})[g.id]) || 0)];
       };
+      // (The main Mate is its figure beside the search, so it is a row only when it is what was searched for.)
+      const main = every.find((g) => g.id === MAIN), all = every.filter((g) => q || g !== main), m = document.getElementById('glsMain');
+      if (m) { const l = main && line(main), say = l && l[1] ? (l[2] ? ': ' + l[0] : ', new') : ''; m.hidden = !main; if (main) { const h = fig(38, faceOf(main)) + (say ? '<i class="ph-new"></i>' : ''); if (m._h !== h) { m.innerHTML = h; m._h = h; } m.setAttribute('aria-label', nameOf(main) + say); } }
       const rows = all.filter((g) => !q || [nameOf(g), g.last, g.job, ...(g.members || []).map(nameOf)].some((t) => String(t || '').toLowerCase().includes(q))).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       const html = rows.map((g) => {
-        const [text, fresh, work] = line(g), m = g.members || [];
-        return '<button type="button" class="gls-bot ph-row" data-gl="' + esc(g.id) + '"' + (g.group ? ' data-group' : '') + '><span class="ph-av">' + (g.group ? U.pair(42, shapeOf(m[0]), shapeOf(m[1])) : fig(42, shapeOf(g))) + '</span><span class="ph-tx"><span class="ph-l"><b>' + esc(nameOf(g)) + '</b><small>' + esc(U.when(g.at)) + '</small></span>' +
-          '<span class="ph-m' + (fresh ? ' is-new' : '') + '">' + (work ? '<i class="ph-dot"></i>' : '') + '<span>' + esc(text) + '</span>' + (fresh ? '<i class="ph-new" role="img" aria-label="New"></i>' : '') + '</span></span></button>';
-      }).join('') || '<p class="gls-none" role="status">' + (q ? 'Nothing found.' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Mate is not switched on yet.') + (S.phase === 'error' ? '<br><button type="button" class="gls-pill" id="phRetry">Try again</button>' : '') : S.phase === 'loading' ? 'Loading your Mates…' : 'No Mates yet. Press + to make your first one.') + '</p>';
+        const [text, fresh, asks] = line(g), m = g.members || [];
+        return '<button type="button" class="gls-bot ph-row" data-gl="' + esc(g.id) + '"' + (g.group ? ' data-group' : '') + '><span class="ph-av">' + (g.group ? U.pair(33, faceOf(m[0]), faceOf(m[1])) : fig(32, faceOf(g))) + '</span><span class="ph-tx"><span class="ph-l"><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span>' +
+          '<span class="ph-m' + (asks ? ' is-new' : '') + '"><span>' + esc(text) + '</span>' + (fresh ? '<i class="ph-new" role="img" aria-label="New"></i>' : '') + '</span></span></button>';
+      }).join('') || '<p class="gls-none" role="status">' + (q ? 'Nothing found.' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Mate is not switched on yet.') + (S.phase === 'error' ? '<br><button type="button" class="gls-pill" id="phRetry">Try again</button>' : '') : S.phase === 'loading' ? 'Loading your Mates…' : main ? 'Press + to make another Mate.' : 'No Mates yet. Press + to make your first one.') + '</p>';
       if (sd.recents._gls === html && sd.recents._gfHtml === null) return;
       const at = document.activeElement, had = sd.recents.contains(at) && at.dataset ? at.dataset.gl : '';
       sd.recents.innerHTML = html; sd.recents._gls = html; sd.recents._gfHtml = null;
@@ -119,7 +124,8 @@
     function phFind(sd, U) {
       let f = document.getElementById('glsFind'); if (!U) { if (f) f.remove(); return; }
       if (f) return;
-      f = document.createElement('div'); f.id = 'glsFind'; f.className = 'gls-sr'; f.innerHTML = '<label>' + ic('find', 15) + '<input id="glsQ" type="search" placeholder="Search" aria-label="Search your Mates" autocomplete="off" spellcheck="false" value="' + esc(S.glQ || '') + '"></label>'; sd.recents.before(f);
+      f = document.createElement('div'); f.id = 'glsFind'; f.className = 'gls-sr'; f.innerHTML = '<button type="button" class="ph-main" id="glsMain" data-gl="' + MAIN + '"></button><label>' + ic('find', 20) + '<input id="glsQ" type="search" placeholder="Search" aria-label="Search your Mates" autocomplete="off" spellcheck="false" value="' + esc(S.glQ || '') + '"></label>'; sd.recents.before(f);
+      const m = f.querySelector('.ph-main'); m.onclick = () => { seenNow(MAIN); openOne(front(MAIN)); }; m.oncontextmenu = (e) => { e.preventDefault(); const g = list().find((x) => x.id === MAIN); if (g) menu(g); };
       const q = f.querySelector('input');
       q.oninput = () => { S.glQ = q.value; people(sd); };
       q.onkeydown = (e) => { if (e.key === 'Escape' && q.value) { e.stopPropagation(); q.value = ''; S.glQ = ''; people(sd); } else if (e.key === 'Enter' || e.key === 'ArrowDown') { const b = sd.recents.querySelector('[data-gl]'); if (b) { e.preventDefault(); if (e.key === 'Enter') b.click(); else b.focus(); } } };
@@ -130,7 +136,7 @@
       const fits = (g) => !q || [nameOf(g), g.last, g.job].some((t) => String(t || '').toLowerCase().includes(q));
       const all = listed(), rest = [...all.filter(fits), ...(MG && !S.glOff ? MG.rows(q) : [])].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       const on = (g) => (g.id === cur ? ' aria-current="true"' : '');
-      const html = rest.map((g) => (g.group ? MG.row(g) : '<div class="gls-one"><button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(24, shapeOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span>' + (lineOf(g) === 'Say hello' ? '' : '<em>' + esc(lineOf(g)) + '</em>') + '</span></button><button type="button" class="gls-ib gls-more" data-more="' + esc(g.id) + '" aria-label="Options for ' + esc(nameOf(g)) + '" aria-haspopup="menu">' + svg(I.more, 18, 2.8) + '</button></div>')).join('') +
+      const html = rest.map((g) => (g.group ? MG.row(g) : '<div class="gls-one"><button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(24, faceOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span>' + (lineOf(g) === 'Say hello' ? '' : '<em>' + esc(lineOf(g)) + '</em>') + '</span></button><button type="button" class="gls-ib gls-more" data-more="' + esc(g.id) + '" aria-label="Options for ' + esc(nameOf(g)) + '" aria-haspopup="menu">' + svg(I.more, 18, 2.8) + '</button></div>')).join('') +
         (!rest.length ? '<p class="gls-none">No Mates yet. Press + to make your first one.</p>' : '');
       if (sd.recents._gls === html && sd.recents._gfHtml === null) return;
       const at = sd.recents.contains(document.activeElement) ? document.activeElement.dataset || {} : {}, had = at.gl || at.more || '', key = at.more ? 'more' : 'gl';
@@ -250,9 +256,9 @@
     function head() {
       const p = cur(), U = PHU();
       if (home() || first()) return '<div class="cd-head gls-top"><button type="button" class="gf-rb" id="cdMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg></button><button type="button" class="gf-rb" data-gl-plus aria-label="New Mate or group">' + ic('plus', 22) + '</button></div>';
-      if (U) return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + U.ic('back', 25, 2.2) + '</button>' + (p ? fig(32, shapeOf(p)) + '<span class="ph-who"><b>' + esc(nowName()) + '</b><small role="status">' + (S.project ? state() : '') + '</small></span><button type="button" class="ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 23, 2.6) + '</button>' : '') + '</div>';
+      if (U) return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + U.ic('back', 25, 2.2) + '</button>' + (p ? fig(32, faceOf(p)) + '<span class="ph-who"><b>' + esc(nowName()) + '</b><small role="status">' + (S.project ? state() : '') + '</small></span><button type="button" class="ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 23, 2.6) + '</button>' : '') + '</div>';
       return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Your Mates">☰</button>' +
-        (p ? '<button type="button" class="gls-me" data-gl-edit data-tip="Name, icon and job" aria-label="' + esc(nowName()) + ': change its name, icon or job">' + fig(28, shapeOf(p)) + '<b>' + esc(nowName()) + '</b></button><small role="status">' + (S.project ? state() : '') + '</small>' : '<small></small>') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
+        (p ? '<button type="button" class="gls-me" data-gl-edit data-tip="Name, icon and job" aria-label="' + esc(nowName()) + ': change its name, icon or job">' + fig(28, faceOf(p)) + '<b>' + esc(nowName()) + '</b></button><small role="status">' + (S.project ? state() : '') + '</small>' : '<small></small>') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
         (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 17) + '</button>' : '') + '</div>';
     }
     // ── WHERE IT RUNS ── on the empty screen a button with a menu, on a computer; once something is said, the plain label. A phone has none.
@@ -275,8 +281,8 @@
     /** The other place, for a Mate nothing was said to yet: the one there like it opens, with what is typed. */
     async function pickPlace(to) {
       const p = S.project; if (moving || !picks()) return;
-      const L = LOCAL(), v = pair(), g = { ...p, ...(list().find((x) => x.id === p.id) || {}) }, o = { name: nameOf(g), job: g.job || '', look: { ...(g.look || {}), shape: shapeOf(g) } }; if (!L) return;
-      const same = (x) => !!x && nameOf(x) === o.name && (x.job || '') === o.job && shapeOf(x) === o.look.shape, other = to === 'cloud' ? MAIN : v && v.id, had = list().find((x) => x.id === other);
+      const L = LOCAL(), v = pair(), g = { ...p, ...(list().find((x) => x.id === p.id) || {}) }, o = { name: nameOf(g), job: g.job || '', look: { ...(g.look || {}), shape: shapeOf(g), color: 'pick-' + tintOf(g) } }; if (!L) return;
+      const same = (x) => !!x && nameOf(x) === o.name && (x.job || '') === o.job && shapeOf(x) === o.look.shape && tintOf(x) === tintOf(o), other = to === 'cloud' ? MAIN : v && v.id, had = list().find((x) => x.id === other);
       moving = true; whErr = ''; X.draw(); let r = null;
       try {
         if (to === 'cloud') r = same(had) ? {} : await call('/gloopy/chats/' + MAIN, { method: 'POST', body: JSON.stringify(o) });
@@ -313,8 +319,8 @@
       const b = e.target.closest && e.target.closest('.gf-place[data-place="assistant"][aria-current], .gf-tab.on[data-agent="gloopy"]');
       if (b && S.many && !PHU() && list().some((g) => g.id === MAIN)) setTimeout(() => openOne(front(MAIN)), 0);
     }, true);
-    const hi = () => '<div class="gls-hi">' + fig(76, shapeOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
-    const empty = () => !S.project && !S.opening && !list().length ? '<div class="cd-thread gls-first gls-start"><div class="gls-hi">' + fig(96, 'drip') + '<h2>Make your first Mate</h2><p class="gls-sub">Give it a name and a job, and text it like anyone else.</p><button type="button" class="gls-pill is-main" data-gl-new>New Mate</button></div></div>' : '<div class="cd-thread gls-first gls-bare"><div class="gls-hi">' + fig(PHU() ? 74 : 82, shapeOf(S.project)) + '<h1 class="gls-line">' + esc(LINE.text()) + '</h1></div></div>';
+    const hi = () => '<div class="gls-hi">' + fig(76, faceOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
+    const empty = () => !S.project && !S.opening && !list().length ? '<div class="cd-thread gls-first gls-start"><div class="gls-hi">' + fig(96, 'drip') + '<h2>Make your first Mate</h2><p class="gls-sub">Give it a name and a job, and text it like anyone else.</p><button type="button" class="gls-pill is-main" data-gl-new>New Mate</button></div></div>' : '<div class="cd-thread gls-first gls-bare"><div class="gls-hi">' + fig(PHU() ? 74 : 82, faceOf(S.project)) + '<h1 class="gls-line">' + esc(LINE.text()) + '</h1></div></div>';
     /** The setup bubble and the question with its answers (src/gloopy-hello.mjs); no buttons once the person has written. */
     function hello(e, i) {
       const live = !S.running && !S.sending && !S.events.slice(i + 1).some((x) => x.type === 'user');
@@ -372,34 +378,39 @@
     });
 
     // GROUP CHATS (mate-groups.js), and replies, reactions and the lines Mates leave (mate-touch.js), 2026-12-25.
-    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, nameOf, shapeOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), prose: (t) => X.prose(t), drawSide: () => X.drawSide() }) : null;
-    const SH = window.makeMateShare ? window.makeMateShare({ S, call, esc, dialog, ask, say, fig, shapeOf, nameOf, isLocal, openOne, refresh: () => refresh(), LOCAL }) : null;
+    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), prose: (t) => X.prose(t), drawSide: () => X.drawSide() }) : null;
+    const SH = window.makeMateShare ? window.makeMateShare({ S, call, esc, dialog, ask, say, fig, shapeOf: faceOf, nameOf, isLocal, openOne, refresh: () => refresh(), LOCAL }) : null;
     const TM = window.makeMateMarks ? window.makeMateMarks({ S, call, esc, draw: () => X.draw(), name: nowName, open: openOne, tell: (t) => X.tell(t) }) : null;
 
     // ── NEW GLOOPY, and the same window to change or delete one ──
     async function form(g) {
-      const used = list().map(shapeOf), shape = g ? shapeOf(g) : (SHAPES.find((c) => c[0] !== 'drip' && !used.includes(c[0])) || SHAPES[1])[0];
+      const used = list().map(shapeOf), tint = tintOf(g), shape = g ? shapeOf(g) : (SHAPES.find((c) => c[0] !== 'drip' && !used.includes(c[0])) || SHAPES[1])[0];
       const L = g ? null : LOCAL(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && (S.glCloud === false || (R && R.now('gloopy') === 'local'))), none = !g && !L && !!R && !R.phone && !PHU() ? noLocal() : '';
-      const seg = (v, n, i, on) => '<label><input type="radio" name="glsWhere" value="' + v + '"' + (on ? ' checked' : '') + ((v === 'cloud' ? S.glCloud === false : !L) ? ' disabled aria-describedby="glsNoLocal"' : '') + '><span>' + ic(i, 16) + n + '</span></label>';
-      const d = dialog(g ? 'Change ' + nameOf(g) : 'New Mate', '<div class="gls-big">' + fig(96, shape) + '</div>' +
-        '<fieldset class="gls-cols"><legend class="gls-sr-only">Icon</legend>' + SHAPES.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsShape" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === shape ? ' checked' : '') + '><span>' + fig(28, c[0]) + '</span></label>').join('') + '</fieldset>' +
+      const seg = (v, n, i, on) => '<label><input type="radio" name="glsWhere" value="' + v + '"' + (on ? ' checked' : '') + ((v === 'cloud' ? S.glCloud === false : !L) ? ' disabled aria-describedby="glsNoLocal"' : '') + '><span>' + ic(i, 18) + n + '</span></label>';
+      const d = dialog(g ? 'Change ' + nameOf(g) : 'New Mate', '<div class="gls-big">' + fig(PHU() ? 92 : 88, shape + ' ' + tint) + '</div>' +
+        '<fieldset class="gls-cols"><legend class="gls-sr-only">Icon</legend>' + SHAPES.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsShape" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === shape ? ' checked' : '') + '><span>' + fig(PHU() ? 32 : 27, c[0]) + '</span></label>').join('') + '</fieldset>' +
+        '<fieldset class="gls-tints"><legend class="gls-sr-only">Color</legend>' + TINTS.map((c) => '<label data-tint="' + c[0] + '" data-tip="' + c[1] + '"><input type="radio" name="glsTint" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === tint ? ' checked' : '') + '><span></span></label>').join('') + '</fieldset>' +
         '<label class="gls-l" for="glsName">Name</label><input id="glsName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Inbox" value="' + esc(g ? nameOf(g) : '') + '">' +
-        '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
+        '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="1" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
         (g && X.voice && X.voice() ? '<details class="mv-ed"><summary>Its voice</summary>' + X.voice().fields(g) + '</details>' : '') +
         // (The choice is the one kept by runs-on.js. Local where it can't be: greyed, with why.)
-        (L || none ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div>' + (none ? '<p class="gls-sub" id="glsNoLocal">Local: ' + none[0].toLowerCase() + none.slice(1) + '.</p>' : '') + '</fieldset>' : '') +
+        (L || none ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'pc', here) + '</div>' + (none ? '<p class="gls-sub" id="glsNoLocal">' + (/^Only/.test(none) ? 'Local is only in the desktop apps' : 'Local: ' + none[0].toLowerCase() + none.slice(1)) + '</p>' : '') + '</fieldset>' : '') +
         '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' +
         (g && SH && !S.glOff ? '<button type="button" class="gls-link gls-sharel" data-share>Share this Mate</button>' : '') +
-        (g ? '<button type="button" class="gls-del">' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '</button>' : ''));
+        (g ? '<button type="button" class="gls-del">' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '</button>' : ''), 'is-mate');
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
       const V = g && X.voice && X.voice(), vs = V && $('.mv-ed'), vs0 = vs && JSON.stringify(V.read(vs)); if (vs) V.bind(vs);
-      d.box.querySelectorAll('[name="glsShape"]').forEach((r) => { r.onchange = () => { $('.gls-big').innerHTML = fig(96, r.value); }; });
+      const val = (n) => $('[name="' + n + '"]:checked').value, job = $('#glsJob');
+      d.box.querySelectorAll('[name="glsShape"], [name="glsTint"]').forEach((r) => { r.onchange = () => { $('.gls-big').innerHTML = fig(PHU() ? 92 : 88, val('glsShape') + ' ' + val('glsTint')); }; });
+      // (The job's box is as tall as its words, up to a point.)
+      const grow = () => { job.style.height = 'auto'; job.style.height = Math.min(job.scrollHeight + 2, 190) + 'px'; }; job.addEventListener('input', grow); grow();
       if (L && R) d.box.querySelectorAll('[name="glsWhere"]').forEach((r) => { r.onchange = () => R.set('gloopy', r.value); });
-      name.focus(); if (g) name.select();
+      // (On a phone the keyboard waits until a box is tapped: it would lie over the critters.)
+      if (PHU()) $('[name="glsShape"]:checked').focus({ preventScroll: true }); else { name.focus(); if (g) name.select(); }
       let busy = false;
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return;
-        const o = { name: name.value.trim(), job: $('#glsJob').value.trim(), look: { shape: $('[name="glsShape"]:checked').value }, ...(vs && JSON.stringify(V.read(vs)) !== vs0 ? { sound: V.read(vs) } : {}) };
+        const o = { name: name.value.trim(), job: $('#glsJob').value.trim(), look: { shape: val('glsShape'), color: 'pick-' + val('glsTint') }, ...(vs && JSON.stringify(V.read(vs)) !== vs0 ? { sound: V.read(vs) } : {}) };
         if (!o.name) { d.err('Give it a name.'); return name.focus(); }
         if (o.job.length > LONG) { d.err(tooLong(o.job)); return $('#glsJob').focus(); }
         const local = g ? isLocal(g) : !!$('[name="glsWhere"][value="local"]:checked');
@@ -443,7 +454,7 @@
       const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || apps; } } else if (ws === null) wBad = say(r, 'What your Mates watch could not be read. Try again.'); if (wrap.isConnected) paint(); return r; };
       const wpost = async (b) => { const r = await call(W.AT, { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) wset(await call(W.AT)); return r; };
       const redo = async (b) => { const r = await wpost(b); if (r.status !== 200) { wBad = say(r, 'That did not work. Try again.'); if (wrap.isConnected) paint(); } return r; };
-      const wu = { esc, ic, long, nameOf, g, fig: (w) => fig(38, shapeOf(w)) };
+      const wu = { esc, ic, long, nameOf, g, fig: (w) => fig(38, faceOf(w)) };
       const more = { post: wpost, u: wu, apps: () => apps, log: () => (d && d.log) || [], plugins: () => X.plugins() };
       function paint() {
         const all = d ? [...(d.schedules || [])].sort((a, b) => (!!a.paused - !!b.paused) || (Number(a.next) || 9e15) - (Number(b.next) || 9e15)) : [];
@@ -452,7 +463,7 @@
           (bad ? '<p class="gls-err" role="alert">' + esc(bad) + '</p>' : '') +
           (d && d.paused ? '<p class="gls-sub">All of them are off. <button type="button" class="gls-link" id="glsAllOn">Turn them on</button></p>' : '') +
           (S.glOff ? '<p class="gls-none">' + OFF + '. Its schedules will be listed here.</p>' : !d ? (bad ? '' : '<p class="gls-sub" role="status">Loading…</p>') : !all.length ? (ws && ws.length ? '' : '<p class="gls-none">Nothing here yet. Press New, or tell a Mate “do this every morning” or “tell me when this is back in stock”.</p>') :
-            '<ul class="gls-list">' + all.map((x) => { const w = g(x); return '<li data-id="' + esc(x.id) + '"' + (x.paused ? ' class="is-off"' : '') + '>' + fig(38, shapeOf(w)) + '<div><b>' + esc(x.name) + '</b><span>' + esc(nameOf(w)) + ' · ' + esc(x.when || '').replace(/^./, (c) => c.toUpperCase()) + '</span><small>' + (x.paused || (d.paused && !x.here) ? 'Off' : x.next ? 'Next: ' + esc(long(x.next)) : '') + '</small></div>' +
+            '<ul class="gls-list">' + all.map((x) => { const w = g(x); return '<li data-id="' + esc(x.id) + '"' + (x.paused ? ' class="is-off"' : '') + '>' + fig(38, faceOf(w)) + '<div><b>' + esc(x.name) + '</b><span>' + esc(nameOf(w)) + ' · ' + esc(x.when || '').replace(/^./, (c) => c.toUpperCase()) + '</span><small>' + (x.paused || (d.paused && !x.here) ? 'Off' : x.next ? 'Next: ' + esc(long(x.next)) : '') + '</small></div>' +
               '<input type="checkbox" class="cd-switch" role="switch" aria-label="' + esc(x.name) + ' on"' + (x.paused ? '' : ' checked') + '><button type="button" class="gls-ib" data-edit aria-label="Change ' + esc(x.name) + '" data-tip="Change">' + ic('pen', 16) + '</button><button type="button" class="gls-ib" data-del aria-label="Delete ' + esc(x.name) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>'; }).join('') + '</ul>') +
           (S.glOff || (!(ws && ws.length) && !wBad) ? '' : '<h2 class="gls-h2">Watching</h2>' + (wBad ? '<p class="gls-err" role="alert">' + esc(wBad) + '</p>' : '') + (ws && ws.length ? W.rows(ws, wu, !!(d && d.paused)) : ''));
         wrap.append(hooks);
@@ -654,13 +665,13 @@
           who = 'you'; res.push(ph || !h.startsWith('<div class="cd-user') ? h : h.split(/(?=<div class="cd-user)/).map((x) => x.replace(/<\/div>\s*$/, () => me() + '</div>')).join('')); continue;
         }
         if (h.startsWith('<p class="gls-time">Scheduled: ')) who = ''; // (its own time came: a new answer)
-        else if (who !== 'mate' && ITS.test(h)) { who = 'mate'; res.push(ph ? '<p class="gls-nm">' + esc(nowName()) + '</p>' : '<div class="cd-aav gls-aav" aria-hidden="true">' + fig(28, shapeOf(S.project)) + '</div>'); }
+        else if (who !== 'mate' && ITS.test(h)) { who = 'mate'; res.push(ph ? '<p class="gls-nm">' + esc(nowName()) + '</p>' : '<div class="cd-aav gls-aav" aria-hidden="true">' + fig(28, faceOf(S.project)) + '</div>'); }
         res.push(h);
       }
       return res;
     }
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { home, menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, name: nowName, nameOf, ask, fig, shapeOf };
+    return { home, menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();
