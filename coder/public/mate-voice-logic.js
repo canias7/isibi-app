@@ -44,10 +44,11 @@
   const NO = ['no', 'nope', 'nah', 'not', 'don t', 'dont', 'never', 'cancel', 'stop', 'wait', 'hold on', 'but', 'unless', 'later', 'except', 'first', 'maybe', 'instead', 'pero', 'espera', 'mais', 'non', 'nein', 'nicht', 'aber', 'não', 'nao', 'mas', 'ma', 'нет', 'не', 'но', 'hayır', 'hayir', 'ama', 'tidak', 'jangan', 'tapi', 'không', 'nhưng', 'नहीं', 'मत', 'लेकिन', 'না', 'কিন্তু', 'いいえ', 'だめ', 'ダメ', 'でも', '아니요', '아니', '안돼', '하지만', '不', '不要', '不行', '不是', '但', '别', 'لا', 'لكن'];
   const FILL = new Set(['please', 'thanks', 'thank', 'you', 'that', 'that s', 's', 'fine', 'it', 'is', 'can', 'just', 'this', 'once', 'uh', 'um', 'oh', 'ah', 'mate', 'por', 'favor', 'bitte', 'merci', 'gracias', 'now', 'with', 'and', 'then', 'go', 'ahead', 'do', 'good', 'great', 'perfect', 'right', 'i', 'said', 'allow', 'le', 'the', 'all']);
   function yesNo(text) {
+    const all = String(text || '').toLowerCase().normalize('NFC').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
     const s = ' ' + String(text || '').toLowerCase().normalize('NFC').replace(/í/g, 'i').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim() + ' ', cjk = /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(s), flat = s.replace(/ /g, '');
     if (s.trim() === '') return '';
-    // (Written without spaces between words: the whole answer has to be one of them.)
-    if (cjk) { const has = (l) => l.some((w) => flat === w || flat === w + w); return has(YES) ? 'yes' : NO.some((w) => /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(w) && flat.startsWith(w)) ? 'no' : ''; }
+    // (Written without spaces between words: the whole answer has to be one of them, or several with nothing else.)
+    if (cjk) { const has = (l) => l.some((w) => flat === w || flat === w + w); return has(YES) || (all.length > 0 && all.every((w) => YES.includes(w))) ? 'yes' : NO.some((w) => /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(w) && flat.startsWith(w)) ? 'no' : ''; }
     const has = (w) => s.includes(' ' + w + ' ');
     if (NO.some(has)) return ['no', 'nope', 'nah', 'don t', 'dont', 'never', 'cancel', 'stop', 'non', 'nein', 'não', 'nao', 'нет', 'hayır', 'hayir', 'tidak', 'jangan', 'không', 'नहीं', 'না', 'لا'].some(has) && !YES.some((w) => w !== 'allow' && has(w)) ? 'no' : '';
     let rest = s; for (const w of [...YES].sort((a, b) => b.length - a.length)) rest = rest.split(' ' + w + ' ').join(' ').replace(/^ ?/, ' ').replace(/ ?$/, ' ');
