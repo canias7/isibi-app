@@ -5,7 +5,7 @@
 //  B4  an output style file edited mid-chat reaches Coder from the next message, as a note
 //  B6  an MCP task that ends while the chat is idle wakes the chat with its result
 //  B9  local connectors sign in with Go Farther's client document (CIMD) where the server reads them, else register
-//  B10 the last tick boxes are switches (connector parts, imports, feedback's conversation); question cards keep checkboxes, drawn round
+//  B10 the last tick boxes are switches (connector parts, feedback's conversation); question cards keep checkboxes, drawn round
 //  B11 Normal/Verbose view is one choice, remembered across chats and restarts
 // The model is stubbed and the servers are faked: no paid call is made.
 import { test } from "node:test";
@@ -233,7 +233,7 @@ test("B9 local connectors: Go Farther's client document where the server reads t
 
 test("B10 the last tick boxes are switches", () => {
   assert.match(PAGE, /data-part="[^"]*"[^>]*|class="cd-switch" role="switch"[^>]*data-part/);
-  for (const attr of ["data-part", "data-fb-tr", "data-imp"]) {
+  for (const attr of ["data-part", "data-fb-tr"]) {
     const at = PAGE.indexOf(attr + "=");
     assert.ok(at > 0, attr);
     const tag = PAGE.slice(PAGE.lastIndexOf("<input", at), PAGE.indexOf(">", at));

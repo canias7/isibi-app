@@ -1,6 +1,6 @@
 // THE CONNECTORS TAB'S ONE LIST (owner-approved mockups, 2026-12-14): GitHub, the account's web connectors and this computer's
-// connectors in one table (Type Web or Local); one + Add with a menu (Custom connector, Local connector, Import from another
-// app); the two Add pop-ups (one field, Advanced, Escape and Cancel close them; each sends the right body to the right place);
+// connectors in one table (Type Web or Local); one + Add with a menu (Custom connector, Local
+// connector); the two Add pop-ups (one field, Advanced, Escape and Cancel close them; each sends the right body to the right place);
 // no local chat: no Local rows, and the menu says why. CONN_SHOT=<dir> saves the five states, light and dark.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -76,7 +76,6 @@ const bridge = () => `(() => { window.__calls = [];
       if (path === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
       if (path === '/git/changes') return { status: 200, body: { ok: true, repo: false } };
       if (path === '/mcp') { window.__mcps = window.__mcps || [{ name: 'postgres', scope: 'local', kind: 'computer', shown: 'npx -y pg-mcp', saved: 'This project, just you', status: 'connected', tools: 3, toolList: [], removable: true }, { name: 'files', scope: 'local', kind: 'computer', shown: 'npx -y files-mcp', saved: 'This project, just you', status: 'connected', tools: 2, toolList: [], removable: true }, { name: 'Linear', scope: 'account', type: 'connector', status: 'connected', tools: 4 }];
-        if (/importable=1/.test(q.path)) return { status: 200, body: { ok: true, servers: [{ name: 'docs', kind: 'web', ok: true, shown: 'https://docs.dev/mcp' }] } };
         if (q.method === 'POST' && q.body && q.body.action === 'add') { window.__mcps = [...window.__mcps, { name: q.body.name, scope: q.body.scope, kind: q.body.kind, shown: q.body.url || q.body.command, saved: '', status: 'connected', tools: 1, toolList: [], removable: true }]; return { status: 200, body: { ok: true, added: q.body.name, servers: window.__mcps } }; }
         if (q.method === 'POST') return { status: 200, body: { ok: true, servers: window.__mcps } };
         return { status: 200, body: { ok: true, servers: window.__mcps } }; }
@@ -177,7 +176,7 @@ test("CL1 one list: GitHub and Linear are Web, this computer's are Local, each w
   } finally { await b.close(); }
 });
 
-test("CL2 + Add opens a menu: Custom connector, Local connector, Import from another app; keys move, Escape and a click outside close it", skip, async () => {
+test("CL2 + Add opens a menu: Custom connector, Local connector; keys move, Escape and a click outside close it", skip, async () => {
   const b = await chromium.launch();
   try {
     for (const dark of [false, true]) {
@@ -187,15 +186,14 @@ test("CL2 + Add opens a menu: Custom connector, Local connector, Import from ano
       await p.click(".cx-add");
       await p.waitForSelector(".cx-addmenu");
       assert.equal(await p.getAttribute(".cx-add", "aria-expanded"), "true");
-      assert.deepEqual(await p.$$eval(".cx-addmenu [role=menuitem]", (xs) => xs.map((x) => x.innerText.replace(/\s+/g, " ").trim())), ["Custom connector A tool on the internet that isn’t in Discover", "Local connector A program or address on this computer", "Import from another app Copy connectors from another app’s settings"]);
-      assert.equal(await p.locator(".cx-addmenu .cd-mdd-sep").count(), 1);
+      assert.deepEqual(await p.$$eval(".cx-addmenu [role=menuitem]", (xs) => xs.map((x) => x.innerText.replace(/\s+/g, " ").trim())), ["Custom connector A tool on the internet that isn’t in Discover", "Local connector A program or address on this computer"]);
+      assert.equal(await p.locator(".cx-addmenu .cd-mdd-sep").count(), 0);
       assert.equal(await p.evaluate(() => document.activeElement.textContent), "Custom connectorA tool on the internet that isn’t in Discover");
       await shot(p, "2-add-menu" + (dark ? "-dark" : "") + ".png");
       if (!dark) {
         await p.keyboard.press("ArrowDown"); assert.match(await p.evaluate(() => document.activeElement.textContent), /^Local connector/);
-        await p.keyboard.press("ArrowDown"); assert.match(await p.evaluate(() => document.activeElement.textContent), /^Import from another app/);
         await p.keyboard.press("ArrowDown"); assert.match(await p.evaluate(() => document.activeElement.textContent), /^Custom connector/);
-        await p.keyboard.press("ArrowUp"); assert.match(await p.evaluate(() => document.activeElement.textContent), /^Import/);
+        await p.keyboard.press("ArrowUp"); assert.match(await p.evaluate(() => document.activeElement.textContent), /^Local connector/);
         // Escape closes the menu only (the page stays), and + Add has the focus again.
         await p.keyboard.press("Escape");
         await p.waitForFunction(() => !document.querySelector(".cx-addmenu"));
@@ -205,12 +203,10 @@ test("CL2 + Add opens a menu: Custom connector, Local connector, Import from ano
         await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");
         await p.click(".pgx .cx-h");
         await p.waitForFunction(() => !document.querySelector(".cx-addmenu"));
-        // Enter on Import opens the old import flow, from the runner's list.
+        // Enter opens the one the keys are on.
         await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");
         await p.keyboard.press("End"); await p.keyboard.press("Enter");
-        await p.waitForSelector(".cx-lmimp [data-imp]");
-        assert.match(await p.textContent(".cx-lmimp"), /docs/);
-        await p.click(".cx-lmimp .cd-sure-no");
+        await p.waitForSelector(".cx-lmadd"); await p.click(".cx-lmadd .cd-sure-no");
       }
       assert.deepEqual(errors, []);
       await ctx.close();
@@ -326,7 +322,6 @@ test("CL5 no local chat: no Local rows; Local connector and Import are greyed wi
     assert.doesNotMatch(await p.textContent('.pgx-pane[data-hub-pane="connectors"]'), /On this computer/);
     await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");
     assert.equal(await p.getAttribute('.cx-addmenu [data-act="addlocal"]', "aria-disabled"), "true");
-    assert.equal(await p.getAttribute('.cx-addmenu [data-act="limport"]', "aria-disabled"), "true");
     assert.match(await p.textContent('.cx-addmenu [data-act="addlocal"]'), /Start a chat on this computer first/);
     assert.equal(await p.getAttribute('.cx-addmenu [data-act="addweb"]', "aria-disabled"), null);
     await p.keyboard.press("ArrowDown");

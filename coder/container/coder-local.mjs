@@ -1214,8 +1214,6 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (?pending=1: only the folder's shared servers still waiting for approval, read without starting any, for the
         // question a chat asks once before its first message. 2026-12-09.)
         if (/[?&]pending=1(?:&|$)/.test(String(path || ""))) return { status: 200, body: { pending: mcp.pending() } };
-        // (?importable=1: the servers in another app's settings file that can be imported, for the Connectors page. 2026-12-09.)
-        if (/[?&]importable=1(?:&|$)/.test(String(path || ""))) return { status: 200, body: mcp.importable() };
         const all = await withinMs(mcp.sync(), MCP_PAGE_MS);
         return { status: 200, body: { servers: Array.isArray(all) ? all : mcp.status() } };
       }

@@ -31,7 +31,7 @@ import { connectInline, lostError, RESOURCES_LISTED, RESPONSE_MAX } from "./code
 import { negotiateOn, probeMsFor, taskEndLine } from "./coder-mcp-client.mjs";
 import { errText, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX } from "./coder-mcperr.mjs";
 import { programToStart } from "./coder-winprog.mjs";
-import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, importableServers, importServers } from "./local-mcp-manage.mjs";
+import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } from "./local-mcp-manage.mjs";
 import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
@@ -904,11 +904,6 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       return readServers({ home, folder, env, plugins: pl, choices: choices(), trusted: trust }).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
     },
-    /** The other app's servers that can be imported (its settings file read now): { ok, why?, servers: [{ name, kind, shown, ok, why? }] }. */
-    importable() {
-      const r = importableServers({ home, platform, env });
-      return { ok: r.ok, ...(r.why ? { why: r.why } : {}), servers: r.servers.map(({ config, ...x }) => x) };
-    },
     status() {
       const list = rows.map((r) => {
         const l = live.get(r.key);
@@ -972,14 +967,6 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         writeChoices(choicesFile, c);
         await this.sync();
         return { ok: true };
-      }
-      // IMPORT FROM ANOTHER APP'S SETTINGS (`claude mcp add-from-claude-desktop`, 2026-12-09): the picked names.
-      if (a === "import") {
-        const scope = ["local", "user"].includes(String(body.scope || "local")) ? String(body.scope || "local") : "local";
-        const r = importServers({ home, folder, scope, names: body.names, platform, env });
-        if (!r.ok) return r;
-        await this.sync();
-        return { ok: true, added: r.added, skipped: r.skipped, scope };
       }
       const named = name === "all" ? rows : rows.filter((r) => r.name === name);
       if (!named.length) return { ok: false, why: "No MCP server named " + name };

@@ -4138,15 +4138,13 @@
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') + dChips() +
         '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + '</div>';
     };
-    // THE + ADD MENU (2026-12-14): a custom (web) connector, one on this computer, or import from another app's settings. The
-    // last two need a local chat on this computer (its runner), so without one they are greyed with why.
+    // THE + ADD MENU (2026-12-14): a custom (web) connector, or one on this computer, which needs a local chat here (its runner),
+    // so without one it is greyed with why. (Import from another app was taken out: the owner's decision, 2026-12-26.)
     const localWhy = () => !DESKTOP_LOCAL ? 'Only in the desktop app, in a local chat.' : !st.lm.p ? 'Start a chat on this computer first.' : '';
     const addMenu = () => {
       const why = localWhy();
       const item = (act, b, small) => '<button type="button" role="menuitem" class="cd-mdd-row" data-act="' + act + '"' + (why && act !== 'addweb' ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + esc(why && act !== 'addweb' ? why : small) + '</small></span></button>';
-      return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('addweb', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('addlocal', 'Local connector', 'A program or address on this computer') +
-        // (Not in Mates: the owner's decision, 2026-12-26. Coder keeps it.)
-        (hub && hub.gloopy ? '' : '<div class="cd-mdd-sep" role="separator"></div>' + item('limport', 'Import from another app', 'Copy connectors from another app’s settings')) + '</div>';
+      return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('addweb', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('addlocal', 'Local connector', 'A program or address on this computer') + '</div>';
     };
     const menuShut = (focusAdd) => { if (!st.menu) return; st.menu = false; paint(); if (focusAdd) { const a = page.querySelector('.cx-add'); if (a) a.focus(); } };
     const outside = (e) => { if (!page.isConnected) return document.removeEventListener('mousedown', outside, true); if (st.menu && !e.target.closest('.cx-addwrap')) menuShut(false); };
@@ -4432,12 +4430,11 @@
       if (what === 'open') { st.open = b.getAttribute('data-id'); st.note = ''; paint(); page.scrollTop = 0; return; }
       if (what === 'back') { st.open = ''; st.note = ''; return paint(); }
       if (what === 'add') { st.menu = !st.menu; paint(); if (st.menu) { const f = page.querySelector('.cx-addmenu [role=menuitem]:not([disabled])'); if (f) f.focus(); } return; }
-      if (what === 'addweb' || what === 'addlocal' || what === 'limport') { st.menu = false; paint(); if (what !== 'addweb' && localWhy()) return; }
+      if (what === 'addweb' || what === 'addlocal') { st.menu = false; paint(); if (what !== 'addweb' && localWhy()) return; }
       if (what === 'addweb') return addForm();
       if (what === 'ghopen') { st.open = 'github'; st.note = ''; paint(); page.scrollTop = 0; return; }
       if (what === 'lopen') { const x = lmRows()[Number(b.getAttribute('data-li'))]; if (x) { st.open = 'local:' + x.name; st.note = ''; paint(); page.scrollTop = 0; } return; }
       // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
-      if (what === 'limport') return mcpImportForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
       // (An add answers before a slow connection ends, 2026-12-11: the list is read again until nothing is "connecting".)
       if (what === 'addlocal') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); lmSettle(); });
       if (what === 'lunhide') { b.disabled = true; await lmDo({ action: 'disable', server: b.getAttribute('data-name') }, b.getAttribute('data-name') + ' on this computer is off. Chats here use the web connector.'); return paint(); }
@@ -10461,43 +10458,6 @@
   const MCP_KIND = { web: 'Web', computer: 'This computer' };
   const MCP_SAVE_FOR = [['local', 'This project (just me)'], ['project', 'This project (shared, a file in the folder)'], ['user', 'All my projects']];
   const MCP_RESET_SAID = 'Choices reset: this folder’s shared connectors will ask for approval again.';
-  /** "Import from another app's settings" (2026-12-09): the servers in that app's settings file, ticked to import. `done(servers, said)`. */
-  async function mcpImportForm(p, done) {
-    if (!p) return;
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmimp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import from another app’s settings');
-    box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Reading the connectors saved in another desktop app on ' + esc(p.computer || 'this computer') + '…</div>';
-    wrap.append(box); cxHost().append(wrap);
-    // (Escape closes it, as every other connector box: 2026-12-22.)
-    const esc1 = (e) => { if (!wrap.isConnected) return document.removeEventListener('keydown', esc1); if (e.key === 'Escape') { e.preventDefault(); end(); } };
-    const end = () => { document.removeEventListener('keydown', esc1); wrap.remove(); };
-    document.addEventListener('keydown', esc1);
-    wrap.onclick = (e) => { if (e.target === wrap) end(); };
-    const r = await mcpAsk(p, 'GET', null, '/mcp?importable=1');
-    const b = r && r.status === 200 && r.body ? r.body : null;
-    const list = b && Array.isArray(b.servers) ? b.servers : [];
-    const foot = (ok) => '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">' + (ok ? 'Cancel' : 'Close') + '</button>' + (ok ? '<button type="submit" class="cx-btn cx-btn-dark">Import</button>' : '') + '</div>';
-    if (!b || !b.ok || !list.length) {
-      box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">' + esc(!b ? 'The desktop app did not answer.' : !b.ok ? (b.why || 'The other app’s settings could not be read.') : 'No connectors were found in another app’s settings on this computer.') + '</div>' + foot(false);
-      box.querySelector('.cd-sure-no').onclick = end;
-      return;
-    }
-    box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Pick the connectors to add. They run on ' + esc(p.computer || 'this computer') + '.</div>' +
-      '<ul class="cx-lm-pend cx-lm-imp">' + list.map((x, i) => '<li><label><input type="checkbox" class="cd-switch" role="switch" data-imp="' + i + '"' + (x.ok ? ' checked' : ' disabled') + '> <b>' + esc(x.name) + '</b><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span></label>' + (x.shown ? '<code>' + esc(x.shown) + '</code>' : '') + (x.why ? '<div class="cd-mcp-warn">⚠ ' + esc(x.why) + '</div>' : '') + '</li>').join('') + '</ul>' +
-      '<label class="cx-lab" for="lmImpScope">Save for</label><select class="cd-sure-in" id="lmImpScope">' + MCP_SAVE_FOR.filter(([v]) => v !== 'project').map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select>' + foot(true);
-    box.querySelector('.cd-sure-no').onclick = end;
-    box.onsubmit = async (e) => {
-      e.preventDefault();
-      const names = [...box.querySelectorAll('[data-imp]:checked')].map((c) => list[Number(c.dataset.imp)].name);
-      if (!names.length) { box.querySelector('.cx-addnote').textContent = 'Tick at least one connector.'; return; }
-      const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Importing…';
-      const x = await mcpAsk(p, 'POST', { action: 'import', names, scope: box.querySelector('#lmImpScope').value });
-      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Import'; box.querySelector('.cx-addnote').textContent = (x && x.body && x.body.why) || 'The desktop app did not answer.'; return; }
-      end();
-      const added = x.body.added || [], skipped = x.body.skipped || [];
-      done(x.body.servers || null, (added.length ? 'Imported ' + added.join(', ') + '.' : 'Nothing was imported.') + (skipped.length ? ' Not imported: ' + skipped.map((s) => s.name + ' (' + s.why + ')').join('; ') : ''));
-    };
-  }
   /** The chat whose folder's connectors are shown: the open local chat on this computer, else the latest one here. */
   function mcpTarget() {
     if (S.project && localHere(S.project)) return S.project;

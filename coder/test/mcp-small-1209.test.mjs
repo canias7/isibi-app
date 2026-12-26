@@ -1,12 +1,10 @@
 // SMALL CONNECTOR MATCHES (owner, 2026-12-09; Claude Code's MCP docs, mcp.md):
 //  MS1 "Reset choices" (`claude mcp reset-project-choices`): the project's approvals and rejections of .mcp.json servers are
 //      forgotten, so they wait for approval again; settings-file approvals stay
-//  MS2 import from another app's settings (`claude mcp add-from-claude-desktop`): its file's standard path on a Mac and on
-//      Windows (none on Linux); names with other characters reported and skipped; a name already saved gets _1
+//  (MS2 and MS5 were Import from another app, taken out by the owner's decision, 2026-12-26: MS7)
 //  MS3 the 25,000-token output cap (MAX_MCP_OUTPUT_TOKENS as CODER_MAX_MCP_OUTPUT_TOKENS) and the 10,000-token warning
 //  MS4 local-mcp.mjs's header comment names ~/.coder.json, not the reference app's file
-//  MS5-MS6 real Chromium: the Connectors page's "Import from another app's settings" (list, tick, import) and /mcp's Reset
-//      choices and `/mcp reset-project-choices`. Screenshots (deviceScaleFactor 2) to docs/screens/ with MS_SHOTS=1.
+//  MS6 real Chromium: /mcp's Reset choices and `/mcp reset-project-choices`. Screenshots (deviceScaleFactor 2) to docs/screens/ with MS_SHOTS=1.
 // No paid calls: no model is asked, no MCP server is started for real.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -36,11 +34,6 @@ function computer() {
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(folder);
   return { top, home, folder, choicesFile: join(top, "mem", "mcp-choices.json"), done: () => rmSync(top, { recursive: true, force: true }) };
 }
-function otherApp(home, servers) {
-  const f = join(home, ...OTHER);
-  mkdirSync(dirname(f), { recursive: true });
-  writeFileSync(f, JSON.stringify({ mcpServers: servers }));
-}
 const noSpawn = () => { throw new Error("not on this test computer"); };
 
 test("MS1 reset-project-choices forgets approvals and rejections; settings approvals stay", async () => {
@@ -64,42 +57,6 @@ test("MS1 reset-project-choices forgets approvals and rejections; settings appro
   } finally { await mcp.close(); c.done(); }
 });
 
-test("MS2 import from another app's settings: paths, the list, skips and _1 suffixes", async () => {
-  assert.equal(M.otherAppConfigPath({ home: "/Users/ana", platform: "darwin" }), "/Users/ana/Library/Application Support/Claude/claude_desktop_config.json");
-  assert.equal(M.otherAppConfigPath({ home: "C:\\Users\\ana", platform: "win32", env: { APPDATA: "/appdata" } }), join("/appdata", "Claude", "claude_desktop_config.json"));
-  assert.equal(M.otherAppConfigPath({ home: "/home/ana", platform: "linux" }), "");
-  assert.equal(M.importableServers({ home: "/home/ana", platform: "linux" }).ok, false);
-  const c = computer();
-  try {
-    assert.deepEqual(M.importableServers({ home: c.home, platform: "darwin" }).servers, [], "no file: nothing to import");
-    otherApp(c.home, { files: { command: "npx", args: ["-y", "files-server"], env: { K: "v" } }, "my server": { command: "x" }, docs: { url: "https://docs.dev/mcp" } });
-    const l = M.importableServers({ home: c.home, platform: "darwin" });
-    assert.deepEqual(l.servers.map((x) => [x.name, x.kind, x.ok]), [["files", "computer", true], ["my server", "computer", false], ["docs", "web", true]]);
-    assert.match(l.servers[1].why, /letters, numbers/);
-    writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ projects: { [c.folder]: { mcpServers: { files: { command: "old" } } } } }));
-    const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, spawn: noSpawn, platform: "darwin" });
-    try {
-      const pub = mcp.importable();
-      assert.ok(pub.servers.every((x) => !("config" in x)), "the page gets no keys");
-      const r = await mcp.act({ action: "import", names: ["files", "my server", "docs"] });
-      assert.equal(r.ok, true);
-      assert.deepEqual(r.added, ["files_1", "docs"]);
-      assert.deepEqual(r.skipped.map((x) => x.name), ["my server"]);
-      const cj = JSON.parse(readFileSync(join(c.home, ".coder.json"), "utf8"));
-      assert.deepEqual(cj.projects[c.folder].mcpServers.files, { command: "old" });
-      assert.deepEqual(cj.projects[c.folder].mcpServers.files_1, { command: "npx", args: ["-y", "files-server"], env: { K: "v" } });
-      const u = await mcp.act({ action: "import", names: ["docs"], scope: "user" });
-      assert.deepEqual(u.added, ["docs"]);
-      assert.ok(JSON.parse(readFileSync(join(c.home, ".coder.json"), "utf8")).mcpServers.docs);
-      const p = await mcp.act({ action: "import", names: ["docs"], scope: "project" });
-      assert.equal(p.scope, "local", "never into the shared .mcp.json"); assert.ok(!existsSync(join(c.folder, ".mcp.json")));
-    } finally { await mcp.close(); }
-    const lin = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, spawn: noSpawn, platform: "linux" });
-    const no = await lin.act({ action: "import", names: ["docs"] });
-    assert.equal(no.ok, false); assert.match(no.why, /Mac or Windows/);
-  } finally { c.done(); }
-});
-
 test("MS3 the connector output cap: 25,000 tokens, CODER_MAX_MCP_OUTPUT_TOKENS, a warning at 10,000", () => {
   assert.equal(R.MCP_TOKENS_DEFAULT, 25_000);
   assert.equal(R.mcpTokens({}), 25_000);
@@ -120,9 +77,10 @@ test("MS7 the page's words name no other product", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
   const block = js.slice(js.indexOf("const MCP_RESET_SAID"), js.indexOf("/** One call to a chat's /mcp"));
   assert.ok(block.length > 100);
-  assert.match(js, /Import from another app’s settings/);
+  assert.doesNotMatch(js, /item\('limport|importable=1|mcpImportForm/, "Import is gone");
+  for (const f of ["local-mcp.mjs", "local-mcp-manage.mjs", "coder-local.mjs"]) assert.doesNotMatch(readFileSync(join(here, "..", "container", f), "utf8"), /importable|claude_desktop_config/, f + ": no other app's settings are read");
   assert.match(js, /reset-project-choices\)'\]/);
-  for (const b of [block, js.slice(js.indexOf("async function mcpImportForm"), js.indexOf("function mcpAddForm"))]) assert.doesNotMatch(b, /Claude|Anthropic|\.claude/);
+  assert.doesNotMatch(block, /Claude|Anthropic|\.claude/);
 });
 
 // ── THE PAGE IN REAL CHROMIUM ──────────────────────────────────────────────────────────────────────
@@ -153,7 +111,6 @@ function runnerFor(mcp) {
     calls.push([o.method, o.path, o.body]);
     if (p === "/mcp") {
       if (/pending=1/.test(qs || "")) return { status: 200, body: { pending: [] } };
-      if (/importable=1/.test(qs || "")) return { status: 200, body: mcp.importable() };
       if (o.method === "POST") { const r = await mcp.act(o.body || {}); return { status: r.ok ? 200 : 400, body: { ...r, servers: mcp.status() } }; }
       return { status: 200, body: { servers: await mcp.sync() } };
     }
@@ -201,48 +158,9 @@ function pageComputer() {
   writeFileSync(join(c.folder, ".mcp.json"), JSON.stringify({ mcpServers: { "team-db": { command: "/nowhere/team-db" } } }));
   mkdirSync(dirname(c.choicesFile), { recursive: true });
   writeFileSync(c.choicesFile, JSON.stringify({ rejected: ["team-db"] }));
-  otherApp(c.home, { files: { command: "npx", args: ["-y", "files-server"] }, docs: { url: "https://docs.dev/mcp" }, "my server": { command: "x" } });
   const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, spawn: noSpawn, platform: "darwin", fetchFn: async () => new Response("no", { status: 404 }) });
   return { c, mcp };
 }
-
-test("MS5 the Connectors page: Import from another app's settings", skip, async () => {
-  const { c, mcp } = pageComputer();
-  const run = runnerFor(mcp);
-  try {
-    await withBrowser(async (browser) => {
-      for (const dark of [false, true]) {
-        const { ctx, p, errors } = await site(browser, run.handler, { dark });
-        await openChat(p);
-        await p.evaluate(() => { history.pushState(null, '', '/plugins/connectors'); dispatchEvent(new PopStateEvent('popstate')); });
-        // (2026-12-14: Import is in + Add's menu, "Import from another app".)
-        await p.waitForSelector(".cx-one .cx-row[data-lrow]", { timeout: 15000 });
-        await p.click(".cx-add"); await p.waitForSelector('.cx-addmenu [data-act="limport"]:not([disabled])');
-        if (!dark) await shot(p, "mcp-import-button-1209-light.png", ".cx-addwrap");
-        await p.click('.cx-addmenu [data-act="limport"]');
-        await p.waitForSelector(".cx-lmimp [data-imp]");
-        const t = await p.textContent(".cx-lmimp");
-        assert.match(t, /files/); assert.match(t, /docs/); assert.match(t, /my server/); assert.match(t, /letters, numbers/);
-        assert.doesNotMatch(await p.textContent("body"), /Claude|Anthropic/);
-        assert.ok(await p.$('.cx-lmimp [data-imp="2"][disabled]'), "a name that can't be imported can't be ticked");
-        // (Its Import button was plain white: the window opened outside the app's own styles. 2026-12-26.)
-        const look = await p.$eval(".cx-lmimp [type=submit]", (e) => getComputedStyle(e).backgroundColor), no = await p.$eval(".cx-lmimp .cd-sure-no", (e) => getComputedStyle(e).backgroundColor);
-        assert.notEqual(look, no, "Import stands out from Cancel");
-        await shot(p, "mcp-import-1209-" + (dark ? "dark" : "light") + ".png", ".cx-lmimp");
-        if (!dark) {
-          await p.uncheck('.cx-lmimp [data-imp="1"]');
-          await p.click(".cx-lmimp [type=submit]");
-          await p.waitForSelector("text=Imported files.");
-          const cj = JSON.parse(readFileSync(join(c.home, ".coder.json"), "utf8"));
-          assert.deepEqual(Object.keys(cj.projects[c.folder].mcpServers), ["files"]);
-          await p.waitForSelector('.cx-one .cx-row[data-lrow]:has-text("files")');
-        } else await p.click(".cx-lmimp .cd-sure-no");
-        assert.deepEqual(errors, []);
-        await ctx.close();
-      }
-    });
-  } finally { await mcp.close(); c.done(); }
-});
 
 test("MS6 /mcp: Reset choices and /mcp reset-project-choices", skip, async () => {
   const { c, mcp } = pageComputer();

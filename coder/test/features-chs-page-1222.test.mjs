@@ -65,7 +65,6 @@ async function open(browser, { user = {}, shared = null, dark = false, W: width 
     if (s.off) return null;
     if (method === "POST") { s.acts.push(body); const r = await mcp.act(body || {}); return { status: r.ok ? 200 : 400, body: { ...r, servers: mcp.status() } }; }
     if (/pending=1/.test(path)) return { status: 200, body: { pending: mcp.pending() } };
-    if (/importable=1/.test(path)) return { status: 200, body: mcp.importable() };
     return { status: 200, body: { servers: await mcp.sync() } };
   });
   await ctx.addInitScript(`window.open = (u) => { (window.__opened = window.__opened || []).push(u); return null; };
@@ -186,8 +185,6 @@ test("CHP2 Add local connector: wrong addresses, a line of keys that can't be re
       await p.fill("#lmKeys", ""); await go(); await p.waitForSelector(".cx-lmadd", { state: "detached" });
       assert.match(await txt(row(p, "no-such-program-1222")), /Not working Reconnect$/);
       await openAdd(); await p.keyboard.press("Escape"); assert.equal(await p.locator(".cx-lmadd").count(), 0);
-      await p.click(".cx-add"); await p.click('[data-act="limport"]'); await p.waitForSelector(".cx-lmimp .cd-sure-no"); await p.keyboard.press("Escape");
-      assert.equal(await p.locator(".cx-lmimp").count(), 0, "Escape closes the import box too");
       assert.equal(await p.locator('.pgx-pane[data-hub-pane="connectors"] .cx-one').count(), 1, "and not the page");
       assert.deepEqual(x.errors, []);
     } finally { await x.done(); }

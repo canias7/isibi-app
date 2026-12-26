@@ -301,8 +301,6 @@
 .cd-sure .cx-lm-pend li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid #e8e8e8; font-size: 14px; }
 .cd-sure .cx-lm-pend code { flex-basis: 100%; font-size: 12px; color: #6a6a6a; word-break: break-all; }
 .cd-sure .cx-lmask { max-width: 480px; }
-.cd-sure .cx-lm-imp li label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.cd-sure .cx-lm-imp li .cd-mcp-warn { flex-basis: 100%; }
 /* Sharing a chat (batch 7 of "Go the reference app way", MISS-54): the Share window and the read-only view of a shared chat. */
 .cd-share-opts { display: grid; gap: 8px; margin: 10px 0 8px; }
 .cd-share-opt { display: grid; text-align: left; gap: 2px; font: inherit; font-size: 14px; border: 1px solid #e8e8e8; border-radius: 10px; padding: 9px 12px; background: #fff; color: #1e1e1e; cursor: pointer; }
@@ -3104,7 +3102,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-in, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-linkb { border: 0; background: none; padding: 0; font: inherit; color: #1e1e1e; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row { margin-top: 20px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmimp .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
+:is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 @media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
 /* (A PHONE'S WIDTH, 2026-12-22: a long status and its button left a name one letter wide. The name has its own line, its type and status under it.) */
 @media (max-width: 600px) { #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; } #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) .cx-name { grid-column: 1 / -1; overflow-wrap: anywhere; } #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) .cx-tcol { padding-left: 42px; } }
@@ -3839,7 +3837,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* The last tick boxes (2026-12-15, owner: "on and off switch better"): a connector's parts, imports and the feedback report's
    "Add the conversation". A question's answers are not switches (owner, 2026-12-15: "the questions dont need switches"): round markers, below. */
 #gfApp .cx-part > input.cd-switch[type="checkbox"] { margin-top: 1px; }
-#gfApp .cd-fbcard-tr > input.cd-switch[type="checkbox"], #gfApp .cx-lm-imp li label > input.cd-switch[type="checkbox"] { margin-right: 2px; }
+#gfApp .cd-fbcard-tr > input.cd-switch[type="checkbox"] { margin-right: 2px; }
 /* ROUND MARKERS ON A QUESTION WITH SEVERAL ANSWERS (owner, 2026-12-15, showing the single-answer card: "bro like this"): the
    multi-answer card looks like the single-answer one. Its tick boxes are drawn as the same round marker as the radio (a grey
    ring; picked, a dark ring with a dark dot), on Coder's card, Remote Control's copy and a connector's question. Still
