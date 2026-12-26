@@ -4248,6 +4248,8 @@ export function bigFilesWhy(big) {
   const names = big.slice(0, 5).map((f) => f.path + " (" + mb(f.size) + (f.commit ? ", in commit " + f.commit : "") + ")").join(", ") + (big.length > 5 ? " and " + (big.length - 5) + " more" : "");
   return "GitHub rejects files larger than 100 MB, and " + (big.length === 1 ? "this file is" : "these files are") + " in the commits to push: " + names + ". Remove " + (big.length === 1 ? "it" : "them") + " from the branch's commits (or track " + (big.length === 1 ? "it" : "them") + " with Git LFS), then push again.";
 }
+/** A push the Worker (coder-git.mjs GIT_BODY_MAX) or GitHub would not take for its size. */
+const PUSH_TOO_BIG = "these commits are over 95 MB, the most one push can carry. They are kept here. Take large files out of the branch's commits, then push again.";
 export async function pushRepo({ dir, repo, branch, token, headers = [], message, trailer = "", text = "", remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, root = PROJECT_ROOT, noPush = false, netWaits = GIT_NET_WAITS, commitOnly = false }) {
   const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
   // THE AUDIT (2026-11-06): a project folder that fails the check is refused
@@ -4323,7 +4325,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
   if (p.code !== 0) {
     const sha = committed ? (await gitIn(dir, ["rev-parse", "HEAD"], o)).stdout.trim() : "";
     const gh = ghLargeFiles(p.output);
-    return { ok: false, pushed: false, changed: committed, ...(sha ? { sha } : {}), why: gh.length ? bigFilesWhy(gh) : "could not push: " + p.output.slice(0, 300), unpushed: await unpushedCount(dir, o), ...(committed ? await commitFiles(dir, o) : {}), ...told };
+    return { ok: false, pushed: false, changed: committed, ...(sha ? { sha } : {}), why: gh.length ? bigFilesWhy(gh) : /\bHTTP 413\b/.test(p.output) ? PUSH_TOO_BIG : "could not push: " + p.output.slice(0, 300), unpushed: await unpushedCount(dir, o), ...(committed ? await commitFiles(dir, o) : {}), ...told };
   }
   const sha = (await gitIn(dir, ["rev-parse", "HEAD"], o)).stdout.trim();
   // What GitHub now has is origin's (the push goes by Coder's own address, which moves no ref here): nothing left unpushed.
