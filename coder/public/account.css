@@ -90,3 +90,9 @@ html.ph.ph-use { --ph-tabs: calc(35px + env(safe-area-inset-bottom, 0px) * .5); 
 .ac-uh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 19px; } .ph-veil .ac-usage .ac-dn { display: grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; background: var(--ac-pill); }
 /* A team's logo, or its first letter, in the card, the sheet and on its page (team.js draws it). */
 .ac-logo.tm-av.is-team { border-radius: 50%; } .tm-edlogo .tm-av { width: 76px; height: 76px; border-radius: 50%; font-size: 30px; font-weight: 500; }
+/* THE APP'S WINDOW MADE VERY NARROW (it has no phone's layout): the pages' names in a row at the top, the page under them. (2026-12-26) */
+@media (max-width: 760px) {
+  html:not(.ph) .cd-set-page { flex-direction: column; } html:not(.ph) .cd-set-nav { width: auto; flex: none; display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 10px 12px; border: 0; overflow-x: auto; }
+  html:not(.ph) .cd-set-top { margin: 0; padding: 0; } html:not(.ph) .cd-set-top b { display: none; } html:not(.ph) .cd-set-list { flex: none; flex-direction: row; } html:not(.ph) .cd-set-gap { display: none; } html:not(.ph) .cd-set-nav .cd-set-item { width: auto; flex: none; margin: 0; white-space: nowrap; }
+  html:not(.ph) .cd-set-main { padding: 24px 16px; }
+}
