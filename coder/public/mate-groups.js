@@ -111,7 +111,7 @@
       try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ }
       const g = known || rowOf(id) || { id, name: 'Group', members: [] }, d = drafts.get(id) || {}, el = document.createElement('section');
       el.className = 'mg'; el.setAttribute('aria-label', g.name);
-      V = { id, el, g: { events: null, queue: [], ...g }, under: S.project && S.project.id, local: g.where === 'local', files: d.files || [], reply: d.reply || null, sending: false, err: '', stick: true };
+      V = { id, el, g: { events: null, queue: [], ...g }, under: S.project && S.project.id, local: g.where === 'local', files: d.files || [], reply: d.reply || null, sending: false, err: d.err || '', stick: true };
       el.innerHTML = '<header class="mg-head"><button type="button" class="gf-rb mg-back ph-bk"' + (G.back() || ' aria-label="Menu">' + svg(I.menu, 22, 1.8)) + '</button><button type="button" class="mg-t gls-chip" data-tip="Name and members"></button><button type="button" class="gf-rb mg-dots" aria-label="Name and members" data-tip="Name and members">' + svg(I.dots, 22, 3.6) + '</button></header>' +
         '<div class="mg-log cd-log" role="log" aria-live="polite" tabindex="-1"><div class="mg-thread cd-thread"></div></div>' +
         '<div class="mg-foot"><div class="mg-at" role="listbox" aria-label="Mates in this group" hidden></div><div class="mg-above"></div><form class="mg-box" novalidate><div class="mg-files"></div><button type="button" class="mg-b" data-b="file" aria-label="Attach a file" data-tip="Attach a file or a picture">' + svg(I.plus, 21) + '</button><input type="file" multiple hidden><textarea id="mgIn" rows="1" placeholder="Message the group" aria-label="Message the group"></textarea><button type="button" class="mg-b" data-b="mic" aria-label="Dictate" aria-pressed="false" data-tip="Dictate">' + svg(I.mic, 21) + '</button><button type="submit" class="mg-go" aria-label="Send"></button></form><div class="gls-wh">' + svg(V.local ? I.pc : I.cloud, 15) + (V.local ? 'Local' : 'Cloud') + '</div></div>';
@@ -228,10 +228,13 @@
       const r = await api('/gloopy/groups/' + v.id + '/message', post({ text, mid, ...(files.length ? { files: files.map((f) => f.id) } : {}), ...(reply ? { reply: { who: reply.who, text: reply.text } } : {}) }), v.local);
       v.sending = false; v.wait = null;
       const ok = r.status === 200 && r.data && r.data.group; if (ok) v.unsent = null;
-      if (V !== v) { if (!ok) drafts.set(v.id, { text, files, reply }); return; }
-      if (ok) { take(r.data.group); return next(); }
-      v.err = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.'; if (!r.status) v.cutAt = Date.now();
-      if (!box.value) box.value = text; v.files = files; v.reply = reply; grow(); paint(); next();
+      if (ok) { if (V !== v) return; take(r.data.group); return next(); }
+      const why = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.';
+      // (Its words go back before what was written meanwhile, wherever the group is now: open, open again, or closed. 2026-12-26.)
+      const both = (t) => [text, t].filter((x) => x && x.trim()).join('\n');
+      if (!V || V.id !== v.id) { const d = drafts.get(v.id) || {}; if (d.files) d.files.unshift(...files); return void drafts.set(v.id, { text: both(d.text), files: d.files || files, reply: d.reply || reply, err: why }); }
+      const w = V, b = $('#mgIn'); if (w !== v) w.unsent = v.unsent;
+      b.value = both(b.value); w.files.unshift(...files); w.reply = w.reply || reply; w.err = why; if (!r.status) w.cutAt = Date.now(); grow(); paint(); next();
     }
     async function stop() {
       const v = V; v.sending = true; go(); const r = await api('/gloopy/groups/' + v.id + '/stop', post(), v.local); v.sending = false; if (V !== v) return;
