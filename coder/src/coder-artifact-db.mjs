@@ -90,6 +90,7 @@ export const isPrivatePath = (c) => String(c || "").startsWith(USERS_PREFIX);
 /** A collection name the store keeps: a plain one, or one under data/users/<id>. */
 export function collectionOk(c) {
   const s = String(c || "");
+  if (s === "__proto__") return false; // (in a plain object that is no name of its own: every object's prototype. 2026-12-26)
   if (/^[\w.-]{1,64}$/.test(s)) return true;
   if (!isPrivatePath(s)) return false;
   const parts = s.split("/");

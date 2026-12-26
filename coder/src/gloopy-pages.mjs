@@ -223,7 +223,7 @@ export const DOWNLOAD_SCRIPT = "<script>(function(){function dl(n,d,m){return ne
   "window.claude=Object.assign(window.claude||{},{download:dl})})();</script>";
 /** What a page's database may hold. */
 export const DB_DOCS_MAX = 1000, DB_BYTES_MAX = 1024 * 1024, DB_DOC_MAX = 64 * 1024;
-const DB_NAME = /^[\w.-]{1,64}$/;
+const DB_NAME = /^(?!__proto__$)[\w.-]{1,64}$/;
 const dbKey = (uid, id) => ["coder", uid, "artifacts", "db", id + ".json"].join("/");
 const appOrigin = (env) => String((env && (env.APP_ORIGIN || env.CODER_PUBLIC_URL)) || "https://gofarther.dev").replace(/\/+$/, "");
 /** The artifact's stored capabilities ({} when none). */
