@@ -282,6 +282,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
       const why = stuckPort(c, cwd);
       if (why) throw new Error("Port " + port + " is in use, and " + name + "'s script " + (why === "hard-coded" ? "has that port hard-coded" : "could not be read") + ", so it stays stopped. Free the port, remove the hard-coded value, or change port to match the script. (\"autoPort\": true works only for a script that reads PORT.)");
       do { port++; } while (port < 65536 && (await busy(port)));
+      if (port > 65535) throw new Error("Port " + c.port + " is in use, and no port after it is free. Free the port, or give " + name + " a lower one.");
     }
     const win = platform === "win32";
     let cmd, args;
