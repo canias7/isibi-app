@@ -118,7 +118,9 @@ export async function bootCheck({ config, driver, log = () => {}, image = "", me
 }
 async function bootOne({ config, driver, kind, log, image, memoryMb }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
-  const m = { name: "gl-selfcheck", slot: config.maxComputers + 1, key: newKey(), ...config.machines[kind], kind, diskGb: 5, account: "self-check" };
+  // (The spare slot. After maxComputers was made smaller the first ones past it may still hold somebody's computer.)
+  const held = new Set((driver.holders ? driver.holders() : []).filter((h) => h.name !== "gl-selfcheck").map((h) => h.slot)); let slot = config.maxComputers + 1; while (held.has(slot)) slot++;
+  const m = { name: "gl-selfcheck", slot, key: newKey(), ...config.machines[kind], kind, diskGb: 5, account: "self-check" };
   if (memoryMb && memoryMb < m.memoryMb) m.memoryMb = memoryMb;
   const how = image ? { image } : {};
   const listener = net.createServer((s) => s.end()); // (a service of this machine's, open on every address)
