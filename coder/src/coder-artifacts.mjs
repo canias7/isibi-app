@@ -27,7 +27,7 @@ import { watchersOf, dropNotices } from "./coder-artifact-share.mjs";
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readConnectors, sameConnector } from "./coder-mcp.mjs";
-import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
+import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, intoHead, dbChange, dropDb } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOfPage, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
@@ -258,7 +258,7 @@ export async function servePageContent(env, bucket, link, url, now = Date.now())
   if (sv && !latest) { const got = await readFile(bucket, f.uid, f.page, "index.html", sv); if (got.error) return nope(); source = new TextDecoder().decode(got.bytes); }
   const page = await withCapabilities(env, bucket, f.uid, f.page.id, mermaidText(source));
   // (Commenting on one element, group B: the picker goes in every page opened here.)
-  page.html = /<head[^>]*>/i.test(page.html) ? page.html.replace(/<head[^>]*>/i, (m) => m + PICKER_SCRIPT) : PICKER_SCRIPT + page.html;
+  page.html = intoHead(page.html, PICKER_SCRIPT);
   return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": contentCsp(page.csp || ARTIFACT_CSP), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store", ...(page.policy ? { "permissions-policy": page.policy } : {}) } });
 }
 

@@ -22,7 +22,7 @@ import { PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
 import { keepTypedData } from "./coder-page-types/index.mjs";
 import { dataIn } from "./coder-page-types/base.mjs";
-import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, ARTIFACT_CSP } from "./gloopy-pages.mjs";
+import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, intoHead, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
 export const FILES_LIMITS = Object.freeze({ text: 32 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 32 * 1024 * 1024 });
 export const ASSET_ID = /^[0-9a-f]{32}$/;
@@ -244,7 +244,7 @@ export async function serveArtifactFile(env, bucket, uid, id, pass, path, listOf
     if (old) return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(ARTIFACT_CSP).replace(/^sandbox [^;]*/, "sandbox allow-scripts") } });
     const page = await withCapabilities(env, bucket, uid, id, new TextDecoder().decode(got.bytes));
     // (Commenting on one element works on a page with files beside it too, 2026-12-22: the picker went in single-file pages only.)
-    page.html = /<head[^>]*>/i.test(page.html) ? page.html.replace(/<head[^>]*>/i, (m) => m + PICKER_SCRIPT) : PICKER_SCRIPT + page.html;
+    page.html = intoHead(page.html, PICKER_SCRIPT);
     return new Response(page.html, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(page.csp) } });
   }
   return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": "sandbox; default-src 'none'" } });

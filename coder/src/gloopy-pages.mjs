@@ -238,10 +238,16 @@ export async function dbPass(env, uid, id) {
   const k = (await placeShut(env, uid, { shared: true })) ? null : await passKey(env);
   return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("db:artifacts:" + uid + ":" + id))) : "";
 }
+/** A script put first in a page: in its head, or, with none written, after its html tag or doctype. (2026-12-26: "<header" was
+ * taken for the head, and with no head the script went before the doctype, which draws the page in the browser's old mode.) */
+export function intoHead(html, script) {
+  const at = /<head(?:\s[^>]*)?>/i.exec(html) || /<html(?:\s[^>]*)?>/i.exec(html) || /^\s*<!doctype[^>]*>/i.exec(html), n = at ? at.index + at[0].length : 0;
+  return html.slice(0, n) + script + html.slice(n);
+}
 /** The page with what its capabilities need: { html, csp } (always the artifacts' rules, ARTIFACT_CSP). */
 export async function withCapabilities(env, bucket, uid, id, html) {
   const caps = await artifactCapabilities(bucket, uid, id);
-  const inject = (h, script) => (/<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, (m) => m + script) : script + h);
+  const inject = intoHead;
   let out = html, csp = ARTIFACT_CSP;
   if (caps.downloads) out = inject(out, DOWNLOAD_SCRIPT);
   // (db too, live test 2026-12-02: its data/users/ rows go through the signed-in wrapper's bridge, window.claude._cap.)
