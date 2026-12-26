@@ -241,6 +241,15 @@ export async function ghPages(token, path, { fetchFn = fetch, read = gh, pages =
 }
 
 /**
+ * EVERY BRANCH OF A REPOSITORY, to 1,000 (2026-12-26: only GitHub's first 100, by name, were read, and Coder's own coder/ branches
+ * filled them, so a repository's others could not be picked or searched for): { ok, names, more? }.
+ */
+export async function branchNames(token, repo, fetchFn = fetch) {
+  const r = await ghPages(token, "/repos/" + repo + "/branches", { fetchFn, read: ghRead, pages: 10 });
+  return { ok: r.ok || r.data.length > 0, names: r.data.map((b) => String((b && b.name) || "")), ...(r.more || !r.ok ? { more: true } : {}) };
+}
+
+/**
  * The repositories this user let Coder use (through the app's installations): `[{ repo, branch, private,
  * readOnly? }]`. `readOnly`: GitHub says this user may read it but not push to it (owner item 5).
  */

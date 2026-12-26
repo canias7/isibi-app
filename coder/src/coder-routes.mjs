@@ -389,7 +389,7 @@ import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm,
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
-import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
+import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
 const MAX_PROJECTS = 50;
@@ -2339,12 +2339,12 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!REPO.test(repo)) return json({ error: "pick one of your GitHub projects" }, 400);
       const t = await userToken(env, bucket, uid, { fetchFn });
       if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
-      const [r, b] = await Promise.all([ghRead(t.token, "/repos/" + repo, { fetchFn }), ghRead(t.token, "/repos/" + repo + "/branches?per_page=100", { fetchFn })]);
+      const [r, b] = await Promise.all([ghRead(t.token, "/repos/" + repo, { fetchFn }), branchNames(t.token, repo, fetchFn)]);
       if (!r.ok) return json({ error: r.status === 404 ? "GitHub shows you no project named " + repo + "." : "GitHub could not be reached" }, r.status === 404 ? 404 : 502);
-      if (!b.ok || !Array.isArray(b.data)) return json({ error: "GitHub could not list the branches" }, 502);
+      if (!b.ok) return json({ error: "GitHub could not list the branches" }, 502);
       const base = String((r.data && r.data.default_branch) || "main");
-      const names = b.data.map((x) => String((x && x.name) || "")).filter((n) => BRANCH.test(n) && !n.startsWith("coder/"));
-      return json({ ok: true, base, branches: [...new Set([...(BRANCH.test(base) ? [base] : []), ...names])].slice(0, 100) });
+      const names = b.names.filter((n) => BRANCH.test(n) && !n.startsWith("coder/"));
+      return json({ ok: true, base, branches: [...new Set([...(BRANCH.test(base) ? [base] : []), ...names])] });
     }
     return json({ error: "not found" }, 404);
   }
@@ -4719,12 +4719,12 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
     const at = repoOf(meta, url.searchParams.get("repo"));
     if (!at) return json({ error: "that repository is not in this chat" }, 404);
-    const r = await ghRead(t.token, "/repos/" + at.repo + "/branches?per_page=100", { fetchFn });
-    if (!r.ok || !Array.isArray(r.data)) return json({ error: "GitHub could not list the branches" }, 502);
+    const r = await branchNames(t.token, at.repo, fetchFn);
+    if (!r.ok) return json({ error: "GitHub could not list the branches" }, 502);
     // `all`: for Compare against, every branch but this chat's own (other chats' too); else none of Coder's.
     const all = url.searchParams.get("all") === "1";
-    const names = r.data.map((b) => String((b && b.name) || "")).filter((n) => BRANCH.test(n) && (all ? n !== at.branch : !n.startsWith("coder/")));
-    return json({ ok: true, base: at.base, branches: [...new Set([at.base, ...names])].slice(0, 100) });
+    const names = r.names.filter((n) => BRANCH.test(n) && (all ? n !== at.branch : !n.startsWith("coder/")));
+    return json({ ok: true, base: at.base, branches: [...new Set([at.base, ...names])] });
   }
   // SEVERAL REPOSITORIES IN ONE CHAT, like Claude Code (its docs, read 2026-11-06:
   // "You can add multiple repositories"; owner: "Finish all this"): up to 3 more,
