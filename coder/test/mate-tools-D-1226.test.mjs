@@ -10,6 +10,7 @@ import * as SS from "../src/gloopy-schedules.mjs";
 import { checkWatch } from "../container/gloopy-watch.mjs";
 import { watchAsk, watchesKey, WATCH_DUE } from "../src/gloopy-watches.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
+import { filesFor } from "../container/gloopy-coder.mjs";
 import { mateEffort } from "../container/gloopy-effort.mjs";
 import { socialTools } from "../container/mate-social.mjs";
 import * as M from "../container/mate-core.mjs";
@@ -155,4 +156,16 @@ test("D13 on this computer: a file given to a group is there for each of its Mat
   const H = w.makeGloopyHere({ S: S2, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED: null, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, saving: () => false, readB64: async () => "QQ==", turn: async (id, o) => { took.push([id, (o.items[0].att || []).length]); return true; } });
   const f = (await H.api("/projects/local-a/files", { method: "PUT", raw: { name: "plan.pdf", size: 1 } })).data.file; assert.ok(f.id);
   for (const id of ["local-a", "local-b"]) assert.equal((await groups.message(id, { text: "Read it", files: [f.id], passed: true })).status, 200); assert.deepEqual(took, [["local-a", 1], ["local-b", 1]]);
+});
+
+test("D14 the chat names the schedule or web address that was changed, paused or stopped, never its id", () => with_(async (r) => {
+  await post(r, { add: { chat: G, ...day() } }); const [{ id }] = await kept(r); await turn(r, [[call("webhook", { action: "add", name: "Orders", task: "Read it." })]]);
+  await turn(r, [[edit(id, { time: "08:00" }), call("schedule", { action: "pause", id }), call("schedule", { action: "resume", id: "snope" }), call("schedule", { action: "remove", id })], [call("webhook", { action: "remove", id: r.bucket.read("coder/u1/gloopy/webhooks.json")[0].id })]], { text: "Tidy up" });
+  assert.deepEqual(r.events(G).filter((e) => e.type === "bash" && ["schedule", "webhook"].includes(e.tool)).slice(-5).map((e) => [e.verb, e.command]), [["Changed a schedule", "News"], ["Paused a schedule", "News"], ["Resumed a schedule", ""], ["Stopped", "News"], ["Stopped a webhook", "Orders"]]);
+}));
+
+test("D15 files for Coder given as anything but names are refused: it never starts without them and says it has them", async () => {
+  const read = async (p) => (p === "plan.pdf" ? { name: "plan.pdf", data: "QQ==" } : { error: "it is not there" });
+  for (const bad of [[{ name: "plan.pdf" }], { name: "plan.pdf" }, 5, ["plan.pdf", null]]) assert.match((await filesFor(bad, { read })).error, /list of names/);
+  for (const good of [["plan.pdf"], "plan.pdf"]) assert.equal((await filesFor(good, { read })).attach[0].name, "plan.pdf"); assert.match((await filesFor(["計画 📄.pdf"], { read })).error, /“計画 📄\.pdf” could not be read: it is not there/);
 });

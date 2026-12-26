@@ -10572,7 +10572,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const args = c.args || {};
         const act = ["add", "list", "remove"].includes(args.action) ? args.action : "";
         const mine = (hooksNow = hooksNow || (Array.isArray(webhooks) ? webhooks : []).filter((x) => x && HOOK_ID.test(String(x.id || ""))));
-        emit({ type: "bash", id: c.id, tool: "webhook", verb: act === "add" ? "Set up a webhook" : act === "remove" ? "Stopped a webhook" : "Looked at webhooks", command: act === "add" ? plain(String(args.name || "")).slice(0, 60) : act === "remove" ? plain(String(args.id || "")).slice(0, 30) : "" });
+        emit({ type: "bash", id: c.id, tool: "webhook", verb: act === "add" ? "Set up a webhook" : act === "remove" ? "Stopped a webhook" : "Looked at webhooks", command: act === "add" ? plain(String(args.name || "")).slice(0, 60) : act === "remove" ? plain(String((mine.find((x) => x.id === String(args.id || "")) || {}).name || "")).slice(0, 60) : "" }); // (its name: an id says nothing to the person)
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!act) { no("error: action is add, list or remove"); continue; }
         if (act === "list") { const out = mine.length ? mine.map(webhookLine).join("\n") : "no webhooks yet"; emit({ type: "result", id: c.id, code: 0, output: out }); reply(out); continue; }
@@ -10699,7 +10699,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const mine = (schedNow = schedNow || (Array.isArray(schedules) ? schedules : []).filter((x) => x && typeof x.id === "string" && x.id).map((x) => ({ ...x })));
         const keepNew = (spec) => { scheduleAdds.push(spec); mine.push({ ...shownSchedule({ ...spec, next: nextRun(spec, now()) }), id: "new" + ++schedNew, spec, ...(Number.isFinite(spec.once) ? { self: true } : {}) }); };
         const wake = act === "add" && ((args.in_minutes !== undefined && args.in_minutes !== null && args.in_minutes !== "") || !!args.at);
-        emit({ type: "bash", id: c.id, tool: "schedule", verb: wake ? "Will come back" : act === "add" ? "Scheduled" : act === "remove" ? "Stopped" : act === "edit" ? "Changed a schedule" : act === "pause" ? "Paused a schedule" : act === "resume" ? "Resumed a schedule" : "Looked at schedules", command: act === "add" ? plain(String(args.name || "")).slice(0, 80) : ["remove", "edit", "pause", "resume"].includes(act) ? plain(String(args.id || "")).slice(0, 40) : "" });
+        emit({ type: "bash", id: c.id, tool: "schedule", verb: wake ? "Will come back" : act === "add" ? "Scheduled" : act === "remove" ? "Stopped" : act === "edit" ? "Changed a schedule" : act === "pause" ? "Paused a schedule" : act === "resume" ? "Resumed a schedule" : "Looked at schedules", command: act === "add" ? plain(String(args.name || "")).slice(0, 80) : ["remove", "edit", "pause", "resume"].includes(act) ? plain(String((mine.find((x) => x.id === String(args.id || "")) || {}).name || "")).slice(0, 80) : "" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!act) { no("error: action is add, list, edit, pause, resume or remove"); continue; }
         // PAUSED, OR GOING AGAIN, WHEN THE OWNER ASKS (the audit, 2026-11-10): applied when the turn ends; going again only

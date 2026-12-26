@@ -58,6 +58,8 @@ export const attachOf = (l) => (Array.isArray(l) ? l : []).filter((f) => f && ty
  */
 export async function filesFor(want, { kept = [], pictures = [], read }) {
   const list = [...new Set((Array.isArray(want) ? want : typeof want === "string" ? [want] : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()))];
+  // (Anything else was left out without a word, and Coder began without the file. 2026-12-26.)
+  if (Array.isArray(want) ? want.some((x) => typeof x !== "string") : typeof want !== "string") return { error: "files is a list of names, each as text: a file's name or path, or pictures" };
   const attach = []; let bytes = 0;
   const add = (f, size) => { attach.push(f); bytes += size; };
   for (const w of list) {
