@@ -73,3 +73,9 @@ run("the number of unread comes with each message: a Mate’s answer counts once
   await L.say(all, "@Rosa look"); assert.equal(n(), 2); await w.pass(t, 1000); await w.ai.turn(al.place, ROSA, "done", "Here"); await w.pass(t, 6000); assert.equal(n(), 2);
   const m = (await L.say(all, "oops")).d.m; assert.equal(n(), 3); await L.post("/delete", { id: m.id }); assert.equal(n(), 2);
 });
+run("a shared chat too long for a copy says that its start is not there", async (w) => {
+  const { al, A, L } = await shop(w), all = await L.all(), big = "coder/" + al.place + "/chat-9/";
+  const put = async (n) => { await w.bucket.put(big + "meta.json", JSON.stringify({ id: "chat-9", title: "Long", status: "idle" })); await w.bucket.put(big + "events.json", JSON.stringify(Array.from({ length: n }, (_, i) => ({ type: "user", text: i + " " + "x".repeat(15000) })))); };
+  const look = async (nonce) => (await A.get("/shared/" + (await L.post("/share", { chat: all, what: "chat-9", nonce })).d.m.share.id)).d;
+  await put(3); assert.equal((await look("share-0001")).cut, undefined); await put(300); const d = await look("share-0002"); assert.equal(d.cut, true); assert.match(d.events.at(-1).text, /^299 /);
+});

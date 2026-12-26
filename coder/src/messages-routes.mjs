@@ -94,7 +94,7 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
     }
     if (third && what === "files") return fileOut(await ask("file", { id: third }));
     if (third && what === "pic") { const f = await ask("pic", { chat: third }), b = f.ok ? await kept(picKey(id, third), AT.pic(third), f.plain) : null; return b ? bytesOut(b, sniffImage(b) || "image/jpeg", "") : refuse(f.ok ? { why: "gone" } : f); }
-    if (third && what === "shared") { const f = await ask("shared", { id: third }), b = f.ok ? await kept(shareKey(id, third), AT.share(f.chat, third), f.plain) : null, d = b && JSON.parse(new TextDecoder().decode(b)); return d ? json({ ok: true, title: d.title, kind: d.kind, at: d.at, by: f.by, events: d.events }) : refuse(f.ok ? { why: "gone" } : f); }
+    if (third && what === "shared") { const f = await ask("shared", { id: third }), b = f.ok ? await kept(shareKey(id, third), AT.share(f.chat, third), f.plain) : null, d = b && JSON.parse(new TextDecoder().decode(b)); return d ? json({ ok: true, title: d.title, kind: d.kind, at: d.at, by: f.by, events: d.events, ...(d.cut ? { cut: true } : {}) }) : refuse(f.ok ? { why: "gone" } : f); }
     return json({ error: "not found" }, 404);
   }
   if (m !== "POST" || parts.length !== 2) return json({ error: "method" }, 405);
@@ -163,7 +163,7 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
     if (local) { if (!Array.isArray(b.events) || !b.events.length) return refuse({ why: "local" }); events = readable(b.events); }
     else events = await wordsOf(bucket, me.place, cid);
     const title = String((mate ? meta.name : meta.title) || (local && b.title) || meta.name || "Chat").replace(/\s+/g, " ").slice(0, 120), d = { title, kind: mate ? "mate" : "coder", at: Date.now(), events };
-    while (d.events.length > 1 && JSON.stringify(d).length > M.shareMax) d.events = d.events.slice(Math.ceil(d.events.length / 4));
+    while (d.events.length > 1 && JSON.stringify(d).length > M.shareMax) { d.events = d.events.slice(Math.ceil(d.events.length / 4)); d.cut = true; }
     await bucket.put(shareKey(id, s.id), await (await seal()).bytes(new TextEncoder().encode(JSON.stringify(d)), AT.share(b.chat, s.id)), NO_KIND);
     const drop = () => bucket.delete(shareKey(id, s.id)).catch(() => {});
     let r; try { r = await ask("send", { chat: b.chat, text: b.text || "", reply: b.reply || "", nonce: b.nonce, share: { id: s.id, kind: d.kind, title } }); } catch (e) { await drop(); throw e; }
