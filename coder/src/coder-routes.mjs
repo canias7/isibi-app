@@ -362,7 +362,7 @@ import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, co
 import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, toolPermission, modeOf, permissionOn, permissionLabel } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
-import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
+import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl, sharedHtml } from "./coder-artifacts.mjs";
 import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
@@ -2050,7 +2050,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "artifact-files" && parts.length >= 4 && request.method === "GET") return serveArtifactFile(env, bucket, unescaped(parts[1]), parts[2], parts[3], parts.slice(4).join("/") + (url.pathname.endsWith("/") && parts.length > 4 ? "/" : ""), (u) => artifactsOf(bucket, u));
   if (parts[0] === "artifact-asset" && parts.length === 4 && request.method === "GET") return serveArtifactAsset(bucket, unescaped(parts[1]), parts[2], parts[3]);
   if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") { const u = unescaped(parts[1]), one = PAGE_ID_RE.test(parts[2]) && /^[\w-]{1,80}$/.test(u) ? (await artifactsOf(bucket, u)).find((x) => x.id === parts[2]) : null; if (one && one.public === true && (await servedWithFiles(bucket, u, one))) { const to = await filesAddress(env, u, one.id, { pub: true }); if (to && url.searchParams.get("k") === to.split("/k.")[1].split("/")[0]) return Response.redirect(to, 302); } }
-  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") return servePublicArtifact(env, bucket, unescaped(parts[1]), parts[2], url);
+  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") return servePublicArtifact(env, bucket, unescaped(parts[1]), parts[2], url, async () => sharedHtml(bucket, unescaped(parts[1]), (await artifactsOf(bucket, unescaped(parts[1]))).find((x) => x.id === parts[2])));
   // ── WHAT A PAGE'S OWN LINK SHOWS (owner, 2026-11-30; gofarther.dev/page/<link>): a public page for anyone, a private one only
   // for its owner, signed in and in CODER_USERS (the same checks as below); anyone else gets the same plain "not there". ──
   if (parts[0] === "page-link" && parts.length === 2 && request.method === "GET") return pageLinkInfo(env, bucket, parts[1], async () => {

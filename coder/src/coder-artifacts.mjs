@@ -156,6 +156,12 @@ const linkPass = (env, uid, id, until, ns) => pagePass(env, uid, (ns === "gloopy
  * always shares its newest version). -> the version shared, or 0 for the newest.
  */
 export const sharedVersionOf = (p) => { const n = Number(p && p.shareVersion); return Number.isInteger(n) && n >= 1 && n < (Number(p.version) || 1) ? n : 0; };
+/** The HTML of the version shared, or "" when the newest is. */
+export async function sharedHtml(bucket, uid, page) {
+  const n = page && !(await servedWithFiles(bucket, uid, page)) ? sharedVersionOf(page) : 0;
+  const got = n ? await readFile(bucket, uid, page, "index.html", n) : null;
+  return got && got.bytes ? new TextDecoder().decode(got.bytes) : "";
+}
 const latestPass = (env, uid, id, until) => pagePass(env, uid, "link-latest:" + id, until, ARTIFACTS_NS);
 
 /**
@@ -304,6 +310,8 @@ export const artifactsOf = (bucket, uid) => rawList(bucket, uid);
 export const titleQuery = (q) => (typeof q === "string" ? q.trim().slice(0, 200).toLowerCase() : "");
 /** Whether a page's title holds the search (any page, for none). */
 export const titleHas = (p, q) => !q || String((p && p.title) || "").toLowerCase().includes(q);
+/** What someone else's page takes by its link: with any role, and with the editor role. */
+const LINK_READS = ["get", "read", "file", "files", "assets", "versions", "profiles"], LINK_EDITS = ["publish", "restore", "asset_upload", "asset_copy", "asset_delete"];
 export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null, cloudPaused = false } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
@@ -327,17 +335,30 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     for (const k of ["bytes", "htmlBytes"]) if (body[k]) Object.defineProperty(rest, k, { value: body[k], enumerable: false });
     if (f.uid === uid) return artifactNow(env, bucket, uid, meta, rest, { now, chat, actor, cloudPaused });
     if (op === "delete" || op === "db") return { error: "error: only the page's owner can " + (op === "delete" ? "delete it" : "change its database") };
+    // (Every call by its role, 2026-12-26: only delete, db and publish were looked at here.)
+    if (!LINK_READS.includes(op) && !LINK_EDITS.includes(op)) return { error: "error: only the page's owner can do that" };
+    if (op !== "publish" && LINK_EDITS.includes(op) && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be changed" };
     if (op === "publish" && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be updated: publish a separate artifact instead" };
-    if (op === "publish") { delete rest.public; delete rest.capabilities; delete rest.contract; }
+    if (op === "publish") { delete rest.public; delete rest.capabilities; delete rest.contract; delete rest.pin; }
+    // (The version the owner chose to share, as on the page's own link: anyone but the owner and editors gets that one.)
+    const sv = roleAtLeast(role, "editor") || (await servedWithFiles(bucket, f.uid, f.page)) ? 0 : sharedVersionOf(f.page);
+    if (sv && (op === "read" || op === "file")) {
+      if (rest.ver !== undefined && Number(rest.ver) !== sv) return { error: "error: version " + sv + " of “" + f.page.title + "” is the one shared with this account." };
+      rest.ver = sv;
+    }
     const r = await artifactNow(env, bucket, f.uid, meta, rest, { now, chat: uid + ":" + chat, actor: me, cloudPaused });
     if (!r.ok) return r;
+    if (sv) { if (r.version) r.version = sv; if (r.newest) r.newest = sv; if (Array.isArray(r.versions)) r.versions = r.versions.filter((v) => Number(v.version) === sv); }
     const prof = await getJson(bucket, "coder/" + f.uid + "/profile.json");
     const out = { ...r, url: pageLinkUrl(env, body.link), path: pageLinkUrl(env, body.link), shared: true, role, owner: nameOf(prof && prof.email), text: String(r.text || "").replace("It is private to the owner, who opens it from its card in the chat.", "It is " + nameOf(prof && prof.email) + "'s page, shared with this account as " + role + ".") };
     delete out.link;
     if (!roleAtLeast(role, "editor")) { delete out.capabilities; delete out.dbRules; }
     return out;
   }
-  const list = await rawList(bucket, uid);
+  const all = await rawList(bucket, uid);
+  // (Someone else at work on this page sees only it and the design system it already uses, never the owner's other pages.)
+  const at = me.uid === uid ? null : all.find((p) => p.id === body.id);
+  const list = me.uid === uid ? all : all.filter((p) => at && (p.id === at.id || p.id === at.designSystem));
   if (op === "quickstart") return quickstartAnswer(body.intent, list, { designSystems: body.design_systems !== false });
   // (Paging and type_query, 2026-12-02: src/coder-artifact-paging.mjs.)
   if (op === "types" || (op === "list" && body.scope === "types")) {

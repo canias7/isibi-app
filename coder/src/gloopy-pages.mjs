@@ -178,7 +178,7 @@ export async function publicAddress(env, uid, id) {
  * AN ARTIFACT, OPENED FROM ITS PUBLIC LINK (no sign-in): only while it is marked public (taking the link away turns it
  * off), with the artifacts' rules (ARTIFACT_CSP); anything wrong is a plain "not found".
  */
-export async function servePublicArtifact(env, bucket, uid, id, url) {
+export async function servePublicArtifact(env, bucket, uid, id, url, shared = null) {
   const nope = () => new Response("This page is not shared, or no longer exists.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const given = String(url.searchParams.get("k") || "");
   if (!PAGE_ID.test(id) || !uid || !/^[\w-]{1,80}$/.test(uid) || !given) return nope();
@@ -191,7 +191,8 @@ export async function servePublicArtifact(env, bucket, uid, id, url) {
   if (!p || p.public !== true) return nope();
   const o = await bucket.get(fileKey(uid, id, "artifacts"));
   if (!o) return nope();
-  const page = await withCapabilities(env, bucket, uid, id, await o.text());
+  // (`shared`: the HTML of the one version its owner shares, when that is not the newest.)
+  const page = await withCapabilities(env, bucket, uid, id, (shared && (await shared())) || (await o.text()));
   return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": page.csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store" } });
 }
 
