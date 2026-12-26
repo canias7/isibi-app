@@ -26,6 +26,7 @@ export const countedSeconds = (claimed, bytes) => Math.max(Math.ceil(Number(clai
 export const VOICE_LANGS = Object.freeze(["cs", "da", "nl", "en", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "no", "pl", "pt", "ru", "es", "sv", "tr", "uk"]);
 const AUDIO_TYPES = /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac|x-m4a)(;.*)?$/i;
 
+import { bodyUpTo } from "./host-cloud.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { hold, stopWords } from "./plan-meter.mjs";
 import { DICTATION_SECOND } from "./plan-config.mjs";
@@ -63,8 +64,8 @@ export async function transcribeRoute(request, env, bucket, uid, url, now = Date
   if (rid && !/^[a-z0-9]{8,32}$/.test(rid)) return json({ error: "That recording id is not valid." }, 400);
   if (interim && !rid) return json({ error: "A live update needs its recording id." }, 400);
 
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length > VOICE_MAX_BYTES) return json({ error: "That recording is too long (10 minutes at most)." }, 413);
+  const bytes = await bodyUpTo(request, VOICE_MAX_BYTES);
+  if (!bytes) return json({ error: "That recording is too long (10 minutes at most)." }, 413);
   if (bytes.length < 200) return json({ error: "No audio detected from microphone" }, 400);
   const counted = countedSeconds(secs, bytes.length);
 

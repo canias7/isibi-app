@@ -6,6 +6,7 @@
 // the pass, adds the key and passes the call on to xAI. A command on the
 // machine, even one with the master key, could at most make AI calls for its
 // own chat's job until the pass ends, never take the key itself.
+import { bodyUpTo } from "./host-cloud.mjs";
 import { chatShut } from "./team-place.mjs";
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
@@ -249,11 +250,10 @@ export async function handleModel(request, env, { fetchFn = fetch, now = Date.no
   let meta = null;
   try { const o = await bucket.get("coder/" + uid + "/" + id + "/meta.json"); meta = o ? JSON.parse(await o.text()) : null; } catch { meta = null; }
   if (!meta || String(meta.turn) !== turn) return answer("that chat has moved on", 403);
-  if (Number(request.headers.get("content-length")) > MODEL_BODY_MAX) return answer("that AI call is too large", 413);
   // THE CALL PASSED ON AS ITS BYTES (2026-11-14, the Worker's memory; shared with the local route since 2026-12-18): read
   // once, never made a string nor parsed whole, checked and trimmed to what the runner sends (modelCallBody, above).
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > MODEL_BODY_MAX) return answer("that AI call is too large", 413);
+  const body = await bodyUpTo(request, MODEL_BODY_MAX);
+  if (!body) return answer("that AI call is too large", 413);
   const models = new Set([...CODER_MODELS.map((m) => m.id), coderModel(env)]);
   const made = modelCallBody(body, { models, cacheKey: await cacheKeyFor(chat) });
   if (made.error) return answer(made.error, made.status);
