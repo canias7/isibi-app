@@ -56,3 +56,8 @@ run("a message that comes while its chat is still loading is there when it has l
   await hold(p, "/chat?id="); await row(p, "Orders").click(); await p.waitForTimeout(700); await s.m.leo.say(s.g, "In between"); await s.m.mia.post("/react", { id: old.id, emoji: "👍", on: true }); await p.waitForTimeout(400); await go(p, "/chat?id=");
   await x.see("old 44", ".ms-log"); await x.see("In between", ".ms-log"); assert.ok(!/old 1\b/.test(await log(p)), "an older one, changed meanwhile, is not shown with a gap after it"); await p.locator(".ms-older").waitFor();
 });
+run("read, then another chat at once: it stays read", shop, async (s) => {
+  const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); await until(async () => !(await unread(s.m.ana, s.dm)) && !(await unread(s.m.ana, s.g)), "both read"); await row(p, "Orders").click(); await x.see("First one", ".ms-log"); await p.waitForTimeout(400);
+  await s.m.leo.say(s.g, "Newest"); await p.evaluate(() => new Promise((ok) => { const t = setInterval(() => { if (!document.querySelector(".ms-log").innerText.includes("Newest")) return; clearInterval(t); [...document.querySelectorAll("#gfMsgSide .ms-row")].find((e) => e.querySelector("b").textContent === "Leo").click(); ok(); }, 5); }));
+  await s.m.leo.say(s.dm, "And you?"); await x.see("And you?", ".ms-log"); await until(async () => !(await unread(s.m.ana, s.dm)), "the second is read"); assert.equal(await unread(s.m.ana, s.g), 0);
+});

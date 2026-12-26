@@ -175,12 +175,12 @@
   function address(replace) { if (!shown()) return; const to = '/messages' + (A.team ? '?team=' + A.team + (A.open || want ? '&c=' + (A.open || want) : '') : ''); if (location.pathname + location.search !== to) history[replace ? 'replaceState' : 'pushState']({ gfMsg: 1 }, '', to); }
   const atEnd = () => { const el = $('.ms-log'); return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 60; }, toEnd = () => { const el = $('.ms-log'); if (el) el.scrollTop = el.scrollHeight; };
   function flash(id) { const el = $$('[data-m]').find((x) => x.dataset.m === id); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('is-found'); setTimeout(() => el.classList.remove('is-found'), 1800); }
-  let readT = 0;
+  let readT = 0; const toRead = new Map();
   /** What is on the screen is read, once it is the last of it. */
   function read() {
     const c = chatOf(A.open), l = c && box(c.id); if (!c || !l || !l.loaded || l.cut || !looking(c.id) || !atEnd()) return;
     const n = Math.max(0, ...[...l.by.values()].map((m) => m.n)); c.unread = 0; if (n <= (c.seen[A.me] || 0)) return;
-    c.seen[A.me] = n; clearTimeout(readT); readT = setTimeout(() => post('/read', { chat: c.id, n }).catch(() => {}), 250);
+    c.seen[A.me] = n; toRead.set(c.id, n); clearTimeout(readT); readT = setTimeout(() => { for (const [chat, k] of toRead) post('/read', { chat, n: k }).catch(() => {}); toRead.clear(); }, 250);
   }
 
   // ── WRITING: shown at once, sent one after the other, each with its own number, so one sent twice is there once ──
