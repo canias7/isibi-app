@@ -308,13 +308,13 @@ export async function dbChange(bucket, uid, id, change) {
   }, { fallback: {}, tries: 12 });
   return r;
 }
-async function dbStep(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all, if_version, pinned }) {
+async function dbStep(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all, if_version, pinned, whole }) {
   // (query and batch, 2026-11-30: src/coder-artifact-db.mjs. A batch applies all its writes or none, in one save.)
   if (op === "batch") {
     const bad = batchProblem(writes);
     if (bad) return { error: bad };
     const mem = { all: JSON.parse(JSON.stringify(arguments[3].mem.all)) };
-    for (const [i, w] of writes.entries()) { const r = await dbStep(null, uid, id, { ...w, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
+    for (const [i, w] of writes.entries()) { const r = await dbStep(null, uid, id, { ...w, whole, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
     arguments[3].mem.all = mem.all;
     return { ok: true, written: writes.length };
   }
@@ -355,7 +355,9 @@ async function dbStep(bucket, uid, id, { op, collection, doc, data, query, write
   if (op === "set" && Object.values(data).some(isDel)) return { error: "set does not take {\"__delete__\": true}; use update to remove a field" };
   let one = op === "update" && col[doc] && typeof col[doc] === "object" ? { ...col[doc], ...data } : { ...data };
   if (op === "update") one = Object.fromEntries(Object.entries(one).filter(([, v]) => !isDel(v)));
-  if (enc.encode(JSON.stringify(one)).length > DB_DOC_MAX) return { error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" };
+  // (`whole`: the collection a type keeps its whole document, sheet or board in, one entry each: held to the database's own
+  // limit. At 64 KB a long document could be published and then never saved again. 2026-12-26.)
+  if (collection !== whole && enc.encode(JSON.stringify(one)).length > DB_DOC_MAX) return { error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" };
   const before = verOf(all, collection, doc);
   col[doc] = one; all[collection] = col;
   const version = bump(all, collection, doc, before);

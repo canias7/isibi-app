@@ -17,7 +17,7 @@ import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
-import { resolveCollection, isPrivatePath, rulesOfPage, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
+import { resolveCollection, isPrivatePath, rulesOfPage, wholeOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
 import { readConnectors, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
@@ -428,7 +428,7 @@ export async function dbViewerOp(bucket, a, op, args) {
     if (writes.some((w) => !w || isPrivatePath(w.collection))) return err("bad_input", "batch writes go to shared collections only");
     const g = dbRuleGate(rules, { op, writes }, dbLevelOfRole(a.role, !!a.user), a.user ? a.user.id : "");
     if (g.refuse) return err("not_found", g.refuse, 404);
-    const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, writes });
+    const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, writes, whole: wholeOf(a.f.page) });
     if (!r.ok) return err("db", r.error);
     delete r.ok;
     return json({ ok: true, value: r });
@@ -442,7 +442,7 @@ export async function dbViewerOp(bucket, a, op, args) {
   const g = dbRuleGate(rules, { op, collection: res.collection, doc: args.doc }, level, me);
   if (g.refuse) return err("not_found", g.refuse, 404);
   if (g.empty) return json({ ok: true, value: { doc: null } });
-  const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, collection: res.collection, doc: args.doc, data: args.data, query: args.query });
+  const r = await dbChange(bucket, a.f.uid, a.f.page.id, { whole: wholeOf(a.f.page), op, collection: res.collection, doc: args.doc, data: args.data, query: args.query });
   if (!r.ok) return err("db", r.error);
   if (Array.isArray(r.docs)) r.docs = readableDocs(rules, res.collection, r.docs, level, me);
   delete r.ok;

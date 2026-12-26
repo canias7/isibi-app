@@ -28,7 +28,7 @@ const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, 
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readConnectors, sameConnector } from "./coder-mcp.mjs";
 import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, intoHead, dbChange, dropDb } from "./gloopy-pages.mjs";
-import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOfPage, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
+import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOfPage, wholeOf, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
 import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, readTypedData, dropTypedData, TYPE_IDS, typeUrl } from "./coder-page-types/index.mjs";
@@ -429,7 +429,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const gate = dbRuleGate(rules, { op: body.dbOp, collection: body.collection, doc: body.doc, writes: body.writes }, level, uid);
     if (gate.refuse) return { error: "error: " + gate.refuse };
     if (gate.empty) return { ok: true, text: JSON.stringify({ doc: null }) };
-    const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all, if_version: body.if_version, pinned: true });
+    const r = await dbChange(bucket, uid, id, { whole: wholeOf(found), op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all, if_version: body.if_version, pinned: true });
     if (r.ok && Array.isArray(r.docs)) r.docs = readableDocs(rules, body.collection, r.docs, level, uid);
     const note = r.ok ? [r.docs && body.dbOp === "query" ? orderedPageNote(body.query, r.docs.length) : "", ["set", "update", "delete", "str_replace"].includes(body.dbOp) ? seenBy(body.collection) : body.dbOp === "batch" ? (body.writes.some((w) => isPrivatePath(w.collection)) ? "Writes under data/users/ are seen only by that person; the others by everyone who can open the page." : seenBy("")) : ""].filter(Boolean).join("\n") : "";
     return r.ok ? { ...r, ...(note ? { note } : {}), text: JSON.stringify(r.docs ? { docs: r.docs, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) } : r.doc !== undefined ? { doc: r.doc, ...(r.version ? { version: r.version } : {}) } : r.written ? { ok: true, written: r.written } : { ok: true, ...(r.version ? { version: r.version } : {}) }) } : { error: "error: " + r.error };

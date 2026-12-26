@@ -168,6 +168,7 @@ export const rulesOf = (caps) => (caps && caps.db && Array.isArray(caps.db.rules
 /** A document, a sheet and a whiteboard are changed on the page itself, by the owner and the people given edit access; the
  * default (only the owner writes) left everyone else's edits unsaved. 2026-12-26. */
 const EDITED_IN_PLACE = { docs: "doc", sheets: "sheet", whiteboard: "board" };
+export const wholeOf = (page) => (page && EDITED_IN_PLACE[page.type]) || "";
 export function rulesOfPage(page) {
   const own = rulesOf(page && page.capabilities), at = page && EDITED_IN_PLACE[page.type];
   return own.length || !at ? own : [{ path: at, read: "view", write: "admin" }];
