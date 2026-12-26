@@ -20753,13 +20753,13 @@
       w.msg = ''; webKeySend({ credential: r.credential });
     });
     on('#cdWebKeyNo', 'click', () => webKeySend({ skip: true }));
-    // A file from your device, into the page that asked for it (at most 5 MB, as Gloopy's own uploads).
+    // A file from your device, into the page that asked for it (at most 5 MB, as Gloopy's own uploads; a long name keeps its ending, which pages look at).
     on('#cdWebFile', 'change', (e) => {
       const f = e.currentTarget.files && e.currentTarget.files[0];
       if (!f || !S.web) return;
       if (f.size > 5 * 1024 * 1024) { S.web.msg = 'That file is over 5 MB.'; return draw(); }
       const rd = new FileReader();
-      rd.onload = () => { const data = String(rd.result || '').replace(/^data:[^,]*,/, ''); webInput({ kind: 'file', name: f.name.slice(0, 120), data }); };
+      rd.onload = () => { const data = String(rd.result || '').replace(/^data:[^,]*,/, ''); const end = (/\.[^.\s]{1,15}$/.exec(f.name) || [''])[0]; webInput({ kind: 'file', name: f.name.length > 120 ? f.name.slice(0, 120 - end.length) + end : f.name, data }); };
       rd.readAsDataURL(f);
     });
     // THE KEY CARD (keyCardHTML; the reference app's request_credential form, the owner, 2026-11-14: "Do all the talk to you tools

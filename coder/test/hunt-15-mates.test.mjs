@@ -70,4 +70,11 @@ test("H15-7: a group named after its Mates never ends in half an emoji", { skip 
   const { p, end } = await open({ before: (g) => { g.chats[1].name = "a".repeat(34); g.chats[2].name = "😀".repeat(6); } }); await p.click("#glsNew"); await p.click('[data-new="group"]'); await p.click('.mg-pick label:has-text("aaaa")'); await p.click('.mg-pick label:has-text("😀")');
   assert.equal(await p.$eval("#mgName", (e) => e.placeholder.isWellFormed()), true); await end();
 });
+for (const [where, o] of [["desktop", {}], ["phone", PHONE]]) test("H15-8 " + where + ": a file given to a page keeps its ending, however long its name is", { skip }, async () => {
+  const { p, g, side, end } = await open(o), sent = []; await side(); await p.click('[data-gl="' + TR + '"]'); await p.waitForTimeout(400);
+  g.answer = (m, path, b) => { if (!/\/(?:browser|web|screen)$/.test(path)) return null; if (b.input) sent.push(b.input); return { status: 200, body: { ok: true, control: true, working: false, chooser: { multiple: false }, url: "https://example.com/", title: "Example", view: "screen" } }; };
+  await p.click("#cdPc"); if (where === "phone") await p.click("#cdWebTake"); await p.waitForSelector("#cdWebFile", { state: "attached" });
+  for (const [name, want] of [["cv.pdf", "cv.pdf"], ["a".repeat(116) + ".pdf", "a".repeat(116) + ".pdf"], ["a".repeat(200) + ".pdf", "a".repeat(116) + ".pdf"], ["b".repeat(130), "b".repeat(120)]]) { const n = sent.length; await p.setInputFiles("#cdWebFile", txt(name)); for (let i = 0; i < 100 && sent.length === n; i++) await p.waitForTimeout(50); assert.equal(sent.at(-1).name, want); }
+  await end();
+});
 async function settings(p, page) { await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b, .gls-head b")?.textContent === "Travel"); await p.click("#gfGear"); await p.click('[data-gs-page="' + page + '"]'); await p.waitForSelector(".gls-set"); }
