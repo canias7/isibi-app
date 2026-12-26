@@ -2,7 +2,7 @@
 // cloud (the real Worker, host and machine service: fixtures/mate-rig.mjs) and on the person's computer. A stand-in model, no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, existsSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rig, say, sleep } from "./fixtures/mate-rig.mjs";
@@ -85,6 +85,13 @@ test("A7 its computer's service stops in the middle of a job: what it had just n
     const cut = async (words) => { steps(r, [(q) => [call("write", { path: notesAt(q), content: words })], "never"]); let k = 0; r.hold = (q) => asked(q) && ++k === 2; await r.send(G, "note it"); await r.gate(); await r.crash(); await r.until(G); };
     await cut("- Likes window seats\n"); await turn(r, ["ok"]); assert.match((await r.json("gloopy/notes")).notes, /window seats/);
     await cut("- Written by the lost job\n"); assert.equal((await r.json("gloopy/notes", { method: "POST", body: { notes: "- The owner's own\n" } })).status, 200); await turn(r, ["ok"]); assert.equal((await r.json("gloopy/notes")).notes, "- The owner's own\n");
+  });
+});
+
+test("A9 a command left running is lost with its computer's service: Mate and the person are told with the next message, once", async () => {
+  await withRig(async (r) => {
+    let pid = 0; await turn(r, [[call("bash", { command: "echo $$ > pid; exec sleep 97", run_in_background: true, description: "Dev server" })], [call("bash", { command: "cat pid" })], "Started."]); pid = Number(told(r)[1]); assert.ok(pid > 1);
+    try { await r.crash(); await turn(r, ["Noted."]); assert.equal(r.events(G).filter((e) => e.text === "Mate's computer was restarted before background work reported back: \"Dev server\". It is not running any more.").length, 1); assert.match(JSON.stringify(r.seen.filter(asked).at(-1).messages), /\(task job\d+\)\. That work is lost/); await turn(r, ["Yes."]); assert.equal(r.events(G).filter((e) => /was restarted before/.test(String(e.text))).length, 1); } finally { try { process.kill(pid); } catch { /* ended */ } }
   });
 });
 

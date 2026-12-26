@@ -8343,7 +8343,9 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       checkJobs();
       // (A monitor's lines and end come to Coder at each step instead: monitorNews.)
       const notices = untoldOf(project).filter((j) => j.end && !j.monitor && !j.hook).map((j) => { j.told = true; return { id: j.id, desc: j.desc, command: j.command, log: j.log, code: j.end.code, why: j.end.why }; });
-      const lost = (Array.isArray(body.background) ? body.background : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 20).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
+      // (A Mate's come as `leftOn`: its `background` says only that nobody is there. 2026-12-26.)
+      const ranOn = gloopy ? body.leftOn : body.background;
+      const lost = (Array.isArray(ranOn) ? ranOn : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 20).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
       // (Those still running that look stuck on a typed question: watchStall.)
       return { notices, lost, stalls: stallNews(project) };
     };
