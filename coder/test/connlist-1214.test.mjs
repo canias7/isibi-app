@@ -347,6 +347,6 @@ test("CL6 the page's code: no Claude, Anthropic or the old section's names; ever
   for (const b of [page, form]) assert.doesNotMatch(b.replace(/\/\/.*$/gm, ""), /Claude|Anthropic|cx-lm-head|data-act="ladd"|Built in|Add a custom connector/);
   const css = readFileSync(join(PUB, "coder.css"), "utf8");
   const block = css.slice(css.indexOf("/* THE CONNECTORS PAGE'S ONE LIST"), css.indexOf("/* /usage and folded"));
-  for (const line of block.split("\n").filter((l) => l && !l.startsWith("/*") && !/^\s/.test(l) && !l.endsWith("*/"))) assert.match(line, /^(#gfApp |@media)/, line);
+  for (const line of block.split("\n").filter((l) => l && !l.startsWith("/*") && !/^\s/.test(l) && !l.endsWith("*/"))) assert.match(line, /^(#gfApp |:is\(#gfApp, #gfGloopyApp\) |@media)/, line);
   assert.match(readFileSync(join(PUB, "coder-dark.css"), "utf8"), /cx-addmenu/);
 });
