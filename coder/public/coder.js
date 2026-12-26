@@ -1186,7 +1186,7 @@
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), pc: () => { if (S.web && S.web.mini) return phBig(true); if (S.web) webClose(); webOpen(false); }, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV,
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -1194,11 +1194,19 @@
   const MV = GL && window.makeMateVoice && window.MateVoiceLogic ? window.makeMateVoice({ S, call, esc, root: () => document.getElementById('gfGloopyApp'), name: (g) => GL.nameOf(mateNow(g.id) || g), fig: (h, g) => GL.fig(h, GL.shapeOf(mateNow(g.id) || g)), ask: (...a) => GL.ask(...a), fresh: (g) => mateNow(g.id) || g,
     // (One user of the microphone at a time: a dictation, here or in Coder's box, and Coder's own voice, end first.)
     quiet: async () => { try { if (voiceActive()) await voiceStop({}); const d = window.gfDictation; if (d && d.active()) await d.stop(); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
+    // (A talk's last lines stay in the chat while a job runs, which is read again only at its end.)
+    keep: (id, l) => { if (l.length && S.project && S.project.id === id) { S.events = [...(S.events || []), ...l]; draw(); } },
+    look: () => { if (S.root && !S.root.hidden) draw(); },
     reload: (id) => { if (S.project && S.project.id === id && !S.running && !S.sending) reloadChat(id); },
     open: (g) => { const r = document.getElementById('gfGloopyApp'), t = [...document.querySelectorAll('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"]')].find((x) => x.getClientRects().length); if (r && r.hidden && t) t.click(); if (window.CoderPage && window.CoderPage.cur) window.CoderPage.close(); if (!S.project || S.project.id !== g.id) GL.openOne(g.id); },
     pick: () => ({ ...(S.pick ? { model: S.pick.model, effort: S.pick.effort } : {}), tz: deviceZone() }),
     saveSound: async (g, sound) => { const m = mateNow(g.id) || g, here = g.where === 'local' || g.here, H = window.gfLocalGloopys, r = here && H ? await H.edit(g.id, { sound }).catch(() => null) : await call('/gloopy/chats/' + encodeURIComponent(g.id), { method: 'POST', body: JSON.stringify({ sound }) }); if (!r || r.error || (r.status && r.status !== 200)) return (r && (r.error || (r.data && r.data.error))) || 'That could not be saved.'; m.sound = sound; if (S.project && S.project.id === g.id) S.project.sound = sound; return true; },
     typing: (card) => { const r = S.root; if (!r) return; const c = card && [...r.querySelectorAll('.cd-secret, .cd-approve')].pop(); if (c) return c.scrollIntoView({ block: 'center' }); const b = r.querySelector('#cdIn') || r.querySelector('#cdVoiceMode'); if (b && !matchMedia('(pointer: coarse)').matches) b.focus(); } }) : null;
+  /** The chat with what is being said in its voice chat under it, until those words are the chat's own (events). */
+  function withVoice(f) {
+    const add = MV.on() && S.phase === 'chat' && S.project && MV.id() === S.project.id ? MV.events() : [], was = S.events; if (!add.length) return f();
+    S.events = [...(was || []), ...add]; try { return MV.lit(f()); } finally { S.events = was; }
+  }
   const spokenText = (t) => (MV ? MV.shown(t) : t);
   const GLS = () => !!(GL && S.many);
   // (Replies, reactions, hand-overs and suggested routines in a Mate's chat: mate-touch.js, 2026-12-25.)
@@ -5310,7 +5318,7 @@
   // (YOUR MESSAGE IS THE SAME MESSAGE WITH OR WITHOUT ITS CHIPS, the reliability audit 2026-12-13: the page adds the message's
   // pasted-text lengths and file names to the copy it saves; after a reload the runner's copy has neither, so the saved
   // message was not known again and showed, and was saved, twice.)
-  const evKey = (e) => (e && typeof e === 'object' && Number(e.at) > 0 && !e.local ? JSON.stringify(e, e.type === 'user' ? (k, v) => (k === 'thumbs' || k === 'pastes' || k === 'files' || k === 'sched' ? undefined : v) : (k, v) => (k === 'thumbs' ? undefined : v)) : '');
+  const evKey = (e) => (e && e.lid ? 'lid:' + e.lid : e && typeof e === 'object' && Number(e.at) > 0 && !e.local ? JSON.stringify(e, e.type === 'user' ? (k, v) => (k === 'thumbs' || k === 'pastes' || k === 'files' || k === 'sched' ? undefined : v) : (k, v) => (k === 'thumbs' ? undefined : v)) : '');
   function uniqEvents(list) {
     const seen = new Set();
     return (Array.isArray(list) ? list : []).filter((e) => { const k = evKey(e); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -8340,31 +8348,58 @@
   // right instead of the round button and its window. Its title, Live, full screen and close at the top; the screen in the
   // middle; Take control under it. The same view as the browser's below (webTick, webTake, webGive), asked for the screen.
   const FULL_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
-  // ON A PHONE (2026-12-25, the approved picture): while it uses its computer in the open chat, a small live picture sits at the top
-  // of the chat, and it fills the screen when tapped. The small one takes a single look every few seconds, never the stream, and
-  // is there only while it is worth one: the chat on screen, the job running, this turn using the browser or the screen.
+  // WHETHER THIS MATE'S COMPUTER IS ON (2026-12-26), for the laptop in its chat's bar: its turn uses the browser or the screen, or the
+  // person has control. The machine itself is every Mate's, so "off" is only ever this one not using it.
+  // ON A PHONE: a window under the bar, over the blurred chat. _ makes it a small pill with a tiny picture, which is also how it shows by
+  // itself while the Mate uses its computer; ✕ stops what the Mate does there and closes it. Take control goes to the whole screen. The
+  // pill takes a single look every few seconds, never the stream, and only while it is worth one: the chat on screen, the job running.
   const PH_MINI_MS = 2500;
-  const turnNow = () => { const ev = S.events || []; return ev.slice(ev.findLastIndex((e) => e && e.type === 'user') + 1); };
-  const phLive = () => !!(PHU() && GLOOPY && S.screenOK && S.running && onNow() && S.project.where !== 'local' && !S.project.here && document.visibilityState === 'visible' && turnNow().some((e) => e && e.type === 'bash' && /^(browser|screen)/.test(e.tool || '')));
+  const turnAt = () => (S.events || []).findLastIndex((e) => e && e.type === 'user' && !e.voice), turnNow = () => (S.events || []).slice(turnAt() + 1);
+  const scrUsed = () => !!(GLOOPY && S.screenOK && S.running && S.project && S.project.where !== 'local' && !S.project.here && S.pcOff !== S.project.id + turnAt() && turnNow().some((e) => e && e.type === 'bash' && /^(browser|screen)/.test(e.tool || '')));
+  const pcOn = () => !!(S.web && S.web.control) || scrUsed();
+  const phLive = () => !!(PHU() && scrUsed() && onNow() && document.visibilityState === 'visible');
   const onNow = () => !!(S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur && !(PHU() && PHU().listOpen()));
   function phMini() {
     const w = S.web, want = phLive();
     if (w && w.mini && (!want || w.of !== S.project.id)) return webClose();
-    if (want && !w) webOpen(false, false, true);
+    if (want && !w) return webOpen(false, false, true);
+    // (The window left open: off with its Mate's last step there, and live again with its next one.)
+    if (!PHU() || !w || w.card || w.mini || w.full || w.control || !S.project || w.of !== S.project.id) return;
+    const rest = !scrUsed(); if (!!w.rest === rest) return;
+    w.rest = rest; if (rest && S.webAbort) S.webAbort.abort(); w.touched = Date.now(); w.paused = false; draw(); webTick();
   }
   /** What it is doing now, in the chat's own words for it. */
   function phDoing() {
     const w = S.web; if (w.control || w.asleep || w.off || w.none) return '';
     const e = turnNow().findLast((x) => x && x.type === 'bash'); return !S.running ? '' : e ? stepLiveHTML(e, 0, false, null, null, true).replace(/…?$/, '…') : 'Working…';
   }
-  /** The small one opens to the whole screen; its ✕ leads back to it while the job goes on. */
+  /** The pill opens to the window, and _ (or the whole screen's ✕) leads back to it while the Mate is there. */
   function phBig(big) {
     const w = S.web; if (!w) return;
-    if (!big && (w.control || !phLive())) return webClose();
-    w.mini = !big; w.paused = false; w.touched = Date.now(); if (S.webAbort) S.webAbort.abort();
-    draw(); webTick(); const b = S.root.querySelector(big ? '#cdPhX' : '#cdMini'); if (b) b.focus({ preventScroll: true });
+    if (!big && (w.control || !phLive())) { webClose(); const b = S.root.querySelector('#cdPc'); if (b) b.focus({ preventScroll: true }); return; }
+    w.mini = !big; w.full = w.rest = w.paused = false; w.touched = Date.now(); if (S.webAbort) S.webAbort.abort();
+    draw(); webTick(); const b = S.root.querySelector(big ? '#cdPcMin' : '#cdMini'); if (b) b.focus({ preventScroll: true });
   }
-  const miniHTML = () => (S.web && S.web.mini && S.web.shot && PHU() ? '<button type="button" class="ph-mini" id="cdMini" aria-label="' + esc(GL.name()) + '’s computer, live: open it full screen"><img id="cdWebImg" src="' + esc(S.web.shot) + '" alt="" draggable="false"><span class="ph-live"><i class="ph-dot"></i>Live</span><span class="ph-full">' + PHU().ic('full', 15, 2.2) + '</span></button>' : '');
+  /** The laptop in the bar. */
+  function pcPress() {
+    const w = S.web && !S.web.card ? S.web : null;
+    if (PHU()) { if (w) return phBig(!!w.mini); if (S.web) webClose(); webOpen(false); const b = S.root.querySelector('#cdPcMin'); if (b) b.focus({ preventScroll: true }); return; }
+    if (scrOn()) return webClose(); if (S.web) webClose(); webOpen(false);
+  }
+  /** ✕ on a phone: this Mate's computer is off. What it was doing there stops, as Stop does; the machine, which is every Mate's, goes on. */
+  function pcOff() {
+    const used = scrUsed(); if (S.project) S.pcOff = S.project.id + turnAt();
+    webClose(true); if (used) stop(); const b = S.root.querySelector('#cdPc'); if (b) b.focus({ preventScroll: true });
+  }
+  const phTag = (on) => '<i class="ph-dot"></i>' + (on ? 'Live' : 'Off');
+  const miniHTML = () => (S.web && S.web.mini && S.web.shot && PHU() ? '<div class="ph-mini-w"><button type="button" class="ph-mini" id="cdMini" aria-label="' + esc(GL.name()) + '’s computer, live: open it"><img id="cdWebImg" src="' + esc(S.web.shot) + '" alt="" draggable="false"><b>' + esc(GL.name()) + '’s computer</b><small>' + phTag(true) + '</small></button></div>' : '');
+  /** Where its screen is: the page's address, else the program's name, as its last step there says. */
+  function scrAddr() {
+    const w = S.web, host = (u) => { try { return /^https?:/.test(u) ? new URL(u).host.replace(/^www\./, '') : ''; } catch (e) { return ''; } };
+    if (host(w.url)) return host(w.url);
+    for (const e of [...(S.events || [])].reverse()) { if (!e || e.type !== 'bash') continue; if (e.tool === 'screen') { const m = /^Open(?:ed)? (?!the browser)(.+?)(?: with .*)?$/.exec(e.command || e.verb || ''); if (m) return m[1].slice(0, 60); } else if (e.tool === 'browser') { const c = String(e.command || ''), h = host(c) || (/^[\w-]+(?:\.[\w-]+)+(?=[/:?#]|$)/.exec(c) || [''])[0]; if (h) return h; } }
+    return w.title || '';
+  }
   if (GLOOPY && typeof window !== 'undefined') { for (const ev of ['gf:list', 'gf:ph']) window.addEventListener(ev, () => { if (S.root && !S.root.hidden) { phMini(); if (ev === 'gf:ph') draw(); } }); document.addEventListener('visibilitychange', () => { if (S.root) phMini(); }); }
   if (!GLOOPY && typeof window !== 'undefined') { window.addEventListener('gf:list', () => lookChanged()); window.addEventListener('gf:ph', () => { if (S.root && !S.root.hidden) draw(); }); }
   function scrHTML() {
@@ -8380,6 +8415,14 @@
     // (A phone or tablet, 2026-12-25: the picture brings no keyboard up and has no wheel, so typing and scrolling have their own row.)
     // (In its own place on a phone, under what scrolls: with the phone on its side it was below the picture, out of sight.)
     const tools = (w.control && !w.none && TOUCH ? '<div class="cd-web-tools cd-scr-touch"><input id="cdWebType" class="cd-web-in" type="text" placeholder="Type into the page" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webBox || '') + '"><button type="button" id="cdWebSend">Type</button><button type="button" data-web-key="Enter">Enter</button><button type="button" data-web-key="Tab">Tab</button><button type="button" data-web-key="Backspace" aria-label="Backspace">⌫</button><button type="button" data-web-scroll="-600" aria-label="Scroll up">↑</button><button type="button" data-web-scroll="600" aria-label="Scroll down">↓</button></div>' : '');
+    if (PHU() && !w.full && !w.control) {
+      const name = GLS() ? GL.name() : 'Mate', off = w.rest || w.asleep || w.off || w.none, on = !off && !!w.shot && !w.paused, addr = off ? '' : scrAddr();
+      return '<div class="ph-veil2" aria-hidden="true"></div><aside class="ph-win" id="cdScr" role="dialog" aria-label="' + esc(name) + '’s computer"><div class="ph-win-top"><b>' + esc(name) + '’s computer</b><small role="status" class="' + (on ? 'is-on' : '') + '">' + (on || off ? phTag(on) : w.paused ? 'Paused' : w.error ? 'Off' : 'Opening…') + '</small><span></span>' +
+          '<button type="button" id="cdPcMin" aria-label="Hide">' + PHU().ic('min', 19, 2.1) + '</button><button type="button" id="cdPcOff" aria-label="Turn off">' + PHU().ic('x', 17, 2.1) + '</button></div>' +
+        '<div class="ph-win-c"><div class="ph-win-bar"><span class="ph-win-d" aria-hidden="true"><i></i><i></i><i></i></span><span class="ph-win-a">' + esc(addr) + '</span>' +
+          (w.paused ? '<button type="button" id="cdWebResume">Refresh</button>' : '') + '<button type="button" class="is-main" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>Take control</button></div>' +
+          (w.rest || empty ? '<div class="cd-scr-pic" id="cdWebScreen"><p class="cd-web-empty">' + esc(w.rest ? name + '’s computer is off. It comes on when ' + name + ' uses it, or when you take control.' : empty) + '</p></div>' : pic) + '</div>' + (w.msg ? '<p class="ph-cap" role="status">' + esc(w.msg) + '</p>' : '') + '</aside>';
+    }
     if (PHU()) {
       const say = w.msg || (w.control && ho ? ho.task : phDoing()), name = GLS() ? GL.name() : 'Mate';
       return '<aside class="cd-scr ph-scr" id="cdScr" role="dialog" aria-label="' + esc(name) + '’s computer"><div class="ph-scr-top"><button type="button" id="cdPhX" aria-label="Close">' + PHU().ic('x', 25, 2.2) + '</button><span class="ph-who"><b>' + esc(name) + '’s computer</b><small role="status">' + (tag[0] === 'is-work' ? '<i class="ph-dot"></i>' : '') + tag[1] + '</small></span>' +
@@ -8388,14 +8431,14 @@
         '<div class="ph-scr-btns">' + (w.control ? '<button type="button" class="ph-b1" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
           : '<button type="button" class="ph-b1" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>Take control</button>' + (S.running ? '<button type="button" class="ph-b2" id="cdPhStop"' + (S.stopping ? ' disabled' : '') + '>' + (S.stopping ? 'Stopping…' : 'Stop') + '</button>' : '')) + '</div></aside>';
     }
-    return '<aside class="cd-scr' + (S.scrFull ? ' is-full' : '') + '" id="cdScr" aria-label="' + (GLS() ? esc(GL.name()) + '’s screen' : 'Mate’s computer') + '"><div class="cd-scr-top"><b>' + (GLS() ? esc(GL.name()) + '’s screen' : 'Mate’s computer') + '</b><span class="cd-web-st ' + tag[0] + '"><i></i>' + tag[1] + '</span><span class="cd-scr-sp"></span>' +
+    return '<aside class="cd-scr' + (S.scrFull ? ' is-full' : '') + '" id="cdScr" aria-label="' + (GLS() ? esc(GL.name()) + '’s' : 'Mate’s') + ' computer"><div class="cd-scr-top"><b>' + (GLS() ? esc(GL.name()) + '’s' : 'Mate’s') + ' computer</b><span class="cd-web-st ' + tag[0] + '" role="status"><i></i>' + tag[1] + '</span><span class="cd-scr-sp"></span>' +
         (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') +
-        '<button type="button" class="cd-scr-b" id="cdScrFull" aria-label="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" data-tip="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" aria-pressed="' + !!S.scrFull + '">' + FULL_IC + '</button>' +
-        '<button type="button" class="cd-scr-b" id="cdWebClose" aria-label="Close" data-tip="Close">✕</button></div>' +
+        '<button type="button" class="cd-scr-b" id="cdScrFull" aria-label="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" data-tip="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" aria-pressed="' + !!S.scrFull + '">' + (GLS() ? FULL_IC.replace(/<path.*\/>/, '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>') : FULL_IC) + '</button>' +
+        (GLS() ? '' : '<button type="button" class="cd-scr-b" id="cdWebClose" aria-label="Close" data-tip="Close">✕</button>') + '</div>' +
       '<div class="cd-scr-mid">' + pic + asks + tools +
         (w.control && ho ? '<p class="cd-scr-msg">' + esc(ho.task) + '</p>' : '') +
         (w.control ? '<button type="button" class="cd-scr-take" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
-          : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>' + (busy ? 'Stop and take control' : 'Take control') + '</button>') +
+          : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + (busy ? ' data-tip="This stops what ' + (GLS() ? esc(GL.name()) : 'Mate') + ' is doing"' : '') + '>' + (busy && !GLS() ? 'Stop and take control' : 'Take control') + '</button>') +
         (w.msg ? '<p class="cd-scr-msg" role="status">' + esc(w.msg) + '</p>' : '') + '</div></aside>';
   }
   const gbKeep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
@@ -8526,18 +8569,19 @@
   function webOpen(take, card, mini) {
     if (S.glOff) return GL.offSay();
     if (!S.project) return;
-    S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id };
+    S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id, rest: !!PHU() && S.screenOK && !take && !card && !mini && !scrUsed() };
     GW.pos = null; GW.big = bwPhone();
     draw();
     if (take) webTake(); else webTick();
   }
-  function webClose() {
+  /** `off`: put away on a phone, so a job that taking over had stopped does not go on by itself (webGive). */
+  function webClose(off) {
     if (S.webTimer) clearTimeout(S.webTimer);
     S.webTimer = 0;
     if (S.webAbort) S.webAbort.abort();
     S.scrFull = false;
     // Closing the view while you have control hands the browser back.
-    if (S.web && S.web.control && S.project) call(webPath(), { method: 'POST', body: JSON.stringify({ take: false }) });
+    if (S.web && S.web.control && S.project) { const id = S.project.id; call(webPath(), { method: 'POST', body: JSON.stringify({ take: false, ...(off === true ? { off: true } : {}) }) }).then((x) => wentOn(x, id)); }
     S.web = null; S.webBox = ''; draw();
   }
   // What the machine said about the browser, kept for the view; a new picture only when it changed.
@@ -8593,7 +8637,7 @@
     }
     draw();
   }
-  const webShape = () => { const w = S.web; return w ? [w.control, w.working, w.asleep, w.off, w.none, !!w.shot, w.paused, w.msg, w.error, S.running, !!w.chooser, !!w.marking, !!w.sel, !!w.teaching, w.teaching ? w.teaching.steps : '', !!w.taught, w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : '', !!w.mini].join('|') : ''; };
+  const webShape = () => { const w = S.web; return w ? [w.control, w.working, w.asleep, w.off, w.none, !!w.shot, w.paused, w.msg, w.error, S.running, !!w.chooser, !!w.marking, !!w.sel, !!w.teaching, w.teaching ? w.teaching.steps : '', !!w.taught, w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : '', !!w.mini, !!w.rest, !!w.full].join('|') : ''; };
   // NEAR-VIDEO (the owner, 2026-11-10: "all of it"; both apps stream the screen): once there is a picture, the view is a
   // stream (live test, 2026-11-10: each look paid the sign-in check, about half a second, so it showed about two pictures
   // a second): one request carries the page's pictures as they come, for up to 25 seconds, and the next starts at once.
@@ -8602,7 +8646,7 @@
     if (S.webTimer) clearTimeout(S.webTimer);
     S.webTimer = 0;
     const w = S.web;
-    if (!w || !S.project || !S.root || !S.root.isConnected || S.webQuiet) return;
+    if (!w || w.rest || !S.project || !S.root || !S.root.isConnected || S.webQuiet) return;
     if (S.webLooking) { S.webAgain = true; return; }
     const quiet = Date.now() - w.touched;
     if (!S.running && !w.working && quiet > (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS)) { const b = webShape(); w.paused = true; return webPaint(b); }
@@ -8633,7 +8677,7 @@
     S.webTimer = setTimeout(webTick, next);
   }
   // Whether the view still wants pictures: shown, not paused, and worth it (as webTick decides).
-  const webKeep = (w) => S.web === w && !w.mini && !!S.root && S.root.isConnected && !S.root.hidden && document.visibilityState === 'visible' && !S.webQuiet && !w.asleep && !w.off && !w.none && !w.error && (S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));
+  const webKeep = (w) => S.web === w && !w.mini && !w.rest && !!S.root && S.root.isConnected && !S.root.hidden && document.visibilityState === 'visible' && !S.webQuiet && !w.asleep && !w.off && !w.none && !w.error && (S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));
   // THE STREAM: the machine's events (each a look's answer), taken as they come. True once it was read (it ends after up
   // to 25 seconds, or when the view no longer wants it); false when it can't be had, so a look is asked instead. A stream
   // that brought nothing is not asked for again on this page.
@@ -8681,11 +8725,12 @@
   async function webTake() {
     const w = S.web;
     if (!w) return;
-    w.msg = ''; w.touched = Date.now(); w.paused = false;
+    w.msg = ''; w.touched = Date.now(); w.paused = w.mini = w.rest = false; w.full = !!PHU() && scrOn(); // (on a phone, on the whole screen)
     // Taking over is of Gloopy's own page (a helper's tab is only watched).
     if (w.lane) { w.lane = 0; w.hash = ''; if (S.webAbort) S.webAbort.abort(); }
     // STOP AND TAKE OVER (the second docs check, 2026-11-10): while Gloopy works, it is stopped first (as Stop does),
     // and you take over once its turn has ended (it ends at its next step).
+    const stopped = !!S.running;
     if (S.running || w.working) {
       w.msg = 'Stopping Mate…'; draw();
       await stop();
@@ -8698,7 +8743,7 @@
     desktopRouteKick();
     webQuiet(true);
     // (With your device's time zone: the browser a take-over starts is on your clock, so Gloopy's next turn needn't restart it.)
-    const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone() }) });
+    const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone(), ...(stopped ? { stopped: true } : {}) }) });
     webQuiet(false);
     if (S.web !== w) return;
     w.msg = r.status === 200 && !(r.data && r.data.error) ? '' : (r.data && r.data.error) || 'Mate’s browser could not be taken over.';
@@ -8709,7 +8754,15 @@
     webTick();
   }
   // Hand it back: a handoff Gloopy is waiting on is answered (and its words start Gloopy's next turn); otherwise the
-  // browser is simply Gloopy's again, and Gloopy hears of it with your next message.
+  // browser is simply Gloopy's again, and Gloopy hears of it with your next message. When taking over had stopped its job, that job goes
+  // on now (2026-12-26): the server keeps that it did and answers with the words that start the turn, as for a handoff.
+  function wentOn(r, id) {
+    if (!r || r.status !== 200 || !r.data || !r.data.said || !S.project || S.project.id !== id) return;
+    if (r.data.project) S.project = r.data.project;
+    send(r.data.said, { card: true });
+  }
+  /** On a phone the whole screen was only for the control: back in the chat (its pill comes with the Mate's next step there). */
+  const gaveBack = (w) => { w.control = false; w.touched = Date.now(); if (w.full) return webClose(); draw(); webTick(); };
   async function webGive() {
     const w = S.web;
     if (!w) return;
@@ -8723,15 +8776,14 @@
       webQuiet(false);
       if (r.status !== 200) { w.msg = (r.data && r.data.error) || 'Your answer could not be sent.'; draw(); return webTick(); }
       if (r.data && r.data.project) S.project = r.data.project;
-      w.control = false; w.touched = Date.now();
-      draw(); webTick();
+      gaveBack(w);
       return send((r.data && r.data.said) || 'Done.', { card: true });
     }
     const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: false }) });
     webQuiet(false);
     if (S.web !== w) return;
-    w.control = false; w.touched = Date.now(); w.msg = r.status === 200 ? '' : (r.data && r.data.error) || '';
-    draw(); webTick();
+    if (r.status !== 200) { w.control = false; w.touched = Date.now(); w.msg = (r.data && r.data.error) || ''; draw(); return webTick(); }
+    const id = S.project && S.project.id; w.msg = ''; gaveBack(w); wentOn(r, id);
   }
   // Your click, typing, key, scroll or Back, in order; the picture after it comes back with the answer.
   function webInput(input) {
@@ -13607,8 +13659,8 @@
   }
   // THE NEW VOICE BUTTONS (owner's design, 2026-12-12, from the reference app): idle, a grey mic and a black voice-mode button
   // (Send's place while the box is empty); with text, voice mode turns grey and Send shows. Recording, the row becomes
-  // ✕ (cancel) · the live waveform · m:ss · ■ (stop, words kept) · ↑ (stop and send).
-  const VBARS = 48;
+  // ✕ (cancel) · the live waveform · m:ss · ✓ (stop, words kept) · ↑ (stop and send), under the words (2026-12-26).
+  const VBARS = 110;
   let voiceBars = new Array(VBARS).fill(0), voiceBarAt = 0, voiceClockT = 0, voiceLiveT = 0, voiceLiveBusy = false;
   const MIC_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   function micHTML() {
@@ -13632,16 +13684,17 @@
     return '<button type="button" class="cd-vmode" id="cdVoiceMode" aria-label="Voice mode" data-tip="Voice mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>';
   }
   function voiceBarsHTML() { return voiceBars.map((l) => '<i style="height:' + Math.round(12 + l * 88) + '%"></i>').join(''); }
-  /** While recording: the words heard so far (live, grey) and the recording row, in place of the box's buttons. */
+  /** While recording: the words heard so far, in black as the box's own, and the recording's row in place of the box's buttons. */
+  const vIcon = (d, n, w) => '<svg viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
   function voiceRowHTML() {
     if (!VOICE || S.voice.phase !== 'rec') return '';
-    return '<div class="cd-vghost" id="cdVoiceGhost" aria-live="polite">' + esc(S.voice.live || '') + '</div>' +
+    return '<div class="cd-vghost"><span id="cdVoiceGhost" aria-live="polite">' + esc(S.voice.live || '') + '</span><i class="cd-vcar" aria-hidden="true"></i></div>' +
       '<div class="cd-vrow" id="cdVoiceRow">' +
-      '<button type="button" class="cd-vbtn cd-vx" id="cdVoiceX" aria-label="Cancel dictation" data-tip="Cancel (Esc)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
+      '<button type="button" class="cd-vbtn cd-vx" id="cdVoiceX" aria-label="Cancel dictation" data-tip="Cancel (Esc)">' + vIcon('M6 6l12 12M18 6L6 18', 19, 2) + '</button>' +
       '<div class="cd-vwave" id="cdVoiceWave" aria-hidden="true">' + voiceBarsHTML() + '</div>' +
       '<span class="cd-vtime" id="cdVoiceTime">' + VOICE.clock(voiceRec ? voiceRec.ms : 0) + '</span>' +
-      '<button type="button" class="cd-vbtn cd-vstop" id="cdMic" aria-label="Stop dictating" aria-pressed="true" data-tip="Stop: the words stay in the box"><span aria-hidden="true"></span></button>' +
-      '<button type="button" class="cd-send cd-vsend" id="cdVoiceSend" aria-label="Stop and send" data-tip="Stop and send">' + ICON.send + '</button></div>';
+      '<button type="button" class="cd-vbtn cd-vstop" id="cdMic" aria-label="Stop dictating" aria-pressed="true" data-tip="Stop: the words stay in the box">' + vIcon('M5 12.5l4.5 4.5L19 7.5', 21, 2.1) + '</button>' +
+      '<button type="button" class="cd-send cd-vsend" id="cdVoiceSend" aria-label="Stop and send" data-tip="Stop and send">' + vIcon('M12 19V5M6 11l6-6 6 6', 21, 2.1) + '</button></div>';
   }
   function voiceLevelIn(lvl) {
     voiceLevel = lvl;
@@ -19941,7 +19994,7 @@
     // (A window or a preview opened over this chat stays open while the chat redraws under it, 2026-12-25; it goes with the chat.)
     const overAt = S.phase + ' ' + ((S.project && S.project.id) || ''), overs = overAt === S.overAt ? root.querySelectorAll(':scope > .cd-sure, :scope > #cdPeek, :scope > #gfsShare') : []; S.overAt = overAt;
     const kept = [...overs, spKeep, cfKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? root.querySelector(':scope > .mg') : keyHintKept(root)].filter(Boolean);
-    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + bodyHTML() + rp + '</div>' +
+    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
@@ -20519,7 +20572,7 @@
       cardAnswer(e.currentTarget.dataset.handoffSkip, 'handoff', { skip: true }, 'Your answer could not be sent.');
     });
     // GLOOPY'S BROWSER, LIVE: open or close the view; take over and hand back; your clicks, typing, keys and scrolling.
-    on('#cdPc', 'click', () => { if (scrOn()) return webClose(); if (S.web) webClose(); webOpen(false); });
+    on('#cdPc', 'click', pcPress); on('#cdPcMin', 'click', () => phBig(false)); on('#cdPcOff', 'click', pcOff);
     on('#cdMini', 'click', () => phBig(true)); on('#cdPhX', 'click', () => phBig(false)); on('#cdPhStop', 'click', () => stop());
     on('#cdScrFull', 'click', () => { S.scrFull = !S.scrFull; draw(); });
     // (The whole screen, while you have control: a click, a double or right click, a drag. A single click waits a moment, so
@@ -20562,7 +20615,7 @@
       const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
     });
-    on('#cdWebClose', 'click', webClose);
+    on('#cdWebClose', 'click', () => webClose());
     // GLOOPY'S TABS AND TERMINAL (2026-11-12). A tab: while you have control, the browser goes to it; otherwise only the
     // page is shown again (Gloopy's tab is Gloopy's to choose while it works).
     on('[data-web-tab]', 'click', (e) => {
@@ -20890,7 +20943,7 @@
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.resource) return pickMention({ resource: e.currentTarget.dataset.resource }); if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); if (e.currentTarget.dataset.mchat) { const c = chatMentions(S.mention ? S.mention.q : '').find((x) => x.chat === e.currentTarget.dataset.mchat); return c ? pickMention(c) : undefined; } const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
     on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); const u = e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.bwUrl : ''; if (u && S.desk) S.desk.br = Object.assign(S.desk.br || { open: false, title: '', menu: '' }, { url: (S.desk.br && S.desk.br.url) || u }); deskBrowser(true); deskBrowserPaint(); draw(); });
     on('#cdChanges', 'click', changesToggle);
-    on('#cdPhMore', 'click', () => { if (PHU() && S.project) { if (GLOOPY) GL.menu(); else phChatMenu(S.project.id); } });
+    on('#cdPhMore', 'click', () => { if (PHU() && S.project) phChatMenu(S.project.id); });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; const p = S.project || {}, at = (p.repos || []).find((x) => x.repo === S.changesRepo); S.compareAgainst = v === ((at ? at.base : p.base) || 'main') ? '' : v; loadChanges(); });
     on('#cdChRepo', 'change', (e) => { S.changesRepo = e.currentTarget.value; S.compareAgainst = ''; S.compareBranches = null; loadChanges(); draw(); });
     reposWire(on);

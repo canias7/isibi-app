@@ -3414,9 +3414,10 @@ notifications. `mobile/README.md` lists them.
 **The layout at a phone's width** (2026-12-25; the phone apps and the website, 760px or less; not the desktop app):
 `public/phone-view.js` and `phone-view.css` (`window.gfPhoneUI`, the class `ph` on `<html>`). The page's left side is the
 whole first screen; `coder.js` (`drawSide`) and `gloopys.js` (`phPeople`) draw its rows for a phone, and the bars and
-three-dots panels of an open chat. The list shows while `<body>` has `gf-side-open`; `gf:list` says when that changes. Mate's
-small live picture is the screen view with `S.web.mini`: single looks at least 2.5 seconds apart, never the stream, only while
-`phLive()`. Groups of Mates join the list and the + panel once the page has `window.gfMateGroups = { list(), open(id),
+three-dots panels of an open chat. The list shows while `<body>` has `gf-side-open`; `gf:list` says when that changes. A
+Mate's computer (2026-12-26) is a window over the blurred chat (`.ph-win`), the whole screen once you take control (`S.web.full`), and
+a small pill when hidden (`S.web.mini`): single looks at least 2.5 seconds apart, never the stream, only while `phLive()`. The
+window of a computer that is off (`S.web.rest`) takes no look at all. Groups of Mates join the list and the + panel once the page has `window.gfMateGroups = { list(), open(id),
 create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
@@ -4636,6 +4637,13 @@ answers a person's reply once; a push that changes no lines keeps the earlier
 result ("skipped — no new changes", or "not repeated — earlier findings still
 open"). Its permissions and events are in the steps under "The GitHub App".
 
+## A Mate's computer, taken over and handed back (2026-12-26)
+
+The laptop in a Mate's chat (`laptop` in `gloopys.js`, `pcOn` in `coder.js`) is on while this Mate's turn uses the browser or the screen, or the
+person has control; the machine is every Mate's, so off never shuts it down. `POST /projects/<mate>/screen {take:true, stopped:true}` says that
+taking over stopped its job (`meta.cut`). `{take:false}` then answers with `said`, the words the page sends to start the next turn, and
+the Mate is told to look at the screen first (`GAVE_BACK_NOTE`). `off:true` (✕ on a phone) starts nothing.
+
 ## Talking with a Mate (2026-12-25)
 
 The voice button in a Mate's chat, on the website, the phone app and the desktop app, for Cloud and Local Mates. The desktop voice (below) is
@@ -4652,6 +4660,9 @@ not touched by it.
   Local Mate's are kept by the desktop app (`gloopy-here.js`, `chat-store.js` `said`).
 - A card's spoken yes needs a clear yes in the person's own words, said after the question, and a card `mayVoice` allows; for a Cloud Mate the
   server checks the card again (`by: "voice"`). Never "always".
+- How it looks (2026-12-26): on a computer a black panel at the right of the chat, under the Mate's computer when that is open; on a phone a
+  shadow from the bottom over the blurred chat, with only the words of now. The live words are drawn as the chat's own lines until the
+  chat has them (`events`, `lit`; `withVoice` in `coder.js`). Volume is the page's own sound level, kept on the device (`gf_mate_volume`).
 - Limits: the line closes after 20 quiet seconds and opens at the next word; the talk ends after 10 quiet minutes without work, or after an
   hour (the server gives no pass past it). One talk for an account: `coder/<uid>/mate-voice/talk.json`.
 - Off without `XAI_API_KEY`, or with the variable `MATE_VOICE` set to `off`.

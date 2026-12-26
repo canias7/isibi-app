@@ -906,8 +906,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2e2e2e }
 #gfGloopyApp .cd-vmode { background: #e0e0e0; color: #212121 }
 #gfGloopyApp .cd-compose.has-text .cd-vmode { background: #313131; color: #ebebeb }
 #gfGloopyApp .cd-vmode-tip { background: #e0e0e0; color: #212121 }
-#gfGloopyApp .cd-vrow .cd-vbtn { background: #313131; color: #ebebeb }
-#gfGloopyApp .cd-vrow .cd-vbtn:hover { background: #373737 }
 #gfGloopyApp .cx-addmenu .cd-mdd-row:focus-visible { background: #313131 }
 #gfGloopyApp .cd-bgwait { color: #9f9f9f }
 #gfGloopyApp .cd-bgwait.is-done { color: #9d9d9d }
@@ -1340,12 +1338,15 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2e2e2e }
 #gfApp .cd-vmode { background: #e0e0e0; color: #212121 }
 #gfApp .cd-compose.has-text .cd-vmode { background: #313131; color: #ebebeb }
 #gfApp .cd-vmode-tip { background: #e0e0e0; color: #212121 }
-#gfApp .cd-vghost { color: #9d9d9d }
-#gfApp .cd-vrow .cd-vbtn { background: #313131; color: #ebebeb }
-#gfApp .cd-vrow .cd-vbtn:hover { background: #373737 }
-#gfApp .cd-vstop span { background: #e0e0e0 }
-#gfApp .cd-vwave i { background: #e0e0e0 }
-#gfApp .cd-vtime { color: #9d9d9d }
+.cd-vghost { color: #ededed }
+.cd-vcar { background: #e4e4e4 }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { background: #333333; color: #ededed }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button:hover { background: #3a3a3a }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button.cd-vsend { background: #e4e4e4; color: #212121 }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button.cd-vsend:hover { background: #d6d6d6 }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button:focus-visible { outline: 2px solid #e6e6e6 }
+.cd-vwave i { background: #e4e4e4 }
+.cd-vtime { color: #9c9c9c }
 #gfApp .cd-voiceline { color: #9f9f9f }
 #gfApp .cd-voiceline.is-rec { color: #da746c }
 #gfApp .cd-voiceline.is-err { color: #da746c }
