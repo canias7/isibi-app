@@ -222,6 +222,9 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === PLAN_DONE_PATH && plansOn(env)) {
       // AFTER PAYING FROM THE DESKTOP APP (2026-12-25): a small page in the computer's browser that says to go back to the app.
       res = donePage();
+    } else if (/^\/(privacy|terms|docs|download)\/$/.test(url.pathname) && (request.method === "GET" || request.method === "HEAD")) {
+      // (Written with a slash at the end: the page itself, not the first page. 2026-12-26.)
+      res = new Response(null, { status: 301, headers: { location: url.pathname.slice(0, -1) + url.search } });
     } else if (isLegalPath(url.pathname)) {
       // THE PRIVACY POLICY AND TERMS (2026-12-13, src/coder-legal.mjs): public, for Google's sign-in consent screen.
       res = handleLegal(request, url.pathname, { plans: plansOn(env), teams: teamsOn(env), messages: messagesOn(env) });
