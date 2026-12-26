@@ -184,7 +184,7 @@ test("MC22 (2026-11-13, merged) the note on connectors waiting for their sign-in
   const html = read("public/index.html"), page = read("public/coder.js"), app = read("public/app.js");
   // (The gear opens the settings screen since 2026-12-11; Connectors and Notifications are its sections.)
   assert.match(html, /id="gfGear" aria-label="Settings"/);
-  for (const f of ["async function showSettings(part)", "async function showConnectors(note, opts)", "function showNotifications()"]) assert.equal(page.split(f).length, 2, f);
+  for (const f of ["async function showSettings(part)", "async function showConnectors(note, opts)"]) assert.equal(page.split(f).length, 2, f);
   for (const ev of ["gf:settings", "gf:connectors", "gf:notify"]) assert.ok(page.includes("window.addEventListener('" + ev + "'"), ev);
   assert.ok(app.includes("new CustomEvent('gf:settings')"));
   // The permission card's title for a connector, beside main's newer ones.

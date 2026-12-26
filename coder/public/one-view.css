@@ -25,7 +25,7 @@ html.gf-one .gf-sidetop { top: calc(16px + var(--o-in)); }
 
 /* Settings (over the whole window) has the same tabs above its own menu. */
 html.gf-one body.cd-set-open .gf-places { z-index: 61; }
-html.gf-one #gfApp .cd-set-page .cd-set-nav { width: var(--o-w); border-top: var(--o-top) solid var(--o-side); background: var(--o-side); }
+html.gf-one .cd-set-page .cd-set-nav { width: var(--o-w); border-top: var(--o-top) solid var(--ac-side); }
 
 /* The Assistant's side: a sidebar with only the profile and Settings, which are the whole app's, "Coming soon" at the right (until the server has said whether Gloopy is on).
    Coder's page stays laid out, only not shown (Settings, which is drawn in it, is). */
@@ -106,7 +106,6 @@ html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #
   html.gf-one body .gf-sidewrap .gf-col { margin-top: 0; }
   html.gf-one .gf-sidetop { position: relative; top: 0; justify-content: flex-end; }
   html.gf-one :is(#gfApp, #gfGloopyApp) { padding-top: var(--o-top); box-sizing: border-box; }
-  html.gf-one #gfApp .cd-set-page .cd-set-nav { width: auto; border-top: 0; }
   html.gf-one :is(#gfApp, #gfGloopyApp) .cd-page { top: var(--o-top); }
   html.gf-one .gf-soon { left: 0; }
   html.gf-one.gf-one-away body .gf-sidewrap { top: auto; margin: 0; transform: none; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: 3; }

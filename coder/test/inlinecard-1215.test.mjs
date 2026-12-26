@@ -204,12 +204,12 @@ test("IC3 while the card waits: Settings opens from the avatar and from Ctrl+, a
   const { browser, p, errors } = await site();
   try {
     await waitCard(p);
-    // The avatar opens Settings.
-    await p.click("#gfMeAv");
+    // The gear opens Settings.
+    await p.click("#gfGear");
     await p.waitForSelector(".cd-set-page", { timeout: 10000 });
-    await p.click('.cd-set-item[data-set="settings"]');
+    await p.click('.ac-row[data-ac="settings"]');
     await p.waitForSelector(".cd-set-page .cd-settings", { timeout: 10000 });
-    assert.ok(await hitIs(p, '.cd-set-item[data-set="profile"]', ".cd-set-page"), "Settings is in front");
+    assert.ok(await hitIs(p, '.cd-set-item[data-set="general"]', ".cd-set-page"), "Settings is in front");
     await p.locator(".cd-set-item").first().focus();
     await p.keyboard.press("Enter");
     await p.evaluate(() => document.activeElement && document.activeElement.blur());

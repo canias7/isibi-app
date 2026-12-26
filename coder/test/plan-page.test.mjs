@@ -100,8 +100,8 @@ for (const [where, dark] of LOOKS) {
   });
   run("Plan and usage, in use: " + tag, "used", { where, dark, at: "/settings/plan", more: !phone }, async ({ p, see, text }) => {
     await see("This month", ".pl-page"); const t = await text(); await shot(p, "usage-" + tag);
-    assert.match(t, /This week 82% used Starts again/); assert.match(t, /This month 33% used/); assert.match(t, /Coder 64% Mate 27% Voice 9%/);
-    if (phone) assert.doesNotMatch(t, /\$|Buy|pack|receipts/i); else { assert.match(t, /Card and receipts.*Buy more.*Buy a pack for \$10 plus tax/); if (SHOTS) { await p.evaluate(() => { document.querySelector('[data-pl="pack"]').scrollIntoView(); }); await shot(p, "usage-more-" + tag); } }
+    assert.match(t, /This week 82% used Starts again/); assert.match(t, /This month 33% .*Resets on /); // (Mates and Coder apart: account-1226)
+    if (phone) assert.doesNotMatch(t, /\$|Buy|pack|receipts/i); else { assert.match(t, /Buy more usage Payment method Invoices/); await p.click('[data-pl="packs"]'); await see("Buy a pack for $10 plus tax"); if (SHOTS) { await p.evaluate(() => { document.querySelector('[data-pl="pack"]').scrollIntoView(); }); await shot(p, "usage-more-" + tag); } }
     await p.evaluate(() => scrollTo(0, 0)); await p.click('[data-pl="sure"]'); await see("then stops"); await shot(p, "cancel-" + tag); await p.click('[data-pl="cancel"]'); await see("won’t renew"); await p.click('[data-pl="resume"]'); await see("Renews on");
   });
   run("the week is used up: said above the box with when it starts again: " + tag, "week", { where, dark }, async ({ p, see, chatOpen, send }) => {
@@ -127,7 +127,7 @@ run("a scheduled task on this computer pauses, says so, and runs once when it ca
   const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan")); await p.waitForFunction(() => window.schedRan.length); await p.waitForTimeout(300); assert.deepEqual(await p.evaluate(() => window.schedRan), ["morning-news"]);
 });
 run("Buy more: off until switched on, the person's own limit, a pack", "week", { at: "/settings/plan" }, async ({ p, see, k }) => {
-  await see("Buy more"); assert.equal(await p.locator('[data-pl="pack"]').count(), 0); await p.click('[data-plsw="on"]'); await see("Buy a pack for $10 plus tax"); await p.selectOption('[data-plsw="cap"]', "5000"); await see("$0 of $50 spent"); await shot(p, "buymore-web");
+  await see("Buy more usage"); await p.click('[data-pl="packs"]'); assert.equal(await p.locator('[data-pl="pack"]').count(), 0); await p.click('[data-plsw="on"]'); await see("Buy a pack for $10 plus tax"); await p.selectOption('[data-plsw="cap"]', "5000"); await see("$0 of $50 spent"); await shot(p, "buymore-web");
   await p.click('[data-pl="pack"]'); await p.waitForURL("https://checkout.stripe.com/**"); k.S.pay(k.S.sessions.at(-1).id); await p.goto("https://gofarther.test/plans?paid=pack"); await see("Your pack is added"); await p.click('[data-pl="usage"]'); await see("100% of your packs is left"); await shot(p, "pack-web");
 });
 for (const [state, words] of [["past_due", "Update your card"], ["unpaid", "your plan is paused"], ["ending", "Keep my plan"], ["disputed", "looked into with your bank"], ["refunded", "See plans"], ["free", "no limit"], ["none", "This account has no plan"]]) for (const where of ["web", "phone"]) run("Plan and usage, " + state + ": " + where, state, { at: "/settings/plan", where }, async ({ p, see, text }) => { await see(where === "phone" && state === "past_due" ? "Your plan keeps running, with less use, until" : where === "phone" && state === "refunded" ? "has ended" : words, ".pl-page"); if (where === "phone") assert.doesNotMatch(await text(), /\$|See plans|card/i); await shot(p, "usage-" + state + "-" + where); });

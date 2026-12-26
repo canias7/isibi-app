@@ -78,11 +78,11 @@ test("tools page: More is closed at first and holds Permissions (owner 2026-12-1
     await page.waitForSelector('.cd-page[data-page="permissions"] .cd-tools .cd-pm-sec');
     await page.click("#gfGear");
     assert.equal(await page.$('.cd-set-item[data-set="permissions"]'), null);
-    await page.click('.cd-set-item[data-set="settings"]');
+    await page.click('.ac-row[data-ac="settings"]');
     await page.waitForSelector(".cd-set-page .cd-settings");
-    // (Notifications are a section of General since 2026-12-13: no menu item of their own.)
+    // (Notifications are a page under General since 2026-12-26: no item of their own in the list.)
     assert.equal(await page.$('.cd-set-item[data-set="notifications"]'), null);
-    await page.waitForSelector(".cd-set-page .cd-settings #cdSetNotifyHead");
+    await page.click(".cd-set-up"); await page.click('.ac-row[data-ac="notifications"]'); await page.waitForSelector(".cd-set-page .cd-settings #cdSetNotifyHead", { state: "attached" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

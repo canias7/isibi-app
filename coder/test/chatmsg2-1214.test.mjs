@@ -519,7 +519,7 @@ test("CM-P4 page: Settings, General has the loop brake's number box: 100 by defa
   try {
     const { p, errors, posted } = await site(browser, 1280, 800, { projects: CHATS });
     await p.click("#gfGear");
-    await p.click('.cd-set-item[data-set="settings"]');
+    await p.click('.ac-row[data-ac="settings"]');
     const box = p.locator("#cdSetChatSend");
     await box.waitFor({ timeout: 15000 });
     assert.equal(await box.inputValue(), "100");

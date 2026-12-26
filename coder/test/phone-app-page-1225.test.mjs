@@ -166,11 +166,11 @@ test("PA10 an answer can be reported without leaving the app, with the answer in
   const w = await site(await browser(), {}); await w.page.waitForSelector("[data-rate]"); assert.equal(await w.page.locator("[data-report]").count(), 0); await w.ctx.close();
 });
 
-test("PA11 Privacy and Terms (the app), and Delete account in Profile, on the website and in the app: nothing goes until DELETE is typed; the server's word when it can't; then signed out", skip, async () => {
+test("PA11 Privacy and Terms, and Delete account in Settings, General, on the website and in the app: nothing goes until DELETE is typed; the server's word when it can't; then signed out", skip, async () => {
   let fail = true; const api = (k) => (k === "POST /api/coder/account/delete" ? (fail ? [429, { error: "Too many tries. Try again in an hour." }] : { ok: true, removed: 3, signin: "blocked" }) : undefined);
   for (const o of [{ ua: IOS_UA, init: shell() }, {}]) {
-    fail = true; const a = await site(await browser(), { api, start: "/settings/profile", ready: false, ...o }), q = a.page, posts = () => a.posts.filter((x) => /account\/delete/.test(x[0])).map((x) => x[1]);
-    await q.waitForSelector("#cdSetDelOpen"); assert.deepEqual(await q.$$eval("#cdSetLaw a", (l) => l.map((x) => x.getAttribute("href"))), o.ua ? ["/privacy", "/terms"] : [], "the stores want both inside the app"); await q.click("#cdSetDelOpen"); assert.equal(await q.isDisabled("#cdSetDelGo"), true);
+    fail = true; const a = await site(await browser(), { api, start: "/settings/general", ready: false, ...o }), q = a.page, posts = () => a.posts.filter((x) => /account\/delete/.test(x[0])).map((x) => x[1]);
+    await q.waitForSelector('.ac-row[data-ac="delete-account"]'); assert.deepEqual(await q.$$eval("a.ac-row", (l) => l.map((x) => x.getAttribute("href"))), ["/privacy", "/terms"], "the stores want both inside the app"); await q.click('.ac-row[data-ac="delete-account"]'); await q.waitForSelector("#cdSetDelOpen"); await q.click("#cdSetDelOpen"); assert.equal(await q.isDisabled("#cdSetDelGo"), true);
     await q.fill("#cdSetDelIn", "delete"); assert.equal(await q.isDisabled("#cdSetDelGo"), true); assert.deepEqual((await misfits(q)).out, []);
     await q.fill("#cdSetDelIn", "DELETE"); await q.click("#cdSetDelGo"); await q.waitForSelector("text=Too many tries"); assert.deepEqual(posts(), [{ confirm: "DELETE" }]);
     fail = false; await q.evaluate(() => { window.Auth.signOut = async () => { sessionStorage.setItem("ended", "1"); return true; }; }); await q.fill("#cdSetDelIn", "DELETE");

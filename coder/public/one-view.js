@@ -53,7 +53,7 @@
     const p = known(id); if (!p || p.away) return;
     if (id === now) { if (id === 'assistant' && !gloopy) gloopyLook(); return; } // (pressed again: it may be there by now)
     if (!sided(p) || gloopy) shutPage(); // (a page or Settings open over Coder closes, as going to another chat does)
-    now = id; lent = false; draw();
+    now = id; draw();
     if (gloopy) window.gfPick(id === 'assistant' ? 'gloopy' : 'coder'); else if (id === 'assistant') gloopyLook();
   }
   /** Gloopy's own figure on its square, once it is there. */
@@ -66,17 +66,6 @@
   // (The page loaded again with the app still on Mates, as switching teams does: the app says so before the rest of the page is there,
   // and that look found nothing. Looked again once the page is up: the sidebar had stayed empty. 2026-12-26.)
   window.addEventListener('gf:agent', () => { if (now === 'assistant' && !gloopy) gloopyLook(); });
-  // THE APP'S SETTINGS FROM GLOOPY'S PLACE WHILE IT IS OFF: the whole app's, as from Coder (Gloopy's own have nothing to set yet).
-  // They are drawn in Coder's part of the page, which is lent for as long as they are open; then Gloopy's shows again.
-  let lent = false, seen = false;
-  const giveBack = () => { if (!lent) return; lent = false; if (now === 'assistant') { draw(); window.gfPick('gloopy'); } };
-  function lend(e) {
-    if (!off || lent || now !== 'assistant' || !(e.type === 'gf:settings' || (window.CoderPage && window.CoderPage.setKeys[e.detail]))) return;
-    lent = true; seen = false; shutPage(); root.classList.add('gf-one-away'); window.gfPick('coder');
-    setTimeout(() => { if (!seen) giveBack(); }, 10000); // (they did not open)
-  }
-  window.addEventListener('gf:settings', lend); window.addEventListener('gf:route', lend); // (before Coder's own, which open them)
-  new MutationObserver(() => { if (document.body.classList.contains('cd-set-open')) seen = true; else if (seen) giveBack(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   let picked = '';
   function to(id) {
     if (!known(id)) return;
@@ -213,19 +202,12 @@
   new MutationObserver(tellSquares).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   new MutationObserver(tellSquares).observe(document.getElementById('gfShell'), { attributes: true, attributeFilter: ['hidden', 'class'] });
 
-  // The name and picture at the bottom left open the profile; the gear, Settings.
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest || !e.target.closest('#gfMeAv, #gfEmail') || !window.CoderPage) return;
-    e.stopImmediatePropagation(); openProfile();
-  }, true);
-  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'gfEmail' && window.CoderPage) { e.preventDefault(); e.stopImmediatePropagation(); openProfile(); } }, true);
-  function openProfile() { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.CoderPage.setHash('profile'); window.dispatchEvent(new CustomEvent('gf:route', { detail: 'profile' })); }
-
   // ── SETTINGS, PROFILE: TWO-FACTOR AND THE DELETIONS ── the same steps and words as the voice view's Profile (voice-panels.js);
   // the app does them. showProfile (coder.js) puts this under its own rows, and puts it back when it draws again.
   const T = { tf: null, setup: null, open: '', busy: '', err: '' };
   const WIPE_TEXT = 'This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone.';
   const DEL_TEXT = 'This removes what your account has on Go Farther: settings, connectors, plugins, pages and chat records. Chats, memory and files on your computer aren’t touched. This can’t be undone.';
+  let part = 'tf'; // (which of the three shows: each is on its own page of Settings, 2026-12-26)
   const box = document.createElement('div'); box.className = 'gf-one-prof';
   const row = (k, name, val, btn) => '<div class="cd-set-kv"><span>' + name + (val ? ' <b>' + val + '</b>' : '') + '</span><button type="button" class="cd-set-mini" data-op="' + k + '" aria-expanded="' + (T.open === k) + '">' + btn + '</button></div>';
   const code = (label) => '<input type="text" class="gf-one-in" id="gfOneCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="' + label + '">';
@@ -243,10 +225,10 @@
   const delBody = (k, text) => '<p>' + text + '</p><input type="text" class="gf-one-in" id="gfOneDel" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm">' + errHTML() + '<button type="button" class="cd-set-mini gf-one-red" data-go="' + k + '" disabled>' + (T.busy === k ? 'Deleting…' : 'Delete') + '</button>';
   function paint() {
     const more = (k, h) => (T.open === k ? '<div class="gf-one-more" data-more="' + k + '">' + h + '</div>' : '');
-    box.innerHTML = '<div class="cd-set-card cd-set-rows">' +
-      row('tf', 'Two-factor', T.tf && !T.tf.error ? (T.tf.on ? 'On' : 'Off') : '', T.open === 'tf' ? 'Close' : T.tf && T.tf.on ? 'Turn off' : 'Turn on') + more('tf', T.open === 'tf' ? tfBody() : '') +
-      row('wipe', 'Delete data on this computer', '', T.open === 'wipe' ? 'Cancel' : 'Delete') + more('wipe', delBody('wipe', T.busy === 'wiped' ? 'Go Farther is restarting to delete its data on this computer.' : WIPE_TEXT)) +
-      row('del', 'Delete account', '', T.open === 'del' ? 'Cancel' : 'Delete') + more('del', delBody('del', DEL_TEXT)) + '</div>';
+    box.innerHTML = '<div class="cd-set-card cd-set-rows">' + (part !== 'tf' ? '' :
+      row('tf', 'Two-step sign-in', T.tf && !T.tf.error ? (T.tf.on ? 'On' : 'Off') : '', T.open === 'tf' ? 'Close' : T.tf && T.tf.on ? 'Turn off' : 'Turn on') + more('tf', T.open === 'tf' ? tfBody() : '')) + (part !== 'wipe' ? '' :
+      row('wipe', 'Delete data on this computer', '', T.open === 'wipe' ? 'Cancel' : 'Delete') + more('wipe', delBody('wipe', T.busy === 'wiped' ? 'Go Farther is restarting to delete its data on this computer.' : WIPE_TEXT))) + (part !== 'del' ? '' :
+      row('del', 'Delete account', '', T.open === 'del' ? 'Cancel' : 'Delete') + more('del', delBody('del', DEL_TEXT))) + '</div>';
   }
   const call = (f) => Promise.resolve().then(f).catch(() => null).then((r) => r || { error: 'Something went wrong. Try again.' });
   async function openRow(k) {
@@ -277,8 +259,9 @@
     /** The app just opened: the place this account was in last (app.js). The window is not brought to the front for it. */
     begin: (id) => { show(id); Promise.resolve(one.place(id)).then((r) => { if (r && r.place !== id && r.place !== 'screen' && !document.hidden) return one.go(id); }).catch(() => {}); },
     setLook: (v) => { Promise.resolve(one.setLook(v)).catch(() => {}); },
-    profile(into) {
-      if (!box.isConnected) { Object.assign(T, { tf: null, setup: null, open: '', busy: '', err: '' }); paint(); call(() => one.twoFactor()).then((r) => { T.tf = r; paint(); }); }
+    /** One of them (`only`: tf, wipe or del), under a page's own rows. */
+    profile(into, only) {
+      if (!box.isConnected || part !== only) { part = only; Object.assign(T, { tf: null, setup: null, open: '', busy: '', err: '' }); paint(); if (only === 'tf') call(() => one.twoFactor()).then((r) => { T.tf = r; paint(); }); }
       into.append(box);
     },
   };

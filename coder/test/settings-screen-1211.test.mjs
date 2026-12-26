@@ -1,4 +1,4 @@
-// THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the gear, the avatar and the name open a full-page settings
+// THE SETTINGS SCREEN (2026-12-11; its list, General and the rest as pages of their own since 2026-12-26: account-1226): the gear opens a full-page settings
 // screen whose own left menu takes the sidebar's place (Account: Profile; App: General (with Notifications and Appearance since 2026-12-13), Tools &
 // permissions, Memory; Connections: GitHub, Connectors), each section at /settings/<name>; the old addresses lead there; the
 // account pop-up and the sidebar's More group are gone; Plugins is one item that opens Skills.
@@ -20,8 +20,7 @@ test("settings: the account pop-up, More and Plugins' drop-down are gone", () =>
   assert.doesNotMatch(js, /SIDE_PLUGINS|sidePlugins|gf-sinfo/);
   // (Delete account, 2026-12-24: there was no way to delete one when this was written; the server has had one since 2026-12-19, and the
   // Privacy page sends people to it. In an app window from before the new layout the voice view's own Profile has it: as-a-person-1224 AP15.)
-  assert.match(js, /else if \(!window\.gofartherDesktop\) deleteRow\(\);/);
-  assert.match(js, /\['Account', \[\['profile', 'Profile'/);
+  assert.match(js, /at === 'delete-account'/);
   // (Connectors left Settings on 2026-12-12: only the Plugins page's Connectors tab.)
   // (Memory and GitHub left Settings on 2026-12-13: Memory is in the sidebar, GitHub on Plugins > Connectors.)
   assert.doesNotMatch(js, /\['Connections', \[\['github', 'GitHub', 'github'\]\]\]/);
@@ -73,45 +72,41 @@ async function openApp(browser, start = "/", gh = { connected: true, login: "ana
 const at = (page) => new URL(page.url()).pathname;
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "set-" + name + ".png") }); };
 
-test("settings: gear opens Profile full page; menu moves between sections with addresses; Back to app and Escape return", { skip: !chromium && "playwright not installed" }, async () => {
+test("settings: gear opens General full page; its rows move between pages with addresses; the arrow and Escape return", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openApp(browser);
     await page.click("#gfRecents .gf-item");
     await page.click("#gfGear");
-    await page.waitForSelector(".cd-set-page .cd-set-profile");
-    assert.equal(at(page), "/settings/profile");
+    await page.waitForSelector(".cd-set-page .ac-row");
+    assert.equal(at(page), "/settings/general");
     assert.equal(await page.isVisible("#gfSideWrap"), false, "the sidebar gives way");
-    assert.equal((await page.textContent(".cd-set-title")).trim(), "Profile");
-    assert.equal((await page.textContent(".cd-set-item.on")).trim(), "Profile");
-    assert.deepEqual(await page.$$eval(".cd-set-group", (x) => x.map((y) => y.textContent)), ["Account", "App"]);
-    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["Profile", "General", "Activity"]); // (Activity 2026-12-19) (Permissions left for the sidebar's More, 2026-12-17)
+    assert.equal((await page.textContent(".cd-set-title")).trim(), "General");
+    assert.equal((await page.textContent(".cd-set-item.on")).trim(), "General");
+    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["General", "Help", "Sign out"]);
+    await page.click('.ac-row[data-ac="settings"]');
+    await page.waitForSelector(".cd-set-page .cd-settings #cdSetStop");
+    assert.equal(at(page), "/settings/coder");
+    assert.equal(await page.isVisible(".cd-settings .cd-set-ghpart"), false, "GitHub rows are in their own section");
+    await shot(page, "coder");
+    await page.goBack();
+    await page.waitForSelector('.ac-row[data-ac="appearance"]'); await page.click('.ac-row[data-ac="appearance"]');
+    await page.waitForSelector(".cd-set-genpart #cdSetTheme");
+    await shot(page, "appearance");
+    await page.click(".cd-set-up"); await page.waitForSelector('.ac-row[data-ac="appearance"]');
+    await page.click(".cd-set-back");
+    await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
+    assert.ok(await page.isVisible("#gfSideWrap"));
+    // (The name opens a card; its Edit profile is a page here too; Escape leaves.)
+    await page.click("#gfEmail"); await page.click('#acCard [data-ac="profile"]');
+    await page.waitForSelector(".cd-set-page .cd-set-profile");
+    assert.equal(at(page), "/settings/profile"); assert.equal((await page.textContent(".cd-set-title")).trim(), "Edit profile");
     assert.equal(await page.textContent("#cdSetName"), "Ana Silva");
     assert.equal(await page.textContent("#cdSetMail"), "ana@test.dev");
     assert.equal(await page.textContent("#cdSetProv"), "Google");
     assert.equal(await page.textContent("#cdSetGhLogin"), "Connected as ana");
-    assert.match(await page.textContent(".cd-set-profile"), /Free while testing/);
-    assert.equal(await page.locator("#cdSetDelOpen").count(), 1); assert.equal(await page.locator("#cdSetDelGo").count(), 0); // (one press only opens it)
+    assert.doesNotMatch(await page.innerText(".cd-set-profile"), /plan|free/i, "nothing about plans while they are off");
     await shot(page, "profile");
-    await page.click('.cd-set-item[data-set="settings"]');
-    await page.waitForSelector(".cd-set-page .cd-settings #cdSetStop");
-    assert.equal(at(page), "/settings/general");
-    assert.equal(await page.isVisible(".cd-settings .cd-set-ghpart"), false, "GitHub rows are in their own section");
-    await shot(page, "general");
-    // (Appearance is a section of General since 2026-12-13.)
-    await page.click('.cd-set-item[data-set="profile"]');
-    await page.waitForSelector(".cd-set-page .cd-set-profile");
-    await page.click('.cd-set-item[data-set="settings"]');
-    await page.waitForSelector(".cd-set-genpart #cdSetTheme");
-    await shot(page, "appearance");
-    await page.goBack();
-    await page.waitForSelector(".cd-set-page .cd-set-profile");
-    await page.click(".cd-set-back");
-    await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
-    assert.ok(await page.isVisible("#gfSideWrap"));
-    // (The name opens it too; Escape leaves.)
-    await page.click("#gfEmail");
-    await page.waitForSelector(".cd-set-page .cd-set-profile");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
     assert.deepEqual(errors, []);
@@ -131,9 +126,9 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
       assert.equal(at(page), "/permissions", from);
       assert.equal(await page.locator(".cd-set-page").count(), 0, from);
     }
-    for (const [from, to, sel] of [["/settings", "/settings/profile", ".cd-set-profile"], ["/notifications", "/settings/general", ".cd-settings #cdSetNotifyHead"], ["/settings/notifications", "/settings/general", ".cd-settings #cdSetNotifyHead"], ["/settings/appearance", "/settings/general", ".cd-settings #cdSetTheme"]]) {
+    for (const [from, to, sel] of [["/settings", "/settings/general", ".ac-row"], ["/notifications", "/settings/notifications", ".cd-settings #cdSetNotifyHead"], ["/settings/notifications", "/settings/notifications", ".cd-settings #cdSetNotifyHead"], ["/settings/appearance", "/settings/appearance", ".cd-settings #cdSetTheme"], ["/settings/coder", "/settings/coder", ".cd-settings #cdSetStop"], ["/settings/help", "/settings/help", ".ac-row"]]) {
       await page.goto("https://gofarther.test" + from, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector(".cd-set-page " + sel, { timeout: 15000 });
+      await page.waitForSelector(".cd-set-page " + sel, { timeout: 15000, state: "attached" });
       assert.equal(at(page), to, from);
       await shot(page, to.split("/").pop());
     }
@@ -147,41 +142,35 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
     await page.waitForSelector(".cd-page .sk [data-sk-open]");
     assert.equal(at(page), "/plugins/skills");
     await page.click("#gfGear");
-    await page.click('.cd-set-item[data-set="settings"]');
+    await page.click('.ac-row[data-ac="appearance"]');
     await page.selectOption("#cdSetTheme", "dark");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(27, 27, 27)");
     await page.selectOption("#cdSetTheme", "light");
     assert.equal(await page.evaluate(() => localStorage.getItem("gf_theme")), null);
-    await page.click('.cd-set-item[data-set="profile"]');
     await page.click("#cdSetOut");
     await page.waitForFunction(() => location.pathname === "/" && !document.querySelector(".cd-set-page") || window.__out === 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-// GENERAL, DESIGN "1" (owner, 2026-12-13): Notifications and Appearance are sections of General (no menu items of their own);
-// grey uppercase labels, each section a white rounded card of rows, switches (36x20, dark when on) in place of checkboxes.
-test("settings: General holds Notifications then Appearance, as cards of rows with switches", { skip: !chromium && "playwright not installed" }, async () => {
+// COLOURS AND SWITCHES (2026-12-13; each part a page of its own since 2026-12-26): each section a grey rounded box of rows, switches (36x20, dark when on) in place of checkboxes.
+test("settings: Coder settings and Notifications, as grey boxes of rows with switches", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    const { page, errors } = await openApp(browser, "/settings/general");
-    await page.waitForSelector(".cd-set-page .cd-settings #cdSetNotifyHead");
+    const { page, errors } = await openApp(browser, "/settings/coder");
+    await page.waitForSelector(".cd-set-page .cd-settings #cdSetStop");
     const heads = await page.$$eval(".cd-set-genpart > .cd-set-head", (x) => x.map((y) => y.textContent));
-    // (2026-12-14 to 12-15 General started with "Files outside your folders"; since 2026-12-15 that is a row on the
-    // Permissions page, Folders, so General starts with Notifications again.)
-    assert.deepEqual(heads.slice(0, 4), ["Notifications", "Appearance", "Chats", "Commands"]); // (Chats: Keep chats for, 2026-12-19)
-    const head = await page.$eval("#cdSetNotifyHead", (h) => { const c = getComputedStyle(h); return [c.textTransform, c.fontSize, c.letterSpacing]; });
-    assert.deepEqual(head, ["uppercase", "12px", "0.6px"]);
-    const rows = await page.$$eval("#cdSetNotifyHead + .cd-set-gcard > *", (x) => x.map((y) => y.querySelector("b").textContent));
-    assert.deepEqual(rows, ["On for this computer", "When a job finishes", "When Coder needs you"]);
-    const card = await page.$eval("#cdSetNotifyHead + .cd-set-gcard", (c) => { const s = getComputedStyle(c); return [s.borderRadius, s.borderTopWidth, s.backgroundColor]; });
-    assert.deepEqual(card, ["12px", "1px", "rgb(255, 255, 255)"]);
-    assert.ok(await page.$("#cdSetAppearHead + .cd-set-gcard #cdSetTheme"), "the theme row in its card");
-    // Every checkbox in General's cards is a switch, its control on the right.
+    assert.deepEqual(heads.slice(0, 2), ["Chats", "Commands"]); // (Chats: Keep chats for, 2026-12-19)
+    // Every checkbox in Coder settings' boxes is a switch, its control on the right.
     const sw = await page.$eval("#cdSetStop", (i) => { const s = getComputedStyle(i), r = i.getBoundingClientRect(), t = i.parentElement.querySelector("span").getBoundingClientRect(); return [s.appearance, Math.round(r.width), Math.round(r.height), s.backgroundColor, r.left > t.left]; });
     assert.deepEqual(sw, ["none", 36, 20, "rgb(30, 30, 30)", true]);
     assert.equal(await page.$$eval(".cd-set-genpart .cd-notify-sw", (x) => x.filter((l) => !l.closest(".cd-set-gcard") && !l.closest("details")).length), 0);
+    await page.goto("https://gofarther.test/settings/notifications", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#cdSetNotifyHead", { state: "attached" });
+    const rows = await page.$$eval("#cdSetNotifyHead + .cd-set-gcard > *", (x) => x.map((y) => y.querySelector("b").textContent));
+    assert.deepEqual(rows, ["On for this computer", "When a job finishes", "When Coder needs you"]);
+    const card = await page.$eval("#cdSetNotifyHead + .cd-set-gcard", (c) => { const s = getComputedStyle(c); return [s.borderRadius, s.borderTopWidth, s.backgroundColor]; });
+    assert.deepEqual(card, ["20px", "0px", "rgb(245, 245, 245)"]);
     // A notification switch saves through /push/settings, as on the old page.
     await page.click("#cdPushDecides");
     await page.waitForSelector("#cdNotifyNote");

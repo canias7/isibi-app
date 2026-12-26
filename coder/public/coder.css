@@ -3352,49 +3352,32 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-prst, #gfApp .cd-pr-ic { display: inline-flex; flex: none; }
 #gfApp .gf-kind-github .cd-pr-ic { width: 13px; height: 13px; }
 /* THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the sidebar gives way to the settings' own left menu; the picked
-   section under a big title in the middle. The existing pages sit in it as they are, without their own title. */
-#gfApp .cd-page.cd-set-page { display: flex; overflow: hidden; background: #fbfbfb; }
-#gfApp .cd-set-nav { flex: none; width: 250px; box-sizing: border-box; background: #f5f5f5; border-right: 1px solid #eaeaea; padding: 14px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-#gfApp .cd-set-back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; border: 0; background: none; font: inherit; font-size: 13.5px; color: #585858; padding: 6px 10px 6px 4px; border-radius: 8px; cursor: pointer; margin-bottom: 10px; }
-#gfApp .cd-set-back:hover { background: #ececec; color: #1e1e1e; }
-#gfApp .cd-set-group { font-size: 12px; font-weight: 500; color: #6c6c6c; padding: 14px 10px 6px; }
-#gfApp .cd-set-item { border: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: #383838; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
-#gfApp .cd-set-item:hover { background: #ececec; }
-#gfApp .cd-set-item.on { background: #e9e9e9; color: #1e1e1e; font-weight: 600; }
-#gfApp .cd-set-main { flex: 1 1 auto; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 40px 56px 64px; box-sizing: border-box; }
-#gfApp .cd-set-title { max-width: 620px; margin: 0 0 20px; font-size: 28px; font-weight: 700; line-height: 1.2; color: #1e1e1e; }
-#gfApp .cd-set-body { max-width: 620px; }
-#gfApp .cd-set-page[data-page="memory"] .cd-set-body, #gfApp .cd-set-page[data-page="memory"] .cd-set-title { max-width: 980px; }
-#gfApp .cd-set-page[data-page="memory"] .cd-mempage { height: calc(100vh - 170px); }
-#gfApp .cd-set-body .cd-sure.cd-in-page { padding: 0 !important; }
-#gfApp .cd-set-body .cd-in-page > .cd-sure-box { max-width: none !important; margin: 0; }
+   section under a big title in the middle. (The page's frame and its colours: account.css, 2026-12-26.) The existing pages sit in it as they are, without their own title. */
 #gfApp .cd-set-body .cd-in-page > .cd-sure-box > .cd-sure-title:first-child, #gfApp .cd-set-body .cd-mem-h1, #gfApp .cd-set-body .cd-set-ghpart > .cd-set-head:first-child, #gfApp .cd-set-body .cx-top > .cx-h, #gfApp .cd-set-body .cd-tl-x, #gfApp .cd-set-body .cx-x { display: none; }
 #gfApp .cd-set-body .cd-in-page > .cd-sure-box.cd-tools > .cd-sure-title { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
 #gfApp .cd-set-sub { font-size: 18px; font-weight: 600; margin: 36px 0 8px; color: #1e1e1e; }
-#gfApp .cd-set-card { background: #fff; border: 1px solid #eaeaea; border-radius: 12px; margin-bottom: 16px; }
+#gfApp .cd-set-card { background: #f5f5f5; border-radius: 20px; margin-bottom: 16px; }
 #gfApp .cd-set-who { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
 #gfApp .cd-set-av { width: 44px; height: 44px; border-radius: 50%; background: #e6e6e6; color: #383838; display: grid; place-items: center; font-size: 18px; font-weight: 600; flex: none; }
 #gfApp .cd-set-whot { display: flex; flex-direction: column; min-width: 0; }
 #gfApp .cd-set-whot b { font-size: 15px; }
 #gfApp .cd-set-whot span { color: #676767; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
-#gfApp .cd-set-rows > * + * { border-top: 1px solid #efefef; }
+#gfApp .cd-set-rows > * + * { border-top: 1px solid #e8e8e8; }
 #gfApp .cd-set-kv { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 18px; }
 #gfApp .cd-set-kv > span { color: #474747; }
 #gfApp .cd-set-kv > b { font-weight: 500; color: #1e1e1e; }
-#gfApp .cd-set-kv > b.cd-set-ok { color: #2f7d4f; }
 #gfApp .cd-set-kv > b.cd-set-no { color: #676767; }
 #gfApp .cd-set-rows > .cd-set-row { padding: 13px 18px; margin: 0; }
 #gfApp .cd-set-out { border: 1px solid #d8d8d8; background: #fff; color: #1e1e1e; font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 9px; cursor: pointer; }
 #gfApp .cd-set-out:hover:not(:disabled) { background: #f3f3f3; }
 #gfApp .cd-set-out + .cd-set-card { margin-top: 16px; }
 /* SETTINGS, ACTIVITY (2026-12-19): a plain list, newest first, in the settings' white card; the result a coloured word. */
-#gfApp .cd-set-page[data-page="activity"] .cd-set-body, #gfApp .cd-set-page[data-page="activity"] .cd-set-title { max-width: 980px; }
 #gfApp .cd-act-top { margin: 0 0 14px; color: #676767; font-size: 13.5px; }
 #gfApp .cd-act-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 #gfApp .cd-act-tabs { flex: none; width: 280px; margin: 0; }
 #gfApp .cd-act-where { margin-bottom: 12px; }
 #gfApp .cd-act-search { flex: 1 1 auto; width: auto; min-width: 0; }
-#gfApp .cd-act-list { background: #fff; border: 1px solid #eaeaea; border-radius: 12px; overflow: hidden; }
+#gfApp .cd-act-list { background: #f5f5f5; border-radius: 20px; overflow: hidden; }
 #gfApp .cd-act-row { display: grid; grid-template-columns: 116px minmax(0, 1.1fr) minmax(0, 2.6fr) 96px 112px; gap: 14px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 10px 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13.5px; color: #1e1e1e; cursor: pointer; }
 #gfApp .cd-act-row + .cd-act-row { border-top: 1px solid #efefef; }
 #gfApp button.cd-act-row:hover:not(:disabled) { background: #f6f6f6; }
@@ -3418,11 +3401,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-act-search { flex-basis: 180px; }
   #gfApp .cd-act-chat, #gfApp .cd-act-by { display: none; }
   #gfApp .cd-act-headrow > :nth-child(2), #gfApp .cd-act-headrow > :nth-child(5) { display: none; }
-}
-@media (max-width: 760px) {
-  #gfApp .cd-page.cd-set-page { flex-direction: column; overflow-y: auto; }
-  #gfApp .cd-set-nav { width: auto; border-right: 0; border-bottom: 1px solid #eaeaea; }
-  #gfApp .cd-set-main { overflow: visible; padding: 24px 16px 48px; }
 }
 /* An answered question: one line (the owner, 2026-12-11, mockup 35c); "Show" opens the full card in a popup. */
 #gfApp .cd-qlines{margin:6px 0 10px}
@@ -3884,11 +3862,10 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 }
 /* SETTINGS, GENERAL (owner's design "1", 2026-12-13): grey uppercase section labels, each section a white rounded card of
    rows (title and one line on the left, the control on the right, thin lines between), switches in place of checkboxes. */
-#gfApp .cd-set-genpart > .cd-set-head { margin: 22px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #6c6c6c; }
-#gfApp .cd-set-genpart > .cd-set-head:first-child { margin-top: 4px; }
-#gfApp .cd-set-gcard { background: #fff; border: 1px solid #eaeaea; border-radius: 12px; margin-bottom: 8px; overflow: hidden; }
+#gfApp .cd-set-genpart > .cd-set-head { margin: 22px 0 8px; font-size: 14px; font-weight: 600; color: #1e1e1e; }
+#gfApp .cd-set-gcard { background: #f5f5f5; border-radius: 20px; margin-bottom: 8px; overflow: hidden; }
 #gfApp .cd-set-gcard > * { margin: 0 !important; padding: 13px 18px !important; border-bottom: 0 !important; }
-#gfApp .cd-set-gcard > * + * { border-top: 1px solid #efefef !important; }
+#gfApp .cd-set-gcard > * + * { border-top: 1px solid #e8e8e8 !important; }
 #gfApp .cd-set-gcard .cd-set-row, #gfApp .cd-set-gcard .cd-notify-sw { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 #gfApp .cd-set-gcard .cd-notify-sw { flex-direction: row-reverse; }
 #gfApp .cd-set-gcard .cd-set-row b, #gfApp .cd-set-gcard .cd-notify-sw b { font-size: 14px; font-weight: 600; color: #1e1e1e; }
@@ -4147,5 +4124,4 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 /* SETTINGS ON A PHONE (2026-12-24): a menu beside a long explanation goes under it when there is no room, and none is wider than its card; a number's
    box looks like the menus; and the page's first heading is not stuck to the line above it. */
 #gfApp .cd-set-gcard .cd-set-row input[type="number"] { flex: none; box-sizing: border-box; width: 96px; font: inherit; font-size: 13px; border: 1px solid #e3e3e3; border-radius: 8px; padding: 6px 8px; background: #fff; color: #1e1e1e; }
-#gfApp .cd-set-genpart > .cd-set-head:first-child { margin-top: 18px; }
 @media (max-width: 520px) { #gfApp .cd-set-gcard .cd-set-row { flex-wrap: wrap; row-gap: 8px; } #gfApp .cd-set-gcard .cd-set-row > span:first-child { flex: 1 1 180px; } #gfApp .cd-set-gcard .cd-set-row select { max-width: 100%; min-width: 0; text-overflow: ellipsis; } }

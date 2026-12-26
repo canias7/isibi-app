@@ -1,6 +1,6 @@
-// A TEAM'S OWN PAGES (2026-12-25; the switch and everything around them: team.js): Overview, People, a person's chats, Usage, Shared,
-// Billing and Settings for the Owner; Overview, People and the chats they may read for a Premium seat; "You and this team" for
-// everybody. What somebody can't do isn't drawn, and the server refuses it whatever is drawn (src/team-routes.mjs).
+// A TEAM'S OWN PAGES (2026-12-25; everything around them: team.js), pages of Settings since 2026-12-26: for the Owner a list (Team) that
+// leads to People and Overview, what is shared, the team's permissions, sign-in and security, the activity log, usage and billing; Overview,
+// People and the chats they may read for a Premium seat; "You and this team" for everybody. What somebody can't do isn't drawn, and the server refuses it whatever is drawn (src/team-routes.mjs).
 //
 // SECURITY, for signing in with the company's own account and two steps for everybody: `gfTeam.security = (box, view, api) => {}`
 // draws that part of Settings, with api = { call, draw, window, sure }. Until something does, it says "Coming soon".
@@ -10,9 +10,9 @@
   const S = { key: '', page: null, v: null, u: null, s: null, b: null, p: null, r: null, x: '', err: '', at: 0, wait: '', until: 0, all: false, tools: false, reading: '' };
   const api = (path, body) => T.call('/' + T.here() + path, body);
   const boss = () => !!(S.v && S.v.me.role === 'owner'), sees = () => !!(S.v && S.v.me.sees);
-  const NAV = [['team', 'Overview', 'over', 1], ['team-people', 'People', 'team', 1], ['team-usage', 'Usage', 'usage', 2], ['team-shared', 'Shared', 'shared', 2], ['team-billing', 'Billing', 'bill', 3], ['team-settings', 'Settings', 'set', 2], ['team-you', 'You', 'me', 0]];
+  const NAV = [['team', 'Overview', 'over', 1], ['team-people', 'People', 'team', 1], ['team-usage', 'Usage', 'usage', 2], ['team-shared', 'Shared', 'shared', 2], ['team-perms', 'Permissions', 'set', 2], ['team-security', 'Security', 'set', 2], ['team-log', 'Activity', 'set', 2], ['set-team', 'Team', 'team', 2], ['team-billing', 'Billing', 'bill', 3], ['team-you', 'You', 'me', 0]];
   const KEY = { 'team-person': 'team-people' }, may = (k) => { const n = NAV.find(([x]) => x === (KEY[k] || k)); return !!n && (n[3] === 0 || (n[3] === 1 ? sees() : boss() && !(n[3] === 3 && T.phone))); };
-  const nav = () => NAV.filter(([k, , , w]) => may(k) && (w > 0 || !boss()));
+  const nav = () => NAV.filter(([k]) => ['team', 'team-people', 'team-you'].includes(k) && may(k)); // (the row of names over those that are looked at together)
   const btn = (a, words, o = {}) => '<button type="button" class="' + (o.link ? 'tm-link' : 'tm-btn') + (o.main ? ' is-main' : '') + (o.bad ? ' is-bad' : '') + '" data-do="' + esc(a) + '"' + (o.off ? ' disabled' : '') + (o.label ? ' aria-label="' + esc(o.label) + '"' : '') + '>' + esc(words) + '</button>';
   const row = (left, right, o = {}) => '<div class="tm-row' + (o.cls ? ' ' + o.cls : '') + '">' + left + (right ? '<div class="tm-end">' + right + '</div>' : '') + '</div>';
   const two = (b, s) => '<span class="tm-two"><b>' + esc(b) + '</b>' + (s ? '<small>' + esc(s) + '</small>' : '') + '</span>', head = (h, sub, right) => '<div class="tm-head"><div><h1>' + esc(h) + '</h1><p class="tm-sub">' + sub + '</p></div>' + (right || '') + '</div>';
@@ -36,7 +36,7 @@
     if (!may(k)) { const n = nav()[0]; if (n) return show(n[0]); }
     const more = [];
     if (boss() && ['team', 'team-people', 'team-usage'].includes(k)) more.push(api('/usage').then((r) => { if (r.status === 200) S.u = r.data; }));
-    if (boss() && (k === 'team-shared' || k === 'team-settings')) more.push(api('/shared').then((r) => { if (r.status === 200) S.s = r.data; else S.err = why(r); }));
+    if (boss() && (k === 'team-shared' || k === 'team-perms')) more.push(api('/shared').then((r) => { if (r.status === 200) S.s = r.data; else S.err = why(r); }));
     if (boss() && k === 'team-billing') more.push(api('/bills').then((r) => { S.b = r.status === 200 ? r.data : { bills: [], err: why(r) }; }));
     if (k === 'team-person') { const uid = q.get('who') || ''; more.push(api('/person?uid=' + encodeURIComponent(uid)).then((r) => { S.p = r.status === 200 ? r.data : { err: why(r), person: { uid } }; })); if (S.reading) more.push(read(S.reading)); }
     draw(); await Promise.all(more); if (k === S.key) draw();
@@ -93,11 +93,9 @@
     },
     'team-shared'() {
       const s = S.s; if (!s) return head('Shared', 'Everyone in the team gets these.') + say(S.err || 'Loading…');
-      const M = [['allow', 'Everyone decides'], ['ask', 'Ask'], ['deny', 'Never']], perm = (p) => row(two(p.label, p.mode === 'deny' ? 'Nobody in the team can turn this on' : p.mode === 'ask' ? 'People can make it stricter, not looser' : p.hint || ''), pick('perm:' + p.key, p.mode, M, p.label)), tools = s.tools || [], set = tools.filter((p) => p.mode !== 'allow').length;
       return head('Shared', 'Everyone in the team gets these.', btn('add', 'Add', { main: 1 })) +
         '<p class="tm-part">Connectors</p>' + (s.connectors.map((c) => row(two(c.name, 'Each person signs in with their own account'), sw('connector:' + c.name, c.on, c.name) + btn('drop:connector:' + c.name, 'Remove', { link: 1 }))).join('') || '<p class="tm-dim">None yet. Add one, and everybody finds it under Plugins.</p>') +
-        '<p class="tm-part">Skills</p>' + (s.skills.map((k) => row(two(k.name, (k.description || '') + (k.by ? ' · Added by ' + k.by : '')), sw('skill:' + k.name, k.on, k.name) + btn('editskill:' + k.name, 'Edit', { link: 1 }) + btn('drop:skill:' + k.name, 'Remove', { link: 1 }))).join('') || '<p class="tm-dim">None yet. A skill tells Coder and Mate how your team does something.</p>') +
-        '<p class="tm-part">What Mate may do</p>' + s.perms.map(perm).join('') + (tools.length ? '<button type="button" class="tm-link tm-all" data-do="tools" aria-expanded="' + S.tools + '">' + (S.tools ? 'Show less' : 'Show all ' + tools.length + ' more' + (set ? ', ' + set + ' set' : '')) + '</button>' + (S.tools ? tools.map(perm).join('') : '') : '');
+        '<p class="tm-part">Skills</p>' + (s.skills.map((k) => row(two(k.name, (k.description || '') + (k.by ? ' · Added by ' + k.by : '')), sw('skill:' + k.name, k.on, k.name) + btn('editskill:' + k.name, 'Edit', { link: 1 }) + btn('drop:skill:' + k.name, 'Remove', { link: 1 }))).join('') || '<p class="tm-dim">None yet. A skill tells Coder and Mate how your team does something.</p>');
     },
     'team-billing'() {
       const v = S.v, B = v.bill, b = S.b || { bills: [] }, e = B && B.every, st = v.state; if (!B) return head('Billing', '') + say('Only the owner sees this.');
@@ -114,13 +112,25 @@
         b.bills.map((x) => row(two(day(x.at), x.price + ', ' + (x.paid === false ? 'not paid' : 'paid')), x.url ? '<a class="tm-link" href="' + esc(x.url) + '" target="_blank" rel="noopener">Receipt</a>' : '')).join('') +
         (st === 'active' || st === 'past_due' || st === 'unpaid' || (st === 'stopped' && !B.stops) ? row(two('Cancel the plan', st === 'active' ? 'Everybody can work until ' + day(B.end) + '. No money back for days that are left.' : st === 'stopped' ? 'It won’t renew, and you won’t be charged for it again.' : 'It ends now, and the card isn’t tried again.'), btn('cancel', 'Cancel plan', { link: 1, bad: 1 })) : '');
     },
-    'team-settings'() {
+    'set-team'() {
+      const v = S.v, A = window.gfAccount, asks = v.people.filter((p) => p.ask).length, go = (k, i, n, val) => ['go:' + k, i, n, val, { attr: 'data-do' }], act = (k, i, n) => [k, i, n, '', { attr: 'data-do' }];
+      return '<div class="tm-id"><span class="ac-logo" aria-hidden="true">' + esc((v.name[0] || '?').toUpperCase()) + '</span><h2>' + esc(v.name) + '</h2>' + '<button type="button" class="ac-edit" data-do="rename">Edit team</button></div>' + (S.x ? '<p class="tm-note" role="status">' + esc(S.x) + '</p>' : '') +
+        A.group([go('team-people', 'team', 'People', asks ? asks + ' waiting for you' : String(v.people.length)), go('team-shared', 'share', 'Shared with the team'), go('team-perms', 'sw', 'Team permissions')]) + A.group([go('team-security', 'lock', 'Sign-in and security'), go('team-log', 'log', 'Activity log')]) +
+        (may('team-billing') && v.bill && !(window.gfPlan && window.gfPlan.on()) ? A.group([go('team-billing', 'card', 'Billing')]) : '') + A.group([act('hand', 'hand', 'Transfer ownership'), act('delete', 'bin', 'Delete team')]);
+    },
+    'team-perms'() {
+      const s = S.s; if (!s) return head('Team permissions', '') + say(S.err || 'Loading…');
+      const M = [['allow', 'Everyone decides'], ['ask', 'Ask'], ['deny', 'Never']], perm = (p) => row(two(p.label, p.mode === 'deny' ? 'Nobody in the team can turn this on' : p.mode === 'ask' ? 'People can make it stricter, not looser' : p.hint || ''), pick('perm:' + p.key, p.mode, M, p.label)), tools = s.tools || [], set = tools.filter((p) => p.mode !== 'allow').length;
+      return head('Team permissions', 'What people here, and their Mates, may do.') + '<p class="tm-part">What Mate may do</p>' + s.perms.map(perm).join('') + (tools.length ? '<button type="button" class="tm-link tm-all" data-do="tools" aria-expanded="' + S.tools + '">' + (S.tools ? 'Show less' : 'Show all ' + tools.length + ' more' + (set ? ', ' + set + ' set' : '')) + '</button>' + (S.tools ? tools.map(perm).join('') : '') : '') +
+        '<p class="tm-part">What the team can use</p>' + (S.s ? S.s.parts.map((p) => row(two(p.label, p.hint), sw('part:' + p.key, p.on, p.label))).join('') + row(two('Connectors', S.s.apps.some((a) => !a.on) ? S.s.apps.filter((a) => !a.on).length + ' switched off' : 'All of them'), btn('list:apps', S.all === 'apps' ? 'Hide' : 'Choose', { link: 1 })) + (S.all === 'apps' ? '<input class="tm-in" id="tmAppQ" type="search" aria-label="Find a connector" placeholder="Find a connector" value="' + esc(S.q || '') + '">' + (apps().map((a) => row(two(a.name), sw('app:' + a.url, a.on, a.name))).join('') || '<p class="tm-dim">None by that name.</p>') : '') + '<p class="tm-dim">Switched off means off for everybody here, you too. They see “Turned off by your team’s owner”.</p>' : S.err ? '' : '<p class="tm-dim">Loading…</p>');
+    },
+    'team-security'() {
+      return head('Sign-in and security', 'Only you, the owner, see this.') + '<div data-tm-security>' + row(two('Company sign-in and two-step sign-in', 'Everybody signs in with your company’s account, or with two steps'), '<small>Coming soon</small>') + '</div>' +
+        '<p class="tm-part">Privacy</p>' + row(two('Who can read AI chats', 'You read Premium and Standard seats’ chats; Premium seats read Standard seats’. Each person agrees first. Nobody reads yours.'));
+    },
+    'team-log'() {
       const v = S.v, o = v.opens || [], l = v.log || [];
-      return head('Settings', 'Only you, the owner, see this.') + (S.x ? '<p class="tm-note" role="status">' + esc(S.x) + '</p>' : '') + '<p class="tm-part">Security</p><div data-tm-security>' + row(two('Company sign-in and two-step sign-in', 'Everybody signs in with your company’s account, or with two steps'), '<small>Coming soon</small>') + '</div>' +
-        '<p class="tm-part">Privacy</p>' + row(two('Who can read AI chats', 'You read Premium and Standard seats’ chats; Premium seats read Standard seats’. Each person agrees first. Nobody reads yours.')) + row(two('Who opened which chat', 'Everyone can see their own'), btn('list:opens', S.all === 'opens' ? 'Hide' : 'See list', { link: 1 })) + (S.all === 'opens' ? list(o.map((x) => [x.by + ' opened a chat of ' + x.who, x.at]), 'No chat was opened yet.') : '') +
-        '<p class="tm-part">What the team can use</p>' + (S.s ? S.s.parts.map((p) => row(two(p.label, p.hint), sw('part:' + p.key, p.on, p.label))).join('') + row(two('Connectors', S.s.apps.some((a) => !a.on) ? S.s.apps.filter((a) => !a.on).length + ' switched off' : 'All of them'), btn('list:apps', S.all === 'apps' ? 'Hide' : 'Choose', { link: 1 })) + (S.all === 'apps' ? '<input class="tm-in" id="tmAppQ" type="search" aria-label="Find a connector" placeholder="Find a connector" value="' + esc(S.q || '') + '">' + (apps().map((a) => row(two(a.name), sw('app:' + a.url, a.on, a.name))).join('') || '<p class="tm-dim">None by that name.</p>') : '') + '<p class="tm-dim">Switched off means off for everybody here, you too. They see “Turned off by your team’s owner”.</p>' : S.err ? '' : '<p class="tm-dim">Loading…</p>') +
-        '<p class="tm-part">Team</p>' + row(two('Name', v.name), btn('rename', 'Rename')) + row(two('List of changes', 'Who invited, removed or changed something'), btn('list:log', S.all === 'log' ? 'Hide' : 'See list', { link: 1 })) + (S.all === 'log' ? list(l.map((x) => [said(x), x.at]), 'Nothing yet.') : '') +
-        row(two('Hand the team over', 'Somebody else with a Premium seat becomes the owner'), btn('hand', 'Hand over')) + row(two('Delete this team', 'Removes its chats and stops the bill'), btn('delete', 'Delete', { link: 1, bad: 1 }));
+      return head('Activity log', 'Only you, the owner, see this.') + '<p class="tm-part">Changes</p>' + list(l.map((x) => [said(x), x.at]), 'Nothing yet.') + '<p class="tm-part">Who opened which chat</p><p class="tm-dim">Everyone can see their own.</p>' + list(o.map((x) => [x.by + ' opened a chat of ' + x.who, x.at]), 'No chat was opened yet.');
     },
     'team-you'() {
       const v = S.v, m = T.mine() || {}, own = v.me.role === 'owner', o = (v.opens || []).filter((x) => x.mine);
@@ -215,40 +225,38 @@
     portal: async () => { const b = await pay('/portal', {}); if (b) { S.x = b; draw(); } }, restart: async () => { const b = await pay('/checkout', { kind: 'team', every: every() }); if (b) { S.x = b; draw(); } },
     cancel: () => sure('Cancel the plan?', S.v.state === 'active' ? 'Everybody can work until ' + esc(day(S.v.bill.end)) + '. Then the team is read only, and everybody can save a copy of their chats. You can change your mind until then. No money is paid back.' : S.v.state === 'stopped' ? 'It won’t renew, and you won’t be charged for it again. Everybody can save a copy of their chats.' : 'It ends now, and the card isn’t tried again. The team is read only from now on, and everybody can save a copy of their chats. You can start the plan again later.', 'Cancel plan', '/cancel', {}, true, 'Cancelled.'),
     list: (k) => { S.all = S.all === k ? '' : k; draw(); }, rename: () => field('Rename the team', '', 'Name', S.v.name, 'Save', (n) => (n ? act('/set', { name: n }) : 'Write a name first.')), hand: () => hand(''),
-    delete: () => field('Delete ' + S.v.name + '?', 'Everybody loses the team at once and it isn’t renewed. You can bring it back for 14 days, from the menu at the bottom left; after that all of its chats and files are gone for good. Nothing is paid back.', 'Type ' + S.v.name + ' to delete it', '', 'Delete team', async (n) => { const r = await api('/delete', { confirm: n }); return r.status === 200 ? T.left() : why(r); }, true),
+    delete: () => field('Delete ' + S.v.name + '?', 'Everybody loses the team at once and it isn’t renewed. You can bring it back for 14 days, from Business, under your name; after that all of its chats and files are gone for good. Nothing is paid back.', 'Type ' + S.v.name + ' to delete it', '', 'Delete team', async (n) => { const r = await api('/delete', { confirm: n }); return r.status === 200 ? T.left() : why(r); }, true),
     copy, leave: () => T.sure('Leave ' + S.v.name + '?', 'You lose this team at once, on every device. Your chats there stay with it. Save a copy first if you want one. To come back you need a new invite.', 'Leave', async () => { const r = await api('/leave', {}); return r.status === 200 ? T.left() : why(r); }, true), retry: () => { S.err = ''; draw(); load(); },
   };
 
-  // ── DRAWN ── In the app's page, with the team's own list in the sidebar (a row of names at the top on a phone).
+  // ── DRAWN ── A page of Settings.
   const tabs = (cls) => '<nav class="' + cls + '" aria-label="' + esc(S.v ? S.v.name : 'Team') + '">' + nav().map(([k, w, i]) => '<button type="button" class="gf-nav' + ((KEY[S.key] || S.key) === k ? ' is-on" aria-current="page' : '') + '" data-do="go:' + k + '">' + T.icon[i] + '<span>' + w + '</span></button>').join('') + '</nav>';
   function draw() {
-    let s = $('tmSide'); if (!on()) { if (s) s.remove(); document.body.classList.remove('tm-open'); return; }
+    if (!on()) return;
     if (S.v && S.v.id !== T.here()) S.v = null;
-    if (!s) { s = document.createElement('div'); s.id = 'tmSide'; $('gfColTools').before(s); s.addEventListener('click', click); }
-    document.body.classList.add('tm-open');
-    const m = T.mine(), html = '<button type="button" class="gf-nav" data-do="home">' + T.icon.back + '<span>Back to chats</span></button><p class="tm-part">' + esc((S.v && S.v.name) || (m && m.name) || '') + '</p>' + (S.v ? tabs('tm-nav') : '');
-    if (s._h !== html) { const f = s.contains(document.activeElement) && document.activeElement.dataset.do; s.innerHTML = html; s._h = html; if (f) { const x = s.querySelector('[data-do="' + f + '"]'); if (x) x.focus(); } }
     const f = document.activeElement, k = f && S.page.contains(f) ? f.id || f.dataset.do || f.dataset.sw || f.dataset.pick : '', caret = k && f.id ? f.selectionStart : null, scroll = S.page.querySelector('.tm-chat'), down = scroll && scroll.scrollTop, end = scroll && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
-    const body = (S.v ? tabs('tm-tabs') : '') + (S.v ? (S.err && S.key !== 'team-shared' ? '<p class="tm-warn" role="status">' + esc(S.err) + '</p>' : '') + (S.v.works || S.key === 'team-billing' ? '' : '<p class="tm-warn" role="status">This team is read only until its plan is paid.</p>') + PAGES[S.key]() : S.err ? say(S.err, btn('retry', 'Try again', { main: 1 })) : say('Loading…'));
+    const body = (S.v && nav().length > 1 && nav().some(([k]) => k === (KEY[S.key] || S.key)) ? tabs('tm-tabs') : '') + (S.v ? (S.err && S.key !== 'team-shared' ? '<p class="tm-warn" role="status">' + esc(S.err) + '</p>' : '') + (S.v.works || S.key === 'team-billing' ? '' : '<p class="tm-warn" role="status">This team is read only until its plan is paid.</p>') + PAGES[S.key]() : S.err ? say(S.err, btn('retry', 'Try again', { main: 1 })) : say('Loading…'));
     if (S.page._h !== body) { S.page.innerHTML = body; S.page._h = body; if (k) { const x = [...S.page.querySelectorAll('[data-do],[data-sw],[data-pick],input[id]')].find((y) => (y.id || y.dataset.do || y.dataset.sw || y.dataset.pick) === k); if (x) { x.focus({ preventScroll: true }); if (caret !== null) x.setSelectionRange(caret, caret); } } const c = S.page.querySelector('.tm-chat'); if (c) c.scrollTop = down === null || down === undefined || end ? c.scrollHeight : down; const g = S.page.querySelector('.tm-tabs'), h = g && g.querySelector('.is-on'); if (h) g.scrollLeft = h.offsetLeft - g.offsetLeft - (g.clientWidth - h.offsetWidth) / 2; }
     T.faces(S.page);
     const sec = S.page.querySelector('[data-tm-security]'); if (sec && T.security) T.security(sec, S.v, { call: api, draw, window: T.window, sure: T.sure });
   }
-  function click(e) { const b = e.target.closest('[data-do]'); if (!b || b.disabled) return; const i = b.dataset.do.indexOf(':'), a = i < 0 ? b.dataset.do : b.dataset.do.slice(0, i), x = i < 0 ? '' : b.dataset.do.slice(i + 1); if (a === 'home') return window.CoderPage.close(); if (DO[a]) Promise.resolve(DO[a](x, b)).then((bad) => { if (typeof bad === 'string' && bad) { S.err = bad; draw(); } }); }
+  function click(e) { const b = e.target.closest('[data-do]'); if (!b || b.disabled) return; const i = b.dataset.do.indexOf(':'), a = i < 0 ? b.dataset.do : b.dataset.do.slice(0, i), x = i < 0 ? '' : b.dataset.do.slice(i + 1); if (DO[a]) Promise.resolve(DO[a](x, b)).then((bad) => { if (typeof bad === 'string' && bad) { S.err = bad; draw(); } }); }
   function change(e) {
     const t = e.target, k = t.dataset.sw || t.dataset.pick; if (!k) return; const i = k.indexOf(':'), a = i < 0 ? k : k.slice(0, i), x = k.slice(i + 1);
     if (a === 'seat') { const v = t.value; t.value = person(x).kind; seat(x, v); } else if (a === 'perm') shared('/perm', { key: x, mode: t.value }); else if (a === 'connector' || a === 'skill') shared('/' + a, { name: x, on: t.checked }); else if (a === 'part') shared('/part', { key: x, on: t.checked }); else if (a === 'app') shared('/part', { url: x, on: t.checked }); else if (a === 'more' || a === 'cap' || a === 'each') act('/set', { more: { ...{ on: S.v.more.on, cap: S.v.more.cap, each: S.v.more.each }, [a === 'more' ? 'on' : a]: a === 'more' ? t.checked : Number(t.value) } }).then((bad) => { if (bad) { S.err = bad; S.page._h = ''; draw(); } });
   }
   function show(key, query) {
-    if (!PAGES[key] || !T.mount) return false; if (!T.here()) { if (window.CoderPage) window.CoderPage.close(); return true; }
+    if (!PAGES[key] || !T.mount) return false; if (!T.here()) { if (window.CoderPage) { if (window.CoderPage.cur && !window.CoderPage.cur.set) window.CoderPage.close(); else window.CoderPage.back(); } return true; }
     const q = query !== undefined ? query : key === 'team-person' ? location.search : new URLSearchParams(location.search).get('paid') === '1' && key === 'team-usage' ? '?paid=1' : '';
     if (q === '?paid=1') { S.wait = 'back'; S.until = Date.now() + 90000; S.had = undefined; }
     if (S.key !== key) { S.x = ''; S.err = ''; S.reading = ''; S.r = null; } S.key = key; if (key === 'team-person') S.p = null;
     const wrap = document.createElement('div'), box = document.createElement('div'); wrap.className = 'cd-sure tm-wrap'; box.className = 'cd-sure-box tm-page'; wrap.append(box);
-    T.mount(wrap, key, () => { wrap.remove(); if (S.page === box) { S.page = null; setTimeout(draw, 0); } });
+    T.mount(wrap, key, () => { wrap.remove(); if (S.page === box) { S.page = null; } });
     // (The address keeps the open chat's own part, for going back to it.)
     try { const a = new URLSearchParams(location.search); a.delete('paid'); a.delete('who'); if (key === 'team-person') { const who = new URLSearchParams(q).get('who'); if (who) a.set('who', who); } const t = a.toString(); history.replaceState(history.state, '', location.pathname + (t ? '?' + t : '')); } catch (e) { /* stays */ }
     box.addEventListener('click', click); box.addEventListener('change', change); box.addEventListener('input', (e) => { if (e.target.id === 'tmAppQ') { S.q = e.target.value; draw(); } }); S.page = box; draw(); load(); return true;
   }
-  T.pages = { show, draw, ranOut, fresh: () => { if (on()) load(); } };
+  /** "Add a seat": People with its invite open, once it is there. */
+  const seatAdd = () => { let n = 0; const t = setInterval(() => { if (on() && S.key === 'team-people' && S.v && boss()) { clearInterval(t); if (!document.querySelector('.tm-over')) invite(); } else if (++n > 60) clearInterval(t); }, 100); };
+  T.pages = { show, draw, ranOut, invite: seatAdd, fresh: () => { if (on()) load(); } };
 })();

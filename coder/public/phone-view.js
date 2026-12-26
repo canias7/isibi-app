@@ -28,8 +28,7 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>', share: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>',
     team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.8 20c0-3.6 2.7-5.8 6.2-5.8s6.2 2.2 6.2 5.8M15.8 4.9a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.3.7 3.7 2.7 3.7 5.4"/>', eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
-    use: '<path d="M4 15.5a8 8 0 1 1 16 0M12 15.5l3.5-4.5"/>', help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 1 1 3.5 2.2c-.8.4-1.2.9-1.2 1.8M12 16.5v.01"/>', out: '<path d="M14 4H6v16h8M10 12h10M16.5 8.5L20 12l-3.5 3.5"/>', set: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>',
-    go: '<path d="M9 5l7 7-7 7"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', undo: '<path d="M4 9h11a5 5 0 0 1 0 10h-4M8 5L4 9l4 4"/>', left: '<path d="M14.5 5l-7 7 7 7"/>',
+    down: '<path d="M6 9l6 6 6-6"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', left: '<path d="M14.5 5l-7 7 7 7"/>',
     pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>', box: '<path d="M4 8h16v12H4zM3 4h18v4H3zM10 12h4"/>', diff: '<path d="M12 4v10M7 9h10M7 19h10"/>',
   };
   const ic = (n, s, w) => svg(IC[n], s || 22, w);
@@ -131,33 +130,24 @@
   /** Which tab is lit while the profile shows, or a page of it: the last one. (Which place is on: app.js and messages.js.) */
   function lit() { const b = $('gfTabYou'), y = !!(mine || fromYou); D.body.classList.toggle('ph-mine', y); if (b) { b.classList.toggle('on', y); if (y) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); D.querySelectorAll('.gf-rail .gf-tab[data-agent]').forEach((t) => { if (!y && t.classList.contains('on')) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); }); } }
 
-  // ── THE PROFILE, the last tab ── who one is, the switch between the teams and Personal, and what is about the account: each opens the page it
-  // has already. What is switched off for the account is not there.
+  // ── THE PROFILE, the last tab ── who one is, Business and Personal under the name, and Settings.
   let switching = false;
   const turn = (a) => { const b = D.querySelector('.gf-rail .gf-tab[data-agent="' + a + '"]'); if (!b || agent() === a) return; switching = true; try { b.click(); } finally { switching = false; } };
   function you() { if (!on() || mine) return; const y = { under: listOpen() || fromList ? 'menu' : 'chat', agent: agent() }; if (window.CoderPage && window.CoderPage.cur) { fromList = fromYou = false; window.CoderPage.close(true); try { history.replaceState({ ph: 'chat' }, '', y.agent === 'messages' ? '/messages' : y.agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) { /* none */ } } if (D.activeElement && D.activeElement.blur) D.activeElement.blur(); youShow(y); note({ ph: 'you', ...y }, true); }
   function youShow(y) {
     if (y.agent === 'messages') { if (!R.classList.contains('gf-msg') && window.gfMessages) window.gfMessages.show(); } else if (y.agent) turn(y.agent);
-    mine = y; said = ''; busy = false; D.body.classList.add('ph-you'); put(y.under === 'menu'); lit(); who(); $('phYou').scrollTop = 0;
+    mine = y; D.body.classList.add('ph-you'); put(y.under === 'menu'); lit(); who(); $('phYou').scrollTop = 0;
   }
   function youOff() { const y = mine; if (!y) return; mine = null; D.body.classList.remove('ph-you'); quiet(); lit(); note({ ph: y.under }); }
-  let said = '', busy = false;
-  const line = (i, name, go, end) => ({ i, name, go, end });
   function who() {
     const P = window.gfProfile, T = window.gfTeam, b = $('gfTabYou'), v = $('phYou'); if (!b || !P) return;
-    const me = P.get(), L = T && T.list && T.list.on ? T.list : null, at = T && T.here ? T.here() : '', m = T && T.mine ? T.mine() : null, asks = L ? L.teams.reduce((a, t) => a + (t.asks || 0), 0) : 0;
+    const me = P.get(), L = T && T.list && T.list.on ? T.list : null, m = T && T.mine ? T.mine() : null, asks = L ? L.teams.reduce((a, t) => a + (t.asks || 0), 0) : 0;
     b.innerHTML = P.avatarHTML('ph-pic'); b.classList.toggle('needs-you', !!asks); b.setAttribute('aria-label', 'Profile' + (asks ? ', ' + asks + ' waiting for you' : ''));
     if (!mine) return; const had = D.activeElement && v.contains(D.activeElement) ? D.activeElement.dataset.y : '';
-    const to = (key, a) => () => { arm(); if (a && !(a === 'coder' && agent() === 'messages')) turn(a); window.dispatchEvent(new CustomEvent('gf:route', { detail: key })); };
-    const n = (x) => (x ? '<i class="tm-n" aria-label="' + x + ' waiting for you">' + x + '</i>' : ''), first = (t) => esc((String(t || '?')[0] || '?').toUpperCase());
-    const move = (f) => async () => { if (busy) return; busy = true; said = ''; who(); said = (await f()) || ''; busy = false; who(); };
-    const sw = L && (L.teams.length || (L.deleted || []).length || at) ? [...L.teams.map((t) => ({ pic: '<i class="ph-ltr is-team">' + first(t.name) + '</i>', name: t.name, on: t.id === at, n: t.id === at ? 0 : t.asks, go: move(() => T.go(t)) })), { pic: '<i class="ph-ltr">' + first(at ? me.email || me.name : me.name) + '</i>', name: 'Personal', on: !at, go: move(() => T.go(null)) },
-      ...(L.deleted || []).map((t) => ({ i: 'undo', name: 'Bring back ' + t.name, go: move(() => T.undo(t.id)) }))] : [];
-    const team = m && !m.stop ? [...(m.kind !== 'standard' ? [line('team', 'Team', to('team'), n(m.asks))] : []), line('eye', 'You and this team', to('team-you'))] : [];
-    const mates = D.querySelector('.gf-rail .gf-tab[data-agent="gloopy"]'), acct = [line('gear', 'General', to('settings', 'coder')), ...(mates && !mates.hidden ? [line('set', 'Mate settings', to('settings', 'gloopy'))] : []), ...(window.gfPlan && window.gfPlan.on() ? [line('use', 'Plan and usage', to('plan'))] : []), line('help', 'Help', () => { location.href = '/docs'; })];
-    const all = [], card = (rows) => (rows.length ? '<div class="ph-card">' + rows.map((x) => '<button type="button" data-y="' + (all.push(x) - 1) + '"' + (x.on ? ' aria-current="true"' : '') + (busy ? ' disabled' : '') + '>' + (x.pic || ic(x.i, 23, 1.8)) + '<span>' + esc(x.name) + '</span>' + (x.end || n(x.n)) + (x.pic || x.i === 'undo' ? (x.on ? ic('ok', 21, 2) : '') : x.i === 'out' ? '' : ic('go', 18, 2)) + '</button>').join('') + '</div>' : '');
-    const html = '<div class="ph-me' + (sw.length ? ' has-team' : '') + '">' + P.avatarHTML('ph-face') + '<h1>' + esc(me.name) + '</h1><p>' + esc(me.email) + (m && !m.stop ? ' · ' + esc(T.kind(m)) : '') + '</p><button type="button" class="ph-edit" data-y="edit">Edit profile</button></div>' + card(sw) + (said ? '<p class="ph-said" role="alert">' + esc(said) + '</p>' : '') + card(team) + card(acct) + card([line('out', 'Sign out', () => { if (window.gfSignOut && !busy) { busy = true; who(); window.gfSignOut(); } })]);
-    v.innerHTML = html; v.onclick = (e) => { const x = e.target.closest('[data-y]'); if (!x || x.disabled) return; if (x.dataset.y === 'edit') { if (m && !m.stop) T.profile(); else to('profile', 'coder')(); } else { const r = all[Number(x.dataset.y)]; if (!r.on) r.go(); } };
+    // (THE PROFILE, 2026-12-26: the name, which opens Business and Personal; the gear, Settings, which has everything else that was here; the picture. account.js)
+    const name = '<h1>' + esc(me.name) + '</h1>', n = asks ? '<i class="tm-n" aria-label="' + asks + ' waiting for you">' + asks + '</i>' : '';
+    v.innerHTML = '<div class="ph-meh">' + (L ? '<button type="button" class="ph-name" data-y="sw" aria-haspopup="dialog">' + name + n + ic('down', 18, 2.2) + '</button>' : '<div class="ph-name">' + name + '</div>') + '<button type="button" class="gf-rb ph-gear" data-y="set" aria-label="Settings">' + ic('gear', 23, 1.7) + '</button></div><div class="ph-me">' + P.avatarHTML('ph-face') + '<button type="button" class="ph-edit" data-y="edit">Edit profile</button></div>';
+    v.onclick = (e) => { const x = e.target.closest('[data-y]'), y = x && x.dataset.y; if (!y) return; if (y === 'sw') return window.gfAccount.sheet(); if (y === 'edit' && m && !m.stop) return T.profile(); arm(); window.CoderPage.open(y === 'edit' ? 'profile' : 'set'); };
     if (had) { const f = v.querySelector('[data-y="' + had + '"]'); if (f) f.focus({ preventScroll: true }); }
   }
   /** A page is on its way from the list or the profile: what closes the side meanwhile is not a chat. */
@@ -261,5 +251,5 @@
   }
   if (mq.addEventListener) mq.addEventListener('change', sized);
   R.classList.toggle('ph', on());
-  window.gfPhoneUI = { on, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, pageOpens, pageClosed, sheet, who, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
+  window.gfPhoneUI = { on, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, pageOpens, pageClosed, sheet, panel, who, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
 })();

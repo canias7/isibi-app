@@ -77,10 +77,10 @@ test("OF4 Plugins shows the account's own lists; a change from here says so and 
   for (let i = 0; i < 40 && !wrong().length; i++) await p.waitForTimeout(50); assert.match(JSON.stringify(wrong()), /^\[\["POST","\/plugins\/[^"]+\/enabled"\]\]$/); sent.length = 0;
   await end();
 });
-test("OF5 the gear and the name open the app's own Settings and profile, and closing them is Mate's place again", { skip }, async () => {
+test("OF5 the gear and its keys open the app's own Settings, and closing it is Mate's place again", { skip }, async () => {
   const { p, end } = await open();
   await p.click("#glsSched"); await p.waitForSelector(".gls-page");
-  for (const [press, page] of [["#gfGear", "settings"], ["#gfEmail", "profile"], ["keys", "settings"]]) {
+  for (const [press, page] of [["#gfGear", "general"], ["keys", "general"]]) {
     if (press === "keys") await p.keyboard.press("Control+,"); else await p.click(press);
     await p.waitForSelector('.cd-set-page[data-page="' + page + '"]'); assert.equal(await p.isVisible(".cd-set-page"), true); await p.click(".cd-set-back");
     await p.waitForSelector(G + "#cdForm"); assert.equal(await p.isVisible("#gfApp"), false); assert.equal(await p.isVisible("#glsNew"), true); assert.equal(await p.getAttribute(sq("assistant"), "aria-current"), "page"); assert.equal(new URL(p.url()).pathname, "/");

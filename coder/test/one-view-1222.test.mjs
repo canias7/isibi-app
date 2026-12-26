@@ -63,8 +63,8 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
     assert.deepEqual(await p.evaluate(() => window.__one.calls), [["go", "assistant"]]);
     // The profile and Settings are the whole app's: here too, same place, same behaviour; the rest of the sidebar is empty.
     assert.deepEqual(await box(p, ".gf-me"), foot); assert.deepEqual(await p.$$eval(".gf-col *", (l) => l.filter((e) => getComputedStyle(e).visibility === "visible" && !e.closest(".gf-me")).length), 0);
-    for (const [press, page] of [["#gfGear", "settings"], ["#gfEmail", "profile"]]) {
-      await p.click(press); await p.waitForSelector('.cd-set-page'); await p.waitForFunction((x) => { const b = document.querySelector('.cd-set-nav .is-on, .cd-set-nav [aria-current]'); return b && b.dataset.set === x; }, page);
+    for (const [press, page] of [["#gfGear", "general"]]) {
+      await p.click(press); await p.waitForSelector('.cd-set-page'); await p.waitForFunction((x) => { const b = document.querySelector('.cd-set-nav .on'); return b && b.dataset.set === x; }, page);
       assert.equal(await p.isVisible(".cd-set-page"), true); assert.deepEqual(await covered(p, "#gfPlaces"), []);
       await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.match(await p.innerText("#gfSoon"), /^Mates/);
     }
@@ -79,13 +79,13 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
   }
 });
 
-test("O4 the sidebar has no More; Permissions is in Settings, with Profile, General and Activity; the squares stay on top of it and lead out", { skip }, async () => {
+test("O4 the sidebar has no More (Permissions is in the row over it); Settings has General and Help; the squares stay on top of it and lead out", { skip }, async () => {
   const { p, ctx, errors } = await site({ open: "c1" });
   assert.deepEqual(await p.$$eval("#gfColTools .gf-nav", (b) => b.map((x) => x.textContent.trim())), ["New chat", "Pages", "Schedule", "Plugins", "Memory"]);
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page");
-  assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["Profile", "General", "Permissions", "Activity"]);
-  for (const k of ["permissions", "activity", "profile", "settings"]) {
-    await p.click('.cd-set-nav [data-set="' + k + '"]'); await p.waitForSelector('.cd-set-page[data-page="' + k + '"]');
+  assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Help", "Sign out"]);
+  for (const k of ["help", "activity", "profile", "settings"]) {
+    await p.evaluate((x) => window.CoderPage.open(x), k); await p.waitForSelector('.cd-set-page[data-page="' + k + '"]');
     assert.deepEqual(await covered(p, "#gfPlaces"), [], k); assert.deepEqual(await covered(p, ".cd-set-nav"), [], k);
     assert.equal((await box(p, ".cd-set-nav")).t, 0, k); assert.ok((await box(p, ".cd-set-nav button")).t >= 60, k + ": under the tabs");
   }
@@ -97,33 +97,34 @@ test("O4 the sidebar has no More; Permissions is in Settings, with Profile, Gene
   await ctx.close();
 });
 
-test("O5 one Settings place: Appearance and Language are kept with the app; the profile has two-factor and both deletions, each once", { skip }, async () => {
+test("O5 one Settings place: Appearance and Language are kept with the app; two-step sign-in and both deletions are each there once", { skip }, async () => {
   const { p, ctx, errors } = await site({ dark: false });
-  await p.click("#gfGear"); await p.waitForSelector("#cdSetTheme");
+  await p.click("#gfGear"); await p.click('.ac-row[data-ac="appearance"]'); await p.waitForSelector("#cdSetTheme");
   assert.equal(await p.$$eval("#cdSetTheme", (x) => x.length), 1);
   await p.selectOption("#cdSetTheme", "dark");
+  await p.click(".cd-set-up"); await p.click('.ac-row[data-ac="voice"]'); await p.waitForSelector('[data-voice-set="language"]');
   assert.equal(await p.$$eval('[data-voice-set="language"]', (x) => x.length), 1);
   assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "look"), [["look", { theme: "dark" }]]);
-  await p.click('.cd-set-nav [data-set="profile"]'); await p.waitForSelector(".gf-one-prof");
-  const text = await p.innerText(".cd-set-body");
-  for (const w of ["Two-factor", "Delete data on this computer", "Delete account", "Sign out"]) assert.equal(text.split(w).length, 2, w + " once");
+  // (Each on its own page since 2026-12-26: Two-step sign-in and Delete account under General, this computer's data in Coder settings.)
+  const to = async (k) => { await p.evaluate((x) => window.CoderPage.open(x), k); await p.waitForFunction((x) => window.CoderPage.cur.hash === x && !window.CoderPage.cur.wait, k); await p.waitForSelector(".gf-one-prof"); };
+  await to("two-step");
   await p.click('.gf-one-prof [data-op="tf"]'); await p.waitForSelector(".gf-one-qr");
   await p.fill("#gfOneCode", "12"); await p.click('[data-go="tfon"]'); assert.match(await p.innerText(".gf-one-more"), /Enter the 6-digit code/);
-  await p.fill("#gfOneCode", "123456"); await p.click('[data-go="tfon"]'); await p.waitForFunction(() => /Two-factor\s*On/.test(document.querySelector(".gf-one-prof").innerText));
-  await p.click('.gf-one-prof [data-op="del"]'); assert.equal(await p.isDisabled('[data-go="del"]'), true);
+  await p.fill("#gfOneCode", "123456"); await p.click('[data-go="tfon"]'); await p.waitForFunction(() => /Two-step sign-in\s*On/.test(document.querySelector(".gf-one-prof").innerText));
+  await to("delete-account"); await p.click('.gf-one-prof [data-op="del"]'); assert.equal(await p.isDisabled('[data-go="del"]'), true);
   await p.fill("#gfOneDel", "DELETE"); await p.click('[data-go="del"]'); await p.waitForFunction(() => /Not now/.test(document.querySelector(".gf-one-prof").innerText));
-  await p.click('.gf-one-prof [data-op="wipe"]'); await p.fill("#gfOneDel", "delete"); assert.equal(await p.isDisabled('[data-go="wipe"]'), true);
+  await to("settings"); await p.click('.gf-one-prof [data-op="wipe"]'); await p.fill("#gfOneDel", "delete"); assert.equal(await p.isDisabled('[data-go="wipe"]'), true);
   assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] !== "look"), [["tf", "f1", "123456"], ["del", "DELETE"]]);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test("O6 app updates are in the sidebar; the name opens the profile, the gear Settings", { skip }, async () => {
+test("O6 app updates are in the sidebar; the name opens its card, the gear Settings", { skip }, async () => {
   const { p, ctx } = await site({ update: true });
   await p.waitForSelector(".gf-upd"); assert.match(await p.innerText(".gf-upd"), /Restart to update/);
   await p.click(".gf-upd"); assert.deepEqual(await p.evaluate(() => window.__one.calls), [["update"]]);
-  await p.click("#gfEmail"); await p.waitForSelector('.cd-set-page[data-page="profile"]');
-  await p.click(".cd-set-back"); await p.click("#gfGear"); await p.waitForSelector('.cd-set-page[data-page="settings"]');
+  await p.click("#gfEmail"); await p.waitForSelector("#acCard"); assert.match(await p.innerText("#acCard"), /Edit profile/);
+  await p.keyboard.press("Escape"); await p.click("#gfGear"); await p.waitForSelector('.cd-set-page[data-page="general"]');
   await ctx.close();
 });
 
@@ -257,6 +258,6 @@ test("O8 the switch off (today's app), and a browser: nothing of it", { skip }, 
   assert.equal(await p.$("#cdVoiceMode"), null, "a running chat has no voice button today");
   await p.click(".gf-item[data-chat='local-w']"); await p.waitForSelector("#cdVoiceMode"); await p.click("#cdVoiceMode"); assert.equal(await p.innerText(".cd-vmode-tip"), "Voice mode is coming soon");
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); assert.equal(await p.$("#cdSetVmVoice"), null);
-  assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Activity"]);
+  assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Help"]);
   await ctx.close();
 });

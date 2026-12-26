@@ -117,10 +117,14 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   const tm = /\n    \[((?:'[^']*'(?:, )?)+)\]\.forEach\(\(k\) => \{ PATHS\['team' \+ k\.replace\('\/', '-'\)\] = '\/team' \+ k; \}\);/.exec(page); assert.ok(tm);
   for (const m of tm[1].matchAll(/'([^']*)'/g)) paths.add("/team" + m[1]);
   assert.match(page, /\n    PATHS\.messages = '\/messages';/); paths.add("/messages"); // (Messages, 2026-12-25.)
-  const menu = /const SET_MENU = \[([\s\S]*?)\n    \];/.exec(page)[1];
+  const menu = /const SETS = \{([\s\S]*?)\n    \};/.exec(page)[1]; // (Settings' pages: key, title, address, the one above. 2026-12-26)
   // (A Settings section mounts under its own key and lives at /settings/<slug>: Activity, 2026-12-19.)
   const setKeys = new Set();
-  for (const m of menu.matchAll(/\['([a-z]+)', '[^']+', '([a-z]+)'\]/g)) { paths.add("/settings/" + m[2]); setKeys.add(m[1]); }
+  for (const m of menu.matchAll(/'?([a-z-]+)'?: \['[^']+', '([a-z-]*)', '[a-z-]*'\]/g)) { paths.add("/settings" + (m[2] && "/" + m[2])); setKeys.add(m[1]); }
+  assert.ok(setKeys.size >= 14, [...setKeys].join(" "));
+  // (A team's three pages with addresses of their own words.)
+  for (const m of /Object\.assign\(PATHS, \{([^}]*)\}\);/.exec(page)[1].matchAll(/'(\/team\/[a-z]+)'/g)) paths.add(m[1]);
+  for (const m of page.matchAll(/'(\/[a-z/-]+)': '[a-z-]+'/g)) if (/^\/(team|settings)\//.test(m[1])) paths.add(m[1]); // (the old addresses)
   const inPaths = new Set(["pages", "schedule", "plugins", "memory", "permissions", "skills", "commands", "helpers", "hooks", "pconnectors"]);
   const keys = new Set();
   for (const m of page.matchAll(/PAGE\.mount\(\w+, '([a-z-]+)'/g)) keys.add(m[1]);
@@ -128,11 +132,12 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   for (const m of page.matchAll(/\blistPage\('([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/\bfbDialog\('([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/\bsideList\('([A-Za-z-]+)'/g)) keys.add(m[1].toLowerCase());
-  for (const k of ["remote", "settings", "feedback-write", "profile", "connectors", "permissions", "memory", "pages", "schedule", "skills"]) assert.ok(keys.has(k), "found in the page: " + k);
+  for (const k of ["remote", "feedback-write", "connectors", "permissions", "memory", "pages", "schedule", "skills"]) assert.ok(keys.has(k), "found in the page: " + k);
   // (Every PAGE.mount in the page is one of the shapes read above: a new shape must be added here.)
+  for (const k of ["settings", "profile", "report"]) assert.ok(setKeys.has(k), k);
   const mounts = [...page.matchAll(/PAGE\.mount\(([^)]*)\)/g)].map((m) => m[1]);
-  for (const a of mounts) assert.match(a, /^\w+, ('[a-z-]+'|\w+ \? '[a-z-]+' : '[a-z-]+'|hash, \(|name, \(|String\(title$)/, "PAGE.mount(" + a + ")");
-  for (const k of keys) if (!inPaths.has(k) && !(setKeys.has(k) && k !== "settings" && k !== "profile")) paths.add("/" + k);
+  for (const a of mounts) assert.match(a, /^(x\.)?\w+, ('[a-z-]+'|at, (\(|x\.close$)|\w+ \? '[a-z-]+' : '[a-z-]+'|hash, \(|name, \(|String\(title$)/, "PAGE.mount(" + a + ")");
+  for (const k of keys) if (!inPaths.has(k) && !setKeys.has(k)) paths.add("/" + k);
   assert.ok(paths.has("/plugins/skills") && paths.has("/settings/general") && paths.has("/remote"), [...paths].join(" "));
   for (const p of paths) { assert.equal(L.isAppPath(p), true, p); assert.equal(L.isAppPath("/gloopy" + p), true, "/gloopy" + p); assert.ok(preloadAt("https://gofarther.dev" + p).gofartherDesktop, "the bridge at " + p); }
   // (Nothing on the lists is under /api/ or /page/.)

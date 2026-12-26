@@ -99,8 +99,8 @@ run("its button: only in the team and with the switch on, after Mates and Coder;
   await p.click("#gfGear"); await p.waitForSelector("body.cd-set-open"); assert.equal(await p.isVisible("#gfMessages"), false); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); await p.waitForSelector(".ms-log"); assert.equal(new URL(p.url()).pathname, "/messages");
   // The last place is remembered.
   await p.goto(HOME + "/"); await p.waitForSelector(".ms-log"); await p.click('.gf-tab[data-agent="coder"]'); await p.goto(HOME + "/"); await p.waitForSelector(b); await p.waitForTimeout(400); assert.equal(await p.locator(".ms-log").count(), 0);
-  // The team's own page, from the person's line.
-  await p.click(b); await p.waitForSelector(".ms-log"); await p.click("#gfEmail"); await p.click('.tm-menu [data-to="you"]'); await p.waitForSelector(".tm-page"); assert.equal(await p.isVisible(".tm-page"), true); assert.equal(await p.isVisible("#gfMessages"), false);
+  // The team's own page, in Settings.
+  await p.click(b); await p.waitForSelector(".ms-log"); await p.evaluate(() => window.CoderPage.open("team-you")); await p.waitForSelector(".tm-page"); assert.equal(await p.isVisible(".tm-page"), true); assert.equal(await p.isVisible("#gfMessages"), false);
 });
 
 run("switched off: nothing of it, and nothing is asked but the first line", () => shop({ messages: "off" }), async (s) => {

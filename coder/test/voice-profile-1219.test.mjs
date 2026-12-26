@@ -53,15 +53,16 @@ async function open(browser, { desktop = false, at = "/" } = {}) {
 }
 const items = (page) => page.$$eval(".cd-set-item", (x) => x.map((b) => b.textContent.trim()));
 
-test("VP1 the website keeps Settings > Profile: Settings lists Profile and General and opens on Profile", skip, async () => {
+test("VP1 the website: Settings opens on General, with Two-step sign-in and Delete account; Edit profile has its own address", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
     await page.waitForSelector(".cd-set-page");
-    assert.deepEqual(await items(page), ["Profile", "General", "Activity"]); // (Activity 2026-12-19)
-    assert.equal(new URL(page.url()).pathname, "/settings/profile");
-    assert.equal(await page.locator(".cd-set-profile").count(), 1);
+    assert.deepEqual(await items(page), ["General", "Help", "Sign out"]);
+    assert.equal(new URL(page.url()).pathname, "/settings/general");
+    assert.equal(await page.locator('.ac-row[data-ac="two-step"], .ac-row[data-ac="delete-account"]').count(), 2);
+    const own = await open(browser, { at: "/settings/profile" }); await own.page.waitForSelector(".cd-set-profile", { timeout: 15000 }); assert.equal(new URL(own.page.url()).pathname, "/settings/profile");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -72,13 +73,14 @@ test("VP2 the desktop app: Settings has no Profile and opens on General; /settin
     const { page, errors } = await open(browser, { desktop: true });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
     await page.waitForSelector(".cd-set-page");
-    assert.deepEqual(await items(page), ["General", "Activity"]);
+    assert.deepEqual(await items(page), ["General", "Help"]);
+    assert.equal(await page.locator('.ac-row[data-ac="two-step"], .ac-row[data-ac="delete-account"], .ac-row[data-ac="out"]').count(), 0, "those are in the voice view's own Profile");
     assert.equal(new URL(page.url()).pathname, "/settings/general");
     assert.equal(await page.locator(".cd-set-profile").count(), 0, "no Profile section");
     for (const at of ["/settings/profile", "/settings"]) {
       const o = await open(browser, { desktop: true, at });
       await o.page.waitForSelector(".cd-set-page", { timeout: 15000 });
-      assert.deepEqual(await items(o.page), ["General", "Activity"], at);
+      assert.deepEqual(await items(o.page), ["General", "Help"], at);
       assert.equal(await o.page.locator(".cd-set-profile").count(), 0, at);
       assert.deepEqual(o.errors, [], at);
     }
