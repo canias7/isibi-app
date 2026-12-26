@@ -43,11 +43,11 @@ const REFUSED = [
   // were refused before. Run for real, they go the normal way: a card, or the checker in Auto, as in Claude Code.)
   // Removals are read as Claude Code reads them (coder-bashcheck.mjs, dangerousRm), with its words.
   [/:\(\)\s*\{\s*:\|:&\s*\};:/, "it is a fork bomb"],
-  [/\bdd\s+[^|;&]*of=\/dev\//, "it writes straight to a device"],
+  [/\bdd\s+[^|;&]*of=\/dev\/(?!(?:null|zero|stdout|stderr|tty)(?:[\s;&|)"']|$))/, "it writes straight to a device"],
   [/\/proc\/[0-9a-z]+\/environ\b/, "it reads another process's secrets"],
   // (`pkill node` was refused here too, from before the commands' own sandbox: they can't see Coder's service, and Claude
   // Code refuses only a pkill pattern that matches its own process. Bash docs pass 5.)
-  [/\bkill\s+-9\s+1\b|\bkill\s+(-[A-Z0-9]+\s+)?-1\b/, "it would stop Coder itself"],
+  [/\bkill\s+-9\s+1\b|\bkill\s+(?:-[sn]\s+\w+\s+|-\w+\s+|--\s+)+-1(?![\w-])/, "it would stop Coder itself"],
   [/\b(chmod|chown)\s+(-R\s+)?[^ ]*\s+\/(\s|$)/, "it changes the whole machine's permissions"],
 ];
 
