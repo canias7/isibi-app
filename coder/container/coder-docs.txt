@@ -1197,7 +1197,7 @@ What you can do with one Mate or several, in the cloud or on your computer.
 
 - Press Plugins in Mates’ sidebar. Yours is your list, and each one’s switch turns it on or off. Marketplace has skills to add: press Add, or a name to read it first. Go Farther reviews every skill for safety and security, but can’t guarantee it will work as intended.
 
-- New skill: a name, when to use it, and the instructions. Add files puts files in it, or fills everything in from a file that is a whole skill (SKILL.md, or a zip with one).
+- New skill: a name, when to use it, and the instructions. Add files puts files in it, or fills everything in from a file that is a whole skill (SKILL.md, or a zip with one). Files can also be dropped on it.
 
 - Open one to read it and its files. The pencil changes it, the trash can deletes it. One you added and then changed says Edited by you.
 

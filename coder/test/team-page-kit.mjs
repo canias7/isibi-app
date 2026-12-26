@@ -12,7 +12,7 @@ import { world } from "./team-fakes.mjs";
 let chromium = null;
 for (const from of [import.meta.url, "/home/user/isibi-app/coder/desktop/package.json"]) if (!chromium) try { chromium = createRequire(from)("playwright").chromium; } catch { chromium = null; }
 export const skip = { skip: !chromium && "playwright not installed", timeout: 150000 };
-const PUB = new URL("../public/", import.meta.url).pathname, SHOTS = process.env.TEAM_SHOTS || "", HOME = "https://gofarther.test";
+const PUB = process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname, SHOTS = process.env.TEAM_SHOTS || "", HOME = "https://gofarther.test";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 let B = null;
