@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mates have their own Skills (not live yet)
+
+- **In Mates, Plugins has a small switch at the top:** Skills or Connectors. Skills has Yours and Marketplace.
+- **Each skill has a switch** with On or Off written in it. Press a name to read the skill and its files; the pencil changes it right there, the red trash can deletes it.
+- **New skill** can take files, or fill itself in from a file that is a whole skill (a SKILL.md or a zip). Limits: 100 skills, 20 files each, 10 MB a file, 25 MB a skill.
+- **The Marketplace starts with 25 everyday skills** made by Go Farther, such as a trip planner, a budget check and a meal plan. Adding one gives a copy that can be changed. The number of people who added each is real and starts at zero.
+- **Mates' skills are separate from Coder's.** Skills saved in Coder stay in Coder. A skill a team shares still reaches Mates, and each person can switch it off for themselves.
+- **Connectors in Mates:** the line after "Turn off all connectors" is gone.
+- In the sidebar, the page that is open is now the one highlighted, in Mates and in Coder.
+- Uploading a skill to the Marketplace is not there yet; it waits for the admin site.
+
 ## 2026-12-26: One Permissions design for Mates and Coder (not live yet)
 
 - **Both pages look the same now:** one white card for each subject, two side by side on a computer and one under the other on a phone.

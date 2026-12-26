@@ -147,8 +147,8 @@ test("other accounts' ids open, change and take nothing", async () => {
 
 test("the Marketplace: real skills, real counts; a copy is the person's to change; each person counts once", async () => {
   const { b, s, p } = one(), T = Date.UTC(2027, 0, 20, 12), id = "budget-check"; p.now = T;
-  const m = (await p.list()).market; assert.equal(m.length, 25); assert.deepEqual(Object.keys(m[0]).sort(), ["added", "adds", "at", "by", "id", "name", "updatedAt", "week"]); assert.ok(m.every((x) => x.by === "Go Farther" && x.adds === 0 && !x.added));
-  const see = (await p.call("GET", "/market/" + id)).skill; assert.equal(see.files.length, 2); assert.ok(see.when && see.text);
+  const m = (await p.list()).market; assert.equal(m.length, 25); assert.deepEqual(Object.keys(m[0]).sort(), ["added", "adds", "at", "by", "id", "name", "updatedAt", "week", "when"]); assert.ok(m.every((x) => x.by === "Go Farther" && x.adds === 0 && !x.added));
+  const see = (await p.call("GET", "/market/" + id)).skill; assert.equal((await p.call("GET", "")).market.find((m) => m.id === id).when, see.when, "the search finds by when, too"); assert.equal(see.files.length, 2); assert.ok(see.when && see.text);
   const a = await p.call("POST", "/market/" + id + "/add"), k = a.skill; assert.equal(a.already, undefined); assert.deepEqual([k.by, k.mine, k.from, k.reviewed, k.edited, k.files], ["Go Farther", false, id, true, false, 2]);
   const again = await p.call("POST", "/market/" + id + "/add"); assert.equal(again.already, true); assert.equal(again.skill.id, k.id); assert.equal(filesOf(b).length, 2); assert.equal(stagedOf(b).length, 0);
   let x = (await p.list()).market.find((y) => y.id === id); assert.deepEqual([x.added, x.adds, x.week], [true, 1, 1]);

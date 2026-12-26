@@ -173,7 +173,7 @@ export async function readAdds(bucket, now = Date.now()) {
   }
   return out;
 }
-const marketOut = (m, adds, doc) => ({ id: m.id, name: m.name, by: MAKER, adds: (adds[m.id] || {}).adds || 0, week: (adds[m.id] || {}).week || 0, at: m.at, updatedAt: m.updatedAt, added: doc.skills.some((s) => s.from === m.id) });
+const marketOut = (m, adds, doc) => ({ id: m.id, name: m.name, when: m.when, by: MAKER, adds: (adds[m.id] || {}).adds || 0, week: (adds[m.id] || {}).week || 0, at: m.at, updatedAt: m.updatedAt, added: doc.skills.some((s) => s.from === m.id) });
 /** A copy of a Marketplace skill in the person's own list. */
 export async function addFromMarket(bucket, uid, id, now = Date.now()) {
   const m = marketSkill(id); if (!m) return fail("That skill isn’t in the Marketplace.", 404);
