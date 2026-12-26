@@ -49,8 +49,8 @@ test("PH3 the list: the arrow shows it, a chat picked opens over it, each page o
   await burger(p); await p.waitForTimeout(300); assert.equal(await sideOpen(p), true); await fits(p, "sidebar open"); await shot(p, "side");
   await p.tap('#gfRecents .gf-item[data-chat="c1"]'); await p.waitForTimeout(300); assert.equal(await sideOpen(p), false);
   await burger(p);
-  for (const go of ["pages", "schedule", "skills", "memory", "permissions", ""]) {
-    const q = '#phNav [data-go="' + go + '"]'; await p.tap(q); await p.waitForSelector(".cd-page"); await p.waitForTimeout(200);
+  for (const go of ["pages", "schedule", "skills", "memory", "permissions"]) {
+    const q = go; await p.tap("#gfSideBtn"); await p.tap('.ph-pop [data-go="' + go + '"]'); await p.waitForSelector(".cd-page"); await p.waitForTimeout(200);
     assert.equal(await sideOpen(p), false, q); await fits(p, q);
     await p.locator(".cd-page-back, .cd-set-back, .cd-set-page button:has-text('Back')").first().tap(); await p.waitForFunction(() => window.gfPhoneUI.listOpen());
   }
@@ -64,7 +64,7 @@ test("PH4 on its side the chats can be reached and opened (none showed), the acc
     await shot(p, "side-" + w);
     const it = p.locator('#gfRecents .gf-item[data-chat="x5"]'); await it.scrollIntoViewIfNeeded();
     const r = await box(p, '#gfRecents .gf-item[data-chat="x5"]'); assert.ok(r.top >= 0 && r.bottom <= h && r.h > 20);
-    if (w <= 760) { await p.tap(".gf-me"); } else { await p.locator("#gfGear").scrollIntoViewIfNeeded(); await p.tap("#gfGear"); } await p.waitForSelector(".cd-set-page");
+    if (w <= 760) { await p.tap("#gfTabYou"); await p.waitForSelector("#phYou .ph-edit"); await fits(p, "the profile"); await shot(p, "profile-" + w); await p.tap("#phYou .ph-edit"); } else { await p.locator("#gfGear").scrollIntoViewIfNeeded(); await p.tap("#gfGear"); } await p.waitForSelector(".cd-set-page");
     assert.deepEqual(s.errors, []); await s.ctx.close();
   }
 }));

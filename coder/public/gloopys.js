@@ -84,16 +84,23 @@
     window.addEventListener('gf:list', (e) => { if (!S.root || S.root.hidden || !S.many) return; seenNow(onNow(S.project && S.project.id)); if (e.detail) { refresh(); X.drawSide(); } });
     document.addEventListener('visibilitychange', () => { if (document.hidden && X.shown && X.shown()) seenNow(onNow(X.shown())); });
     window.addEventListener('gf:mate-groups', () => X.drawSide());
+    /** Its line in the list, whether it is new, and whether it waits for a yes. */
+    const lineAt = (g, shown, seen) => {
+      const busy = g.group ? g.working : g.status === 'running' || (S.project && S.project.id === g.id && S.running), asks = g.group ? g.needs : g.asking || (S.project && S.project.id === g.id && (X.waits(S.project) || (X.asks && X.asks())));
+      if (asks) return [g.group ? g.needs + ' needs your OK' : 'Needs your OK', true, true];
+      if (busy) return [g.group ? g.working + ' is working on it…' : 'Working on it…', false];
+      return [g.last || (g.group ? (g.members || []).map(nameOf).join(', ') : (g.job || '').split('\n')[0] || 'Say hello'), !!g.last && g.id !== shown && !/^You: /.test(g.last) && (Number(g.at) || 0) > (Number(seen[g.id]) || 0)];
+    };
+    // (How many OTHER chats have something new, in the back button of the one that shows. 2026-12-26.)
+    const others = () => { const G = PHU() && PHU().groups(), open = onNow(S.project && S.project.id), seen = seenAll(); return [...(G && G.list ? G.list() : []), ...listed()].filter((g) => g.id !== open && lineAt(g, open, seen || Object.fromEntries([[g.id, g.at]]))[1]).length; };
+    const backBits = () => { const n = PHU() ? others() : 0; return ['Back' + (n ? ', ' + n + (n === 1 ? ' other chat has' : ' other chats have') + ' something new' : ''), window.gfPhoneUI ? window.gfPhoneUI.pill(n) : '']; };
+    const back = () => { const [say, inner] = backBits(); return ' aria-label="' + say + '">' + inner; };
+    const mark = () => { const [say, inner] = backBits(); if (S.root) S.root.querySelectorAll('.ph-bk').forEach((b) => { if (b.getAttribute('aria-label') !== say) { b.setAttribute('aria-label', say); b.innerHTML = inner; } }); };
     function phPeople(sd, U) {
       const q = String(S.glQ || '').trim().toLowerCase(), G = U.groups(), every = [...(G && G.list ? G.list() : []), ...listed()];
       const shown = onNow(X.shown ? X.shown() : ''); let seen = seenAll();
       if (!seen && every.length) { seen = {}; for (const g of every) seen[g.id] = Number(g.at) || 0; seenPut(seen); } // (this phone's first look: nothing is new)
-      const line = (g) => {
-        const busy = g.group ? g.working : g.status === 'running' || (S.project && S.project.id === g.id && S.running), asks = g.group ? g.needs : g.asking || (S.project && S.project.id === g.id && (X.waits(S.project) || (X.asks && X.asks())));
-        if (asks) return [g.group ? g.needs + ' needs your OK' : 'Needs your OK', true, true];
-        if (busy) return [g.group ? g.working + ' is working on it…' : 'Working on it…', false];
-        return [g.last || (g.group ? (g.members || []).map(nameOf).join(', ') : (g.job || '').split('\n')[0] || 'Say hello'), !!g.last && g.id !== shown && !/^You: /.test(g.last) && (Number(g.at) || 0) > (Number((seen || {})[g.id]) || 0)];
-      };
+      const line = (g) => lineAt(g, shown, seen || {}); mark();
       // (The main Mate is its figure beside the search, so it is a row only when it is what was searched for.)
       const main = every.find((g) => g.id === MAIN), all = every.filter((g) => q || g !== main), m = document.getElementById('glsMain');
       if (m) { const l = main && line(main), say = l && l[1] ? (l[2] ? ': ' + l[0] : ', new') : ''; m.hidden = !main; if (main) { const h = fig(38, faceOf(main)) + (say ? '<i class="ph-new"></i>' : ''); if (m._h !== h) { m.innerHTML = h; m._h = h; } m.setAttribute('aria-label', nameOf(main) + say); } }
@@ -256,10 +263,11 @@
     }
     function head() {
       const p = cur(), U = PHU();
-      if (home() || first()) return '<div class="cd-head gls-top"><button type="button" class="gf-rb" id="cdMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg></button><button type="button" class="gf-rb" data-gl-plus aria-label="New Mate or group">' + ic('plus', 22) + '</button></div>';
+      if (U && first()) return '<div class="cd-head gls-top is-none">' + U.topBar() + '</div>'; // (nothing to list yet: the list's own bar, over New Mate)
+      if (home() || first()) return '<div class="cd-head gls-top"><button type="button" class="gf-rb' + (U ? ' ph-bk" id="cdMenu"' + back() : '" id="cdMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg>') + '</button><button type="button" class="gf-rb" data-gl-plus aria-label="New Mate or group">' + ic('plus', 22) + '</button></div>';
       // (Its figure, name and state in a pill that floats over the chat, 2026-12-26; its whole face opens Edit on a computer, … does on a phone.)
       const say = '<small role="status">' + (S.project ? state() : '') + '</small>';
-      if (U) return '<div class="cd-head gls-head"><button type="button" class="gf-rb" id="cdMenu" aria-label="Menu">' + U.ic('menu', 22, 1.8) + '</button>' + (p ? '<span class="ph-who gls-chip">' + fig(30, faceOf(p)) + '<span><b>' + esc(nowName()) + '</b>' + say + '</span></span><button type="button" class="gf-rb ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 22, 2.6) + '</button>' : '') + '</div>';
+      if (U) return '<div class="cd-head gls-head"><button type="button" class="gf-rb ph-bk" id="cdMenu"' + back() + '</button>' + (p ? '<span class="ph-who gls-chip">' + fig(30, faceOf(p)) + '<span><b>' + esc(nowName()) + '</b>' + say + '</span></span><button type="button" class="gf-rb ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 22, 2.6) + '</button>' : '') + '</div>';
       return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Your Mates">☰</button>' +
         (p ? '<div class="gls-chip">' + fig(28, faceOf(p)) + '<span><button type="button" class="gls-me" data-gl-edit data-tip="Name, icon, color and job" aria-label="' + esc(nowName()) + ': change its name, icon, color or job"><b>' + esc(nowName()) + '</b></button>' + say + '</span></div>' : '') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
         (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gf-rb gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 21) + '</button>' : '') + '</div>';
@@ -340,7 +348,7 @@
       if (S.many) root.querySelectorAll('.cd-bgline').forEach((b) => { if (/^0 /.test(b.textContent)) b.remove(); });
       root.classList.toggle('gls', !!S.many);
       const h = home(); if (!h) homeId = ''; else if (homeId !== S.project.id) { if (homeId !== '' || LINE.used) newLine(); homeId = S.project.id; LINE.used = true; }
-      root.classList.toggle('gls-home', h || (!!S.many && first())); root.classList.toggle('ph-home', !!PHU() && (h || first()));
+      root.classList.toggle('gls-home', h || (!!S.many && first())); root.classList.toggle('ph-home', !!PHU() && (h || first())); if (window.gfPhoneUI) window.gfPhoneUI.none(!!PHU() && first());
       if (h) fitLine();
       if (!root._gls) {
         root._gls = true;
@@ -385,7 +393,7 @@
     });
 
     // GROUP CHATS (mate-groups.js), and replies, reactions and the lines Mates leave (mate-touch.js), 2026-12-25.
-    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), prose: (t) => X.prose(t), drawSide: () => X.drawSide() }) : null;
+    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), prose: (t) => X.prose(t), drawSide: () => X.drawSide(), back: () => (PHU() ? back() : '') }) : null;
     const SH = window.makeMateShare ? window.makeMateShare({ S, call, esc, dialog, ask, say, fig, shapeOf: faceOf, nameOf, isLocal, openOne, refresh: () => refresh(), LOCAL }) : null;
     const TM = window.makeMateMarks ? window.makeMateMarks({ S, call, esc, draw: () => X.draw(), name: nowName, open: openOne, tell: (t) => X.tell(t) }) : null;
 

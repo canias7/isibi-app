@@ -58,7 +58,7 @@
   function pick(agent, push) {
     // (A page open in one tab, Tools or Settings, closes on going to the other: coder.js window.CoderPage.)
     if (push && agentNow() !== agent && window.CoderPage) window.CoderPage.close(true);
-    // (On a phone Mate and Coder are two buttons under the list: Back doesn't go through them. phone-view.js, 2026-12-25.)
+    // (On a phone Mate and Coder are two tabs at the bottom: Back doesn't go through them. phone-view.js, 2026-12-25.)
     const PH = window.gfPhoneUI, small = !!PH && PH.on();
     if (push && agentNow() !== agent) { try { history[small ? 'replaceState' : 'pushState'](small ? history.state : {}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
     document.querySelectorAll('.gf-tab').forEach((t) => { const now = t.dataset.agent === agent; t.classList.toggle('on', now); if (now) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
@@ -81,7 +81,7 @@
     if (PH) PH.place(agent);
     if (was !== agent) window.dispatchEvent(new CustomEvent('gf:agent', { detail: agent }));
   }
-  // (Narrow, the left side slides in over the page; on a phone it is the menu: phone-view.js.)
+  // (Narrow, the left side slides in over the page; on a phone it is a page of its own: phone-view.js.)
   function sideOpen(on) { document.body.classList.toggle('gf-side-open', !!on); }
   // WHERE AN ACCOUNT OPENS (2026-12-25): its first sign-in in this browser or app opens on Mates, when they are on for it; after that,
   // the place it was in last. An address that names a chat or a page, and words waiting for Coder's box, win.
@@ -91,7 +91,7 @@
   async function openFirst(known) {
     const q = new URLSearchParams(location.search), one = !!window.gfOne; let last = '', ask = '';
     try { last = localStorage.getItem(placeKey()) || localStorage.getItem('gf_last_place') || ''; ask = sessionStorage.getItem('gf_ask') || ''; } catch (e) { /* none */ }
-    const go = (agent, sure) => { opened = sure !== false; if (agent !== agentNow()) { if (one) return window.gfOne.begin('assistant'); try { history.replaceState(history.state, '', '/gloopy'); } catch (e) { /* the address stays */ } } pick(agent, false); opened = true; };
+    const go = (agent, sure) => { opened = sure !== false; if (agent !== agentNow()) { if (one) return window.gfOne.begin('assistant'); try { history.replaceState(history.state, '', '/gloopy'); } catch (e) { /* the address stays */ } } pick(agent, false); opened = true; if (window.gfPhoneUI) window.gfPhoneUI.seed(); };
     const plain = agentNow() === 'coder' && location.pathname === '/' && ![...q.keys()].length && !ask && (!one || window.gfOne.place() === 'coder');
     if (!plain || last === 'coder') return go(agentNow());
     if (last === 'gloopy' && !one) return go('gloopy');
@@ -132,7 +132,7 @@
     $('gfEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSettings(e); } });
     $('gfScrim').addEventListener('click', () => sideOpen(false));
     const PH = window.gfPhoneUI;
-    $('gfSideBtn').addEventListener('click', () => (PH && PH.on() ? PH.close() : sideOpen(false)));
+    $('gfSideBtn').addEventListener('click', () => (PH && PH.on() ? PH.menu() : sideOpen(false)));
     addEventListener('gf:side', (e) => { const on = e.detail !== false; if (PH && PH.on()) return PH.side(on); sideOpen(on); });
     addEventListener('popstate', () => { pick(agentNow(), false); if (PH) PH.popped(); });
     if (PH) PH.start();

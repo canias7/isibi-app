@@ -120,6 +120,8 @@
   T.draw = draw;
   // (On a phone a page that opens closes the list by itself: phone-view.js.)
   const side = (on) => window.gfPhoneUI && window.gfPhoneUI.on() ? undefined : window.dispatchEvent(new CustomEvent('gf:side', { detail: on }));
+  /** A deleted team comes back, and the page goes to it. */
+  T.undo = async (id) => { const r = await call('/' + id + '/undo', {}); return r.status === 200 ? go(r.data.team) : why(r); };
   /** `at`: where to put it instead of the person's line; `done` once something of it opens. */
   T.menu = (at, done) => {
     if (!some()) return false;
@@ -140,7 +142,7 @@
       if (k === 'you') { off(); side(false); T.show('team-you'); return; }
       if (k === here()) return off();
       items.forEach((x) => { x.disabled = true; });
-      if (k.startsWith('undo:')) { const r = await call('/' + k.slice(5) + '/undo', {}); if (r.status === 200) { bad(await go(r.data.team)); } else bad(why(r)); } else bad(await go(k ? l.teams.find((t) => t.id === k) : null));
+      if (k.startsWith('undo:')) bad(await T.undo(k.slice(5))); else bad(await go(k ? l.teams.find((t) => t.id === k) : null));
       items.forEach((x) => { x.disabled = false; });
     };
     items.find((x) => x.getAttribute('aria-checked') === 'true')?.focus();

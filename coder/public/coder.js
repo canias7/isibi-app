@@ -163,6 +163,7 @@
     const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
     // (A PHONE, 2026-12-25, phone-view.js: a page opened from the list closes to it, and is then not in the way back any more.)
     const PH = () => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
+    const PH_BACK = () => PH().pill(0) + '<span class="gf-sr">Back</span>'; // (its round arrow, the same as a chat's)
     // (THE CHAT UNDER A PAGE takes no key and is not read out: Tab went through all of its buttons, unseen, before the page's own. 2026-12-25.)
     P.under = (where, on) => { for (const x of where ? where.children : []) { if (on && !x.inert && !x.matches('.cd-page, .cd-sure, [role="dialog"], [role="menu"]')) { x.inert = true; x.dataset.under = ''; } else if (!on && x.dataset.under === '') { x.inert = false; delete x.dataset.under; } } };
     P.close = (keepHash) => {
@@ -180,7 +181,7 @@
       const from = P.from || (gl() ? '/gloopy' : '/'); P.from = '';
       if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); P.under(c.where, false); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
       try { if (location.pathname + location.search !== from) history[PH() ? 'replaceState' : 'pushState'](null, '', from); } catch (e) {}
-      const h = P.hash(); if (!h && PH()) PH().pageClosed(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h }));
+      const h = P.hash(); if (!h && PH()) PH().pageClosed(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); if (h === 'messages' && PH()) PH().pageClosed(true);
     };
     P.isSet = isSet;
     P.setKeys = SET_KEYS;
@@ -203,7 +204,7 @@
       if (isSet(hash) && !wrap.classList.contains('cd-gset-wrap')) return P.mountSet(wrap, hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
-      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>' + (PH() ? 'Back' : 'Back to chat') + '</button></div>';
+      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back">' + (PH() ? PH_BACK() : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat') + '</button></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const where = host(); page.append(wrap); where.append(page);
@@ -223,7 +224,7 @@
       P.close(true);
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
       const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
-      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + (PH() ? 'Back' : 'Back to app') + '</button>' +
+      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + (PH() ? PH_BACK() : SET_BACK + 'Back to app') + '</button>' +
         SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.filter(([k]) => k !== 'plan' || k === hash || (window.gfPlan && window.gfPlan.on())).map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
         '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
@@ -263,10 +264,10 @@
   const PHU = () => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
   /** The left side gives way to the chat that opens. (On a phone only for one the person opened: `own` is the page's own, under the list.) */
   const sideShut = (own) => { if (PHU() && (own === true || S.phStay)) return; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); };
-  /** The menu's round button, on a phone's empty home (phone-view.js). */
-  const HOME_MENU = '<button type="button" class="gf-rb" id="cdMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg></button>';
+  /** The way to the list, on a phone's empty home (phone-view.js). */
+  const homeMenu = () => '<button type="button" class="gf-rb ph-bk" id="cdMenu" aria-label="Back">' + PHU().pill(0) + '</button>';
   const phHome = () => !!PHU() && ['pick', 'error', 'off'].includes(S.phase);
-  const menuBtn = (label) => (phHome() ? HOME_MENU : PHU() ? '<button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + PHU().ic('back', 25, 2.2) + '</button>' : '<button type="button" class="cd-menu" id="cdMenu" aria-label="' + label + '">☰</button>');
+  const menuBtn = (label) => (phHome() ? homeMenu() : PHU() ? '<button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + PHU().ic('back', 25, 2.2) + '</button>' : '<button type="button" class="cd-menu" id="cdMenu" aria-label="' + label + '">☰</button>');
   const POLL_MS = 1500;
   // While a message is still being sent, how often the chat is looked at for an ending already saved and for the start-up's
   // step (watchSend). FAST (live, 2026-11-16: polled every 4 s, the first look came after "Setting up a cloud container" was

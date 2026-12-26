@@ -18,7 +18,7 @@ html[data-theme="dark"] .ms-spot { color: #efefef; }
 .gf-tab .ms-dot, .gf-place .ms-dot { top: 3px; right: auto; left: calc(50% + 6px); opacity: 1; }
 
 /* While it shows: the sidebar is its list, with the person's line under it as everywhere; Coder's page stays laid out under it, not shown. */
-html.gf-msg .gf-col > :not(#gfMsgSide, #gfUpd, .gf-me, .gf-colbrand, #phNav, #gfTeamNav) { display: none !important; }
+html.gf-msg .gf-col > :not(#gfMsgSide, #gfUpd, .gf-me, .gf-colbrand, #gfTeamNav) { display: none !important; }
 html:not(.gf-msg) #gfMsgSide { display: none; }
 html.gf-msg:not(.ph) .gf-col > #gfTeamNav { display: none !important; }
 html.gf-msg body:not(.cd-set-open) .gf-shell > .gf-app:not(#gfMessages), html.gf-msg #gfSplit { visibility: hidden; flex: 0 0 0; width: 0; max-width: 0; overflow: hidden; }
@@ -271,7 +271,7 @@ html.gf-msg-narrow .ms-box .ms-ib, html.gf-msg-narrow .ms-send { width: 42px; he
 .ms-box textarea::placeholder { white-space: nowrap; }
 /* THE PHONE LAYOUT (phone-view.css): the list over the whole screen, the places under it; a chat covers both. */
 html.ph.gf-msg body .gf-sidewrap { visibility: hidden; }
-html.ph.gf-msg:not(.gf-msg-chat) body:not(.cd-set-open) .gf-sidewrap { visibility: visible; transform: none; }
+html.ph.gf-msg:not(.gf-msg-chat) body:not(.cd-set-open) .gf-sidewrap { visibility: visible; }
 html.ph.gf-msg .gf-col .ms-side { position: relative; inset: auto; display: flex; padding: 0 8px; }
 html.ph .gf-col .ms-h, html.ph .gf-col .ms-find > .ms-ib { display: none; } /* (the menu's own top has the name and +) */
 html.ph .gf-col .ms-find { padding: 4px 10px 10px; }
@@ -280,3 +280,5 @@ html.gf-msg-narrow .ms-time { display: none; } /* (a phone: in the menu of a hel
 .ms-mt { display: none; margin: 0; padding: 4px 12px 2px; font-size: 12px; color: var(--ms-dm); }
 html.gf-msg-narrow .ms-mt { display: block; }
 .ms-side.is-none .ms-find { display: none; }
+html.ph .gf-col .ms-side { background: none; }
+html.ph.gf-msg-narrow .ms-top { padding-top: 6px; } html.ph.gf-msg-narrow .ms-foot { padding-bottom: var(--ph-room); } /* (the page keeps the phone's own bars free; the tabs are under the box) */
