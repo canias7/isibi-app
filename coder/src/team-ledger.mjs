@@ -20,7 +20,7 @@ export const can = (p, what) => !!p && CAN[kindOf(p)].includes(what);
 const LOG_KEPT = 500, LOG_SHOWN = 100, CHATS_KEPT = 30, OPENS_KEPT = 1000, OPENS_SHOWN = 200, INVITES_KEPT = 300;
 const text = (v, max) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 export const cleanEmail = (v) => { const e = String(v || "").trim().toLowerCase(); return e.length <= 200 && /^[^\s@<>()[\]\\,;:"]+@[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(e) ? e : ""; };
-export const cleanTeamName = (v) => text(v, 60);
+export const cleanTeamName = (v) => (typeof v === "string" ? text(v, 60) : "");
 
 export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], sent: { day: "", n: 0 }, opens: [], log: [], more: { on: false, cap: 20 * PLAN.packCents, each: 10 * PLAN.packCents }, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, month: null, grantN: 0 });
 

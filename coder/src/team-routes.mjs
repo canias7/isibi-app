@@ -97,7 +97,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const mine = await teamsOf(env, bucket, user, request);
       if (mine.filter((t) => t.role === "owner").length >= TEAM.ownMax || mine.length >= TEAM.inMax) return json({ error: "You are in as many teams as one account can be." }, 409);
       const list = Array.isArray(b.emails) ? b.emails.map(cleanEmail) : [], seat = String(b.kind || "standard");
-      if (list.length > 20 || list.some((e) => !e || e === cleanEmail(user.email))) return refuse("email");
+      if (list.length > 20) return json({ error: "Invite up to 20 people now. You can invite the others once the team is made.", why: "email" }, 400);
+      if (list.includes(cleanEmail(user.email))) return json({ error: "Take your own email out of the invites. You are in the team already.", why: "email" }, 400);
+      if (list.some((e) => !e)) return refuse("email");
       if (!seatBy(seat)) return refuse("kind");
       // (One draft for each person: stopped before paying and begun again, it is the same one.)
       const was = (await listOf(bucket, user.id)).draft, id = TEAM_ID.test(was) ? was : newTeamId();
