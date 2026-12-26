@@ -171,7 +171,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
       return back(t.why === "domain" ? "testdomain" : t.why === "old" ? "testold" : "test", t.ok);
     }
     if (await accountDeleted(env, me.uid)) return back("removed");
-    if (!openToEmail(env, me.email)) return back("invite");
+    if (me.email && !openToEmail(env, me.email)) return back("invite"); // (no address sent: the team says so, and lists it)
     const sid = f.link ? f.link.sid : await sidHash(sessionIdOf(s.access_token));
     const r = await letIn(env, f.team, { ...me, provider: f.provider, sid, link: f.link ? { uid: f.link.uid, email: f.link.email } : null, place: newPlace(f.team) }, fetchFn);
     if (!r.ok) return back(r.why);

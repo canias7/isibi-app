@@ -34,6 +34,12 @@ run("a second step made while the team still thought the old one was on: a reset
   assert.equal((await mfa(w, await w.byCode("leo@sunny-shop.com"), "status")).d.needed, true);
 });
 
+run("a company that sends no address: said as that, and on the Owner's list", async (w) => {
+  const t = await w.withSso(); await w.join(t.owner, t.id, "leo@sunny-shop.com");
+  assert.equal((await w.byCompany("leo@sunny-shop.com", { email: "", id: "leo" })).why, "domain");
+  assert.ok((await w.sec(t.owner, t.id)).d.events.some((e) => e.k === "no_domain"));
+});
+
 run("domains: ten, not eleven; the same one twice is one; sixty looks an hour", async (w, _t, later) => {
   const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), add = (name) => w.sec(t.owner, t.id, "domain", { name });
   for (const name of [undefined, null, 7, {}, [], "", "a".repeat(64) + ".com", "x.c", ("a".repeat(60) + ".").repeat(5) + "com"]) assert.equal((await add(name)).status, 400, String(name));
