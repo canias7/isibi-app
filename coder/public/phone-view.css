@@ -1,7 +1,7 @@
 /* THE PAGE ON A PHONE (2026-12-25; phone-view.js puts the class `ph` on <html> at a phone's width): the empty home, a place's list,
    the tabs, the profile, the small menu of pages, the panel from the bottom, a chat's bar, and Mate's live picture. The dark colours are here too. */
-html { --ph-tabs: calc(10px + env(safe-area-inset-bottom, 0px) * .5); --ph-top: #ffffff; --ph-rl: #dedede; --ph-tab: #f0f0f0; --ph-bg: #fbfbfb; --ph-tx: #1e1e1e; --ph-dm: #696969; --ph-ln: #e8e8e8; --ph-bx: #eeeeee; --ph-ok: #2c8a52; --ph-on: #1e1e1e; --ph-onx: #ffffff; --ph-bad: #b3261e; --ph-veil: rgba(18, 18, 18, .42); --ph-ink: #151515; --ph-inkx: #ffffff; --ph-face: #e7e7e7; --ph-card: #f5f5f5; --ph-glass: linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(250, 250, 250, .8)); --ph-gl1: rgba(255, 255, 255, .95); --ph-gl2: rgba(0, 0, 0, .32); }
-html[data-theme="dark"] { --ph-top: #1b1b1b; --ph-rl: #444444; --ph-tab: #353535; --ph-bg: #1b1b1b; --ph-tx: #efefef; --ph-dm: #aaaaaa; --ph-ln: #3b3b3b; --ph-bx: #313131; --ph-ok: #7cc796; --ph-on: #efefef; --ph-onx: #1b1b1b; --ph-bad: #ff9d92; --ph-veil: rgba(0, 0, 0, .55); --ph-ink: #efefef; --ph-inkx: #1b1b1b; --ph-face: #444444; --ph-card: #282828; --ph-glass: linear-gradient(160deg, rgba(58, 58, 58, .9), rgba(44, 44, 44, .82)); --ph-gl1: rgba(255, 255, 255, .1); --ph-gl2: rgba(0, 0, 0, .7); }
+html { --ph-tabs: calc(10px + env(safe-area-inset-bottom, 0px) * .5); --ph-top: #ffffff; --ph-rl: #dedede; --ph-tab: #f0f0f0; --ph-bg: #fbfbfb; --ph-tx: #1e1e1e; --ph-dm: #696969; --ph-ln: #e8e8e8; --ph-bx: #eeeeee; --ph-bar: #e6e6e6; --ph-ok: #2c8a52; --ph-on: #1e1e1e; --ph-onx: #ffffff; --ph-bad: #b3261e; --ph-veil: rgba(18, 18, 18, .42); --ph-ink: #151515; --ph-inkx: #ffffff; --ph-edge: #e4e4e4; --ph-face: #e7e7e7; --ph-card: #f5f5f5; --ph-glass: linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(250, 250, 250, .8)); --ph-gl1: rgba(255, 255, 255, .95); --ph-gl2: rgba(0, 0, 0, .32); }
+html[data-theme="dark"] { --ph-top: #1b1b1b; --ph-rl: #444444; --ph-tab: #353535; --ph-bg: #1b1b1b; --ph-tx: #efefef; --ph-dm: #aaaaaa; --ph-ln: #3b3b3b; --ph-bx: #313131; --ph-bar: #3a3a3a; --ph-ok: #7cc796; --ph-on: #efefef; --ph-onx: #1b1b1b; --ph-bad: #ff9d92; --ph-veil: rgba(0, 0, 0, .55); --ph-ink: #efefef; --ph-inkx: #1b1b1b; --ph-edge: #3f3f3f; --ph-face: #444444; --ph-card: #282828; --ph-glass: linear-gradient(160deg, rgba(58, 58, 58, .9), rgba(44, 44, 44, .82)); --ph-gl1: rgba(255, 255, 255, .1); --ph-gl2: rgba(0, 0, 0, .7); }
 #phTitle, #phAdd { display: none; }
 .ph-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ph-ok); }
 .ph-new { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ph-tx); }
@@ -138,7 +138,7 @@ html.ph #gfApp > .cd { box-sizing: border-box; padding-bottom: var(--ph-room); }
 .ph-sheet .is-bad { color: var(--ph-bad); }
 .ph-ico { flex: none; min-width: 26px; display: grid; place-items: center; }
 .ph-sheet button:active { background: var(--ph-bx); }
-.ph-veil button:focus-visible, html.ph .gf-tab:focus-visible, html.ph .ph-row:focus-visible, .ph-dots:focus-visible, .ph-mini:focus-visible, .ph-scr button:focus-visible { outline: 2px solid var(--ph-tx); outline-offset: -2px; }
+.ph-veil button:focus-visible, html.ph .gf-tab:focus-visible, html.ph .ph-row:focus-visible, .ph-dots:focus-visible, .ph-mini:focus-visible, :is(.ph-scr, .ph-win) button:focus-visible { outline: 2px solid var(--ph-tx); outline-offset: -2px; }
 
 /* ── A chat's bar ── */
 html.ph .gf-app .cd-head { box-sizing: border-box; height: auto; min-height: 56px; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; }
@@ -158,13 +158,25 @@ html.ph #gfGloopyApp.gls .cd-ai, html.ph #gfGloopyApp.gls .cd-user > .cd-bubble 
 .ph-who > b { display: block; font: 600 16px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-who > small { display: flex; align-items: center; gap: 5px; min-width: 0; font: 13px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); }
 
-/* ── Mate's live picture: small at the top of its chat, then the whole screen ── */
-.ph-mini { flex: none; position: relative; display: block; height: 158px; margin: 12px 14px 0; padding: 0; border: 1px solid var(--ph-ln); border-radius: 16px; overflow: hidden; background: var(--ph-bx); cursor: pointer; }
-.ph-mini img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.ph-live, .ph-full { position: absolute; top: 9px; display: flex; align-items: center; background: rgba(30, 30, 30, .86); color: #fff; }
-.ph-live { left: 9px; gap: 6px; height: 26px; padding: 0 11px; border-radius: 99px; font: 600 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-.ph-live .ph-dot { background: #4cc27c; }
-.ph-full { right: 9px; width: 28px; height: 28px; justify-content: center; border-radius: 50%; }
+/* ── Mate's computer: a window under the bar over the blurred chat, a small pill once hidden, and the whole screen while you have control ── */
+.ph-mini-w { position: relative; z-index: 6; flex: none; height: 0; display: flex; justify-content: center; align-items: flex-start; }
+.ph-mini { flex: none; display: flex; align-items: center; gap: 9px; box-sizing: border-box; max-width: calc(100% - 32px); height: 50px; margin-top: 10px; padding: 0 18px 0 7px; border: 1px solid var(--ph-rl); border-radius: 25px; background: var(--ph-top); color: var(--ph-tx); box-shadow: 0 8px 22px -8px rgba(0, 0, 0, .22); cursor: pointer; }
+.ph-mini img { flex: none; width: 50px; height: 36px; border-radius: 17px; object-fit: cover; object-position: top; background: var(--ph-bx); }
+.ph-mini b { min-width: 0; font: 600 15.5px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.ph-mini, .ph-win-top) > small { flex: none; display: flex; align-items: center; gap: 6px; font: 14.5px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); } :is(.ph-mini, .ph-win-top) .ph-dot { width: 7px; height: 7px; background: var(--ph-dm); } :is(.ph-mini, .ph-win-top > .is-on) .ph-dot { background: var(--ph-tx); }
+html.ph #gfGloopyApp.gls .gls-head + .ph-mini-w + .cd-log { margin-top: -58px; padding-top: 134px; scroll-padding-top: 134px; }
+.ph-veil2 { position: absolute; z-index: 5; inset: 0; background: color-mix(in srgb, var(--ph-top) 86%, transparent); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
+html.ph #gfGloopyApp.gls .cd.scr-open > .cd-composewrap { position: relative; z-index: 6; }
+.ph-win { position: absolute; z-index: 7; top: 80px; left: 16px; right: 16px; color: var(--ph-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.ph-win-top { display: flex; align-items: center; gap: 8px; min-height: 56px; } .ph-win-top > span { flex: 1; }
+.ph-win-top b { min-width: 0; font-size: 17.5px; font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-win button { flex: none; cursor: pointer; border: 0; font: inherit; color: inherit; background: var(--ph-bx); } .ph-win button:active { opacity: .7; }
+.ph-win-top > button { position: relative; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center; } .ph-win-top > button::after { content: ''; position: absolute; inset: -4px; }
+.ph-win-c { overflow: hidden; border-radius: 20px; background: var(--ph-top); box-shadow: 0 0 0 1px var(--ph-edge), 0 18px 40px -22px rgba(0, 0, 0, .3); }
+.ph-win-bar { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 10px 0 14px; background: var(--ph-bar); } .ph-win-d { flex: none; display: flex; gap: 5px; } .ph-win-d i { width: 8px; height: 8px; border-radius: 50%; background: var(--ph-dm); opacity: .45; }
+.ph-win-a { flex: 1; min-width: 0; height: 26px; padding: 0 11px; border-radius: 13px; background: var(--ph-top); font-size: 13.5px; line-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-win-bar > button { position: relative; height: 30px; padding: 0 14px; border-radius: 15px; background: var(--ph-top); font-size: 13.5px; font-weight: 600; white-space: nowrap; } .ph-win-bar > button::after { content: ''; position: absolute; inset: -8px 0; } .ph-win-bar > button.is-main { background: var(--ph-ink); color: var(--ph-inkx); } .ph-win-bar > button:disabled { opacity: .5; }
+html.ph #gfGloopyApp .ph-win .cd-scr-pic { max-width: none; border: 0; border-radius: 0; background: var(--ph-top); } .ph-win .cd-scr-pic p { padding: 0 24px; text-align: center; color: var(--ph-dm); } .ph-win > .ph-cap { margin-top: 12px; }
 html.ph #gfGloopyApp .cd-scr.ph-scr { position: fixed; inset: 0; width: auto; z-index: 90; display: flex; flex-direction: column; border: 0; background: var(--ph-bg); color: var(--ph-tx); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 .ph-scr-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 12px 4px 4px; }
 .ph-scr-top > #cdPhX { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
@@ -183,7 +195,7 @@ html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6
   html.ph .gf-tab { height: 38px; } html.ph .gf-app { --ph-room: calc(var(--ph-tabs) + 50px - env(safe-area-inset-bottom, 0px)); }
   /* (Typing on the home with the keyboard up: the tabs give their room.) */
   html.ph body:not(.gf-side-open):has(textarea:focus) .gf-rail { visibility: hidden !important; } html.ph .gf-app:has(textarea:focus) { --ph-room: 10px; } html.ph .gls-home:has(textarea:focus) .gls-hi > .gls-g { display: none; }
-  .ph-mini { height: 84px; } .ph-scr-top { min-height: 44px; padding-top: 0; padding-bottom: 0; } .ph-scr-btns { padding: 6px 14px 8px; } .ph-scr-btns button { min-height: 40px; }
+  .ph-win { top: 58px; } .ph-win-top { min-height: 44px; } html.ph #gfGloopyApp .ph-win .cd-scr-pic { aspect-ratio: auto; height: calc(100vh - 170px); } .ph-win .cd-scr-pic img { object-fit: contain; } .ph-scr-top { min-height: 44px; padding-top: 0; padding-bottom: 0; } .ph-scr-btns { padding: 6px 14px 8px; } .ph-scr-btns button { min-height: 40px; }
   html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: max(220px, calc((100vh - 170px) * 1.6)); }
   html.ph #gfGloopyApp .ph-scr:has(> .cd-scr-touch) .cd-scr-pic { max-width: max(160px, calc((100vh - 190px) * 1.6)); }
 }

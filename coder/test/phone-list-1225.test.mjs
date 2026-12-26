@@ -103,15 +103,15 @@ test("PV4 a chat: the arrow, its figure, name and state, three dots, the places'
   await open(); await p.goBack(); await x.at(true);
   await open(); await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); await x.at(true); await p.waitForTimeout(300);
   assert.equal((await p.evaluate(() => window.__native.of("App.minimizeApp"))).length, 0); await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); await p.waitForFunction(() => window.__native.of("App.minimizeApp").length === 1);
-  await open(); await p.tap("#cdPhMore"); assert.deepEqual(await x.text(".ph-sheet b"), ["Edit", "Inbox’s computer", "Delete"]);
-  await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); assert.equal(await p.locator(".ph-sheet").count(), 0); assert.equal(await x.listed(), false);
+  await open(); assert.equal(await p.locator("#gfGloopyApp #cdPhMore").count(), 0); assert.equal(await p.getAttribute("#gfGloopyApp #cdPc", "aria-label"), "Inbox’s computer: off"); await p.tap("#gfGloopyApp #cdPc"); await p.waitForSelector(".ph-win");
+  await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); assert.equal(await p.locator(".ph-win").count(), 0); assert.equal(await x.listed(), false);
   await x.end();
 });
 
 test("PV5 the live picture: small at the top while it uses its computer, single looks a few seconds apart and never the stream; none on the list, with the page hidden or once the job ends", skip, async () => {
   const x = await phone(), { p, st } = x;
   await p.waitForTimeout(700); assert.equal(st.looks.length, 0, "no look from the list");
-  await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); const h = await p.evaluate(() => [document.querySelector("#cdMini").getBoundingClientRect().height, document.querySelector(".ph-scr")]); assert.deepEqual(h, [158, null]);
+  await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); const h = await p.evaluate(() => [document.querySelector("#cdMini").getBoundingClientRect().height, document.querySelector(".ph-scr")]); assert.deepEqual(h, [50, null]);
   await p.waitForTimeout(6500); const gaps = st.looks.slice(1).map((l, i) => l.at - st.looks[i].at); assert.ok(st.looks.length >= 2 && gaps.every((g) => g >= 2300), "looks " + gaps); assert.ok(st.looks.every((l) => !l.stream));
   const still = async (why) => { await p.waitForTimeout(400); const n = st.looks.length; await p.waitForTimeout(3200); assert.equal(st.looks.length, n, why); };
   await p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); }); await still("hidden");
@@ -120,16 +120,15 @@ test("PV5 the live picture: small at the top while it uses its computer, single 
   await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); st.running = false; await p.waitForSelector("#cdMini", { state: "detached", timeout: 20000 }); await still("the job has ended"); await x.end();
 });
 
-test("PV6 tapped, it fills the screen: X, whose computer, Live, what it is doing, Take control and Stop; X goes back to the small one, Back too, Stop ends the job", skip, async () => {
+test("PV6 tapped, it opens as a window: whose computer, Live, the address, Take control; _ goes back to the small one, Back too, ✕ ends the job; taking control fills the screen", skip, async () => {
   const x = await phone({ ua: ANDROID_UA, init: shell() }), { p, st } = x;
-  await p.tap('[data-gl="gloopy-travel"]'); await p.tap("#cdMini"); await p.waitForSelector("#cdPhX");
-  assert.match((await x.text(".ph-scr-top"))[0], /^Travel’s computer Live$/); assert.equal(await p.locator(".ph-cap").innerText(), "Opening flights.example/miami…"); assert.deepEqual(await x.text(".ph-scr-btns button"), ["Take control", "Stop"]); await fits(p, "full");
-  await p.tap("#cdPhX"); await p.waitForSelector("#cdMini"); await p.tap("#cdMini"); await p.waitForSelector("#cdPhX"); await p.evaluate(() => window.__native.fire("App", "backButton", {})); await p.waitForSelector("#cdMini"); assert.equal(await x.listed(), false);
-  await p.tap("#cdMini"); await p.tap("#cdPhStop"); await p.waitForFunction(() => !document.querySelector("#cdPhStop")); assert.equal(st.running, false); assert.equal(x.posts.filter((q) => /\/stop$/.test(q[0])).length, 1);
-  await p.tap("#cdPhX"); await p.waitForFunction(() => !document.querySelector(".ph-scr, .ph-mini")); await x.end();
-  // (taking control stops the job first, as on every width; handing it back leaves the picture until X)
+  await p.tap('[data-gl="gloopy-travel"]'); await p.tap("#cdMini"); await p.waitForSelector(".ph-win .is-on");
+  assert.match((await x.text(".ph-win-top"))[0], /^Travel’s computer Live$/); assert.equal(await p.locator(".ph-win-a").innerText(), "flights.example"); assert.deepEqual(await x.text(".ph-win-bar button"), ["Take control"]); assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true); await fits(p, "window");
+  await p.tap("#cdPcMin"); await p.waitForSelector("#cdMini"); await p.tap("#cdMini"); await p.waitForSelector("#cdPcMin"); await p.evaluate(() => window.__native.fire("App", "backButton", {})); await p.waitForSelector("#cdMini"); assert.equal(await x.listed(), false);
+  await p.tap("#cdMini"); await p.tap("#cdPcOff"); await p.waitForFunction(() => !document.querySelector(".ph-win, .ph-mini") && !document.querySelector("#cdPc.is-on")); for (let i = 0; i < 40 && st.running; i++) await p.waitForTimeout(50); assert.equal(st.running, false); assert.equal(x.posts.filter((q) => /\/stop$/.test(q[0])).length, 1); await x.end();
+  // (taking control stops the job first, as on every width; handing it back leads to the chat)
   const y = await phone(); await y.p.tap('[data-gl="gloopy-travel"]'); await y.p.tap("#cdMini"); await y.p.tap("#cdWebTake"); await y.p.waitForSelector("#cdWebGive"); assert.equal(y.st.control, true); assert.equal(y.st.running, false); assert.equal(await y.p.locator(".ph-cap").innerText(), "");
-  await y.p.tap("#cdWebGive"); await y.p.waitForSelector("#cdWebTake"); assert.equal(y.st.control, false); await y.p.tap("#cdPhX"); await y.p.waitForFunction(() => !document.querySelector(".ph-scr, .ph-mini")); await y.end();
+  await y.p.tap("#cdWebGive"); await y.p.waitForFunction(() => !document.querySelector(".ph-scr, .ph-win")); assert.equal(y.st.control, false); await y.end();
 });
 
 test("PV6b the open picture is the live stream itself: each picture as it comes, no single looks beside it; a server that answers with one look is read too, and looked at from then on", skip, async () => {
@@ -142,10 +141,10 @@ test("PV6b the open picture is the live stream itself: each picture as it comes,
       streams++; if (!flows) return q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(one("whole")) });
       return new Promise((r) => setTimeout(r, 300)).then(() => q.fulfill({ status: 200, contentType: "text/event-stream", body: "data: " + JSON.stringify(one(streams)) + "\n\n" })).catch(() => {});
     });
-    await p.tap('[data-gl="gloopy-travel"]'); await p.tap("#cdMini"); await p.waitForSelector("#cdPhX"); looks = 0;
-    await p.waitForFunction(() => document.querySelector(".ph-scr img")); await p.waitForTimeout(2600);
+    await p.tap('[data-gl="gloopy-travel"]'); await p.tap("#cdMini"); await p.waitForSelector("#cdPcMin"); looks = 0;
+    await p.waitForFunction(() => document.querySelector(".ph-win img")); await p.waitForTimeout(2600);
     if (flows) { assert.ok(streams >= 3, "streams " + streams); assert.equal(looks, 0, "no looks beside the stream"); } else { assert.equal(streams, 1, "asked once"); assert.ok(looks >= 1, "looks after that"); }
-    await p.tap("#cdPhX"); await x.end();
+    await p.tap("#cdPcMin"); await x.end();
   }
 });
 
@@ -176,7 +175,7 @@ test("PV9 empty, still loading, failed and offline say so in the list; small pho
     if (n === "dark") assert.deepEqual(await p.evaluate(() => [".gf-sidewrap", ".gf-tab.on", "#gfGloopyApp"].map((s) => { const c = getComputedStyle(document.querySelector(s)).backgroundColor.match(/\d+/g).map(Number); return c[0] < 80; })), [true, true, true]);
     await p.tap('[data-gl="gloopy-inbox"]'); await x.at(false); await p.waitForTimeout(260); if (n !== "big words") await fits(p, n + " Inbox"); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); await p.waitForTimeout(260); await p.tap("#phAdd"); await p.waitForSelector(".ph-sheet"); await p.keyboard.press("Escape");
     await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); if (n !== "big words") await fits(p, n + " chat"); assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true, n);
-    await p.tap("#cdMini"); await p.waitForSelector("#cdPhX"); const b = await p.locator("#cdWebTake").boundingBox(); assert.ok(b.y + b.height <= p.viewportSize().height + 1, n + " Take control is on the screen"); await x.end();
+    await p.tap("#cdMini"); await p.waitForSelector("#cdPcMin"); const b = await p.locator("#cdWebTake").boundingBox(); assert.ok(b.y + b.height <= p.viewportSize().height + 1, n + " Take control is on the screen"); await x.end();
   }
 });
 

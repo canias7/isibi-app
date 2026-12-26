@@ -865,9 +865,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - The last tab is your profile: your photo and name with Edit profile, then General, Mate settings, Help and Sign out. If you are in a team, you also switch between the team and Personal there, and open Team and You and this team.
 
-- The three dots in a chat have the rest: rename, share, archive, delete, or a Mate's name, icon, color and job. Hold a chat or a Mate in the list for the same.
+- In Coder, the three dots in a chat have the rest: rename, share, archive and delete. Hold a chat or a Mate in the list for the same, or for a Mate's name, icon, color and job.
 
-- While Mate uses its computer, a small live picture shows at the top of its chat. Tap it to see it full screen, with Take control and Stop.
+- The laptop at the top right of a Mate's chat is its computer: black while that Mate uses it or you have control, crossed out when it's off. While the Mate uses it, a small live picture shows under the top bar. Tap it, or the laptop, to see the screen in a window. _ hides the window and the Mate goes on. ✕ turns it off for that Mate and stops what it was doing there; it comes on again when the Mate next needs it. Take control gives you the whole screen.
 
 - Signing in with Google, GitHub or Apple, Connect GitHub and a connector's sign-in open in a sheet on top of the app, and it closes by itself when you're done.
 
@@ -875,7 +875,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - When notifications are on for the app, Settings, General, Notifications has On for this phone. Pressing a notification opens its chat.
 
-- On Mate's screen, after Take control, a row under the picture lets you type into the page, press Enter or Tab, and scroll.
+- On Mate's screen, after Take control, a row under the picture lets you type into the page, press Enter or Tab, and scroll. Press Hand it back when you're done; if the Mate was in the middle of a job, it looks at the screen and goes on.
 
 - The small flag under an answer reports it to Go Farther. Take out anything private first.
 
@@ -1285,13 +1285,15 @@ Three square icons at the top left of the desktop app switch between its places:
 
 ### Talking with a Mate
 
-- Once Mate is switched on for your account: press the voice button in a Mate's message box, on the website, the phone app or the desktop app. It stays quiet until you talk, and stops the moment you talk over it or press its figure.
+- Once Mate is switched on for your account: press the voice button in a Mate's message box, on the website, the phone app or the desktop app. It stays quiet until you talk, and stops the moment you talk over it, or press its figure or, on a phone, its words.
+
+- On a computer the talk is a black panel beside the chat, and the words show in the chat as they are said; you can still type. The Mate's computer, opened with the laptop at the top right, shows above it. On a phone you see the words being said now, over a wave.
 
 - It answers simple things itself. Real work goes to the Mate as a message in the same chat, with its memory, tools and your Permissions. It goes on while you talk, and the voice tells you shortly when it is done.
 
 - When a step needs your OK, the card is on the screen, and for ordinary steps a clear "yes" or "no" is enough. Paying, booking, passwords, signing in and deleting are only answered on the screen.
 
-- Mute, Back to typing (the talk goes on under a small bar) and End are at the bottom, with Voice, speed and language. Each Mate has its own voice, also in its Edit window, where Listen plays it.
+- Mute, Voice settings and ✕ to end it are at the bottom. The settings are Voice, Language, Speed and Volume. Each Mate has its own voice and speed, also in its Edit window, where Listen plays it; the volume is this device's. Go to another page and the talk goes on under a small bar.
 
 - What was said is in the Mate's chat afterwards as ordinary messages. The sound isn't kept.
 

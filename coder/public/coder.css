@@ -1676,10 +1676,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfGloopyApp .cd-vmode { background: #1e1e1e; color: #ffffff; }
 #gfGloopyApp .cd-compose.has-text .cd-vmode { background: #f2f2f2; color: #1e1e1e; }
 #gfGloopyApp .cd-vmode-tip { position: absolute; right: 8px; bottom: calc(100% + 6px); background: #1e1e1e; color: #ffffff; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 5px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
-#gfGloopyApp .cd-vrow { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-#gfGloopyApp .cd-vrow .cd-vbtn { margin: 0; background: #f2f2f2; color: #1e1e1e; }
-#gfGloopyApp .cd-vrow .cd-vbtn:hover { background: #e9e9e9; }
-#gfGloopyApp .cd-vrow .cd-send { margin: 0; }
 #gfGloopyApp .cx-addmenu .cd-mdd-row { padding: 9px 10px; }
 #gfGloopyApp .cx-addmenu .cd-mdd-row b { font-weight: 500; font-size: 13.5px; }
 #gfGloopyApp .cx-addmenu .cd-mdd-row:focus-visible { outline: none; background: #f2f2f2; }
@@ -2634,7 +2630,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-mic.is-rec { background: #fdecea; color: #b42318; }
 #gfApp .cd-mic.is-busy { opacity: .55; cursor: default; }
 /* THE NEW VOICE BUTTONS (owner's design, 2026-12-12): grey mic circle, black voice-mode circle in Send's place while the box is
-   empty (grey beside the mic once there is text, when Send shows), and while recording: ✕ · waveform · m:ss · ■ · ↑. */
+   empty (grey beside the mic once there is text, when Send shows), and while recording the row below. */
 #gfApp .cd-vbtn, #gfApp .cd-vmode { width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; margin: 0 0 0 6px; }
 #gfApp .cd-compose .cd-mic.cd-vbtn { background: #f2f2f2; color: #1e1e1e; margin-right: 0; }
 #gfApp .cd-compose .cd-mic.cd-vbtn:hover { background: #e9e9e9; }
@@ -2644,19 +2640,29 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-compose:not(.has-text) .cd-main-send { display: none; }
 #gfApp .cd-vmode-tip { position: absolute; right: 8px; bottom: calc(100% + 6px); background: #1e1e1e; color: #ffffff; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 5px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
 #gfApp .cd-compose { position: relative; }
-#gfApp .cd-compose.is-voicerec { flex-wrap: wrap; }
-#gfApp .cd-compose.is-voicerec textarea { flex: 1 0 100%; }
-#gfApp .cd-vghost { flex: 1 0 100%; min-height: 0; color: #6c6c6c; font: 14px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 0 0 4px; }
-#gfApp .cd-vghost:empty { display: none; }
-#gfApp .cd-vrow { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-#gfApp .cd-vrow .cd-vbtn { margin: 0; background: #f2f2f2; color: #1e1e1e; }
-#gfApp .cd-vrow .cd-vbtn:hover { background: #e9e9e9; }
-#gfApp .cd-vstop span { width: 11px; height: 11px; background: #1e1e1e; border-radius: 2px; display: block; }
-#gfApp .cd-vrow .cd-send { margin: 0; }
-#gfApp .cd-vwave { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 3px; overflow: hidden; }
-#gfApp .cd-vwave i { flex: 1; min-width: 2px; background: #1e1e1e; border-radius: 2px; height: 12%; transition: height 70ms linear; }
-#gfApp .cd-vtime { font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; font-variant-numeric: tabular-nums; flex: none; }
-@media (prefers-reduced-motion: reduce) { #gfApp .cd-vwave i { height: 30% !important; transition: none; } }
+/* DICTATING, IN BOTH TABS' BOXES (2026-12-26): the box grows; the words as they are heard, then ✕ · the wave · the time · ✓ (keep the
+   words) · ↑ (send them). With nothing typed before, the box's own line gives its place to the words (it still takes the keys). */
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec { flex-wrap: wrap; gap: 0; padding: 18px 9px 9px; border-radius: 30px; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec > textarea { flex: 1 0 100%; box-sizing: border-box; margin: 0; padding: 0 12px 6px; font-size: 17px; line-height: 1.45; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec:not(.has-text) > textarea { position: absolute; left: 12px; top: 18px; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec > .cd-in-hl { display: none; }
+:is(#gfApp, #gfGloopyApp) .cd-vghost { order: 2; flex: 1 0 100%; box-sizing: border-box; min-height: 25px; max-height: 40vh; overflow-y: auto; margin: 0 0 14px; padding: 0 12px; color: #151515; font: 17px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; white-space: pre-wrap; }
+:is(#gfApp, #gfGloopyApp) .cd-vcar { display: inline-block; width: 2px; height: 20px; margin-left: 2px; vertical-align: -4px; background: #151515; }
+:is(#gfApp, #gfGloopyApp) .cd-vrow { order: 3; flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 10px; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { position: static; box-sizing: border-box; flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: #efefef; color: #151515; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button:hover { background: #e4e4e4; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button.cd-vsend { background: #151515; color: #ffffff; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button.cd-vsend:hover { background: #333333; }
+:is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button:focus-visible { outline: 2px solid #151515; outline-offset: 2px; }
+:is(#gfApp, #gfGloopyApp) .cd-vwave { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; }
+:is(#gfApp, #gfGloopyApp) .cd-vwave i { flex: none; width: 3px; height: 12%; border-radius: 2px; background: #151515; transition: height 70ms linear; }
+:is(#gfApp, #gfGloopyApp) .cd-vtime { flex: none; font: 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6d6d6d; font-variant-numeric: tabular-nums; }
+html.ph :is(#gfApp, #gfGloopyApp) .cd-vrow { gap: 8px; }
+html.ph :is(#gfApp, #gfGloopyApp) .cd-vghost { font-size: 17.5px; }
+html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec { padding-top: 16px; }
+html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { width: 40px; height: 40px; }
+@media (prefers-reduced-motion: no-preference) { .cd-vcar { animation: cdVcar 1.1s steps(1) infinite; } @keyframes cdVcar { 50% { opacity: 0; } } }
+@media (prefers-reduced-motion: reduce) { :is(#gfApp, #gfGloopyApp) .cd-vwave i { height: 30% !important; transition: none; } }
 #gfApp .cd-voiceline { margin: 6px 8px 0; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; }
 #gfApp .cd-voiceline.is-rec { color: #b42318; font-weight: 600; }
 #gfApp .cd-voiceline.is-err { color: #b42318; }
@@ -3758,7 +3764,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl-form > .cd-attach { left: 10px; bottom: 8px; }
 /* New chat's dictation mic (2026-12-23): in the row, left of Send; while it records the row takes its place, as in a chat. */
 #gfApp .cd-nl-form > .cd-mic { position: absolute; right: 48px; bottom: 10px; margin: 0; }
-#gfApp .cd-nl-form.is-voicerec { padding-bottom: 10px; }
 #gfApp .cd-nl > .cd-voiceline { margin-top: -6px; }
 /* The repository and branch under the box are not cut short when a pane narrows the chat (2026-12-12): the row wraps, the
    model, mode and context chips going to a second line on the right; a name is cut only when it alone is wider than the box. */

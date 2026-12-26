@@ -121,12 +121,12 @@
         if (had === id) b.focus({ preventScroll: true });
       });
     }
-    /** The three dots in its chat's bar, and a Mate held in the list: Edit and Delete, and in the chat its computer. */
-    function menu(held) {
-      const U = PHU(), id = held ? held.id : S.project && S.project.id, g = id && (list().find((x) => x.id === id) || S.project); if (!U || !g) return;
+    /** A Mate held in the list: Edit and Delete. */
+    function menu(g) {
+      const U = PHU(); if (!U || !g) return;
       const own = { ...g, name: nameOf(g) };
-      U.sheet([{ icon: 'pen', name: 'Edit', note: 'Name, icon and job', go: () => form(own) }, !held && S.screenOK && !isLocal(g) && { icon: 'pc', name: nameOf(g) + '’s computer', note: 'Watch it, or take control', go: () => X.pc() },
-        { icon: 'bin', name: g.id === MAIN ? 'Clear chat' : 'Delete', bad: true, go: async () => { const bad = await removeOne(own); if (bad) (await form(own)).err(bad); } }].filter(Boolean), nameOf(g));
+      U.sheet([{ icon: 'pen', name: 'Edit', note: 'Name, icon and job', go: () => form(own) },
+        { icon: 'bin', name: g.id === MAIN ? 'Clear chat' : 'Delete', bad: true, go: async () => { const bad = await removeOne(own); if (bad) (await form(own)).err(bad); } }], nameOf(g));
     }
     /** The search over them, on a phone only (made once, so typing never loses its place). */
     function phFind(sd, U) {
@@ -255,8 +255,18 @@
     }
 
     // ── THE CHAT'S BAR ──
+    /** Its voice chat is on, in this chat. */
+    const talking = () => { const v = X.voice && X.voice(); return !!(v && v.on() && S.project && v.id() === S.project.id); };
+    /** ITS COMPUTER, ON OR OFF (2026-12-26), on a computer and on a phone: a laptop, white on black while this Mate uses it (or you do), crossed out
+     *  while it doesn't. Pressed, it shows its screen and hides it. None where a Mate has no computer to show. */
+    function laptop(p) {
+      if (!S.screenOK || isLocal(p)) return PHU() ? '<span class="gls-nopc"></span>' : '';
+      const on = X.pcOn(), say = esc(nowName()) + '’s computer: ' + (on ? 'on' : 'off');
+      return '<button type="button" class="gf-rb gls-pc' + (on ? ' is-on' : '') + '" id="cdPc" aria-label="' + say + '" data-tip="' + say + '" aria-pressed="' + X.scrOn() + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5.500" width="14" height="10" rx="1.800"/><path d="M2.500 18.800h19"/>' + (on ? '' : '<path class="gls-cross" d="M4 3l16 18.500"/><path d="M4 3l16 18.500"/>') + '</svg></button>';
+    }
     function state() {
       if (S.glOff) return '';
+      if (talking()) return X.voice().word();
       if (S.running || (S.sending && S.project && S.sendingFor === S.project.id)) return X.asks && X.asks() ? 'Waiting for you' : 'Working on it…';
       if (S.project && X.waits(S.project)) return 'Waiting for you';
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
@@ -267,10 +277,10 @@
       if (home() || first()) return '<div class="cd-head gls-top"><button type="button" class="gf-rb' + (U ? ' ph-bk" id="cdMenu"' + back() : '" id="cdMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg>') + '</button><button type="button" class="gf-rb" data-gl-plus aria-label="New Mate or group">' + ic('plus', 22) + '</button></div>';
       // (Its figure, name and state in a pill that floats over the chat, 2026-12-26; its whole face opens Edit on a computer, … does on a phone.)
       const say = '<small role="status">' + (S.project ? state() : '') + '</small>';
-      if (U) return '<div class="cd-head gls-head"><button type="button" class="gf-rb ph-bk" id="cdMenu"' + back() + '</button>' + (p ? '<span class="ph-who gls-chip">' + fig(30, faceOf(p)) + '<span><b>' + esc(nowName()) + '</b>' + say + '</span></span><button type="button" class="gf-rb ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 22, 2.6) + '</button>' : '') + '</div>';
+      if (U) return '<div class="cd-head gls-head"><button type="button" class="gf-rb ph-bk" id="cdMenu"' + back() + '</button>' + (p ? '<span class="ph-who gls-chip">' + fig(30, faceOf(p)) + '<span><b>' + esc(nowName()) + '</b>' + say + '</span></span>' + laptop(p) : '') + '</div>';
       return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Your Mates">☰</button>' +
         (p ? '<div class="gls-chip">' + fig(28, faceOf(p)) + '<span><button type="button" class="gls-me" data-gl-edit data-tip="Name, icon, color and job" aria-label="' + esc(nowName()) + ': change its name, icon, color or job"><b>' + esc(nowName()) + '</b></button>' + say + '</span></div>' : '') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
-        (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gf-rb gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 21) + '</button>' : '') + '</div>';
+        (p ? laptop(p) : '') + '</div>';
     }
     /** While it works: three dots in a bubble, and beside them the step that runs now, if one does. (`h`: coder.js's own line.) */
     const dots = (h, step) => (/>Waiting for you</.test(h) ? '' : h.replace('cd-status"', 'cd-status gls-dots' + (step ? '' : ' is-bare') + '"').replace('<span class="cd-spin" aria-hidden="true"></span>', '<span class="mg-dotsb" aria-hidden="true"><i></i><i></i><i></i></span>'));
@@ -321,7 +331,7 @@
     // it on a computer, at the bottom on a phone. No bar over it: a phone has the menu's round button and + there (and a narrow window).
     // The line is another one each time this opens (hello-lines.js), and the same while it is only drawn again.
     const LINE = window.gfHello.line('mate'); let homeId = '';
-    const home = () => !!(S.many && S.phase === 'chat' && S.project && !S.opening && !(S.events || []).length && !(S.queue || []).length && !S.running && !S.sending && !(MG && MG.cur()));
+    const home = () => !!(S.many && !talking() && S.phase === 'chat' && S.project && !S.opening && !(S.events || []).length && !(S.queue || []).length && !S.running && !S.sending && !(MG && MG.cur()));
     const first = () => S.phase === 'chat' && !S.project && !S.opening && !list().length;
     const newLine = () => { LINE.next(); const e = document.querySelector('#gfGloopyApp .gls-line'); if (e) { e.textContent = LINE.text(); LINE.fit(e); } };
     const fitLine = () => LINE.fit(document.querySelector('#gfGloopyApp .gls-line'));

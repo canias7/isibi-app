@@ -50,7 +50,7 @@ test("MTP3 while you have its browser: long words typed in the row all reach the
       return q.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, view: "screen", shot: "/9j/" + "A".repeat(200), hash: "h1", w: 1280, h: 800, control: mine, url: "https://shop.example/", title: "Shop" }) });
     });
     await p.fill("#gfGloopyApp #cdIn", "Open the shop"); await p.tap("#gfGloopyApp .cd-main-send"); await p.waitForSelector("#gfGloopyApp .cd-ai"); // (its three dots come with the first message)
-    await p.tap("#gfGloopyApp #cdPhMore"); await p.tap('.ph-sheet button:has-text("computer")'); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
+    await p.tap("#gfGloopyApp #cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
     for (const t of ["x".repeat(1000), "x".repeat(1001), "a" + "😀".repeat(1200) + "end"]) {
       sent.length = 0; await p.tap("#cdWebType"); await p.fill("#cdWebType", t); await p.tap("#cdWebSend");
       for (let i = 0; i < 100 && sent.map((s) => s.text).join("").length < t.length; i++) await p.waitForTimeout(100);

@@ -5278,7 +5278,7 @@ async function startGloopy(g) {
   // (THE MESSAGE ITSELF IS KEPT WITH THE CHAT until its answer is saved, 2026-12-25: a computer that stops before it sent a step
   // took the message with it: endLostJob. `took`: its computer has it: gloopyState.)
   const shownText = text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)");
-  const next = { ...meta, effortLevel, jobOks: grants, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, startAt: Date.now(), given: typeof meta.grant === "string" ? meta.grant : "", ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, ran: [], marks, group, root, ...(!sched || !(sched.coder || sched.wake || sched.by || sched.line || sched.woke) ? { chainFrom: meta.turn + 1 } : {}), asked: sched ? null : { turn: meta.turn + 1, at: Date.now(), text: shownText }, took: 0, bg: away, denied, run, ...(tz ? { tz } : {}) };
+  const next = { ...meta, effortLevel, jobOks: grants, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, startAt: Date.now(), given: typeof meta.grant === "string" ? meta.grant : "", ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, cut: false, ran: [], marks, group, root, ...(!sched || !(sched.coder || sched.wake || sched.by || sched.line || sched.woke) ? { chainFrom: meta.turn + 1 } : {}), asked: sched ? null : { turn: meta.turn + 1, at: Date.now(), text: shownText }, took: 0, bg: away, denied, run, ...(tz ? { tz } : {}) };
   const rules = await readRules(bucket, uid);
   // GLOOPY'S KEYS (2026-11-09, as Coder's): its machine gets where they apply and this job's pass for the Worker's egress,
   // which adds them; their values are kept sealed here to hide them in its chat.
@@ -6746,6 +6746,8 @@ async function gloopyContacts(g) {
 
 /** Said to Gloopy before the owner's next message when they took over its browser meanwhile. */
 const GLOOPY_USED_NOTE = "(Note from Mate's app, not the owner: the owner took over your browser since your last message. The page may have changed: look at it before you go on.)";
+/** Said to it when the owner, who had stopped its job by taking over, gave the computer back: its next turn, started then (2026-12-26). */
+const GAVE_BACK_NOTE = "(Note from Mate's app, not the owner: the owner took over your computer while you were working, which stopped you, used it, and has now given it back. Look at the screen first, as things may have changed, then go on with what you were doing from there.)";
 /**
  * A SETTING THE OWNER CHANGED SINCE GLOOPY'S LAST MESSAGE (live test, 2026-11-13: after "Share your details" was put back
  * to Always allow, Gloopy went by its own earlier answer, "Share your details is turned off", and refused the order): said
@@ -6825,7 +6827,8 @@ async function gloopyScreen(g) {
  * control). { take: true | false } or { input: { kind: click | type | key | scroll | back | forward | reload | open | file,
  * ... } } (an address of the owner's own, and a file from their device when the page asks for one: the second docs check,
  * 2026-11-10). Not while Gloopy is
- * working; nothing the owner types is kept here. Taking over is remembered, so Gloopy hears of it with the next message.
+ * working; nothing the owner types is kept here. Taking over is remembered, so Gloopy hears of it with the next message; one that
+ * stopped its job (`stopped`) lets that job go on once the computer is handed back (2026-12-26).
  */
 /**
  * THE OWNER'S TIME ZONE FOR A TAKE-OVER (found in the live test, 2026-11-11): a take-over that woke Gloopy's computer
@@ -6883,6 +6886,12 @@ async function gloopyTakeOver(g) {
   try { r = await post(input ? "/gloopy/input" : "/gloopy/control", ask); } catch { r = null; }
   const out = r ? await r.json().catch(() => null) : null;
   if (!out) return json({ error: "Mate's computer could not be reached." }, 502);
-  if (body.take === true && r.ok && out.control === true && meta.used !== true) await saveMeta(bucket, uid, { ...meta, used: true });
+  // (`cut`: taking over stopped the job it was in the middle of. Handed back, that job goes on: GAVE_BACK_NOTE.)
+  if (body.take === true && r.ok && out.control === true && (meta.used !== true || (body.stopped === true && meta.cut !== true))) await saveMeta(bucket, uid, { ...meta, used: true, ...(body.stopped === true ? { cut: true } : {}) });
+  if (body.take === false && r.ok && meta.cut === true) {
+    // (Only the first of two windows' hand-backs starts it. `off`: its computer was put away, so nothing goes on by itself.)
+    const on = body.off !== true, { next } = await changeMeta(bucket, g.metaKey, (cur) => (cur.cut !== true || cur.status === "running" ? undefined : { ...cur, cut: false, ...(on ? { used: false, note: [cur.note, GAVE_BACK_NOTE].filter(Boolean).join("\n") } : {}) }));
+    if (next && on) return json({ ok: true, ...out, said: "I’m done with your computer. Go on.", project: next });
+  }
   return json({ ok: r.ok, ...out }, r.ok ? 200 : r.status);
 }

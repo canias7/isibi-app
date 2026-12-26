@@ -3150,7 +3150,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   // The page: a card's time, an expired card, and what a held request sends.
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /const cardOpen = \(i, e\) => !S\.running && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'user'\) && !expiredOf\(i, e\) && waitedOn\(e\);/);
+  assert.match(ui, /const cardOpen = \(i, e\) => !S\.running && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'user' && !x\.voice\) && !expiredOf\(i, e\) && waitedOn\(e\);/);
   for (const t of ["approval", "signin", "pay", "handoff"]) assert.match(ui, new RegExp("else if \\(e\\.type === '" + t + "'\\) \\{[\\s\\S]{0,700}const live = cardOpen\\(i, e\\);[\\s\\S]{0,4000}until\\(i, e\\) \\+ gone\\(i, e\\)"), t);
   assert.match(ui, /'<p class="cd-card-until">Waits for you until '/);
   // (Since the second docs check, 2026-11-10, also what a browser step's form holds: GL95.)
@@ -5478,12 +5478,12 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   assert.match(ui, /else if \(streamed\) next = WEB_NEXT_MS;/, "the next stream at once");
   // Quiet while you take over or hand back (an old picture could say who had control before); it ends with the view.
   // (2026-11-11: the take-over carries the device's time zone too; GL119.)
-  assert.match(ui, /webQuiet\(true\);\n(?:\s+\/\/.*\n)?\s+const r = await call\(webPath\(\), \{ method: 'POST', body: JSON\.stringify\(\{ take: true, tz: deviceZone\(\) \}\) \}\);\n\s+webQuiet\(false\);/);
+  assert.match(ui, /webQuiet\(true\);\n(?:\s+\/\/.*\n)?\s+const r = await call\(webPath\(\), \{ method: 'POST', body: JSON\.stringify\(\{ take: true, tz: deviceZone\(\), \.\.\.\(stopped \? \{ stopped: true \} : \{\}\) \}\) \}\);\n\s+webQuiet\(false\);/);
   assert.match(ui, /const ho = webHandoff\(\);\n\s+webQuiet\(true\);/);
   assert.match(ui, /const r = await call\(webPath\(\), \{ method: 'POST', body: JSON\.stringify\(\{ take: false \}\) \}\);\n\s+webQuiet\(false\);/);
   assert.match(ui, /function webQuiet\(on\) \{ S\.webQuiet = on; if \(on && S\.webAbort\) S\.webAbort\.abort\(\); \}/);
-  assert.match(ui, /if \(!w \|\| !S\.project \|\| !S\.root \|\| !S\.root\.isConnected \|\| S\.webQuiet\) return;/);
-  assert.match(ui, /function webClose\(\) \{\n\s+if \(S\.webTimer\) clearTimeout\(S\.webTimer\);\n\s+S\.webTimer = 0;\n\s+if \(S\.webAbort\) S\.webAbort\.abort\(\);/);
+  assert.match(ui, /if \(!w \|\| w\.rest \|\| !S\.project \|\| !S\.root \|\| !S\.root\.isConnected \|\| S\.webQuiet\) return;/);
+  assert.match(ui, /function webClose\(off\) \{\n\s+if \(S\.webTimer\) clearTimeout\(S\.webTimer\);\n\s+S\.webTimer = 0;\n\s+if \(S\.webAbort\) S\.webAbort\.abort\(\);/);
   // THE MACHINE, for real (where Chromium is installed).
   const { hasBrowser, makeBrowserHub } = await import("../container/gloopy-browser.mjs");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
@@ -5814,7 +5814,7 @@ test("GL115 (2026-11-11) Mate's browser through the owner's own computer, on the
   // The live view.
   assert.match(ui, /w\.route = d\.route === 'desktop' \|\| d\.route === 'cloud' \? d\.route : '';/);
   assert.match(ui, /\(w\.route === 'desktop' && !w\.lane \? '<span class="cd-web-route" data-tip="Sites see your computer’s internet connection">Through your computer<\/span>' : ''\)/);
-  assert.match(ui, /\(w\.lanes \|\| \[\]\)\.map\(\(x\) => x\.id\)\.join\(','\), w\.route \|\| '', w\.key \? w\.key\.site : '', !!w\.mini\]\.join\('\|'\)/, "(and a page waiting for your security key: GL119)");
+  assert.match(ui, /\(w\.lanes \|\| \[\]\)\.map\(\(x\) => x\.id\)\.join\(','\), w\.route \|\| '', w\.key \? w\.key\.site : '', !!w\.mini, !!w\.rest, !!w\.full\]\.join\('\|'\)/, "(and a page waiting for your security key: GL119)");
   const css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-web-route\{/);
 });
@@ -6154,7 +6154,7 @@ test("GL119 (2026-11-11) hardware security keys, from Mate's step to the card an
   await go("projects/" + GLOOPY_ID + "/screen", { method: "POST", body: JSON.stringify({ take: true, tz: "Not/AZone" }) });
   assert.equal(machine.at(-1).body.ownerZone, "Europe/Paris", "never a made-up one");
   assert.match(server, /try \{ await browserZone\(body\); await browserRoute\(body\.route === true\); const r = await browserHub\(\)\.wake\(\);/, "on Mate's computer, before its browser starts");
-  assert.match(await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), /body: JSON\.stringify\(\{ take: true, tz: deviceZone\(\) \}\)/, "the page sends its device's");
+  assert.match(await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), /body: JSON\.stringify\(\{ take: true, tz: deviceZone\(\), /, "the page sends its device's");
   const routes = await readFile(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /s\.result\.keyRequest \? \{ kind: "key", id: String\(s\.result\.keyRequest\.id \|\| ""\), site: String\(s\.result\.keyRequest\.site \|\| ""\)\.slice\(0, 200\) \} : null;/);
   // THE PAGE: the card, the live view's bar, and only the Go Farther app reaches the key.
@@ -6239,10 +6239,10 @@ test("GL121 (2026-11-12) the hand-off card shows Mate's browser live, as Grok Bo
   assert.ok(ui.includes("(S.web && !S.web.card ? gloopyWinHTML() : '')"));
   assert.ok(ui.includes("const w = S.web, open = !!(w && !w.card);"));
   assert.ok(ui.includes("on('#cdWeb', 'click', () => (GW.moved ? (GW.moved = false) : S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), GW.pos = null, GW.big = bwPhone(), draw()) : S.web ? webClose() : webOpen(false)));"));
-  assert.ok(ui.includes("S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id };"));
+  assert.ok(ui.includes("S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id, rest: !!PHU() && S.screenOK && !take && !card && !mini && !scrUsed() };"));
   assert.ok(ui.includes("if (ho && w.shot && ho.getAttribute('src') !== w.shot) ho.setAttribute('src', w.shot);\n    if (before === shape && !img && ho && w.card) return;"), "the card's picture changes in place, the chat is not redrawn for it");
   assert.ok(ui.includes("(S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));"), "it waits for you as long as taking over does, then pauses");
-  assert.ok(ui.includes("w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : '', !!w.mini].join('|')"), "the tabs (or the one tab's title) and the terminal redraw the view");
+  assert.ok(ui.includes("w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : '', !!w.mini, !!w.rest, !!w.full].join('|')"), "the tabs (or the one tab's title) and the terminal redraw the view");
   // The screen's own words, run as the page runs them; never the .cd-web class (on a phone it hides the chat, GL27).
   const fn = (name, end) => ui.slice(ui.indexOf("  function " + name + "("), ui.indexOf(end, ui.indexOf("  function " + name + "(")));
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -6302,7 +6302,7 @@ test("GL122 (2026-11-12) the whole computer in Mate's live view, as Grok Bot's (
   assert.equal((await act({ command: "ls" })).status, 409, "not while Mate works");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
-  assert.ok(routes.includes("used: false, ran: [], marks,"), "and then forgotten");
+  assert.ok(routes.includes("used: false, cut: false, ran: [], marks,"), "and then forgotten");
   // The page: the tab strip (Terminal last), the address row above the page (read-only while watching), the terminal.
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.ok(ui.includes("(w.lane ? '' : webTabsHTML(w)) +\n      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class=\"cd-web-tools cd-web-nav cd-web-ro\">"));
@@ -8064,11 +8064,11 @@ test("GL149 (2026-11-13) found in the live handoff test: \"Done, hand it back\" 
   const handoffLine = ui.slice(lineAt, ui.indexOf("\n", lineAt));
   const giveAt = ui.indexOf("  async function webGive() {");
   const giveSrc = ui.slice(giveAt, ui.indexOf("\n  }\n", giveAt) + 4);
-  const make = new Function("S", "call", "send", "draw", "webTick", "webQuiet", "webPath", handoffLine + "\n" + giveSrc + "\nreturn webGive;");
+  const make = new Function("S", "call", "send", "draw", "webTick", "webQuiet", "webPath", "gaveBack", "wentOn", handoffLine + "\n" + giveSrc + "\nreturn webGive;");
   const hand = async (pending, signTake) => {
     const calls = [], sent = [];
     const S = { project: { id: "gloopy-main", pending }, web: { control: true }, signTake };
-    const give = make(S, async (path, init) => { calls.push([path, JSON.parse(init.body)]); return { status: 200, data: { said: "Done: it" } }; }, (t, o) => sent.push([t, o]), () => {}, () => {}, () => {}, () => "/projects/gloopy-main/web");
+    const give = make(S, async (path, init) => { calls.push([path, JSON.parse(init.body)]); return { status: 200, data: { said: "Done: it" } }; }, (t, o) => sent.push([t, o]), () => {}, () => {}, () => {}, () => "/projects/gloopy-main/web", () => { S.web = null; }, () => {});
     await give();
     return { calls, sent };
   };

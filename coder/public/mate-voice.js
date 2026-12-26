@@ -5,8 +5,11 @@
 // is talk. coder.js makes one of these for its Mate view and tells it after each drawing (`drawn`). The parts without a page: mate-voice-logic.js.
 (function () {
   const svg = (d, s) => '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
-  const I = { mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', off: '<path d="M9 9V6a3 3 0 0 1 6 0v5M15 14.500a3 3 0 0 1-6-.5M5 11a7 7 0 0 0 11 5.700M19 11a7 7 0 0 1-.6 2.800M12 18v3M4 3l16 17"/>', keys: '<rect x="2.500" y="6" width="19" height="12" rx="2.500"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M7.500 14h9"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', tune: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/>', play: '<path d="M8 5l11 7-11 7z"/>' };
+  const I = { mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', off: '<path d="M9 9V6a3 3 0 0 1 6 0v5M15 14.500a3 3 0 0 1-6-.5M5 11a7 7 0 0 0 11 5.700M19 11a7 7 0 0 1-.6 2.800M12 18v3M4 3l16 17"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', tune: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/>', go: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M8 5l11 7-11 7z"/>' };
   const rid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const PH = () => document.documentElement.classList.contains('ph');
+  // (How loud the voice is: this device's own, as the sound it comes out of is. 0 to 100.)
+  const VOL = { get: () => { try { const n = localStorage.getItem('gf_mate_volume'); return n === null || !(n >= 0 && n <= 100) ? 100 : Math.round(Number(n)); } catch (e) { return 100; } }, set: (n) => { try { localStorage.setItem('gf_mate_volume', String(n)); } catch (e) { /* not kept */ } } };
   const phone = () => { try { return !(window.gfOne || window.gofartherDesktop) && (!!window.Capacitor || window.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; } };
 
   window.makeMateVoice = function (X) {
@@ -63,7 +66,7 @@
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
         if (R !== r || r.ended) { stream.getTracks().forEach((t) => t.stop()); return false; }
-        if (!again) { await r.ctx.audioWorklet.addModule('/mate-voice-worklet.js'); r.gain = r.ctx.createGain(); r.an = r.ctx.createAnalyser(); r.an.fftSize = 512; r.gain.connect(r.an); r.an.connect(r.ctx.destination); r.ctx.onstatechange = () => { if (R === r && !r.ended && r.ctx.state === 'interrupted') lostMic(); }; navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', r.dev = () => { clearTimeout(r.devT); r.devT = setTimeout(() => { if (R === r && !r.ended && !r.away) mic(r, true); }, 600); }); }
+        if (!again) { await r.ctx.audioWorklet.addModule('/mate-voice-worklet.js'); r.gain = r.ctx.createGain(); r.gain.gain.value = VOL.get() / 100; r.an = r.ctx.createAnalyser(); r.an.fftSize = 512; r.gain.connect(r.an); r.an.connect(r.ctx.destination); r.ctx.onstatechange = () => { if (R === r && !r.ended && r.ctx.state === 'interrupted') lostMic(); }; navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', r.dev = () => { clearTimeout(r.devT); r.devT = setTimeout(() => { if (R === r && !r.ended && !r.away) mic(r, true); }, 600); }); }
         if (R !== r || r.ended) { stream.getTracks().forEach((t) => t.stop()); return false; }
         const old = r.stream, node = r.node; r.stream = stream;
         r.node = new AudioWorkletNode(r.ctx, 'mate-tap'); r.node.port.onmessage = (e) => { if (R === r) heard(e.data); };
@@ -259,7 +262,9 @@
         const g = await call(path()); if (R !== r || r.ended || g.status !== 200 || !g.data) return;
         const p = { ...g.data.project, ...(here ? { here: true } : {}) }, all = g.data.events || [];
         if (p.status === 'running' || (g.data.queue || []).length) { r.running = p.status === 'running'; return; }
-        setCard(L.cardOf(p, all));
+        const c = r.card && r.card.id; setCard(L.cardOf(p, all));
+        // (The chat beside the talk shows what the work ended with, and its card.)
+        if (was || r.work || (r.card && r.card.id) !== c) X.reload(r.id);
         if (r.card || !r.work) return;
         const w = r.work; r.work = null; r.reports.push({ report: outcome(all, w) });
       } catch (e) { /* the next look */ } finally { r.looking = false; paint(); }
@@ -307,7 +312,7 @@
       if (!out.length) return; r.saving = true;
       const b = { lines: out.slice(0, 40).map((l) => ({ lid: l.lid, who: l.who, text: l.text, at: l.at })) }, p = '/projects/' + encodeURIComponent(r.id) + '/voice'; // (this talk's own Mate: at its end the window is gone already, or another Mate's is open)
       let s = null; for (let i = 0; i < (last ? 4 : 1); i++) { if (i) await new Promise((ok) => setTimeout(ok, 1500 * i)); if (uid() !== r.by) { s = { status: 403 }; break; } /* (somebody else is signed in here since: never into their chat) */ s = await post(p, b, last === 'gone' ? { keepalive: true } : {}); if (s.status === 200 || NEVER.includes(s.status)) break; }
-      r.saving = false; if (s && s.status === 200) { out.slice(0, 40).forEach((l) => { l.sent = true; }); if (last || r.keys) X.reload(r.id); if (last && out.length > 40) return save(last, r); }
+      r.saving = false; if (s && s.status === 200) { out.slice(0, 40).forEach((l) => { l.sent = true; }); X.reload(r.id); if (last && out.length > 40) return save(last, r); }
       return s ? s.status : 0;
     }
     /** The connection was gone at its end: its last words are kept here and sent once it is back, while the page is open. */
@@ -321,7 +326,10 @@
     function fail(text, retry = true) { const r = R; if (!r) return; r.retryOk = retry; return end(text); }
     async function end(text, { quiet = false, gone = false } = {}) {
       const r = R; if (!r || r.ended) return; const had = r.at > 0;
-      stopPlay(true); r.ended = true; r.phase = 'ended'; r.note = text || ''; r.timers.forEach(clearInterval); clearTimeout(r.retry); clearTimeout(r.takenT); clearTimeout(r.devT); shut(); stopSound(); wake(false);
+      stopPlay(true);
+      // (Ended in the middle of an answer: what was heard of it, which the chat already shows, is kept.)
+      if (r.cur && ['reply', 'tool'].includes(r.cur.kind)) for (const [item, raw] of r.cur.items) { const cut = r.cur.cut && r.cur.cut.get(item), words = cut ? L.heardWords(L.said(raw), cut[0], cut[1]) : ''; if (words && !r.lines.some((l) => l.item === item)) r.lines.push({ lid: rid('l'), who: 'mate', text: words, at: Date.now(), item, done: true }); }
+      r.ended = true; r.phase = 'ended'; r.note = text || ''; r.timers.forEach(clearInterval); clearTimeout(r.retry); clearTimeout(r.takenT); clearTimeout(r.devT); shut(); stopSound(); wake(false); X.keep(r.id, events());
       if (r.retryOk === undefined) r.retryOk = true;
       const fin = had ? Promise.all([save(gone ? 'gone' : true), post('/voice/mate', { op: 'end', talk: r.talk }, gone ? { keepalive: true } : {})]) : null;
       if (!text || quiet) close(); else paint();
@@ -340,71 +348,116 @@
     });
     window.addEventListener('pagehide', () => { if (live()) end('', { gone: true }); });
 
-    // ── ON THE PAGE: the talk in the Mate's own place, or a small bar over the chat once "Keyboard" is pressed or another page shows ──
-    let box = null, bar = null;
+    // ── ON THE PAGE (2026-12-26): on a computer a black panel at the right, with the chat and its live words beside it (under the Mate's
+    // computer when that is open); on a phone a shadow from the bottom, and only the words being said now over the blurred chat. A small
+    // bar over the chat while its card is answered on a phone, the computer fills the screen, or another page shows ──
+    let box = null, bar = null, popEl = null, drawnAs = '';
     const word = () => { const r = R; return r.phase === 'connecting' ? 'Connecting…' : r.away ? 'Paused' : r.retry || (r.opening && r.tries) ? 'Reconnecting…' : playing() ? 'Talking' : r.cur && !r.muted ? 'Thinking…' : r.muted ? 'Muted' : 'Listening'; };
     const mood = () => { const r = R; return r.ended || r.phase === 'busy' ? 'off' : r.phase === 'connecting' || r.retry ? 'wait' : playing() ? 'talk' : r.cur ? 'think' : r.muted ? 'off' : 'listen'; };
     const btn = (k, label, ic, o = '') => '<button type="button" data-mv="' + k + '" aria-label="' + label + '" data-tip="' + label + '" ' + o + '>' + svg(I[ic]) + '</button>';
-    function shows() { const root = X.root(); return !!(R && !R.keys && root && !root.hidden && root.getClientRects().length && S.project && S.project.id === R.id && !document.documentElement.classList.contains('gf-one-away') && !(window.CoderPage && window.CoderPage.cur)); }
+    const scr = () => { const root = X.root(); return root && root.querySelector(':scope > #cdScr'); };
+    function shows() { const root = X.root(), c = scr(); return !!(R && !R.keys && !(c && c.matches('.is-full, .ph-scr')) && root && !root.hidden && root.getClientRects().length && S.project && S.project.id === R.id && !document.documentElement.classList.contains('gf-one-away') && !(window.CoderPage && window.CoderPage.cur)); }
     function cardHTML() {
       const c = R.card; if (!c) return '';
       return '<div class="mv-card" role="group" aria-label="' + esc(name()) + ' needs you"><small>' + (c.voice ? 'Needs your OK' : 'Needs you') + '</small><b>' + esc(c.what) + '</b>' + (c.e.site ? '<p>' + esc(c.e.site) + '</p>' : '') + (R.cardErr ? '<p role="alert">' + esc(R.cardErr) + '</p>' : '') + '<div>' +
         (c.voice ? '<button type="button" class="gls-pill is-main" data-mv="yes">Allow</button><button type="button" class="gls-pill" data-mv="no">Not now</button>' : '<button type="button" class="gls-pill is-main" data-mv="card">Show the card</button>') + '</div></div>';
     }
+    // (The words as they are heard: what was said, then what comes next, lighter.)
+    const said = (l) => { const h = R.head.heard(l.item, clock()), all = R.head.sent(l.item), t = l.text; if (!playing() || !all || h >= all) return [t, '']; const a = L.heardWords(t, h, all).replace(/[\s….]+$/, ''), n = a && t.startsWith(a) ? a.length : 0; return [t.slice(0, n), t.slice(n)]; };
+    /** What was said and is not in the chat's own record yet, for the chat beside the panel. The last one of its Mate's may still be being said. */
+    function chat() {
+      const r = R; if (!r) return []; const have = new Set((S.events || []).map((e) => e && e.lid).filter(Boolean)), on = new Set(r.head.queued(r.ctx ? clock() : 0)), out = [];
+      for (const l of r.lines) if (l.text && !l.drop && !l.given && !have.has(l.lid) && (!l.ack || on.has(l.item))) out.push(l);
+      if (r.cur && !r.cur.stopped && ['reply', 'tool'].includes(r.cur.kind)) for (const [item, raw] of r.cur.items) { const text = L.said(raw); if (text) out.push({ lid: 'now-' + item, who: 'mate', text, at: Date.now(), item }); }
+      return out;
+    }
+    const MARK = '\uE000';
+    const events = () => chat().map((l, i, a) => { const now = l.who === 'mate' && i === a.length - 1 && !!R.ctx, [x, y] = now ? said(l) : [l.text, '']; return { type: l.who === 'you' ? 'user' : 'text', voice: true, lid: l.lid, at: l.at, text: now ? x + MARK + y : l.text }; });
+    const lit = (h) => h.replace(/\uE000([^<]*)/g, '<span class="mv-rest">$1</span>');
+    /** The words being said now, for a phone: the sentence it is at, or the person's own while the answer is made. */
+    function nowWords() {
+      const r = R; let l = null;
+      if (playing()) { const on = new Set(r.head.queued(clock())); for (const [item, raw] of (r.cur && r.cur.items) || []) if (on.has(item) && !l) l = { item, text: L.said(raw) }; l = r.lines.find((x) => x.who === 'mate' && on.has(x.item)) || l; if (!l) return ['', '']; }
+      else { l = [...r.lines].reverse().find((x) => x.text && !x.drop); return l && l.who === 'you' && (r.cur || Date.now() - l.at < 6000) ? [l.text, ''] : ['', '']; }
+      const [a, b] = said(l), from = Math.max(0, ...[...a.matchAll(/[.!?…。！？]["”’)]*\s+(?=\S)/g)].map((m) => m.index + m[0].length).filter((n) => n < a.length)), end = /[.!?…。！？](?=\s|$)/.exec(b);
+      return [a.slice(from), end ? b.slice(0, end.index + 1) : b];
+    }
+    const wave = (n) => '<span class="mv-wave" aria-hidden="true">' + '<i></i>'.repeat(n) + '</span>';
     function html() {
-      const r = R, shape = X.fig(phone() || innerWidth < 700 ? 150 : 190, r.g), end = r.ended || r.phase === 'busy';
-      return '<div class="mv-mid"><button type="button" class="mv-fig" data-mv="hush" aria-label="Stop talking" tabindex="' + (mood() === 'talk' ? 0 : -1) + '">' + shape + '</button><h2>' + esc(name()) + '</h2>' +
-        (r.phase === 'busy' ? '<p class="mv-note">You are in a voice chat with ' + esc(r.busy) + ' in another window or on another device.</p><div class="mv-row"><button type="button" class="gls-pill is-main" data-mv="take">Move it here</button><button type="button" class="gls-pill" data-mv="shut">Not now</button></div>'
-          : r.ended ? '<p class="mv-note" role="alert">' + esc(r.note) + '</p><div class="mv-row">' + (r.retryOk ? '<button type="button" class="gls-pill is-main" data-mv="again">' + (r.at && r.info ? 'Talk again' : 'Try again') + '</button>' : '') + '<button type="button" class="gls-pill" data-mv="shut">Close</button></div>'
-          : '<p class="mv-st" role="status">' + word() + '</p><p class="mv-sub"' + (r.note ? ' role="alert"' : '') + '>' + esc(r.note || (r.card ? '' : r.work || r.running ? 'Working on it in the background' : '')) + '</p>' + cardHTML()) + '</div>' +
-        (end ? '' : '<div class="mv-foot">' + '<div class="mv-bar">' + btn('opt', 'Voice, speed and language', 'tune', 'aria-haspopup="true" aria-expanded="' + r.pop + '"').replace(r.pop ? / data-tip="[^"]*"/ : /$^/, '') + btn('mute', r.muted ? 'Unmute' : 'Mute', r.muted ? 'off' : 'mic', 'aria-pressed="' + r.muted + '"') + btn('keys', 'Back to typing', 'keys') + btn('end', 'End voice chat', 'x', 'class="is-end"') + '</div></div>');
+      const r = R, ph = PH(), row = !ph && !!scr(), end = r.ended || r.phase === 'busy', more = r.note || (r.card ? '' : r.work || r.running ? 'Working on it in the background' : '');
+      const what = r.phase === 'busy' ? '<p class="mv-note">You are in a voice chat with ' + esc(r.busy) + ' in another window or on another device.</p><div class="mv-row"><button type="button" class="gls-pill is-main" data-mv="take">Move it here</button><button type="button" class="gls-pill" data-mv="shut">Not now</button></div>'
+        : r.ended ? '<p class="mv-note" role="alert">' + esc(r.note) + '</p><div class="mv-row">' + (r.retryOk ? '<button type="button" class="gls-pill is-main" data-mv="again">' + (r.at && r.info ? 'Talk again' : 'Try again') + '</button>' : '') + '<button type="button" class="gls-pill" data-mv="shut">Close</button></div>' : '';
+      const st = end ? '' : '<p class="mv-st" role="status">' + word() + '</p>', sub = end ? what : '<p class="mv-sub"' + (r.note ? ' role="alert"' : '') + '>' + esc(more) + '</p>' + cardHTML();
+      const foot = end ? '' : '<div class="mv-foot">' + (ph ? wave(41) : '') + '<div class="mv-bar">' + btn('mute', r.muted ? 'Unmute' : 'Mute', r.muted ? 'off' : 'mic', 'aria-pressed="' + r.muted + '"') + btn('opt', 'Voice settings', 'tune', 'aria-haspopup="dialog" aria-expanded="' + r.pop + '"').replace(r.pop ? / data-tip="[^"]*"/ : /$^/, '') + btn('end', 'End voice chat', 'x', 'class="is-end"') + '</div></div>';
+      if (ph) return '<div class="mv-veil" aria-hidden="true"></div>' + (end ? '' : '<div class="mv-shade" aria-hidden="true"></div>') + '<div class="mv-mid"><h2>' + esc(name()) + '</h2>' + st + (end || r.card ? '' : '<button type="button" class="mv-say" data-mv="hush" aria-label="Stop talking" tabindex="' + (mood() === 'talk' ? 0 : -1) + '"><span></span><span class="mv-rest"></span></button>') + sub + '</div>' + foot;
+      return '<div class="mv-mid"><div class="mv-who"><button type="button" class="mv-fig" data-mv="hush" aria-label="Stop talking" tabindex="' + (mood() === 'talk' ? 0 : -1) + '">' + X.fig(row ? 46 : 104, r.g) + '</button><div><h2>' + esc(name()) + '</h2>' + st + '</div>' + (row && !end ? wave(29) : '') + '</div>' + (row || end ? '' : wave(33)) + sub + '</div>' + foot;
     }
     const barHTML = () => { const r = R; return '<button type="button" class="mv-back" data-mv="back">' + X.fig(22, r.g) + '<b>' + esc(name()) + '</b><span role="status">' + esc(r.ended ? r.note : r.card ? 'Needs you' : word()) + '</span></button>' + (r.ended || r.phase === 'busy' ? btn('shut', 'Close', 'x') : btn('mute', r.muted ? 'Unmute' : 'Mute', r.muted ? 'off' : 'mic', 'aria-pressed="' + r.muted + '"') + btn('end', 'End voice chat', 'x')); };
-    const put = (el, h, r) => { if (el._h === h) return; const a = el.contains(document.activeElement) ? document.activeElement.closest('[data-mv]') : null, k = a && a.dataset.mv; el._h = h; el.querySelectorAll(':scope > :not(.mv-pop)').forEach((x) => x.remove()); el.insertAdjacentHTML('afterbegin', h); if (k) { const b = el.querySelector('[data-mv="' + k + '"]') || el.querySelector('[data-mv="mute"],[data-mv="again"],[data-mv="shut"]'); if (b) b.focus(); } };
+    const put = (el, h, r) => { if (el._h === h) return; const a = el.contains(document.activeElement) ? document.activeElement.closest('[data-mv]') : null, k = a && a.dataset.mv; el._h = h; el.innerHTML = h; if (k) { const b = el.querySelector('[data-mv="' + k + '"]') || el.querySelector('[data-mv="mute"],[data-mv="again"],[data-mv="shut"]'); if (b) b.focus(); } };
     function paint() {
-      const r = R, on = !!r, full = shows(); document.documentElement.classList.toggle('mv-live', live());
+      const r = R, on = !!r, full = shows(), H = document.documentElement.classList; H.toggle('mv-live', live()); H.toggle('mv-full', full);
       const root = X.root(); if (root) { root.classList.toggle('mv-on', full); root.classList.toggle('mv-typ', on && !full); }
+      // (The chat's own bar says what the voice is doing, and the chat holds its words: drawn again when either changed.)
+      const as = on && live() && root && !root.hidden && S.project && S.project.id === r.id ? word() + '|' + chat().map((l) => l.lid + (l.who === 'you' ? l.text.length : '')).join() : ''; if (as !== drawnAs) { drawnAs = as; if (root && !root.hidden) setTimeout(() => X.look(), 0); }
+      if (popEl && !(full && r.pop && live())) { popEl.remove(); popEl = null; if (r) r.pop = false; }
       if (!on) { if (box) box.remove(); if (bar) bar.remove(); box = bar = null; return; }
       if (full) {
         if (bar) { bar.remove(); bar = null; }
-        if (!box) { box = document.createElement('section'); box.className = 'mv'; box.onclick = press; box.onkeydown = (e) => { if (e.key === 'Escape' && R && R.pop) { e.stopPropagation(); pop(false); focusOn('[data-mv="opt"]'); } }; document.body.append(box); }
-        box.setAttribute('aria-label', 'Voice chat with ' + name()); box.dataset.mood = mood(); put(box, html()); place();
+        if (!box) { box = document.createElement('section'); box.onclick = press; document.body.append(box); }
+        box.className = 'mv' + (PH() ? ' is-ph' : scr() ? ' is-row' : '') + (live() ? '' : ' is-end') + (PH() && scr() ? ' has-pc' : '') + (r.card && live() ? ' has-card' : '');
+        box.setAttribute('aria-label', 'Voice chat with ' + name()); box.dataset.mood = mood(); put(box, html()); words(); place();
       } else {
-        if (box) { box.remove(); box = null; r.pop = false; }
-        // (Its Mate's own page not showing, or typing: the talk goes on under this small bar. One that ended with nothing to say is gone.)
+        if (box) { box.remove(); box = null; }
+        // (Its Mate's own page not showing: the talk goes on under this small bar. One that ended with nothing to say is gone.)
         if (!bar) { bar = document.createElement('div'); bar.className = 'mv-pill'; bar.setAttribute('role', 'group'); bar.onclick = press; document.body.append(bar); }
         bar.setAttribute('aria-label', 'Voice chat with ' + name()); bar.dataset.mood = mood(); put(bar, barHTML()); place();
       }
     }
+    const text = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+    /** The words of now, in place: on a phone over the chat, on a computer in the chat's last bubble. */
+    function words() {
+      if (!R || !box) return;
+      const b = box.querySelector('.mv-say'); if (b) { const [x, y] = nowWords(); text(b.firstChild, x); text(b.lastChild, y); b.hidden = !(x || y); return; }
+      const root = X.root(), e = PH() ? null : root && [...root.querySelectorAll('.cd-thread .mv-rest')].pop(), l = e && chat().filter((x) => x.who === 'mate').pop(); if (!l || !R.ctx) return;
+      const log = root.querySelector('#cdLog'), low = log && log.scrollHeight - log.scrollTop - log.clientHeight < 60, [x, y] = said(l), p = e.previousSibling;
+      if (p && p.nodeType === 3) { if (p.data !== x) p.data = x; } else if (x) e.before(x); text(e, y); if (low) log.scrollTop = log.scrollHeight;
+    }
     function place() {
-      const root = X.root(), head = root && root.getClientRects().length ? root.querySelector('.gls-head') : null, a = root && root.getClientRects().length ? root.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight, bottom: innerHeight }, top = head ? head.getBoundingClientRect().bottom : a.top;
-      if (box) Object.assign(box.style, { left: a.left + 'px', top: top + 'px', width: a.width + 'px', height: Math.max(0, a.bottom - top) + 'px' });
+      const root = X.root(), seen = root && root.getClientRects().length, head = seen ? root.querySelector('.gls-head') : null, a = seen ? root.getBoundingClientRect() : { left: 0, right: innerWidth, top: 0, width: innerWidth, height: innerHeight, bottom: innerHeight }, hr = head && head.getClientRects().length ? head.getBoundingClientRect() : null, top = hr ? hr.bottom : a.top, c = scr(), cr = c && c.getClientRects().length ? c.getBoundingClientRect() : null, low = innerHeight <= 520;
+      if (box && PH()) { Object.assign(box.style, { left: a.left + 'px', top: top + 'px', width: a.width + 'px', height: Math.max(0, innerHeight - top) + 'px' }); box.style.setProperty('--at', (cr ? Math.max(0, cr.bottom - top) + 16 : Math.max(24, Math.min(130, (innerHeight - top) * .17))) + 'px'); }
+      else if (box) { const wide = innerWidth > 1100, gap = wide ? 20 : 12, w = wide ? 420 : a.width - 2 * gap, y = cr ? cr.bottom + 10 : a.top + (low ? 58 : 84); Object.assign(box.style, { left: a.right - gap - w + 'px', top: y + 'px', width: w + 'px', height: Math.max(0, a.bottom - (low ? 8 : gap) - y) + 'px' }); }
       if (bar) Object.assign(bar.style, { left: a.left + a.width / 2 + 'px', top: Math.max(8, top + 8) + 'px', maxWidth: Math.max(200, a.width - 24) + 'px' });
+      if (popEl && box) { const b = box.querySelector('[data-mv="opt"]'); if (b) { const q = b.getBoundingClientRect(), w = popEl.offsetWidth; Object.assign(popEl.style, { left: Math.max(8, Math.min(innerWidth - w - 8, q.left + q.width / 2 - w / 2)) + 'px', bottom: innerHeight - q.top + 12 + 'px', maxHeight: Math.max(120, q.top - 20) + 'px' }); } }
     }
     window.addEventListener('resize', () => { if (R) place(); });
-    let wasFull = null;
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let wasFull = null, wasScr = '';
     function anim() {
       const r = R; if (!live()) return;
       let v = 0; if (playing() && r.an) { const b = new Float32Array(r.an.fftSize); r.an.getFloatTimeDomainData(b); v = L.rms(b); } else { v = r.muted ? 0 : r.level; r.level *= 0.85; }
-      const f = shows(); if (f !== wasFull) { wasFull = f; paint(); } else place();
-      const el = box || bar, m = mood(); if (el) { el.style.setProperty('--mv', Math.min(1, v * 5).toFixed(2)); if (el.dataset.mood !== m) paint(); }
+      const f = shows(); const c = scr(), k = c ? c.className : ''; if (f !== wasFull || k !== wasScr) { wasFull = f; wasScr = k; paint(); } else place();
+      const el = box || bar, m = mood(); if (el) { const lv = Math.min(1, v * 5); el.style.setProperty('--mv', lv.toFixed(2)); if (box && !still.matches) { const w = box.querySelectorAll('.mv-wave i'), n = w.length; w.forEach((x, i) => { const e = Math.sin(Math.PI * (i + .5) / n) ** 1.6; x.style.height = Math.round(6 + 94 * Math.min(1, e * (.12 + lv * (.45 + .7 * Math.random())))) + '%'; }); } if (el.dataset.mood !== m) paint(); else words(); }
     }
     function focusOn(s) { const e = box && box.querySelector(s); if (e) e.focus(); }
-    function pop(on) {
-      const r = R; r.pop = on; paint(); const old = box && box.querySelector('.mv-pop'); if (old) old.remove(); if (!on || !box) return;
-      const p = document.createElement('div'); p.className = 'mv-pop'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Voice, speed and language'); p.innerHTML = fieldsHTML(r.sound, false) + '<p class="gls-err" role="alert" hidden></p>'; box.append(p);
+    function pop(on, hand) {
+      const r = R; r.pop = on; if (popEl) { popEl.remove(); popEl = null; } paint(); if (!on || !box) return;
+      const p = popEl = document.createElement('div'); p.className = 'mv-pop'; p.tabIndex = -1; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Voice settings'); p.innerHTML = popHTML(r.sound) + '<p class="gls-err" role="alert" hidden></p>'; document.body.append(p); place();
+      p.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); pop(false); focusOn('[data-mv="opt"]'); } };
+      p.querySelectorAll('[data-more]').forEach((b) => { b.onclick = () => { const s = b.nextElementSibling, on = s.hidden; p.querySelectorAll('[data-more]').forEach((x) => { x.nextElementSibling.hidden = true; x.setAttribute('aria-expanded', 'false'); }); s.hidden = !on; b.setAttribute('aria-expanded', String(on)); if (on) s.querySelector('input').focus(); }; });
+      p.querySelectorAll('select').forEach((x) => { x.addEventListener('change', () => { x.closest('.mv-r').querySelector('em').textContent = x.selectedOptions[0].textContent; }); });
+      const v = p.querySelector('[data-vol]'); v.oninput = () => { p.querySelector('.mv-volv').textContent = v.value + '%'; VOL.set(v.value); if (r.gain) r.gain.gain.value = v.value / 100; };
       bind(p, async (s) => { const was = r.sound; r.sound = s; const ok = await X.saveSound(r.g, s); if (R !== r || r.ended) return; const e = p.querySelector('.gls-err'); if (e) { e.hidden = ok === true; e.textContent = ok === true ? '' : ok; } if (JSON.stringify(was) === JSON.stringify(s)) return; if (!r.away && r.phase === 'on') { stopPlay(true); shut(); open(); } });
-      p.querySelector('select').focus();
+      (hand ? p : p.querySelector('select')).focus(); // (its first row, from the keyboard)
     }
     document.addEventListener('pointerdown', (e) => { if (R && R.pop && box && !e.target.closest('.mv-pop,[data-mv="opt"]')) pop(false); }, true);
     async function press(e) {
       const b = e.target.closest('[data-mv]'), r = R; if (!b || !r) return; const k = b.dataset.mv;
       if (k === 'hush') { if (playing()) { stopPlay(); r.last = Date.now(); paint(); } }
-      else if (k === 'opt') pop(!r.pop);
+      else if (k === 'opt') pop(!r.pop, e.detail > 0);
       else if (k === 'mute') { r.muted = !r.muted; if (r.stream) r.stream.getAudioTracks().forEach((t) => { t.enabled = !r.muted; }); r.vad.reset(); r.pre = []; r.level = 0;
         // (Muted in the middle of a word: a second of silence lets what was said be answered.)
         if (r.muted && r.ready) for (let i = 0; i < 25; i++) send({ type: 'input_audio_buffer.append', audio: b64(new Uint8Array(1920)) }); paint(); }
-      else if (k === 'keys' || k === 'card') { r.keys = true; paint(); X.reload(r.id); X.typing(k === 'card'); }
+      else if (k === 'card') { if (PH()) r.keys = true; paint(); X.reload(r.id); X.typing(true); }
       else if (k === 'back') { r.keys = false; if (!shows()) X.open(r.g); paint(); focusOn('[data-mv]'); }
       else if (k === 'end') { await end(''); X.typing(); }
       else if (k === 'shut') { r.ended = true; close(); X.typing(); }
@@ -413,12 +466,17 @@
       else if ((k === 'yes' || k === 'no') && r.card) { b.disabled = true; const err = await answer(r.card, k === 'yes', false); if (R === r) { r.cardErr = err; if (box) box._h = ''; paint(); } }
     }
 
-    // ── A MATE'S VOICE, LANGUAGE AND SPEED: in its Edit window, and the small panel in a talk ──
-    function fieldsHTML(s, sample = true) {
-      const opt = (v, n, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + n + '</option>', id = sample ? 'glsV' : 'mvV';
-      return '<div class="mv-set"><label class="gls-l" for="' + id + 'oice">Voice</label><div class="mv-v"><select id="' + id + 'oice" class="gls-in" data-s="voice">' + L.VOICES.map((v) => opt(v.toLowerCase(), v, v.toLowerCase() === s.voice)).join('') + '</select>' + (sample ? '<button type="button" class="gls-pill" data-sample>' + svg(I.play, 14) + '<span>Listen</span></button>' : '') + '</div>' +
-        '<label class="gls-l" for="' + id + 'lang">Language</label><select id="' + id + 'lang" class="gls-in" data-s="lang">' + L.LANGS.map((l) => opt(l[0], l[1], l[0] === s.lang)).join('') + '</select>' +
-        '<label class="gls-l" for="' + id + 'speed">Speed <output>' + s.speed.toFixed(1) + '×</output></label><input id="' + id + 'speed" type="range" min="' + L.SPEED[0] + '" max="' + L.SPEED[1] + '" step="0.1" value="' + s.speed + '" data-s="speed"></div>';
+    // ── A MATE'S VOICE AND SPEED in its Edit window; those, its language and how loud it is in a talk's own settings ──
+    const opt = (v, n, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + n + '</option>', voices = (s) => L.VOICES.map((v) => opt(v.toLowerCase(), v, v.toLowerCase() === s.voice)).join('');
+    function fieldsHTML(s) {
+      return '<div class="mv-set"><label class="gls-l" for="glsVoice">Voice</label><div class="mv-v"><select id="glsVoice" class="gls-in" data-s="voice">' + voices(s) + '</select><button type="button" class="gls-pill" data-sample>' + svg(I.play, 14) + '<span>Listen</span></button></div><input type="hidden" data-s="lang" value="' + s.lang + '">' +
+        '<label class="gls-l" for="glsVspeed">Speed <output>' + s.speed.toFixed(1) + '×</output></label><input id="glsVspeed" type="range" min="' + L.SPEED[0] + '" max="' + L.SPEED[1] + '" step="0.1" value="' + s.speed + '" data-s="speed"></div>';
+    }
+    function popHTML(s) {
+      const go = '<i aria-hidden="true">' + svg(I.go, 15) + '</i>', pick = (k, n, now, os) => '<label class="mv-r"><span>' + n + '</span><em>' + now + '</em>' + go + '<select data-s="' + k + '" aria-label="' + n + '">' + os + '</select></label>', slide = (k, n, now, inp) => '<button type="button" class="mv-r" data-more="' + k + '" aria-expanded="false"><span>' + n + '</span><em>' + now + '</em>' + go + '</button><div class="mv-sl" hidden>' + inp + '</div>';
+      return pick('voice', 'Voice', L.VOICES.find((v) => v.toLowerCase() === s.voice) || 'Ara', voices(s)) + pick('lang', 'Language', L.langName(s.lang), L.LANGS.map((l) => opt(l[0], l[1], l[0] === s.lang)).join('')) +
+        slide('speed', 'Speed', '<output>' + s.speed.toFixed(1) + '×</output>', '<input type="range" aria-label="Speed" min="' + L.SPEED[0] + '" max="' + L.SPEED[1] + '" step="0.1" value="' + s.speed + '" data-s="speed">') +
+        slide('volume', 'Volume', '<b class="mv-volv">' + VOL.get() + '%</b>', '<input type="range" aria-label="Volume" min="0" max="100" step="1" value="' + VOL.get() + '" data-vol>');
     }
     const read = (el) => ({ voice: el.querySelector('[data-s="voice"]').value, lang: el.querySelector('[data-s="lang"]').value, speed: Number(el.querySelector('[data-s="speed"]').value) });
     let sound = null;
@@ -437,7 +495,7 @@
       };
     }
 
-    const api = { on: live, id: () => (R ? R.id : ''), start, end: (t) => end(t || ''), drawn: () => { if (R) paint(); }, fields: (g) => fieldsHTML(L.soundOf(g)), bind, read, hush, shown: L.shownText, _r: () => R };
+    const api = { on: live, id: () => (R ? R.id : ''), start, end: (t) => end(t || ''), drawn: () => { if (R) paint(); }, fields: (g) => fieldsHTML(L.soundOf(g)), bind, read, hush, shown: L.shownText, events, lit, word: () => (live() ? word() : ''), _r: () => R };
     window.gfMateVoice = api;
     return api;
   };

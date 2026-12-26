@@ -188,12 +188,14 @@ test("PA12 Mate's screen on a phone: once you have control, a row to type into t
       return q.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, view: "screen", shot: "/9j/" + "A".repeat(200), hash: "h1", w: 1280, h: 800, control: mine, url: "https://shop.example/", title: "Shop" }) });
     });
     x.r.answer = () => say("Hello."); await p.fill("#gfGloopyApp #cdIn", "hi"); await p.press("#gfGloopyApp #cdIn", "Enter"); await p.waitForFunction(() => /Hello\./.test(document.querySelector("#gfGloopyApp").innerText)); // (its bar comes with the first message)
-    if (touch) { await p.tap("#gfGloopyApp #cdPhMore"); await p.tap('.ph-sheet button:has-text("computer")'); } else await p.click("#cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
+    if (touch) { await p.tap("#gfGloopyApp #cdPc"); } else await p.click("#cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
     if (!touch) assert.equal(await p.locator("#cdWebType").count(), 0);
     else {
       await p.tap("#cdWebType"); await p.fill("#cdWebType", "blue lamp"); await p.tap("#cdWebSend"); await p.tap('[data-web-key="Enter"]'); await p.tap('[data-web-scroll="600"]');
       for (let i = 0; i < 60 && sent.length < 3; i++) await p.waitForTimeout(100);
       assert.deepEqual(sent.map(({ view, ...s }) => s), [{ kind: "type", text: "blue lamp" }, { kind: "key", key: "Enter" }, { kind: "scroll", dy: 600 }]); assert.deepEqual((await misfits(p)).out, []);
+      await p.tap("#cdWebGive"); await p.waitForFunction(() => !document.querySelector(".ph-scr")); if (!(await p.locator(".ph-win").count())) await p.tap("#gfGloopyApp #cdPc"); await p.waitForSelector("#cdPcMin");
+      await p.evaluate(() => window.gfPhone.back()); await p.waitForFunction(() => !document.querySelector(".ph-win")); assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true, "the back button hides its window, and stays in the chat");
     }
     assert.deepEqual(x.errors, []); await x.end();
   }

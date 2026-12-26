@@ -2,7 +2,7 @@
 //   VB1 the server: one recording's seconds are counted once (live updates and the final call), live needs an id, the cap holds
 //   VB2 the page's helpers: m:ss, live words on by default (gf_voice_live), the recorder's heard check when the meter is dead
 //   VB3 in Chromium with a fake microphone: idle empty, idle with text, voice mode's "coming soon", recording, stop, cancel, send
-//   VB4 the same with live words on: the words so far show in grey while recording
+//   VB4 the same with live words on: the words so far show in black while recording
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -139,7 +139,7 @@ test("VB2 helpers: m:ss, live words on unless turned off, and a recording is kep
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /ac\.abort\(\); \} catch \(e\) \{ \/\* done \*\/ \} \}, 30000\)/, "the request gives up");
   assert.doesNotMatch(page.slice(page.indexOf("function vmodeHTML"), page.indexOf("function voiceBarsHTML")), /call\(/, "voice mode makes no call");
-  assert.match(CSS, /prefers-reduced-motion: reduce\) \{ #gfApp \.cd-vwave i/);
+  assert.match(CSS, /prefers-reduced-motion: reduce\) \{ :is\(#gfApp, #gfGloopyApp\) \.cd-vwave i/);
 });
 
 const shot = async (p, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); const b = await p.locator(".cd-composewrap").first().boundingBox(); await p.screenshot({ path: path.join(SHOTS, name + ".png"), clip: { x: b.x - 10, y: b.y - 50, width: b.width + 20, height: b.height + 60 } }); };
@@ -238,13 +238,13 @@ test("VB3 in Chromium: idle, text, coming soon, recording, stop keeps the words,
   } finally { await browser.close(); }
 });
 
-test("VB4 in Chromium with live words on: the words so far show in grey while recording, counted under one id", skip, async () => {
+test("VB4 in Chromium with live words on: the words so far show in black while recording, counted under one id", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser, { live: true });
     await p.click("#cdMic"); await p.waitForSelector("#cdVoiceRow");
     await p.waitForFunction(() => (document.querySelector("#cdVoiceGhost") || {}).textContent === "check the", null, { timeout: 8000 });
-    assert.equal(await p.$eval("#cdVoiceGhost", (g) => getComputedStyle(g).color), "rgb(108, 108, 108)");
+    assert.equal(await p.$eval("#cdVoiceGhost", (g) => getComputedStyle(g).color), "rgb(21, 21, 21)");
     await shot(p, "7-recording-live");
     await p.click("#cdMic");
     await p.waitForFunction(() => document.querySelector("#cdIn").value === "check the readme please");
