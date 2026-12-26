@@ -186,8 +186,9 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
     for (const raw of adds) {
       const c = cleanCron(raw);
       if (!c || d.items.length >= L.max || d.items.some((x) => x.id === c.id)) continue;
-      // (Its next run from now, as the Worker reckons it.)
-      const next = nextCron(c.cron, now, c.tz);
+      // (Its next run, as the Worker reckons it, from when it was asked for: a time that passed while the turn still ran is due now,
+      // as one that comes while Coder works. A one-shot went a year on.)
+      const next = nextCron(c.cron, Math.min(now, Math.max(c.at || now, now - 86400000)), c.tz);
       if (next === null) continue;
       const kept = cleanCron({ ...c, next, at: now, ...(c.recurring ? { expires: Math.min(Number(c.expires) || Infinity, now + RECURRING_DAYS * 86400000) } : {}) });
       if (kept) d.items.push(kept);

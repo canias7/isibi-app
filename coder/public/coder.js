@@ -15801,7 +15801,8 @@
     if (gone.length) x.crons = x.crons.filter((c) => !gone.includes(c.id));
     for (const raw of (Array.isArray(result.cronAdds) ? result.cronAdds : []).slice(0, LC_MAX)) {
       if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || x.crons.length >= LC_MAX || x.crons.some((c) => c.id === raw.id)) continue;
-      const next = lcNext(String(raw.cron || ''), now), prompt = String(raw.prompt || '').slice(0, 4000);
+      // (From when it was asked for: a time that passed while the turn still ran is due now, as one that comes while Coder works. A one-shot went a year on.)
+      const next = lcNext(String(raw.cron || ''), Math.min(now, Math.max(Number(raw.at) || now, now - 86400000))), prompt = String(raw.prompt || '').slice(0, 4000);
       if (next === null || !prompt.trim()) continue;
       const recurring = raw.recurring !== false;
       const c = { id: raw.id, cron: String(raw.cron).trim().split(/\s+/).join(' '), prompt, recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: now, next, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, now + LC_DAYS_MS) } : {}), ...(fromLoop ? { loop: String(label).trim().slice(0, 300) } : {}) };
