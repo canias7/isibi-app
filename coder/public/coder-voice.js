@@ -133,8 +133,10 @@
       const blob = new Blob(chunks, { type: mime() }); chunks = [];
       // HEARD (audit, 2026-12-12): the meter decides only when it really ran (a suspended AudioContext reads flat 0 and used to
       // throw real recordings away); otherwise the recording's size does.
-      const r = { blob, seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)), heard: meterOk ? peak > 0.008 : blob.size >= 1000 };
-      close(); const d = done; done = null; if (d) d(r);
+      const r = { blob, seconds: secs(), heard: meterOk ? peak > 0.008 : blob.size >= 1000 };
+      close(); const d = done; done = null; if (d) return d(r);
+      // (It stopped by itself: the microphone was unplugged. What it heard is kept for stop(). 2026-12-26.)
+      ended = r; if (opt.onEnded) opt.onEnded();
     };
     return {
       async start() {
@@ -167,8 +169,8 @@
           try { rec.stop(); } catch (e) { finish(); }
         });
       },
-      cancel() { done = null; clearTimeout(stopT); try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch (e) { /* stopped */ } chunks = []; close(); },
-      snapshot() { return chunks.length ? { blob: new Blob(chunks.slice(), { type: mime() }), seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)) } : null; },
+      cancel() { done = null; ended = null; clearTimeout(stopT); try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch (e) { /* stopped */ } chunks = []; close(); },
+      snapshot() { return chunks.length ? { blob: new Blob(chunks.slice(), { type: mime() }), seconds: secs() } : null; },
       get ms() { return t0 ? Date.now() - t0 : 0; },
     };
   }

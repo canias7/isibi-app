@@ -62,7 +62,6 @@
     const h = String(heard || '').trim().slice(0, 40000), t = String(task || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
     return !h ? t : !t || plain(h) === plain(t) ? h : h + MEANT + t + ')';
   }
-  const shownText = (text) => { const s = String(text || ''), i = s.indexOf(MEANT); return i > 0 && s.endsWith(')') ? s.slice(0, i) : s; };
   /** A line as the server takes it, 4,000 characters at most each: longer words go in pieces, cut between words. */
   const PIECE = 4000;
   function pieces(l) {
@@ -70,6 +69,7 @@
     for (let i = 0; t; i++) { const sp = t.length > PIECE ? t.lastIndexOf(' ', PIECE) : -1, n = t.length <= PIECE ? t.length : sp > PIECE / 2 ? sp : PIECE; out.push({ ...l, lid: i ? (l.lid + 'p' + i).slice(-40) : l.lid, text: t.slice(0, n) }); t = t.slice(n).replace(/^ /, ''); }
     return out;
   }
+  const shownText = (text) => { const s = String(text || ''), i = s.indexOf(MEANT); return i > 0 && s.endsWith(')') ? s.slice(0, i) : s; };
 
   // ── WHAT THE VOICE IS TOLD ──
   const cut = (t, n) => { const s = String(t == null ? '' : t).trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
