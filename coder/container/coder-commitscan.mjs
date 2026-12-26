@@ -64,7 +64,7 @@ export function gitActionOf(command) {
 /** The diff flags every scan uses: no colour, no outside diff program, no context lines, plain paths. */
 const DF = "--no-color --no-ext-diff -U0";
 const G = "git -c core.quotepath=off";
-const untrackedCmd = () => G + " ls-files --others --exclude-standard | head -n " + UNTRACKED_MAX + " | while IFS= read -r f; do " + G + " diff " + DF + " --no-index -- /dev/null \"$f\"; done";
+const untrackedCmd = () => G + " ls-files --others --exclude-standard -- :/ | head -n " + UNTRACKED_MAX + " | while IFS= read -r f; do " + G + " diff " + DF + " --no-index -- /dev/null \"$f\"; done";
 /** Shell text that prints the diff a commit (and/or push) would send: the parts above, each cut at DIFF_MAX. */
 export function scanShell(a, { builtIn = false } = {}) {
   if (!a) return "";
