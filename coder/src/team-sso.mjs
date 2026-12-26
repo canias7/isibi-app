@@ -123,6 +123,7 @@ async function letIn(env, id, args, fetchFn) {
     if (paid.why === "busy") await new Promise((ok) => setTimeout(ok, 700)); else if (paid.why) break;
     r = await team(env, id, "sso.in", args);
   }
+  if (r.why === "seat") r = await team(env, id, "sso.in", { ...args, last: true }); // (refused for good: on the Owner's list)
   if (r.ok) await pushSeats(env, id, r.uid).catch(() => {});
   return r;
 }

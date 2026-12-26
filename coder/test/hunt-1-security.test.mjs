@@ -40,6 +40,13 @@ run("a company that sends no address: said as that, and on the Owner's list", as
   assert.ok((await w.sec(t.owner, t.id)).d.events.some((e) => e.k === "no_domain"));
 });
 
+run("no seat for somebody the company let in: on the Owner's list, once an hour", async (w) => {
+  const t = await w.withSso(); await w.sec(t.owner, t.id, "sso", { join: true });
+  const s = w.kept(t.id); s.free = false; s.bill.sub = { id: "sub", status: "active", start: Date.now() - HOUR, end: Date.now() + 20 * 24 * HOUR, every: "month", seats: { standard: 0, premium: 1 }, paid: { standard: 0, premium: 1 } };
+  for (let i = 0; i < 2; i++) assert.equal((await w.byCompany("new@sunny-shop.com")).why, "seat");
+  const e = w.kept(t.id).sec.events.filter((x) => x.k === "no_seat"); assert.equal(e.length, 1); assert.equal(e[0].n, 2); assert.equal(e[0].d, "new@sunny-shop.com");
+});
+
 run("domains: ten, not eleven; the same one twice is one; sixty looks an hour", async (w, _t, later) => {
   const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), add = (name) => w.sec(t.owner, t.id, "domain", { name });
   for (const name of [undefined, null, 7, {}, [], "", "a".repeat(64) + ".com", "x.c", ("a".repeat(60) + ".").repeat(5) + "com"]) assert.equal((await add(name)).status, 400, String(name));
