@@ -640,7 +640,7 @@
         into.querySelectorAll('[data-file-get]').forEach((b) => { b.onclick = () => X.getFile(b); });
         into.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { if (await ask('Delete “' + b.dataset.name + '”?', 'It goes away for good.', 'Delete')) set(await call(at, { method: 'POST', body: JSON.stringify({ remove: b.dataset.rm }) })); }; });
       };
-      const set = (r) => { if (!into.isConnected) return; if (r.status === 200 && r.data) return put(r.data.files || []); const p = into.querySelector('.gls-err'); p.textContent = say(r, 'That did not work. Try again.'); p.hidden = false; };
+      const set = (r) => { if (!into.isConnected) return; if (r.status === 200 && r.data) return put(r.data.files || []); const p = into.querySelector('.gls-err'), w = into.querySelector('[role="status"]'); if (w) w.remove(); p.textContent = say(r, 'That did not work. Try again.'); p.hidden = false; };
       put(null); set(await call(at));
     }
     /** PAGES it made, under the files: open one, or delete it. (Nothing is shown while there are none.) */
