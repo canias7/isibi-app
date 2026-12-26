@@ -266,7 +266,9 @@ const OUTLINE_JS = outlineJs();
 // which of its frames are in that part.
 const TEXT_JS = `(() => {
   ${DEEP_JS}
-  const m = document.querySelector('main, article') || document.body;
+  // (Its main part, else its one article: a page of several articles is read whole. 2026-12-26.)
+  const posts = [...document.querySelectorAll('article')].filter((x) => !x.parentElement.closest('article'));
+  const m = document.querySelector('main') || (posts.length === 1 && posts[0]) || document.body;
   if (!m) return { text: '', frames: [] };
   const inner = []; const go = (root) => { for (const x of root.querySelectorAll('*')) if (x.shadowRoot) { const t = [...x.shadowRoot.children].filter((c) => !/^(STYLE|SCRIPT|TEMPLATE)$/.test(c.tagName)).map((c) => c.innerText || '').join('\\n').trim(); if (t) inner.push(t); go(x.shadowRoot); } };
   go(m);
