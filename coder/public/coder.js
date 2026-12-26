@@ -1194,7 +1194,7 @@
   const mateNow = (id) => (S.gloopys || []).find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null);
   const MV = GL && window.makeMateVoice && window.MateVoiceLogic ? window.makeMateVoice({ S, call, esc, root: () => document.getElementById('gfGloopyApp'), name: (g) => GL.nameOf(mateNow(g.id) || g), fig: (h, g) => GL.fig(h, GL.shapeOf(mateNow(g.id) || g)), ask: (...a) => GL.ask(...a), fresh: (g) => mateNow(g.id) || g,
     // (One user of the microphone at a time: a dictation, here or in Coder's box, and Coder's own voice, end first.)
-    quiet: async () => { try { if (voiceActive()) await voiceStop({}); const d = window.gfDictation; if (d && d.active()) await d.stop(); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
+    quiet: async () => { const soon = (x) => Promise.race([x, new Promise((ok) => setTimeout(ok, 1500))]); /* (its words may come later) */ try { if (voiceActive()) await soon(voiceStop({})); const d = window.gfDictation; if (d && d.active()) await soon(d.stop()); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
     // (A talk's last lines stay in the chat while a job runs, which is read again only at its end.)
     keep: (id, l) => { if (l.length && S.project && S.project.id === id) { S.events = [...(S.events || []), ...l]; draw(); } },
     look: () => { if (S.root && !S.root.hidden) draw(); },
@@ -13758,7 +13758,7 @@
     const rid = VOICE.recId();
     S.voice = { phase: 'rec', via, place: voicePlace(), err: '', kept: S.voice.kept, before: String(S.draft || ''), at, rid, live: '', line: via === 'tap' ? '● REC · tap to send' : via === 'hold' ? 'listening…' : '' };
     voiceLevel = 0; voiceBars = new Array(VBARS).fill(0);
-    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } } });
+    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } }, onEnded: () => { if (voiceRec === rec) voiceStop({ why: 'dictation stopped: the microphone was disconnected' }); } });
     voiceRec = rec; voicePaint();
     try { await rec.start(); } catch (e) { if (voiceRec === rec) voiceFail(String(e.message || e)); return; }
     if (voiceRec !== rec) { rec.cancel(); return; }
@@ -13848,8 +13848,10 @@
     if (e.key !== ' ') return;
     const h = voiceHold; voiceHold = null;
     if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); return; }
-    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); voiceStop({ submit: voiceSet().autoSubmit }); }
+    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({ submit: voiceSet().autoSubmit }); } // (let go before the microphone opened: nothing was said)
   }
+  /** Another window came to the front while Space was held: its release is never heard here, so the recording ends now, unsent. */
+  function voiceAway() { voiceHold = null; if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); } else if (S.voice.phase === 'rec' && S.voice.via === 'hold') { if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({}); } }
   /** Typing in the box while tap mode records: "dictation stopped: the prompt changed" (the words so far are kept, unsent). */
   function voiceOnInput() {
     if (S.voice.phase === 'rec' && S.voice.via === 'tap') { S.voice.before = String(S.draft || ''); S.voice.at = [S.voice.before.length, S.voice.before.length]; voiceStop({ why: 'dictation stopped: the prompt changed' }); return; }
@@ -13892,7 +13894,7 @@
     });
   }
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
-  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
+  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; window.addEventListener('blur', voiceAway); document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
 
   // ULTRATHINK IN THE BOX (2026-12-15; the reference's "the word shows in rainbow colors when it can raise the turn"): where
   // the word counts, it is drawn in a rainbow over the box's own letters; sent, that turn runs at Extra high
@@ -17692,7 +17694,7 @@
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
-    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) + (ans.length > 8000 ? '…' : '') : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(whole && ans.length > 8000 ? { cut: true } : {}), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
   // A PLAN APPROVED BY VOICE (2026-12-21, tool-by-tool O-PM1, option C): into the mode the person named ("approve in Auto":
   // approve_plan's `mode`, "auto" or "manual"); with none named, back to the mode the chat was in before planning (the one its

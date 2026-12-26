@@ -24,6 +24,8 @@ export const VOICE_BYTES_PER_SECOND = 4000;
 export const countedSeconds = (claimed, bytes) => Math.max(Math.ceil(Number(claimed) || 0), Math.ceil((Number(bytes) || 0) / VOICE_BYTES_PER_SECOND));
 /** Claude Code's supported dictation languages (code.claude.com/docs/en/voice-dictation, "Supported dictation languages"). */
 export const VOICE_LANGS = Object.freeze(["cs", "da", "nl", "en", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "no", "pl", "pt", "ru", "es", "sv", "tr", "uk"]);
+/** The most text one recording gives back: far over what ten minutes of the quickest talk hold (10,000 cut the end off). */
+const TEXT_MAX = 60_000;
 const AUDIO_TYPES = /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac|x-m4a)(;.*)?$/i;
 
 import { bodyUpTo } from "./host-cloud.mjs";
@@ -106,6 +108,6 @@ export async function transcribeRoute(request, env, bucket, uid, url, now = Date
     // (Never the audio, nor the service's message, which could echo it.)
     return json({ error: "Voice connection failed" }, 502);
   }
-  const text = String((out && out.text) || "").replace(/\s+/g, " ").trim().slice(0, 10000);
+  const text = String((out && out.text) || "").replace(/\s+/g, " ").trim().slice(0, TEXT_MAX);
   return json({ text, language: lang, ...(interim ? { interim: true } : {}) });
 }

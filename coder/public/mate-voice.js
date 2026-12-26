@@ -101,7 +101,7 @@
       const r = R; if (!live() || r.ws || r.opening || r.away) return;
       clearTimeout(r.retry); r.retry = 0; r.opening = true; paint();
       const p = await post('/voice/mate', { op: 'line', talk: r.talk }); r.opening = false;
-      if (R !== r || r.ended) return;
+      if (R !== r || r.ended || r.away) return; // (put away meanwhile: no paid line opens where nobody hears it; it does when they are back)
       if (p.status === 410) return end(errOf(p, 'The voice chat ended.'));
       if (p.status !== 200 || !p.data || !p.data.token) return again(p.status === 429 || p.status === 402 || p.data && p.data.limit ? errOf(p, '') : '');
       let ws; try { ws = new WebSocket(L.lineUrl(p.data.url, r.conv, Date.now()), ['xai-client-secret.' + p.data.token]); } catch (e) { return again(''); }
@@ -112,11 +112,17 @@
       ws.onclose = ws.onerror = () => { clearTimeout(slow); lost(ws); };
     }
     function shut() { const r = R, w = r && r.ws; if (!w) return; r.ws = null; r.ready = false; r.cur = null; r.talking = false; r.asks = []; try { w.onclose = w.onerror = w.onmessage = null; w.close(); } catch (e) { /* closed */ } }
+    /** What this line still owed (news being told, or asked for, and an answer) is kept for the next one. → whether it owed anything. */
+    function owed(r) {
+      const waits = r.users.some((l) => !l.drop), mid = !!(r.cur || r.talking || r.unanswered || r.asks.length || waits);
+      if (r.cur && r.cur.again) r.reports.unshift(r.cur.again); r.reports.unshift(...r.asks.filter((a) => a.again).map((a) => a.again));
+      r.unanswered = !!(r.talking || r.unanswered || waits || (r.cur && !r.cur.again) || r.asks.some((a) => !a.again)); return mid;
+    }
     /** The line dropped by itself. */
     function lost(ws) {
       const r = R; if (!r || r.ws !== ws || r.ended) return;
-      const mid = !!(r.cur || r.talking || r.unanswered || r.asks.length); if (r.cur && r.cur.again) r.reports.unshift(r.cur.again); r.reports.unshift(...r.asks.filter((a) => a.again).map((a) => a.again));
-      stopPlay(true); r.unanswered = !!(r.talking || r.unanswered || (r.cur && !r.cur.again) || r.asks.some((a) => !a.again)); shut();
+      if (Date.now() - r.upAt > T.lasted) r.tries = 0;
+      const mid = owed(r); stopPlay(true); shut();
       if (mid || r.phase === 'connecting' || r.reports.length) again(''); else paint();
     }
     function again(why) {
@@ -124,9 +130,9 @@
       if (why || ++r.tries > T.tries) return r.phase === 'connecting' ? fail(why || 'The voice could not be reached. Check your internet and try again.') : end(why || 'The connection was lost, so the voice chat ended.');
       r.note = 'Connection problem. Trying again…'; clearTimeout(r.retry); if (navigator.onLine !== false) r.retry = setTimeout(open, window.gfMateVoiceTimes ? T.retry || 200 : L.retryDelay(r.tries - 1)); else r.retry = -1; paint();
     }
-    window.addEventListener('online', () => { if (live() && r0().retry) { r0().retry = 0; open(); } });
-    window.addEventListener('offline', () => { const r = R; if (live() && r.ws) { const w = r.ws; r.unanswered = r.unanswered || r.talking || !!r.cur; lost(w); if (live()) { r.note = 'You’re offline. The voice comes back when your internet does.'; paint(); } } });
-    const r0 = () => R;
+    window.addEventListener('online', () => { const r = R; if (!live()) return; if (r.retry) { r.retry = 0; open(); } else if (r.note === OFFLINE) { r.note = ''; paint(); } });
+    window.addEventListener('offline', () => { const r = R; if (live() && r.ws) { const w = r.ws; r.unanswered = r.unanswered || r.talking || !!r.cur; lost(w); if (live()) { r.note = OFFLINE; paint(); } } });
+    const OFFLINE = 'You’re offline. The voice comes back when your internet does.';
 
     // ── WHAT COMES DOWN IT ──
     function ask(kind, msgs, back) { const r = R; for (const m of msgs) send(m); r.asks.push({ kind, again: back }); r.askedOn = Date.now(); }
@@ -136,9 +142,10 @@
         case 'conversation.created': if (m.conversation && m.conversation.id) r.conv = { id: m.conversation.id, at: Date.now() }; break;
         case 'session.updated':
           if (r.ready) break;
-          r.ready = true; r.tries = 0; r.note = ''; r.phase = 'on'; r.last = Date.now(); r.held = false;
+          r.ready = true; r.upAt = Date.now(); r.note = ''; r.phase = 'on'; r.last = Date.now(); r.held = false;
+          // (The tries are counted until an answer is done: a line that opens and drops, over and over, isn't tried for ever.)
           for (const f of r.pre.splice(0)) send({ type: 'input_audio_buffer.append', audio: b64(L.toPcm(f)) });
-          if (r.unanswered) { r.unanswered = false; const q = [...r.lines].reverse().find((l) => l.who === 'you' && l.text); if (q && !r.vad.on) ask('reply', [L.respond('The line dropped before you had finished answering. Answer their last words again, shortly: “' + q.text.slice(0, 300) + '”.')]); }
+          if (r.unanswered) { r.unanswered = false; const q = [...r.used, ...r.users].reverse().find((l) => l.text); if (r.users.length) r.used = r.users.splice(0); if (q && !r.vad.on) ask('reply', [L.respond('The line dropped before you had finished answering. Answer their last words again, shortly: “' + q.text.slice(0, 300) + '”.')]); }
           paint(); break;
         case 'input_audio_buffer.speech_started': r.talking = true; r.spoke = true; r.awaits = false; r.saidAt = Date.now(); r.last = r.lastTalk = Date.now(); stopPlay(); paint(); break;
         case 'input_audio_buffer.speech_stopped': r.talking = false; r.last = Date.now(); r.silentAt = Date.now(); paint(); break;
@@ -163,7 +170,8 @@
           for (const [item, raw] of c.items) { const text = L.said(raw), cut = c.cut && c.cut.get(item), words = cut ? L.heardWords(text, cut[0], cut[1]) : c.stopped ? '' : text; if (!words) continue; spoken += words + ' '; if (c.kind === 'reply' || c.kind === 'tool') r.lines.push({ lid: rid('l'), who: 'mate', text: words, at: Date.now(), item, done: true, ack: c.calls.some((x) => x.name === 'give_work') }); }
           r.awaits = /[?？؟]\s*$/.test(spoken);
           if (c.kind === 'card' && c.again) { r.asked = c.again.card.id; r.askedAt = Date.now(); r.awaits = true; }
-          if (c.calls.length) tools(c, spoken.trim()); paint(); break;
+          if (!c.stopped) r.tries = 0;
+          if (c.calls.length) tools(c, spoken.trim()); else if (c.kind === 'reply') r.used = []; paint(); break;
         }
         case 'error': { const t = String((m.error && (m.error.code || m.error.type)) || ''); if (/rate|quota|limit/i.test(t)) end('The voice is busy right now. Try again in a minute.'); } break;
         default: break;
@@ -297,22 +305,24 @@
       if ((r.work || r.running || r.card) && now - r.lookAt > (r.card && !r.running ? T.look * 2 : T.look)) look();
       news();
       // (Nobody talks: the line, which costs by the minute, closes. The first word opens it again, and nothing of it is missed.)
-      if (r.ready && still && !r.vad.on && !r.reports.length && now - r.last > (r.awaits ? T.waiting : T.quiet)) { shut(); paint(); }
+      if (r.ready && still && !r.vad.on && !r.reports.length && now - r.last > (r.awaits ? T.waiting : T.quiet)) { r.tries = 0; shut(); paint(); }
       if (r.ready && r.silentAt && !r.cur && now - r.silentAt > T.heard) { if (!r.probeAt) { r.probeAt = now; const s = r.silentAt; send({ type: 'session.update', session: { turn_detection: { type: 'server_vad', idle_timeout_ms: null } } }); r.silentAt = s; } else if (now - r.probeAt > T.probe) { r.unanswered = true; lost(r.ws); } }
       // (Asked to speak and nothing came: the line is dead in some way. A new one, and what was to be said is said there.)
       if (r.ready && r.asks.length && !r.cur && now - r.askedOn > T.heard) lost(r.ws);
-      if (still && !r.toolsOn && now - r.last > 1200) save();
+      if (still && !r.toolsOn && now - r.last > 1200 && now >= (r.saveAt || 0)) save();
     }
     async function beat() { const r = R; if (!live()) return; const b = await post('/voice/mate', { op: 'beat', talk: r.talk }); if (R === r && b.status === 410) end(errOf(b, 'The voice chat ended.')); }
 
     // ── WHAT WAS SAID, INTO THE CHAT ──
     async function save(last, r = R) {
       if (!r) return; if (r.saving) { if (!last) return; if (last !== 'gone') for (let i = 0; i < 50 && r.saving; i++) await new Promise((ok) => setTimeout(ok, 100)); } const now = Date.now(), out = [];
+      let n = 0; // (the pieces so far: one request takes 40)
       for (const l of r.lines) { if (l.sent || l.drop || l.given || l.ack) continue; if (!l.done) { if (!last && now - l.at < 5000) break; if (!l.text) { l.drop = true; continue; } } if (!last && ((r.used.includes(l) && r.cur) || (r.users.includes(l) && now - l.at < 15000))) break; out.push(l); }
       if (!out.length) return; r.saving = true;
-      const b = { lines: out.slice(0, 40).map((l) => ({ lid: l.lid, who: l.who, text: l.text, at: l.at })) }, p = '/projects/' + encodeURIComponent(r.id) + '/voice'; // (this talk's own Mate: at its end the window is gone already, or another Mate's is open)
+      const go = out.filter((l, i) => (n += L.pieces(l).length) <= 40 || !i), b = { lines: go.flatMap(L.pieces).slice(0, 40).map((l) => ({ lid: l.lid, who: l.who, text: l.text, at: l.at })) }, p = '/projects/' + encodeURIComponent(r.id) + '/voice'; // (this talk's own Mate: at its end the window is gone already, or another Mate's is open)
       let s = null; for (let i = 0; i < (last ? 4 : 1); i++) { if (i) await new Promise((ok) => setTimeout(ok, 1500 * i)); if (uid() !== r.by) { s = { status: 403 }; break; } /* (somebody else is signed in here since: never into their chat) */ s = await post(p, b, last === 'gone' ? { keepalive: true } : {}); if (s.status === 200 || NEVER.includes(s.status)) break; }
-      r.saving = false; if (s && s.status === 200) { out.slice(0, 40).forEach((l) => { l.sent = true; }); X.reload(r.id); if (last && out.length > 40) return save(last, r); }
+      r.saving = false; if (s && s.status === 200) { go.forEach((l) => { l.sent = true; }); X.reload(r.id); if (last && out.length > go.length) return save(last, r); }
+      else if (s) r.saveAt = NEVER.includes(s.status) ? Infinity : Date.now() + (T.again || 5000); // (kept trying four times a second otherwise)
       return s ? s.status : 0;
     }
     /** The connection was gone at its end: its last words are kept here and sent once it is back, while the page is open. */
@@ -342,8 +352,8 @@
     // THE APP IN THE BACKGROUND, OR THE SCREEN LOCKED, on a phone: nothing is heard or said meanwhile; back within two minutes, it goes on.
     document.addEventListener('visibilitychange', () => {
       const r = R; if (!live() || !r.at) return;
-      if (document.hidden && phone()) { r.away = Date.now(); stopPlay(); shut(); r.vad.reset(); r.pre = []; if (r.stream) r.stream.getAudioTracks().forEach((t) => { t.enabled = false; }); setTimeout(() => { if (R === r && r.away && document.hidden) end('The voice chat ended while the app was in the background.'); }, T.away); save(); }
-      else if (!document.hidden && r.away) { const long = Date.now() - r.away > T.away; r.away = 0; if (long) return end('The voice chat ended while the app was in the background.'); if (r.ctx) r.ctx.resume().catch(() => {}); const t = r.stream && r.stream.getAudioTracks()[0]; if (t) t.enabled = !r.muted; if (!t || t.readyState !== 'live') mic(r, true); r.last = Date.now(); r.lastTalk = Math.max(r.lastTalk, Date.now() - T.idle / 2); wake(true); look(); }
+      if (document.hidden && phone()) { r.away = Date.now(); if (owed(r) && r.cur && !r.cur.again && r.src.size) r.unanswered = false; /* (an answer they already heard some of isn't said again) */ stopPlay(); shut(); clearTimeout(r.retry); r.note = ''; r.vad.reset(); r.pre = []; if (r.stream) r.stream.getAudioTracks().forEach((t) => { t.enabled = false; }); setTimeout(() => { if (R === r && r.away && document.hidden) end('The voice chat ended while the app was in the background.'); }, T.away); save(); }
+      else if (!document.hidden && r.away) { const long = Date.now() - r.away > T.away; r.away = 0; if (long) return end('The voice chat ended while the app was in the background.'); if (r.ctx) r.ctx.resume().catch(() => {}); const t = r.stream && r.stream.getAudioTracks()[0]; if (t) t.enabled = !r.muted; if (!t || t.readyState !== 'live') mic(r, true); r.last = Date.now(); r.lastTalk = Math.max(r.lastTalk, Date.now() - T.idle / 2); r.retry = 0; if (r.timers.length && (r.phase === 'connecting' || r.unanswered || r.reports.length)) open(); wake(true); look(); }
       paint();
     });
     window.addEventListener('pagehide', () => { if (live()) end('', { gone: true }); });
@@ -446,7 +456,7 @@
       p.querySelectorAll('[data-more]').forEach((b) => { b.onclick = () => { const s = b.nextElementSibling, on = s.hidden; p.querySelectorAll('[data-more]').forEach((x) => { x.nextElementSibling.hidden = true; x.setAttribute('aria-expanded', 'false'); }); s.hidden = !on; b.setAttribute('aria-expanded', String(on)); if (on) s.querySelector('input').focus(); }; });
       p.querySelectorAll('select').forEach((x) => { x.addEventListener('change', () => { x.closest('.mv-r').querySelector('em').textContent = x.selectedOptions[0].textContent; }); });
       const v = p.querySelector('[data-vol]'); v.oninput = () => { p.querySelector('.mv-volv').textContent = v.value + '%'; VOL.set(v.value); if (r.gain) r.gain.gain.value = v.value / 100; };
-      bind(p, async (s) => { const was = r.sound; r.sound = s; const ok = await X.saveSound(r.g, s); if (R !== r || r.ended) return; const e = p.querySelector('.gls-err'); if (e) { e.hidden = ok === true; e.textContent = ok === true ? '' : ok; } if (JSON.stringify(was) === JSON.stringify(s)) return; if (!r.away && r.phase === 'on') { stopPlay(true); shut(); open(); } });
+      bind(p, async (s) => { const was = r.sound; r.sound = s; const ok = await X.saveSound(r.g, s); if (R !== r || r.ended) return; const e = p.querySelector('.gls-err'); if (e) { e.hidden = ok === true; e.textContent = ok === true ? '' : ok; } if (JSON.stringify(was) === JSON.stringify(s)) return; if (!r.away && r.phase === 'on') { owed(r); stopPlay(true); shut(); open(); } });
       (hand ? p : p.querySelector('select')).focus(); // (its first row, from the keyboard)
     }
     document.addEventListener('pointerdown', (e) => { if (R && R.pop && box && !e.target.closest('.mv-pop,[data-mv="opt"]')) pop(false); }, true);

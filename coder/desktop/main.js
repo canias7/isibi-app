@@ -1213,7 +1213,7 @@ async function voiceAppTool(name, a) {
     const r = await voiceChangePick(voiceTarget.chat, a);
     if (r.error) return r;
     // (WHICH CHAT CHANGED, said plainly: live test 2026-12-20, Plan was set on the old chat before "start a new chat".)
-    return { ok: true, changed: voiceTarget.chat ? "the chat \"" + voiceTarget.title + "\" only" : "New chat: the next start_chat uses these", chat: voiceTarget.chat ? voiceTarget.title : "New chat", model: r.modelName, effort: r.pick.effort, mode: r.pick.mode };
+    return { ok: true, changed: voiceTarget.chat ? "the chat \"" + voiceTarget.title + "\" only" : "New chat: the next start_chat uses these", chat: voiceTarget.chat ? voiceTarget.title : "New chat", model: r.modelName, effort: r.pick.effort, mode: r.pick.mode, ...(r.note ? { note: r.note } : {}) };
   }
   return null;
 }
