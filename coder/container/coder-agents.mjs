@@ -298,6 +298,8 @@ const WORKFLOW_TOOL_BASE = Object.freeze({ type: "function", function: {
 
 /** Claude Code's cap on one parallel() or pipeline() call: "Up to 4,096 items … the runtime rejects a longer list with an error". */
 export const WORKFLOW_ITEMS_MAX = 4096;
+/** The longest prompt a script's agent() takes, in characters; a longer one is refused, never cut. */
+export const WORKFLOW_PROMPT_MAX = 1_000_000;
 /** Claude Code's workflowSizeGuideline values and the agent count each aims for (advice, not a cap; default medium). */
 export const WORKFLOW_SIZES = Object.freeze({ unrestricted: 0, small: 5, medium: 10, large: 50 });
 export const sizeGuidelineOf = (v) => (typeof v === "string" && Object.hasOwn(WORKFLOW_SIZES, v.trim().toLowerCase()) ? v.trim().toLowerCase() : "medium");
@@ -1092,10 +1094,14 @@ const IN_SANDBOX = (contra, kids = "") => `"use strict";
   const budget = Object.freeze({ total: bTotal, spent: () => bSpent, remaining: () => (bTotal === null ? Infinity : Math.max(0, bTotal - bSpent)) });
   const ok = (v) => Pr.resolve(P(J(v === undefined ? null : v)));
   const bad = (m) => { const e = new E(m); e.agentFailed = true; return Pr.reject(e); };
-  const keyOf = (o) => { const base = J([o.p, o.schema || null, o.type]) + (o.model || o.effort ? J([o.model, o.effort]) : "") + (o.iso ? J(["iso", o.iso]) : ""); const n = seen.get(base) || 0; seen.set(base, n + 1); return base + "#" + n; };
+  // (A long call's key is its start, its length and two hashes of the whole: a key cut on its way out was never found again.)
+  const imul = Math.imul, digest = (t) => { const h = [0xdeadbeef, 0x41c6ce57, 0x9e3779b9, 0x1b873593]; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); for (let j = 0; j < 4; j++) { h[j] = imul(h[j] ^ (c + j), 2654435761 + 2 * j); h[j] ^= h[j] >>> 15; } } return t.slice(0, 200) + "…" + t.length + ":" + h.map((x) => (x >>> 0).toString(36)).join("."); };
+  const keyOf = (o) => { const base = J([o.p, o.schema || null, o.type]) + (o.model || o.effort ? J([o.model, o.effort]) : "") + (o.iso ? J(["iso", o.iso]) : ""); const id = base.length > 20000 ? digest(base) : base; const n = seen.get(id) || 0; seen.set(id, n + 1); return id + "#" + n; };
   const agent = (prompt, opts) => {
     const o = opts && typeof opts === "object" ? opts : {};
     const p = S(prompt ?? "");
+    if (!p.trim()) return bad("agent() needs a prompt: the task for the agent");
+    if (p.length > ${WORKFLOW_PROMPT_MAX}) return bad("agent() got a prompt of " + p.length + " characters, more than the 1,000,000 it can take: put the long part in a file and have the agent read it");
     // (Claude Code's opts.agentType; subagent_type, Coder's earlier name for it, still works.)
     const type = typeof o.agentType === "string" && o.agentType ? o.agentType : typeof o.subagent_type === "string" ? o.subagent_type : "";
     const iso = o.isolation === "worktree" ? "worktree" : "";
@@ -1115,7 +1121,7 @@ const IN_SANDBOX = (contra, kids = "") => `"use strict";
     if (cache.has(key)) { const r = cache.get(key) || {}; return r.error ? bad(S(r.error)) : ok(r.ok); }
     if (bTotal !== null && bSpent >= bTotal) throw new E("the token budget is spent (" + bSpent + " of " + bTotal + " output tokens), so agent() can't start another agent");
     const stallMs = typeof o.stallMs === "number" && o.stallMs > 0 ? Math.min(o.stallMs, 86400000) : 0;
-    const q = { key, prompt: p.slice(0, 20000), label: typeof o.label === "string" ? o.label.slice(0, 80) : "" };
+    const q = { key, prompt: p, label: typeof o.label === "string" ? o.label.slice(0, 80) : "" };
     if (stallMs) q.stallMs = stallMs;
     if (schema) q.schema = schema;
     if (type) q.subagent_type = type;
@@ -1162,7 +1168,7 @@ const IN_SANDBOX = (contra, kids = "") => `"use strict";
   const fail = (e) => { st.finished = true; try { st.failed = S((e && e.message) || e).slice(0, 500); } catch { st.failed = "the script failed"; } };
   const read = () => {
     let result = null;
-    if (st.finished && !st.failed) { try { const t = J(st.result === undefined ? null : st.result); result = t === undefined ? null : P(t); } catch { try { result = S(st.result); } catch { result = null; } } }
+    if (st.finished && !st.failed) { try { const t = J(st.result === undefined ? null : st.result); result = t === undefined ? null : P(t); } catch { if (st.result && typeof st.result === "object") st.failed = "the script's result can't be written as JSON (it holds itself, or a BigInt): return plain data"; else { try { result = S(st.result); } catch { result = null; } } } }
     return J({ finished: st.finished, failed: st.failed, result, pending: st.pending, logs: st.logs, replayed: st.replayed, cached: st.cached, seq: st.seq, needKids: st.needKids });
   };
   Date.now = () => { throw new Error("Date.now() is not available in a workflow: pass a timestamp in through args"); };
@@ -1213,7 +1219,7 @@ export async function workflowStepHere({ script, args, done, replay, children, b
   if (s.failed) return { status: "error", error: String(s.failed).slice(0, 500), logs, cached, seq };
   if (s.finished) return { status: "done", result: s.result === undefined ? null : s.result, logs, meta: parts.meta, replayed, cached, seq };
   const pending = (Array.isArray(s.pending) ? s.pending : []).filter((p) => p && typeof p === "object" && typeof p.key === "string").slice(0, WORKFLOW_ITEMS_MAX).map((p) => {
-    const q = { key: p.key.slice(0, 30_000), prompt: strOr(p.prompt, 20_000), label: strOr(p.label, 80) };
+    const q = { key: p.key.slice(0, 30_000), prompt: strOr(p.prompt, WORKFLOW_PROMPT_MAX), label: strOr(p.label, 80) };
     if (typeof p.stallMs === "number" && p.stallMs > 0) q.stallMs = Math.min(p.stallMs, 86_400_000);
     if (p.schema && typeof p.schema === "object" && !Array.isArray(p.schema)) q.schema = p.schema;
     for (const f of ["subagent_type", "model", "effort", "phase", "isolation"]) if (strOr(p[f], 120)) q[f] = strOr(p[f], 120);
@@ -3025,7 +3031,7 @@ export function workflowSlash(text, names = [], { bundledOff = false } = {}) {
 export function workflowSlashNote(w) {
   if (!w) return "";
   return "<command-name>/" + w.name + "</command-name>\n(Note from Coder's app: the owner ran the workflow /" + w.name + ". Start it now with the workflow tool, name \"" + w.name + "\"" +
-    (w.lead ? (w.args ? ", passing this input as args (as structured data, an array or an object, when it is a list or has fields): " + JSON.stringify(w.args.slice(0, 2000)) : ", with no args") : ", taking its args from the owner's message") + ".)";
+    (w.lead ? (w.args.length > 2000 ? ", passing everything the owner typed after /" + w.name + " as args, word for word" : w.args ? ", passing this input as args (as structured data, an array or an object, when it is a list or has fields): " + JSON.stringify(w.args) : ", with no args") : ", taking its args from the owner's message") + ".)";
 }
 /**
  * SAVE A RUN'S SCRIPT AS A COMMAND (docs, "Save the workflow for reuse": "select the run you want to keep, and press s"; the
