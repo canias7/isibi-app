@@ -66,3 +66,20 @@ test("HC6 a chat's own timers: cron_create, cron_delete and schedule_wakeup at e
   for (const [n, s2, cut] of [[59, 60, true], [60, 60, false], [61, 61, false], [3599, 3599, false], [3600, 3600, false], [3601, 3600, true], [1e9, 3600, true]]) assert.deepEqual(wake(n).slice(0, 2), [s2, cut], String(n));
   for (const n of [undefined, "soon", NaN]) assert.match(wake(n)[2], /^Error/); assert.match(cronTool(st(), "schedule_wakeup", { delaySeconds: 60, reason: "r" }, NOW), /^Error/);
 });
+
+test("HC7 what a call or Run now gives a task: whole up to 4,000 characters, and past it the run is told it was cut; a body over 64 KB is not read", async () => {
+  const { createHash } = await import("node:crypto"), { triggerHookCall } = await import("../src/coder-schedules.mjs");
+  const hook = "hook_" + "a".repeat(16), token = "tok123", prompts = [], env = { CODER_BUCKET: bucketOf() };
+  const deps = { coder: async (req) => { const b = await req.clone().json().catch(() => null); if (b) prompts.push(JSON.stringify(b)); return Response.json(req.url.endsWith("/projects") ? { project: { id: "newchat1" } } : { ok: true }); } };
+  assert.equal((await route(env, { create: { name: "Daily", prompt: "say hi", cron_expression: "0 9 * * *" } })).status, 200);
+  const key = [...env.CODER_BUCKET.m.keys()].find((k) => /triggers\.json$/.test(k)), rec = JSON.parse(await (await env.CODER_BUCKET.get(key)).text());
+  rec.items[0].hooks = [{ id: hook, source: "api" }]; await env.CODER_BUCKET.put(key, JSON.stringify(rec));
+  await env.CODER_BUCKET.put("coder/trigger-hooks/" + hook + ".json", JSON.stringify({ uid: "u1", email: "e", trigger: rec.items[0].id, hash: createHash("sha256").update(token).digest("hex") }));
+  const call = (body, at, auth = token) => triggerHookCall(new Request("https://x/h", { method: "POST", headers: { authorization: "Bearer " + auth }, body, duplex: "half" }), env, deps, hook, at);
+  const given = async (body, at) => { prompts.length = 0; const r = await call(body, at); assert.notEqual(r.status, 429, await r.clone().text()); return prompts.join("\n"); };
+  const a = await given(JSON.stringify({ text: "x".repeat(4000) }), NOW); assert.ok(a.includes("x".repeat(4000)), "whole: " + a.slice(0, 200)); assert.doesNotMatch(a, /cut here/);
+  const b = await given(JSON.stringify({ text: "x".repeat(4001) }), NOW + 2 * MIN); assert.match(b, /cut here: 4,001 characters in all/);
+  let read = 0; const endless = new ReadableStream({ pull(c) { read += 16384; if (read > 4e6) c.close(); else c.enqueue(new Uint8Array(16384)); } });
+  assert.equal((await call(endless, NOW + 4 * MIN, "wrong")).status, 413); assert.ok(read < 200_000, "stopped reading at its limit, read " + read);
+  assert.equal((await call("é".repeat(32768), NOW + 6 * MIN, "wrong")).status, 401, "64 KB exactly"); assert.equal((await call("é".repeat(32769), NOW + 6 * MIN, "wrong")).status, 413);
+});
