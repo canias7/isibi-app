@@ -4,7 +4,7 @@
 //
 //   gfTeam.use(call, mount)   the page's own request function and its PAGE.mount
 //   gfTeam.show(key)          the team's page of that address ("team-people" is /team/people)
-//   gfTeam.create({ every, note })   the page that makes a team (from the Plans page's Business side)
+//   gfTeam.create({ every, go })   the page that makes a team (`go`: straight to paying, from the Plans page's Business side)
 //   gfTeam.refused(data)      a call was answered 403 with `place`: this place takes no work now, and why
 //   gfTeam.strip()            the line above the message box about the team's bill; '' when there is none
 //   gfTeam.label(chat)        the chat's top line that says who can read it; '' in Personal, and in a chat on this computer
@@ -60,11 +60,12 @@
   const face = T.face = (p, cls) => { const k = p.pic && p.uid ? p.uid + ':' + p.pic : '', src = k && pics.get(k); return '<span class="tm-av' + (cls ? ' ' + cls : '') + '"' + (k ? ' data-face="' + esc(k) + '"' : '') + ' aria-hidden="true">' + (src ? '<img src="' + src + '" alt="">' : esc((String(p.name || p.email || '?')[0] || '?').toUpperCase())) + '</span>'; };
   T.faces = (box) => box.querySelectorAll('[data-face]').forEach(async (el) => {
     const k = el.dataset.face; if (el.firstElementChild) return;
-    if (!pics.has(k)) { pics.set(k, ''); try { const r = await fetch('/api/coder/team/' + here() + '/photo?uid=' + encodeURIComponent(k.split(':')[0]), { headers: { Authorization: 'Bearer ' + await Au().accessToken(), 'x-coder-proof': Au().proof() } }); if (!r.ok) throw 0; const b = await r.blob(); pics.set(k, await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = no; f.readAsDataURL(b); })); } catch (e) { pics.delete(k); return; } }
+    if (!pics.has(k)) { pics.set(k, ''); try { const r = await fetch('/api/coder/team/' + (k.startsWith('logo~') ? k.slice(5).split(':')[0] + '/logo' : here() + '/photo?uid=' + encodeURIComponent(k.split(':')[0])), { headers: { Authorization: 'Bearer ' + await Au().accessToken(), 'x-coder-proof': Au().proof() } }); if (!r.ok) throw 0; const b = await r.blob(); pics.set(k, await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = no; f.readAsDataURL(b); })); } catch (e) { pics.delete(k); return; } }
     const src = pics.get(k); if (/^data:image\/(jpeg|png|webp);base64,/.test(src)) document.querySelectorAll('[data-face="' + CSS.escape(k) + '"]').forEach((x) => { x.innerHTML = '<img src="' + src + '" alt="">'; });
   });
-  const sign = (name, cls) => '<span class="tm-av is-team' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + esc((String(name)[0] || '?').toUpperCase()) + '</span>';
-  const KIND = T.kind = (t) => (t.role === 'owner' ? 'Owner' : t.kind === 'standard' ? 'Standard' : 'Premium');
+  /** A team's sign: its logo, or its first letter. (`t`: { id, name, logo: since when }.) */
+  const sign = T.sign = (t, cls) => { const k = t.logo && t.id ? 'logo~' + t.id + ':' + t.logo : '', src = k && pics.get(k); return '<span class="tm-av is-team' + (cls ? ' ' + cls : '') + '"' + (k ? ' data-face="' + esc(k) + '"' : '') + ' aria-hidden="true">' + (src ? '<img src="' + src + '" alt="">' : esc((String(t.name || '')[0] || '?').toUpperCase())) + '</span>'; };
+  const KIND = T.kind = (t) => (t.role === 'owner' ? 'Premium (Admin)' : t.kind === 'standard' ? 'Standard' : 'Premium');
 
   // ── A WINDOW OVER THE PAGE ── { title, body, buttons: [[words, fn, 'main'|'bad']], fixed } → { box, close, draw }. A button's function may
   // answer with words: what went wrong, said in the window. `fixed`: only its buttons close it.
@@ -90,6 +91,39 @@
     document.body.append(back); w.draw(); w.box.focus({ preventScroll: true });
     return w;
   };
+  /**
+   * ONE QUESTION OVER THE WHOLE APP, a card in the middle (all of the screen on a phone): { sign, title, text, body, main, fine, press, gone }.
+   * `press(w)`: the one button; words it answers with are said there. `gone`: closed with Escape, beside it or its cross (none: it stays).
+   */
+  T.screen = (o) => {
+    const back = document.createElement('div'); back.className = 'tm-over tm-first'; let busy = false; const from = document.activeElement;
+    back.innerHTML = '<form class="tm-one" role="dialog" aria-modal="true" aria-labelledby="tmOneT" tabindex="-1">' + (o.gone ? '<button type="button" class="tm-x" id="tmOneX" aria-label="Not now">×</button>' : '') + '<div class="tm-ones">' + o.sign + '<h1 id="tmOneT">' + esc(o.title) + '</h1><p>' + esc(o.text) + '</p>' + (o.body || '') + '<p class="tm-err" role="alert" hidden></p></div><div class="tm-onee"><button type="submit" class="tm-btn is-main" id="tmOneGo">' + esc(o.main) + '</button><small>' + o.fine + ' <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</small></div></form>';
+    const w = { box: back.firstElementChild, close() { document.removeEventListener('keydown', key, true); back.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); }, say(x) { const e = back.querySelector('.tm-err'); e.textContent = x || ''; e.hidden = !x; } };
+    const no = () => { if (busy || !o.gone) return; w.close(); o.gone(); };
+    const key = (e) => {
+      if (!back.isConnected) return document.removeEventListener('keydown', key, true);
+      if (e.key === 'Escape') { e.stopPropagation(); no(); }
+      if (e.key === 'Tab') { const f = [...back.querySelectorAll('button:not(:disabled),input:not(:disabled):not([hidden]),a[href]')], i = f.indexOf(document.activeElement); if (f.length && (e.shiftKey ? i <= 0 : i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
+    };
+    document.addEventListener('keydown', key, true);
+    back.addEventListener('mousedown', (e) => { if (e.target === back) no(); }); if (o.gone) back.querySelector('#tmOneX').onclick = no;
+    w.box.onsubmit = async (e) => { e.preventDefault(); if (busy) return; busy = true; w.say(''); const b = back.querySelector('#tmOneGo'); b.disabled = true; b.textContent = 'One moment…'; let bad = ''; try { bad = await o.press(w); } catch (x) { bad = 'That didn’t work. Try again.'; } busy = false; if (!back.isConnected) return; b.disabled = false; b.textContent = o.main; if (bad) w.say(bad); };
+    document.body.append(back); if (o.wire) o.wire(w); T.faces(back); (back.querySelector('.tm-in') || w.box).focus({ preventScroll: true });
+    return w;
+  };
+  /** After paying: the team's name and logo, once. */
+  function setup(m) {
+    let pic = ''; const letter = () => { const s = $('tmLogo'); if (s && !pic) s.firstElementChild.textContent = ($('tmTeamName').value.trim()[0] || '').toUpperCase(); };
+    return T.screen({ sign: '<button type="button" class="tm-logo" id="tmLogo" aria-label="Choose a logo"><span class="tm-av is-team"></span><i aria-hidden="true">+</i></button><input type="file" id="tmLogoFile" accept="image/jpeg,image/png,image/webp" hidden>', title: 'Set up your team', text: 'Choose your team’s name and logo.', main: 'Continue', fine: 'By continuing, you agree to the',
+      body: '<label class="tm-l" for="tmTeamName">Team name</label><input class="tm-in" id="tmTeamName" maxlength="60" autocomplete="organization">',
+      wire: (w) => { letter(); $('tmTeamName').oninput = letter; $('tmLogo').onclick = () => $('tmLogoFile').click(); $('tmLogoFile').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; w.say(''); try { pic = await window.gfProfile.square(f); $('tmLogo').firstElementChild.innerHTML = '<img src="' + esc(pic) + '" alt="">'; } catch (x) { w.say('That picture couldn’t be read. Try a JPEG or PNG.'); } }; },
+      press: async (w) => {
+        const name = $('tmTeamName').value.trim(); if (!name) { $('tmTeamName').focus(); return 'Give the team a name.'; }
+        if (pic) { const r = await call('/' + m.id + '/logo', { pic }); if (r.status !== 200) return why(r); }
+        const r = await call('/' + m.id + '/set', { name }); if (r.status !== 200) return why(r);
+        delete m.setup; m.name = name; openFor = ''; open = null; w.close(); await T.load(true); draw();
+      } });
+  }
   /** The Plans page's Business side, which is in Personal; a free account goes straight to making one. */
   T.business = (free) => { if (free) return T.create({}); if (here()) return go(null, '/plans?for=business'); if (window.gfPlan) window.gfPlan.show('plans', 'business'); };
   T.sure = (title, text, words, fn, bad) => T.window({ title, body: () => '<p>' + text + '</p>', buttons: () => [[words, fn, bad ? 'bad' : 'main'], ['Cancel']] });
@@ -128,9 +162,9 @@
     const had = document.querySelector('.tm-menu'); if (had) { had.remove(); return true; }
     const me = window.gfProfile ? window.gfProfile.get() : { name: Au().email() }, l = T.list, box = document.createElement('div'); box.className = 'tm-menu'; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', 'Personal and teams');
     const row = (k, pic, b, s, on, n) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" data-to="' + k + '">' + pic + '<span class="tm-two"><b>' + esc(b) + '</b><small>' + esc(s) + '</small></span>' + badge(n) + (on ? ICON.check : '') + '</button>', act = (k, icon, words) => '<button type="button" role="menuitem" class="is-act" data-to="' + k + '">' + icon + '<span>' + esc(words) + '</span></button>', m = mine();
-    box.innerHTML = row('', '<span class="tm-av" aria-hidden="true">' + esc(((here() ? Au().email() : me.name) || '?')[0].toUpperCase()) + '</span>', 'Personal', 'Only you', !here()) + l.teams.map((t) => row(t.id, sign(t.name), t.name, 'Team · ' + t.people + (t.people === 1 ? ' person' : ' people'), t.id === here(), t.asks)).join('') +
+    box.innerHTML = row('', '<span class="tm-av" aria-hidden="true">' + esc(((here() ? Au().email() : me.name) || '?')[0].toUpperCase()) + '</span>', 'Personal', 'Only you', !here()) + l.teams.map((t) => row(t.id, sign(t), t.name, 'Team · ' + t.people + (t.people === 1 ? ' person' : ' people'), t.id === here(), t.asks)).join('') +
       (l.deleted || []).map((t) => act('undo:' + t.id, ICON.back, 'Bring back ' + t.name + ', until ' + day(t.until))).join('') + (m && !m.stop ? act('profile', ICON.me, 'Your profile in ' + m.name) + act('you', ICON.eye, 'You and this team') : '') + (l.make ? act('create', ICON.plus, 'Create a team') : '') + '<p class="tm-err" role="alert" hidden></p>';
-    (at || document.querySelector('.gf-me')).append(box);
+    (at || document.querySelector('.gf-me')).append(box); T.faces(box);
     const items = [...box.querySelectorAll('button')], off = (e) => { if (e && e.type === 'mousedown' && (box.contains(e.target) || (e.target.closest && e.target.closest('#gfEmail,#gfMeAv')))) return; box.remove(); document.removeEventListener('mousedown', off); document.removeEventListener('keydown', key, true); };
     const key = (e) => { if (!box.isConnected) return document.removeEventListener('keydown', key, true); const i = items.indexOf(document.activeElement); if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); off(); $('gfEmail').focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } };
     document.addEventListener('mousedown', off); document.addEventListener('keydown', key, true);
@@ -155,13 +189,14 @@
   const STOP = { gone: ['You’re not in this team any more', 'Your chats there stay with the team. Your Personal place is as you left it.'], off: ['Teams are switched off just now', 'Nothing is lost. Your Personal place is as you left it.'] };
   const personal = ['Go to Personal', () => go(null)];
   function gate() {
-    const m = mine(), k = !here() || (m && !m.stop && location.pathname.endsWith('/team/you')) || !T.list || !(Au().isSignedIn && Au().isSignedIn()) ? '' : !T.list.on ? 'off' : !m || m.stop === 'gone' ? 'gone' : m.stop === 'off' ? 'off' : m.stop ? '' : m.works && !m.agreed && m.askVer ? 'agree' + m.askVer + m.readers.join() : '';
+    const m = mine(), k = !here() || (m && !m.stop && location.pathname.endsWith('/team/you')) || !T.list || !(Au().isSignedIn && Au().isSignedIn()) ? '' : !T.list.on ? 'off' : !m || m.stop === 'gone' ? 'gone' : m.stop === 'off' ? 'off' : m.stop ? '' : m.setup && m.works ? 'setup' : m.works && !m.agreed && m.askVer ? 'agree' + m.askVer + m.readers.join() : '';
     if (k === openFor && (!k || (open && open.box.isConnected))) return;
     if (open) open.close(); open = null; openFor = k; if (!k) return;
     if (STOP[k]) { open = T.window({ title: STOP[k][0], fixed: true, body: () => '<p>' + STOP[k][1] + '</p>', buttons: () => [[personal[0], personal[1], 'main']] }); return; }
+    if (k === 'setup') { open = setup(m); return; }
     const all = m.readBy === 'premium';
-    open = T.window({ fixed: true, title: all ? 'Premium seats can read your AI chats here' : 'Your team’s owner can read your AI chats here',
-      body: () => '<ul class="tm-ul"><li>' + esc(names(m.readers)) + ' can read what you ask Coder and Mate in <b>' + esc(m.name) + '</b>, from now on.</li>' + (all ? '<li>If somebody else gets a Premium seat, they can too. The list is always under “You and this team”.</li>' : '') + '<li>You can see each time a chat is opened.</li><li>Your <b>Personal</b> place, chats on your own computer, your messages with people, passwords and saved logins are never shown.</li><li>If you leave, these chats stay with the team.</li></ul>',
+    open = T.window({ fixed: true, title: (all ? 'Your team’s admin and Premium seats' : 'Your team’s admin') + ' can view your work and messages in this team',
+      body: () => '<ul class="tm-ul"><li>' + esc(names(m.readers)) + ' can view your cloud chats with Coder and Mates and your messages in <b>' + esc(m.name) + '</b>, from now on.</li><li>You can see each time your work is opened, under “You and this team”.</li><li>Your <b>Personal</b> account, passwords and chats on your own computer are never shown to them.</li><li>If you leave, your work here stays with the team.</li></ul>',
       buttons: () => [['I agree', async () => { const r = await call('/' + m.id + '/agree', { ver: m.askVer }); if (r.status !== 200) { await T.load(); return why(r); } m.agreed = true; delete m.askVer; m.readable = r.data.me.ver; openFor = ''; T.load(); window.dispatchEvent(new CustomEvent('gf:plan')); }, 'main'], personal, ['Save a copy or leave', () => { setTimeout(() => T.show('team-you'), 0); }]] });
   }
   T.refused = (d) => { if (!here() || !d || !d.place) return; at = 0; if (d.place === 'gone' || d.place === 'off') { T.list = { ...(T.list || { teams: [] }), on: d.place !== 'off', teams: ((T.list && T.list.teams) || []).filter((t) => t.id !== here()) }; draw(); } else T.load(); };
@@ -177,7 +212,7 @@
     const m = mine(); if (!m || m.stop || !m.readBy || !m.agreed || (p && (p.where === 'local' || p.private))) return '';
     if (p && !p.teamRead && (p.turn > 0 || p.at)) return '';
     const all = m.readBy === 'premium' && !(p && p.teamRead && p.teamRead !== m.readable);
-    return '<button type="button" class="tm-eye" data-tm-show="team-you" data-tip="' + esc(all ? names(m.readers) + ' can read this' : m.owner + ' can read this') + '">' + ICON.eye + '<span>' + (all ? 'Premium seats can read this' : 'Your team’s owner can read this') + '</span></button>';
+    return '<button type="button" class="tm-eye" data-tm-show="team-you" data-tip="' + esc(all ? names(m.readers) + ' can read this' : m.owner + ' can read this') + '">' + ICON.eye + '<span>' + (all ? 'Your admin and Premium seats can read this' : 'Your team’s admin can read this') + '</span></button>';
   };
   document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-tm-show]'); if (b) { e.preventDefault(); T.show(b.dataset.tmShow); } });
 
@@ -213,8 +248,8 @@
   const say = (h, p, b) => '<div class="tm-say"><h1>' + esc(h) + '</h1><p>' + esc(p) + '</p>' + (b ? '<div class="tm-btns">' + b + '</div>' : '') + '</div>', btn = (id, words, main, off) => '<button type="button" class="tm-btn' + (main ? ' is-main' : '') + '" id="' + id + '"' + (off ? ' disabled' : '') + '>' + esc(words) + '</button>';
   T.emails = (t) => [...new Set(String(t || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
   T.leave = (url) => { if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(url || '')) return 'That page could not be opened.'; if (D) window.open(url, '_blank', 'noopener'); else location.assign(url); return ''; };
-  const F = { name: '', emails: '', every: 'month', note: '' };
-  T.create = (o = {}) => { if (o.every) F.every = o.every; if (o.note !== undefined) F.note = o.note; T.show('team-new'); };
+  const F = { every: 'month', go: false };
+  T.create = (o = {}) => { if (o.every) F.every = o.every; F.go = o.go === true; T.show('team-new'); };
   function newPage() {
     const q = new URLSearchParams(location.search), st = { busy: false, err: '', wait: q.get('paid') === '1' ? 'back' : '', until: Date.now() + 90000, team: null };
     if (q.has('paid')) try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* stays */ }
@@ -227,34 +262,35 @@
       if (Date.now() < st.until) setTimeout(look, 3000); else { st.wait = 'late'; p.draw(); }
     }
     const p = page('team-new', () => {
-      const P = L() && L().prices, m = F.every, n = T.emails(F.emails).length;
+      const P = L() && L().prices, m = F.every;
       if (st.team) return say('You’re in', st.err || 'Opening ' + st.team.name + '…', st.err ? btn('tmTry', 'Open it', true) : '');
       if (st.wait === 'late') return say('No payment yet', 'If you paid, it can take a few minutes to show here. If you closed the payment page, nothing was charged and no team was made.', btn('tmLook', 'Look again', true) + btn('tmForm', 'Back'));
       if (st.wait) return say(st.wait === 'back' ? 'Checking your payment…' : 'Finish paying in your browser', st.wait === 'back' ? 'This takes a few seconds.' : 'The payment page is open in your browser. Your team opens here by itself when the payment is in.', st.wait === 'back' ? '' : btn('tmForm', 'Back'));
       if (!L()) return say('Create a team', T.err || 'Loading…', T.err ? btn('tmAgain', 'Try again') : '');
+      if (!L().make && L().teams.length) return say('Create a team', 'You’re already in a team. Leave it first, or use another email address.');
       if (!L().make || !P) return say('Create a team', 'Teams can’t be made here just now.');
-      const one = P.seats.find((x) => !x.premium), big = P.seats.find((x) => x.premium), then = (e) => T.usd((P.startCents + n * one.cents) * (e === 'year' ? P.yearPays : 1)), way = (e, h, s, c) => '<button type="button" class="tm-pick" aria-pressed="' + (m === e) + '" data-every="' + e + '"><span><b>' + h + '</b><small>' + s + '</small></span><b>' + c + '</b></button>';
-      return '<h1>Create a team</h1><p class="tm-sub">One place for your company. Your Personal chats stay yours.</p><form id="tmNew"><label class="tm-l" for="tmTeam">Team name</label><input class="tm-in" id="tmTeam" maxlength="60" autocomplete="organization" value="' + esc(F.name) + '"><label class="tm-l" for="tmEmails">Invite people <small>(you can do this later)</small></label><input class="tm-in" id="tmEmails" inputmode="email" autocomplete="off" placeholder="Emails, with commas between them" value="' + esc(F.emails) + '">' +
-        (L().free ? '<p class="tm-dim">Your team is free.</p>' : '<span class="tm-l">How do you want to pay?</span>' + way('month', 'Monthly', esc(P.start.month) + ' for you, then ' + esc(one.price.month) + ' or ' + esc(big.price.month) + ' a seat', esc(P.start.month)) + way('year', 'Yearly', 'Save ' + P.save + '%', esc(P.start.year)) +
-        '<p class="tm-dim">' + (n ? 'You pay ' + esc(P.start[m]) + ' now. Each person is added to the bill when they join: with ' + (n === 1 ? 'this one' : 'these ' + n) + ' it’s ' + then(m) + ' a ' + m + '.' : 'A person is added to the bill when they join.') + ' Plus tax where it applies. Renews every ' + m + ' until you cancel.</p>' + (F.note ? '<p class="tm-dim">' + esc(F.note) + '</p>' : '')) +
+      const one = P.seats.find((x) => !x.premium), big = P.seats.find((x) => x.premium), way = (e, h, s, c) => '<button type="button" class="tm-pick" aria-pressed="' + (m === e) + '" data-every="' + e + '"><span><b>' + h + '</b><small>' + s + '</small></span><b>' + c + '</b></button>';
+      return '<h1>Create a team</h1><p class="tm-sub">One place for your company. Your Personal chats stay yours.</p><form id="tmNew">' +
+        (L().free ? '<p class="tm-dim">Your team is free.</p>' : way('month', 'Monthly', 'Your Premium seat and one Standard seat', esc(P.start.month)) + way('year', 'Yearly', 'Save ' + P.save + '%', esc(P.start.year)) +
+        '<p class="tm-dim">More people: ' + esc(one.price[m]) + ' for a Standard seat, ' + esc(big.price[m]) + ' for a Premium seat, added to the bill when they join. Plus tax where it applies. Renews every ' + m + ' until you cancel.</p>') +
         (D && !Au().canTeam ? '<p class="tm-err" role="alert">Update Go Farther to use teams on this computer.</p>' : '') + (st.err ? '<p class="tm-err" role="alert">' + esc(st.err) + '</p>' : '') + '<div class="tm-btns"><button type="submit" class="tm-btn is-main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'One moment…' : L().free ? 'Create the team' : 'Continue to payment') + '</button></div></form>';
     }, (box) => {
       const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
       on('tmTry', () => done(st.team)); on('tmLook', () => { st.wait = 'back'; st.until = Date.now() + 60000; p.draw(); look(); }); on('tmForm', () => { st.wait = ''; p.draw(); }); on('tmAgain', () => T.load().then(() => p.on() && p.draw()));
-      if ($('tmTeam')) $('tmTeam').oninput = (e) => { F.name = e.target.value; }; if ($('tmEmails')) { $('tmEmails').oninput = (e) => { F.emails = e.target.value; }; $('tmEmails').onchange = () => p.draw(); }
       box.querySelectorAll('[data-every]').forEach((b) => { b.onclick = () => { F.every = b.dataset.every; p.draw(); }; });
-      if ($('tmNew')) $('tmNew').onsubmit = async (e) => {
-        e.preventDefault(); if (st.busy) return; const bad = T.emails(F.emails).find((x) => !Au().cleanEmail(x));
-        st.err = !F.name.trim() ? 'Give the team a name.' : bad ? 'Check this email: ' + bad : ''; if (st.err) return p.draw();
-        st.busy = true; p.draw(); const r = await call('', { name: F.name.trim(), emails: T.emails(F.emails), every: F.every, app: !!D }); st.busy = false;
-        if (r.status === 200 && r.data.made) return done(r.data.made);
-        if (r.status === 200) { st.err = T.leave(r.data.url); if (!st.err && D) { st.wait = 'browser'; st.until = Date.now() + 30 * 60000; setTimeout(look, 3000); } } else st.err = why(r);
-        p.draw();
-      };
+      if ($('tmNew')) $('tmNew').onsubmit = (e) => { e.preventDefault(); pay(); };
     });
+    // (Its name and logo are asked for once it is paid for: setup().)
+    async function pay() {
+      if (st.busy) return; st.busy = true; st.err = ''; p.draw(); const r = await call('', { every: F.every, app: !!D }); st.busy = false;
+      if (r.status === 200 && r.data.made) return done(r.data.made);
+      if (r.status === 200) { st.err = T.leave(r.data.url); if (!st.err && D) { st.wait = 'browser'; st.until = Date.now() + 30 * 60000; setTimeout(look, 3000); } } else st.err = why(r);
+      p.draw();
+    }
+    const begin = () => { if (F.go && T.list && T.list.make && T.list.prices && !st.wait) { F.go = false; pay(); } };
     // (Teams switched off: this page is not one of the app's. Home, as /team goes.)
     const none = () => { if (!p.on() || !T.list || T.list.on) return false; if (window.CoderPage) window.CoderPage.close(true); else p.close(); if (location.pathname !== '/') history.replaceState(null, '', '/'); return true; };
-    if (st.wait) look(); if (!none() && !T.list) T.load().then(() => none() || (p.on() && p.draw()));
+    if (st.wait) look(); if (!none()) { if (T.list) begin(); else T.load().then(() => none() || (p.on() && (p.draw(), begin()))); }
   }
   // THE FIRST INVITES THAT COULD NOT BE EMAILED: their links, shown once when the new team opens, as with any other invite.
   const LINKS = 'gf_team_links';
@@ -273,14 +309,15 @@
       if (!i) return say('This invite doesn’t work', 'Open the whole link from the invite, or ask for a new one.');
       if (st.in) return say('You’re in', st.err || 'Opening ' + st.in.name + '…', st.err ? btn('tmOpen', 'Open it', true) : '');
       if (!st.d) return st.err ? say('This invite can’t be used', st.err, st.again ? btn('tmAgain', 'Try again') : '') : say('Your invite', 'One moment…');
-      const t = st.d.team, prem = t.kind !== 'standard';
-      return '<h1>Join ' + esc(t.name) + '</h1><p class="tm-sub">' + esc(t.from || 'Its owner') + ' invited ' + esc(st.d.email) + ', as ' + (prem ? 'Premium' : 'Standard') + '.</p><ul class="tm-ul"><li>You get a place of its own in <b>' + esc(t.name) + '</b>, for work. Your team pays for it.</li><li>' + esc(names(t.readers || [])) + ' can read what you ask Coder and Mate there. You’re asked to agree before you write.</li>' + (prem ? '<li>With a Premium seat you can read what Standard seats ask the AI.</li>' : '') + '<li>If you leave or are removed, those chats stay with the team, and you can’t open them any more.</li><li>Your <b>Personal</b> place stays yours: nobody in the team can see it.</li></ul>' + (st.err ? '<p class="tm-err" role="alert">' + esc(st.err) + '</p>' : '') + '<div class="tm-btns">' + btn('tmJoin', st.busy ? 'One moment…' : 'Join ' + t.name, true, st.busy) + btn('tmNo', 'Not now', false, st.busy) + '</div>';
+      return say('Your invite', 'One moment…');
     }, () => {
       if ($('tmOpen')) $('tmOpen').onclick = async () => { await enter(st.in); p.draw(); };
-      if ($('tmAgain')) $('tmAgain').onclick = look; if ($('tmNo')) $('tmNo').onclick = () => { forget(); location.href = '/'; };
-      if ($('tmJoin')) $('tmJoin').onclick = async () => { st.busy = true; st.err = ''; p.draw(); const r = await call('/join', i); if (r.status === 200) { forget(); await enter(r.data.team); } else st.err = why(r); st.busy = false; p.draw(); };
+      if ($('tmAgain')) $('tmAgain').onclick = look; 
     });
-    async function look() { st.err = ''; p.draw(); const r = await call('/invite', i); if (r.status === 200) st.d = r.data; else { st.err = why(r); st.again = !r.status || r.status >= 500; if (r.data && r.data.why === 'inside') { forget(); await T.load(); const t = T.list && T.list.teams.find((x) => x.id === i.team); if (t) await enter(t); } } if (p.on()) p.draw(); }
+    /** Asked once: what others there can see is said here, and Join is the yes to it. Nothing is shared before. */
+    const join = () => { const t = st.d.team, all = t.premiumSees; T.screen({ sign: sign(t, 'is-one'), title: 'Join ' + t.name, text: (all ? 'Your team’s admin and people on Premium seats' : 'Your team’s admin') + ' can view your work and messages in this team.', main: 'Join', fine: 'By joining, you agree to the', gone: () => { forget(); location.href = '/'; },
+      press: async (w) => { const r = await call('/join', { ...i, agree: all ? 'premium' : 'admin' }); if (r.status !== 200) return why(r); forget(); w.close(); await enter(r.data.team); p.draw(); return ''; } }); };
+    async function look() { st.err = ''; p.draw(); const r = await call('/invite', i); if (r.status === 200) { st.d = r.data; if (p.on()) join(); } else { st.err = why(r); st.again = !r.status || r.status >= 500; if (r.data && r.data.why === 'inside') { forget(); await T.load(); const t = T.list && T.list.teams.find((x) => x.id === i.team); if (t) await enter(t); } } if (p.on()) p.draw(); }
     if (i) look();
   }
   T.show = (key) => {

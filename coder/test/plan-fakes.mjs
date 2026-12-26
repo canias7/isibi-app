@@ -16,7 +16,7 @@ export function planSpace() {
   };
   return ns;
 }
-export const KEYS = { STRIPE_SECRET_KEY: "sk_test_fake", STRIPE_WEBHOOK_SECRET: "whsec_fake", STRIPE_PRICES: ["pro", "max", "ultra"].flatMap((p) => ["month", "year"].map((e) => p + "_" + e + "=price_" + p + "_" + e)).join(", ") + ", pack=price_pack" };
+export const KEYS = { STRIPE_SECRET_KEY: "sk_test_fake", STRIPE_WEBHOOK_SECRET: "whsec_fake", STRIPE_PRICES: ["pro", "max", "ultra", "ultramax"].flatMap((p) => ["month", "year"].map((e) => p + "_" + e + "=price_" + p + "_" + e)).join(", ") + ", pack=price_pack" };
 export const planEnv = (mode = "on", more = {}) => ({ CODER_ON: "on", CODER_PLANS: mode, CODER_USERS: "owner@x.test,everyone", XAI_API_KEY: "k", PLAN_ACCOUNT: planSpace(), ...KEYS, ...more });
 
 /** An account with a running plan. */

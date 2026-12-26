@@ -29,7 +29,7 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, 
 const token = () => [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 const WORDS = {
-  role: "Only the team’s owner can do that.",
+  role: "Only your team’s admin can do that.",
   gone: "You are not in this team any more.",
   two: "Turn on two-step sign-in for yourself first.",
   none: "They don’t have two-step sign-in on.",
@@ -39,7 +39,7 @@ const WORDS = {
   lastdomain: "Company sign-in needs this domain. Turn company sign-in off first.",
   test: "Test it first. It has to work once before it can be turned on.",
   on: "Turn company sign-in off first, then connect the new one.",
-  taken: "Another team has already proved this domain. If it is yours, ask that team’s owner to remove it, or write to us.",
+  taken: "Another team has already proved this domain. If it is yours, ask that team’s admin to remove it, or write to us.",
   ssooff: "Company sign-in is switched off for this team.",
   old: "That changed in the meantime. Load the page again.",
 };

@@ -1,7 +1,7 @@
 // A pretend Stripe for the tests: customers, checkout pages, subscriptions, charges and disputes in memory, answering the same
 // addresses in the same shapes (docs.stripe.com/api). `pay(id)` is a person paying on a checkout page. No network, no key.
 import { KEYS } from "./plan-fakes.mjs";
-const CENTS = { pro: 2000, max: 10000, ultra: 20000 };
+const CENTS = { pro: 2000, max: 10000, ultra: 20000, ultramax: 50000 };
 export function fakeStripe({ now = () => Date.now() } = {}) {
   const S = { customers: {}, sessions: [], subs: [], charges: [], disputes: [], keys: {}, asked: [], down: false, n: 0, schedules: [], configs: [], confirms: [], prices: { price_pack: { id: "price_pack", product: "prod_pack", currency: "usd", unit_amount: 1000, recurring: null } } };
   for (const [p, c] of Object.entries(CENTS)) for (const e of ["month", "year"]) { const x = "price_" + p + "_" + e; S.prices[x] = { id: x, product: "prod_" + p, currency: "usd", unit_amount: e === "year" ? c * 10 : c, recurring: { interval: e, interval_count: 1 } }; }

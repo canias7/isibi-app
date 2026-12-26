@@ -1,8 +1,8 @@
 /* PLANS (2026-12-25; plans.js). The dark colours are here too, from html[data-theme], as cloud-env.css does. */
-html { --pl-bg: #ffffff; --pl-ln: #eaeaea; --pl-tx: #1e1e1e; --pl-dm: #676767; --pl-tr: #ececec; --pl-dk: #1e1e1e; --pl-dkt: #ffffff; --pl-near: #b7791f; --pl-bad: #b3261e; --pl-warn: #8a5a12; --pl-hv: #f3f3f3; --pl-seg: #e6e6e6; --pl-on: #ffffff; --pl-ok: #23764a; }
-html[data-theme="dark"] { --pl-bg: #262626; --pl-ln: #3a3a3a; --pl-tx: #efefef; --pl-dm: #a4a4a4; --pl-tr: #3c3c3c; --pl-dk: #efefef; --pl-dkt: #1b1b1b; --pl-near: #e3b566; --pl-bad: #ff9d92; --pl-warn: #e3b566; --pl-hv: #323232; --pl-seg: #323232; --pl-on: #4d4d4d; --pl-ok: #7fcf9f; }
+html { --pl-bg: #ffffff; --pl-ln: #eaeaea; --pl-tx: #1e1e1e; --pl-dm: #676767; --pl-tr: #ececec; --pl-dk: #1e1e1e; --pl-dkt: #ffffff; --pl-near: #1e1e1e; --pl-bad: #b3261e; --pl-warn: #8a5a12; --pl-hv: #f3f3f3; --pl-seg: #e6e6e6; --pl-on: #ffffff; --pl-ok: #23764a; }
+html[data-theme="dark"] { --pl-bg: #262626; --pl-ln: #3a3a3a; --pl-tx: #efefef; --pl-dm: #a4a4a4; --pl-tr: #3c3c3c; --pl-dk: #efefef; --pl-dkt: #1b1b1b; --pl-near: #efefef; --pl-bad: #ff9d92; --pl-warn: #e3b566; --pl-hv: #323232; --pl-seg: #323232; --pl-on: #4d4d4d; --pl-ok: #7fcf9f; }
 #gfApp .pl-page, .pl-page { box-sizing: border-box; width: 100%; font: 14px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--pl-tx); text-align: left; }
-.cd-page:not(.cd-set-page) .pl-page { max-width: 1110px !important; margin: 0 auto; }
+.cd-page:not(.cd-set-page) .pl-page { max-width: 1240px !important; margin: 0 auto; }
 .cd-page:not(.cd-set-page) .pl-page.pl-plan { max-width: 620px !important; }
 .pl-page p { margin: 0; }
 .pl-page h2 { margin: 0; font: 600 16px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--pl-tx); }
@@ -16,11 +16,11 @@ html[data-theme="dark"] { --pl-bg: #262626; --pl-ln: #3a3a3a; --pl-tx: #efefef; 
 .pl-every { display: flex; gap: 26px; margin-top: 16px; }
 .pl-every .pl-pickone { min-height: 38px; color: var(--pl-dm); border-bottom: 2px solid transparent; }
 .pl-every .is-on { color: var(--pl-tx); font-weight: 600; border-bottom-color: var(--pl-tx); }
-.pl-save { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--pl-ok); }
+.pl-save { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--pl-dm); }
 .pl-page .pl-lead { margin: 0 auto 14px; color: var(--pl-dm); max-width: 620px; text-align: center; }
 .pl-page .pl-lead.pl-note { margin: 22px auto 0; }
 .pl-fix { display: flex; justify-content: center; margin: 0 0 20px; }
-.pl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.pl-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 .pl-cards.is-two { grid-template-columns: repeat(2, minmax(0, 354px)); justify-content: center; }
 .pl-card, .pl-box { box-sizing: border-box; background: var(--pl-bg); border: 1px solid var(--pl-ln); border-radius: 14px; padding: 20px; }
 .pl-page .pl-card { display: flex; flex-direction: column; align-items: stretch; border-radius: 20px; padding: 26px; }
@@ -85,4 +85,5 @@ html[data-theme="dark"] { --pl-bg: #262626; --pl-ln: #3a3a3a; --pl-tx: #efefef; 
 .pl-strip span { flex: 0 1 auto; min-width: 0; }
 .pl-link { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 500; color: var(--pl-tx); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .pl-x { border: 0; background: none; color: var(--pl-dm); font-size: 17px; line-height: 1; padding: 4px 6px; margin-left: auto; cursor: pointer; }
-@media (max-width: 860px) { .pl-page .pl-cards { grid-template-columns: minmax(0, 1fr); } .pl-btn { min-height: 42px; } .pl-box { padding: 16px; } .pl-page .pl-card { padding: 22px; } .pl-page .pl-card.is-best { padding: 21px; } .pl-top h1 { font-size: 26px; } }
+@media (max-width: 1280px) { .pl-page .pl-cards:not(.is-two) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .pl-page .pl-cards, .pl-page .pl-cards:not(.is-two) { grid-template-columns: minmax(0, 1fr); } .pl-btn { min-height: 42px; } .pl-box { padding: 16px; } .pl-page .pl-card { padding: 22px; } .pl-page .pl-card.is-best { padding: 21px; } .pl-top h1 { font-size: 26px; } }

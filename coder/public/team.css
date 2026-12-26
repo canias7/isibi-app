@@ -122,6 +122,28 @@ button.tm-eye { cursor: pointer; }
 .tm-in { display: block; width: 100%; min-height: 44px; padding: 10px 13px; border: 1px solid var(--tm-ln); border-radius: 12px; background: var(--tm-bg); color: var(--tm-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .tm-in::placeholder { color: var(--tm-dm); opacity: .8; }
 textarea.tm-in { resize: vertical; }
+/* One question over the whole app (gfTeam.screen): joining, and setting a new team up. */
+.tm-over.tm-first { background: color-mix(in srgb, var(--tm-bg) 55%, transparent); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
+.tm-one, .tm-one * { box-sizing: border-box; }
+.tm-one { position: relative; width: 100%; max-width: 400px; padding: 34px 26px 22px; border-radius: 28px; background: var(--tm-bg); box-shadow: 0 18px 60px rgba(0, 0, 0, .22); outline: none; font: 14px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--tm-tx); text-align: center; }
+.tm-one h1 { margin: 18px 0 6px; font: 600 27px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.tm-one p { margin: 0; color: var(--tm-dm); }
+.tm-one .tm-err { margin: 12px 0 0; color: var(--tm-tx); font-size: 13px; }
+.tm-one .tm-l { margin: 20px 0 6px; text-align: left; font-size: 13px; }
+.tm-one .tm-in { min-height: 48px; padding: 10px 17px; border-radius: 26px; }
+.tm-one .tm-btn { width: 100%; min-height: 48px; margin-top: 20px; border-radius: 26px; }
+.tm-one small { display: block; margin-top: 12px; font-size: 12px; color: var(--tm-dm); }
+.tm-one a { color: var(--tm-tx); font-weight: 600; }
+.tm-one :focus-visible { outline: 2px solid var(--tm-tx); outline-offset: 2px; }
+.tm-one .tm-av { width: 76px; height: 76px; border-radius: 50%; font-size: 30px; font-weight: 500; }
+.tm-logo { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.tm-logo i { position: absolute; right: -3px; bottom: 1px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--tm-bg); color: var(--tm-tx); box-shadow: 0 1px 6px rgba(0, 0, 0, .25); font: 500 16px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.tm-x { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; color: var(--tm-dm); font: 22px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+@media (max-width: 760px) {
+  .tm-over.tm-first { padding: 0; background: var(--tm-bg); }
+  .tm-one { display: flex; flex-direction: column; justify-content: space-between; max-width: none; min-height: 100%; padding: calc(12vh + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom)); border-radius: 0; box-shadow: none; }
+  .tm-x { top: calc(10px + env(safe-area-inset-top)); width: 44px; height: 44px; }
+}
 .tm-pick { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; margin-top: 8px; padding: 12px 15px; border: 1px solid var(--tm-ln); border-radius: 12px; background: var(--tm-bg); color: var(--tm-tx); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; }
 .tm-pick > span:first-child { display: flex; flex-direction: column; }
 .tm-pick > :last-child:not(:first-child) { flex: none; }
@@ -159,3 +181,41 @@ textarea.tm-in { resize: vertical; }
 }
 @media (prefers-reduced-motion: no-preference) { .tm-bar i { transition: width .3s; } }
 
+/* A teammate's place, read only (seat-view.js): over everything else, with nothing to write in. */
+#gfSeat, #gfSeat * { box-sizing: border-box; }
+#gfSeat { position: fixed; inset: 0; z-index: 300; display: grid; grid-template: auto minmax(0, 1fr) / 280px minmax(0, 1fr); background: var(--tm-bg); color: var(--tm-tx); font: 15px/1.55 "DM Sans", "DM Sans wait", system-ui, sans-serif; outline: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#gfSeat header { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+#gfSeat header b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfSeat button { font: inherit; color: inherit; cursor: pointer; }
+.gs-back { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; }
+.gs-back:hover, .gs-row:hover { background: var(--tm-note); }
+.gs-side { display: flex; flex-direction: column; min-height: 0; padding: 4px 12px 12px; }
+.gs-tabs { display: flex; flex: none; padding: 4px; border-radius: 22px; background: var(--tm-tr); }
+.gs-tabs button { flex: 1; min-height: 34px; border: 0; border-radius: 18px; background: none; }
+.gs-tabs [aria-selected="true"] { background: var(--tm-bg); font-weight: 600; }
+.gs-list { flex: 1; min-height: 0; margin-top: 10px; overflow-y: auto; }
+.gs-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; width: 100%; padding: 9px 12px; border: 0; border-radius: 12px; background: none; text-align: left; }
+.gs-row b, .gs-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gs-row small { grid-column: 1 / 3; font-weight: 400; }
+.gs-row[aria-current="true"] { background: var(--tm-on); }
+#gfSeat time, #gfSeat small, .gs-dim, .gs-step { color: var(--tm-dm); font-size: 13px; }
+.gs-dim { padding: 8px 12px; }
+.gs-main { min-height: 0; overflow-y: auto; outline-offset: -2px; }
+.gs-in { max-width: 760px; margin: 0 auto; padding: 8px 20px 40px; overflow-wrap: anywhere; }
+.gs-in h2 { margin: 0 0 18px; font: 600 18px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.gs-in p { margin: 0 0 8px; }
+.gs-in .gs-dim { padding: 0; }
+.gs-msg { margin: 0 0 18px; }
+.gs-msg.is-me { width: fit-content; max-width: 80%; margin-left: auto; padding: 10px 16px; border-radius: 20px; background: var(--tm-chat); }
+.gs-msg > :last-child { margin-bottom: 0; }
+.gs-said { margin: 0 0 18px; }
+.gs-said > p:first-child { margin-bottom: 2px; }
+.gs-file, .gs-more { display: block; margin: 6px 0; padding: 8px 14px; border: 0; border-radius: 16px; background: var(--tm-chat); }
+#gfSeat :focus-visible { outline: 2px solid var(--tm-tx); outline-offset: -2px; }
+@media (max-width: 760px) {
+  #gfSeat { grid-template-columns: minmax(0, 1fr); }
+  #gfSeat header { grid-column: 1; }
+  #gfSeat .gs-main, #gfSeat.has-chat .gs-side { display: none; }
+  #gfSeat.has-chat .gs-main { display: block; }
+  .gs-tabs button, .gs-back { min-height: 44px; } .gs-back { width: 44px; }
+}

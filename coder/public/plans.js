@@ -85,7 +85,7 @@
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
   const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
   const askBtn = () => (T() ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
-  const seatHTML = () => { const t = seat(), said = T() && T().asked ? T().answer(T().asked) : ''; return '<section class="pl-box"><h2>' + (v.state === 'free' ? 'Free' : esc(t.seat) + ' seat') + '</h2><p>' + (v.state === 'free' ? 'This team is free to use, and has no limit.' : 'In ' + esc(t.name) + '. Your team pays for it.') + '</p></section>' + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(v.stopped.words)) + '</p>' : '') + (v.month ? '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. It is yours alone: nobody else in the team uses it up.</p>' + parts() + (v.stopped || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '') + '</section>' : ''); };
+  const seatHTML = () => { const t = seat(), said = T() && T().asked ? T().answer(T().asked) : ''; return '<section class="pl-box"><h2>' + (v.state === 'free' ? 'Free' : esc(t.seat) + ' seat') + '</h2><p>' + (v.state === 'free' ? 'This team is free to use, and has no limit.' : 'In ' + esc(t.name) + '. Your team pays for it.') + '</p></section>' + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(v.stopped.words)) + '</p>' : '') + (v.month ? '<section class="pl-box"><h2>Use</h2>' + bar('This month', v.month) + '<p class="pl-fine">Coder and Mates share one amount. It is yours alone: nobody else in the team uses it up.</p>' + parts() + (v.stopped || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '') + '</section>' : ''); };
 
   function plansHTML() {
     if (!v) return waiting();
@@ -116,7 +116,7 @@
     return '<div class="pl-top"><h1>Choose your plan</h1><div class="pl-side">' + pick('side:personal', !team, 'Personal') + pick('side:business', team, 'Business') + '</div><div class="pl-every">' + pick('every:month', every === 'month', 'Monthly') + pick('every:year', every === 'year', 'Yearly <span class="pl-save">Save ' + v.save + '%</span>') + '</div></div>' +
       (said ? '<p class="pl-lead">' + esc(said) + '</p>' : '') + (fix ? '<div class="pl-fix">' + fix + '</div>' : '') + err() +
       (team ? '<div class="pl-cards is-two">' +
-        card({ id: 'team', name: 'Team', best: true, head: 'For your company', about: 'One bill for everybody.', cost: cost(v.team.price, true), list: v.team.kinds.map((x) => '<b>' + esc(x.name) + ' seat</b> ' + esc(x.price[every]) + (every === 'year' ? ' a year' : '') + ' for each person' + (x.use ? ', ' + esc(x.use) : '') + (x.sees ? ', and ' + esc(x.sees) : '')).concat(v.team.open ? v.team.gives.map((x) => (x === v.team.strong ? '<b>' + esc(x) + '</b>' : esc(x))) : []) }, btn('team', v.team.open ? 'Create a team' : 'Coming soon', { main: 1, off: !v.team.open || !window.gfTeam })) +
+        card({ id: 'team', name: 'Team', best: true, head: 'For your company', about: 'One bill for everybody. It starts with your Premium seat and one Standard seat.', cost: cost(v.team.price, true), list: v.team.kinds.map((x) => '<b>' + esc(x.name) + ' seat</b> ' + esc(x.price[every]) + (every === 'year' ? ' a year' : '') + ' for each person' + (x.use ? ', ' + esc(x.use) : '')).concat(v.team.open ? v.team.gives.map((x) => (x === v.team.strong ? '<b>' + esc(x) + '</b>' : esc(x))) : []) }, btn('team', v.team.open ? 'Create a team' : 'Coming soon', { main: 1, off: !v.team.open || !window.gfTeam })) +
         card({ id: 'custom', name: 'Custom', head: 'Made for you', about: 'Bigger teams and special needs.', cost: '<b>Let’s talk</b>', list: ['Everything in Team', 'More use for each person', 'Your own limits and rules', 'Help setting it up'] }, btn('sales', 'Contact sales')) + '</div>' + (v.team.note ? '<p class="pl-lead pl-note">' + esc(v.team.note) + '</p>' : '') + '<p class="pl-under">A team is up to ' + v.team.most + ' people. For more, contact sales.<br>Plus tax where it applies. Cancel any time.</p>'
         : '<div class="pl-cards">' + v.plans.map((p) => card({ ...p, tag: p.best ? 'Recommended' : '', cost: cost(p.price), list: v.gives.map((g) => '<b>' + esc(g[0]) + '</b> ' + esc(g[1])).concat('<b>' + esc(p.use) + '</b>') }, act_(p))).join('') + '</div><p class="pl-under">Every plan has the same features. Only the usage changes.' + (S === 'none' ? ' Without one, your chats and files stay readable.' : '') + '<br>Plus tax where it applies. Renews every ' + every + ' until you cancel. Cancel any time. <a href="/terms" target="_blank" rel="noopener">Terms</a></p>');
   }
@@ -127,8 +127,8 @@
       '<label class="pl-l" for="pl_message">What do you need?</label><textarea class="pl-in" id="pl_message" data-plf="message" rows="5">' + esc(f.message || '') + '</textarea>' + err() + '<div class="pl-row">' + btn('unsales', 'Cancel') + btn('send', 'Send', { main: 1 }) + '</div></form>';
   }
   const bar = (name, x) => '<div class="pl-use"><div class="pl-uset"><b>' + name + '</b><span>' + x.used + '% used</span></div><div class="pl-bar" role="progressbar" aria-label="' + name + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + x.used + '"><i style="width:' + Math.min(100, x.used) + '%"' + (x.used >= 100 ? ' class="is-full"' : x.used >= v.notice ? ' class="is-near"' : '') + '></i></div><small>Starts again ' + esc(when(x.resetsAt)) + '</small></div>';
-  const PART = { coder: 'Coder', mate: 'Mate', voice: 'Voice', media: 'Pictures and videos', lines: 'Calls and meetings' };
-  const parts = () => { const ps = Object.entries(v.parts || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]); return ps.length ? '<ul class="pl-parts">' + ps.map(([k, n]) => '<li><span>' + esc(PART[k] || 'Other') + '</span><span>' + n + '%</span></li>').join('') + '</ul>' : ''; };
+  /** Whose it was: each one's part of the month's limit. Together they are the number above. */
+  const parts = () => (v.split ? '<ul class="pl-parts">' + [['Mates', v.split.mates], ['Coder', v.split.coder]].map(([k, n]) => '<li><span>' + k + '</span><span>' + n + '%</span></li>').join('') + '</ul>' : '');
   function usageHTML() {
     if (!v) return waiting();
     if (!v.on) return blank('<p>Go Farther is free for now, with no limit.</p>');
@@ -149,7 +149,7 @@
     h += '</section>';
     if (v.stopped && v.stopped.words && running()) h += '<p class="pl-warn" role="status">' + esc(v.stopped.words) + '</p>';
     if (v.month) {
-      h += '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and your Mates share one amount. Bigger jobs, pictures, videos, voice, phone calls and meetings use more of it.</p>';
+      h += '<section class="pl-box"><h2>Use</h2>' + bar('This month', v.month) + '<p class="pl-fine">Coder and your Mates share one amount. Bigger jobs, pictures, videos, voice, phone calls and meetings use more of it.</p>';
       h += parts() + '</section>';
     }
     if (buy && v.more && (running() || packs())) {
@@ -176,8 +176,8 @@
   }
   const ev = () => st.every || (v && v.plan && v.plan.every) || 'month';
   const DO = {
-    // (The team's own page: its name, its people, by the month or the year; then paying for it. window.gfTeam.)
-    team: () => { if (window.gfTeam) window.gfTeam.create({ every: ev(), note: v.team.note || '' }); },
+    // (Straight to paying for it; its name and logo are asked for after. window.gfTeam.)
+    team: () => { if (window.gfTeam) window.gfTeam.create({ every: ev(), go: true }); },
     again: () => load(), get: (id) => act('get:' + id, '/checkout', { kind: 'plan', plan: id, every: ev(), app: !!D }), up: (id) => act('up:' + id, '/change', { plan: id, every: ev(), app: !!D }),
     down: (id) => { st.move = id; st.err = ''; st.every = ev(); draw(); }, nomove: () => { st.move = null; st.err = ''; draw(); }, move: () => act('move', '/change', { plan: st.move, every: ev(), app: !!D }), stay: () => act('stay', '/stay', {}),
     side: (x) => { st.side = x; st.err = ''; draw(); }, every: (x) => { st.every = x; st.err = ''; draw(); }, pack: () => act('pack', '/checkout', { kind: 'pack', app: !!D }), portal: () => act('portal', '/portal', {}),
@@ -207,8 +207,8 @@
     page = mine; draw(); load();
   }
 
-  // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each week or month; when it is used up, until it starts again.
-  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const w = v.week.used >= v.notice ? ['week', v.week] : null, m = v.month.used >= v.notice ? ['month', v.month] : null, x = m || w; return x && !(packs() > 0) ? { key: x[0] + x[1].resetsAt, words: 'You’ve used ' + x[1].used + '% of this ' + x[0] + '’s part of your ' + (seat() ? 'seat' : 'plan') + '. It starts again on ' + day(x[1].resetsAt) + '.' } : null; };
+  // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each month; when it is used up, until it starts again.
+  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '. It starts again on ' + day(x.resetsAt) + '.' } : null; };
   const line = (words, a, x) => '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + a + (x ? '<button type="button" class="pl-x" data-pl="close" aria-label="Close">×</button>' : '') + '</div>';
   const small = (a, words) => '<button type="button" class="pl-link" data-pl="' + a + '">' + words + '</button>';
   function strip(error) {
@@ -219,8 +219,8 @@
     if (own) {
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
-      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(v.stopped.words) + said, w === 'week' || w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
-      const can = !v.phone && (w === 'week' || w === 'month') && (v.state === 'active' || v.state === 'ending');
+      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(v.stopped.words) + said, w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
+      const can = !v.phone && w === 'month' && (v.state === 'active' || v.state === 'ending');
       return line(v.stopped.words, v.phone ? small('usage', 'Plan and usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('usage', 'Buy more') : small('usage', 'Plan and usage'));
     }
     const n = near(); return n && get(LATER) !== n.key ? line(n.words, small('usage', 'Plan and usage'), true) : '';

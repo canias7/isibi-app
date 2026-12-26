@@ -35,9 +35,10 @@ export function splitPlace(v) {
 export const PLACE_WORDS = Object.freeze({
   gone: "You are not in this team any more. Your Personal place is as you left it.",
   off: "Teams are switched off just now. Your Personal place is as you left it.",
-  agree: "Others can read what you ask Coder and Mate in this team. See who, and say that you agree, before you write here.",
-  unpaid: "This team is read only until its owner pays. Everything is still here, and you can save a copy of your work.",
-  owner: "Your team’s owner looks after that.",
+  agree: "Your team’s admin can view your work and messages in this team. Say that you agree before you write here.",
+  unpaid: "This team is read only until its admin pays. Everything is still here, and you can save a copy of your work.",
+  owner: "Your team’s admin looks after that.",
+  view: "You are looking at a teammate’s place. Nothing can be changed there.",
   sso: "This team is opened with your company’s sign-in. Sign in there to go on.",
   ssooff: "Your company’s sign-in is switched off for this team. Sign in with a code sent to your email instead.",
   mfa: "This team asks everyone for two-step sign-in. Set it up to open the team. Your Personal place stays open.",

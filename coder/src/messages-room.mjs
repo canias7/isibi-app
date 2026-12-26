@@ -2,8 +2,9 @@
 // and who has read what, and the open pages, each with a WebSocket that sleeps when nothing is said. One room does one thing at a
 // time, so messages have one order and none is lost between a page's first look and the next message.
 //
-// WHO MAY SEE WHAT is decided here, for every answer and every line sent out, from `inchat`: a chat is for the people in it. Nobody
-// else, the team's Owner among them, is told more than somebody asking for a chat that does not exist (`gone`).
+// WHO MAY SEE WHAT is decided here, for every answer and every line sent out, from `inchat`: a chat is for the people in it. Anybody
+// else is told no more than somebody asking for a chat that does not exist (`gone`). One way past that: the team's Owner, and Premium seats
+// if the Owner says so, may look at what a teammate sees, read only, once the team itself has said so ("seat." below; src/team-view.mjs).
 //
 // NOTHING TWICE, NOTHING MISSED. `n` orders the messages. Every change of any kind takes the next `rev`; a page says the last one it
 // has, and gets the lists as they are now and every message changed since. A message carries its sender's own number (`nonce`), so
@@ -732,6 +733,36 @@ op("unshare", async function (me, { id: mid }) {
   if (!e.off) { this.whole(() => this.alter(g.m, { extra: shareOff(g.m) })); this.drop([shareKey(this.team, e.id)]); await this.out(mid); }
   return { ok: true };
 }, { rate: "change" });
+
+// ── A TEAMMATE'S SEAT, READ ONLY (src/team-view.mjs) ── The team has just said that `me` may look at `uid`'s Messages since `from`, and which people's
+// private chats with them stay shut (`hide`: for a Premium reader, those they may not open themselves). Nothing is marked, sent or said
+// to anybody. What a look shows is what a third person in that chat would be shown: never the asker's own part of a Mate's answer.
+/** A chat of theirs as the reader may see it: their seat in it, with `since` moved up to `from`; or null. */
+function lookedAt(room, me, { uid, from, hide }, chat) {
+  const s = uid !== me.uid && Number(from) > 0 && room.person(uid) && room.seat(chat, uid); if (!s) return null;
+  if (s.kind !== "all" && Array.isArray(hide) && hide.length && !room.seat(chat, me.uid) && room.rows("SELECT uid FROM inchat WHERE chat = ?", chat).some((p) => hide.includes(p.uid))) return null;
+  return { ...s, since: Math.max(s.since, room.one("SELECT max(n) AS n FROM msgs WHERE chat = ? AND at < ?", chat, Number(from)).n || 0) };
+}
+op("seat.chats", async function (me, a) {
+  const out = [];
+  for (const c of this.rows("SELECT chat FROM inchat WHERE uid = ? AND out = 0", String(a.uid || ""))) {
+    const s = lookedAt(this, me, a, c.chat), last = s && this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", c.chat, s.since); if (!s || (!last && s.kind !== "all")) continue;
+    const row = this.one(PRESENT, c.chat);
+    out.push({ id: c.chat, kind: s.kind, name: s.kind === "dm" ? this.named(row.pair.split(" ").find((u) => u !== a.uid)) : await this.chatName(row), last: last ? await this.look(last, "", s.since) : null });
+  }
+  return { ok: true, chats: out.sort((x, y) => (y.last ? y.last.n : 0) - (x.last ? x.last.n : 0)), people: this.people().map(({ uid, name, pic, in: here }) => ({ uid, name, pic, in: here })) };
+}, { rate: "look" });
+op("seat.chat", async function (me, a) {
+  const s = lookedAt(this, me, a, a.chat); if (!s) return no("gone");
+  const l = this.rows("SELECT * FROM msgs WHERE chat = ? AND n > ? AND n < ? ORDER BY n DESC LIMIT ?", a.chat, s.since, Number(a.before) > 0 ? Number(a.before) : Number.MAX_SAFE_INTEGER, M.page + 1);
+  return { ok: true, msgs: await Promise.all(l.slice(0, M.page).reverse().map((m) => this.look(m, "", s.since))), more: l.length > M.page };
+}, { rate: "look" });
+op("seat.file", async function (me, a) {
+  const x = this.one("SELECT * FROM files WHERE id = ? AND msg <> ''", String(a.id || "")), m = x && this.msg(x.msg), s = m && lookedAt(this, me, a, m.chat);
+  if (!s || m.deleted || m.n <= s.since) return no("gone");
+  const f = await this.about(x); if (!f) return no("broken");
+  return { ok: true, name: f.name, type: f.type, size: x.size, chat: x.chat, uid: x.uid, plain: !x.name.startsWith(MARK) };
+}, { rate: "look" });
 
 /** A Mate at work, stopped by its person. */
 op("halt", async function (me, { id: mid }) {

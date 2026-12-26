@@ -27,6 +27,7 @@ import { paySeats, pushSeats, settleSeats } from "./team-stripe.mjs";
 import { shutKey } from "./team-shared.mjs";
 import { cleanDomain, teamOfDomain } from "./team-domains.mjs";
 import { team } from "./team-ledger.mjs";
+import { arrived, mayGo, ONE_BUSY, ONE_TEAM } from "./team-one.mjs";
 
 const ID = /^[A-Za-z0-9_-]{43}$/, PROVIDER = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const JSON_TYPE = { httpMetadata: { contentType: "application/json" } };
@@ -43,16 +44,18 @@ export const ourSide = (env) => ({ entity: env.SUPABASE_URL + "/auth/v1/sso/saml
 
 /** The words for why somebody could not come in. */
 export const SSO_WORDS = {
-  domain: "Your company signed you in with an address outside the domains your team has proved. Ask your team’s owner.",
-  other: "This company account is not the one your team knows you by. Ask your team’s owner to let the new one in.",
-  removed: "You are not in this team any more. Ask your team’s owner to invite you again.",
-  invite: "You are not in this team yet. Ask your team’s owner to invite you.",
-  seat: "Your team has no free place, and one could not be added. Ask your team’s owner.",
-  full: "Your team is full. Ask your team’s owner.",
-  unpaid: "Your team is read only until its owner pays, so nobody new can join just now.",
+  domain: "Your company signed you in with an address outside the domains your team has proved. Ask your team’s admin.",
+  other: "This company account is not the one your team knows you by. Ask your team’s admin to let the new one in.",
+  removed: "You are not in this team any more. Ask your team’s admin to invite you again.",
+  invite: "You are not in this team yet. Ask your team’s admin to invite you.",
+  one: ONE_TEAM,
+  busy: ONE_BUSY,
+  seat: "Your team has no free place, and one could not be added. Ask your team’s admin.",
+  full: "Your team is full. Ask your team’s admin.",
+  unpaid: "Your team is read only until its admin pays, so nobody new can join just now.",
   ssooff: "Company sign-in is switched off for this team. Use an email code instead.",
   gone: "Company sign-in is switched off for this team. Use an email code instead.",
-  refused: "Your company’s sign-in did not let you in. Try again, or ask your team’s owner.",
+  refused: "Your company’s sign-in did not let you in. Try again, or ask your team’s admin.",
   failed: "Sign-in didn’t finish. Try again.",
   test: "The test didn’t finish. Check the values on your company’s side, then try again.",
   testdomain: "It works, but the address it sent is outside the domains your team has proved. Check which email your company’s side sends.",
@@ -180,9 +183,15 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     if (await accountDeleted(env, me.uid)) return back("removed");
     if (me.email && !openToEmail(env, me.email)) return back("invite"); // (no address sent: the team says so, and lists it)
     const sid = f.link ? f.link.sid : await sidHash(sessionIdOf(s.access_token));
-    const r = await letIn(env, f.team, { ...me, provider: f.provider, sid, link: f.link ? { uid: f.link.uid, email: f.link.email } : null, place: newPlace(f.team) }, fetchFn);
+    // (One team for each person: somebody new here who is in another one leaves that first. src/team-one.mjs)
+    const person = { uid: f.link ? f.link.uid : me.uid, email: me.email }, there = (await team(env, f.team, "has", person, now)).has;
+    const stop = there ? "" : await mayGo(env, env.CODER_BUCKET, person, f.team, now);
+    if (stop) return back(stop);
+    let r;
+    try { r = await letIn(env, f.team, { ...me, provider: f.provider, sid, link: f.link ? { uid: f.link.uid, email: f.link.email } : null, place: newPlace(f.team) }, fetchFn);
+      if (r.ok) await remember(env, person.uid, f.team);
+    } finally { if (!there) await arrived(env.CODER_BUCKET, person, f.team); }
     if (!r.ok) return back(r.why);
-    await remember(env, f.link ? f.link.uid : me.uid, f.team);
     if (f.link) return back("", true);
     const proof = await proofFor(env, sessionIdOf(s.access_token));
     if (!proof) return back("failed");
