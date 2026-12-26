@@ -14,6 +14,7 @@
  * - A Design System page can be attached to a Slides or Design page (`designSystem`: its id): its tokens are put in the
  *   page when it is published.
  */
+import { cutsIn } from "./base.mjs";
 import { slides } from "./slides.mjs";
 import { docs } from "./docs.mjs";
 import { sheets } from "./sheets.mjs";
@@ -108,7 +109,7 @@ export async function typedPublish(bucket, uid, body, found, list) {
   if (found && body.data === undefined && typeof body.html === "string" && body.html) return { error: "error: the page “" + found.title + "” is made from the " + PAGE_TYPES[id].name + " type: its viewer stays fixed. Publish its data file (.json) to it instead of HTML." };
   const t = PAGE_TYPES[id];
   const raw = body.data !== undefined ? body.data : found ? await readJson(bucket, typeDataKey(uid, found.id)) : t.sample;
-  const n = t.normalize(raw === null || raw === undefined ? t.sample : raw);
+  const { out: n, cut } = cutsIn(raw === null || raw === undefined ? t.sample : raw, (d) => t.normalize(d));
   if (n.error) return { error: "error: " + n.error + ". Nothing was published." };
   let dsId = body.designSystem !== undefined ? String(body.designSystem || "").trim() : found ? String(found.designSystem || "") : "";
   let ds = null;
@@ -124,7 +125,7 @@ export async function typedPublish(bucket, uid, body, found, list) {
     }
   }
   const title = String(body.title || n.data.title || n.data.name || t.name).replace(/\s+/g, " ").trim().slice(0, 80);
-  return { type: id, data: n.data, html: t.render(n.data, { ds, title }), title, capabilities: { ...t.capabilities }, designSystem: ds ? dsId : "" };
+  return { type: id, data: n.data, html: t.render(n.data, { ds, title }), title, capabilities: { ...t.capabilities }, designSystem: ds ? dsId : "", ...(cut ? { cut } : {}) };
 }
 /** Keeps a typed page's data beside it. */
 export async function keepTypedData(bucket, uid, id, typed) {

@@ -1,7 +1,7 @@
 // THE SHEETS TYPE: a grid people fill in, with simple formulas (=A1+B2, =SUM(A1:A9), AVERAGE, MIN, MAX, COUNT, ROUND, ABS;
 // + - * / ^ and brackets), kept in the page's database (collection "sheet", document "cells") so every viewer sees the
 // same cells, and saved as .csv or .xlsx (the downloads capability; .xlsx with SheetJS from cdnjs, an allowed host).
-import { shell, text, num } from "./base.mjs";
+import { shell, text, num, arr } from "./base.mjs";
 
 export const XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
 export const SHEET_MAX = { cols: 26, rows: 500, cells: 5000 };
@@ -115,7 +115,7 @@ export const sheets = {
     const put = (ref, v) => { if (v === null || v === undefined || v === "") return; cells[ref] = typeof v === "number" ? String(v) : text(v, 1000); };
     if (Array.isArray(d.table)) {
       if (d.table.length > SHEET_MAX.rows) return { error: "a sheet has at most " + SHEET_MAX.rows + " rows" };
-      d.table.forEach((row, r) => (Array.isArray(row) ? row : []).slice(0, SHEET_MAX.cols).forEach((v, c) => put(String.fromCharCode(65 + c) + (r + 1), v)));
+      d.table.forEach((row, r) => arr(row, SHEET_MAX.cols).forEach((v, c) => put(String.fromCharCode(65 + c) + (r + 1), v)));
     }
     if (d.cells && typeof d.cells === "object" && !Array.isArray(d.cells)) {
       for (const [k, v] of Object.entries(d.cells)) { const ref = String(k).toUpperCase(); if (!CELL_RE.test(ref) || +ref.slice(1) > SHEET_MAX.rows) return { error: "the cell name " + String(k).slice(0, 10) + " is not one of A1 to Z" + SHEET_MAX.rows }; put(ref, v); }

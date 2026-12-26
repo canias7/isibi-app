@@ -72,7 +72,25 @@ export const DB_HELPERS = "var DB=window.claude&&window.claude.db?window.claude.
   "function unsaved(e){status(e&&e.code==='not_found'?'Not saved: only people with edit access can change this page':'Not saved: '+e.message)}" +
   "function dl(name,data,type){if(window.claude&&window.claude.download)return window.claude.download(name,data,type).then(function(){status('Ready to save: '+name)}).catch(function(e){status(e.message)});status('Saving files works when the page is opened from gofarther.dev');return Promise.resolve()}";
 
+/**
+ * WHAT WAS CUT TO FIT (2026-12-26): a list or a text longer than its type keeps was cut without a word. `cutsIn(data, make)`
+ * runs `make` (a type's normalize) and answers { out, cut }: `cut` one line for each, naming where it is in the data.
+ */
+let cuts = null;
+const cutAt = (v, max) => { if (cuts && !cuts.some((c) => c.v === v)) cuts.push({ v, max }); };
+export function cutsIn(data, make) {
+  cuts = [];
+  let out, all; try { out = make(data); } finally { all = cuts; cuts = null; }
+  const where = (v, at, path, depth) => {
+    if (at === v) return path || "the data";
+    if (depth > 6 || !at || typeof at !== "object") return "";
+    for (const [k, x] of Object.entries(at)) { const p = where(v, x, Array.isArray(at) ? path + "[" + k + "]" : path ? path + "." + k : k, depth + 1); if (p) return p; }
+    return "";
+  };
+  const lines = all.slice(0, 5).map(({ v, max }) => (where(v, data, "", 0) || "a value") + " has " + v.length.toLocaleString("en-US") + (typeof v === "string" ? " characters" : " entries") + ": only the first " + max.toLocaleString("en-US") + " were kept");
+  return { out, cut: lines.join("; ") + (all.length > 5 ? "; and " + (all.length - 5) + " more" : "") };
+}
 /** Plain text from the data, cut to `max`. */
-export const text = (v, max = 2000) => (v == null ? "" : String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max));
+export const text = (v, max = 2000) => { if (v == null) return ""; const t = String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ""); if (t.length > max) cutAt(typeof v === "string" ? v : t, max); return t.slice(0, max); };
 export const num = (v, dflt = 0) => (Number.isFinite(Number(v)) && v !== "" && v !== null ? Number(v) : dflt);
-export const arr = (v, max = 200) => (Array.isArray(v) ? v.slice(0, max) : []);
+export const arr = (v, max = 200) => { if (!Array.isArray(v)) return []; if (v.length > max) cutAt(v, max); return v.slice(0, max); };
