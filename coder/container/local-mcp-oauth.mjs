@@ -268,11 +268,13 @@ export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(
   if (!rec || !rec.access_token) return "";
   if (!force && (!rec.expires_at || rec.expires_at - 60_000 > now)) return rec.access_token;
   if (!rec.refresh_token || !rec.token_endpoint) return force ? "" : rec.access_token;
-  const key = (store.file || "") + "\n" + endpoint + (force ? "\nforce" : "");
+  // (One run for both kinds of caller, so the refresh token is spent once. 2026-12-26.)
+  const key = (store.file || "") + "\n" + endpoint;
   if (refreshing.has(key)) return refreshing.get(key);
   const run = (async () => {
     const tok = await tokenCall(fetchFn, rec.token_endpoint, { grant_type: "refresh_token", refresh_token: rec.refresh_token, ...(rec.resource ? { resource: rec.resource } : {}) }, rec);
-    if (!tok.access_token) return force ? "" : rec.access_token;
+    // (Refused because another chat on this computer spent it first: the token that one saved.)
+    if (!tok.access_token) { const now2 = store.get(endpoint); if (now2 && now2.access_token && now2.access_token !== rec.access_token) return now2.access_token; return force ? "" : rec.access_token; }
     store.set(endpoint, { ...rec, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
     return tok.access_token;
   })();
