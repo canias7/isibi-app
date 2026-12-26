@@ -12237,7 +12237,9 @@
     // (A LOCAL CHAT: the mode is the page's and goes with each turn; a running turn's runner is told at once.)
     if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: chatMode() }) }); if (!r || r.status !== 200) { if (taskMode) devSet(SCHED_MODE_KEY + want.id, taskMode); if (!S.project || S.project.id !== want.id) return; S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: m }) });
-    if (S.modeWant === want) S.modeWant = null;
+    // (Another one was picked meanwhile: the answer to this one says nothing about it. Pressed quickly, the menu went back to the one before. 2026-12-26.)
+    if (S.modeWant !== want) return;
+    S.modeWant = null;
     if (!S.project || S.project.id !== want.id) return;
     if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, mode: r.data.project.mode, modeAt: r.data.project.modeAt }; if (m !== 'plan' && S.pick) S.pick.mode = m; }
     else { S.project = { ...S.project, ...was }; S.error = (r.data && r.data.error) || 'The mode could not be changed.'; }

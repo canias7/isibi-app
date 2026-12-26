@@ -389,6 +389,18 @@ test("RO12 an open cloud chat on a repository shows it and its branch under the 
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
+test("RO12b the mode changed quickly in a cloud chat: a late answer to the one before never takes the newest one away", { ...skip, timeout: 60000 }, async () => {
+  const o = await open(await browser(), { where: "web" }), { p } = o, go = [];
+  await p.route(/shop-aaaa1\/mode$/, async (r) => { await new Promise((ok) => go.push(ok)); await r.fallback(); });
+  await p.waitForSelector('.gf-item[data-chat="shop-aaaa1"]', { state: "attached" }); await p.evaluate(() => document.querySelector('.gf-item[data-chat="shop-aaaa1"]').click()); await p.waitForSelector("#cdPlanSw");
+  const mode = () => p.innerText("#cdPlanSw span"), asked = async (n) => { for (let i = 0; i < 100 && go.length < n; i++) await p.waitForTimeout(50); assert.equal(go.length, n); };
+  await p.keyboard.press("Control+Shift+M"); await asked(1); assert.equal(await mode(), "Plan");
+  await p.keyboard.press("Control+Shift+M"); await asked(2); assert.equal(await mode(), "Auto");
+  go[0](); await p.waitForTimeout(400); assert.equal(await mode(), "Auto", "the first one's answer changes nothing");
+  go[1](); await p.waitForTimeout(400); assert.equal(await mode(), "Auto"); assert.equal(o.chats.get("shop-aaaa1").meta.mode, "auto");
+  assert.deepEqual(o.errors, []); await o.ctx.close();
+});
+
 test("RO13 a new cloud chat starts in Auto as a local one does; the menu and the key change it, and the chat is made in it; a / command picked on the website goes as the first message; ! says it runs in the cloud", { ...skip, timeout: 120000 }, async () => {
   const o = await open(await browser(), { where: "web" }), { p } = o;
   await o.newChat(); assert.equal(await p.innerText("#cdNlPlan span"), "Auto");
