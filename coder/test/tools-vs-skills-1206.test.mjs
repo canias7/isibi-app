@@ -112,7 +112,7 @@ test("no vendor name in the two pages' new lines", () => {
   const a = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const b = readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
   // (The Permissions page of 2026-12-15: each list says what its choices do.)
-  assert.ok(a.includes("Your Manual list. Always allow: runs with no card. Ask: Coder asks you first. Never: Coder can’t use it."));
+  assert.ok(a.includes("What Coder may do on its own in chats on "));
   assert.ok(b.includes("Recipes Coder follows. Type / and a skill’s name to run one."));
   const s = SHOWN_TOOL_ROWS.find((r) => r.id === "skill");
   assert.doesNotMatch(s.line + s.tip, /claude|anthropic/i);
@@ -189,7 +189,7 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
     }
     // (2026-12-15: the list's line at the top of the Permissions page. Since 2026-12-17 the tool rows are in the groups of the
     // server's rows ("g:<group>"), sorted by subject; the line is under the Manual | Auto switch.)
-    assert.match(await page.textContent(".cd-pm-hint"), /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\. Never: Coder can’t use it\.$/);
+    assert.match(await page.textContent(".cd-pm-hint"), /^What Coder may do on its own in chats on Manual\.$/);
     const G = '.cd-pm-fold[data-pm-fold^="g:"]';
     const ids = await page.$$eval(G + " .cd-tl-row", (x) => x.map((y) => y.dataset.tool));
     assert.deepEqual(ids.slice().sort(), Object.keys(ROW_TOOL).sort());
@@ -198,7 +198,7 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
     assert.equal(await page.textContent("[data-tool='skill'] small"), "The tool that loads a skill");
     await page.hover("[data-tool='skill'] .cd-ti");
     assert.match(await page.textContent("[data-tool='skill'] .cd-ti-tip"), /Skills page/);
-    assert.equal(await page.$eval("[data-tool='skill'] select", (s) => s.value), "allow");
+    assert.equal(await page.$eval("[data-tool='skill'] input:checked", (s) => s.value), "allow");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

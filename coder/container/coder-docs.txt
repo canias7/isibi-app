@@ -239,7 +239,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Auto (new chats start here): Coder follows your Auto list, Always allow or Never; the safety checker looks at what would run and stops what looks risky. It checks each command, web fetch and web search before it runs; file changes, commands that only look, and steps your hooks approve skip that check, and so do steps your own allow rules approve when Check every Always allow command is off.
 
-- Permissions (in the sidebar, under More, or type /permissions): a Manual | Auto switch at the top picks which list you are editing (it changes no chat). Then the sections, each with a button at the top that jumps to it: Files (with Folders); Commands: Bash commands and PowerShell commands, each as Everyday commands (git commit, npm, rm, docker…, with Any other command for the rest) and Risky commands, then Running and stopping and the Sandbox; Web and browser; Helpers and other chats; Scheduling; Pages and sharing; Side copies; Skills, plugins and connectors, with one group per connector (one choice per connector tool for every mode; a tool its maker marks always-confirm can't be Always allow); Other; and Special permissions. Each group is folded to one line that says how many rows it has and how many are on Ask or Never; click it to open it. The page remembers which groups you opened.
+- Permissions (in the sidebar, under More, or type /permissions): one card for each subject, such as Files, Bash commands, Web, Connectors and Special permissions. Each row has a small switch: ✓ Allow does it without asking, ? Ask asks you first, ✕ Never doesn't do it. A long card shows its first rows; Show all opens the rest, and the page remembers which cards you opened. The Manual | Auto switch at the top picks which list you are editing; it changes no chat. Each connector has a card of its own, with one choice per tool for every mode (a tool its maker marks always-confirm can't be on Allow).
 
 - The page is one list for all your chats. If your account has cloud chats, a small Local sign marks what only chats on your computer have (PowerShell, your other chats, the sandbox), and Cloud what only cloud chats have (the built-in GitHub tools). No sign: it counts in both.
 
@@ -1153,7 +1153,7 @@ Mate is an assistant that does jobs for you: files, the web, research, forms, re
 
 - The rest of your computer. It asks first. Allow is for that one time; Always allow opens that folder to it for good. To take a folder back: Mate’s Settings, This computer.
 
-- Permissions. Press Permissions in Mate’s sidebar. Everything it can do has a row: Always allow does it, Ask asks you first, Never doesn’t do it. The choices are the same for Mates here and in the cloud; a row marked Local or Cloud is only for that one. Files outside its folder starts on Ask.
+- Permissions. Press Permissions in Mate’s sidebar. Everything it can do has a row, in a card for its subject: ✓ Allow does it, ? Ask asks you first, ✕ Never doesn’t do it. Show all opens a long card. The choices are the same for Mates here and in the cloud; a row marked Local or Cloud is only for that one. Files outside its folder starts on Ask.
 
 - Never, whatever you choose: saved passwords and keys, and erasing a disk or your home folder.
 

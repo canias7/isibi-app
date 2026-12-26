@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
-import { openPermsPage } from "./pm-open-all.mjs";
+import { openPermsPage, pmPick } from "./pm-open-all.mjs";
 const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 
 const require = createRequire(import.meta.url);
@@ -132,21 +132,18 @@ test("OP2 page: the Folders row on Permissions is Ask in Manual and Always allow
   try {
     const { p, errors, posted, choicePosts } = await site(browser, 1280, 900);
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" })));
-    const rd = '#cdPm-folders .cd-tl-row[data-tool="folder:outsideRead"] select';
-    // (The Folders group opens from its line: the page starts folded since 2026-12-17.)
-    await p.click('.cd-pm-fold[data-pm-fold="folders"] > .cd-pm-fh');
+    const rd = '#cdPm-folders .cd-tl-row[data-tool="folder:outsideRead"]';
+    // (Folders is a short card: every row shows.)
     await p.waitForSelector(rd);
-    assert.equal(await p.$eval(rd, (x) => x.value), "ask");
-    await p.selectOption(rd, "allow");
+    assert.equal(await p.$eval(rd + " input:checked", (x) => x.value), "ask");
+    await pmPick(p, rd, "allow");
     for (let k = 0; k < 100 && !choicePosts.length; k++) await p.waitForTimeout(50);
     assert.deepEqual(choicePosts, [{ id: "folder:outsideRead", value: "allow", list: "manual" }]);
     await p.click('[data-pm-list="auto"]');
-    assert.equal(await p.$eval(rd, (x) => x.value), "allow");
+    assert.equal(await p.$eval(rd + " input:checked", (x) => x.value), "allow");
     // (Auto offers Ask too since 2026-12-21, the owner: "yes add ask to auto too"; Ask there is saved in the Auto list.)
-    assert.deepEqual(await p.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
-    // (The Auto list draws its groups folded: open Folders again.)
-    if (!(await p.locator(rd).isVisible())) await p.click('.cd-pm-fold[data-pm-fold="folders"] > .cd-pm-fh');
-    await p.selectOption(rd, "ask");
+    assert.deepEqual(await p.$$eval(rd + " input[type=radio]", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
+    await pmPick(p, rd, "ask");
     for (let k = 0; k < 100 && choicePosts.length < 2; k++) await p.waitForTimeout(50);
     assert.deepEqual(choicePosts[1], { id: "folder:outsideRead", value: "ask", list: "auto" });
     assert.ok(!posted.some((b) => b.prefs && "outsideReadsAsk" in b.prefs), "no setting is saved");
@@ -206,7 +203,7 @@ test("OP4 page: the web search card offers Allow, Always in this folder and Deny
     await openPermsPage(p);
     const row = p.locator('.cd-tools .cd-tl-row[data-tool="websearch"]');
     await row.waitFor({ timeout: 15000 });
-    assert.equal(await row.locator("select").inputValue(), "ask");
+    assert.equal(await row.locator("input:checked").inputValue(), "ask");
     assert.equal(await txt(row.locator(".cd-tl-note")), "Always in this folder stops asking there.");
     if (SHOT) { await row.evaluate((el) => el.scrollIntoView({ block: "center" })); await p.screenshot({ path: join(SHOT, "websearch-permissions-row-light.png") }); }
     assert.deepEqual(errors, []);

@@ -127,15 +127,15 @@ test("FP2 page: the Permissions page's WebFetch row starts at Ask and says it is
     await openPermsPage(p);
     const row = p.locator('.cd-tools .cd-tl-row[data-tool="webfetch"]');
     await row.waitFor({ timeout: 15000 });
-    assert.equal(await row.locator("select").inputValue(), "ask");
-    assert.deepEqual(await row.locator("select option").allInnerTexts(), ["Ask", "Always allow", "Never"]);
+    assert.equal(await row.locator("input:checked").inputValue(), "ask");
+    assert.deepEqual(await row.locator("input[type=radio]").evaluateAll((l) => l.map((x) => x.getAttribute("aria-label"))), ["Always allow", "Ask", "Never"]);
     assert.equal(await txt(row.locator(".cd-tl-note")), "Ask is once for each new site.");
     assert.match(await row.locator(".cd-ti-tip").textContent(), /asks the first time it wants to open each new site/);
     const read = p.locator('.cd-tools .cd-tl-row[data-tool="read"]');
     // (Whether it asks is the switch at the top of Settings, General, 2026-12-14: outsideread-1214.test.mjs.)
     assert.equal(await txt(read.locator(".cd-tl-note")), "A file outside your folders follows Folders, just below.", "the Folders group decides, 2026-12-15 (right below Files since 2026-12-17)");
     // (The Permissions page, 2026-12-15: the line for the list being edited, under the switch since 2026-12-17.)
-    assert.match(await p.textContent(".cd-pm-hint"), /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\./);
+    assert.match(await p.textContent(".cd-pm-hint"), /What Coder may do on its own in chats on Manual\./);
     assert.doesNotMatch(await p.textContent(".cd-tools"), /claude|anthropic/i);
     await row.scrollIntoViewIfNeeded();
     await row.evaluate((el) => el.scrollIntoView({ block: "center" }));

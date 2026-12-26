@@ -209,7 +209,7 @@ test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitH
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     // (The page's groups fold since 2026-12-17: each group's name is its header.)
     await page.waitForSelector(".cd-tools .cd-pm-fold");
-    const secs = await page.$$eval(".cd-pm-fh b", (x) => x.map((y) => y.textContent));
+    const secs = await page.$$eval(".cd-pm-h", (x) => x.map((y) => y.textContent));
     assert.ok(secs.includes("Files") && !secs.includes("GitHub"), JSON.stringify(secs));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "4-tools-page.png"), fullPage: true });
     assert.deepEqual(errors, []);

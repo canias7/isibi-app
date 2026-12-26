@@ -22,6 +22,7 @@ import { createRequire } from "node:module";
 import * as RUN from "../container/coder-local.mjs";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, rowChoices, rowDefault, changeToolChoice, startingChoices } from "../container/coder-toolchoices.mjs";
 import { settingNeverLine, settingNeverSaid } from "../container/coder-perms.mjs";
+import { pmPick } from "./pm-open-all.mjs";
 
 const require = createRequire(import.meta.url);
 let chromium = null;
@@ -224,8 +225,8 @@ test("IC3 while the card waits: Settings opens from the avatar and from Ctrl+, a
     await p.click("#cdSideMore");
     await p.click('.gf-moremenu [data-side-more="permissions"]');
     await p.waitForSelector(".cd-pm .cd-pm-sec", { timeout: 10000 });
-    assert.ok(await hitIs(p, ".cd-pm-chip", '.cd-page[data-page="permissions"]'), "Permissions is in front");
-    await p.locator('.cd-pm-chip[data-pm-jump="special"]').click();
+    assert.ok(await hitIs(p, '[data-pm-list="auto"]', '.cd-page[data-page="permissions"]'), "Permissions is in front");
+    await p.locator('.cd-pm-fold[data-pm-fold="special"] > .gfp-more').click();
     await p.keyboard.press("Enter");
     await p.evaluate(() => document.activeElement && document.activeElement.blur());
     await p.keyboard.press("Enter");
@@ -325,7 +326,7 @@ test("IC6 Permissions changed while the card waits: Always allow leaves it waiti
     await p.waitForSelector(".cd-pm .cd-pm-sec", { timeout: 10000 });
     await p.click('[data-pm-list="manual"]');
     // (The groups fold since 2026-12-17: a pick opens its row's group first.)
-    const pick = async (id, v) => { await p.evaluate((i) => { const f = document.querySelector('.cd-tl-row[data-tool="' + i + '"]').closest(".cd-pm-fold"); if (f && !f.classList.contains("is-open")) f.querySelector(".cd-pm-fh").click(); }, id); await p.selectOption('.cd-tl-row[data-tool="' + id + '"] select', v); await p.waitForTimeout(600); };
+    const pick = async (id, v) => { await pmPick(p, '.cd-tl-row[data-tool="' + id + '"]', v); await p.waitForTimeout(600); };
     const rulesCalls = () => p.evaluate(() => window.__calls.filter((c) => c[1] === "/rules" && c[2] === "local-a").length);
     // Always allow on Write: no answer, the card waits for the click; the running chat gets the choice for its next step.
     await pick("write", "allow");

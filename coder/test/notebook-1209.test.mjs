@@ -40,7 +40,7 @@ test("A: the page draws the Read row locked, with no choice to make", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   // (The Permissions page, 2026-12-15: the locked look is lockedHTML, used for a fixed row.)
   assert.match(js, /t\.fixed \? lockedHTML\(t\.name, t\.fixed\)/);
-  assert.match(js, /const lockedHTML = \(name, v\) => '<span class="cd-tl-pick cd-tl-locked/);
+  assert.match(js, /const lockedHTML = \(name, v\) => PC\.locked\(name, v,/);
   assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-tl-locked/);
   const tip = C.TOOL_ROWS.find((r) => r.id === "read").tip;
   assert.doesNotMatch(tip, /Claude|Anthropic/);

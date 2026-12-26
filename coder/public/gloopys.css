@@ -283,14 +283,34 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-list li.is-off > .gls-g { opacity: .5; }
 /* The Permissions page: each row's three choices on its right. */
 .gls-h2 { margin: 28px 0 0; font-size: 15px; font-weight: 600; } .gls-h2 + .gls-list { margin-top: 4px; }
-.gls-perm { flex: none; display: flex; margin: 0; padding: 3px; border: 0; border-radius: 99px; background: var(--seg); font-size: 13px; }
-.gls-perm label { position: relative; cursor: pointer; } .gls-perm input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.gls-list li:has(.gls-perm) small { white-space: normal; }
-.gls-list li .gls-perm label > span { display: block; padding: 5px 11px; border-radius: 99px; color: var(--seg-tx); }
-.gls-list li .gls-perm input:checked + span { background: var(--seg-on); color: var(--seg-ontx); font-weight: 600; }
-.gls-perm input:disabled { cursor: default; } .gls-list li .gls-perm input:disabled + span { opacity: .4; }
-.gls-lnk { padding: 0; border: 0; background: none; font: inherit; color: var(--gl-tx); text-decoration: underline; cursor: pointer; }
-.gls-perm input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 1px; } .gls-perm:disabled { opacity: .6; }
+/* PERMISSIONS, IN MATES AND IN CODER (perm-cards.js, 2026-12-26): cards by subject in two columns (one on a phone); on each row a switch with
+   three signs, where the chosen one shows its word. */
+.gls-page.gfp-page { max-width: 908px; }
+.gfp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gfp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); grid-auto-flow: dense; gap: 14px; margin: 18px 0 0; }
+.gfp-grid :is(.cd-pm-sec, .cd-pm-shell, .cd-pm-conns) { display: contents; }
+.gfp-grid .gfp-card.gfp-card { box-sizing: border-box; display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 14px 16px 8px; border: 1px solid var(--gl-ln); border-radius: 20px; background: var(--gl-bx); color: var(--gl-tx); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; scroll-margin: 16px; }
+.gfp-card > .gfp-ic { position: absolute; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--gl-it); color: var(--gl-tx); }
+.gfp-grid .gfp-card > .gfp-ic + h2 { display: flex; align-items: center; min-height: 34px; margin: 0 0 4px; padding: 0 0 0 46px; font: 600 15px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); }
+.gfp-card :is(li, .cd-tl-row):is(li, .cd-tl-row) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border: 0; border-top: 1px solid var(--gl-ln); }
+.gfp-card .is-first.is-first.is-first, #gfApp .gfp-card .is-first.is-first { border-top: 0; } .gfp-card:not(.is-open) .is-more { display: none !important; }
+.gfp-card.gfp-card:is(.is-short, :not(:has(.gfp-more))) { padding-bottom: 14px; } .gfp-card > .gls-pill { align-self: flex-start; } .gfp-card > .gls-sub { margin: 0 0 6px; font-size: 13px; }
+div.cd-gset-in.cd-gset-in:has(> .cd-gset) { padding: 0; border: 0; background: none; } .gfp-card .gls-lnk { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--gl-tx); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gls-page .cd-gset-in .cd-gset.cd-gset { max-width: none; height: auto; margin: 14px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; } .cd-gset-in .cd-gset :is(.cd-gset-main, .cd-gset-body) { padding: 0; overflow: visible; background: none; } .cd-gset-in .cd-gset section .cd-gset-card.cd-gset-card { padding: 6px 16px; border: 1px solid var(--gl-ln); border-radius: 20px; background: var(--gl-bx); } .cd-gset-in .cd-gset section { margin: 0 0 14px; } .cd-gset-in .cd-gset section .cd-gset-sl.cd-gset-sl { margin: 0 0 8px 4px; font-size: 15px; font-weight: 600; color: var(--gl-tx); }
+.gfp-card:not(.is-open, .is-short) :is(.cd-pm-fnote, .cd-set-fact) { display: none; }
+.gfp-card.gfp-card .gls-list { margin: 0; }
+.gfp-card.gfp-card li :is(b, small) { white-space: normal; overflow: visible; font-size: 14px; font-weight: 500; } .gfp-card.gfp-card li small { font-size: 12.5px; font-weight: 400; } .gfp-card.gfp-card li small.gls-notyet { font-weight: 600; }
+.gfp-more { align-self: flex-start; margin: auto 0 0 -10px; padding: 8px 10px; border: 0; border-radius: 99px; background: none; font: 500 13px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); cursor: pointer; } .gfp-more:hover { color: var(--gl-tx); background: var(--gl-it); } .gfp-more:focus-visible { outline: 2px solid var(--gl-tx); }
+/* (Opened, a long card takes both columns and its rows stand two by two.) */
+@media (min-width: 900px) { .gfp-card.is-open:not(.is-short) { grid-column: 1 / -1; } .gfp-card.is-open:not(.is-short) :is(.gls-list, .cd-pm-fb) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; } .gfp-card.is-open:not(.is-short) .cd-pm-fb > p { grid-column: 1 / -1; } .gfp-card.is-open:not(.is-short) .is-first + :is(li, .cd-tl-row) { border-top: 0 !important; } }
+.gfp-sw { flex: none; display: flex; box-sizing: border-box; min-width: 0; height: 34px; margin: 0; padding: 2px; border: 0; border-radius: 99px; background: var(--gl-it); font: 600 13px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.gfp-sw label { position: relative; display: flex; cursor: pointer; } .gfp-sw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.gfp-card .gfp-sw.gfp-sw span { display: flex; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 99px; font-size: 13px; color: var(--gl-dm); } .gfp-sw i { display: none; font-style: normal; } .gfp-sw svg { flex: none; }
+.gfp-card .gfp-sw.gfp-sw :is(input:checked + span) { padding: 0 12px 0 9px; background: var(--gl-tx); color: var(--gl-bx); } .gfp-sw :is(input:checked + span, .is-locked span) i, .gfp-sw.is-locked i { display: inline; }
+@media (hover: hover) { .gfp-sw input:not(:checked, :disabled):hover + span { color: var(--gl-tx); background: var(--gl-on); } }
+.gfp-sw input:disabled { cursor: default; } .gfp-sw input:disabled:not(:checked) + span { opacity: .35; } .gfp-sw input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 2px; }
+.gfp-sw.is-locked span { padding: 0 12px 0 9px; }
+@media (pointer: coarse) { .gfp-sw input { inset: -6px 0; height: calc(100% + 12px); } }
 
 @media (max-width: 1100px) { #gfGloopyApp.gls .cd.scr-open { margin-right: 0; padding-right: 0; } #gfGloopyApp.gls .cd-scr:not(.is-full) { left: 12px; right: 12px; bottom: 12px; width: auto; } #gfGloopyApp.gls.mv-on .cd-scr-pic { max-width: calc((100vh - 414px) * 1.6); } }
 @media (max-width: 640px) {
@@ -300,7 +320,7 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
   .gls-dlg { padding: 16px 18px 20px; }
   .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
   .gls-in { font-size: 16px; }
-  .gls-page { padding: 16px 16px 32px; } .gls-list li { gap: 8px; } .gls-list li:has(.gls-perm) { display: block; } .gls-perm { margin-top: 9px; } .gls-perm label { flex: 1; text-align: center; }
+  .gls-page { padding: 16px 16px 32px; } .gls-list li { gap: 8px; }
   .gls-list li[data-hook] { flex-wrap: wrap; } .gls-list li[data-hook] > div { flex: 1 0 100%; }
 }
 /* ── New Mate, and the same window to change one (2026-12-26): its figure in the colour picked, thirty critters in black, eight colours.

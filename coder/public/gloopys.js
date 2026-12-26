@@ -596,23 +596,42 @@
     }
     // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
     const STEP = { allow: 0, ask: 1, deny: 2 }; // (in a team a choice can be stricter than its owner's, never looser: 2026-12-25)
-    const PERM_WORDS = [['allow', 'Always allow'], ['ask', 'Ask'], ['deny', 'Never']];
+    const PERM_CARDS = [
+      ['money', 'card', 'Money and bookings', ['buy', 'book', 'delete', 't_finder', 't_options']],
+      ['messages', 'chat', 'Messages and posts', ['send', 't_call', 'post', 't_meet']],
+      ['accounts', 'user', 'Your accounts', ['login', 'security', 'close', 'signup', 'account', 'share', 't_vault', 't_keys']],
+      ['web', 'globe', 'Web and browser', ['t_browser', 't_search', 't_upload', 't_fetch', 't_download', 't_hand']],
+      ['files', 'file', 'Files', ['t_read', 't_write', 't_edit', 't_find', 't_files', 't_getfiles', 't_outside']],
+      ['schedules', 'clock', 'Schedules', ['schedule', 't_watch', 'wake', 'events', 't_resched', 't_offer']],
+      ['computer', 'screen', 'Computer', ['t_bash', 't_screen', 't_bg', 't_stop']],
+      ['create', 'image', 'Pictures, videos and pages', ['t_image', 't_video', 't_page', 't_live']],
+      ['chat', 'star', 'In the chat', ['t_ask', 't_notify', 't_memory', 't_todo', 't_react']],
+      ['helpers', 'folk', 'Helpers and other Mates', ['t_helpers', 't_mates', 't_new', 't_coder', 't_skill']],
+      ['phone', 'phone', 'Your phone', null],
+    ];
+    const opened = new Set(), P = window.gfPerm; // (the cards opened with Show all, while the page is up)
     async function permissions() {
       shutSide();
-      const wrap = document.createElement('div'), at = '/projects/' + MAIN + '/permissions'; wrap.className = 'gls-page';
+      const wrap = document.createElement('div'), at = '/projects/' + MAIN + '/permissions'; wrap.className = 'gls-page gfp-page';
       window.CoderPage.mount(wrap, 'mate-permissions', () => wrap.remove());
       let d = null, bad = '';
       const on = (k) => ({ local: 'Local', cloud: 'Cloud' })[(d.on || {})[k]] || ''; // (which rows only one kind of Mate has)
       // (`x.at`: a plugin's tool, { plugin, tool }; `x.always`: its service asks every time, so it is never on Always allow.)
-      const row = (x) => '<li><div><b>' + esc(x.label) + (on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '') + '</b>' + (x.off ? '<small class="gls-notyet">' + esc(x.off) + '</small>' : '') + '<small>' + esc(x.hint) + (!x.at && d.team && d.team[x.key] ? ' Your team’s admin set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '') + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div><fieldset class="gls-perm"' + (x.at ? ' data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '') + '><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
-        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + ((x.at ? x.mode : d.permissions[x.key]) === m[0] ? ' checked' : '') + ((x.always && m[0] === 'allow') || (!x.at && STEP[(d.team || {})[x.key]] > STEP[m[0]]) || (d.team && x.off && /team/.test(x.off)) ? ' disabled' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
-      const group = (t, l) => '<h2 class="gls-h2">' + esc(t) + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
-      const plug = (c) => group(c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
-      const plugs = () => (d.plugins && d.plugins.length ? d.plugins.map(plug).join('') : '<h2 class="gls-h2">Plugins</h2><p class="gls-sub">No plugins connected yet. <button type="button" class="gls-lnk" data-plugins>Open Plugins</button></p>');
+      const greys = (x) => ['allow', 'ask', 'deny'].filter((m) => (x.always && m === 'allow') || (!x.at && STEP[(d.team || {})[x.key]] > STEP[m]) || (d.team && x.off && /team/.test(x.off)));
+      const row = (x) => '<li><div><b>' + esc(x.label) + (on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '') + '</b>' + (x.off ? '<small class="gls-notyet">' + esc(x.off) + '</small>' : '') + '<small>' + esc(x.hint) + (!x.at && d.team && d.team[x.key] ? ' Your team’s admin set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '') + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div>' +
+        P.pick({ label: x.label, name: x.key, now: x.at ? x.mode : d.permissions[x.key], grey: greys(x), cls: 'gls-perm', attrs: x.at ? 'data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '' }) + '</li>';
+      const group = (k, icon, t, l) => '<section class="gfp-card' + (opened.has(k) ? ' is-open' : '') + '" data-card="' + esc(k) + '">' + P.head(icon, t, 'gls-h2') + '<ul class="gls-list">' + l.map(row).join('') + '</ul>' + P.more(l.length, opened.has(k)) + '</section>';
+      // (Every row by its subject; one no card names goes in Other, so none is lost.)
+      const byCard = () => { const all = [...(d.list || []), ...(d.tools || [])], left = new Set(all);
+        const l = PERM_CARDS.map(([k, icon, t, keys]) => { const r = (keys ? keys.map((q) => all.find((x) => x.key === q)).filter(Boolean) : all.filter((x) => x.key.startsWith('t_ph') && left.has(x))); r.forEach((x) => left.delete(x)); return r.length ? group(k, icon, t, r) + (k === 'money' ? '<section class="gfp-card" data-limits></section>' : '') : ''; });
+        return l.join('') + (left.size ? group('other', 'dots', 'Other', [...left]) : ''); };
+      const plug = (c) => group('plugin:' + c.id, 'plug', c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
+      const plugs = () => (d.plugins && d.plugins.length ? d.plugins.map(plug).join('') : '<section class="gfp-card">' + P.head('plug', 'Plugins', 'gls-h2') + '<p class="gls-sub">No plugins connected yet. <button type="button" class="gls-lnk" data-plugins>Open Plugins</button></p></section>');
       const kept = (g, key) => { if (!g.plugin) return d.permissions[key]; const c = (d.plugins || []).find((x) => x.id === g.plugin), t = c && c.tools.find((x) => x.name === g.tool); return t ? t.mode : ''; };
       function paint() {
-        wrap.innerHTML = '<div class="gls-ph"><h1>Permissions</h1></div><p class="gls-sub">What your Mates may do on their own. Ask shows you a card first. For all your Mates.</p><p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>' +
-          (d ? group('What Mate does for you', d.list || []) + '<div data-limits></div>' + group('Its tools', d.tools || []) + plugs() + '<div data-rules></div>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+        wrap.innerHTML = '<div class="gls-ph"><h1>Permissions</h1></div><p class="gls-sub">What your Mates may do on their own.</p><p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>' +
+          (d ? '<div class="gfp-grid">' + byCard() + plugs() + '</div><div data-rules></div>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+        wrap.querySelectorAll('.gfp-card[data-card]').forEach((c) => { P.fit(c, 'li'); const m = c.querySelector('.gfp-more'); if (m) m.onclick = () => { const k = c.dataset.card, go = !opened.has(k); if (go) opened.add(k); else opened.delete(k); P.open(c, go); c.scrollIntoView({ block: 'nearest' }); }; });
         { const b = wrap.querySelector('[data-plugins]'); if (b) b.onclick = () => X.plugins(); }
         { const l = wrap.querySelector('[data-limits]'); if (l && window.MateShop) window.MateShop.limits(l, { call, at: '/projects/' + MAIN + '/purchases' }); }
         { const r = wrap.querySelector('[data-rules]'); if (r && X.rules) X.rules(r); } // (watching each run, and your own rules: coder.js)

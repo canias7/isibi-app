@@ -57,11 +57,11 @@ test("TN2 in the browser: no numbers under any row; Browser rows list their tool
     const names = await browserRow.locator(".cd-tl-names").textContent();
     assert.match(names, /navigate/); assert.doesNotMatch(names, /\d/);
     // (The tool rows: the Permissions page of 2026-12-15 also has command, folder and connector rows below them.)
-    assert.equal(await page.$$eval('.cd-pm-fold[data-pm-fold^="g:"] .cd-tl-row', (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
+    assert.equal(await page.$$eval('.cd-pm-fold[data-pm-fold^="g:"] .cd-tl-row', (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector(".gfp-sw") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="read"] .cd-tl-names', (x) => x.length), 0, "a one-tool row lists nothing");
     // (Agent: no row since 2026-12-11, always allowed.)
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="agent"]', (x) => x.length), 0);
-    for (const id of ["write", "artifact"]) assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="' + id + '"] select option', (o) => o.map((x) => x.value)), ["ask", "allow", "deny"], id + " keeps Never");
+    for (const id of ["write", "artifact"]) assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="' + id + '"] input[type=radio]', (o) => o.map((x) => x.value)), ["allow", "ask", "deny"], id + " keeps Never");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -16,6 +16,7 @@ import { mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, rowChoices, rowDefault, changeToolChoice } from "../container/coder-toolchoices.mjs";
+import { pmPick } from "./pm-open-all.mjs";
 // (The Permissions page of 2026-12-15 gets each row with what it offers and starts on in each list, as the Worker sends it.)
 const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 const toolStore = { choices: {}, posts: [] };
@@ -582,16 +583,16 @@ test("SP-hookcheck the Permissions page's Editing safety hook scripts row (2026-
       toolStore.choices = {}; toolStore.posts = [];
       const { p, errors, shot, close } = await site(browser, { dark });
       await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-      const sel = '.cd-tl-row[data-tool="special:hookScripts"] select';
-      assert.equal(await until(p, (q) => { const x = document.querySelector(q); return x ? x.value : false; }, sel), "ask");
-      assert.deepEqual(await p.$$eval(sel + " option", (o) => o.map((x) => x.value)), ["ask", "deny"]);
+      const sel = '.cd-tl-row[data-tool="special:hookScripts"]';
+      assert.equal(await until(p, (q) => { const x = document.querySelector(q); return x ? x.value : false; }, sel + " input:checked"), "ask");
+      assert.deepEqual(await p.$$eval(sel + " input[type=radio]", (o) => o.map((x) => x.value)), ["ask", "deny"]);
       assert.equal(await p.$("#cdTlHookCheck"), null, "the old switch is gone");
       // (Special permissions fold since 2026-12-17: opened to show and pick the row.)
-      await p.evaluate(() => { const f = document.querySelector('.cd-pm-fold[data-pm-fold="special"]'); if (f && !f.classList.contains("is-open")) f.querySelector(".cd-pm-fh").click(); });
+      await p.evaluate(() => { const f = document.querySelector('.cd-pm-fold[data-pm-fold="special"]'); if (f && !f.classList.contains("is-open")) f.querySelector(".gfp-more").click(); });
       await p.$eval(sel, (x) => x.closest(".cd-tl-row").scrollIntoView({ block: "center" }));
       await shot("17-permissions-hook-scripts");
       if (!dark) {
-        await p.selectOption(sel, "deny");
+        await pmPick(p, sel, "deny");
         await p.waitForFunction(() => /Editing safety hook scripts/.test((document.querySelector(".cd-tl-saved") || {}).textContent || ""));
         assert.deepEqual(toolStore.posts.map((b) => [b.id, b.value]), [["special:hookScripts", "deny"]]);
         await shot("18-permissions-hook-scripts-never");

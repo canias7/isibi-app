@@ -168,17 +168,20 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     g.answer = (m, path) => (m === "POST" && path.endsWith("/permissions") ? { status: 500, body: { error: "Not now." } } : null);
     await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await p.waitForFunction(() => document.querySelector('[name="buy"][value="allow"]').checked && !document.querySelector(".gls-page .gls-err").hidden); assert.equal(await p.innerText(".gls-page .gls-err"), "Not now.");
     // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
-    const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.nextElementSibling.querySelectorAll(".gls-perm").length]));
-    assert.deepEqual(await heads(), [["What Mate does for you", FIRST_ROWS.length], ["Spending limits", 0], ["Its tools", ALL_KEYS.length - FIRST_ROWS.length], ["Plugins", 0]]);
-    assert.deepEqual(await p.$$eval(".gls-page .gls-list:first-of-type b", (l) => l.map((b) => b.textContent)), ["Buy or pay", "Book or reserve", "Send messages or emails", "Make phone calls", "Join meetings", "Post or publish", "Sign up or subscribe", "Delete or cancel", "Change account settings", "Change passwords and security", "Close an account", "Share your personal details", "Sign in with saved logins", "Repeating schedules", "Change or remove schedules", "Wake-ups", "Start on eventsCloud"], "only in the cloud: said on its row");
+    const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.closest(".gfp-card").querySelectorAll(".gls-perm").length]));
+    const H = await heads(); assert.deepEqual(H.map((h) => h[0]), ["Money and bookings", "Spending limits", "Messages and posts", "Your accounts", "Web and browser", "Files", "Schedules", "Computer", "Pictures, videos and pages", "In the chat", "Helpers and other Mates", "Your phone", "Plugins"], "a card for each subject, no Other"); assert.equal(H.reduce((n, h) => n + h[1], 0), ALL_KEYS.length);
+    // A long card shows three rows and Show all; the switch's chosen one shows its word, the others their sign.
+    const seen = () => p.$$eval('[data-card="accounts"] li', (l) => l.filter((r) => r.getClientRects().length).length); assert.equal(await seen(), 3); await p.click('[data-card="accounts"] .gfp-more'); assert.equal(await seen(), 8); assert.equal(await p.innerText('[data-card="accounts"] .gfp-more'), "Show less"); await p.click('[data-card="accounts"] .gfp-more'); assert.equal(await seen(), 3);
+    assert.deepEqual((await p.$$eval('.gls-perm:has([name="send"]) label', (l) => l.map((x) => x.innerText.trim()))).filter((x) => /[A-Z]/.test(x)), ["Allow"]);
+    assert.match(await p.textContent('li:has([name="events"])'), /Start on events\s*Cloud/, "only in the cloud: said on its row");
     assert.match(await p.innerText(".gls-page"), /No plugins connected yet\. Open Plugins/);
     const plugins = [{ id: "c1", name: "Gmail", tools: [{ name: "send", label: "Send an email", hint: "Sends it", mode: "allow" }, { name: "pay", label: "Pay", hint: "", mode: "ask", always: true }] }, { id: "c2", name: "Calendar", tools: [{ name: "add", label: "Add an event", hint: "", mode: "deny" }] }];
     g.plugins = plugins; g.answer = (m, path, b) => { if (m === "POST" && path.endsWith("/permissions") && b && b.plugin) plugins.find((x) => x.id === b.plugin).tools.find((x) => x.name === b.tool).mode = b.mode; return null; };
-    await p.click(".gls-nv button:text-is('Schedule')"); await p.click("#glsPerm"); await p.waitForSelector('.gls-perm[data-plugin="c1"]'); assert.deepEqual((await heads()).slice(3), [["Gmail", 2], ["Calendar", 1]]);
+    await p.click(".gls-nv button:text-is('Schedule')"); await p.click("#glsPerm"); await p.waitForSelector('.gls-perm[data-plugin="c1"]'); assert.deepEqual((await heads()).slice(-2), [["Gmail", 2], ["Calendar", 1]]);
     assert.equal(await p.isDisabled('[name="plugin:c1:pay"][value="allow"]'), true); assert.match(await p.innerText(".gls-page"), /It asks every time\./);
     await p.click('.gls-perm label:has([name="plugin:c1:send"][value="deny"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="plugin:c1:send"][value="deny"]'); return i.checked && !i.closest("fieldset").disabled; });
     assert.deepEqual(g.posts.at(-1)[2], { plugin: "c1", tool: "send", mode: "deny" }); assert.equal(plugins[0].tools[0].mode, "deny");
-    await p.setViewportSize({ width: 390, height: 800 }); assert.deepEqual((await heads()).map((h) => h[0]), ["What Mate does for you", "Spending limits", "Its tools", "Gmail", "Calendar"]); assert.equal(await p.evaluate(() => { const w = document.querySelector(".gls-page"); return w.scrollWidth <= w.clientWidth; }), true);
+    await p.setViewportSize({ width: 390, height: 800 }); assert.deepEqual((await heads()).map((h) => h[0]).slice(-2), ["Gmail", "Calendar"]); assert.equal(await p.evaluate(() => { const w = document.querySelector(".gls-page"); return w.scrollWidth <= w.clientWidth; }), true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -190,7 +190,7 @@ test("CF7 the switch is a saved choice (on, off, default) and reaches the machin
 test("CF8 the page: the Permissions page's switch under Connectors (a switch, not a tick box), the card's Send and Don't send, and the guide", () => {
   assert.match(PUBLIC, /id="cdPmConnFile" aria-label="Ask before sending a file to a connector"/);
   assert.match(PUBLIC, /class="cd-switch" role="switch" id="cdPmConnFile"/);
-  assert.match(PUBLIC, /'<h3 class="cd-pm-h3">Connectors<\/h3>' \+ connFileHTML\(\)/);
+  assert.match(PUBLIC, /foldHTML\('conns', 'Connectors', 'plug', connFileHTML\(\)/);
   assert.match(PUBLIC, /if \(e\.tool === 'connector_file'\) return \[\['yes', 'Send'\], \['no', 'Don\\u2019t send'\]\];/);
   assert.match(PUBLIC, /saveChoice\('connFileAsk'/);
   assert.match(DOCS, /Ask before sending a file to a connector/);

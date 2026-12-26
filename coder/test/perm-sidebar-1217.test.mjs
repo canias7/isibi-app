@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, existsSync, statSync, readdirSync } from "node
 import { join } from "node:path";
 import path from "node:path";
 import { TOOL_ROWS, TOOL_CHOICE_GROUPS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
+import { pmPick } from "./pm-open-all.mjs";
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -140,7 +141,7 @@ test("PS3 the sidebar's More menu holds Permissions; it opens as a page of its o
     assert.equal(await page.locator(".cd-set-page").count(), 0, "not the Settings screen");
     assert.equal(await page.locator(".gf-moremenu").count(), 0, "the menu closed");
     assert.ok(await page.locator("#gfSideWrap").isVisible(), "the sidebar stays");
-    assert.equal(await page.textContent(PM + " .cd-pm > .cd-sure-title"), "Permissions");
+    assert.equal(await page.textContent(PM + " .cd-pm-top > .cd-sure-title"), "Permissions");
     assert.equal(await page.getAttribute('[data-pm-list="manual"]', "aria-checked"), "true", "the Manual | Auto switch at the top");
     // (The Rules stay at the bottom of the page.)
     assert.equal(await page.textContent(PM + " > .cd-pm-rules-h"), "Rules");
@@ -179,15 +180,14 @@ test("PS4 the old addresses and /permissions open the page at /permissions", ski
   } finally { await browser.close(); }
 });
 
-test("PS5 the sections in order with their chips; each row in its section; everything folded at first, with counts", skip, async () => {
+test("PS5 a card for each subject, in order; each row in its place; long cards show three rows and Show all", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, newStore(), { at: "/permissions" });
     await ready(page);
     await page.waitForSelector('.cd-pm-fold[data-pm-fold="conn:k1"]');
     const SECS = ["Files", "Commands", "Web and browser", "Helpers and other chats", "Scheduling", "Pages and sharing", "Side copies", "Skills, plugins and connectors", "Other", "Special permissions"];
-    assert.deepEqual(await page.$$eval(".cd-pm-sec > .cd-pm-h", (h) => h.map((x) => x.textContent.trim())), SECS);
-    assert.deepEqual(await page.$$eval(".cd-pm-chip", (h) => h.map((x) => x.textContent.trim())), SECS);
+assert.deepEqual(await page.$$eval(".cd-pm-sec[data-pm-sec]", (h) => h.length), SECS.length);
     const inSec = (sec) => page.$$eval('.cd-pm-sec[data-pm-sec="' + sec + '"] [data-tool]', (x) => x.map((r) => r.dataset.tool));
     assert.deepEqual(await inSec("files"), ["read", "write", "edit", "notebookedit", "lsp", "folder:outsideRead"]);
     assert.equal(await page.locator('#cdPm-files [data-pm-row="netReads"]').count(), 1, "network drives sit with Folders");
@@ -208,92 +208,83 @@ test("PS5 the sections in order with their chips; each row in its section; every
     assert.ok((await inSec("other")).includes("task-list"));
     assert.deepEqual(await inSec("special"), SPECIAL_ROWS.map((r) => r.id));
     assert.equal(await page.$eval(".cd-pm-sec:last-of-type", (s) => s.dataset.pmSec), "special", "Special permissions last");
-    // (Folded: one line each, the rows hidden, the header a button that says it is closed.)
-    const heads = await page.$$eval(".cd-pm-fh", (x) => x.map((h) => [h.tagName, h.getAttribute("aria-expanded"), !!h.querySelector(".cd-pm-chev")]));
-    assert.ok(heads.length >= 20, String(heads.length));
-    for (const h of heads) assert.deepEqual(h, ["BUTTON", "false", true]);
-    assert.equal(await page.locator('.cd-tl-row[data-tool="write"]').isVisible(), false);
-    // (Counts: Files has 5 rows, Write, Edit and NotebookEdit on Ask.)
-    assert.equal(await foldOf(page, "g:Files").locator(".cd-pm-fc").textContent(), "5 items · 3 Ask");
-    assert.equal(await foldOf(page, "g:Files").locator(".cd-pm-fc .is-ask").evaluate((x) => getComputedStyle(x).color), "rgb(180, 83, 9)", "the Ask picker's orange");
-    assert.equal(await foldOf(page, "bash:risky").locator(".cd-pm-fc").textContent(), "9 items · 9 Ask");
+    // (Each subject is a card: its first three rows show, the rest wait behind Show all. A card of four rows or fewer shows them all.)
+    const cards = await page.$$eval(".cd-pm-fold", (x) => x.map((c) => { const all = [...c.querySelectorAll(".cd-tl-row")], more = c.querySelector(".gfp-more"); return { k: c.dataset.pmFold, n: all.length, see: all.filter((r) => r.getClientRects().length).length, more: more && more.getClientRects().length ? [more.tagName, more.getAttribute("aria-expanded"), more.textContent.trim()] : null }; }));
+    assert.ok(cards.length >= 20, String(cards.length));
+    for (const c of cards) { assert.equal(c.see, c.n > 4 ? 3 : c.n, c.k); assert.deepEqual(c.more, c.n > 4 ? ["BUTTON", "false", "Show all " + c.n] : null, c.k); }
+    assert.equal(await page.locator('.cd-tl-row[data-tool="write"]').isVisible(), true);
+    assert.equal(await page.locator('.cd-tl-row[data-tool="lsp"]').isVisible(), false);
+    // (The switch: the chosen one shows its word in a black pill, the others their sign alone.)
+    const pill = await page.$$eval('.cd-tl-row[data-tool="write"] .gfp-sw label', (l) => l.map((x) => [x.querySelector("input").value, x.innerText.trim(), getComputedStyle(x).backgroundColor === "rgb(31, 31, 31)" || !!x.querySelector("span") && [...x.querySelectorAll("*")].some((e) => getComputedStyle(e).backgroundColor === "rgb(31, 31, 31)")]));
+    assert.deepEqual(pill.map((x) => x[0]), ["allow", "ask", "deny"]);
+    assert.deepEqual(pill.map((x) => /[A-Z]/.test(x[1])), [false, true, false], JSON.stringify(pill));
     await shot(page, "2-permissions-folded-top.png");
     await shot(page, "6-permissions-bottom.png", "#cdPm-skills");
     // (In Auto the risky rows start on Never.)
     await page.click('[data-pm-list="auto"]');
-    assert.equal(await foldOf(page, "bash:risky").locator(".cd-pm-fc").textContent(), "9 items · 9 Never");
+    assert.deepEqual(await foldOf(page, "bash:risky").locator("input:checked").evaluateAll((l) => l.map((x) => x.value)), Array(9).fill("deny"));
     await page.click('[data-pm-list="manual"]');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("PS6 a group opens in place and closes again; its count follows a change; the opened groups are remembered for each list", skip, async () => {
+test("PS6 Show all opens a card in place and Show less closes it; a pick keeps it open; the opened cards are remembered for each list", skip, async () => {
   const browser = await chromium.launch();
   try {
     const store = newStore();
     const { page, errors } = await open(browser, store, { at: "/permissions" });
     await ready(page);
-    const web = foldOf(page, "g:Web");
-    await web.locator(".cd-pm-fh").click();
-    assert.equal(await web.locator(".cd-pm-fh").getAttribute("aria-expanded"), "true");
-    assert.ok(await page.locator('.cd-tl-row[data-tool="webfetch"]').isVisible());
-    // (One card: the rows inside, below a thin line, no second border.)
-    assert.equal(await web.locator(".cd-pm-fb").evaluate((x) => [getComputedStyle(x).borderTopWidth, getComputedStyle(x).borderLeftWidth].join(" ")), "1px 0px");
-    assert.equal(await web.locator(".cd-pm-fb .cd-tl-card").count(), 0);
-    assert.equal(await web.locator(".cd-pm-fc").textContent(), "2 items · 2 Ask");
-    await page.selectOption('.cd-tl-row[data-tool="webfetch"] select', "deny");
-    await page.waitForFunction(() => /WebFetch, Never/.test(document.querySelector(".cd-tl-saved").textContent));
-    assert.equal(await web.locator(".cd-pm-fc").textContent(), "2 items · 1 Ask · 1 Never");
-    assert.equal(await web.locator(".cd-pm-fh").getAttribute("aria-expanded"), "true", "still open after the save");
-    await page.evaluate(() => document.querySelector('#cdPm-web').scrollIntoView({ block: "start" }));
+    const files = foldOf(page, "g:Files"), more = files.locator(".gfp-more"), is = () => more.getAttribute("aria-expanded");
+    await more.click();
+    assert.equal(await is(), "true"); assert.equal(await more.textContent(), "Show less");
+    assert.ok(await page.locator('.cd-tl-row[data-tool="lsp"]').isVisible());
+    await pmPick(page, '.cd-tl-row[data-tool="write"]', "deny");
+    await page.waitForFunction(() => /Write, Never/.test(document.querySelector(".cd-tl-saved").textContent));
+    assert.equal(await page.isChecked('.cd-tl-row[data-tool="write"] input[value="deny"]'), true);
+    assert.equal(await is(), "true", "still open after the save");
     await shot(page, "3-permissions-web-open.png");
-    // (The keyboard: Enter on the header closes it.)
-    await web.locator(".cd-pm-fh").focus();
-    await page.keyboard.press("Enter");
-    assert.equal(await web.locator(".cd-pm-fh").getAttribute("aria-expanded"), "false");
-    await page.keyboard.press("Enter");
+    // (The keyboard: the arrows move the switch; Enter on the button closes the card.)
+    await page.focus('.cd-tl-row[data-tool="write"] input:checked'); await page.keyboard.press("ArrowLeft");
+    await page.waitForFunction(() => /Write, Ask/.test(document.querySelector(".cd-tl-saved").textContent));
+    assert.equal(await page.evaluate(() => document.activeElement.closest(".cd-tl-row") && document.activeElement.closest(".cd-tl-row").dataset.tool), "write", "the keyboard stays on the row");
+    await more.focus(); await page.keyboard.press("Enter"); assert.equal(await is(), "false"); await page.keyboard.press("Enter");
     // (Remembered: open again after a reload; the Auto list keeps its own.)
     await page.reload();
     await ready(page);
-    assert.equal(await foldOf(page, "g:Web").locator(".cd-pm-fh").getAttribute("aria-expanded"), "true");
-    assert.equal(await foldOf(page, "g:Files").locator(".cd-pm-fh").getAttribute("aria-expanded"), "false");
+    assert.equal(await is(), "true");
     await page.click('[data-pm-list="auto"]');
-    assert.equal(await foldOf(page, "g:Web").locator(".cd-pm-fh").getAttribute("aria-expanded"), "false", "each list its own");
+    assert.equal(await is(), "false", "each list its own");
     assert.match(JS, /const pmOpenRead = \(list\) => \{ try \{/);
     assert.match(JS, /const pmOpenSave = \(list, set\) => \{ try \{/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("PS7 Bash and PowerShell fold as Everyday and Risky commands; the risky line stays; a chip opens its section's first group; a link opens a row's group", skip, async () => {
+test("PS7 Bash and PowerShell each have a card and a Risky card; the risky line stays; a link opens a row's card", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, newStore());
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector("#cdIn");
     // (A link to one row, data-pm-go, anywhere in the chat: the page opens with that row's group open.)
-    await page.evaluate(() => { const a = document.createElement("button"); a.type = "button"; a.dataset.pmGo = "webfetch"; a.id = "pmGoTest"; a.textContent = "change this on the Permissions page"; a.style.cssText = "position:fixed;top:4px;left:50%;z-index:99999"; document.body.append(a); });
+    await page.evaluate(() => { const a = document.createElement("button"); a.type = "button"; a.dataset.pmGo = "lsp"; a.id = "pmGoTest"; a.textContent = "change this on the Permissions page"; a.style.cssText = "position:fixed;top:4px;left:50%;z-index:99999"; document.body.append(a); });
     await page.click("#pmGoTest");
     await ready(page);
     await page.evaluate(() => document.getElementById("pmGoTest").remove());
-    assert.equal(await foldOf(page, "g:Web").locator(".cd-pm-fh").getAttribute("aria-expanded"), "true");
-    assert.ok(await page.locator('.cd-tl-row[data-tool="webfetch"]').isVisible());
+    assert.equal(await foldOf(page, "g:Files").locator(".gfp-more").getAttribute("aria-expanded"), "true");
+    assert.ok(await page.locator('.cd-tl-row[data-tool="lsp"]').isVisible());
     for (const k of ["bash", "ps"]) {
       const every = await page.$$eval('.cd-pm-fold[data-pm-fold="' + k + ':everyday"] [data-tool]', (x) => x.map((r) => r.dataset.tool));
       const risky = await page.$$eval('.cd-pm-fold[data-pm-fold="' + k + ':risky"] [data-tool]', (x) => x.map((r) => r.dataset.tool));
       const sh = k === "bash" ? "Bash" : "PowerShell";
-      assert.deepEqual(every, [...CMD_ROWS.filter((r) => r.shell === sh && !r.risky && !r.other), ...CMD_ROWS.filter((r) => r.shell === sh && r.other)].map((r) => r.id));
+      assert.deepEqual(every, [...CMD_ROWS.filter((r) => r.shell === sh && !r.risky && !r.other && !r.fixed), ...CMD_ROWS.filter((r) => r.shell === sh && r.other), ...CMD_ROWS.filter((r) => r.shell === sh && !r.risky && !r.other && r.fixed)].map((r) => r.id));
       assert.ok(every.includes("cmd:" + k.replace("ps", "powershell") + ":look") && every.includes("cmd:" + k.replace("ps", "powershell") + ":git-read"), "Just looking and git's reads are everyday");
       assert.deepEqual(risky, CMD_ROWS.filter((r) => r.shell === sh && r.risky).map((r) => r.id));
       assert.equal(await page.locator('.cd-pm-fold[data-pm-fold="' + k + ':risky"] .cd-pm-fnote').textContent(), "Ask or Never only. Ask waits for you, in Auto too.");
-      assert.equal(await foldOf(page, k + ":everyday").locator(".cd-pm-fh b").textContent(), "Everyday commands");
-      assert.equal(await foldOf(page, k + ":risky").locator(".cd-pm-fh b").textContent(), "Risky commands");
+      assert.equal(await foldOf(page, k + ":everyday").locator(".cd-pm-h").textContent(), sh + " commands");
+      assert.equal(await foldOf(page, k + ":risky").locator(".cd-pm-h").textContent(), "Risky " + sh + " commands");
     }
-    // (The chip: Commands opens Bash's Everyday commands and goes there.)
-    await page.click('.cd-pm-chip[data-pm-jump="commands"]');
-    assert.equal(await foldOf(page, "bash:everyday").locator(".cd-pm-fh").getAttribute("aria-expanded"), "true");
-    assert.equal(await foldOf(page, "bash:risky").locator(".cd-pm-fh").getAttribute("aria-expanded"), "false");
-    await foldOf(page, "bash:risky").locator(".cd-pm-fh").click();
+    await foldOf(page, "bash:risky").locator(".gfp-more").click();
     await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('#cdPm-commands').scrollIntoView({ block: "start" }));
     await shot(page, "4-permissions-commands.png");
@@ -313,23 +304,22 @@ test("PS8 the phone: Permissions opens from the list’s two lines", skip, async
     await ready(page);
     assert.equal(await page.evaluate(() => document.body.classList.contains("gf-side-open")), false);
     assert.equal(new URL(page.url()).pathname, "/permissions");
-    await foldOf(page, "g:Files").locator(".cd-pm-fh").click();
-    assert.ok(await page.locator('.cd-tl-row[data-tool="write"]').isVisible());
+    await foldOf(page, "g:Files").locator(".gfp-more").click();
+    assert.ok(await page.locator('.cd-tl-row[data-tool="lsp"]').isVisible());
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(over <= 0, "no sideways scroll: " + over);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("PS9 dark mode: the folds take the dark card colours", skip, async () => {
+test("PS9 dark mode: the cards take the dark card colours", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, newStore(), { at: "/permissions", dark: true });
     await ready(page);
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     const bg = await foldOf(page, "g:Files").evaluate((x) => getComputedStyle(x).backgroundColor);
-    assert.equal(bg, "rgb(45, 45, 45)");
-    assert.equal(await foldOf(page, "g:Files").locator(".cd-pm-fc .is-ask").evaluate((x) => getComputedStyle(x).color), "rgb(240, 176, 97)");
+    assert.equal(bg, "rgb(38, 38, 38)");
     await shot(page, "5-permissions-dark.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

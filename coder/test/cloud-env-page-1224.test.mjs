@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { isAppPath } from "../src/coder-page.mjs";
 import { environmentRoutes } from "../src/coder-envroutes.mjs";
 import { bucketOf, rig } from "./fixtures/cloud-rig.mjs";
+import { pmPick } from "./pm-open-all.mjs";
 
 let chromium = null;
 for (const from of [import.meta.url, "/home/user/isibi-app/coder/desktop/package.json"]) if (!chromium) try { chromium = createRequire(from)("playwright").chromium; } catch { chromium = null; }
@@ -132,7 +133,7 @@ test("Settings, Permissions: a quiet Local or Cloud beside what only one of them
         const signs = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".cd-pm .cd-tl-row")].map((x) => [x.dataset.tool || x.dataset.pmRow || "", (x.querySelector(".cd-pm-on") || { textContent: "" }).textContent])));
         if (user === "u3") { assert.ok(Object.values(signs).every((x) => !x)); assert.equal(await p.$("#cdPm-github"), null); continue; }
         for (const [id, on] of Object.entries({ "cmd:powershell:git-commit": "Local", readchat: "Local", opensplitview: "Local", repl: "Local", netReads: "Local", sbxInside: "Local", undo: "Cloud", "github:push_branch": "Cloud", read: "", "folder:outsideRead": "", "cmd:bash:git-push": "", listagents: "" })) assert.equal(signs[id], on, id);
-        await p.selectOption('[data-tool="github:push_branch"] select', "deny"); await p.waitForFunction(() => /Saved: Push branch, Never/.test(document.querySelector(".cd-tl-saved").textContent));
+        await pmPick(p, '[data-tool="github:push_branch"]', where === "web" ? "deny" : "allow"); await p.waitForFunction((w) => document.querySelector(".cd-tl-saved").textContent === "Saved: Push branch, " + w, where === "web" ? "Never" : "Always allow");
         const tag = where + (dark ? "-dark" : "");
         for (const [name, sel] of [["helpers", '[data-tool="readchat"]'], ["ps", '[data-tool="cmd:powershell:git-commit"]'], ["github", "#cdPm-github"]]) { await p.evaluate((x) => document.querySelector(x).scrollIntoView({ block: "center" }), sel); await shot(p, "perms-" + name + "-" + tag); }
         assert.deepEqual(await fits(p, ".cd-pm-on"), []); assert.deepEqual(o.errors, []);

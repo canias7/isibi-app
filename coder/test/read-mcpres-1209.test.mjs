@@ -342,8 +342,8 @@ test("RD22 in the browser: the Tools page shows Connector files with Ask, Always
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await p.waitForFunction(() => document.body.textContent.includes("Connector files"));
     await openAllFolds(p); // (the page's groups fold since 2026-12-17)
-    await p.waitForSelector('.cd-tl-row[data-tool="connector-files"] select');
-    const got = await p.evaluate(() => { const r = document.querySelector('.cd-tl-row[data-tool="connector-files"]'); r.scrollIntoView({ block: "center" }); return { text: r.textContent, opts: [...r.querySelector("select").options].map((o) => o.textContent.trim()) }; });
+    await p.waitForSelector('.cd-tl-row[data-tool="connector-files"] input:checked');
+    const got = await p.evaluate(() => { const r = document.querySelector('.cd-tl-row[data-tool="connector-files"]'); r.scrollIntoView({ block: "center" }); return { text: r.textContent, opts: [...r.querySelectorAll("input[type=radio]")].map((o) => o.getAttribute("aria-label")) }; });
     assert.match(got.text, /List and read a connector's files/);
     assert.ok(["Ask", "Always allow", "Never"].every((w) => got.opts.some((o) => o.startsWith(w))), JSON.stringify(got.opts));
     if (process.env.RD_SHOTS) await p.screenshot({ path: SHOTS + "tools-connector-files-1209.png" });

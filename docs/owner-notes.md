@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: One Permissions design for Mates and Coder (not live yet)
+
+- **Both pages look the same now:** one white card for each subject, two side by side on a computer and one under the other on a phone.
+- **Each row has a small switch** instead of a drop-down: ✓, ? and ✕. The chosen one is black and says its word: Allow, Ask or Never.
+- **Long cards show three rows** and "Show all". Coder remembers the cards a person opened.
+- **Coder keeps Manual and Auto**, top right. Its row of buttons, its counts and its folded lines are gone.
+- **What can be chosen is the same as before.** A choice that can't be changed shows a small lock.
+- Fixed on the way: with the keyboard, a change now stays on the row it was made on.
+
 ## 2026-12-26: The same + and tiles in Coder's chat box (not live yet)
 
 - **The + in Coder's box** opens the same small menu as in a Mate's: Camera, Photos and Files on a phone, Photos and Files on a computer. It opens above the box and the running tasks' line.

@@ -4270,7 +4270,7 @@
               gh.busy = '';
               if (x.status === 200 && x.data && x.data.choices) { gh.choices = x.data.choices; st.note = 'Saved. It applies from the next message in each chat.'; } else st.note = (x.data && x.data.error) || 'That choice could not be saved.';
               paint();
-              const back = page.querySelector('[data-ghtool="' + id + '"] select'); if (back) back.focus();
+              const back = page.querySelector('[data-ghtool="' + id + '"] input:checked'); if (back) back.focus({ preventScroll: true });
             };
           });
           return;
@@ -13240,6 +13240,8 @@
   // chats, Scheduling, Pages and sharing, Side copies, Skills, plugins and connectors (one group per connector), Other, and
   // Special permissions last. Every group is one line that opens in place, with how many rows it holds and how many are on
   // Ask or Never; all start folded, and the groups opened are remembered on this computer, for each list.
+  // (Since 2026-12-26 each group is a card, in two columns, with its first rows and a Show all: perm-cards.js, the same as Mates'.)
+  const PM_ICON = { Files: 'file', 'Running and stopping': 'stop', Commands: 'term', Web: 'globe', Browser: 'globe', Helpers: 'folk', Scheduling: 'clock', Sharing: 'share', 'Side copies': 'copy', 'Loading skills': 'star', 'Plugins and connectors': 'plug', 'Connector files': 'file', Connectors: 'plug', 'Plugins and skills': 'plug' };
   const PM_SECTIONS = [['files', 'Files'], ['commands', 'Commands'], ['web', 'Web and browser'], ['helpers', 'Helpers and other chats'], ['sched', 'Scheduling'], ['sharing', 'Pages and sharing'], ['side', 'Side copies'], ['skills', 'Skills, plugins and connectors'], ['other', 'Other'], ['special', 'Special permissions']];
   // (Each group of the server's rows, by its section. A group the page does not know goes to Other, so no row is lost.)
   const PM_GROUP_SEC = { Files: 'files', 'Running and stopping': 'commands', Commands: 'commands', Web: 'web', Browser: 'web', Helpers: 'helpers', Scheduling: 'sched', Sharing: 'sharing', 'Side copies': 'side', 'Loading skills': 'skills', 'Plugins and connectors': 'skills', 'Connector files': 'skills', Connectors: 'skills', 'Plugins and skills': 'skills', Other: 'other' };
@@ -13250,9 +13252,6 @@
   const pmOpenSave = (list, set) => { try { localStorage.setItem(PM_OPEN_KEY + list, JSON.stringify([...set].slice(0, 200))); } catch (e) { /* not kept */ } };
   // (Windows shows PowerShell's commands first; a Mac, Linux or the plain web Bash's. The desktop app says which computer.)
   const pmWinFirst = () => { if (!DESKTOP_LOCAL) return false; const p = sbxPlatform(); return p ? p === 'win32' : /^Win/i.test(String((typeof navigator !== 'undefined' && navigator.platform) || '')); };
-  const PM_CHEV = '<svg class="cd-pm-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
-  /** A group's count, "5 items · 3 Ask · 1 Never", from its rows' values now. */
-  const pmCountHTML = (vals) => { const n = vals.length, a = vals.filter((v) => v === 'ask').length, d = vals.filter((v) => v === 'deny').length; return n + (n === 1 ? ' item' : ' items') + (a ? ' · <span class="is-ask">' + a + ' Ask</span>' : '') + (d ? ' · <span class="is-deny">' + d + ' Never</span>' : ''); };
   async function showTools(focus) {
     const r = await call('/tool-choices');
     if (r.status !== 200 || !r.data || !Array.isArray(r.data.rows)) { S.error = (r.data && r.data.error) || 'The Permissions page could not be opened.'; return draw(); }
@@ -13262,7 +13261,7 @@
     // (LOCAL OR CLOUD, 2026-12-24: a quiet sign beside a row only one of them has; `gh`, the built-in GitHub tools of cloud chats.)
     const cloudToo = r.data.cloud === true, gh = cloudToo && Array.isArray(r.data.cloudGithub) ? r.data.cloudGithub : [];
     const onHTML = (on) => (cloudToo && (on === 'local' || on === 'cloud') ? ' <span class="cd-pm-on" data-tip="' + (on === 'local' ? 'Only in chats on your computer' : 'Only in cloud chats') + '">' + (on === 'local' ? 'Local' : 'Cloud') + '</span>' : '');
-    let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
+    let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', want = '', saved = '', savedT = 0;
     let list = S.pmList === 'auto' ? 'auto' : 'manual';
     let opened = pmOpenRead(list);
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
@@ -13283,65 +13282,56 @@
     const key = (e) => { if (e.key === 'Escape') { const open = box.querySelector('.cd-ti.show'); if (open) open.classList.remove('show'); else close(); } };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); else if (!e.target.closest('.cd-ti')) box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); };
-    const LOCK = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+    const PC = window.gfPerm;
     const keyOf = (id) => (list === 'auto' && !String(id).startsWith('github:') ? 'auto:' + id : id);
     const offerOf = (t) => (t.offer && Array.isArray(t.offer[list]) ? t.offer[list] : t.choices || ['ask', 'allow', 'deny']);
     const nowOf = (t) => { const v = choices[keyOf(t.id)], offer = offerOf(t); return v && offer.includes(v) ? v : (t.start && t.start[list]) || t.def || offer[0]; };
     const valOf = (t) => t.fixed || nowOf(t);
     const flash = (what) => { saved = what; clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); };
     const tipHTML = (name, tip, id) => (tip ? '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(name) + '" data-tip-id="' + esc(id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(tip) + '</span></span>' : '');
-    const wasHTML = (w) => (w ? '<span class="cd-pm-was">was in ' + esc(w) + '</span>' : '');
-    const lockedHTML = (name, v) => '<span class="cd-tl-pick cd-tl-locked is-' + esc(v) + '" data-tip="' + esc(name) + ' is always allowed" aria-label="' + esc(name) + ': ' + NAMES[v] + ', locked">' + LOCK + ' ' + NAMES[v] + '</span>';
-    const pickHTML = (attrs, label, offer, now, off, greyed) => '<label class="cd-tl-pick is-' + esc(now) + '"><select ' + attrs + ' aria-label="' + esc(label) + '"' + (off ? ' disabled' : '') + '>' +
-      (greyed ? ['allow', ...offer.filter((k) => k !== 'allow')] : offer).map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + (greyed && k === 'allow' ? ' disabled' : '') + '>' + NAMES[k] + '</option>').join('') + '</select></label>';
+    const lockedHTML = (name, v) => PC.locked(name, v, name + ' is always ' + (v === 'ask' ? 'on Ask' : 'allowed'));
+    const pickHTML = (attrs, label, offer, now, off, greyed) => PC.pick({ attrs, label, offer, now, off, grey: greyed ? ['allow'] : null, cls: 'cd-tl-pick is-' + now });
     // (A row of a list: a tool, a command, a special permission. Data-tool is its id, as on the Tools page before.)
     const rowHTML = (t, extra = '') => {
-      const now = nowOf(t);
-      return '<div class="cd-tl-row' + (t.risky ? ' is-risky' : '') + (t.other ? ' cd-pm-other' : '') + (t.special ? ' cd-pm-special' : '') + '" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) + tipHTML(t.name, t.tip, t.id) + onHTML(t.on) + wasHTML(t.was) + (t.risky ? '<span class="cd-pm-risk">Risky</span>' : '') + '</b>' +
+      const now = busy === t.id && want ? want : nowOf(t);
+      return '<div class="cd-tl-row' + (t.risky ? ' is-risky' : '') + (t.other ? ' cd-pm-other' : '') + (t.special ? ' cd-pm-special' : '') + '" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) + tipHTML(t.name, t.tip, t.id) + onHTML(t.on) + (t.risky ? '<span class="cd-pm-risk">Risky</span>' : '') + '</b>' +
         '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + extra + '</div>' +
         (t.fixed ? lockedHTML(t.name, t.fixed) : pickHTML('data-pick', t.name, offerOf(t), now, busy === t.id)) + '</div>';
     };
-    // (A group: one white line with a chevron, its name and its count; open, its rows below a thin line, in the same card.)
-    let foldN = 0;
-    const foldHTML = (k, name, vals, inner, attrs = '') => {
-      const on = opened.has(k), id = 'cdPmF' + (++foldN);
-      return '<div class="cd-pm-fold' + (on ? ' is-open' : '') + '" data-pm-fold="' + esc(k) + '"' + attrs + '><button type="button" class="cd-pm-fh" aria-expanded="' + on + '" aria-controls="' + id + '">' + PM_CHEV + '<b>' + esc(name) + '</b><span class="cd-pm-fc">' + pmCountHTML(vals) + '</span></button>' +
-        '<div class="cd-pm-fb" id="' + id + '" role="region" aria-label="' + esc(name) + '">' + inner + '</div></div>';
-    };
-    const secHTML = (id, title, lede, inner) => (inner ? '<section class="cd-pm-sec" id="cdPm-' + id + '" data-pm-sec="' + id + '"><h2 class="cd-pm-h">' + (id === 'special' ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>' : '') + esc(title) + '</h2>' + (lede ? '<p class="cd-pm-lede">' + lede + '</p>' : '') + inner + '</section>' : '');
+    // (A group: a card with its sign and its name, its first rows, and Show all for the rest.)
+    const foldHTML = (k, name, icon, inner, attrs = '') => '<section class="cd-pm-fold gfp-card' + (opened.has(k) ? ' is-open' : '') + '" data-pm-fold="' + esc(k) + '"' + attrs + '>' + PC.head(icon, name, 'cd-pm-h') + '<div class="cd-pm-fb">' + inner + '</div>' + PC.more(0, opened.has(k)) + '</section>';
+    const secHTML = (id, inner) => (inner ? '<div class="cd-pm-sec" id="cdPm-' + id + '" data-pm-sec="' + id + '">' + inner + '</div>' : '');
     const listName = () => (list === 'auto' ? 'Auto' : 'Manual');
-    const listLede = () => (list === 'auto' ? 'Your Auto list. Always allow: Coder may use it, and the safety checker stops what looks risky. Never: Coder can’t use it.' : 'Your Manual list. Always allow: runs with no card. Ask: Coder asks you first. Never: Coder can’t use it.');
-    const groupsHTML = (sec) => groups.filter((g) => pmSecOf(g) === sec).map((g) => { const ls = rows.filter((t) => t.group === g); return ls.length ? foldHTML('g:' + g, g, ls.map(valOf), ls.map((t) => rowHTML(t)).join('')) : ''; }).join('');
+    const listLede = () => (list === 'auto' ? 'What Coder may do on its own in chats on Auto. A safety check still stops what looks risky.' : 'What Coder may do on its own in chats on Manual.');
+    const groupsHTML = (sec) => groups.filter((g) => pmSecOf(g) === sec).map((g) => { const ls = rows.filter((t) => t.group === g); return ls.length ? foldHTML('g:' + g, g, PM_ICON[g] || 'dots', ls.map((t) => rowHTML(t)).join('')) : ''; }).join('');
     const shellHTML = (shell) => {
       const k = shell === 'Bash' ? 'bash' : 'ps';
       const ls = cmds.filter((c) => c.shell === shell);
       if (!ls.length) return '';
-      const every = [...ls.filter((c) => !c.risky && !c.other), ...ls.filter((c) => c.other)], risky = ls.filter((c) => c.risky);
+      const every = [...ls.filter((c) => !c.risky && !c.other && !c.fixed), ...ls.filter((c) => c.other), ...ls.filter((c) => !c.risky && !c.other && c.fixed)], risky = ls.filter((c) => c.risky);
       const sbxNote = shell === 'Bash' && sbxAuto && list === 'manual' ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '';
       const lede = shell === 'Bash' ? 'Commands on Mac and Linux, and in Git Bash on Windows. A command that only looks always runs.' : 'Commands in PowerShell on Windows.';
-      return '<div class="cd-pm-shell" id="cdPm-' + k + '" data-pm-shell="' + k + '"><h3 class="cd-pm-h3">' + esc(shell) + ' commands</h3><p class="cd-pm-lede">' + esc(lede) + '</p>' +
-        foldHTML(k + ':everyday', 'Everyday commands', every.map(valOf), every.map((c) => rowHTML(c, c.other ? sbxNote : '')).join('')) +
-        (risky.length ? foldHTML(k + ':risky', 'Risky commands', risky.map(valOf), '<p class="cd-pm-fnote">Ask or Never only. Ask waits for you, in Auto too.</p>' + risky.map((c) => rowHTML(c)).join(''), ' data-pm-risky="' + k + '"') : '') + '</div>';
+      return '<div class="cd-pm-shell" id="cdPm-' + k + '" data-pm-shell="' + k + '">' +
+        foldHTML(k + ':everyday', shell + ' commands', 'term', '<p class="cd-pm-fnote">' + esc(lede) + '</p>' + every.map((c) => rowHTML(c, c.other ? sbxNote : '')).join('')) +
+        (risky.length ? foldHTML(k + ':risky', 'Risky ' + shell + ' commands', 'warn', '<p class="cd-pm-fnote">Ask or Never only. Ask waits for you, in Auto too.</p>' + risky.map((c) => rowHTML(c)).join(''), ' data-pm-risky="' + k + '"') : '') + '</div>';
     };
     const connVal = (t) => (t.perm === 'block' ? 'deny' : t.perm === 'allow' && !t.always ? 'allow' : 'ask');
-    const ghHTML = () => (gh.length ? foldHTML('github', 'GitHub', gh.map(valOf), '<p class="cd-pm-fnote">Coder’s built-in GitHub tools. The same in every mode.</p>' + gh.map((t) => rowHTML(t)).join(''), ' id="cdPm-github"') : '');
+    const ghHTML = () => (gh.length ? foldHTML('github', 'GitHub', 'copy', '<p class="cd-pm-fnote">Coder’s built-in GitHub tools. The same in every mode.</p>' + gh.map((t) => rowHTML(t)).join(''), ' id="cdPm-github"') : '');
+    const connTools = () => (conns || []).filter((c) => Array.isArray(c.tools) && c.tools.length);
+    const connFact = () => (connErr ? esc(connErr) : !conns ? 'Reading your connectors…' : !connTools().length ? 'No connectors with tools yet. Add one on Plugins, then Connectors.' : 'Each connector’s choices are the same in Manual and Auto. Connectors on this computer keep theirs on Plugins, then Connectors.');
     const connHTML = () => {
-      if (connErr) return '<p class="cd-set-fact">' + esc(connErr) + '</p>';
-      if (!conns) return '<p class="cd-set-fact">Reading your connectors…</p>';
-      const withTools = conns.filter((c) => Array.isArray(c.tools) && c.tools.length);
-      if (!withTools.length) return '<p class="cd-set-fact cd-pm-empty">No connectors with tools yet. Add one on Plugins, then Connectors.</p>';
-      return withTools.map((c) => foldHTML('conn:' + c.id, c.name, c.tools.map(connVal), c.tools.map((t) => {
-        const now = connVal(t), name = t.title || t.name;
+      return connTools().map((c) => foldHTML('conn:' + c.id, c.name, 'plug', c.tools.map((t) => {
+        const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = t.title || t.name;
         return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
           pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';
-      }).join(''), ' data-pm-conn="' + esc(c.id) + '"')).join('') + '<p class="cd-set-fact">The same in every mode: the Manual and Auto lists share these. Connectors on this computer keep their choices on Plugins, then Connectors.</p>';
+      }).join(''), ' data-pm-conn="' + esc(c.id) + '"')).join('');
     };
-    const prefSelHTML = (pref, label, opts, now) => '<label class="cd-tl-pick is-' + esc(now) + '"><select data-pref="' + pref + '" aria-label="' + esc(label) + '"' + (!prefs || busy === pref ? ' disabled' : '') + '>' + opts.map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') + '</select></label>';
+    const prefSelHTML = (pref, label, opts, now) => pickHTML('data-pref="' + pref + '"', label, opts, now, !prefs || busy === pref);
     // (Reading files outside this chat's folders: a row in each list, the owner 2026-12-15; it took General's switch's place.)
     const foldersHTML = () => {
       const net = prefs && prefs.netReads === 'allow' ? 'allow' : 'ask';
-      return foldHTML('folders', 'Folders', [...folders.map(valOf), net], '<p class="cd-pm-fnote">Which folders Coder works in, and what it may read beyond them.</p>' +
-        folders.map((t) => rowHTML(t.id === 'folder:outsideRead' ? { ...t, was: 'General' } : t)).join('') + '<div class="cd-tl-row" data-pm-row="netReads"><div class="cd-tl-t"><b>Reading from network drives' + onHTML('local') + wasHTML('General') + '</b><small>Reading or searching a network path, like \\\\server\\share or /net/…</small></div>' +
+      return foldHTML('folders', 'Folders', 'folder', '<p class="cd-pm-fnote">Which folders Coder works in, and what it may read beyond them.</p>' +
+        folders.map((t) => rowHTML(t)).join('') + '<div class="cd-tl-row" data-pm-row="netReads"><div class="cd-tl-t"><b>Reading from network drives' + onHTML('local') + '</b><small>Reading or searching a network path, like \\\\server\\share or /net/…</small></div>' +
         prefSelHTML('netReads', 'Reading from network drives', ['ask', 'allow'], net) + '</div>' +
         '<p class="cd-set-fact">Working folders and Trust this folder’s settings are under Rules, at the bottom of this page.</p>', ' id="cdPm-folders"');
     };
@@ -13350,11 +13340,11 @@
       const fact = sbxNot || (!sbx ? 'Reading this folder’s sandbox…' : cantStart ? 'The sandbox cannot start on this computer. Commands run without it.' : !cfg.enabled ? 'The sandbox is off for this folder. Type /sandbox in a chat to turn it on.' : '');
       const off = !!sbxNot || !sbx || cantStart || !cfg.enabled || sbxBusy;
       const inside = cfg.autoAllow ? 'allow' : 'ask', outside = cfg.allowUnsandboxed === false ? 'deny' : 'ask';
-      return foldHTML('sbx', 'Sandbox', [inside, outside, 'ask'], '<p class="cd-pm-fnote">For this folder’s sandbox. Turning the sandbox on or off, and its Allowed sites, stay in the /sandbox panel.</p>' +
+      return foldHTML('sbx', 'Sandbox', 'box', '<p class="cd-pm-fnote">For this folder’s sandbox. Turning the sandbox on or off, and its Allowed sites, stay in the /sandbox panel.</p>' +
         (fact ? '<p class="cd-set-fact" id="cdPmSbxFact">' + esc(fact) + '</p>' : '') +
-        '<div class="cd-tl-row" data-pm-row="sbxInside"><div class="cd-tl-t"><b>Commands inside the sandbox' + onHTML('local') + wasHTML('Sandbox, Mode') + '</b><small>A command that runs fenced in: changes files only in this folder, reaches only allowed sites</small></div>' + pickHTML('data-sbx="inside"', 'Commands inside the sandbox', ['ask', 'allow'], inside, off) + '</div>' +
-        '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + onHTML('local') + wasHTML('Sandbox, Mode') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
-        '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands' + onHTML('local') + '</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>', ' id="cdPm-sbx"');
+        '<div class="cd-tl-row" data-pm-row="sbxInside"><div class="cd-tl-t"><b>Commands inside the sandbox' + onHTML('local') + '</b><small>A command that runs fenced in: changes files only in this folder, reaches only allowed sites</small></div>' + pickHTML('data-sbx="inside"', 'Commands inside the sandbox', ['ask', 'allow'], inside, off) + '</div>' +
+        '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + onHTML('local') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
+        '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands' + onHTML('local') + '</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div>' + PC.locked('Other sites from sandboxed commands', 'ask') + '</div>', ' id="cdPm-sbx"');
     };
     // (ASK BEFORE SENDING A FILE TO A CONNECTOR, 2026-12-19, the owner: "Yes, add a setting for it. To ask or not ask"; on by
     // default. The same in every mode, like the connectors' rows; the reference app's "Approve files sent to a connector".)
@@ -13364,7 +13354,7 @@
       const guardOn = choices.guardAll !== 'off';
       const checker = specials.find((x) => x.id === 'special:checker'), rest = specials.filter((x) => x.id !== 'special:checker');
       if (!specials.length) return '';
-      return foldHTML('special', 'Special permissions', specials.map(valOf), (checker ? rowHTML(checker) : '') +
+      return foldHTML('special', 'Special permissions', 'shield', '<p class="cd-pm-fnote">Ask or Never only. Ask waits for you, in Auto too.</p>' + (checker ? rowHTML(checker) : '') +
         '<div class="cd-tl-row cd-pm-subrow"><div class="cd-tl-t"><b>Check every Always allow command</b><small>On: the safety checker also looks at each command a row above lets run. Off: it looks only at Any other command.</small></div>' +
           '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll" aria-label="Check every Always allow command"' + (guardOn ? ' checked' : '') + (busy === 'guardAll' ? ' disabled' : '') + '></label></div>' +
         rest.map((t) => rowHTML(t)).join(''));
@@ -13376,35 +13366,21 @@
         files: groupsHTML('files') + foldersHTML(),
         commands: shells.map(shellHTML).join('') + groupsHTML('commands') + sbxHTML(),
         web: groupsHTML('web'), helpers: groupsHTML('helpers'), sched: groupsHTML('sched'), sharing: groupsHTML('sharing'), side: groupsHTML('side'),
-        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3>' + connFileHTML() + ghHTML() + '<div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
+        skills: groupsHTML('skills') + foldHTML('conns', 'Connectors', 'plug', connFileHTML() + '<p class="cd-set-fact cd-pm-connfact">' + connFact() + '</p>') + ghHTML() + '<div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
         other: groupsHTML('other'),
         special: specialHTML(),
       };
-      const lede = {
-        files: 'Reading and changing files, and which folders Coder works in.',
-        commands: 'The commands Coder runs, how it watches and stops them, and this folder’s sandbox.',
-        web: 'Reading web pages, searching the web, and Coder’s own browser.',
-        helpers: 'Helpers Coder starts for part of a job, and your other chats on this computer.',
-        sched: 'Timers in a chat, and the tasks on your Schedule page.',
-        sharing: 'Pages Coder publishes, and the files and notifications it sends you.',
-        side: 'Side copies of the code, on a branch of their own.',
-        skills: 'Loading skills, your plugins, and each connector’s tools.',
-        other: 'Everything else Coder can do.',
-        special: listName() + ' list. Ask or Never only: these never run without a person or a check. Ask waits for you, in Auto too.',
-      };
-      return PM_SECTIONS.map(([k, n]) => [k, n, secHTML(k, n, esc(lede[k]), inner[k])]).filter((x) => x[2]);
+      return PM_SECTIONS.map(([k]) => secHTML(k, inner[k])).join('');
     };
     const paint = () => {
       const main = box.closest('.cd-set-main') || box.closest('.cd-page'), keep = main ? main.scrollTop : box.scrollTop;
-      foldN = 0;
-      const secs = sectionsHTML();
-      box.innerHTML = '<div class="cd-sure-title">Permissions</div>' +
-        '<div class="cd-pm-seg" role="radiogroup" aria-label="Which list you are editing">' + [['manual', 'Manual'], ['auto', 'Auto']].map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (k === list) + '" class="cd-pm-segb' + (k === list ? ' is-on' : '') + '" data-pm-list="' + k + '">' + n + '</button>').join('') + '</div>' +
-        '<p class="cd-pm-hint">Only picks which list you’re editing. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves. ' + esc(listLede()) + '</p>' +
-        '<nav class="cd-pm-chips" aria-label="Sections">' + secs.map(([k, n]) => '<button type="button" class="cd-pm-chip' + (k === 'special' ? ' is-special' : '') + '" data-pm-jump="' + k + '">' + esc(n) + '</button>').join('') + '</nav>' +
-        (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
-        '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
-        secs.map((x) => x[2]).join('');
+      box.innerHTML = '<div class="cd-pm-top"><div class="cd-sure-title">Permissions</div>' +
+        '<div class="cd-pm-seg" role="radiogroup" aria-label="Which list you are editing">' + [['manual', 'Manual'], ['auto', 'Auto']].map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (k === list) + '" class="cd-pm-segb' + (k === list ? ' is-on' : '') + '" data-pm-list="' + k + '">' + n + '</button>').join('') + '</div></div>' +
+        '<p class="cd-pm-hint">' + esc(listLede()) + '</p>' +
+        (err ? '<p class="cd-secret-err" role="alert">' + esc(err) + '</p>' : '') +
+        '<div class="cd-tl-saved gfp-sr" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
+        '<div class="gfp-grid">' + sectionsHTML() + '</div>';
+      box.querySelectorAll('.cd-pm-fold').forEach((f) => PC.fit(f, '.cd-tl-row'));
       if (main) main.scrollTop = keep; else box.scrollTop = keep;
       wire();
     };
@@ -13413,7 +13389,7 @@
       const want = on === undefined ? !opened.has(k) : !!on;
       if (want) opened.add(k); else opened.delete(k);
       pmOpenSave(list, opened);
-      box.querySelectorAll('.cd-pm-fold').forEach((f) => { if (f.dataset.pmFold !== k) return; f.classList.toggle('is-open', want); const h = f.querySelector('.cd-pm-fh'); if (h) h.setAttribute('aria-expanded', String(want)); });
+      box.querySelectorAll('.cd-pm-fold').forEach((f) => { if (f.dataset.pmFold === k) PC.open(f, want); });
     };
     // (A row asked for by a link: its group opens and the row is shown.)
     const showRow = (id) => {
@@ -13425,7 +13401,7 @@
       return true;
     };
     const saveChoice = async (id, value, what) => {
-      busy = id; err = ''; paint();
+      busy = id; want = value; err = ''; paint();
       const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value, list }) });
       busy = '';
       if (x.status === 200 && x.data && x.data.choices) {
@@ -13446,51 +13422,51 @@
     const wire = () => {
       box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
       box.querySelectorAll('[data-pm-list]').forEach((b) => { b.onclick = () => { if (b.dataset.pmList === list) return; list = S.pmList = b.dataset.pmList; opened = pmOpenRead(list); paint(); const f = box.querySelector('[data-pm-list="' + list + '"]'); if (f) f.focus(); }; });
-      // (A chip opens its section's first group and goes there.)
-      box.querySelectorAll('[data-pm-jump]').forEach((b) => { b.onclick = () => { const s = box.querySelector('#cdPm-' + b.dataset.pmJump); if (!s) return; const f = s.querySelector('.cd-pm-fold'); if (f) setFold(f.dataset.pmFold, true); s.scrollIntoView({ block: 'start', behavior: CALM() ? 'auto' : 'smooth' }); }; });
-      box.querySelectorAll('.cd-pm-fh').forEach((h) => { h.onclick = () => { const f = h.closest('.cd-pm-fold'); if (f) setFold(f.dataset.pmFold); }; });
+      box.querySelectorAll('.gfp-more').forEach((h) => { h.onclick = () => { const f = h.closest('.cd-pm-fold'); setFold(f.dataset.pmFold); f.scrollIntoView({ block: 'nearest' }); }; });
       box.querySelectorAll('.cd-ti').forEach((i) => {
         i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); if (on) i.classList.add('show'); else i.blur(); };
         i.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); i.click(); } };
       });
-      box.querySelectorAll('select[data-pick]').forEach((sel) => {
-        sel.onchange = async () => {
-          const id = sel.closest('.cd-tl-row').dataset.tool, value = sel.value;
+      // (The page is drawn again after a save: the keyboard stays on the switch it was on.)
+      const backTo = (q) => { const i = box.querySelector(q + ' input:checked'); if (i) i.focus({ preventScroll: true }); };
+      box.querySelectorAll('[data-pick]').forEach((sel) => {
+        sel.onchange = async (e) => {
+          const id = sel.closest('.cd-tl-row').dataset.tool, value = e.target.value;
           if (!value) return;
           const row = [...rows, ...cmds, ...folders, ...specials, ...gh].find((t) => t.id === id);
           await saveChoice(id, value, (row ? row.name : id) + ', ' + NAMES[value] + (id.startsWith('github:') ? '' : ' (' + listName() + ')'));
-          const back = box.querySelector('.cd-tl-row[data-tool="' + id + '"] select'); if (back) back.focus();
+          backTo('.cd-tl-row[data-tool="' + CSS.escape(id) + '"]');
         };
       });
       const ga = box.querySelector('#cdPmGuardAll');
       if (ga) ga.onchange = () => saveChoice('guardAll', ga.checked ? 'on' : 'off', 'Check every Always allow command, ' + (ga.checked ? 'On' : 'Off'));
       const cf = box.querySelector('#cdPmConnFile');
       if (cf) cf.onchange = () => saveChoice('connFileAsk', cf.checked ? 'on' : 'off', 'Ask before sending a file to a connector, ' + (cf.checked ? 'On' : 'Off'));
-      box.querySelectorAll('select[data-cpick]').forEach((sel) => {
-        sel.onchange = async () => {
-          const rw = sel.closest('.cd-pm-ctool'), cid = rw.dataset.conn, tool = rw.dataset.ctool, value = sel.value;
-          busy = 'c:' + cid + ':' + tool; err = ''; paint();
+      box.querySelectorAll('[data-cpick]').forEach((sel) => {
+        sel.onchange = async (e) => {
+          const rw = sel.closest('.cd-pm-ctool'), cid = rw.dataset.conn, tool = rw.dataset.ctool, value = e.target.value;
+          busy = 'c:' + cid + ':' + tool; want = value; err = ''; paint();
           const x = await call('/connectors/' + encodeURIComponent(cid) + '/perms', { method: 'POST', body: JSON.stringify({ tool, perm: value === 'deny' ? 'block' : value }) });
           busy = '';
           if (x.status === 200 && x.data && x.data.connector) { conns = conns.map((c) => (c.id === cid ? x.data.connector : c)); flash(tool + ', ' + NAMES[value]); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
-          paint();
+          paint(); backTo('[data-conn="' + CSS.escape(cid) + '"][data-ctool="' + CSS.escape(tool) + '"]');
         };
       });
-      box.querySelectorAll('select[data-pref]').forEach((sel) => {
-        sel.onchange = () => {
-          const k = sel.dataset.pref, v = sel.value;
-          if (k === 'netReads') return savePref('netReads', v, 'Reading from network drives, ' + NAMES[v]);
+      box.querySelectorAll('[data-pref]').forEach((sel) => {
+        sel.onchange = async (e) => {
+          const k = sel.dataset.pref, v = e.target.value;
+          if (k === 'netReads') { await savePref('netReads', v, 'Reading from network drives, ' + NAMES[v]); backTo('[data-pref="netReads"]'); }
         };
       });
-      box.querySelectorAll('select[data-sbx]').forEach((sel) => {
-        sel.onchange = async () => {
-          const which = sel.dataset.sbx, v = sel.value;
+      box.querySelectorAll('[data-sbx]').forEach((sel) => {
+        sel.onchange = async (e) => {
+          const which = sel.dataset.sbx, v = e.target.value;
           const body = which === 'inside' ? { enabled: true, autoAllow: v === 'allow' } : { allowUnsandboxed: v !== 'deny' };
           sbxBusy = true; err = ''; paint();
           const said = await sbxSave(body);
           if (said) err = said;
           else { const fresh = await sbxGet(sbxProj); if (fresh) { sbx = fresh; sbxSee(sbxChat, sbxFrom(fresh)); sbxAuto = sbxAutoNow(); } flash((which === 'inside' ? 'Commands inside the sandbox, ' : 'Running a command outside the sandbox, ') + NAMES[v]); }
-          sbxBusy = false; paint();
+          sbxBusy = false; paint(); backTo('[data-sbx="' + which + '"]');
         };
       });
     };

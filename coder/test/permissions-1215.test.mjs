@@ -18,7 +18,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { bashDecision } from "../container/coder-perms.mjs";
 import { CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, OUTSIDE_READ, withOutsideReadsPref, LISTS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, startingChoices, changeToolChoice, cleanToolChoices, applyToolChoices, rowChoices, rowDefault, keyFolderOf, keyFolderInCommand } from "../container/coder-toolchoices.mjs";
 import { setPerms } from "../src/coder-mcp.mjs";
-import { pmOpenAll, pmOpenKeys } from "./pm-open-all.mjs";
+import { pmOpenAll, pmOpenKeys, pmPick } from "./pm-open-all.mjs";
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -334,18 +334,17 @@ const openPerms = async (page) => {
 };
 const shot = async (page, name, sel) => { if (!SHOTS) return; if (sel) await page.evaluate((s) => { const e = document.querySelector(s); if (e) e.scrollIntoView({ block: "start" }); }, sel); await page.waitForTimeout(150); await page.screenshot({ path: join(SHOTS, name) }); };
 
-test("PM11 the page: the Manual | Auto switch, the chips and the sections in order (by subject since 2026-12-17, test/perm-sidebar-1217.test.mjs); no tick boxes", { skip: !chromium && "playwright not installed" }, async () => {
+test("PM11 the page: the Manual | Auto switch, a card for each subject (by subject since 2026-12-17, test/perm-sidebar-1217.test.mjs); no tick boxes", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const store = newStore();
     const { page, errors } = await open(browser, store, { scale: SHOTS ? 2 : 1 });
     await openPerms(page);
-    assert.equal(await page.textContent(".cd-pm > .cd-sure-title"), "Permissions");
-    const SECS = ["Files", "Commands", "Web and browser", "Helpers and other chats", "Scheduling", "Pages and sharing", "Side copies", "Skills, plugins and connectors", "Other", "Special permissions"];
-    assert.deepEqual(await page.$$eval(".cd-pm-sec > .cd-pm-h", (h) => h.map((x) => x.textContent.trim())), SECS);
-    assert.deepEqual(await page.$$eval(".cd-pm-chip", (h) => h.map((x) => x.textContent.trim())), SECS);
-    assert.deepEqual(await page.$$eval(".cd-pm-shell .cd-pm-h3", (h) => h.map((x) => x.textContent.trim())), ["Bash commands", "PowerShell commands"]);
-    assert.match(await page.textContent(".cd-pm-hint"), /Only picks which list you’re editing\. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves\./);
+    assert.equal(await page.textContent(".cd-pm-top > .cd-sure-title"), "Permissions");
+    const heads = await page.$$eval(".cd-pm-fold > .cd-pm-h", (h) => h.map((x) => x.textContent.trim()));
+    for (const t of ["Files", "Folders", "Bash commands", "Risky Bash commands", "PowerShell commands", "Risky PowerShell commands", "Sandbox", "Connectors", "Broker"]) assert.ok(heads.includes(t), t + ": " + heads);
+    assert.equal(heads.at(-1), "Special permissions");
+    assert.equal(await page.textContent(".cd-pm-hint"), "What Coder may do on its own in chats on Manual.");
     assert.equal(await page.getAttribute('[data-pm-list="manual"]', "aria-checked"), "true");
     // (Gone: ask_user, plan approval, the Glob and Grep switch.)
     for (const id of ["ask_user", "plan-mode", "grep", "glob", "search"]) assert.equal(await page.$('.cd-pm [data-tool="' + id + '"]'), null, id);
@@ -367,24 +366,24 @@ test("PM12 the two lists: a choice is saved in the list being edited; a risky ro
     const store = newStore();
     const { page, errors } = await open(browser, store, { scale: SHOTS ? 2 : 1 });
     await openPerms(page);
-    const opts = (id) => page.$$eval('.cd-tl-row[data-tool="' + id + '"] select option:not([disabled])', (o) => o.map((x) => x.value));
+    const opts = (id) => page.$$eval('.cd-tl-row[data-tool="' + id + '"] input[type=radio]:not([disabled])', (o) => o.map((x) => x.value));
     assert.deepEqual(await opts("cmd:bash:sudo"), ["ask", "deny"]);
     assert.deepEqual((await opts("cmd:bash:npm")).sort(), ["allow", "ask", "deny"]);
-    assert.equal(await page.$eval('.cd-tl-row[data-tool="cmd:bash:npm"] select', (s) => s.value), "ask");
-    await page.selectOption('.cd-tl-row[data-tool="cmd:bash:npm"] select', "allow");
+    assert.equal(await page.$eval('.cd-tl-row[data-tool="cmd:bash:npm"] input:checked', (s) => s.value), "ask");
+    await pmPick(page, '.cd-tl-row[data-tool="cmd:bash:npm"]', "allow");
     await page.waitForFunction(() => /npm, pnpm, yarn, Always allow \(Manual\)/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.deepEqual(store.posts.at(-1), { id: "cmd:bash:npm", value: "allow", list: "manual" });
     await page.click('[data-pm-list="auto"]');
     assert.equal(await page.getAttribute('[data-pm-list="auto"]', "aria-checked"), "true");
     assert.deepEqual((await opts("cmd:bash:npm")).sort(), ["allow", "deny"]);
     assert.deepEqual(await opts("cmd:bash:sudo"), ["ask", "deny"]);
-    assert.equal(await page.$eval('.cd-tl-row[data-tool="cmd:bash:sudo"] select', (s) => s.value), "deny");
-    await page.selectOption('.cd-tl-row[data-tool="cmd:bash:sudo"] select', "ask");
+    assert.equal(await page.$eval('.cd-tl-row[data-tool="cmd:bash:sudo"] input:checked', (s) => s.value), "deny");
+    await pmPick(page, '.cd-tl-row[data-tool="cmd:bash:sudo"]', "ask");
     await page.waitForFunction(() => /sudo, Ask \(Auto\)/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.choices["auto:cmd:bash:sudo"], "ask");
-    await page.selectOption('.cd-tl-row[data-tool="cmd:bash:sudo"] select', "deny");
+    await pmPick(page, '.cd-tl-row[data-tool="cmd:bash:sudo"]', "deny");
     await page.waitForFunction(() => /sudo, Never/.test(document.querySelector(".cd-tl-saved").textContent));
-    assert.equal(await page.$eval('.cd-tl-row[data-tool="special:checker"] select', (s) => s.value), "deny", "Auto: the checker refuses");
+    assert.equal(await page.$eval('.cd-tl-row[data-tool="special:checker"] input:checked', (s) => s.value), "deny", "Auto: the checker refuses");
     await shot(page, "2-auto-top.png");
     await shot(page, "7-special-auto.png", "#cdPm-special");
     await shot(page, "11-folders-auto.png", "#cdPm-folders");
@@ -400,13 +399,13 @@ test("PM13 connectors, folders and special rows: a maker-flagged tool's Always a
     await openPerms(page);
     const trade = '.cd-pm-ctool[data-ctool="place_trade"]';
     assert.match(await page.textContent(trade), /Broker asks to always confirm this/);
-    assert.equal(await page.$eval(trade + ' option[value="allow"]', (o) => o.disabled), true);
-    await page.selectOption(trade + " select", "deny");
+    assert.equal(await page.$eval(trade + ' input[value="allow"]', (o) => o.disabled), true);
+    await pmPick(page, trade, "deny");
     await page.waitForFunction(() => /place_trade, Never/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.deepEqual(store.connPosts.at(-1), { tool: "place_trade", perm: "block" });
     // (Connectors are the same in both lists.)
     await page.click('[data-pm-list="auto"]');
-    assert.equal(await page.$eval(trade + " select", (s) => s.value), "deny");
+    assert.equal(await page.$eval(trade + " input:checked", (s) => s.value), "deny");
     await page.click('[data-pm-list="manual"]');
     await shot(page, "5-connectors.png", "#cdPm-conn");
     // (The guard's switch, on by default.)
@@ -419,43 +418,43 @@ test("PM13 connectors, folders and special rows: a maker-flagged tool's Always a
     assert.equal(await page.$('[data-pm-row="outsideReads"]'), null, "the old special row is gone");
     assert.equal(await page.$('select[data-pref="outsideReadsAsk"]'), null);
     const rd = '#cdPm-folders .cd-tl-row[data-tool="folder:outsideRead"]';
-    assert.match(await page.textContent(rd), /Reading files outside this chat's folders.*was in General/);
-    assert.deepEqual(await page.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
-    assert.equal(await page.$eval(rd + " select", (x) => x.value), "ask");
-    await page.selectOption(rd + " select", "allow");
+    assert.match(await page.textContent(rd), /Reading files outside this chat's folders/);
+    assert.deepEqual(await page.$$eval(rd + " input[type=radio]", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
+    assert.equal(await page.$eval(rd + " input:checked", (x) => x.value), "ask");
+    await pmPick(page, rd, "allow");
     await page.waitForFunction(() => /Reading files outside this chat's folders, Always allow \(Manual\)/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.choices[OUTSIDE_READ], "allow");
     await page.click('[data-pm-list="auto"]');
     // (Auto offers Ask too since 2026-12-21, the owner: "yes add ask to auto too"; it starts on Always allow and Ask is saved
     // in the Auto list.)
-    assert.deepEqual(await page.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
-    assert.equal(await page.$eval(rd + " select", (x) => x.value), "allow");
-    await page.selectOption(rd + " select", "ask");
+    assert.deepEqual(await page.$$eval(rd + " input[type=radio]", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
+    assert.equal(await page.$eval(rd + " input:checked", (x) => x.value), "allow");
+    await pmPick(page, rd, "ask");
     await page.waitForFunction(() => /Reading files outside this chat's folders, Ask \(Auto\)/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.choices["auto:" + OUTSIDE_READ], "ask");
     if (process.env.PM_SHOT) await page.locator(rd).screenshot({ path: process.env.PM_SHOT });
-    await page.selectOption(rd + " select", "allow");
+    await pmPick(page, rd, "allow");
     await page.waitForFunction(() => /Reading files outside this chat's folders, Always allow \(Auto\)/.test(document.querySelector(".cd-tl-saved").textContent));
     const wr = '#cdPm-special .cd-tl-row[data-tool="special:outsideWrite"]';
-    assert.deepEqual(await page.$$eval(wr + " option", (o) => o.map((x) => x.value).sort()), ["ask", "deny"]);
-    assert.equal(await page.$eval(wr + " select", (x) => x.value), "ask", "Ask in Auto to start");
-    await page.selectOption(wr + " select", "deny");
+    assert.deepEqual(await page.$$eval(wr + " input[type=radio]", (o) => o.map((x) => x.value).sort()), ["ask", "deny"]);
+    assert.equal(await page.$eval(wr + " input:checked", (x) => x.value), "ask", "Ask in Auto to start");
+    await pmPick(page, wr, "deny");
     await page.waitForFunction(() => /Changing files outside this chat's folders, Never \(Auto\)/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.choices["auto:special:outsideWrite"], "deny");
     await page.click('[data-pm-list="manual"]');
-    assert.equal(await page.$eval(wr + " select", (x) => x.value), "ask");
+    assert.equal(await page.$eval(wr + " input:checked", (x) => x.value), "ask");
     // (Editing safety hook scripts: a special permission, Ask or Never, Ask in both lists; its old switch is gone.)
     assert.equal(await page.$("#cdTlHookCheck"), null);
     const hk = '#cdPm-special .cd-tl-row[data-tool="special:hookScripts"]';
-    assert.deepEqual(await page.$$eval(hk + " option", (o) => o.map((x) => x.value).sort()), ["ask", "deny"]);
-    assert.equal(await page.$eval(hk + " select", (x) => x.value), "ask");
-    await page.selectOption(hk + " select", "deny");
+    assert.deepEqual(await page.$$eval(hk + " input[type=radio]", (o) => o.map((x) => x.value).sort()), ["ask", "deny"]);
+    assert.equal(await page.$eval(hk + " input:checked", (x) => x.value), "ask");
+    await pmPick(page, hk, "deny");
     await page.waitForFunction(() => /Editing safety hook scripts, Never \(Manual\)/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.choices["special:hookScripts"], "deny");
     await page.click('[data-pm-list="auto"]');
-    assert.equal(await page.$eval(hk + " select", (x) => x.value), "ask", "Ask in Auto to start");
+    assert.equal(await page.$eval(hk + " input:checked", (x) => x.value), "ask", "Ask in Auto to start");
     await page.click('[data-pm-list="manual"]');
-    await page.selectOption('[data-pm-row="netReads"] select', "allow");
+    await pmPick(page, '[data-pm-row="netReads"]', "allow");
     await page.waitForFunction(() => /network drives, Always allow/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.prefs.netReads, "allow");
     // (General: no Refuse instead of asking, and the rows that moved are gone from it.)
@@ -480,7 +479,7 @@ test("PM14 the mode menu: Manual, Plan and Auto; Auto for a new chat; the phone 
     await openPerms(phone.page);
     const over = await phone.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(over <= 1, "no sideways scroll at phone width: " + over);
-    await shot(phone.page, "9-phone.png", ".cd-pm > .cd-sure-title");
+    await shot(phone.page, "9-phone.png", ".cd-pm-top > .cd-sure-title");
     assert.deepEqual([...errors, ...phone.errors], []);
   } finally { await browser.close(); }
 });

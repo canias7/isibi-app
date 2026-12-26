@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { openAllFolds } from "./pm-open-all.mjs";
+import { openAllFolds, pmPick } from "./pm-open-all.mjs";
 import { SHOWN_TOOL_ROWS as TOOL_ROWS, SHOWN_TOOL_GROUPS as TOOL_CHOICE_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
 const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 let chromium = null;
@@ -96,7 +96,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     const { page, errors, go } = await open(browser, store);
     await openTools(page);
     assert.equal(await page.getAttribute(".cd-pm", "aria-label"), "Permissions");
-    assert.deepEqual(await page.$$eval(T + " > .cd-pm-fh b", (x) => x.map((y) => y.textContent)), [...TOOL_CHOICE_GROUPS]);
+    assert.deepEqual(await page.$$eval(T + " > .cd-pm-h", (x) => x.map((y) => y.textContent)), [...TOOL_CHOICE_GROUPS]);
     const names = await page.$$eval(T + " .cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
     assert.equal(names.length, TOOL_ROWS.length);
     for (const n of ["Read", "WebFetch", "Browser", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
@@ -107,16 +107,16 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     for (const n of ["Push", "Auto-fix", "Pull request", "Review comments"]) assert.ok(!names.includes(n), "GitHub rows moved to the Connectors page: " + n);
     // Nothing chosen: each row shows plainly its Manual starting value, with no "(default)" label and no Reset.
     assert.equal(await page.$$eval(".cd-tl-def", (x) => x.length), 0);
-    assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.options[s.selectedIndex].text), "Ask");
-    assert.equal(await page.$eval('[data-tool="croncreate"] select', (s) => s.options[s.selectedIndex].text), "Ask", "a local chat's again (local-cron-1207); each run is a Grok call");
+    assert.equal(await page.$eval('[data-tool="write"] input:checked', (s) => s.getAttribute("aria-label")), "Ask");
+    assert.equal(await page.$eval('[data-tool="croncreate"] input:checked', (s) => s.getAttribute("aria-label")), "Ask", "a local chat's again (local-cron-1207); each run is a Grok call");
     for (const r of TOOL_ROWS.filter((x) => !x.fixed)) {
-      assert.equal(await page.$eval(T + ' [data-tool="' + r.id + '"] select', (s) => s.value), rowDefault(r, "manual"), r.id);
-      assert.deepEqual((await page.$$eval(T + ' [data-tool="' + r.id + '"] option', (o) => o.map((x) => x.value))).sort(), rowChoices(r, "manual").sort(), r.id);
+      assert.equal(await page.$eval(T + ' [data-tool="' + r.id + '"] input:checked', (s) => s.value), rowDefault(r, "manual"), r.id);
+      assert.deepEqual((await page.$$eval(T + ' [data-tool="' + r.id + '"] input[type=radio]', (o) => o.map((x) => x.value))).sort(), rowChoices(r, "manual").sort(), r.id);
     }
-    assert.equal(await page.$('[data-tool="read"] select'), null);
-    assert.match(await page.textContent('[data-tool="read"] .cd-tl-locked'), /Always allow/);
-    assert.equal(await page.$('[data-tool="write"] option[value="default"]'), null);
-    assert.match(await page.textContent(".cd-pm-hint"), /Only picks which list you’re editing\. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves\./);
+    assert.equal(await page.$('[data-tool="read"] input'), null);
+    assert.match(await page.textContent('[data-tool="read"] .gfp-sw.is-locked'), /Allow/);
+    assert.equal(await page.$('[data-tool="write"] input[value="default"]'), null);
+    assert.match(await page.textContent(".cd-pm-hint"), /What Coder may do on its own in chats on Manual\./);
     assert.doesNotMatch(await page.textContent(".cd-pm"), /\p{Extended_Pictographic}/u);
     // The "!": hidden, then shown on hover.
     const tip = '[data-tool="write"] .cd-ti-tip';
@@ -132,17 +132,17 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.isVisible('[data-tool="read"] .cd-ti-tip'), true);
     await page.evaluate(() => document.activeElement.blur());
     // A choice: Write to Never, in the Manual list.
-    await page.selectOption('[data-tool="write"] select', "deny");
-    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="write"] select'); return s && !s.disabled && s.value === "deny"; });
+    await pmPick(page, '[data-tool="write"]', "deny");
+    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="write"] input:checked'); return s && !s.matches(":disabled") && s.value === "deny"; });
     assert.deepEqual(store.posts, [{ id: "write", value: "deny", list: "manual" }]);
     assert.ok(await page.$('[data-tool="write"] .cd-tl-pick.is-deny'));
     // A reload: still Never.
     await go();
     await openTools(page);
-    assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.value), "deny");
+    assert.equal(await page.$eval('[data-tool="write"] input:checked', (s) => s.value), "deny");
     // Back to Ask: stored.
-    await page.selectOption('[data-tool="write"] select', "ask");
-    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="write"] select'); return s && !s.disabled && s.value === "ask"; });
+    await pmPick(page, '[data-tool="write"]', "ask");
+    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="write"] input:checked'); return s && !s.matches(":disabled") && s.value === "ask"; });
     assert.equal(store.choices.write, "ask");
     await page.keyboard.press("Escape");
     assert.equal(await page.$(".cd-pm"), null);
@@ -176,7 +176,7 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
     if (SHOTS) { await page.$eval('[data-tool="workflow"]', (x) => x.scrollIntoView({ block: "center" })); await page.screenshot({ path: path.join(SHOTS, "tools-phone-tooltip.png") }); }
     await page.tap('[data-tool="workflow"] .cd-ti');
     assert.equal(await page.isVisible('[data-tool="workflow"] .cd-ti-tip'), false);
-    assert.equal(await page.$eval('[data-tool="workflow"] select', (s) => s.value), "allow");
+    assert.equal(await page.$eval('[data-tool="workflow"] input:checked', (s) => s.value), "allow");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
   const b2 = await chromium.launch();
@@ -222,7 +222,7 @@ test("pages save on change, with no Done button; Tools shows a short Saved note 
     await openTools(page);
     assert.equal(await page.$(".cd-pm .cd-sure-yes, .cd-pm .cd-notify-done"), null, "no Done");
     const row = TOOL_ROWS.find((t) => rowDefault(t, "manual") === "allow" && !t.fixed);
-    await page.selectOption('.cd-tl-row[data-tool="' + row.id + '"] select', "ask");
+    await pmPick(page, '.cd-tl-row[data-tool="' + row.id + '"]', "ask");
     await page.waitForFunction(() => /Saved: /.test(document.querySelector(".cd-tl-saved").textContent));
     assert.deepEqual(store.posts, [{ id: row.id, value: "ask", list: "manual" }], "saved at once, no button");
     assert.match(await page.textContent(".cd-tl-saved"), new RegExp("Saved: " + row.name + ", Ask \\(Manual\\)"));

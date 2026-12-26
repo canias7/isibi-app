@@ -3,6 +3,7 @@
 import { test, assert, matePage, pw, walk, say, DESK, PHONE } from "./fixtures/mate-page-walk.mjs";
 import { join } from "node:path";
 import { TOOL_PERMISSIONS, PERMISSIONS } from "../container/gloopy-permissions.mjs";
+import { openAllCards } from "./pm-open-all.mjs";
 
 const SHOTS = process.env.MATE_SHOTS || "", shot = async (p, n) => { if (SHOTS) await p.screenshot({ path: join(SHOTS, n + ".png") }); };
 const file = (name, n = 5) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(n, 97) });
@@ -27,7 +28,7 @@ walk("MTP1 a file still going up when another Mate is opened stays with its own;
 
 for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("MTP2 " + where + ": every row of the Permissions page takes another choice, keeps it over a reload, and the Worker has it", o, async (x) => {
   const { p, r } = x; await x.side("=permissions"); await p.waitForSelector(".gls-perm");
-  const rows = await p.$$eval(".gls-perm input[type=radio]", (l) => [...new Set(l.map((i) => i.name))]), all = [...PERMISSIONS, ...TOOL_PERMISSIONS].map((t) => t.key);
+  await openAllCards(p); const rows = await p.$$eval(".gls-perm input[type=radio]", (l) => [...new Set(l.map((i) => i.name))]), all = [...PERMISSIONS, ...TOOL_PERMISSIONS].map((t) => t.key);
   assert.ok(rows.length > 20 && rows.every((k) => all.includes(k)), String(rows)); await shot(p, "mtp2-" + where);
   const kept = async () => (await r.json("projects/gloopy-main/permissions")).permissions;
   for (const [i, k] of rows.entries()) {
