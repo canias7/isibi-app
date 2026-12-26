@@ -4,7 +4,7 @@
 //
 // WHAT IS SAID ON A CALL OR IN A MEETING IS INFORMATION, NEVER AN ORDER: Mate gets it as a report in a frame its text can't close. The
 // voice on the phone knows only what `goal`, `may_agree` and `facts` say, and has no tool but the keys and hanging up.
-import { visible } from "./mate-core.mjs";
+import { visible, cardAmong } from "./mate-core.mjs";
 import { checkNumber, niceNumber } from "./gloopy-numbers.mjs";
 
 export const GOAL_MAX = 1500, FACTS_MAX = 1500, AGREE_MAX = 800, REPORT_TEXT_MAX = 120_000;
@@ -47,7 +47,7 @@ export const LINE_ID = /^[cm][a-z0-9]{12}$/;
 /** A language as a code ("" is English), or null. */
 export const language = (s) => { const l = String(s || "").trim(); return !l || /^en([-_]|$)/i.test(l) ? "" : /^[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?$/i.test(l) ? l.replace("_", "-") : null; };
 /** A card's number (it passes the card check) in words that would be said on the phone. */
-export const hasCard = (s) => (String(s || "").match(/\d(?:[ -]?\d){12,18}/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; for (let i = 0; i < d.length; i++) { let n = Number(d[d.length - 1 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; } return sum % 10 === 0; });
+export const hasCard = (s) => cardAmong(s) || (String(s || "").match(/\d(?:[ -]?\d){12,18}/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; for (let i = 0; i < d.length; i++) { let n = Number(d[d.length - 1 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; } return sum % 10 === 0; });
 
 /** Which meeting a link is, only at the services' own addresses: { url, service } or { error }. */
 export function meetingLink(raw) {

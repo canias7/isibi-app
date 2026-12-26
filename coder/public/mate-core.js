@@ -223,7 +223,17 @@ export function sameIdea(a, b) {
 // ── MEMORY BROUGHT FROM ANOTHER ASSISTANT ──
 export const IMPORT_ASK = "Export what you remember about me, so I can bring it to another assistant. List every memory and every fact you know about me from our conversations: my name, where I live, work, family and pets, what I like and dislike, how I want answers written, my projects, and anything I asked you to remember. Write one fact per line, each starting with a dash, in plain words, as close to my own words as you can. Don't sum up or leave anything out. Leave out passwords, card numbers, keys and codes.";
 const SECRET = [/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abprs]|AKIA|AIza|ya29|eyJ)[-_A-Za-z0-9.]{12,}/, /-----BEGIN [A-Z ]*KEY/, /\b(?:password|passcode|passphrase|pin(?: code| number)?|secret key|api key|access token|cvv|cvc|social security(?: number)?|ssn)\b\s*(?:is|=|:)\s*\S+/i, /\b\d{3}-\d{2}-\d{4}\b/];
-const cardLike = (s) => (s.match(/\b(?:\d[ -]?){13,19}\b/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; [...d].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; }); return sum % 10 === 0; });
+/** A card's number with more digits after or before it (its expiry date, its code), which read as one long number passed no check. */
+export const cardAmong = (s) => (String(s || "").match(/\d+(?:[ -]\d+)+/g) || []).some((run) => {
+  const g = run.split(/[ -]/);
+  return g.some((_, i) => [[16], [15], [4, 4, 4, 4], [4, 6, 5]].some((shape) => {
+    if (!shape.every((n, k) => (g[i + k] || "").length === n)) return false;
+    const d = g.slice(i, i + shape.length).join(""); let sum = 0;
+    [...d].reverse().forEach((c, k) => { let n = Number(c); if (k % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; });
+    return /^[2-6]/.test(d) && sum % 10 === 0;
+  }));
+});
+const cardLike = (s) => cardAmong(s) || (s.match(/\b(?:\d[ -]?){13,19}\b/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; [...d].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; }); return sum % 10 === 0; });
 /** Whether a text looks as if it holds a password, a key or a card number. */
 export const looksSecret = (s) => SECRET.some((r) => r.test(String(s || ""))) || cardLike(String(s || ""));
 export const FACT_MAX = 400, FACTS_MAX = 200;
