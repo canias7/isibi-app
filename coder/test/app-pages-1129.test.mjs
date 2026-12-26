@@ -39,9 +39,10 @@ test("real files, /docs and the API are not taken over", async () => {
 test("the page opens the sidebar's panels as pages with their own addresses", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   // (Notifications and Appearance are sections of General since 2026-12-13.)
-  for (const k of ["permissions", "connectors", "profile"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
-  assert.match(js, /PAGE\.mount\(wrap, 'settings'/); // (the dead GitHub part of this page left on 2026-12-13)
-  assert.match(js, /history\.pushState\(null, '', want/);
+  for (const k of ["permissions", "connectors"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
+  // (Settings' own pages share two builders since 2026-12-26: each mounts under the key it was asked for.)
+  assert.equal(js.split("PAGE.mount(wrap, at, () =>").length, 3);
+  assert.match(js, /'replaceState' : 'pushState'\]\(how === 'up' \? \{ up: 1 \} : null, '', want/);
   assert.match(js, /addEventListener\('popstate'/);
   assert.doesNotMatch(js, /CoderProjectsUI|cdSideProjects/, "Projects removed (2026-11-29)");
   assert.match(readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8"), /P\.mount\(page, key\(t0\)/);
@@ -106,7 +107,7 @@ test("pages: Permissions opens from the sidebar's More as a page with its addres
     await shot(page, "tools");
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector(".cd-page .cd-settings");
-    assert.equal(at(page), "/settings/general");
+    assert.equal(at(page), "/settings/coder"); // (Coder settings, a page of its own since 2026-12-26)
     assert.equal(await page.$$eval(".cd-page", (x) => x.length), 1, "one page at a time");
     await page.goBack();
     await page.waitForSelector(".cd-page .cd-tools");

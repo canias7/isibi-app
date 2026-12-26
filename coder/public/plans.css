@@ -57,17 +57,16 @@ html[data-theme="dark"] { --pl-bg: #262626; --pl-ln: #3a3a3a; --pl-tx: #efefef; 
 .pl-say h2 { font-size: 22px; }
 .pl-say p { color: var(--pl-dm); }
 .pl-box { margin: 0 0 14px; display: grid; gap: 8px; }
-.pl-uset { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.pl-uset span { color: var(--pl-dm); font-size: 13.5px; }
+.pl-page .pl-box { border: 0; border-radius: 20px; padding: 18px 20px; margin-bottom: 12px; background: var(--ac-box); }
+.pl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; } .pl-page .pl-box.pl-head { display: flex; } .pl-head > div:first-child { flex: 1; min-width: 0; } .pl-head h2 { font-size: 18px; font-weight: 650; } .pl-head p { color: var(--pl-dm); } .pl-page .pl-head p.pl-warn { color: var(--pl-tx); font-weight: 500; }
+.pl-hr { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; } .pl-hr span { color: var(--pl-dm); } .pl-hr b { font-size: 16px; font-weight: 650; color: var(--pl-tx); } .pl-hr .pl-btn { border-radius: 20px; padding: 8px 18px; font-weight: 600; }
+.pl-uset { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .pl-uset span { color: var(--pl-dm); font-size: 13.5px; }
+@media (max-width: 760px) { .pl-page .pl-box { border-radius: 24px; padding: 17px 18px; font-size: 16px; } .pl-head { flex-direction: column; gap: 4px; } .pl-head h2 { font-size: 19px; } .pl-hr { align-items: stretch; align-self: stretch; gap: 14px; } .pl-hr .pl-btn { min-height: 44px; border-radius: 22px; font-size: 16px; } }
 .pl-use { display: grid; gap: 6px; padding: 8px 0; }
 .pl-use b, .pl-sw b { font-weight: 500; }
 .pl-bar { height: 8px; border-radius: 4px; background: var(--pl-tr); overflow: hidden; }
 .pl-bar i { display: block; height: 100%; min-width: 2px; border-radius: 4px; background: var(--pl-dk); }
-.pl-bar i.is-near { background: var(--pl-near); }
 .pl-bar i.is-full { background: var(--pl-bad); }
-.pl-parts { list-style: none; margin: 4px 0 0; padding: 8px 0 0; border-top: 1px solid var(--pl-ln); display: grid; gap: 4px; font-size: 13.5px; }
-.pl-parts li { display: flex; justify-content: space-between; }
-.pl-parts li span:last-child { color: var(--pl-dm); }
 .pl-sw { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0; }
 .pl-sw > span { display: grid; gap: 2px; }
 .pl-sw small, .pl-use small { font-size: 12.5px; line-height: 1.45; }

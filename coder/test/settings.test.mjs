@@ -122,12 +122,10 @@ test("CD380c the page: Settings in the gear's menu opens a dialog with the three
   // (Connectors sits between Settings and Notifications since the connectors work was merged, 2026-11-13.)
   // (The gear opens the settings screen since 2026-12-11; this page is its General section.)
   assert.match(read("public/app.js"), /\$\('gfGear'\)\.addEventListener\('click', openSettings\);/);
-  assert.match(read("public/coder.js"), /\['settings', 'General', 'general'\]/);
+  assert.match(read("public/coder.js"), /settings: \['Coder settings', 'coder', 'general'\]/); // (a page of General since 2026-12-26)
   const page = read("public/coder.js");
-  // (Opened by the view that is showing: the page has Coder's and Gloopy's, each listening; merged 2026-11-13.)
-  // (In Gloopy's tab, Gloopy's own Settings: owner, 2026-11-13, "fix 2".)
-  // (changed 2026-12-19: in the desktop app Settings opens on General; Profile is the voice view's.)
-  assert.match(page, /window\.addEventListener\('gf:settings', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) \{ if \(GLOOPY\) showGloopySettings\(\); else if \(DESKTOP_VOICE\) showSettings\(\); else showProfile\(\); \} \}\);/);
+  // (One Settings for the whole app since 2026-12-26: the page itself listens, once.)
+  assert.ok(page.includes("window.addEventListener('gf:settings', () => P.open('set'));"));
   assert.match(page, /const BG_HOURS = \[2, 4, 8, 12, 24\], DISK_GIB = \[0, 1, 2, 5, 10, 20\], MEM_GIB = \[0, 1, 2, 4, 8\];/);
   assert.match(page, /body: JSON\.stringify\(\{ prefs: \{ \[field\]: value \} \}\)/);
   for (const words of ["Longest one may run", "Stopping one also stops what it started in the background", "Warn Coder when the disk has less than", "<summary>Advanced</summary>"]) assert.ok(page.includes(words), words);

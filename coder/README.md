@@ -82,32 +82,40 @@ plugin format other people publish; `.coder-plugin/` is read first), the page ru
 `window.claude` API, and the hook/plugin variables `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT`,
 `CLAUDE_PLUGIN_DATA`, `CLAUDE_ENV_FILE` that third-party hooks and plugins expect.
 
-## The settings screen (2026-12-11, as of 2026-12-13)
+## The account card and Settings (2026-12-26)
 
-The gear, the avatar and the name at the bottom of the sidebar open a full-page settings screen (`PAGE.mountSet` in
-`public/coder.js`). While it is open, `body.cd-set-open` hides the sidebar and the screen's own left menu takes its place.
-It has three sections (`SET_MENU`): **Profile** (`showProfile`, `/settings/profile`), **General** (`showSettings()`,
-`/settings/general`: notifications, appearance, and the app's other settings, Remote Control among them) and
-**Permissions** (`showTools()` with `showRules()` appended under a heading by `PAGE.appendNext`, `/settings/permissions`).
-Each address is served by `APP_PATHS` in `src/coder-page.mjs`. "Back to app" and Escape return to the address the screen
-was opened from. The theme (Light, Dark) is `window.gfTheme` in `public/app.js`, saved in the browser's `gf_theme`.
+**A computer.** The name at the bottom left opens a card above it (`gfAccount.card`, `public/account.js`): photo, name, email, Edit
+profile; with teams on, the tabs Business and Personal with everyone's seats and Add a seat; with plans on, the month's use at the
+bottom. The gear opens Settings, a page over the whole window (`PAGE.mountSet` in `public/coder.js`, `body.cd-set-open`): its list on
+the left (Team for a team's Owner, Plan and usage with plans on, General, Help, Sign out at the bottom), the picked page on the
+right, 640px wide. The arrow goes back to the chat it was opened from, a page under another has its own arrow, and Escape goes one
+step back.
 
-What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
-- Notifications and Appearance are inside General (2026-12-13): `/notifications`, `/settings/notifications`,
-  `/appearance` and `/settings/appearance` open General.
-- Memory is its own page in the sidebar (2026-12-13, owner: "put memory in left side bar instead of settings"):
-  `/memory`; `/settings/memory` opens it.
-- Connectors live only on the Plugins page's Connectors tab (2026-12-12): `/plugins/connectors`; `/connectors` and
-  `/settings/connectors` open it.
-- GitHub left Settings (2026-12-13): Code review and Auto-fix are on Plugins, Connectors, GitHub; `/settings/github`
-  opens Connectors.
-- `/tools`, `/permissions`, `/permission-rules` and `/settings/tools` open Permissions; `/settings` opens Profile.
-- In the desktop app (2026-12-19, voice first stage 3) there is no Profile section (`NO_PROFILE`, when the page has the
-  desktop's voice bridge): Settings opens on General, and `/settings` and `/settings/profile` open General. Profile is the
-  voice view's Profile panel. The website keeps it.
+**A phone.** The last tab is the profile (`who()` in `public/phone-view.js`): the name at the top, the gear, the photo and Edit
+profile. With teams on the name opens Business and Personal from the bottom (`gfAccount.sheet`). The gear opens the same list and
+the same pages, each a screen of its own. With plans on a short bar under the tabs says the month's use (`#acUse`).
 
-The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
-`HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
+The pages are in one table, `SETS` in `PAGE` (its key, title, address and the page above it), and each address is in the three
+lists that a test keeps the same (`APP_PATHS` in `src/coder-page.mjs`, `desktop/preload.js`, `desktop/links.js`):
+
+| Page | Drawn by | Address |
+|---|---|---|
+| Settings' list (a phone's), General, Help | `account.js` | `/settings`, `/settings/general`, `/settings/help` |
+| Team, and what it leads to | `team-pages.js` | `/settings/team`, `/team/...` |
+| Plan and usage | `plans.js` | `/settings/plan` |
+| Notifications, Appearance, Voice, Coder settings | `showSettings(part)` in `coder.js` | `/settings/notifications`, `.../appearance`, `.../voice`, `.../coder` |
+| Mate settings | `showGloopySettings` in `coder.js` | `/gloopy/settings` |
+| Edit profile, Two-step sign-in, Delete account | `showProfile(part)` in `coder.js` | `/settings/profile`, `.../two-step`, `.../delete-account` |
+| Report a problem | `feedbackForm` in `coder.js` | `/settings/report` |
+
+`/config` and `/settings` typed in a chat open Coder settings; Cmd+, opens Settings. Permissions is not in Settings: it is in the
+sidebar (behind the two lines on a phone), and Mates' own rules are at the end of it. The addresses of before still lead somewhere
+(`OLD` in `PAGE`): `/settings/memory`, `/settings/connectors`, `/settings/github`, `/settings/permissions`, `/notifications`, `/team/settings`.
+
+**Contact support** shows in Help only once `SUPPORT_ADDRESS` at the top of `public/account.js` has an address. **The month's use for
+Mates and Coder apart** shows once the plan's answer (`/api/coder/plan`) has `split: { mates, coder }`, each a percent of the month's
+amount. `gfAccount.openSeat(uid)` is where a press on somebody else's seat arrives; it opens nothing yet. Tests:
+`test/account-1226.test.mjs`, `test/settings-screen-1211.test.mjs`.
 
 ## Where a local chat's history is kept: on its computer (2026-12-24)
 

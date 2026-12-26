@@ -136,42 +136,45 @@
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
     const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
-    ['', '/people', '/person', '/usage', '/shared', '/billing', '/settings', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
+    ['', '/people', '/person', '/usage', '/shared', '/billing', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
     PATHS.messages = '/messages'; // (the team's Messages: messages.js, 2026-12-25)
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
     PATHS.pconnectors = '/plugins/connectors';
-    // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
-    // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
-    // (THE DESKTOP APP HAS NO PROFILE HERE, owner 2026-12-19: it moved to the voice view's Profile panel; Settings opens on
-    // General there. The website keeps it.)
-    const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice); // (in the new layout, one-view.js, it is here again)
-    const SET_MENU = [
-      // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
-      ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
-      // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
-      // (THE NEW LAYOUT, on in the app since 2026-12-23, one-view.js: Permissions is here, as its sidebar has no More.)
-      ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity'], ['plan', 'Plan and usage', 'plan']]],
-      // (PLAN AND USAGE, 2026-12-25, plans.js: listed only once plans are switched on.)
-      // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
-      // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
-      // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
-      // (GitHub left Settings on 2026-12-13, owner: Code review and Auto-fix are on Plugins > Connectors > GitHub; /settings/github opens Connectors.)
-    ];
+    // THE SETTINGS SCREEN (2026-12-11; one list for the whole app since 2026-12-26, account.js): a full page in place of the app, its own list at
+    // the left on a computer, each page at /settings/<name>. A phone has the list as a page of its own (`set`). Each: name, address, the one it is under.
+    // (THE DESKTOP APP BEFORE THE NEW LAYOUT has the profile, two-step sign-in and the deletions in its voice view: 2026-12-19.)
+    const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
+    const SETS = {
+      set: ['Settings', '', ''], 'set-team': ['Team', 'team', 'set'], plan: ['Plan and usage', 'plan', 'set'], general: ['General', 'general', 'set'], help: ['Help', 'help', 'set'],
+      notifications: ['Notifications', 'notifications', 'general'], appearance: ['Appearance', 'appearance', 'general'], voice: ['Voice', 'voice', 'general'],
+      settings: ['Coder settings', 'coder', 'general'], activity: ['Activity', 'activity', 'settings'], 'mate-settings': ['Mate settings', 'mate', 'general'],
+      ...(NO_PROFILE ? {} : { profile: ['Edit profile', 'profile', ''], 'two-step': ['Two-step sign-in', 'two-step', 'general'], 'delete-account': ['Delete account', 'delete-account', 'general'] }),
+      report: ['Report a problem', 'report', 'help'],
+    };
     const SET_KEYS = {};
-    SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
-    // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': NO_PROFILE ? 'settings' : 'profile', ...(NO_PROFILE ? { '/settings/profile': 'settings' } : {}), '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
+    Object.keys(SETS).forEach((k) => { SET_KEYS[k] = SETS[k][0]; PATHS[k] = '/settings' + (SETS[k][1] ? '/' + SETS[k][1] : ''); });
+    PATHS['mate-settings'] = '/gloopy/settings'; // (drawn by Mate's own part of the page)
+    // (A team's own pages are Settings' too, under Team: team-pages.js.)
+    Object.entries({ team: 'Overview', 'team-people': 'People', 'team-person': 'People', 'team-usage': 'Usage by person', 'team-shared': 'Shared with the team', 'team-perms': 'Team permissions', 'team-security': 'Sign-in and security', 'team-log': 'Activity log', 'team-billing': 'Billing', 'team-you': 'You and this team' }).forEach(([k, n]) => { SET_KEYS[k] = n; });
+    Object.assign(PATHS, { 'team-perms': '/team/permissions', 'team-security': '/team/security', 'team-log': '/team/activity' });
+    const boss = () => { const m = window.gfTeam && window.gfTeam.mine && window.gfTeam.mine(); return !!m && !m.stop && m.role === 'owner'; };
+    const planOn = () => !!(window.gfPlan && window.gfPlan.on());
+    /** The settings page a page is under: where its arrow leads; '' leads out of Settings. */
+    const under = (k) => (SETS[k] ? SETS[k][2] : k === 'team-person' ? 'team-people' : !boss() ? (k === 'team-you' ? 'general' : 'team-you') : k === 'team-you' ? 'general' : /-(usage|billing)$/.test(k) && planOn() ? 'plan' : 'set-team');
+    // (The old addresses lead to their pages: /tools, /memory, /connectors, /permission-rules, /notifications, a team's Settings.)
+    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', ...(NO_PROFILE ? { '/settings/profile': 'general' } : {}), '/notifications': 'notifications', '/appearance': 'appearance', '/settings/mate': 'mate-settings', '/team/settings': 'team-security',
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
-    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h);
+    const isSet = (h) => Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
-    const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
-    const setHash = (h) => {
+    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (PATHS[h] || '/' + h);
+    // (`how`: 'up', a page under the one that shows, so its arrow is one step back; 'replace', in the place of the one that shows.)
+    const setHash = (h, how) => {
       const base = gl() ? '/gloopy' : '/';
       const want = h ? pathOf(h) : base;
       if (location.pathname === want) return;
-      try { if (h) history.pushState(null, '', want + location.search); else history[PH() ? 'replaceState' : 'pushState'](null, '', base + location.search); } catch (e) {}
+      try { if (h) history[how === 'replace' ? 'replaceState' : 'pushState'](how === 'up' ? { up: 1 } : null, '', want + location.search); else history[PH() ? 'replaceState' : 'pushState'](null, '', base + location.search); } catch (e) {}
     };
     const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
     // (A PHONE, 2026-12-25, phone-view.js: a page opened from the list closes to it, and is then not in the way back any more.)
@@ -187,12 +190,38 @@
       if (c.wrap.isConnected) c.wrap.remove();
       c.page.remove();
       if (c.set) setOpen(false);
-      if (!keepHash) { if (c.set) P.back(); else { setHash(''); if (PH()) PH().pageClosed(); } }
+      if (!keepHash) { if (c.set) P.back(); else gone(); } else if (!opening) ret = '';
     };
-    // ("‹ Back to app" and Escape: the chat or page the settings were opened from.)
+    // (A page opened from Settings, the plans say, closes to the settings page it was opened from.)
+    let ret = '', opening = false;
+    const gone = () => { if (ret) { const k = ret; ret = ''; return P.open(k, 'replace', true); } setHash(''); if (PH()) PH().pageClosed(); };
+    // SETTINGS OPEN FROM ANYWHERE (2026-12-26): Coder's part of the page draws them, Mate's own part its settings. The part they need shows while they
+    // are open; closing them, the person is back in the chat or on the page they came from.
+    const shows = () => { const a = document.getElementById('gfApp'); return a && a.hidden ? 'gloopy' : 'coder'; };
+    const put = (a) => { const was = opening; opening = true; try { return window.gfShow(a); } finally { opening = was; } };
+    P.open = (key, how, keep) => {
+      if (key === 'set' && !PH()) key = 'general';
+      if (!isSet(key)) { setHash(key, how); window.dispatchEvent(new CustomEvent('gf:route', { detail: key })); return; }
+      const need = key === 'mate-settings' ? 'gloopy' : 'coder', c = !!(P.cur && P.cur.set), was = c ? P.cur.hash : '';
+      if (!c && !keep) { P.agent = shows(); P.from = isSet(P.hash()) ? (P.agent === 'gloopy' ? '/gloopy' : '/') : location.pathname + location.search; }
+      setHash(key, how || (c && under(key) === was ? 'up' : ''));
+      if (shows() === need || !window.gfShow) { window.dispatchEvent(new CustomEvent('gf:route', { detail: key })); return; }
+      const first = put(need), at = document.createElement('div'); at.className = 'cd-sure'; at.innerHTML = '<div class="cd-sure-box"><p class="cd-set-fact" role="status">Loading…</p></div>'; P.mountSet(at, key); P.cur.wait = true;
+      // (Mates are not on for this account: nothing to set, so General.)
+      if (key === 'mate-settings' && window.GloopyView && window.GloopyView.there) Promise.resolve(window.GloopyView.there()).then((y) => { if (!y && P.cur && P.cur.wait && P.hash() === key) P.open('general', 'replace'); }, () => {});
+      if (first) return; // (it looks at the address itself, once it is ready)
+      window.dispatchEvent(new CustomEvent('gf:route', { detail: key }));
+    };
+    /** The arrow over a settings page: the page it is under, or out of Settings. */
+    P.up = () => {
+      const to = P.cur ? under(P.cur.hash) : ''; if (!to || (to === 'set' && !PH())) return P.back();
+      if (history.state && history.state.up) history.back(); else P.open(to, 'replace');
+    };
+    // (Out of Settings, by their arrow or Escape: the chat or page they were opened from.)
     P.back = () => {
-      const from = P.from || (gl() ? '/gloopy' : '/'); P.from = '';
+      const ag = P.agent, from = P.from || (gl() || ag === 'gloopy' ? '/gloopy' : '/'); P.from = P.agent = ''; ret = '';
       if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); P.under(c.where, false); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
+      if (ag && ag !== shows() && window.gfShow) put(ag);
       try { if (location.pathname + location.search !== from) history[PH() ? 'replaceState' : 'pushState'](null, '', from); } catch (e) {}
       const h = P.hash(); if (!h && PH()) PH().pageClosed(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); if (h === 'messages' && PH()) PH().pageClosed(true);
     };
@@ -213,16 +242,16 @@
       }
       P.appendNext = false;
       if (hash === 'tools') hash = 'permissions';
-      // (Gloopy's own settings are its window's: Coder's settings menu beside them listed pages that aren't Gloopy's. 2026-12-24.)
-      if (isSet(hash) && !wrap.classList.contains('cd-gset-wrap')) return P.mountSet(wrap, hash, close);
-      P.close(true);
+      if (isSet(hash)) return P.mountSet(wrap, hash, close);
+      const from = P.cur && P.cur.set ? P.cur.hash : ret;
+      P.close(true); ret = from;
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
-      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back">' + (PH() ? PH_BACK() : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat') + '</button></div>';
+      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back">' + (PH() ? PH_BACK() : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>' + (from ? 'Back' : 'Back to chat')) + '</button></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const where = host(); page.append(wrap); where.append(page);
       const cur = { wrap, page, hash, where, body: page, extra: [], close: close || (() => wrap.remove()) };
-      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); P.under(where, false); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); setHash(''); if (PH()) PH().pageClosed(); } });
+      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); P.under(where, false); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); gone(); } });
       cur.obs.observe(page, { childList: true });
       P.cur = cur; P.under(where, true);
       page.querySelector('.cd-page-back').onclick = () => P.close();
@@ -230,43 +259,58 @@
     };
     // (The sidebar gives way while the settings screen is open.)
     const setOpen = (on) => { document.body.classList.toggle('cd-set-open', on); ['gfSideWrap', 'gfScrim'].forEach((id) => { const x = document.getElementById(id); if (x) x.style.display = on ? 'none' : ''; }); };
-    const SET_BACK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+    const SV = (d, n, w) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+    const ARROW = SV('<path d="M15 5l-7 7 7 7"/>', 20, 2.2);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    /** The list at the left: Team for its admin, Plan and usage once plans are on, General, Help; Sign out at the bottom. */
+    const listed = (hash) => {
+      let on = hash; while (on && under(on) && under(on) !== 'set') on = under(on);
+      const I = window.gfAccount ? window.gfAccount.icon : () => '';
+      return [...(boss() ? [['set-team', 'team']] : []), ...(planOn() || hash === 'plan' ? [['plan', 'use']] : []), ['general', 'gear'], ['help', 'help']].map(([k, i]) => '<button type="button" class="cd-set-item' + (k === on ? ' on' : '') + '" data-set="' + k + '"' + (k === on ? ' aria-current="page"' : '') + '>' + I(i, 19) + '<span>' + esc(SET_KEYS[k]) + '</span></button>').join('') +
+        (NO_PROFILE ? '' : '<span class="cd-set-gap"></span><button type="button" class="cd-set-item" id="cdSetOut">' + I('out', 19) + '<span>Sign out</span></button>');
+    };
+    const relist = () => { const c = P.cur; if (!c || !c.set || PH()) return; const l = c.page.querySelector('.cd-set-list'), h = listed(c.hash); if (l && l._h !== h) { l._h = h; l.innerHTML = h; } };
     P.mountSet = (wrap, hash, close) => {
-      const wasSet = !!(P.cur && P.cur.set);
-      if (!wasSet) { const p = location.pathname; const k = Object.keys(PATHS).find((x) => PATHS[x] === p || (gl() && '/gloopy' + PATHS[x] === p)); P.from = k && isSet(k) || OLD[p] ? (gl() ? '/gloopy' : '/') : p + location.search; }
-      P.close(true);
-      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-      const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
-      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + (PH() ? PH_BACK() : SET_BACK + 'Back to app') + '</button>' +
-        SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.filter(([k]) => k !== 'plan' || k === hash || (window.gfPlan && window.gfPlan.on())).map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
-        '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
+      if (!(P.cur && P.cur.set) && !P.agent) { P.agent = shows(); const p = location.pathname; P.from = isSet(P.hash()) ? (P.agent === 'gloopy' ? '/gloopy' : '/') : p + location.search; }
+      const was = opening; opening = true; P.close(true); opening = was; ret = '';
+      const page = document.createElement('div'), up = under(hash); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
+      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><div class="cd-set-top"><button type="button" class="cd-set-back" aria-label="Back">' + (PH() ? PH_BACK() : ARROW) + '</button>' + (PH() ? '' : '<b>Settings</b>') + '</div>' + (PH() ? '' : '<div class="cd-set-list"></div>') + '</nav>' +
+        '<div class="cd-set-main"><div class="cd-set-hd">' + (up && up !== 'set' && !PH() ? '<button type="button" class="cd-set-up" aria-label="Back to ' + esc(SET_KEYS[up]) + '">' + ARROW + '</button>' : '') + '<h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1></div><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const body = page.querySelector('.cd-set-body'); body.append(wrap);
       const where = host(); where.append(page);
       setOpen(true);
       const cur = { wrap, page, hash, where, body, set: true, extra: [], close: close || (() => wrap.remove()) };
-      cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) P.back(); });
+      cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) { if (hash === 'report') P.up(); else P.back(); } });
       cur.obs.observe(body, { childList: true });
-      P.cur = cur; P.under(where, true);
-      page.querySelector('.cd-set-back').onclick = () => P.back();
-      page.querySelectorAll('[data-set]').forEach((b) => { b.onclick = () => { const k = b.dataset.set; if (k === hash) return; setHash(k); window.dispatchEvent(new CustomEvent('gf:route', { detail: k })); }; });
+      P.cur = cur; P.under(where, true); relist(); if (PH()) PH().lit(); // (the profile's tab, also at a reload)
+      page.querySelector('.cd-set-back').onclick = () => (PH() ? P.up() : P.back());
+      const u = page.querySelector('.cd-set-up'); if (u) u.onclick = () => P.up();
+      page.querySelector('.cd-set-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-set], #cdSetOut'); if (!b) return; if (b.id === 'cdSetOut') { b.disabled = true; b.lastChild.textContent = 'Signing out…'; if (window.gfSignOut) window.gfSignOut(); } else if (b.dataset.set !== hash) P.open(b.dataset.set); });
       setHash(hash);
     };
+    P.signsOut = !NO_PROFILE;
     P.setHash = setHash;
     P.paths = PATHS;
     // (The page the address names, as its key: /plugins/skills → skills, /gloopy/settings → settings; '' for a chat.)
     P.hash = () => {
-      const p = location.pathname.replace(/^\/gloopy(?=\/|$)/, '').replace(/\/+$/, '') || '/'; const k = Object.keys(PATHS).find((x) => PATHS[x] === p);
+      const own = location.pathname.replace(/\/+$/, ''), p = own.replace(/^\/gloopy(?=\/|$)/, '') || '/'; if (own === PATHS['mate-settings']) return 'mate-settings';
+      let k = Object.keys(PATHS).find((x) => PATHS[x] === p); const fix = (x) => { try { history.replaceState(history.state, '', PATHS[x] + location.search + location.hash); } catch (e) {} return x; };
+      if (k === 'set' && !PH()) return fix('general'); // (a computer has the list beside every page)
+      if (k && isSet(k) && own !== PATHS[k]) return fix(k); // (settings have one address, also from Mate's)
       if (k) return k;
       // (An old address: its section, and the address made the new one.)
-      if (OLD[p] && !gl()) { try { history.replaceState(history.state, '', PATHS[OLD[p]] + location.search); } catch (e) {} return OLD[p]; }
-      if (gl() && OLD[p]) return OLD[p] === 'profile' ? 'settings' : OLD[p] === 'pconnectors' ? 'connectors' : OLD[p];
+      if (OLD[p] && (!gl() || isSet(OLD[p]))) return fix(OLD[p]);
+      if (gl() && OLD[p]) return OLD[p] === 'pconnectors' ? 'connectors' : OLD[p];
       return '';
     };
     if (typeof window !== 'undefined') {
       window.CoderPage = P;
-      window.addEventListener('popstate', () => { const h = P.hash(); if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); });
+      window.addEventListener('popstate', () => { const h = P.hash(), was = !!(P.cur && P.cur.set); if (was && !isSet(h)) { P.close(true); P.from = P.agent = ''; } if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) { if (isSet(h)) P.open(h, '', !!P.from); else window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); } });
+      window.addEventListener('gf:settings', () => P.open('set')); // (the gear)
+      window.addEventListener('gf:notify', () => P.open('notifications'));
+      window.addEventListener('gf:plan', relist);
     }
     return P;
   })();
@@ -1015,7 +1059,7 @@
   async function retentionAsk(ret) {
     S.retentionAsking = true;
     const n = Number(ret.pending) || 0, span = KEEP_CHATS_WORDS[ret.keep] || (ret.keep + ' days');
-    const pick = await askChoice('Delete old chats?', 'Coder now deletes chats with no activity for ' + span.toLowerCase() + ' (you can change this in Settings, General, Keep chats for). ' + n + ' chat' + (n === 1 ? ' is' : 's are') + ' older than that and would be deleted, here and on this computer. Nothing is deleted until you choose.', 'Delete them', 'Keep them (set to Forever)');
+    const pick = await askChoice('Delete old chats?', 'Coder now deletes chats with no activity for ' + span.toLowerCase() + ' (you can change this in Settings, Coder settings, Keep chats for). ' + n + ' chat' + (n === 1 ? ' is' : 's are') + ' older than that and would be deleted, here and on this computer. Nothing is deleted until you choose.', 'Delete them', 'Keep them (set to Forever)');
     S.retentionAsking = false;
     // (Closed without a choice: asked again the next time Coder opens, never deleted meanwhile.)
     if (pick === null) { S.retentionLater = true; return; }
@@ -1200,7 +1244,7 @@
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV,
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -1486,7 +1530,7 @@
     e.preventDefault();
     let w = window;
     try { if (PANE && window.parent && window.parent !== window && window.parent.location.origin === location.origin) w = window.parent; } catch (er) { w = window; }
-    w.dispatchEvent(new w.CustomEvent('gf:route', { detail: 'settings' }));
+    w.CoderPage.open('set');
   });
   // (Ctrl+T hides or shows the task list, as the reference app's does. Batch 8 T5.)
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && KEY(e) === 't' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && todoToggle()) e.preventDefault(); });
@@ -2964,16 +3008,20 @@
     }
     await load();
   }
+  // GENERAL'S PAGES (one long page until 2026-12-26): Notifications, Appearance and Voice each on their own, everything only Coder has in Coder settings.
   async function showSettings(part) {
-    const r = await call('/settings');
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
+    const at = part || 'settings', name = PAGE.setKeys[at] || 'Settings', only = (k) => at === k, coder = only('settings');
+    const r = coder ? await call('/settings') : { status: 200, data: {} };
+    if (PAGE.hash() !== at) return; // (another page was opened meanwhile)
+    if (r.status !== 200) { const x = setSection(name, 'cd-settings'); x.box.innerHTML = '<p class="cd-set-fact" role="alert">' + esc((r.data && r.data.error) || 'Settings could not be opened.') + '</p>'; return PAGE.mount(x.wrap, at, x.close); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
-    const nst = await notifyLoad();
+    const nst = only('notifications') ? await notifyLoad() : null;
+    if (PAGE.hash() !== at) return;
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
-    wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', name); box.dataset.part = at; wireVoiceSet(box);
+    wrap.append(box); PAGE.mount(wrap, at, () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -3005,7 +3053,7 @@
       return saving;
     };
     const opt = (v, label, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>';
-    let advOpen = S.setAdv === true; S.setAdv = false;
+    const toHooks = coder && S.setAdv === true; let advOpen = toHooks; if (coder) S.setAdv = false;
     // THE SANDBOX'S SWITCHES (2026-12-05), the same as /sandbox's Mode and Overrides, for the open chat's folder: in the
     // desktop app only. On Windows they are shown and cannot be turned on. Each saves through the chat's runner.
     const sbxNot = DESKTOP_LOCAL ? sbxNotHere() : '';
@@ -3068,12 +3116,13 @@
       const typed = was && /^(INPUT|TEXTAREA)$/.test(was.tagName) && was.type !== 'checkbox' && was.id !== 'cdSetHooks' && was.value !== was.defaultValue ? was.value : null;
       // (And what is marked in it, 2026-12-25: a number marked to be typed over had the new one put before it, 25 over 100 made 25100.)
       const marked = was && /^(INPUT|TEXTAREA)$/.test(was.tagName) && was.type !== 'checkbox' && was.value && String(getSelection()) === was.value;
-      box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
+      box.innerHTML = '<div class="cd-sure-title">' + esc(name) + '</div>' +
+        (only('notifications') ? '<div class="cd-set-genpart">' + notifyRowsHTML(nst) + '</div>' : only('appearance') ? '<div class="cd-set-genpart">' + (appearRowsHTML() || '<p class="cd-set-fact">The colours are set in the command center’s own Settings.</p>') + '</div>'
+          : only('voice') ? '<div class="cd-set-genpart">' + voiceSetHTML() + vmodeSetHTML() + '</div>' :
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         '<div class="cd-set-genpart">' +
         // (FILES OUTSIDE YOUR FOLDERS moved to the Permissions page, Special permissions, 2026-12-15.)
-        (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         // KEEP CHATS FOR (owner-approved, 2026-12-19): chats with no activity for this long are deleted, on the server and on
         // this computer; 30 days by default. src/coder-retention.mjs.
         '<div class="cd-set-head">Chats</div>' +
@@ -3110,7 +3159,7 @@
         // (REFUSE INSTEAD OF ASKING is gone, the owner 2026-12-15: the Permissions page decides what asks. Reading from network
         // drives moved to Permissions, Folders.)
         '<div class="cd-set-head">Permissions</div>' +
-        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (' + (window.gfOne ? 'in this menu' : 'in the sidebar, under More') + ').</p>' +
+        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (in the sidebar, under More).</p>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
@@ -3146,7 +3195,6 @@
           '<select id="cdSetInsFiles" aria-label="Project instructions">' + [['or', 'CODER.md, or AGENTS.md when there is none (default)'], ['and', 'CODER.md and AGENTS.md'], ['only', 'CODER.md only']].map(([v, l]) => opt(v, l, insShort(prefs.instructionFiles) === v)).join('') + '</select></label>' +
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
-        voiceSetHTML() +
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in the reference app's settings.
         '<div class="cd-set-head">Hooks</div>' +
@@ -3154,11 +3202,11 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        deskAppSetHTML() + vmodeSetHTML() + rcSettingsHTML() + '</div>' +
+        deskAppSetHTML() + rcSettingsHTML() + '<div class="cd-set-head">History</div><div class="cd-set-row"><span><b>Activity</b><br>What ran in your chats, day by day.</span><button type="button" class="cd-set-mini" id="cdSetActivity">Open</button></div>' + '</div>') +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
-      const $ = (id) => box.querySelector('#' + id);
+      const $ = (id) => box.querySelector('#' + id), on = (id) => $(id) || {}; // (each page has some of the rows)
       setCards(box.querySelector('.cd-set-genpart'));
       if (nst) notifyWire(box, nst, paint);
       const now = wasId ? $(wasId) : null;
@@ -3168,32 +3216,34 @@
         if (marked) now.select();
       }
       if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); if (window.gfOne) window.gfOne.setLook({ theme: e.currentTarget.value }); paint(); };
-      $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
+      on('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
+      if ($('cdSetActivity')) $('cdSetActivity').onclick = () => PAGE.open('activity');
+      if (coder && window.gfOne) window.gfOne.profile(box, 'wipe'); // ("Delete data on this computer")
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
-      $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
+      on('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       deskAppSetWire(box, paint);
       vmodeSetWire(box, paint);
       rcSettingsWire(box, paint);
-      $('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
-      $('cdSetCheckin').onchange = (e) => save('checkinMin', Number(e.currentTarget.value));
-      $('cdSetPageWatch').onchange = (e) => save('pageWatchHours', Number(e.currentTarget.value));
-      $('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
-      $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
-      $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
+      on('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
+      on('cdSetCheckin').onchange = (e) => save('checkinMin', Number(e.currentTarget.value));
+      on('cdSetPageWatch').onchange = (e) => save('pageWatchHours', Number(e.currentTarget.value));
+      on('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
+      on('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
+      on('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       if ($('cdSetPlugSync')) $('cdSetPlugSync').onchange = (e) => plugSyncSet({ all: e.currentTarget.checked });
       box.querySelectorAll('[data-plug-sync]').forEach((b) => { b.onchange = () => plugSyncSet({ name: b.dataset.plugSync, on: b.checked }); });
       if ($('cdSetStyle')) $('cdSetStyle').onchange = async (e) => { const v = e.currentTarget.value; osv = { ...(osv || {}), busy: true }; paint(); const r = await styleCall(osvChat, v); if (r.ok) { osv = r; note = 'Saved for this folder. Coder uses it from your next message.'; err = ''; } else { osv = { ...(osv || {}), busy: false }; err = r.why || 'Not saved. Try again.'; note = ''; } paint(); };
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
       if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
-      $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
-      $('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
-      $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
-      $('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
-      $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
-      $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
-      $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
-      $('cdSetOwnNet').onchange = (e) => save('ownNetAsk', e.currentTarget.checked);
-      $('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
+      on('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
+      on('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
+      on('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
+      on('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
+      on('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
+      on('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
+      on('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
+      on('cdSetOwnNet').onchange = (e) => save('ownNetAsk', e.currentTarget.checked);
+      on('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
         // (A SHORTER TIME ASKS FIRST, 2026-12-22: it deleted the older chats the moment it was picked, and on Windows the arrow
         // keys pick each choice on the way to the next.)
         if (v !== 'forever' && (was === 'forever' || Number(v) < Number(was))) {
@@ -3202,11 +3252,11 @@
           if (!yes) { if (el.isConnected) { el.value = was; el.focus(); } return; }
         }
         await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
-      $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
-      $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
-      $('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
-      $('cdSetMcpTokens').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('mcpOutputTokens', n >= 1000 ? Math.min(n, 1000000) : 25000); };
-      $('cdSetSkillDesc').onchange =(e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
+      on('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
+      on('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
+      on('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
+      on('cdSetMcpTokens').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('mcpOutputTokens', n >= 1000 ? Math.min(n, 1000000) : 25000); };
+      on('cdSetSkillDesc').onchange =(e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
@@ -3214,6 +3264,8 @@
     // Commands window, so the page opened scrolled past its first sections.)
     // (The page itself takes the focus, without scrolling: left in the chat's box behind it, Esc and typing went there.)
     box.tabIndex = -1; box.style.outline = 'none'; box.focus({ preventScroll: true });
+    if (toHooks) { const h = box.querySelector('#cdSetHooks'); h.scrollIntoView({ block: 'center' }); h.focus(); }
+    if (!coder) return;
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
@@ -3235,20 +3287,23 @@
   const SET_PROVIDER = { email: 'Email', google: 'Google', github: 'GitHub', apple: 'Apple' };
   // CHANGE PHOTO AND EDIT NAME (owner, 2026-12-12): the avatar and name come from window.gfProfile (public/profile.js), the
   // one source the sidebar footer uses too; both change at once, before the account answers, and go back on an error.
-  async function showProfile() {
-    if (!ghKnown() || ghStale()) await ghEnsure().catch(() => {});
-    const { wrap, box, close } = setSection('Profile', 'cd-set-profile');
+  // (Its parts, each a page of its own since 2026-12-26: `profile`, `two-step`, `delete-account`.)
+  async function showProfile(part) {
+    const at = part || 'profile', who0 = at === 'profile';
+    if (who0) if (!ghKnown() || ghStale()) await ghEnsure().catch(() => {});
+    if (PAGE.hash() !== at) return;
+    const { wrap, box, close } = setSection(PAGE.setKeys[at], 'cd-set-profile');
     const P = window.gfProfile;
-    const onProf = () => { if (!wrap.isConnected) { removeEventListener('gf-profile', onProf); return; } if (!editing) paint(); else paintWho(); };
+    const onProf = () => { if (!wrap.isConnected) { removeEventListener('gf-profile', onProf); return; } if (!who0) return; if (!editing) paint(); else paintWho(); };
     addEventListener('gf-profile', onProf);
-    PAGE.mount(wrap, 'profile', () => { removeEventListener('gf-profile', onProf); close(); });
+    PAGE.mount(wrap, at, () => { removeEventListener('gf-profile', onProf); close(); });
     const A = window.Auth || {};
     const mail = (A.email && A.email()) || '';
     const signName = (A.name && A.name()) || mail.split('@')[0] || mail;
     const who = () => (P ? P.get() : { name: signName, photoUrl: '', letter: (signName[0] || mail[0] || '?').toUpperCase(), email: mail });
     const prov = (A.provider && A.provider()) || '';
     const gh = S.github && S.github.connected ? S.github.login || '' : null;
-    let out = false, editing = false, err = '', busy = '';
+    let editing = false, err = '', busy = '';
     // DELETE ACCOUNT ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the same steps, DELETE typed in first.
     const del = { open: false, busy: false, err: '', el: document.createElement('div') };
     del.el.className = 'cd-set-del'; del.el.id = 'cdSetDel';
@@ -3272,8 +3327,6 @@
         note(''); del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
       };
     };
-    // (The phone app has no page with these at its foot, and the stores want them inside it.)
-    const lawRow = () => { if (window.gfPhone) box.insertAdjacentHTML('beforeend', '<div class="cd-set-card cd-set-rows" id="cdSetLaw"><div class="cd-set-kv"><span>Privacy Policy</span><a class="cd-set-mini" href="/privacy" target="_blank" rel="noopener">Open</a></div><div class="cd-set-kv"><span>Terms of Service</span><a class="cd-set-mini" href="/terms" target="_blank" rel="noopener">Open</a></div></div>'); };
     // TWO-FACTOR ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the desktop app's row, words and steps
     // (one-view.js tfBody); auth.js asks the server, which does every check.
     const tf = { open: false, busy: false, err: '', now: null, setup: null, el: document.createElement('div') };
@@ -3294,7 +3347,7 @@
     };
     const tfDraw = (focus) => {
       const n = tf.now, on = !!(n && n.on);
-      tf.el.innerHTML = '<div class="cd-set-kv"><span>Two-factor' + (n && !n.error ? ' <b>' + (on ? 'On' : 'Off') + '</b>' : '') + '</span><button type="button" class="cd-set-mini" id="cdSetTfOpen" aria-expanded="' + tf.open + '"' + (tf.busy ? ' disabled' : '') + '>' + (tf.open ? 'Close' : on ? 'Turn off' : 'Turn on') + '</button></div>' +
+      tf.el.innerHTML = '<div class="cd-set-kv"><span>Two-step sign-in' + (n && !n.error ? ' <b>' + (on ? 'On' : 'Off') + '</b>' : '') + '</span><button type="button" class="cd-set-mini" id="cdSetTfOpen" aria-expanded="' + tf.open + '"' + (tf.busy ? ' disabled' : '') + '>' + (tf.open ? 'Close' : on ? 'Turn off' : 'Turn on') + '</button></div>' +
         (tf.open ? '<div class="cd-set-delbox">' + tfBody() + '</div>' : '');
       const g = (id) => tf.el.querySelector('#' + id), i = g('cdSetTfIn');
       if (i && focus) i.focus();
@@ -3323,18 +3376,20 @@
     };
     const tfLook = async () => { tf.now = await TFA.status().catch(() => ({ error: tfOops })); };
     const acct = document.createElement('div'); acct.className = 'cd-set-card cd-set-rows cd-set-acct';
-    const deleteRow = () => {
-      if (!del.el.firstChild) { deleteDraw(); if (TFA) { tfDraw(); acct.append(tf.el); tfLook().then(() => { tfDraw(); tfStart(); }); } acct.append(del.el); }
-      lawRow(); box.append(acct);
+    const rows = () => {
+      if (window.gfOne) return window.gfOne.profile(box, at === 'two-step' ? 'tf' : 'del'); // (the new layout: the app does them, one-view.js)
+      if (at === 'two-step') { if (!TFA) { acct.innerHTML = '<p class="cd-set-fact">This isn’t available here.</p>'; } else { tfDraw(); acct.append(tf.el); tfLook().then(() => { tfDraw(); tfStart(); }); } }
+      else { deleteDraw(); acct.append(del.el); }
+      box.append(acct);
     };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
       const rm = box.querySelector('#cdSetPhotoRm'); if (rm) rm.hidden = !who().photoUrl;
     };
-    // (The plan in use, once the server said; while there are none: free.)
-    const planName = () => (window.gfPlan && window.gfPlan.name && window.gfPlan.name()) || 'Free while testing';
-    const planTold = () => { if (!box.isConnected) return window.removeEventListener('gf:plan', planTold); const b = box.querySelector('#cdSetPlan'); if (b) b.textContent = planName(); };
+    // (The plan in use, once the server said; with none sold, no such row.)
+    const planName = () => (window.gfPlan && window.gfPlan.on() && window.gfPlan.name && window.gfPlan.name()) || '';
+    const planTold = () => { if (!box.isConnected) return window.removeEventListener('gf:plan', planTold); const b = box.querySelector('#cdSetPlan'); if (b) { b.textContent = planName(); b.parentNode.hidden = !planName(); } };
     window.addEventListener('gf:plan', planTold);
     const paint = () => {
       const w = who();
@@ -3353,12 +3408,8 @@
         '<div class="cd-set-card cd-set-rows">' +
           '<div class="cd-set-kv"><span>Signed in with</span><b id="cdSetProv">' + esc(SET_PROVIDER[prov] || 'Email') + '</b></div>' +
           '<div class="cd-set-kv"><span>GitHub</span>' + (gh !== null ? '<b class="cd-set-ok" id="cdSetGhLogin">Connected as ' + esc(gh) + '</b>' : '<b class="cd-set-no" id="cdSetGhLogin">Not connected</b>') + '</div>' +
-          '<div class="cd-set-kv"><span>Plan</span><b id="cdSetPlan">' + esc(planName()) + '</b></div>' +
-        '</div>' +
-        '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
-      if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
-      else if (!window.gofartherDesktop) deleteRow();
-      box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
+          '<div class="cd-set-kv"' + (planName() ? '' : ' hidden') + '><span>Plan</span><b id="cdSetPlan">' + esc(planName()) + '</b></div>' +
+        '</div>';
       if (!P) return;
       const $q = (id) => box.querySelector('#' + id);
       if ($q('cdSetNameEd')) $q('cdSetNameEd').onclick = () => { editing = true; err = ''; paint(); const i = $q('cdSetNameIn'); i.focus(); i.select(); };
@@ -3390,6 +3441,7 @@
         if (wrap.isConnected) paint();
       };
     };
+    if (!who0) return rows();
     paint();
     if (P) P.load();
   }
@@ -3962,7 +4014,7 @@
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
-    const TEAM_OFF = '<span class="pgx-st pgx-off">Turned off by your team’s owner</span>'; // (2026-12-25)
+    const TEAM_OFF = '<span class="pgx-st pgx-off">Turned off by your team’s admin</span>'; // (2026-12-25)
     const statusCell = (c) => c.teamOff ? TEAM_OFF : c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
       : c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
       : c.status === 'ok' ? '<span class="cx-ok" data-tip="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '')
@@ -4409,14 +4461,17 @@
   // NOTIFICATIONS, A SECTION OF GENERAL (owner's design "1", 2026-12-13): no page of their own any more. Anything that opened
   // the Notifications page opens General. Three rows: on for this computer (with Send a test), when a job finishes, when
   // Coder needs you. The same settings and calls as the old page (/push, /push/settings, /push/test, this device's push).
-  function showNotifications() { return GLOOPY ? showGloopySettings() : showSettings(); }
+  // (Who tells: Coder, or both once the account has Mates.)
+  const notifyWho = () => { const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); return (t && !t.hidden) || (window.gfOne && S.gloopyThere) ? 'Go Farther' : 'Coder'; };
   async function notifyLoad() {
     const r = await call('/push').catch(() => null);
-    if (!r || r.status !== 200 || !r.data) return { who: GLOOPY ? 'Mate' : 'Coder', info: null, sub: null, note: '' };
+    if (!r || r.status !== 200 || !r.data) return { who: notifyWho(), info: null, sub: null, note: '' };
     // (THE PHONE APP, 2026-12-25: its own switch, only when notifications are set up for it.)
-    if (window.gfPhone) { const set = await window.gfPhone.push.ready(r.data); return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: null, note: '', phone: set ? await window.gfPhone.push.state() : null }; }
-    return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: await deviceSub().catch(() => null), note: '' };
+    if (window.gfPhone) { const set = await window.gfPhone.push.ready(r.data); return { who: notifyWho(), info: r.data, sub: null, note: '', phone: set ? await window.gfPhone.push.state() : null }; }
+    return { who: notifyWho(), info: r.data, sub: await deviceSub().catch(() => null), note: '' };
   }
+  /** On or off here, as Settings' row says it: true, false, or null when it can't be read. */
+  if (!GLOOPY) window.gfNotifyOn = async () => { const st = await notifyLoad(); if (!st.info) return null; return window.gfPhone ? (st.phone ? !!st.phone.on : null) : DESKTOP_APP && 'Notification' in window ? Notification.permission === 'granted' && localNotifyOn() : !!st.sub; };
   const NOTIFY_SW = (id, on, off, name) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (name ? ' aria-label="' + esc(name) + '"' : '') + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
   function notifyRowsHTML(st) {
     const who = st.who, info = st.info;
@@ -4541,16 +4596,22 @@
   const GSET_RULE_HINTS = { ask: 'Mate stops and asks you when a step fits one of these.', allow: 'Mate goes ahead without asking when a step fits one of these.', deny: 'Mate never takes a step that fits one of these. Never always wins.', handoff: 'Mate leaves a step that fits one of these to you.', when_asked: 'Mate takes a step that fits one of these only when your own message asks for it.' };
   const GSET_RULE_EXAMPLES = { ask: 'buy anything over $50', allow: 'read pages on news sites', deny: 'delete anything in my email', handoff: 'pay for something', when_asked: 'post on social media' };
   const gsetWhen = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  async function showGloopySettings() {
+  // (`into`: only its Permissions part, at the foot of the Permissions page of several Mates: watching each run, and your own rules.)
+  async function showGloopySettings(into) {
     const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
-    if (!S.project && !H) return;
+    // (With no Mate made yet the account's own settings are still there: asked for as the first one's. 2026-12-26.)
+    if (!S.project && !H && !into && !(typeof GLS === 'function' && GLS())) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
     const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
     // (THIS COMPUTER, 2026-12-24: the folders of the Gloopys here, and going on with the window closed. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
     const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || k !== 'computer') : here ? GSET_PAGES.filter(([k]) => ['files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
-    if (!PAGES.length) { note(((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.'); return; }
+    if (into && !(acct && into.isConnected)) return;
+    if (!into && window.CoderPage && window.CoderPage.hash() !== 'mate-settings') return;
+    // (Its Permissions are the sidebar's, once there are several Mates.)
+    if (!into && typeof GLS === 'function' && GLS() && !S.glOff) PAGES.splice(0, PAGES.length, ...PAGES.filter(([k]) => k !== 'perms'));
+    if (!PAGES.length) { const w = ((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.', f = !into && window.CoderPage && window.CoderPage.cur && window.CoderPage.cur.wait ? document.querySelector('.cd-set-body .cd-set-fact, .cd-sure .cd-set-fact') : null; if (f) f.textContent = w; else note(w); return; }
     const st = {
       perms: (acct && pr.data.permissions) || {}, permList: (acct && pr.data.list) || [], permModes: (acct && pr.data.modes) || ['ask', 'allow', 'deny'],
       ...(({ data: r = {} }, { data: s = {} }, { data: o = {} }) => ({ rules: r.rules || [], ruleModes: r.modes || [], ruleWords: r.words || {}, ruleMax: r.max || 20, sites: s.sites || [], siteModes: s.modes || [], siteWords: s.words || {}, siteMax: s.max || 50, options: o.options || { monitor: true } }))(...(acct ? [rr, sr, or] : [{}, {}, {}])),
@@ -4573,13 +4634,14 @@
         tab: 'logins', card: { nick: '', hint: '', name: '', postal: '', def: false, forget: false }, ct: {} },
     };
     if (!PAGES.some(([k]) => k === st.page) || (H && S.gsetPage === 'here')) st.page = PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : PAGES[0][0];
+    if (into) st.page = 'rules';
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-gset-wrap';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-gset'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Mate’s settings'); wireVoiceSet(box);
-    wrap.append(box); if (window.CoderPage) window.CoderPage.mount(wrap, 'settings', () => close()); else document.body.append(wrap);
+    wrap.append(box); if (into) { wrap.className = 'cd-gset-in'; box.removeAttribute('role'); box.removeAttribute('aria-modal'); into.append(wrap); } else if (window.CoderPage) window.CoderPage.mount(wrap, 'mate-settings', () => close()); else document.body.append(wrap);
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !st.edit) close(); };
-    document.addEventListener('keydown', key);
-    wrap.onclick = (e) => { if (e.target === wrap) close(); };
+    if (!into) document.addEventListener('keydown', key);
+    wrap.onclick = (e) => { if (e.target === wrap && !into) close(); };
     const opts = (modes, words, cur) => modes.map((m) => '<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' + esc(words[m] || m) + '</option>').join('');
     // THE VAULT (owner, 2026-11-12: "do all 5 make sure you do similar frontend compare to grok bot"; Grok Bot's Settings
     // → Vault): New item (a login, or logins brought over from a password manager's export), Search Vault, the logins
@@ -4739,14 +4801,17 @@
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
         : st.page === 'phone' ? '<h2 class="cd-gset-pt">' + window.gfPhoneTools.title + '</h2><div class="gls-set"></div>'
         : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
+        : st.page === 'rules' ? sec.watch() + sec.rules()
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
-      box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + (window.gfPlan && window.gfPlan.on() ? '<button type="button" class="cd-gset-navb" data-pl="usage">' + GSET_ICON('<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/>') + '<span>Plan and usage</span></button>' : '') + '</nav>' +
+      if (into) box.innerHTML = '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>';
+      else box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
       { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own && st.page === 'phone') window.gfPhoneTools.settings(own, call); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
       // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
       { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.msp-purchases'), c = box.querySelector('.msp-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
+      if (!same) { const m = box.closest('.cd-set-main'), g = box.closest('.cd-set-page'); if (m) m.scrollTop = 0; if (g) g.scrollTop = 0; } // (in Settings the page itself scrolls)
       // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
       { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
@@ -9108,9 +9173,8 @@
         '<button type="button" class="gf-nav" id="cdSideMemory"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.memory + 'Memory</button>' +
         // (MORE, a small menu after the other items, owner 2026-12-17: "there will be a more ... thing there like a dropdown
         // thing, and put it there, permissions, not in settings". Only Permissions in it for now; SIDE_MORE takes more later.)
-        (window.gfOne ? '' : '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
-          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>') +
-        '');
+        '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
+          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
     // listeners stay.)
@@ -10734,7 +10798,7 @@
       if (!g) return;
       close();
       const w = g.dataset.helpGo;
-      if (w === 'tools') showSetTools(); else if (w === 'settings') showSettings(); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
+      if (w === 'tools') showSetTools(); else if (w === 'settings') PAGE.open('set'); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
     });
     const host = document.getElementById('gfApp') || document.body;
     host.append(wrap);
@@ -15170,18 +15234,13 @@
     boxEmpty();
     const c = m[1].toLowerCase();
     if (c === 'help') showHelp();
-    else if (c === 'config' || c === 'settings') showSettings();
+    else if (c === 'config' || c === 'settings') PAGE.open('settings');
     else if (c === 'skills') { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); }
     else hooksCmd();
     return true;
   }
   // /hooks: Settings with Advanced open, the hooks box in view and ready to type in (the Hooks list's "Edit hooks" does the same).
-  async function hooksCmd() {
-    S.setAdv = true;
-    await showSettings();
-    const h = document.getElementById('cdSetHooks');
-    if (h) { h.scrollIntoView({ block: 'center' }); h.focus(); }
-  }
+  function hooksCmd() { S.setAdv = true; PAGE.open('settings'); }
   // /diff (the reference app's "Review the changes in your working tree"): the Changes card's diff view, or "No changes".
   async function diffCmd() {
     const p = S.project;
@@ -15219,8 +15278,8 @@
     wrap.onclick = (ev) => { if (ev.target === wrap) close(); };
     return { box, close };
   }
-  function feedbackForm(text, filled) {
-    const { box, close } = fbDialog('feedback-write', 'Write a feedback report');
+  function feedbackForm(text, filled, page) {
+    const { box, close } = fbDialog(page || 'feedback-write', 'Write a feedback report');
     const t = String(text || '').trim();
     const v = filled || { title: t.split('\n')[0].slice(0, 120), area: '', details: t }, st = { transcript: false, scope: 'chat' };
     let err = '';
@@ -20725,7 +20784,7 @@
     on('#cdSentLb', 'click', (e) => { if (e.target === e.currentTarget) { S.sentView = null; draw(); } });
     on('#cdSentLbX', 'click', () => { S.sentView = null; draw(); });
     if (!S.sentEsc) { S.sentEsc = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sentView) { S.sentView = null; draw(); } }); }
-    on('#cdGset', 'click', () => { showGloopySettings(); });
+    on('#cdGset', 'click', () => { PAGE.open('mate-settings'); });
     on('[data-web-lane]', 'click', (e) => { const w = S.web; if (!w || w.control) return; const k = Number(e.currentTarget.dataset.webLane) || 0; if ((w.lane || 0) === k) return; w.lane = k; w.hash = ''; w.shot = ''; w.marking = false; w.touched = Date.now(); w.paused = false; if (S.webAbort) S.webAbort.abort(); draw(); webTick(); });
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
     on('[data-sched-pause]', 'click', (e) => schedCall({ pause: e.currentTarget.dataset.schedPause }, e.currentTarget));
@@ -21391,9 +21450,10 @@
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     if (/^team/.test(h) && window.gfTeam) return window.gfTeam.show(h);
-    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'), connectors: () => showConnectors(), notifications: showNotifications } : {
-      tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
-      profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
+    if (PAGE.isSet(h) && PAGE.hash() !== h) { PAGE.open(h); return true; } // (a page of Settings asked for from another page: its address first)
+    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), 'mate-settings': () => showGloopySettings(), plans: () => window.gfPlan.show('plans'), connectors: () => showConnectors() } : {
+      tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, ...Object.fromEntries(['settings', 'notifications', 'appearance', 'voice'].map((k) => [k, () => showSettings(k)])), ...Object.fromEntries(['profile', 'two-step', 'delete-account'].map((k) => [k, () => showProfile(k)])),
+      ...(window.gfAccount ? Object.fromEntries(['set', 'set-team', 'general', 'help'].map((k) => [k, () => window.gfAccount.show(k)])) : {}), report: () => feedbackForm('', null, 'report'), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
@@ -21777,14 +21837,6 @@
       if (!S.cardKeys) { S.cardKeys = true; document.addEventListener('keydown', (e) => cardKey(e), true); }
       // (Esc stops the running job, and nothing else: escStop. Bubbling, after each window's and menu's own Esc.)
       if (!S.escKeys && !GLOOPY) { S.escKeys = true; document.addEventListener('keydown', (e) => { escStop(e); }); }
-      // The notifications panel opens from the tab that's showing (live test, 2026-11-13: opened straight into Gloopy, the
-      // menu's Notifications did nothing, as only Coder's view listened). GitHub's return is Coder's.
-      if (!S.notifyHook) { S.notifyHook = true; window.addEventListener('gf:notify', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showNotifications(); }); }
-      // (Settings and Connectors open in the view that is showing: the page has Coder's and Gloopy's, each listening; merged 2026-11-13.)
-      // SETTINGS IN GLOOPY'S TAB ARE GLOOPY'S (owner, 2026-11-13: "fix 2"): the gear's Settings opens the same Settings as
-      // Gloopy's own button there; Coder's (its machine's background commands, disk and memory warnings, hooks, Auto mode)
-      // are in Coder's tab, as they do nothing for Gloopy.
-      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else if (DESKTOP_VOICE) showSettings(); else showProfile(); } }); }
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });
@@ -21818,7 +21870,7 @@
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {
         const h = PAGE.hash();
-        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30)); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && !PAGE.cur && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
+        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30)); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && (!PAGE.cur || PAGE.cur.wait) && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
         return load();
       }
       draw();

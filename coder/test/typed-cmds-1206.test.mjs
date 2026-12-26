@@ -185,10 +185,10 @@ test("TC5 /config, /settings, /hooks and /skills open their page; no turn", skip
     const { p, errors } = await chat(browser);
     const close = async (sel) => { await p.keyboard.press("Escape"); await p.waitForSelector(sel, { state: "detached" }); };
     await cmd(p, "/config");
-    await p.waitForSelector(".cd-settings[aria-label=Settings]");
+    await p.waitForSelector(".cd-settings[data-part=settings]");
     await close(".cd-settings");
     await cmd(p, "/settings");
-    await p.waitForSelector(".cd-settings[aria-label=Settings]");
+    await p.waitForSelector(".cd-settings[data-part=settings]");
     await close(".cd-settings");
     await cmd(p, "/hooks");
     await p.waitForSelector("#cdSetAdv[open] #cdSetHooks");
@@ -279,7 +279,7 @@ test("TC9 the new-chat screen: / shows the list; /plan turns Plan on; /config, /
     assert.equal(await p.$(".cd-nl > .cd-slash"), null);
     const close = async (sel) => { await p.keyboard.press("Escape"); await p.waitForSelector(sel, { state: "detached" }); };
     await type(p, "#cdNlIn", "/config"); await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-settings[aria-label=Settings]"); await close(".cd-settings");
+    await p.waitForSelector(".cd-settings[data-part=settings]"); await close(".cd-settings");
     await type(p, "#cdNlIn", "/hooks"); await p.press("#cdNlIn", "Enter");
     await p.waitForSelector("#cdSetAdv[open] #cdSetHooks"); await close(".cd-settings");
     await type(p, "#cdNlIn", "/skills"); await p.press("#cdNlIn", "Enter");

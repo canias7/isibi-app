@@ -78,11 +78,11 @@ test("tools page: More is closed at first and holds Permissions (owner 2026-12-1
     await page.waitForSelector('.cd-page[data-page="permissions"] .cd-tools .cd-pm-sec');
     await page.click("#gfGear");
     assert.equal(await page.$('.cd-set-item[data-set="permissions"]'), null);
-    await page.click('.cd-set-item[data-set="settings"]');
+    await page.click('.ac-row[data-ac="settings"]');
     await page.waitForSelector(".cd-set-page .cd-settings");
-    // (Notifications are a section of General since 2026-12-13: no menu item of their own.)
+    // (Notifications are a page under General since 2026-12-26: no item of their own in the list.)
     assert.equal(await page.$('.cd-set-item[data-set="notifications"]'), null);
-    await page.waitForSelector(".cd-set-page .cd-settings #cdSetNotifyHead");
+    await page.click(".cd-set-up"); await page.click('.ac-row[data-ac="notifications"]'); await page.waitForSelector(".cd-set-page .cd-settings #cdSetNotifyHead", { state: "attached" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -214,7 +214,7 @@ test("side menu: Plugins is one item that opens Skills (settings screen, 2026-12
 test("pages save on change, with no Done button; Tools shows a short Saved note (owner, 2026-11-29)", { skip: !chromium && "playwright not installed" }, async () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8") + readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
   for (const id of ["cdSetDone", "cdNotifyDone", "cdSetHooksSave", 'data-pp="done"', 'data-sk="done"', "data-close>Done"]) assert.ok(!js.includes(id), id);
-  assert.match(js, /\$\('cdSetHooks'\)\.onchange = \(\) => save\('hooks', hooksDraft\);/);
+  assert.match(js, /on\('cdSetHooks'\)\.onchange = \(\) => save\('hooks', hooksDraft\);/);
   const browser = await chromium.launch();
   try {
     const store = { choices: {}, posts: [] };

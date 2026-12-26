@@ -32,12 +32,12 @@ walk("WM2: another Mate at work shows it is done soon after, while this one is o
 const settings = async (x, page) => { await x.side("="); await x.p.click('[data-gs-page="' + page + '"]'); };
 walk("WM3: Settings, Computer: how it is, and Update, Restart and Reset, each asked first; off, it says so with no buttons", PHONE, async (x) => {
   const { p, r } = x; await settings(x, "computer"); await p.waitForFunction(() => /Not made yet/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
-  await p.click("#gfGloopyApp .cd-page-back"); await x.chat(); x.steps([say("Hello.")]); await x.send("Hi"); await x.see("Hello."); await x.see("Ready"); await r.settle();
+  await x.chat(); x.steps([say("Hello.")]); await x.send("Hi"); await x.see("Hello."); await x.see("Ready"); await r.settle();
   const did = []; const renew = r.pool.renew; r.pool.renew = async (id, how) => { did.push(how); return how === "reset" ? { ok: false, why: "busy" } : renew(id, how); };
   await settings(x, "computer"); await p.click('[data-pc="recover"]'); await p.click(".gls-dlg [data-no]"); assert.deepEqual(did, [], "nothing without a yes");
   for (const [k, said] of [["update", "Done."], ["recover", "Done."], ["reset", "busy"]]) { await p.click('[data-pc="' + k + '"]:not([disabled])'); await p.click(".gls-dlg .is-bad"); await p.waitForFunction((s) => (document.querySelector('.gls-pcs [role="status"]') || {}).textContent?.includes(s), said, { timeout: 40000 }); }
   assert.deepEqual(did, ["update", "recover", "reset"]);
-  await p.click("#gfGloopyApp .cd-page-back"); r.up = false; await settings(x, "computer"); await p.waitForFunction(() => /Off right now/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
+  await x.chat(); r.up = false; await settings(x, "computer"); await p.waitForFunction(() => /Off right now/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
   assert.equal(await p.$eval("#gsRoute, .cd-gset", (e) => !!e), true);
 });
 
@@ -51,7 +51,7 @@ walk("WM4: the pages it made are listed under Files, to open and delete; its web
   await settings(x, "files"); await p.waitForSelector(".gls-set [data-open]"); await p.click(".gls-set [data-open]"); await p.waitForSelector("#cdPageView iframe"); await p.click(".cd-pageview-x");
   await p.click('.gls-set [data-name="Trip plan"]'); await p.click(".gls-dlg .is-bad"); await p.waitForFunction(() => !document.querySelector(".gls-set [data-open]")); assert.equal((await r.json("projects/gloopy-main/pages")).pages.length, 0);
   await p.click('[data-gs-page="vault"]'); await p.click('[data-vault-tab="keys"]'); await p.click("[data-key-remove]"); assert.equal((await r.json("projects/gloopy-main/secret")).secrets.length, 1, "asked once more first");
-  await p.click("[data-key-remove]"); await x.p.waitForFunction(() => /No keys yet/.test(document.querySelector(".cd-vault").innerText)); assert.equal((await r.json("projects/gloopy-main/secret")).secrets.length, 0); await p.click('[data-gs="close"]');
+  await p.click("[data-key-remove]"); await x.p.waitForFunction(() => /No keys yet/.test(document.querySelector(".cd-vault").innerText)); assert.equal((await r.json("projects/gloopy-main/secret")).secrets.length, 0); await p.click(".cd-set-back");
   await p.evaluate(() => { window._copied = []; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window._copied.push(t); } }, configurable: true }); });
   await p.click("#glsSched"); await p.waitForSelector("[data-hook]"); await p.click("[data-hook] [data-copy]"); await p.click("[data-hook] [data-key]"); await p.waitForFunction(() => window._copied.length === 2);
   const c = await p.evaluate(() => window._copied); assert.match(c[0], /^https:\/\//); assert.ok(c[1].length > 20 && c[1] !== c[0]);
@@ -59,5 +59,5 @@ walk("WM4: the pages it made are listed under Files, to open and delete; its web
 });
 
 walk("WM5: Mate's switches are black and white", DESK, async (x) => {
-  await settings(x, "perms"); assert.equal(await x.p.$eval("#gsMonitor", (e) => { e.style.transition = "none"; return getComputedStyle(e).backgroundColor; }), "rgb(30, 30, 30)");
+  await x.side("=permissions"); await x.p.waitForSelector("#gsMonitor"); assert.equal(await x.p.$eval("#gsMonitor", (e) => { e.style.transition = "none"; return getComputedStyle(e).backgroundColor; }), "rgb(30, 30, 30)");
 });

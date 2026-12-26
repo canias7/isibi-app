@@ -1,4 +1,4 @@
-// PERSONAL AND TEAMS ON THE PAGE (2026-12-25): the switch at the bottom left, the Team line, what a person says yes to before they
+// PERSONAL AND TEAMS ON THE PAGE (2026-12-25; the switch itself: account.js, 2026-12-26): the line under the person's name, what a person says yes to before they
 // write in a team, making a team, coming in with an invite, one's own profile in a team, and asking for more use. The team's own
 // pages are team-pages.js. The server's side is src/team-routes.mjs; while teams are switched off it says so and nothing here shows.
 //
@@ -8,7 +8,6 @@
 //   gfTeam.refused(data)      a call was answered 403 with `place`: this place takes no work now, and why
 //   gfTeam.strip()            the line above the message box about the team's bill; '' when there is none
 //   gfTeam.label(chat)        the chat's top line that says who can read it; '' in Personal, and in a chat on this computer
-//   gfTeam.menu(e)            the switch, opened from the person's line; false when there is nothing to switch
 //   gfTeam.more()             "Ask for more"
 (function () {
   'use strict';
@@ -21,7 +20,7 @@
   T.usd = (c) => '$' + (c / 100).toLocaleString('en-US', c % 100 ? { minimumFractionDigits: 2 } : {});
   const ICON = T.icon = Object.fromEntries(Object.entries({
     team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.6c1.9.9 3 2.8 3 5.4"/>', eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
-    check: '<path d="M5 13l4 4L19 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', updown: '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>', back: '<path d="M19 12H5M12 19l-7-7 7-7"/>', over: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
+    check: '<path d="M5 13l4 4L19 7"/>', updown: '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>', plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M19 12H5M12 19l-7-7 7-7"/>', over: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
     usage: '<path d="M4 4v16h16M9 16v-5M13 16V7M17 16v-3"/>', shared: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', bill: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', set: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
   }).map(([k, d]) => [k, '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>']));
 
@@ -49,7 +48,7 @@
   const go = T.go = async (team, to, stop) => { try { await Au().goTo(team, to, stop); return ''; } catch (e) { return e && e.jobs ? askJobs(e.jobs, team, to) : (e && e.message) || 'That didn’t work. Try again.'; } };
   /** "2 jobs are still working on this computer. Switching stops them." The desktop app only: elsewhere no work is on the computer. */
   const askJobs = (n, team, to) => new Promise((ok) => {
-    let said = STAYED; const menu = document.querySelector('.tm-menu'); if (menu) { menu.remove(); $('gfEmail').focus(); }
+    let said = STAYED; if (window.gfAccount) window.gfAccount.close();
     T.window({ title: 'Switch to ' + (team ? team.name || 'the team' : 'Personal') + '?', gone: () => ok(said), body: () => '<p>' + (n === 1 ? '1 job is still working on this computer. Switching stops it.' : n + ' jobs are still working on this computer. Switching stops them.') + '</p>', buttons: () => [['Switch', async () => { const bad = await go(team, to, true); said = bad; return bad || false; }, 'main'], ['Stay']] });
   });
   /** Out of the team they are in, for good: to Personal; staying, the page says they are not in it. */
@@ -133,55 +132,25 @@
   const some = () => !!(T.list && T.list.on && (T.list.teams.length || T.list.make || (T.list.deleted || []).length || here()));
   function draw() {
     const box = document.querySelector('.gf-me'); if (!box) return;
-    const m = mine(), on = some(); let sub = $('tmMe'), nav = $('gfTeamNav');
+    const m = mine(), on = some(); let sub = $('tmMe');
     box.classList.toggle('has-team', on);
     if (on && !sub) { sub = document.createElement('small'); sub.id = 'tmMe'; box.append(sub); const c = document.createElement('span'); c.id = 'tmUpDown'; c.innerHTML = ICON.updown; box.append(c); }
     if (sub) { sub.hidden = !on; $('tmUpDown').hidden = !on; }
     // (Mate first, as in a team with Messages (messages.js) and on the phone: the places don't change order from Personal to a team.)
     if (on) { const g = document.querySelector('.gf-rail .gf-tab[data-agent="gloopy"]'); if (g && g.previousElementSibling) g.parentNode.prepend(g); }
     if (on) {
-      const asks = T.list.teams.reduce((a, t) => a + (t.id === here() ? 0 : t.asks || 0), 0), where = m ? m.name + ' · ' + KIND(m) : here() ? 'Your team' : 'Personal';
+      const asks = T.list.teams.reduce((a, t) => a + (t.id === here() ? 0 : t.asks || 0), 0), where = m ? m.name : here() ? 'Your team' : 'Personal';
       sub.innerHTML = '<span>' + esc(where) + '</span>' + badge(asks);
-      for (const id of ['gfEmail', 'gfMeAv']) { $(id).setAttribute('aria-haspopup', 'menu'); $(id).setAttribute('aria-label', ($('gfEmail').textContent || '') + ', ' + where + '. Personal and teams'); }
+      for (const id of ['gfEmail', 'gfMeAv']) { $(id).setAttribute('aria-haspopup', 'dialog'); $(id).setAttribute('aria-label', ($('gfEmail').textContent || '') + ', ' + where + '. Business and Personal'); }
     }
-    const show = !!(m && !m.stop && m.kind !== 'standard');
-    if (show && !nav) { nav = document.createElement('button'); nav.type = 'button'; nav.id = 'gfTeamNav'; nav.className = 'gf-nav'; $('gfColTools').after(nav); nav.onclick = () => { side(false); T.show('team'); }; }
-    if (nav) { nav.hidden = !show; if (show) nav.innerHTML = ICON.team + '<span>Team</span>' + badge(m.asks); }
     gate();
     if (T.pages) T.pages.draw();
     if (window.gfPhoneUI) window.gfPhoneUI.who();
+    if (window.gfAccount) window.gfAccount.look();
   }
   T.draw = draw;
-  // (On a phone a page that opens closes the list by itself: phone-view.js.)
-  const side = (on) => window.gfPhoneUI && window.gfPhoneUI.on() ? undefined : window.dispatchEvent(new CustomEvent('gf:side', { detail: on }));
   /** A deleted team comes back, and the page goes to it. */
   T.undo = async (id) => { const r = await call('/' + id + '/undo', {}); return r.status === 200 ? go(r.data.team) : why(r); };
-  /** `at`: where to put it instead of the person's line; `done` once something of it opens. */
-  T.menu = (at, done) => {
-    if (!some()) return false;
-    const had = document.querySelector('.tm-menu'); if (had) { had.remove(); return true; }
-    const me = window.gfProfile ? window.gfProfile.get() : { name: Au().email() }, l = T.list, box = document.createElement('div'); box.className = 'tm-menu'; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', 'Personal and teams');
-    const row = (k, pic, b, s, on, n) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" data-to="' + k + '">' + pic + '<span class="tm-two"><b>' + esc(b) + '</b><small>' + esc(s) + '</small></span>' + badge(n) + (on ? ICON.check : '') + '</button>', act = (k, icon, words) => '<button type="button" role="menuitem" class="is-act" data-to="' + k + '">' + icon + '<span>' + esc(words) + '</span></button>', m = mine();
-    box.innerHTML = row('', '<span class="tm-av" aria-hidden="true">' + esc(((here() ? Au().email() : me.name) || '?')[0].toUpperCase()) + '</span>', 'Personal', 'Only you', !here()) + l.teams.map((t) => row(t.id, sign(t), t.name, 'Team · ' + t.people + (t.people === 1 ? ' person' : ' people'), t.id === here(), t.asks)).join('') +
-      (l.deleted || []).map((t) => act('undo:' + t.id, ICON.back, 'Bring back ' + t.name + ', until ' + day(t.until))).join('') + (m && !m.stop ? act('profile', ICON.me, 'Your profile in ' + m.name) + act('you', ICON.eye, 'You and this team') : '') + (l.make ? act('create', ICON.plus, 'Create a team') : '') + '<p class="tm-err" role="alert" hidden></p>';
-    (at || document.querySelector('.gf-me')).append(box); T.faces(box);
-    const items = [...box.querySelectorAll('button')], off = (e) => { if (e && e.type === 'mousedown' && (box.contains(e.target) || (e.target.closest && e.target.closest('#gfEmail,#gfMeAv')))) return; box.remove(); document.removeEventListener('mousedown', off); document.removeEventListener('keydown', key, true); };
-    const key = (e) => { if (!box.isConnected) return document.removeEventListener('keydown', key, true); const i = items.indexOf(document.activeElement); if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); off(); $('gfEmail').focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } };
-    document.addEventListener('mousedown', off); document.addEventListener('keydown', key, true);
-    box.onclick = async (e) => {
-      e.stopPropagation(); const b = e.target.closest('[data-to]'); if (!b) return; const k = b.dataset.to, bad = (t) => { const x = box.querySelector('.tm-err'); x.textContent = t; x.hidden = !t; };
-      if (done && (/^(create|profile|you)$/.test(k) || k === here())) done();
-      if (k === 'create') { off(); side(false); return T.business(l.free); }
-      if (k === 'profile') { off(); T.profile(); return; }
-      if (k === 'you') { off(); side(false); T.show('team-you'); return; }
-      if (k === here()) return off();
-      items.forEach((x) => { x.disabled = true; });
-      if (k.startsWith('undo:')) bad(await T.undo(k.slice(5))); else bad(await go(k ? l.teams.find((t) => t.id === k) : null));
-      items.forEach((x) => { x.disabled = false; });
-    };
-    items.find((x) => x.getAttribute('aria-checked') === 'true')?.focus();
-    return true;
-  };
 
   // ── WHAT STANDS BETWEEN A PERSON AND THE PLACE THEY ARE IN ── Out of the team, or teams switched off: said, and Personal is one press away.
   // Others can read their chats there: who, what and what not, and a yes, before anything can be written.

@@ -200,7 +200,7 @@ test("H4 in a local chat: /help opens the window with exactly the / list's comma
     await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-help[role=dialog]");
     await p.click("[data-help-go=settings]");
-    await p.waitForSelector(".cd-settings[aria-label=Settings]");
+    await p.waitForSelector(".cd-set-page[data-page=general]");
     assert.equal(await p.$(".cd-help-wrap"), null);
     assert.equal((await turns(p)).length, 1, "no turn");
     await noUnknown(p);

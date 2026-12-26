@@ -210,7 +210,7 @@ test("SC9 browser: Always allowed with Remove, the Edit form's Worktree switch, 
     const ed = await p.evaluate(() => window.__s15.find((x) => x[0] === "edit")[1]);
     assert.equal(JSON.stringify(ed).includes("\"worktree\":false"), true, JSON.stringify(ed));
     // Keep computer awake.
-    await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+    await p.goto("https://gofarther.test/settings/coder", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cdSetAwake", { timeout: 15000 });
     assert.equal(await p.locator("#cdSetAwake").isChecked(), false);
     await p.click("#cdSetAwake");
