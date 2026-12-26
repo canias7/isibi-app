@@ -285,7 +285,8 @@ export async function endWithCredit(env, uid, { to = "", fetchFn = fetch } = {})
   if (open) { await endNow(env, { id: sub.id }, o, paid ? { prorate: true, invoice_now: true } : null); await reconcile(env, uid, o); }
   let moved = false;
   if (sub && customer && to && to !== customer) {
-    const c = await stripe(env, "GET", "/customers/" + customer, { expand: { 0: "invoice_credit_balance" } }, o), left = c.invoice_credit_balance || (c.currency ? { [c.currency]: c.balance } : {});
+    // (Added up from its entries, where less than nothing is credit: Stripe's own total for each currency is written the other way round.)
+    const left = {}; for (const x of await all(env, "/customers/" + customer + "/balance_transactions", {}, o)) left[x.currency] = (left[x.currency] || 0) + (Number(x.amount) || 0);
     // (Given first, then taken: cut off in between, the same two marks finish it the next time and give nothing twice.)
     for (const [currency, n] of Object.entries(left)) if (n < 0) {
       const mark = "credit-" + sub.id + "-" + currency;
