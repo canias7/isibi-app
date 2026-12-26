@@ -1,5 +1,6 @@
 // Stand-in MCP servers and a throw-away computer for the hunt-11 tests: nothing here leaves this machine.
 import http from "node:http";
+import { deflateRawSync } from "node:zlib";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,3 +63,18 @@ rl.on("line", (l) => { const m = JSON.parse(l); if (m.id === undefined) return;
   return { command: process.execPath, args: [f] };
 }
 export const read = (f) => JSON.parse(readFileSync(f, "utf8"));
+
+/** A zip as GitHub's archive gives it: every file under one top folder, the commit as the zip's comment. */
+export function zip(files, comment = "") {
+  const local = [], central = [];
+  let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const raw = Buffer.from(text), comp = deflateRawSync(raw), nb = Buffer.from(name);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(8, 8); h.writeUInt32LE(comp.length, 18); h.writeUInt32LE(raw.length, 22); h.writeUInt16LE(nb.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(nb.length, 28); c.writeUInt32LE(off, 42);
+    local.push(h, nb, comp); central.push(c, nb); off += 30 + nb.length + comp.length;
+  }
+  const cd = Buffer.concat(central), cm = Buffer.from(comment), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(Object.keys(files).length, 8); e.writeUInt16LE(Object.keys(files).length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16); e.writeUInt16LE(cm.length, 20);
+  return new Uint8Array(Buffer.concat([...local, cd, e, cm]));
+}

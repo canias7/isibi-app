@@ -393,7 +393,7 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
   // (A strict:false entry's own language servers go with the install, for local chats; their names join the details. 2026-12-09.)
   const entryLsp = entry.lspServers !== undefined ? { entryLsp: entry.lspServers, lspServers: [...new Set([...(Array.isArray(got.plugin.lspServers) ? got.plugin.lspServers : []), ...lspNamesOf(entry.lspServers)])].slice(0, 30) } : {};
-  const rec = { ...got.plugin, ...entryLsp, description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
+  const rec = { ...got.plugin, ...entryLsp, ...(entry.parts ? { entryParts: entry.parts } : {}), description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
     };
   // (The switch, the settings and the star as they are now, not as they were before the download. The star was lost by an update until 2026-12-22.)
   let full = false;
@@ -699,7 +699,7 @@ export async function ownerPluginParts(bucket, uid, env = null) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};
-    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}) });
+    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}), ...(p.entryParts ? { entry: p.entryParts } : {}) });
     if (hookCount(p.hooks) && !p.hooksLeftOut) out.hooks.push({ plugin: nsOf(p), id, enabled: on, ...where, ...(p.marketplace ? { options: optionValues(p, secrets[id], true) } : {}), hooks: p.hooks.hooks && typeof p.hooks.hooks === "object" ? p.hooks.hooks : p.hooks });
     for (const a of Array.isArray(p.agents) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
   }

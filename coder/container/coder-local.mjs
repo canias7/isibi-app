@@ -992,7 +992,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (!f || typeof f.id !== "string") continue;
         const root = toSyncedPaths(String(f.root || ""), realHome);
         if (!existsSync(join(root, ".coder-unpacked"))) continue;
-        try { read.set(root, { id: f.id, parts: readPlugin(realHome, syncedName(f.id) + "@synced", root, { dataDir: toSyncedPaths(String(f.data || ""), realHome), options: f.options || null }) }); } catch { /* the Worker's copy */ }
+        try { read.set(root, { id: f.id, parts: readPlugin(realHome, syncedName(f.id) + "@synced", root, { dataDir: toSyncedPaths(String(f.data || ""), realHome), options: f.options || null, entry: f.entry || null }) }); } catch { /* the Worker's copy */ }
       }
       synced = syncedParts(parts, { ...opts, readUnpacked: (root) => (read.has(root) ? unpackedServers(read.get(root).parts) : {}), readMonitors: (root) => { const p = read.has(root) ? read.get(root).parts : null; return p ? { monitors: p.monitors, errors: p.monitorErrors } : null; } });
       syncedRead = synced.pluginFiles.map((f) => read.get(f.root)).filter(Boolean);

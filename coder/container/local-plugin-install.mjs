@@ -432,7 +432,11 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
         commit = r.commit;
         from = sub ? join(work, sub) : work;
       } else return { error: "Plugin \"" + name + "\" has no source" };
-      const manifest = readJson(join(from, ".coder-plugin", "plugin.json")) || readJson(join(from, ".claude-plugin", "plugin.json")) || {};
+      const own = readJson(join(from, ".coder-plugin", "plugin.json")) || readJson(join(from, ".claude-plugin", "plugin.json"));
+      // (The entry's own parts, kept with the install: plugin-rules.mjs. 2026-12-26.)
+      const parts = entryPartsOf(entry), merged = parts.error ? { error: "Plugin \"" + name + "\": " + parts.error } : manifestWithEntry(own || {}, !!own, parts, name);
+      if (merged.error) { rmSync(work, { recursive: true, force: true }); return merged; }
+      const manifest = merged.manifest;
       const meng = enginesError({ name, engines: manifest.engines }, coderVersion);
       if (meng) { rmSync(work, { recursive: true, force: true }); return { error: meng }; }
       const version = String(manifest.version || entry.version || (commit ? commit.slice(0, 12) : "") || "unknown");
@@ -464,7 +468,8 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       const defOn = typeof entry.defaultEnabled === "boolean" ? entry.defaultEnabled : manifest.defaultEnabled !== false;
       const was = enabledMap()[_from ? _from.id : fullId];
       const startsOn = keepSwitch && typeof was === "boolean" ? was : (requiredBy && parentOn) || defOn || was === true;
-      if (startsOn && was !== true) setEnabled(fullId, true);
+      if (startsOn && (was !== true || enabledMap()[fullId] !== true)) setEnabled(fullId, true);
+      else if (!startsOn && was === false && enabledMap()[fullId] !== false) setEnabled(fullId, false);
       if (name !== name0) warnings.push("\"" + name0 + "\" is now \"" + name + "\"");
       // (Dependencies: the same marketplace unless named; a needed one that fails undoes this install.)
       const auto = [];
