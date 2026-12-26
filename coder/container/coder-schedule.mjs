@@ -316,7 +316,9 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   const noSchedule = dropSched || (!askedCron && !askedOnce && o.noSchedule === true && !Number.isFinite(b.once));
   if (askedCron && askedOnce) throw new Error("body: give cron_expression or run_once_at (or delay_minutes), not both");
   // Its zone: body.timezone, else the one it has, else the owner's (Claude Code: a CRON_TZ= prefix keeps the hours in its zone).
-  let zone = zoneOf(b.timezone ?? b.time_zone ?? o.tz ?? tz);
+  const asked = b.timezone ?? b.time_zone;
+  if (asked !== undefined && asked !== null && asked !== "" && zoneOf(asked) !== asked) throw new Error("body.timezone: “" + String(asked).slice(0, 40) + "” is not a time zone");
+  let zone = zoneOf(asked || o.tz || tz);
   const once = askedCron || noSchedule ? null : askedOnce ? onceAt(b, now, zone) : Number.isFinite(b.once) ? Number(b.once) : Number.isFinite(o.once) ? Number(o.once) : null;
   let cron = "";
   if (once === null && !noSchedule) {
