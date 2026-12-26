@@ -115,8 +115,8 @@
     /** The line dropped by itself. */
     function lost(ws) {
       const r = R; if (!r || r.ws !== ws || r.ended) return;
-      const mid = !!(r.cur || r.talking || r.unanswered || r.asks.length); if (r.cur && r.cur.again) r.reports.unshift(r.cur.again); r.reports.unshift(...r.asks.filter((a) => a.again).map((a) => a.again));
-      stopPlay(true); r.unanswered = !!(r.talking || r.unanswered || (r.cur && !r.cur.again) || r.asks.some((a) => !a.again)); shut();
+      if (Date.now() - r.upAt > T.lasted) r.tries = 0;
+      const mid = owed(r); stopPlay(true); shut();
       if (mid || r.phase === 'connecting' || r.reports.length) again(''); else paint();
     }
     function again(why) {
@@ -136,7 +136,8 @@
         case 'conversation.created': if (m.conversation && m.conversation.id) r.conv = { id: m.conversation.id, at: Date.now() }; break;
         case 'session.updated':
           if (r.ready) break;
-          r.ready = true; r.tries = 0; r.note = ''; r.phase = 'on'; r.last = Date.now(); r.held = false;
+          r.ready = true; r.upAt = Date.now(); r.note = ''; r.phase = 'on'; r.last = Date.now(); r.held = false;
+          // (The tries are counted until an answer is done: a line that opens and drops, over and over, isn't tried for ever.)
           for (const f of r.pre.splice(0)) send({ type: 'input_audio_buffer.append', audio: b64(L.toPcm(f)) });
           if (r.unanswered) { r.unanswered = false; const q = [...r.lines].reverse().find((l) => l.who === 'you' && l.text); if (q && !r.vad.on) ask('reply', [L.respond('The line dropped before you had finished answering. Answer their last words again, shortly: “' + q.text.slice(0, 300) + '”.')]); }
           paint(); break;
@@ -163,7 +164,8 @@
           for (const [item, raw] of c.items) { const text = L.said(raw), cut = c.cut && c.cut.get(item), words = cut ? L.heardWords(text, cut[0], cut[1]) : c.stopped ? '' : text; if (!words) continue; spoken += words + ' '; if (c.kind === 'reply' || c.kind === 'tool') r.lines.push({ lid: rid('l'), who: 'mate', text: words, at: Date.now(), item, done: true, ack: c.calls.some((x) => x.name === 'give_work') }); }
           r.awaits = /[?？؟]\s*$/.test(spoken);
           if (c.kind === 'card' && c.again) { r.asked = c.again.card.id; r.askedAt = Date.now(); r.awaits = true; }
-          if (c.calls.length) tools(c, spoken.trim()); paint(); break;
+          if (!c.stopped) r.tries = 0;
+          if (c.calls.length) tools(c, spoken.trim()); else if (c.kind === 'reply') r.used = []; paint(); break;
         }
         case 'error': { const t = String((m.error && (m.error.code || m.error.type)) || ''); if (/rate|quota|limit/i.test(t)) end('The voice is busy right now. Try again in a minute.'); } break;
         default: break;
@@ -297,7 +299,7 @@
       if ((r.work || r.running || r.card) && now - r.lookAt > (r.card && !r.running ? T.look * 2 : T.look)) look();
       news();
       // (Nobody talks: the line, which costs by the minute, closes. The first word opens it again, and nothing of it is missed.)
-      if (r.ready && still && !r.vad.on && !r.reports.length && now - r.last > (r.awaits ? T.waiting : T.quiet)) { shut(); paint(); }
+      if (r.ready && still && !r.vad.on && !r.reports.length && now - r.last > (r.awaits ? T.waiting : T.quiet)) { r.tries = 0; shut(); paint(); }
       if (r.ready && r.silentAt && !r.cur && now - r.silentAt > T.heard) { if (!r.probeAt) { r.probeAt = now; const s = r.silentAt; send({ type: 'session.update', session: { turn_detection: { type: 'server_vad', idle_timeout_ms: null } } }); r.silentAt = s; } else if (now - r.probeAt > T.probe) { r.unanswered = true; lost(r.ws); } }
       // (Asked to speak and nothing came: the line is dead in some way. A new one, and what was to be said is said there.)
       if (r.ready && r.asks.length && !r.cur && now - r.askedOn > T.heard) lost(r.ws);

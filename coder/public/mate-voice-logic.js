@@ -9,7 +9,7 @@
   const langName = (id) => (LANGS.find((l) => l[0] === id) || LANGS[0])[1];
 
   // ── ITS TIMES. The line to the voice costs by the minute, so it is only open while there is talk. ──
-  const T = { quiet: 20000, waiting: 60000, idle: 10 * 60000, max: 60 * 60000, away: 2 * 60000, taken: 4000, beat: 30000, look: 2000, heard: 8000, probe: 4000, cancel: 400, tries: 6, words: 1500 };
+  const T = { quiet: 20000, waiting: 60000, idle: 10 * 60000, max: 60 * 60000, away: 2 * 60000, taken: 4000, beat: 30000, look: 2000, heard: 8000, probe: 4000, cancel: 400, tries: 6, lasted: 20000, words: 1500 };
   const retryDelay = (n) => Math.min(30000, 2000 * 2 ** Math.min(Math.max(0, Number(n) || 0), 10));
   const RESUME_MS = 25 * 60000;
   const lineUrl = (url, conv, now) => (conv && conv.id && now - conv.at < RESUME_MS && /^[\w.:-]{1,200}$/.test(conv.id) ? url + (url.includes('?') ? '&' : '?') + 'conversation_id=' + encodeURIComponent(conv.id) : url);
