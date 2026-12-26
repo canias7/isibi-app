@@ -421,6 +421,9 @@ export function seatbeltProfileStrict(cfg, { folder, home, tmp, socket = "", por
   if (cfg.allowAppleEvents) L.push("; Apple Events - opt-in; needed for open/osascript to talk to other apps (appleeventsd)", "(allow appleevent-send)", '(allow mach-lookup (global-name "com.apple.coreservices.appleevents"))', "(allow lsopen)", '(allow mach-lookup (global-name "com.apple.CoreServices.coreservicesd"))', '(allow mach-lookup (global-name "com.apple.coreservices.quarantine-resolver"))');
   for (const name of plain(cfg.allowMachLookup)) L.push(name.endsWith("*") ? "(allow mach-lookup (global-name-prefix " + JSON.stringify(name.slice(0, -1)) + "))" : "(allow mach-lookup (global-name " + JSON.stringify(name) + "))");
 
+  // (`noKeychain`, a skill's script: not the system's own password store by its services either; the later rule wins. 2026-12-26.)
+  if (cfg.noKeychain) L.push("; Saved passwords - never", '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.secd"))');
+
   L.push("", "; Network");
   if (cfg.allowLocalBinding) L.push('(allow network-bind (local ip "*:*"))', '(allow network-inbound (local ip "*:*"))', '(allow network-outbound (remote ip "localhost:*"))');
   const socks = [...(socket ? both(socket) : []), ...(cfg.allowAllUnixSockets ? [] : plain(cfg.allowUnixSockets).flatMap(both))];
@@ -516,7 +519,11 @@ export function bwrapPlan(cfg, { folder, home, tmp, socket = "", exists = exists
     const denies = [...new Set([...protectedPaths(folder, home, cfg.protectExtra), ...plain(cfg.denyWrite)])];
     const gitIsDir = exists(join(folder, ".git")) && isDir(join(folder, ".git"));
     const decided = [];
+    // (With `sealHidden`, a protected path inside a hidden folder stays hidden: bound back read-only it could be read.)
+    const rr = cfg.sealHidden ? readRules(cfg).flatMap((x) => both(x.p).map((q) => ({ q, deny: x.deny }))) : [];
+    const shut = (p) => { let best = null; for (const x of rr) if (under(p, x.q) && (!best || x.q.length >= best.q.length)) best = x; return !!best && best.deny; };
     for (const p of denies) {
+      if (cfg.sealHidden && shut(real(p))) continue;
       if (exists(p) && !isHeld(p)) { const r = real(p); ops.push({ p: r, rank: 2, args: ["--ro-bind", r, r] }); continue; }
       if (!inRoot(p)) continue; // (read-only there already)
       // (A link that leads nowhere cannot carry a mount: bubblewrap would refuse to start. Left as it is.)
@@ -541,6 +548,9 @@ export function bwrapPlan(cfg, { folder, home, tmp, socket = "", exists = exists
     }
     ops.sort((x, y) => x.p.length - y.p.length || x.rank - y.rank);
     const seen = new Set();
+    // (`sealHidden`, a skill's script: what a hidden folder shows can't be written either, or a file saved there would be lost without a
+    // word. Last, once what is opened inside one is in its place. 2026-12-26.)
+    if (cfg.sealHidden) for (const o of ops.filter((x) => x.args[0] === "--tmpfs" && !ops.some((y) => y.p === x.p && /^--(?:ro-)?bind/.test(y.args[0])))) ops.push({ p: o.p, rank: 9, args: ["--remount-ro", o.p] });
     for (const o of ops) { const k = o.args.join("\0"); if (seen.has(k)) continue; seen.add(k); a.push(...o.args); }
   }
   if (socket) a.push("--bind", dirname(socket), dirname(socket));
@@ -778,9 +788,10 @@ export const WSL1_SAID = "Sandboxing needs WSL2";
  * Settings are read again for each command, as Claude Code re-reads changed settings ("the next sandboxed command runs under
  * the new paths"). `extraDirs` (a list, or a function giving one) and `wrap`'s `dirs` are the chat's own added folders.
  */
-export function makeLocalSandbox({ folder, home = homedir(), platform = process.platform, env = process.env, cmdEnv = null, node = process.execPath, read = jsonFile, exists = existsSync, dataDir = "", extraDirs = null, rules = null, config = null, net = null, excludedCall = null, macProfile = "", probe = null, spawnFn = spawnChild, hostWaitMs = HOST_WAIT_MS, lookupFn = lookup, osRelease = () => { try { return readFileSync("/proc/sys/kernel/osrelease", "utf8"); } catch { return ""; } }, appArmor = () => { try { return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1"; } catch { return false; } } } = {}) {
+export function makeLocalSandbox({ folder, home = homedir(), platform = process.platform, env = process.env, cmdEnv = null, node = process.execPath, read = jsonFile, exists = existsSync, dataDir = "", extraDirs = null, rules = null, config = null, net = null, excludedCall = null, macProfile = "", tmpDir = "", probe = null, spawnFn = spawnChild, hostWaitMs = HOST_WAIT_MS, lookupFn = lookup, osRelease = () => { try { return readFileSync("/proc/sys/kernel/osrelease", "utf8"); } catch { return ""; } }, appArmor = () => { try { return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1"; } catch { return false; } } } = {}) {
   let proxy = null;
-  const tmp = sandboxTmp();
+  // (`tmpDir`: a temporary folder of this engine's own, already made, instead of the one all sandboxed commands share: mate-skill-run.mjs.)
+  const tmp = tmpDir || sandboxTmp();
   // (Credential masking: this session's sentinels and sentinel copies, in Coder's own data folder; the proxy's authority, made
   // when network.tlsTerminate is first seen, and again only if that setting changes.)
   const masker = makeMasker({ dataDir: dataDir || join(home, ".coder"), platform });
@@ -825,7 +836,8 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
     // sandbox.filesystem, "write to paths such as these: ... /tmp/claude and ~/.npm/_logs". Coder's temp folder stands for
     // /tmp/claude; npm's log folder is added here, `defaultWrite`, apart from the added folders.)
     const full = withEnvNet(fullConfig(raw, dirs), typeof net === "function" ? net() : net, platform);
-    return { ...full, defaultWrite: [join(home, ".npm", "_logs")] };
+    // (`onlyDirs`, a skill's script: the folders its own config names, none of the chat's added ones. 2026-12-26.)
+    return { ...full, ...(raw && raw.onlyDirs ? { dirs: plain(raw.dirs) } : {}), defaultWrite: raw && Array.isArray(raw.defaultWrite) ? raw.defaultWrite : [join(home, ".npm", "_logs")] };
   };
   const kindNow = () => sandboxKind({ platform, env, exists });
   // (`tmp`: the commands' own temp folder, one of the folders a sandboxed command may write to; sandboxPlan in server.mjs.)
@@ -931,11 +943,13 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
       for (const f of markers()) if (Number(f.split(".")[1]) === process.pid && Number(f.split(".")[2]) >= base && Number(f.split(".")[2]) < base + 1_000_000) release(f);
     },
     async selfTest(o = {}) { const m = await import("./coder-sandbox-selftest.mjs"); return m.runSelfTest({ platform, env: cmdEnv || env, node, home, ...o }); },
-    async wrap(command, { shell = "bash", cwd = "", outside = false, dirs = null, ps = false, worktree = "" } = {}) {
+    async wrap(command, { shell = "bash", cwd = "", outside = false, dirs = null, ps = false, worktree = "", hide = null } = {}) {
       // (`worktree`: a worktree helper's own folder, writable for this command alone, with its protected paths: worktreeSandboxPaths.)
       const wtp = worktree ? worktreeSandboxPaths(worktree, { exists }) : { write: [], protect: [] };
       const cfg = cfgNow([...plain(dirs), ...wtp.write]), k = kindNow();
       if (wtp.protect.length) { cfg.protectExtra = wtp.protect; cfg.worktreeDirs = [worktree]; }
+      // (`hide`: files this command may not read: the scripts of a Mate's skills, mate-skill-run.mjs scriptFiles.)
+      if (Array.isArray(hide) && hide.length) cfg.denyRead = [...cfg.denyRead, ...plain(hide)];
       if (!cfg.enabled) return { sandboxed: false, why: "off", detail: "" };
       const isExcluded = typeof excludedCall === "function" ? excludedCall : excluded;
       // (`ps`: a PowerShell line. The list is for Bash calls, and the Bash parser cannot read PowerShell, so such a line is never taken out.)

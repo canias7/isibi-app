@@ -81,6 +81,7 @@ import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { listWork, readWork, bytesOf, zipWork, madeWork } from "./coder-cloudfiles.mjs";
 import { placeOf, OWN_MEMORY_FILE, BROWSER_MOVED } from "./gloopy-chats.mjs";
 import { shieldBox, localGloopySystem } from "./gloopy-local.mjs";
+import { cloudSkillFetcher, makeSkillFiles, skillFilesText } from "./mate-skills.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
 import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar, setHiddenValues, hidesValues, hideValues, hideForPage, mapStrings, HIDDEN_VALUES_NOTE } from "./coder-checks.mjs";
@@ -2931,7 +2932,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       ? run(NSENTER, roomArgs(uid, g, command, undefined, sh), { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
       : cg && Number.isInteger(uid)
       ? run(SETPRIV, ["--reuid=" + uid, "--regid=" + g, "--clear-groups", "--", sh, "-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
-      : typeof boxed === "function" ? (() => { const b = boxed(command, env); return run(b.file, b.args, { cwd: dir, env: b.env, detached: true, stdio: ["ignore", "pipe", "pipe"] }); })()
+      : typeof boxed === "function" ? (() => { const b = boxed(command, env); return run(b.file, b.args, { cwd: dir, env: b.env, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(b.opts || {}) }); })()
       : run(sh, ["-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(Number.isInteger(uid) ? { uid, gid: g } : {}) });
       return p;
     };
@@ -7232,7 +7233,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ previewOnly = null, kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", memDir: localMemDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null, gloopyAllow = null } = {}) {
+export function createApp({ previewOnly = null, kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", memDir: localMemDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null, gloopyAllow = null, mateSkillsHere = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   // (Gloopy's computer as a plain container, only for the host's own owner's trials: a container can't make that sandbox, and
@@ -8454,8 +8455,26 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // Gloopy's webhooks, as the Worker keeps them (2026-11-09): in its context, and for its webhook tool, with the public
     // address they are called at (the Worker's own, as its egress says).
     const webhooks = gloopy && Array.isArray(body.webhooks) ? body.webhooks.filter((x) => x && typeof x === "object").slice(0, 10) : [];
-    // (Its owner's skills, saved and from plugins: their words, loaded by name. 2026-12-24.)
-    const skillsOf = gloopy || gHere ? gloopySkills(withOwnerSkills([], body.ownerSkills)) : [];
+    // (THE MATES' OWN SKILLS, 2026-12-26, mate-skills.mjs: the ones that are on, loaded by name, their files put on this computer then. An
+    // older Worker sends no list: none. A skill that is gone or off loses its files as the turn starts.)
+    const skillsOf = gloopy || gHere ? gloopySkills(body.mateSkills) : [];
+    const skillVia = gloopy && (filesFetch || (modelVia && !send)) ? modelTarget(body.model) : null;
+    // (`run`: mate-skill-run.mjs, given by the local runner; the cloud machine has no need of it.)
+    const skillRun = (gHere && mateSkillsHere && mateSkillsHere.run) || null, skillScripts = () => (skillRun && skillStore && skillRun.scriptFiles(skillStore)) || null;
+    const skillStore = gHere ? (mateSkillsHere && mateSkillsHere.store) || null : gloopy ? makeSkillFiles({ root: join(home || DEV_HOME, ".mate-skills") }) : null;
+    if (gloopy && Array.isArray(body.mateSkills)) try { skillStore.clean(skillsOf); } catch { /* the next turn's */ }
+    const skillFetch = gHere ? (mateSkillsHere && mateSkillsHere.file) || null : skillVia ? cloudSkillFetcher(skillVia, filesFetch || fetch) : null;
+    const noFetch = async () => { throw new Error("this computer has no way to ask for it"); };
+    /** The skill tool's answer: its instructions and, once they are here, its files. On the person's computer the list is asked for again, so one switched off a moment ago is not loaded. */
+    const loadSkill = async (name, args, asked) => {
+      const now = gHere && mateSkillsHere && typeof mateSkillsHere.list === "function" ? await mateSkillsHere.list().catch(() => null) : null;
+      const list = Array.isArray(now) ? gloopySkills(now) : skillsOf, got = gloopySkillText(list, name, args, asked);
+      if (got.error && list !== skillsOf && !gloopySkillText(skillsOf, name, args, asked).error) return { error: "error: the owner has just switched that skill off, renamed it or deleted it. Don't use it; go on without it." };
+      if (got.error || !got.skill) return got;
+      const files = skillStore ? await skillStore.load(got.skill, skillFetch || noFetch) : { files: [], failed: got.skill.files.map((f) => ({ name: f.name, why: "this version of the app can't keep a skill's files" })) };
+      if (gHere && mateSkillsHere && typeof mateSkillsHere.used === "function") mateSkillsHere.used(got.id);
+      return { id: got.id, name: got.name, text: got.text + skillFilesText(files, { here: !!gHere, bad: got.skill.bad }) };
+    };
     // The files kept for Gloopy (2026-11-09): the owner's attachments and the ones it sent, newest first.
     const fileList = gloopy && Array.isArray(body.files) ? body.files.filter((x) => x && typeof x.id === "string").slice(0, 30) : [];
     let hookBase = "/api/coder/gloopy-hook/";
@@ -8914,7 +8933,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", afterStop = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", seenAs = "", seenFork = false, toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
+        exec: async ({ command, timeoutS, skillBox = null, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", afterStop = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", seenAs = "", seenFork = false, toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           // (Or one outside the project the owner let it enter by path. Its file tools too: otherRoots. 2026-12-22.)
           if (typeof addRoot === "string" && addRoot) { const rp = (await wtRootOf(addRoot)) || (WIN ? "" : addRoot.startsWith("/") ? addRoot : ""); if (rp && !workRoots.some((d) => rp === d || rp.startsWith(d + sep))) { workRoots.push(rp); otherRoots.push(rp); rootsToLm(); } }
@@ -9015,6 +9034,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           const notStartedHere = (r) => { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn); if (pass && px) px.closeFor(pass); return r; };
           const psHook = !!(hook && hookSpec && typeof hookSpec === "object" && hookSpec.type !== "http" && hookSpec.shell === "powershell" && !Array.isArray(hookSpec.args));
           if (ps && t.psDirect) direct = psDirectFor(asked, { follow: !!(follow && !tool && !keepHome) });
+          else if (skillBox) { /* a skill's script: started by its own box, mate-skill-run.mjs */ }
           else if (t.direct || (psHook && t.psDirect)) {
             if (hook && hookSpec && typeof hookSpec === "object" && hookSpec.type !== "http") {
               const hd = hookDirect(hookSpec, String(hookMark || ""), String(t.home0 || home0), { ps: t.psExe, psArgs: (s) => psDirectArgs(s, { bypass: t.psBypass !== false }), local: true });
@@ -9064,7 +9084,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           let errFile = "";
           if (errTo === true && LOCAL && !tool && !hook && !ps && !inBg && !monitor) { try { mkdirSync(outDir, { recursive: true, mode: 0o700 }); errFile = join(outDir, "err-" + newMark() + ".txt"); } catch { errFile = ""; } }
           // (A local chat with no working zsh or bash: the AI's command is not started, and says what was tried. pickLocalShell.)
-          if (t.shellError && !tool && !hook && !ps && !direct) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn); return { code: -1, notStarted: true, output: t.shellError }; }
+          if (t.shellError && !tool && !hook && !ps && !direct && !skillBox) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn); return { code: -1, notStarted: true, output: t.shellError }; }
           // (A POWERSHELL COMMAND GOES INSIDE THE SANDBOX TOO, 2026-12-05; sandboxing.md: "the limits apply to Bash, PowerShell,
           // and Monitor commands and the processes they start". On Mac and Linux it runs through the chat's shell, so the same
           // wrap holds it; the exclusion list is for Bash calls, so a PowerShell command is never taken out (`ps`). On Windows nothing is
@@ -9078,10 +9098,13 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           // (A WORKTREE HELPER'S COMMAND, `wtDir` from coder-agent.mjs inFolder, 2026-12-07: its worktree is writable for it alone,
           // with the worktree's own protected paths; coder-local-sandbox.mjs worktreeSandboxPaths.)
           let psBoxed = false, sbxRun = null, sbxAfter = null, sbxFacts = null, sbxIgnore = null, sbxMask = null;
+          // (A MATE'S SKILL'S SCRIPT brings its own closed box, mate-skill-run.mjs: never this one, nor the walls below.)
+          if (typeof skillBox === "function") boxed = skillBox;
+          else
           if (LOCAL_SANDBOX && !tool && !hook && !direct && !own) {
             const sp = await sandboxPlan(LOCAL_SANDBOX, ps ? asked : command, { ps: !!ps, outside: outside === true, scrub: !!t.sbxScrub }).catch(() => null);
             const goOut = !!sp && sp.outside === "retry";
-            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps, ...(goOut ? { outside: true } : {}), ...(typeof wtDir === "string" && wtDir.startsWith("/") ? { worktree: wtDir } : {}) }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
+            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps, ...(gHere ? { hide: (skillScripts() || { files: [] }).files } : {}), ...(goOut ? { outside: true } : {}), ...(typeof wtDir === "string" && wtDir.startsWith("/") ? { worktree: wtDir } : {}) }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
             // (Required and not able to start: Claude Code's words, "Sandbox is required but failed to initialize: <reason>".)
             if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn); return { code: -1, notStarted: true, output: sp && sp.on && sp.why === "unavailable" && sp.required ? sandboxRequiredTold(sp.detail) : w.refused, sandbox: { on: true, sandboxed: false, outside: "", refused: true } }; }
             const inside = !!w.sandboxed && !goOut && typeof w.build === "function";
@@ -9104,8 +9127,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
           // (GLOOPY'S COMMANDS ON THE PERSON'S OWN COMPUTER, 2026-12-24: behind a wall of the system's own that hides saved passwords and keys,
           // on a Mac and on Linux where it can: gloopy-local.mjs shieldBox. The optional sandbox has the same places from its rules.)
-          if (!boxed && gHere && !WIN && !tool && !hook && !direct) { const sb = shieldBox({ platform: gHere.platform, places: gHere.places, shell: t.shell || "bash" }); if (sb) { boxed = sb; psBoxed = !!ps; } }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, ...(self || ownHere ? { CODER_OWN_MEMORY_FILE: self ? ownFile : ownHere } : {}), CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}), ...(hookOwn ? { [TASK_MARK]: hookOwn } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          if (!boxed && gHere && !WIN && !tool && !hook && !direct) { const sb = shieldBox({ platform: gHere.platform, places: gHere.places, scripts: skillScripts(), shell: t.shell || "bash" }); if (sb) { boxed = sb; psBoxed = !!ps; } }
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(skillBox ? { prefix: "" } : {}), ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix || skillBox ? "" : t.shellPrefix || "", shell: skillBox ? "bash" : t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, ...(self || ownHere ? { CODER_OWN_MEMORY_FILE: self ? ownFile : ownHere } : {}), CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}), ...(hookOwn ? { [TASK_MARK]: hookOwn } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites
@@ -9248,7 +9271,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           return { dirs, kept };
         },
         // CODER'S OWN FOLDERS A READ MAY REACH under the read block (a background command's log, a long output's file).
-        ownDirs: [bgDir, outDir, AGENT_OUTPUT_DIR],
+        ownDirs: [bgDir, outDir, AGENT_OUTPUT_DIR, ...(gHere && skillStore ? [skillStore.root] : [])],
         // CODER'S MEMORY FILE, which stays writable under the write block (Claude Code's auto memory does). None while memory is
         // off for the job (MISS-69: "Claude doesn't read from or write to the auto memory directory").
         memFile: memOn ? memFile : "",
@@ -9561,8 +9584,17 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (gHere && typeof localServer === "function") Object.assign(hereOpts, kitTools(hereOpts, kits(async (what, b) => { const r = await localServer({ action: "mate_" + what, ask: b }); return r && r.ok !== undefined ? r : null; }, true)));
       // (THE FIRST GLOOPY ON THIS COMPUTER MAKES ANOTHER WHEN ASKED, and the account's skills are its own there too. 2026-12-24.)
       if (gHere && gHere.others) Object.assign(hereOpts, { tools: [...hereOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...hereOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: gHere.others });
-      if (gHere && skillsOf.length) Object.assign(hereOpts, { tools: [...hereOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: (name, args, asked) => gloopySkillText(skillsOf, name, args, asked) });
-      if (gloopy && skillsOf.length) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: (name, args, asked) => gloopySkillText(skillsOf, name, args, asked) });
+      if (gHere && skillsOf.length) Object.assign(hereOpts, { tools: [...hereOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: loadSkill });
+      if (gloopy && skillsOf.length) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: loadSkill, skillsRoot: skillStore.root });
+      // (A SKILL'S SCRIPT ON THE PERSON'S OWN COMPUTER, in its closed box, mate-skill-run.mjs; and an ordinary command never runs one.)
+      if (gHere && skillStore) {
+        Object.assign(hereOpts, { gloopyHere: { ...hereOpts.gloopyHere, skillsRoot: skillStore.root, skillWhy: (command, x) => skillRun.skillCommandWhy(command, { ...x, store: skillStore, platform: gHere.platform }) } });
+        if (skillsOf.some((s) => s.mate && s.files.length)) Object.assign(hereOpts, { tools: [...hereOpts.tools, skillRun.RUN_SKILL_TOOL], runSkill: async (a, x) => {
+          const now = mateSkillsHere && typeof mateSkillsHere.list === "function" ? await mateSkillsHere.list().catch(() => null) : null;
+          return skillRun.runSkillScript(a, { ...x, skills: Array.isArray(now) ? gloopySkills(now) : skillsOf, store: { load: (s) => skillStore.load(s, skillFetch || noFetch) }, folder: gHere.folder, here: { places: gHere.places, home: gHere.home, platform: gHere.platform }, env: { ...(localEnv || process.env) }, shell: t.shell || "",
+            keep: (p, before) => { const cp = typeof localCheckpoints === "function" ? localCheckpoints(project) : null; return !!cp && cp.keep(p, before); }, ...(mateSkillsHere && mateSkillsHere.boxOpts ? { boxOpts: mateSkillsHere.boxOpts } : {}) });
+        } });
+      }
       // (The saved chat's pictures put back first, and the job's sent to the Worker at its end: picsIn, picsOut. 2026-11-14.)
       const picsTo = { live, fetchFn: liveFetch, project, known: new Set() };
       // A CRASH KEEPS THE CHAT (the audit, 2026-11-20; Claude Code writes its conversation as it goes, so a crash keeps it):

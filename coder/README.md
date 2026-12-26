@@ -189,7 +189,7 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
   **What gets around it.** On Windows there is no wall: a script that makes a path as it goes, a variable or encoded text is not seen.
   Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
-  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`), without the plugins' slash commands (`commands: false` on the request). No screen, webhook, cloud file, page or
+  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; its skills are its own ("Mates' skills, the agent's part" below). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
   was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
@@ -215,6 +215,45 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
 - Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` and
   `desktop/test/mate-local-1225.test.mjs` (the real app; the second uses it like a person, at its limits). These two run on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
   key by a path it makes as it goes. Commands that erase are never run by any test, only read as text (GH2).
+
+
+## Mates' skills, the agent's part (2026-12-26)
+
+A Mate has skills of its own, apart from Coder's: it gets none of Coder's saved skills and none of a plugin's, and Coder gets none of its. The
+Worker sends the ones that are on as `mateSkills: [{ id, name, when, text, by, reviewed, files: [{ id, name, size, sha256 }] }]`: in a cloud
+turn's body, and to the runner on the person's computer when it asks (`POST /api/coder/mcp { mateSkills: true }`; kept, and asked again after each
+turn and when a skill is loaded). An older Worker sends none, and then there are none, with no error; nothing kept is removed for it.
+
+- **The code:** `container/mate-skills.mjs` (the list, names, files, the ways to the Worker), `container/mate-skill-run.mjs` (running a file of one on
+  the person's own computer, and refusing an ordinary command that does; `coder-local.mjs` hands it to the service, so the cloud machine has none of it), `gloopy-agent.mjs gloopySkills` and `gloopySkillText` (what the Mate is told).
+- **Order when instructions disagree:** what the person says in the chat, then the Mate's own job, then the skill. A skill never gives permission.
+- **Names** are free text in any language, found whatever their case. The limits are checked again here (`MATE_SKILL_LIMITS`).
+- **The `skill` tool** answers the instructions and its files with their full paths. A file is fetched only then (`mateSkillFile: { skill, file }`, to
+  `/api/coder/environment` with the job's pass in the cloud, to `/api/coder/mcp` with the sign-in on the person's computer), checked against its
+  size and SHA-256, and kept read-only between turns: `~/.mate-skills/<id>/` in the cloud, `~/.coder/mate-skills/<id>/` on the person's computer.
+  A changed file is fetched again; a skill that is gone or off loses its folder. A download that fails is said, with the file's name.
+- **A use:** the `skill` step and its result carry the skill's id (`mateSkill` on the step), which the Worker counts in the cloud; on the person's
+  computer the runner posts `{ mateSkillUsed: id }`.
+- **In the cloud** a script runs with the Mate's ordinary commands, under its ordinary permissions.
+- **On the person's computer** it runs only with `run_skill_script { skill, file, args[], internet, timeout }`, always in a closed box
+  (`coder-local-sandbox.mjs`: bubblewrap on Linux and WSL 2, Seatbelt's `strict` profile on a Mac), whatever the Permissions page or `/sandbox` say. It can
+  read its skill's folder, the system's programs and the chosen folders; it can change the chosen folders and a temporary folder of its own. No
+  internet, no saved passwords, none of the person's environment variables but the ones programs need to start. What a hidden folder shows is
+  read-only, so a file saved there fails instead of being lost.
+  - A path outside, in its args or that it was stopped from opening, is asked about (Allow or Not now, for that run; no "Always allow"). After an Allow
+    for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses stay closed.
+  - Where there is no box (Windows; Linux without bubblewrap) every run is asked about first, saying that it can open other files. No setting
+    skips that card. "Commands" on Never refuses it everywhere, and on Ask adds a card only when no other was shown.
+  - Python, Node.js, bash, sh, zsh, PowerShell, and `.bat`/`.cmd` on Windows. A missing program is said plainly. Its time limit, long output, the
+    background and Stop are an ordinary command's.
+  - Before a run the chosen folders' files are copied aside (up to 3,000 files, 200 MB, 10 MB each; not `.git`, `node_modules` and the like), and what
+    the script changed goes in the chat's checkpoint (`local-checkpoints.mjs keep`), so its undo puts it back. Over that, or for a script that went on
+    in the background, the answer says it can't be undone.
+- **An ordinary command that runs one of the files is refused** (`skillCommandWhy`): by its path in any spelling, after a `cd`, by a link, a variable, a
+  pattern, or a copy with the same bytes. On a Mac and on Linux the wall Mate's commands run behind also leaves the scripts out. Looking at
+  the files and copying a document out are fine.
+- **The engine's additions** are off unless asked for: `tmpDir`, and in a config `sealHidden`, `noKeychain` and `onlyDirs`.
+- Tests: `test/mate-skills-agent-1226.test.mjs`, `test/mate-skill-run-1226.test.mjs` (the real box where bubblewrap runs; `test/fixtures/mate-skill-rig.mjs`).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
 
