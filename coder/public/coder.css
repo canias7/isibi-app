@@ -491,7 +491,8 @@
 .cd-filecard-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .cd-filecard-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .cd-filecard-t small { color: #727272; font-size: 12.5px; }
-.cd-filecard-get { flex: none; font: inherit; font-size: 14px; font-weight: 600; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+.cd-filecard-get, .cd-filecard-view { flex: none; font: inherit; font-size: 14px; font-weight: 600; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+@media (max-width: 640px) { .cd-filecard:has(.cd-filecard-view) { gap: 8px; } .cd-filecard:has(.cd-filecard-view) > button { padding: 8px 10px; } }
 .cd-sign-save input { margin-top: 2px; }
 /* GLOOPY'S PAGES (2026-11-09): the card in the chat, and the page opened over the chat. */
 .cd-pagecard { display: flex; align-items: center; gap: 12px; padding: 4px 0; margin: 10px 0; }
@@ -1169,7 +1170,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-table th{background:#f4f4f4;font-weight:600;color:#1e1e1e;white-space:nowrap}
 .cd-table tr:last-child td{border-bottom:0}
 /* A file's preview over the chat, and where Gloopy is signed in (the audit, 2026-11-10). */
-.cd-filecard-view{margin-right:6px}
 .cd-view{position:fixed;inset:0;z-index:60;background:rgba(20, 20, 20,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .cd-view-box{background:#fff;border-radius:16px;width:min(980px,100%);height:min(88vh,1100px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 .cd-view-bar{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid #eeeeee}
