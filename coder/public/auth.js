@@ -61,8 +61,9 @@ const Auth = (() => {
   }
 
   const usable = (s) => (s && typeof s.access_token === 'string' && s.access_token && typeof s.proof === 'string' && s.proof ? s : null);
+  let wasIn = false, leaving = false; // (signed in when this page opened, or since; signing out: see end() and signOut())
   function load() { if (DESK) return session; try { session = usable(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')); } catch (e) { session = null; } return session; }
-  function save(s) { session = usable(s); if (DESK) return; try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+  function save(s) { session = usable(s); if (session) { wasIn = true; leaving = false; } if (DESK) return; try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
 
   async function post(action, body, token, proof) {
     let r;
@@ -306,7 +307,6 @@ const Auth = (() => {
   }
   // (L-server-16: an old token is renewed first, so the logout really ends the session; the answer is read and tried
   // again once. Answers false when the server did not confirm, so the page can say so.)
-  let leaving = false;
   async function signOut() {
     // (In the desktop app: signed out everywhere, by the app; its voice view shows its sign-in card again.)
     if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; appWaits = false; return r !== false; }
@@ -340,7 +340,7 @@ const Auth = (() => {
     if (kept) return; // this browser would bring it back after a reload: no reload
     // A page opened signed out already shows the sign-in card: reloading it would only open it signed out again, and a
     // call made there without a token would end it again, a loop (2026-12-10, about four reloads a second). No reload.
-    if (!startedIn) return;
+    if (!wasIn) { ending = false; return; }
     try { sessionStorage.setItem(AGAIN_KEY, '1'); } catch (e) {}
     location.reload();
   }
@@ -376,7 +376,7 @@ const Auth = (() => {
     // (Signed out with the sign-in card here: at the page's start, not at the Settings or chat that was open.)
     DESK.onChange((s) => { const had = who(); session = usable(s); if (had === who()) return; if (APP && !session) location.href = '/'; else location.reload(); });
   }
-  const startedIn = !!session; // (signed in when this page opened: see end())
+  if (session) wasIn = true;
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is
   // removed, not just ignored. A tab still open on the old page then reloads into
   // this one at once, instead of renewing the session without a proof later and
