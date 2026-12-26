@@ -10358,7 +10358,7 @@
   function mcpSplitCommand(line) {
     const m = /^\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))([\s\S]*)$/.exec(String(line || ''));
     if (!m) return { command: '', argsLine: '' };
-    return { command: m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2] !== undefined ? m[2] : m[3], argsLine: m[4].trim() };
+    return { command: m[1] !== undefined ? m[1].replace(/\\"/g, '"') : m[2] !== undefined ? m[2] : m[3], argsLine: m[4].trim() };
   }
   /** A local connector's name when none is typed: the address's host, or the command's package or program. Letters, digits, - and _. */
   function mcpGuessName(kind, value) {

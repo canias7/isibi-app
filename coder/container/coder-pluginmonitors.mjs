@@ -49,6 +49,8 @@ export function pluginMonitorsOf(root, manifest, readJson, plugin = "") {
     else { const j = readJson(f); if (Array.isArray(j)) list = j; else errors.push("monitors path not found: " + key); }
   } else if (key === undefined) { const j = readJson(join(root, "monitors", "monitors.json")); if (Array.isArray(j)) list = j; }
   const out = [];
+  // (Past a limit is said; a command cut at its limit ran without its end. 2026-12-26.)
+  if (Array.isArray(list) && list.length > MONITORS_MAX) errors.push("only its first " + MONITORS_MAX + " monitors are used");
   for (const e of Array.isArray(list) ? list.slice(0, MONITORS_MAX) : []) {
     if (!e || typeof e !== "object" || Array.isArray(e)) { errors.push("a monitor entry is not an object"); continue; }
     const extra = Object.keys(e).filter((k) => !FIELDS.has(k));
@@ -58,8 +60,9 @@ export function pluginMonitorsOf(root, manifest, readJson, plugin = "") {
     const when = e.when === undefined ? "always" : e.when;
     if (when !== "always" && !(typeof when === "string" && WHEN_SKILL.test(when))) { errors.push("monitor \"" + nm + "\" has an unknown when: " + String(when).slice(0, 80)); continue; }
     if (out.some((x) => x.name === nm)) { errors.push("monitor \"" + nm + "\" is declared twice"); continue; }
+    if (e.command.length > 10_000) { errors.push("monitor \"" + nm.slice(0, 100) + "\" is not used: its command is over 10,000 characters"); continue; }
     if (/\$\{user_config\./.test(e.command)) { errors.push(userConfigRefused(nm, plugin || "?")); continue; }
-    out.push({ name: nm.slice(0, 100), command: e.command.slice(0, 10_000), description: e.description.replace(/\s+/g, " ").trim().slice(0, 200), when });
+    out.push({ name: nm.slice(0, 100), command: e.command, description: e.description.replace(/\s+/g, " ").trim().slice(0, 200), when });
   }
   return { monitors: out, errors };
 }

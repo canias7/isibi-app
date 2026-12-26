@@ -180,8 +180,8 @@ export function mcpSkillRule(rules, kind, sk, parse) {
     const spec = x.spec.replace(/:\*$/, "*");
     const n = sk.name;
     if (spec === n || (spec.endsWith("*") && !spec.startsWith("mcp__") && n.toLowerCase().startsWith(spec.slice(0, -1).toLowerCase()))) return r;
-    const m = /^mcp__(.+?)__(.+)$/.exec(spec);
-    if (m && servers.has(m[1].toLowerCase()) && (m[2] === "*" || m[2] === sk.mcp.skill)) return r;
+    // (By the server's whole name: one that holds "__" was cut at its first "__", so its rules never matched. 2026-12-26.)
+    if (spec.startsWith("mcp__") && [...servers].some((s) => spec.toLowerCase().startsWith("mcp__" + s + "__") && ["*", sk.mcp.skill].includes(spec.slice(7 + s.length)))) return r;
   }
   return "";
 }

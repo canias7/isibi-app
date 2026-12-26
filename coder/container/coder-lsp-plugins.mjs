@@ -73,6 +73,7 @@ export function pluginLspServers(root, { manifest = {}, entry = undefined, vars 
   const addMap = (map, label) => {
     if (!isObj(map)) { errors.push("Invalid LSP server config for \"" + label + "\""); return; }
     const entries = Object.entries(map).slice(0, 30);
+    if (Object.keys(map).length > 30) errors.push("only the first 30 language servers of \"" + label + "\" are used");
     for (const [name, c] of entries) {
       const why = NAME_RE.test(name) ? lspConfigError(c) : "bad server name";
       if (why) { errors.push("Invalid LSP server config for \"" + label + "\": " + name + ": " + why); return; }

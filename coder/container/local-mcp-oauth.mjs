@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { askedScopes } from "./coder-mcperr.mjs";
 
 export const SIGNIN_MS = 5 * 60 * 1000;
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -72,7 +73,7 @@ export function insufficientScopeOf(header) {
  * discovery"). `offline_access` is added to the scopes when the sign-in server lists it (mcp.md: "If the authorization server
  * advertises offline_access in scopes_supported, Claude Code appends it to the pinned scopes").
  */
-export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth = "") {
+export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth = "", had = "") {
   const o = oauth && typeof oauth === "object" ? oauth : {};
   const u = new URL(serverUrl);
   const path = u.pathname.replace(/\/$/, "");
@@ -89,10 +90,10 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
   }
   const iu = new URL(issuer);
   const ip = iu.pathname.replace(/\/$/, "");
-  if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || {};
+  if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || (ip && (await getJson(fetchFn, iu.origin + ip + "/.well-known/openid-configuration"))) || {};
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
-  const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : listed(prm && prm.scopes_supported);
+  const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : askedScopes(listed(prm && prm.scopes_supported), wwwAuth, had);
   if (scopes.length && listed(meta.scopes_supported).includes("offline_access") && !scopes.includes("offline_access")) scopes.push("offline_access");
   return {
     authorize: String(meta.authorization_endpoint || iu.origin + "/authorize"),
@@ -138,7 +139,8 @@ export function listenOnce({ ms = SIGNIN_MS, port = 0 } = {}) {
     };
     const v4 = createServer(answer), v6 = createServer(answer);
     const t = setTimeout(() => done({ code: "", state: "", error: "the sign-in took longer than 5 minutes" }), ms);
-    wait.finally(() => { clearTimeout(t); setTimeout(() => { v4.close(); try { v6.close(); } catch { /* not open */ } }, 200); });
+    // (Its port is free again at once; the browser's page, being answered, still gets its answer. 2026-12-26.)
+    wait.finally(() => { clearTimeout(t); v4.close(); try { v6.close(); } catch { /* not open */ } setTimeout(() => { v4.closeAllConnections(); v6.closeAllConnections(); }, 1000).unref(); });
     v4.on("error", (e) => {
       clearTimeout(t);
       no(port && e && e.code === "EADDRINUSE" ? new Error("The sign-in port " + port + " is already in use on this computer. Close the program using it, or pick another sign-in port.") : e);
@@ -176,8 +178,10 @@ export const redirectFor = (port) => "http://localhost:" + port + "/callback";
  */
 export async function startSignIn({ serverUrl, name = "", endpoint, store, fetchFn = fetch, listen = listenOnce, oauth = null, wwwAuth = "", clientDocUrl = "" } = {}) {
   const o = oauth && typeof oauth === "object" ? oauth : {};
-  const ep = await discover(serverUrl, fetchFn, o, wwwAuth);
+  const last = store && typeof store.get === "function" ? store.get(endpoint) : null;
+  const ep = await discover(serverUrl, fetchFn, o, wwwAuth, last && last.scope);
   if (!safeAuthUrl(ep.token)) return { error: "This server's token address is not https, so Go Farther will not sign in to it." };
+  if (!safeAuthUrl(ep.authorize)) return { error: "This server's sign-in page is not an https address, so Go Farther will not open it." };
   const fixed = Number(o.callbackPort);
   let cb;
   try { cb = await listen({ port: Number.isInteger(fixed) && fixed > 0 && fixed < 65536 ? fixed : 0 }); } catch (e) { return { error: String((e && e.message) || e) }; }
@@ -212,7 +216,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
     if (bad) return { ok: false, why: bad };
     const tok = await tokenCall(fetchFn, ep.token, { grant_type: "authorization_code", code: got.code, redirect_uri: redirect, code_verifier: verifier, resource: ep.resource }, client);
     if (!tok.access_token) return { ok: false, why: tok.why || "no token came back" };
-    store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret, auth_method: authMethod } : {}), resource: ep.resource, ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() });
+    store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret, auth_method: authMethod } : {}), resource: ep.resource, ...(ep.scopes.length ? { scope: ep.scopes.join(" ") } : {}), ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() });
     return { ok: true };
   });
   // PASTE THE CALLBACK ADDRESS (Claude Code's mcp.md: "If the browser redirect fails with a connection error after
@@ -264,11 +268,13 @@ export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(
   if (!rec || !rec.access_token) return "";
   if (!force && (!rec.expires_at || rec.expires_at - 60_000 > now)) return rec.access_token;
   if (!rec.refresh_token || !rec.token_endpoint) return force ? "" : rec.access_token;
-  const key = (store.file || "") + "\n" + endpoint + (force ? "\nforce" : "");
+  // (One run for both kinds of caller, so the refresh token is spent once. 2026-12-26.)
+  const key = (store.file || "") + "\n" + endpoint;
   if (refreshing.has(key)) return refreshing.get(key);
   const run = (async () => {
     const tok = await tokenCall(fetchFn, rec.token_endpoint, { grant_type: "refresh_token", refresh_token: rec.refresh_token, ...(rec.resource ? { resource: rec.resource } : {}) }, rec);
-    if (!tok.access_token) return force ? "" : rec.access_token;
+    // (Refused because another chat on this computer spent it first: the token that one saved.)
+    if (!tok.access_token) { const now2 = store.get(endpoint); if (now2 && now2.access_token && now2.access_token !== rec.access_token) return now2.access_token; return force ? "" : rec.access_token; }
     store.set(endpoint, { ...rec, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
     return tok.access_token;
   })();
