@@ -11,13 +11,14 @@
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
 import { bodyUpTo } from "./host-cloud.mjs";
-import { findLink, setGloopyPublic, rawList, changePage, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
+import { findLink, setGloopyPublic, setPublic, someoneGone, rawList, changePage, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
 import { updateJson } from "./coder-store.mjs";
-import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
+import { readFile, readManifest, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy, readInvites, makeInvite, revokeInvite } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
+import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
-import { resolveCollection, isPrivatePath, rulesOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
+import { resolveCollection, isPrivatePath, rulesOfPage, wholeOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
 import { readConnectors, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
@@ -42,7 +43,7 @@ export async function access(bucket, link, user) {
   const f = await findLink(bucket, link, { gloopy: true });
   if (!f) return null;
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
-  if (!role && f.page.public !== true) return null;
+  if (!role && (f.page.public !== true || f.past)) return null;
   const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
   return { f, user, role, level: LEVEL[role] || (user ? 1 : 0), caps };
 }
@@ -90,16 +91,17 @@ async function shareRoute(request, env, bucket, a, link) {
     if (await servedWithFiles(bucket, a.f.uid, p)) return { version: newest, shareVersion: 0, versions: [], filesBeside: true };
     const labels = new Map((Array.isArray(p.versions) ? p.versions : []).map((v) => [Number(v.version), v.label || ""]));
     const versions = [];
-    for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || !(await readFile(bucket, a.f.uid, p, "index.html", n)).error) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
+    for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || ((await readManifest(bucket, a.f.uid, p.id, n)) || { files: {} }).files["index.html"]) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
     return { version: newest, shareVersion: sharedVersionOf(p), versions };
   };
-  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
+  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, a.f.page.link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (typeof body.public === "boolean" && a.f.ns === "gloopy") {
-    if (!(await setGloopyPublic(bucket, a.f.uid, a.f.page.id, body.public))) return err("not_found", NOPE, 404);
-    a.f.page.public = body.public;
+    const p = await setGloopyPublic(bucket, a.f.uid, a.f.page.id, body.public);
+    if (!p) return err("not_found", NOPE, 404);
+    a.f.page = p;
     return json(await answer());
   }
   if (body.shareVersion !== undefined && a.f.ns !== "gloopy") {
@@ -126,9 +128,10 @@ async function shareRoute(request, env, bucket, a, link) {
     return json(await answer());
   }
   if (typeof body.public === "boolean") {
-    if (!(await changePage(bucket, a.f.uid, a.f.page.id, (x) => { if (body.public) x.public = true; else delete x.public; }))) return err("not_found", NOPE, 404);
-    a.f.page.public = body.public;
-    return json({ ...(await answer()), ...(body.public ? { publicLink: await publicAddress(env, a.f.uid, a.f.page.id) } : {}) });
+    const p = await setPublic(bucket, a.f.uid, a.f.page.id, body.public);
+    if (!p) return err("not_found", NOPE, 404);
+    a.f.page = p;
+    return json({ ...(await answer()), ...(body.public ? { publicLink: await publicAddress(env, a.f.uid, a.f.page.id, p) } : {}) });
   }
   // (Invite links, 2026-12-07: { invite: role } makes one, { revokeInvite: token } turns one off; src/coder-artifact-share.mjs.)
   if (typeof body.invite === "string") {
@@ -140,8 +143,10 @@ async function shareRoute(request, env, bucket, a, link) {
     if (!(await revokeInvite(bucket, a.f.uid, a.f.page.id, body.revokeInvite))) return err("share", "That invite link is already off.");
     return json(await answer());
   }
-  const r = await setPerson(env, bucket, a.f.uid, a.f.page.id, body.who, typeof body.role === "string" ? body.role : "");
+  if (typeof body.role !== "string") return err("share", "A role is viewer, commenter or editor."); // ("" removes; none at all removed too)
+  const r = await setPerson(env, bucket, a.f.uid, a.f.page.id, body.who, body.role);
   if (r.error) return err("share", r.error);
+  if (!body.role && a.f.ns !== "gloopy") await someoneGone(bucket, a.f.uid, a.f.page.id);
   return json(await answer());
 }
 
@@ -384,6 +389,9 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
   if (!page || !role) return { error: "error: no page this account can open has that url (the artifact tool's list gives them)" };
   const op = body.op;
   const threads = await readThreads(bucket, owner, page.id);
+  // (The chat's own list too, 2026-12-26: one it stopped watching still counted there, and one it asked for did not.)
+  if (op === "watch" && (await noteWatch(bucket, uid, chat, owner, page.id, page.title, now)).full) return { error: "error: this chat already watches " + WATCH_MAX + " pages, the most it can. Stop watching one first (unwatch)." };
+  if (op === "unwatch") await dropWatch(bucket, uid, chat, owner, page.id, "", now);
   if (op === "watch" || op === "unwatch") { await watchPage(bucket, owner, page.id, uid, chat, op === "watch"); return { ok: true, text: op === "watch" ? "This chat now watches the page “" + page.title + "”: a new version from elsewhere or a new comment leaves a notice with the next message." : "This chat no longer watches the page “" + page.title + "”." }; }
   if (op === "list") return { ok: true, text: threads.length ? threadsText(threads.filter((t) => body.resolved === true || !t.resolved)) : "No comments on the page “" + page.title + "”." };
   const t = threads.find((x) => x.id === body.thread);
@@ -421,14 +429,14 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
 export async function dbViewerOp(bucket, a, op, args) {
   if (!["get", "list", "query", "set", "update", "delete", "batch"].includes(op)) return err("bad_input", "db: get, list, query, set, update, delete or batch");
   // (Rules, 2026-12-07: a page with database rules sends every call here, so they know who is viewing: src/coder-artifact-db.mjs.)
-  const rules = rulesOf(a.caps);
+  const rules = rulesOfPage({ type: a.f.page.type, capabilities: a.caps });
   // (2026-12-07: every page's calls come here when the wrapper answers, so only the owner writes unless the rules grant more.)
   if (op === "batch") {
     const writes = Array.isArray(args.writes) ? args.writes : [];
     if (writes.some((w) => !w || isPrivatePath(w.collection))) return err("bad_input", "batch writes go to shared collections only");
     const g = dbRuleGate(rules, { op, writes }, dbLevelOfRole(a.role, !!a.user), a.user ? a.user.id : "");
     if (g.refuse) return err("not_found", g.refuse, 404);
-    const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, writes });
+    const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, writes, whole: wholeOf(a.f.page) });
     if (!r.ok) return err("db", r.error);
     delete r.ok;
     return json({ ok: true, value: r });
@@ -442,7 +450,7 @@ export async function dbViewerOp(bucket, a, op, args) {
   const g = dbRuleGate(rules, { op, collection: res.collection, doc: args.doc }, level, me);
   if (g.refuse) return err("not_found", g.refuse, 404);
   if (g.empty) return json({ ok: true, value: { doc: null } });
-  const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, collection: res.collection, doc: args.doc, data: args.data, query: args.query });
+  const r = await dbChange(bucket, a.f.uid, a.f.page.id, { whole: wholeOf(a.f.page), op, collection: res.collection, doc: args.doc, data: args.data, query: args.query });
   if (!r.ok) return err("db", r.error);
   if (Array.isArray(r.docs)) r.docs = readableDocs(rules, res.collection, r.docs, level, me);
   delete r.ok;

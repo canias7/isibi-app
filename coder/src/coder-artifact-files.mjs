@@ -18,9 +18,12 @@
  * - pin / unpin; preflight.js stored (it is not run: Coder has no open views to run it against).
  */
 import { updateJson } from "./coder-store.mjs";
+import { mermaidText } from "./coder-artifacts.mjs";
 import { PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
-import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, ARTIFACT_CSP } from "./gloopy-pages.mjs";
+import { keepTypedData } from "./coder-page-types/index.mjs";
+import { dataIn } from "./coder-page-types/base.mjs";
+import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, intoHead, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
 export const FILES_LIMITS = Object.freeze({ text: 32 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 32 * 1024 * 1024 });
 export const ASSET_ID = /^[0-9a-f]{32}$/;
@@ -200,9 +203,9 @@ export async function servedWithFiles(bucket, uid, p) {
 }
 const filesPass = (env, uid, id, until) => pagePass(env, uid, "files:" + id, until, "artifacts");
 /** The owner's address of a page served with its files (10 minutes), or its public one (`pub`). */
-export async function filesAddress(env, uid, id, { now = Date.now(), pub = false, path = "index.html", ver = 0 } = {}) {
+export async function filesAddress(env, uid, id, { now = Date.now(), pub = false, path = "index.html", ver = 0, page = null } = {}) {
   const base = "/api/coder/artifact-files/" + encodeURIComponent(uid) + "/" + id + "/";
-  if (pub) { const k = await publicPass(env, uid, id); return k ? origin(env) + base + "k." + k + "/" + path : ""; }
+  if (pub) { const k = await publicPass(env, uid, id, page); return k ? origin(env) + base + "k." + k + "/" + path : ""; }
   const until = now + PAGE_PASS_MS, t = await filesPass(env, uid, ver ? id + ":v" + ver : id, until);
   if (ver) return t ? base + "v" + ver + "-" + until + "." + t + "/" + path : "";
   return t ? base + "e" + until + "." + t + "/" + path : "";
@@ -223,7 +226,7 @@ export async function serveArtifactFile(env, bucket, uid, id, pass, path, listOf
   const dot = String(pass || "").indexOf(".");
   const kind = String(pass).slice(0, dot), sig = String(pass).slice(dot + 1);
   let old = 0;
-  if (kind === "k") { if (p.public !== true || !same(await publicPass(env, uid, id), sig)) return nope(); }
+  if (kind === "k") { if (p.public !== true || !same(await publicPass(env, uid, id, p), sig)) return nope(); }
   else if (/^e\d{10,16}$/.test(kind)) {
     const until = Number(kind.slice(1));
     if (until < now || until > now + PAGE_PASS_MS + 60_000 || !same(await filesPass(env, uid, id, until), sig)) return nope();
@@ -240,9 +243,9 @@ export async function serveArtifactFile(env, bucket, uid, id, pass, path, listOf
   const headers = { "content-type": got.type, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store", "access-control-allow-origin": "*" };
   if (isHtml(got.path)) {
     if (old) return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(ARTIFACT_CSP).replace(/^sandbox [^;]*/, "sandbox allow-scripts") } });
-    const page = await withCapabilities(env, bucket, uid, id, new TextDecoder().decode(got.bytes));
+    const page = await withCapabilities(env, bucket, uid, id, mermaidText(new TextDecoder().decode(got.bytes)));
     // (Commenting on one element works on a page with files beside it too, 2026-12-22: the picker went in single-file pages only.)
-    page.html = /<head[^>]*>/i.test(page.html) ? page.html.replace(/<head[^>]*>/i, (m) => m + PICKER_SCRIPT) : PICKER_SCRIPT + page.html;
+    page.html = intoHead(page.html, PICKER_SCRIPT);
     return new Response(page.html, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(page.csp) } });
   }
   return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": "sandbox; default-src 'none'" } });
@@ -336,12 +339,15 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
     const now = ctx.now || Date.now(), label = "Restored version " + n, next = (Number(p.version) || 1) + 1;
     if (!(await saveVersion(bucket, uid, id, next, { manifest: { files: m.files }, puts: [] }, { at: new Date(now).toISOString(), label, now }))) return { error: "error: “" + p.title + "” is getting a new version right now. Look at it, then restore again if you still want to." };
     p.version = next; p.updated = now;
+    // (A page made from a type: its data goes back too, or the next publish built the page from the newer data again. 2026-12-26.)
+    if (p.type) { const data = dataIn(new TextDecoder().decode(page)); if (data) await keepTypedData(bucket, uid, id, { data }); }
     await bucket.put(pageFileKey(uid, id, "artifacts"), new TextDecoder().decode(page), { httpMetadata: { contentType: "text/html; charset=utf-8" } });
     // (Live test 6, 2026-12-01: a restore's page went out but the list kept the old newest version, so Versions still marked
     // it Current, with no new version, and the card's Updated time stayed. The list is now saved by merging this one page into
     // a fresh read of it (ctx.saveOne), so a write made meanwhile can't put the old row back; watchers hear of the new version,
     // as on a publish.)
-    const row = await ctx.change(id, (x) => { x.version = next; x.updated = now; x.size = page.length; x.versions = [...(Array.isArray(x.versions) ? x.versions : []), { version: next, at: new Date(now).toISOString(), size: page.length, label }].slice(-50); });
+    // (`chat`: the newest version is no chat's own now, so one that did not read it is told before it publishes. 2026-12-26.)
+    const row = await ctx.change(id, (x) => { if (!x.coderChat && x.chat) x.coderChat = x.chat; x.chat = "restored"; x.version = next; x.updated = now; x.size = page.length; x.versions = [...(Array.isArray(x.versions) ? x.versions : []), { version: next, at: new Date(now).toISOString(), size: page.length, label }].slice(-50); });
     if (!row) return { error: "error: that page is not there any more." };
     if (typeof ctx.restored === "function") await ctx.restored(p, n, now);
     return { ok: true, id, version: p.version, text: "Restored version " + n + " of “" + p.title + "” as its newest version (" + p.version + ")." };

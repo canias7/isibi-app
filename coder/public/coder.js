@@ -1816,7 +1816,10 @@
             '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
           : !read ? '' : '<p class="cd-list-none" id="cdPgEmpty">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + '<p class="cd-list-none cd-pg-none" id="cdPgNone" hidden></p>' + sharedHtml());
       showFound();
-      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
+      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => {
+        const at = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)), some = (l) => Array.isArray(l) && l.length > 0;
+        if (window.GFShare) window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = at && all.find((x) => x.id === at.id); if (p && (!!p.public !== !!s.public || some(p.sharedWith) !== some(s.people))) { p.public = s.public; p.sharedWith = s.people; if (s.link) p.link = s.link; paint(); } } });
+      }));
       // (On the list itself: a card outlives a redraw, so its own listener would be added again at each.)
       body.onclick = (e) => {
         const c = e.target.closest('.cd-pgc');
