@@ -180,6 +180,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   const last = store && typeof store.get === "function" ? store.get(endpoint) : null;
   const ep = await discover(serverUrl, fetchFn, o, wwwAuth, last && last.scope);
   if (!safeAuthUrl(ep.token)) return { error: "This server's token address is not https, so Go Farther will not sign in to it." };
+  if (!safeAuthUrl(ep.authorize)) return { error: "This server's sign-in page is not an https address, so Go Farther will not open it." };
   const fixed = Number(o.callbackPort);
   let cb;
   try { cb = await listen({ port: Number.isInteger(fixed) && fixed > 0 && fixed < 65536 ? fixed : 0 }); } catch (e) { return { error: String((e && e.message) || e) }; }

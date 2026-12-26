@@ -1031,6 +1031,7 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
+  if (!/^https:\/\//i.test(String(as.authorization_endpoint))) throw new Error("this MCP server's sign-in page is not an https address, so Go Farther will not open it");
   return { resource: prm && prm.resource ? String(prm.resource) : url, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true };
 }
 
