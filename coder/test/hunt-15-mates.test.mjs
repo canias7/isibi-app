@@ -77,4 +77,11 @@ for (const [where, o] of [["desktop", {}], ["phone", PHONE]]) test("H15-8 " + wh
   for (const [name, want] of [["cv.pdf", "cv.pdf"], ["a".repeat(116) + ".pdf", "a".repeat(116) + ".pdf"], ["a".repeat(200) + ".pdf", "a".repeat(116) + ".pdf"], ["b".repeat(130), "b".repeat(120)]]) { const n = sent.length; await p.setInputFiles("#cdWebFile", txt(name)); for (let i = 0; i < 100 && sent.length === n; i++) await p.waitForTimeout(50); assert.equal(sent.at(-1).name, want); }
   await end();
 });
+test("H15-9: files for a group: 25 MB and 4 of them are taken; one that is not is said, whatever comes after it", { skip }, async () => {
+  const { p, group, end } = await open(), up = []; await group("Travel", "Money"); await p.route(PUT, (r) => { const n = up.push(r.request().postDataBuffer().length); return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, file: { id: "f" + n, name: n + ".txt" } }) }); });
+  const pick = (l) => p.setInputFiles('.mg input[type="file"]', l), chips = (n) => p.waitForFunction((k) => document.querySelectorAll(".mg-files span:not(.is-up)").length === k && !document.querySelector(".mg-files .is-up"), n), big = (name, n) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(n) });
+  await pick([big("big.txt", 25 * 1048576 + 1), ...txt("small.txt")]); await chips(1); assert.match(await p.innerText(".mg .gls-err"), /big\.txt is over 25 MB/, "said, though the next one went well"); assert.deepEqual(up, [1]);
+  await pick([big("just.txt", 25 * 1048576)]); await chips(2); assert.equal(await p.locator(".mg .gls-err").count(), 0);
+  await pick(txt("3", "4", "5", "6")); await chips(4); assert.match(await p.innerText(".mg .gls-err"), /At most 4 files with one message/); await end();
+});
 async function settings(p, page) { await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b, .gls-head b")?.textContent === "Travel"); await p.click("#gfGear"); await p.click('[data-gs-page="' + page + '"]'); await p.waitForSelector(".gls-set"); }

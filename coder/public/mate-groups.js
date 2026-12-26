@@ -208,11 +208,11 @@
       go();
     }
     async function addFiles(l) {
-      const v = V;
+      const v = V; v.err = '';
       for (const f of l) {
         if (v.files.length >= FILES_MAX) { v.err = 'At most ' + FILES_MAX + ' files with one message.'; break; }
         if (f.size > 25 * 1048576) { v.err = f.name + ' is over 25 MB.'; continue; }
-        const chip = { name: f.name, up: true }; v.files.push(chip); v.err = ''; if (V === v) foot();
+        const chip = { name: f.name, up: true }; v.files.push(chip); if (V === v) foot();
         const r = await api('/projects/gloopy-main/files', { method: 'PUT', raw: f }, v.local), at = v.files.indexOf(chip);
         if (at >= 0) { if (r.status === 200 && r.data && r.data.file) v.files.splice(at, 1, { id: r.data.file.id, name: r.data.file.name }); else { v.files.splice(at, 1); v.err = say(r, f.name + ' could not be attached.'); } }
         // (The rest go on when another chat is looked at: the list of files is the same one when the group is open again. 2026-12-26.)
