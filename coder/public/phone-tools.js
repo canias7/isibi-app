@@ -149,7 +149,7 @@
       for (const x of l) await bring(x);
     } finally { taking = false; }
   }
-  const blobOf = (f) => { const s = atob(String(f.data || '')), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return new File([b], String(f.name || 'file').slice(0, 120), { type: String(f.type || 'application/octet-stream') }); };
+  const blobOf = (f) => { const s = atob(String(f.data || '')), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); const n = String(f.name || 'file'), end = (/\.\w{1,10}$/.exec(n) || [''])[0]; return new File([b], n.length > 120 ? n.slice(0, 120 - end.length) + end : n, { type: String(f.type || 'application/octet-stream') }); };
   async function bring(x) {
     const V = window.GloopyView, r = await api('/gloopy/chats').catch(() => null), mates = r && r.status === 200 && r.data && Array.isArray(r.data.chats) ? r.data.chats : [];
     if (!V || !V.give || !mates.length) { A.toast(r && r.status ? 'Mate is not on for this account yet.' : 'That did not reach Mate. Check your connection and share it again.'); return; }
@@ -161,7 +161,8 @@
     // (On a phone's width the list may be what shows: the chat comes in front of it.)
     window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
     const ok = await V.give(to.id, { text, files, send: x.kind === 'ask' && x.send === true && ANDROID === false && !!text });
-    if (!ok) A.toast('That did not reach Mate. Try again.'); else if (x.left > 0) A.toast(x.left === 1 ? 'One file was too large to bring over.' : x.left + ' files were too large to bring over.');
+    if (!ok) A.toast('That did not reach Mate. Try again.'); else if (x.left > 0) A.toast(files.length >= 10 ? 'Only 10 files come over at once. ' + x.left + ' stayed behind.' : x.left === 1 ? 'One file was too large to bring over.' : x.left + ' files were too large to bring over.');
+    else if (text.length >= 20000) A.toast('The text was very long: its first 20,000 characters came over.');
   }
   /** Which Mate, when there are several. */
   function pick(mates) {
