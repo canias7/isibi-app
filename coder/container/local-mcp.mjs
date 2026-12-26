@@ -807,7 +807,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const all = got && Array.isArray(got.contents) ? got.contents : [];
         const size = all.reduce((n, x) => n + (x && typeof x.text === "string" ? x.text.length : 0) + (x && typeof x.blob === "string" ? x.blob.length : 0), 0);
         if (size > RESPONSE_MAX) return { error: "error: the server's response is " + (size / 1048576).toFixed(1) + " MiB, over the 16 MiB a response may be, so it was not read. Ask for less at a time." };
-        const contents = all.slice(0, 50).map((x) => {
+        const contents = all.map((x) => {
           const one = { uri: String((x && x.uri) || uri), ...(x && typeof x.mimeType === "string" ? { mimeType: x.mimeType.slice(0, 100) } : {}) };
           if (x && typeof x.text === "string") return { ...one, text: x.text };
           if (x && typeof x.blob === "string") { const bytes = Math.floor((x.blob.replace(/=+$/, "").length * 3) / 4); return { ...one, blobBytes: bytes, ...(/^[A-Za-z0-9+/]*=*$/.test(x.blob) ? { blob: x.blob } : {}) }; }
@@ -885,7 +885,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     },
     notes() {
       const local = [...live.values()].filter((r) => r.session && r.session.instructions).map((r) => ({ name: r.row.name, instructions: String(r.session.instructions).slice(0, 4096) }));
-      return [...local, ...(Array.isArray(acct.connectorNotes) ? acct.connectorNotes : [])].slice(0, 10);
+      return [...local, ...(Array.isArray(acct.connectorNotes) ? acct.connectorNotes : [])];
     },
     failed() {
       const local = [...live.values()].filter((r) => r.error).map((r) => ({ name: r.row.name, error: errText(r.error) }));
@@ -1134,7 +1134,7 @@ export function accountConnectors(via, fetchFn = fetch, { caller = null, extra =
       // (null: no answer this time, a server or network fault. A refusal is an answer: none.)
       if (!r.ok) return r.status >= 500 || r.status === 408 || r.status === 429 ? null : { connectors: [] };
       const j = await r.json().catch(() => null);
-      return j && typeof j === "object" ? j : { connectors: [] };
+      return j && typeof j === "object" ? j : null;
     },
     call: caller,
   };

@@ -871,6 +871,8 @@ export function cleanSchema(raw) {
  * found; `.era`, that verdict, is kept with the connector for its calls.
  */
 export const LIST_PAGES_MAX = 100;
+/** The most prompts kept for one connector (a name or an address too long to keep whole is left out, never kept without its end). */
+export const PROMPTS_KEPT = 200;
 export async function listTools(url, token, opts = {}) {
   const tools = [], cursors = new Set(), seenNames = new Set();
   let cursor, instructions = "", firstInit = null, era = "";
@@ -926,8 +928,8 @@ export async function listTools(url, token, opts = {}) {
       const steps = [...(caps.prompts ? [["prompts/list", {}]] : []), ...(caps.resources ? [["resources/list", {}]] : [])];
       const got = await mcpSession(url, token, steps, { ...opts, era });
       let k = 0;
-      if (caps.prompts) list.prompts = ((got[k++] || {}).prompts || []).filter((x) => x && typeof x.name === "string").slice(0, 50).map((x) => ({ name: x.name.slice(0, 100), description: String(x.description || "").slice(0, 500), arguments: (Array.isArray(x.arguments) ? x.arguments : []).filter((a) => a && typeof a.name === "string").slice(0, 10).map((a) => ({ name: a.name.slice(0, 64), required: a.required === true })) }));
-      if (caps.resources) list.resources = ((got[k++] || {}).resources || []).filter((x) => x && typeof x.uri === "string").slice(0, 100).map((x) => ({ uri: x.uri.slice(0, 500), name: String(x.name || "").slice(0, 100), mimeType: String(x.mimeType || "").slice(0, 60) }));
+      if (caps.prompts) list.prompts = ((got[k++] || {}).prompts || []).filter((x) => x && typeof x.name === "string" && x.name.length <= 200).slice(0, PROMPTS_KEPT).map((x) => ({ name: x.name, description: String(x.description || "").slice(0, 500), arguments: (Array.isArray(x.arguments) ? x.arguments : []).filter((a) => a && typeof a.name === "string").slice(0, 10).map((a) => ({ name: a.name.slice(0, 64), required: a.required === true })) }));
+      if (caps.resources) list.resources = ((got[k++] || {}).resources || []).filter((x) => x && typeof x.uri === "string" && x.uri.length <= 2000).slice(0, 100).map((x) => ({ uri: x.uri, name: String(x.name || "").slice(0, 100), mimeType: String(x.mimeType || "").slice(0, 60) }));
     } catch { /* tools still work without them */ }
   }
   // ITS SKILLS (Claude Code's "Use skills from MCP servers"; the Skills extension): only from a server that declares
@@ -1526,7 +1528,7 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
 
 /** SERVER INSTRUCTIONS (Claude Code: given to the model at the start, up to 4,096 characters): each working connector's. */
 export function connectorNotes(list, off = []) {
-  return list.filter((c) => c.status === "ok" && !c.disabled && !off.includes(c.id) && typeof c.instructions === "string" && c.instructions.trim()).slice(0, 10).map((c) => ({ name: c.name, instructions: c.instructions.slice(0, INSTRUCTIONS_MAX) }));
+  return list.filter((c) => c.status === "ok" && !c.disabled && !off.includes(c.id) && typeof c.instructions === "string" && c.instructions.trim()).map((c) => ({ name: c.name, instructions: c.instructions.slice(0, INSTRUCTIONS_MAX) }));
 }
 
 /**
@@ -1694,7 +1696,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
       const all = r && Array.isArray(r.contents) ? r.contents : [];
       const size = all.reduce((n, x) => n + (x && typeof x.text === "string" ? x.text.length : 0) + (x && typeof x.blob === "string" ? x.blob.length : 0), 0);
       if (size > RESPONSE_MAX) return { error: tooBig(size) };
-      const contents = all.slice(0, 50).map((x) => {
+      const contents = all.map((x) => {
         const one = { uri: String((x && x.uri) || uri), ...(x && typeof x.mimeType === "string" ? { mimeType: x.mimeType.slice(0, 100) } : {}) };
         if (x && typeof x.text === "string") return { ...one, text: x.text };
         // (Binary content goes back whole for the machine to save to a file: Claude Code's blobSavedTo.)
@@ -1755,7 +1757,7 @@ async function skillCall(c, named, body, session) {
   } catch (e) { return { error: "error: the " + c.name + " connector's skill " + entry.name + " could not be read: " + String((e && e.message) || e).slice(0, 200) }; }
   const why = await verifyFile(text, entry.dynamic ? null : manifestFile(entry, entry.uri), entry);
   if (why) return { error: "error: the " + c.name + " connector's skill " + entry.name + " was not loaded: " + why + ". Its server may have changed it; it is listed again when the connector is checked.", changed: true };
-  return { ok: true, server: c.name, text: text.slice(0, SKILL_MD_MAX), version: entry.version, files: entry.dynamic ? [] : entry.files.map((f) => f.uri) };
+  return { ok: true, server: c.name, text: cutNote(text, SKILL_MD_MAX), version: entry.version, files: entry.dynamic ? [] : entry.files.map((f) => f.uri) };
 }
 
 /**
