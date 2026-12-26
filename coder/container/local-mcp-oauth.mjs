@@ -89,7 +89,7 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
   }
   const iu = new URL(issuer);
   const ip = iu.pathname.replace(/\/$/, "");
-  if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || {};
+  if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || (ip && (await getJson(fetchFn, iu.origin + ip + "/.well-known/openid-configuration"))) || {};
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
   const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : listed(prm && prm.scopes_supported);

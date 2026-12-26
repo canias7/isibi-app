@@ -1020,6 +1020,8 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   const issuer = prm && Array.isArray(prm.authorization_servers) && prm.authorization_servers[0] ? String(prm.authorization_servers[0]) : new URL(url).origin;
   let as = await getMeta(wellKnown(issuer, "oauth-authorization-server"), fetchFn);
   if (!as) as = await getMeta(wellKnown(issuer, "openid-configuration"), fetchFn);
+  // (OpenID Connect's own place, for an issuer with a path: after the path. 2026-12-26.)
+  if (!as && new URL(issuer).pathname.length > 1) as = await getMeta(issuer.replace(/\/+$/, "") + "/.well-known/openid-configuration", fetchFn);
   if (!as) as = await getMeta(new URL(issuer).origin + "/.well-known/oauth-authorization-server", fetchFn);
   if (!as || !as.authorization_endpoint || !as.token_endpoint) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
   // (Claude Code: "If the authorization server advertises offline_access in scopes_supported, Claude Code appends it", so a
