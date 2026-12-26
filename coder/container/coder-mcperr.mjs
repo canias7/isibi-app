@@ -110,3 +110,13 @@ export function withPrinted(why, printed, values = []) {
  */
 export const TOOL_NAME_MAX = 64;
 export const longNameWhy = (full) => "its full name " + full.slice(0, 80) + (full.length > 80 ? "…" : "") + " has " + full.length + " characters and Grok takes at most " + TOOL_NAME_MAX + ": give the server a shorter name, or ask its maker for a shorter tool name";
+
+/**
+ * The scopes a sign-in asks for when none are pinned: the ones the server's own refusal named, alone after a 401, and with the
+ * others (`had`: the last sign-in's) after a 403 insufficient_scope, so signing in again gives what was missing. 2026-12-26.
+ */
+export function askedScopes(listed, wwwAuth, had = "") {
+  const h = String(wwwAuth || ""), named = ((/(?:^|[\s,])scope="([^"]*)"/i.exec(h) || [])[1] || "").split(/\s+/).filter((x) => /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)).slice(0, 50);
+  if (!named.length) return listed;
+  return /error="?insufficient_scope/i.test(h) ? [...new Set([...listed, ...String(had || "").split(/\s+/).filter(Boolean), ...named])] : named;
+}

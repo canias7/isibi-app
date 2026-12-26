@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { askedScopes } from "./coder-mcperr.mjs";
 
 export const SIGNIN_MS = 5 * 60 * 1000;
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -72,7 +73,7 @@ export function insufficientScopeOf(header) {
  * discovery"). `offline_access` is added to the scopes when the sign-in server lists it (mcp.md: "If the authorization server
  * advertises offline_access in scopes_supported, Claude Code appends it to the pinned scopes").
  */
-export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth = "") {
+export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth = "", had = "") {
   const o = oauth && typeof oauth === "object" ? oauth : {};
   const u = new URL(serverUrl);
   const path = u.pathname.replace(/\/$/, "");
@@ -92,7 +93,7 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
   if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || (ip && (await getJson(fetchFn, iu.origin + ip + "/.well-known/openid-configuration"))) || {};
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
-  const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : listed(prm && prm.scopes_supported);
+  const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : askedScopes(listed(prm && prm.scopes_supported), wwwAuth, had);
   if (scopes.length && listed(meta.scopes_supported).includes("offline_access") && !scopes.includes("offline_access")) scopes.push("offline_access");
   return {
     authorize: String(meta.authorization_endpoint || iu.origin + "/authorize"),
@@ -176,7 +177,8 @@ export const redirectFor = (port) => "http://localhost:" + port + "/callback";
  */
 export async function startSignIn({ serverUrl, name = "", endpoint, store, fetchFn = fetch, listen = listenOnce, oauth = null, wwwAuth = "", clientDocUrl = "" } = {}) {
   const o = oauth && typeof oauth === "object" ? oauth : {};
-  const ep = await discover(serverUrl, fetchFn, o, wwwAuth);
+  const last = store && typeof store.get === "function" ? store.get(endpoint) : null;
+  const ep = await discover(serverUrl, fetchFn, o, wwwAuth, last && last.scope);
   if (!safeAuthUrl(ep.token)) return { error: "This server's token address is not https, so Go Farther will not sign in to it." };
   const fixed = Number(o.callbackPort);
   let cb;
@@ -212,7 +214,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
     if (bad) return { ok: false, why: bad };
     const tok = await tokenCall(fetchFn, ep.token, { grant_type: "authorization_code", code: got.code, redirect_uri: redirect, code_verifier: verifier, resource: ep.resource }, client);
     if (!tok.access_token) return { ok: false, why: tok.why || "no token came back" };
-    store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret, auth_method: authMethod } : {}), resource: ep.resource, ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() });
+    store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret, auth_method: authMethod } : {}), resource: ep.resource, ...(ep.scopes.length ? { scope: ep.scopes.join(" ") } : {}), ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() });
     return { ok: true };
   });
   // PASTE THE CALLBACK ADDRESS (Claude Code's mcp.md: "If the browser redirect fails with a connection error after

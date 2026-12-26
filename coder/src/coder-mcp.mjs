@@ -26,7 +26,7 @@ import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./c
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
 // (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
-import { errText, wordsOf, bodyWords, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
+import { askedScopes, errText, wordsOf, bodyWords, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -1012,7 +1012,7 @@ export function scopeWhy(c, needed) {
 // (`scopes`, 2026-12-15: the connector's pinned scopes, Claude Code's oauth.scopes ("Restrict OAuth scopes"): a space-separated
 // list requested in place of the discovered ones, with offline_access added when the sign-in server lists it.)
 export const cleanScopes = (raw) => String(raw || "").split(/\s+/).filter((x) => /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)).slice(0, 50).join(" ");
-export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "" } = {}) {
+export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "", had = "" } = {}) {
   const m = /resource_metadata="([^"]+)"/i.exec(String(wwwAuth || ""));
   let prm = m ? await getMeta(m[1], fetchFn) : null;
   if (!prm) prm = await getMeta(wellKnown(url, "oauth-protected-resource"), fetchFn);
@@ -1027,7 +1027,7 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   // (Claude Code: "If the authorization server advertises offline_access in scopes_supported, Claude Code appends it", so a
   // refresh token comes back and the connector stays signed in.)
   const pin = cleanScopes(pinned);
-  const scopes = pin ? pin.split(" ") : prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [];
+  const scopes = pin ? pin.split(" ") : askedScopes(prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [], wwwAuth, had);
   if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
@@ -1085,7 +1085,9 @@ export async function pkce() {
 
 /** Starts a sign-in: keeps what the callback needs (sealed), and gives the address to send the person to. */
 export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce, fetchFn = fetch, now = Date.now() }) {
-  const where = await discover(connector.url, wwwAuth, { fetchFn, scopes: connector.scopes || "" });
+  let had = "";
+  if (connector.auth === "oauth" && connector.box) { try { had = String((await unseal(env, connector.box)).oauth.scopes || ""); } catch { had = ""; } }
+  const where = await discover(connector.url, wwwAuth, { fetchFn, scopes: connector.scopes || "", had });
   const redirect = redirectUri(env);
   // YOUR OWN OAUTH CLIENT (Claude's custom connector option "Use your own OAuth client"): for a sign-in server that doesn't
   // let apps register themselves (Google, Microsoft, Slack, Zoom), the Client ID and secret of an app the owner registered
@@ -1147,13 +1149,13 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   const c = list.find((x) => x.id === p.id);
   if (!c) throw new Error("that connector was removed");
   c.auth = "oauth";
-  c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource } });
+  c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, ...(p.where.scopes ? { scopes: p.where.scopes } : {}) } });
   c.status = "ok"; c.error = "";
   try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
   // (Each sign-in's outcome for the chat's Notification hooks, Claude Code's auth_success, or auth_storage_failure when the
   // credentials could not be saved: noteAuth, read with the next message. 2026-11-27.)
   let saved = null;
-  try { saved = await changeConnector(bucket, p.uid, c.id, (x) => { putFound(x, c, ["auth", "box"]); }); }
+  try { saved = await changeConnector(bucket, p.uid, c.id, (x) => { putFound(x, c, ["auth", "box"]); delete x.needScope; }); }
   catch (e) { await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
   if (!saved) throw new Error("that connector was removed");
   await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
@@ -1331,9 +1333,9 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     }
     c.status = "ok"; c.error = "";
     await save();
-    if (wantsSignIn && !token && !k && !later) {
+    if (wantsSignIn && (!token || c.needScope) && !k && !later) {
       let signIn = "";
-      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: "", nonce, fetchFn, now }); } catch { signIn = ""; }
+      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: c.needScope || "", nonce, fetchFn, now }); } catch { signIn = ""; }
       if (signIn) return { connector: c, signIn };
     }
     return { connector: c };
@@ -1448,7 +1450,8 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
       try { return await send(true); } catch { /* below */ }
     }
     if (e instanceof NeedsSignIn) {
-      await changeConnector(bucket, uid, c.id, (x) => { x.status = "auth"; });
+      // (`needScope`: what the server said it needs, so Reconnect opens a sign-in that asks for it, though the list still works. 2026-12-26.)
+      await changeConnector(bucket, uid, c.id, (x) => { x.status = "auth"; if (e.scope) x.needScope = e.header.slice(0, 2000); });
       return { text: "error: the " + c.name + " connector " + (e.scope ? (c.scopes && e.needed && !e.needed.split(/\s+/).every((x) => c.scopes.split(" ").includes(x)) ? scopeWhy(c, e.needed) : "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them") : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
