@@ -344,7 +344,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     await bucket.delete(shutKey(r.place));
     await pushSeats(env, id, user.id);
     if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
-    return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
+    // (They are in. What the team still asks of their sign-in is said with it, and asked when they open the team.)
+    const me = await memberNow(env, id, { uid: user.id }, { user, request }).catch((e) => { if (e instanceof PlaceStop && e.person) return { ...e.person, stop: e.why }; throw e; });
+    return json({ ok: true, team: shortOf(me) });
   }
   function pricesOut() {
     const x = (k) => both((e) => seatCents(k, e));
