@@ -28,6 +28,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The server, tested harder:** a skill added while the storage had a hiccup no longer loses its files, and pressing Save again after a lost connection no longer says the skill already exists. Odd or broken skill files are answered at once. Instructions with nothing visible in them are refused, and file names some Windows computers can't save are changed.
 - **Fixed:** in Mates, the menu of Connectors' + Add button opened above the top of the screen; it opens under the button now.
 - **Fixed:** in Mates, + Add > Custom connector did nothing: its window opened where nobody could see it. It opens now, and speaks of your Mates.
+- **Custom connectors find their own logo:** a few seconds after you add one that isn't in our list, its logo appears by itself: the icon the tool offers, else its website's icon, else the coloured letter. We keep our own copy and remove it with the connector. A hosting company's icon is never shown as the tool's, and a custom connector no longer gets a known company's logo just for its name. Still to try on the live site.
 - **Connectors in Mates:** the line after "Turn off all connectors" is gone.
 - In the sidebar, the page that is open is now the one highlighted, in Mates and in Coder.
 - Uploading a skill to the Marketplace is not there yet; it waits for the admin site.
