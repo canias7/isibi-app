@@ -169,3 +169,11 @@ test("D15 files for Coder given as anything but names are refused: it never star
   for (const bad of [[{ name: "plan.pdf" }], { name: "plan.pdf" }, 5, ["plan.pdf", null]]) assert.match((await filesFor(bad, { read })).error, /list of names/);
   for (const good of [["plan.pdf"], "plan.pdf"]) assert.equal((await filesFor(good, { read })).attach[0].name, "plan.pdf"); assert.match((await filesFor(["計画 📄.pdf"], { read })).error, /“計画 📄\.pdf” could not be read: it is not there/);
 });
+
+test("D16 Never holds for every way in: a wake-up can't be turned into a repeating schedule or a page's watch, nor work handed out, by a change or another word", () => with_(async (r) => {
+  await allow(r, { schedule: "deny", events: "deny", wake: "allow", t_resched: "allow", t_new: "deny", t_coder: "deny" });
+  const said = await turn(r, [[call("schedule", { action: "add", ...day() }), call("schedule", { action: "add", in_minutes: 30, name: "Later", task: "Look again.", time_zone: "UTC" }), call("webhook", { action: "add", name: "Orders", task: "Read it." }), call("watch", { action: "add", name: "Price", task: "Tell me.", kind: "page", url: "https://a.com", on: "changed" }), call("new_gloopy", { name: "Rosa", job: "Orders" }), call("schedule", { action: "edit", id: "new1", every: "day", time: "09:00" })]]);
+  assert.match(said[0], /never allow repeating/); assert.match(said[1], /^kept/); assert.match(said[2], /never allow this/); assert.match(said[4], /never allows this tool/); const [w] = await kept(r); assert.ok(w.once && !w.every);
+  const more = await turn(r, [[edit(w.id, { every: "day", time: "09:00", time_zone: "UTC" })]], { text: "Every day then" }); assert.match(more[0], /never allow repeating/); const l = await kept(r); assert.ok(l.every((x) => !x.every), JSON.stringify(l));
+  assert.equal((await r.json("gloopy/chats")).chats.length, 1); assert.equal((r.bucket.read("coder/u1/gloopy/webhooks.json") || []).length, 0);
+}));
