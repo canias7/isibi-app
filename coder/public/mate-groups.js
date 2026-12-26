@@ -33,37 +33,46 @@
     const row = (g) => '<button type="button" class="gls-bot mg-rowb" data-gl="' + esc(g.id) + '"' + (V && V.id === g.id ? ' aria-current="true"' : '') + '>' + stack(g) + '<span class="gls-who"><span><b>' + esc(g.name) + '</b><small>' + esc(short(g.at)) + '</small></span><em' + (g.needs ? ' class="is-ok"' : '') + '>' + esc(lineOf(g)) + '</em></span></button>';
 
     // ── THE + : a new Mate, or a new group ──
-    function plus(newMate) {
-      const n = list(), two = [n[0], n[1] || n[0]].filter(Boolean);
-      const d = dialog('New', '<div class="mg-new"><button type="button" data-new="mate">' + fig(34, 'drip') + '<span><b>New Mate</b><small>Its own name, job and memory</small></span></button><button type="button" data-new="group">' + stack({ members: two }) + '<span><b>New group</b><small>Put 2 to 6 Mates in one chat</small></span></button></div>', 'is-small mg-sheet');
-      d.box.onsubmit = (e) => e.preventDefault();
-      d.box.querySelector('[data-new="mate"]').onclick = () => { d.close(); newMate(); };
-      d.box.querySelector('[data-new="group"]').onclick = () => { d.close(); form(null, newMate); };
-      d.box.querySelector('[data-new]').focus();
+    // (2026-12-26: a small panel under the + it came from; on a phone at the right, with the page behind it faded. Pressed again, it closes.)
+    function plus(newMate, from) {
+      const was = G.menu(); if (was) { was(); if (was.id === 'plus') return; }
+      const ph = !!(window.gfPhoneUI && window.gfPhoneUI.on()), btn = () => { const l = from && from.isConnected ? [from] : [...document.querySelectorAll('#glsNew, #phAdd, [data-gl-plus]')]; return l.find((x) => x.getClientRects().length) || null; }, at = btn();
+      const m = document.createElement('div'); m.className = 'mg-new'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'New');
+      m.innerHTML = '<button type="button" role="menuitem" data-new="mate"><span class="mg-ni">' + fig(32, 'cat') + '</span><span><b>New Mate</b><small>Its own name and job</small></span></button><button type="button" role="menuitem" data-new="group"><span class="mg-ni is-two">' + fig(23, 'bunny') + fig(23, 'robot') + '</span><span><b>New group</b><small>2 to 6 Mates in one chat</small></span></button>';
+      let veil = null; if (ph) { veil = document.createElement('div'); veil.className = 'mg-veil'; veil.append(m); }
+      document.body.append(veil || m); if (at) at.setAttribute('aria-expanded', 'true');
+      const r = at ? at.getBoundingClientRect() : { left: 16, right: innerWidth - 16, top: 16, bottom: 58, width: 42, height: 42 }, x = ph ? r.right - m.offsetWidth : r.left;
+      m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, x)) + 'px'; m.style.top = Math.min(r.bottom + 10, Math.max(8, innerHeight - m.offsetHeight - 8)) + 'px';
+      const close = G.held(m, 'plus', btn, veil);
+      // (On a phone the + stays over the faded page: pressing it, or beside the panel, closes the panel and nothing under it.)
+      if (veil) { const b = document.createElement('span'); b.className = 'mg-plus'; b.setAttribute('aria-hidden', 'true'); b.innerHTML = svg(I.plus, 22, 2); Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); veil.append(b); veil.onclick = (e) => { if (!m.contains(e.target)) close(true); }; }
+      m.querySelector('[data-new="mate"]').onclick = () => { close(true); newMate(); };
+      m.querySelector('[data-new="group"]').onclick = () => { close(true); form(null, newMate); };
+      m.querySelector('[data-new]').focus({ preventScroll: true });
     }
-    /** A new group, or `g` to change: its name and who is in it. */
+    /** A new group, or `g` to change: who is in it, big on top in their own colours, its name, and the Mates to pick from (2026-12-26). */
     function form(g, newMate) {
-      const mates = list(), both = !g && mates.some(isLocal) && mates.some((m) => !isLocal(m)), pool = g ? mates.filter((m) => isLocal(m) === (g.where === 'local')) : mates;
+      const ph = !!(window.gfPhoneUI && window.gfPhoneUI.on()), mates = g ? list().filter((m) => G.mine().includes(m) || g.members.some((x) => x.id === m.id)) : G.mine(), both = !g && mates.some(isLocal) && mates.some((m) => !isLocal(m)), pool = g ? mates.filter((m) => isLocal(m) === (g.where === 'local')) : mates;
       const picked = new Set(g ? g.members.map((m) => m.id) : []);
-      if (pool.length < 2) {
-        const d = dialog('New group', '<p class="gls-p">A group needs at least 2 Mates. Make another one first.</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-main">New Mate</button></div>', 'is-small');
-        d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); d.close(); if (newMate) newMate(); }; d.box.querySelector('[type="submit"]').focus(); return;
+      if (!g && pool.length < 2) {
+        const d = dialog('New group', '<div class="mg-few"><div class="gls-trio">' + ['bunny', 'robot'].map((k) => fig(ph ? 66 : 74, k)).join('') + '</div><p>A group needs at least 2 Mates</p></div><button type="submit" class="gls-pill is-main is-wide">' + svg(I.plus, 20) + 'New Mate</button>', 'is-mate');
+        d.box.onsubmit = (e) => { e.preventDefault(); d.close(); if (newMate) newMate(); }; d.box.querySelector('[type="submit"]').focus(); return;
       }
-      const d = dialog(g ? 'Change ' + g.name : 'New group', '<div class="mg-big">' + '</div><label class="gls-l" for="mgName">Name</label><input id="mgName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Miami trip" value="' + esc(g ? g.name : '') + '">' +
-        '<fieldset class="mg-pick"><legend class="gls-l">Mates <small id="mgCount" role="status"></small></legend>' + pool.map((m) => '<label><input type="checkbox" value="' + esc(m.id) + '"' + (picked.has(m.id) ? ' checked' : '') + '>' + fig(30, shapeOf(m)) + '<span><b>' + esc(nameOf(m)) + '</b><small>' + esc((m.job || '').split('\n')[0] || 'No job yet') + (both ? (isLocal(m) ? ' · Local' : ' · Cloud') : '') + '</small></span><i>' + svg(I.check, 13, 3) + '</i></label>').join('') + '</fieldset>' +
+      const d = dialog(g ? 'Change ' + g.name : 'New group', '<div class="mg-big"></div><label class="gls-l" for="mgName">Name</label><input id="mgName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Miami trip" value="' + esc(g ? g.name : '') + '">' +
+        '<fieldset class="mg-pick"><legend class="gls-l"><span>Who’s in it</span><small id="mgCount" role="status"></small></legend><div>' + pool.map((m) => '<label><input type="checkbox" value="' + esc(m.id) + '"' + (picked.has(m.id) ? ' checked' : '') + '><span class="mg-c">' + fig(ph ? 42 : 40, shapeOf(m)) + '<b>' + esc(nameOf(m)) + '</b>' + (both ? '<small>' + (isLocal(m) ? 'Local' : 'Cloud') + '</small>' : '') + '<i>' + svg(I.check, 13, 3.5) + '</i></span></label>').join('') + '</div></fieldset>' +
         (both ? '<p class="gls-sub">A group is all Cloud or all Local.</p>' : '') +
-        '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' + (g ? '<button type="button" class="gls-del">Delete this group</button>' : ''), 'mg-form');
+        '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' + (g ? '<button type="button" class="gls-del">Delete this group</button>' : ''), 'is-mate mg-form');
       const $ = (s) => d.box.querySelector(s), go = $('[type="submit"]'), name = $('#mgName'), of = (id) => pool.find((m) => m.id === id);
       const sync = () => {
-        const l = [...picked].map(of).filter(Boolean), kind = l.length ? isLocal(l[0]) : null;
-        $('.mg-big').innerHTML = l.length ? l.map((m) => fig(46, shapeOf(m))).join('') : fig(46, 'drip'); $('#mgCount').textContent = l.length + ' of 6';
+        const l = [...picked].map(of).filter(Boolean), kind = l.length ? isLocal(l[0]) : null, most = ph ? 84 : 80;
+        $('.mg-big').innerHTML = l.map((m) => fig(l.length < 4 ? most : l.length === 4 ? 68 : l.length === 5 ? 54 : 45, shapeOf(m))).join(''); $('.mg-big').classList.toggle('is-many', l.length > 3); $('#mgCount').textContent = l.length + ' of 6';
         d.box.querySelectorAll('.mg-pick input').forEach((i) => { i.disabled = !i.checked && (l.length >= 6 || (kind !== null && isLocal(of(i.value)) !== kind)); });
         go.disabled = busy || l.length < 2;
         if (!g) name.placeholder = l.length ? names(l.map(nameOf)).slice(0, 40) : 'Miami trip';
       };
       let busy = false;
       d.box.querySelectorAll('.mg-pick input').forEach((i) => { i.onchange = () => { if (i.checked) picked.add(i.value); else picked.delete(i.value); d.err(''); sync(); }; });
-      sync(); if (g) name.select(); name.focus();
+      sync(); if (ph) d.box.querySelector('.gls-x').focus({ preventScroll: true }); else { if (g) name.select(); name.focus(); }
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return;
         const members = [...picked].filter(of), title = name.value.trim() || names(members.map((id) => nameOf(of(id)))).slice(0, 40), local = g ? g.where === 'local' : isLocal(of(members[0]));
@@ -83,7 +92,7 @@
       };
     }
     const names = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
-    function gone(id) { S.mgroups = S.mgroups.filter((x) => x.id !== id); drafts.delete(id); if (V && V.id === id) { close(); G.shutSide(); } G.drawSide(); }
+    function gone(id) { S.mgroups = S.mgroups.filter((x) => x.id !== id); drafts.delete(id); if (V && V.id === id) { close(); G.shutSide(); G.land(); } G.drawSide(); }
 
     // ── THE GROUP'S OWN SCREEN ──
     let V = null; // { id, el, g, timer, reply, files, sending, err, first, tries }
@@ -267,7 +276,7 @@
 
     document.addEventListener('visibilitychange', () => { if (!document.hidden && V) look(); });
     // (The phone's own list and + panel, phone-view.js.)
-    window.gfMateGroups = { list: () => S.mgroups.map((g) => ({ ...g, group: true })), open: (id) => open(id), create: () => form(null, G.newMate) };
+    window.gfMateGroups = { list: () => S.mgroups.map((g) => ({ ...g, group: true })), open: (id) => open(id), create: () => form(null, G.newMate), plus: (b) => plus(G.newMate, b) };
     return { is: isGroup, load, row, rows: (q) => S.mgroups.filter((g) => fits(g, q)), cur: () => (V ? V.id : ''), open, close, plus, form, stack, count: () => S.mgroups.length,
       /** The Mate's own chat was drawn: another one opened by some other way shows in place of the group. */
       drawn: () => { if (V && (S.opening || (S.project && S.project.id)) !== V.under) { if (!V.under && S.project) V.under = S.project.id; else close(); } if (V && !V.el.isConnected) { S.root.append(V.el); S.root.classList.add('has-mg'); } } };

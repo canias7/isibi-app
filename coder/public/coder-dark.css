@@ -14,6 +14,9 @@ body { background: #1b1b1b; color: #ededed }
 .gf-sidewrap { background: #202020; border-right: 1px solid #3a3a3a }
 .gf-rb { border: 1px solid #444444; background: #262626; color: #ededed }
 .gf-rb:hover { background: #323232 }
+html:not(.ph) .gf-rail { background: #373737 }
+html:not(.ph) .gf-tab:not(.gf-tab-off, .on):hover { background: #3d3d3d }
+html:not(.ph) .gf-tab.on { background: #262626; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.14) }
 .gf-tab { color: #ededed }
 .gf-tab:not(.gf-tab-off):hover { background: #333333 }
 .gf-tab.on { background: #373737 }
@@ -1989,6 +1992,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 .pgx-sw span::after { background: #262626 }
 .pgx-sw input:checked + span { background: #e1e1e1 }
 /* The hand-made dark rules, last. */
+/* app.css */
+html:not(.ph) .gf-tab.on { background: #525252; }
 /* coder.css */
 .cx-badge.cx-logo { background: #efefef; border-color: #414141; }
 /* coder.css */

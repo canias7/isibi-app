@@ -123,8 +123,7 @@
   function add() {
     if (agent() === 'messages') { const b = D.querySelector('#gfMsgSide .ms-find [data-a="new"]'); if (b) b.click(); return; }
     if (agent() !== 'gloopy') return press('cdSideNew');
-    const G = groups(); if (!G) return press('glsNew');
-    sheet([{ icon: fig(42, 'fox'), name: 'New Mate', note: 'Its own name, job and memory', go: () => press('glsNew') }, { icon: pair(42, 'cat', 'owl'), name: 'New group', note: 'Put 2 to 6 Mates in one chat', go: () => G.create() }], 'New');
+    const G = groups(); if (G && G.plus) G.plus($('phAdd')); else press('glsNew'); // (New Mate or New group: mate-groups.js, on a computer the same one)
   }
 
   // ── A PANEL OVER THE PAGE ── from the bottom: a tap beside it, Escape, the phone's Back or a pull closes it.

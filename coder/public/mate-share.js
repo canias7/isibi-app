@@ -16,29 +16,33 @@
     const { S, call, esc, dialog, ask, say, fig, shapeOf, nameOf, isLocal, openOne, refresh, LOCAL } = G;
     const post = (b) => ({ method: 'POST', body: JSON.stringify(b) }), zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
     const cap = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
-    const NEVER = '<p class="gls-sub">Never in the link: your chats, its memory, files, sign-ins and keys.</p>';
+    const NEVER = '<p class="gls-sub msh-never">Never shared: your chats, its memory, your files and passwords.</p>';
     /** One part, with all of its words under it. `sw`: its switch, or "". */
     const part = (kind, id, name, sub, text, sw) => '<li><div><b>' + esc(name) + '</b><small>' + esc(sub) + '</small>' + (text ? '<details><summary>Show all of it</summary><pre>' + esc(text) + '</pre></details>' : '') + '</div>' + (sw === null ? '' : '<input type="checkbox" class="cd-switch" role="switch" data-kind="' + kind + '" value="' + esc(id) + '" aria-label="Share ' + esc(name) + '"' + (sw ? ' checked' : '') + '>') + '</li>';
-    const face = (m) => '<div class="msh-face">' + fig(64, shapeOf(m)) + '<b>' + esc(m.name) + '</b></div><p class="msh-job">' + (m.job ? esc(m.job).replace(/\n/g, '<br>') : 'It has no job yet.') + '</p>';
+    const top = (m, line) => '<div class="msh-face">' + fig(window.gfPhoneUI && window.gfPhoneUI.on() ? 92 : 88, shapeOf(m)) + '<b>' + esc(m.name) + '</b>' + (line ? '<p>' + line + '</p>' : '') + '</div>';
+    const face = (m) => top(m) + '<p class="msh-job">' + (m.job ? esc(m.job).replace(/\n/g, '<br>') : 'It has no job yet.') + '</p>';
 
     // ── SHARE ONE ──
     async function share(g) {
-      const local = isLocal(g), m = { name: nameOf(g), job: g.job || '', look: g.look }, d = dialog('Share ' + m.name, '<div class="msh-body"><p class="gls-sub" role="status">Loading…</p></div>', 'msh-dlg'), body = d.box.querySelector('.msh-body');
-      let o = null, busy = false; d.box.onsubmit = (e) => { e.preventDefault(); if (o) save(); };
+      const local = isLocal(g), m = { name: nameOf(g), job: g.job || '', look: g.look }, d = dialog('Share ' + m.name, '<div class="msh-body">' + top(m) + '<p class="gls-sub" role="status">Loading…</p></div>', 'is-mate msh-dlg'), body = d.box.querySelector('.msh-body');
+      let o = null, busy = false; d.box.onsubmit = (e) => { e.preventDefault(); if (o && body.querySelector('[type="submit"]')) save(); };
       const at = '/gloopy/share?chat=' + encodeURIComponent(g.id), r = await call(at); if (!d.box.isConnected) return;
-      if (r.status !== 200 || !r.data) { body.innerHTML = '<p class="gls-err" role="alert">' + esc(say(r, 'It could not be read. Check your connection and try again.')) + '</p>'; return; }
+      if (r.status !== 200 || !r.data) { body.innerHTML = top(m) + '<p class="gls-err" role="alert">' + esc(say(r, 'It could not be read. Check your connection and try again.')) + '</p>'; return; }
       o = r.data; if (local && LOCAL() && LOCAL().jobs) o.schedules = (await Promise.resolve(LOCAL().jobs()).catch(() => []) || []).filter((x) => x.chat === g.id && x.every && !x.once);
       if (!d.box.isConnected) return; paint();
-      function paint(said) {
-        const L = o.link, has = (l, n) => !!(l || []).some((x) => x.name === n);
-        body.innerHTML = face(m) + '<p class="gls-sub">Whoever has the link gets a copy of this. What they do with it doesn’t change yours.</p>' +
-          (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list msh-l">' + o.schedules.map((x, i) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : i < 10)).join('') + '</ul>' : '') +
-          (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list msh-l">' + o.skills.map((x) => part('skills', x.name, x.name, x.description, x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER +
-          (L ? '<div class="msh-link"><input class="gls-in" readonly aria-label="The link" value="' + esc(L.url) + '"><button type="button" class="gls-pill is-main" data-copy>Copy</button></div>' : '') +
-          '<p class="gls-err" role="alert" hidden></p>' + (L ? '<div class="gls-row"><span role="status">' + esc(said || '') + '</span><button type="button" class="gls-del" data-del>Delete link</button><button type="submit" class="gls-pill">Update link</button></div>' : '<button type="submit" class="gls-pill is-main is-wide">Create link</button>');
+      // (Before there is a link, and to change what an old one holds: what goes along, each with its switch. With a link: it, Copy and Delete.)
+      function paint(said, change) {
+        const L = o.link, has = (l, n) => !!(l || []).some((x) => x.name === n), err = '<p class="gls-err" role="alert" hidden></p>', it = esc(m.name);
+        if (L && !change) body.innerHTML = top(m, 'Anyone with this link can add a copy of ' + it + '.') + '<div class="msh-link"><input readonly aria-label="The link" value="' + esc(L.url) + '"><button type="button" class="gls-pill is-main" data-copy>Copy</button></div>' + err +
+          '<div class="msh-acts"><span role="status">' + esc(said || '') + '</span><button type="button" class="gls-link" data-change>Update link</button><button type="button" class="gls-del" data-del>Delete link</button></div>';
+        else body.innerHTML = top(m, 'Whoever has the link gets a copy of ' + it + '. What they do with it doesn’t change yours.') +
+          (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="msh-l">' + o.schedules.map((x, i) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : i < 10)).join('') + '</ul>' : '') +
+          (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="msh-l">' + o.skills.map((x) => part('skills', x.name, x.name, x.description, x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER + err +
+          '<button type="submit" class="gls-pill is-main is-wide">' + (L ? 'Update link' : 'Create link') + '</button>';
+        const u = body.querySelector('[data-change]'); if (u) u.onclick = () => { paint('', true); (body.querySelector('.cd-switch') || body.querySelector('[type="submit"]')).focus({ preventScroll: true }); };
         const c = body.querySelector('[data-copy]'), i = body.querySelector('.msh-link input');
         if (c) { i.onfocus = () => i.select(); c.onclick = async () => { try { await navigator.clipboard.writeText(L.url); c.textContent = 'Copied'; } catch (e) { i.focus(); i.select(); c.textContent = 'Copy it yourself'; } setTimeout(() => { if (c.isConnected) c.textContent = 'Copy'; }, 1800); }; }
-        const x = body.querySelector('[data-del]'); if (x) x.onclick = async () => { if (busy || !(await ask('Delete the link?', 'Nobody can add ' + m.name + ' from it any more. Copies already added stay.', 'Delete'))) return; busy = true; const q = await call(at, { method: 'DELETE' }); busy = false; if (q.status !== 200) return d.err(say(q, 'It could not be deleted. Try again.')); o.link = null; paint(); };
+        const x = body.querySelector('[data-del]'); if (x) x.onclick = async () => { if (busy || !(await ask('Delete the link?', 'Nobody can add ' + m.name + ' from it any more. Copies already added stay.', 'Delete'))) return; busy = true; const q = await call(at, { method: 'DELETE' }); busy = false; if (q.status !== 200) return d.err(say(q, 'It could not be deleted. Try again.')); o.link = null; paint(); const go = body.querySelector('[type="submit"]'); if (go) go.focus({ preventScroll: true }); };
       }
       async function save() {
         if (busy) return; busy = true; d.err(''); const go = d.box.querySelector('[type="submit"]'); go.disabled = true;
@@ -53,15 +57,15 @@
     // ── ADD ONE FROM A LINK ──
     async function arrived() {
       const id = waiting(); if (!id) return; const drop = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* none */ } };
-      const d = dialog('Add this Mate?', '<div class="msh-body"><p class="gls-sub" role="status">Loading…</p></div>', 'msh-dlg'), body = d.box.querySelector('.msh-body'); let mate = null, busy = false; drop();
+      const d = dialog('Add this Mate?', '<div class="msh-body"><p class="gls-sub" role="status">Loading…</p></div>', 'is-mate msh-dlg'), body = d.box.querySelector('.msh-body'); let mate = null, busy = false; drop();
       const off = S.glOff || S.glCloud === false && !LOCAL(), bad = (t) => { body.innerHTML = '<p class="gls-p" role="alert">' + esc(t) + '</p><div class="gls-row"><button type="submit" class="gls-pill is-main">OK</button></div>'; }; d.box.onsubmit = (e) => { e.preventDefault(); if (!mate) d.close(); };
       if (off) return bad('Mate isn’t switched on for your account yet. Open the link again once it is.');
       const r = await call('/gloopy/share/' + id); if (!d.box.isConnected) return;
       if (r.status !== 200 || !r.data) return bad(say(r, 'The link could not be read. Check your connection and open it again.'));
       mate = r.data.mate;
       body.innerHTML = face(mate) + (r.data.mine ? '<p class="gls-sub">This is your own link. Adding it makes a second copy.</p>' : '<p class="gls-sub">Someone shared how this Mate is set up. Read it before you add it: it will work for you, in your account.</p>') +
-        (mate.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list msh-l">' + mate.schedules.map((x) => part('', '', x.name, cap(x.when) + '. Switched off until you turn it on.', x.task, null)).join('') + '</ul>' : '') +
-        (mate.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list msh-l">' + mate.skills.map((x) => part('', '', x.name, x.description, x.body, null)).join('') + '</ul>' : '') +
+        (mate.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="msh-l">' + mate.schedules.map((x) => part('', '', x.name, cap(x.when) + '. Switched off until you turn it on.', x.task, null)).join('') + '</ul>' : '') +
+        (mate.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="msh-l">' + mate.skills.map((x) => part('', '', x.name, x.description, x.body, null)).join('') + '</ul>' : '') +
         '<p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-main">Add</button></div>';
       body.querySelector('[data-no]').onclick = d.close; const go = body.querySelector('[type="submit"]'); (matchMedia('(hover: hover)').matches ? go : Object.assign(d.box, { tabIndex: -1 })).focus({ preventScroll: true });
       d.box.onsubmit = async (e) => {
