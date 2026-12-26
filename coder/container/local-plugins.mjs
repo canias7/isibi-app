@@ -165,6 +165,7 @@ export function dependenciesOf(manifest, ownMk) {
 }
 
 /** One plugin's parts from its folder. (`dataDir` and `options`: an account plugin's own data folder and saved values.) */
+const CMDS_WHY = "only its first 100 commands are used", AGENTS_WHY = "only the first 30 agents are used";
 export function readPlugin(home, id, root, { dataDir = "", options = null, entry = null } = {}) {
   const own0 = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json"));
   // (Its marketplace entry's own parts, kept with the install: plugin-rules.mjs manifestWithEntry. 2026-12-26.)
@@ -216,9 +217,9 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
   const ignoredDefault = (key, folder, paths) => { const d = join(root, folder); if (isDir(d) && !paths.some((f) => insideOf(d, f))) issues.push("Default " + folder + "/ folder is ignored because the manifest sets \"" + key + "\""); };
   const cmdName = (segs, f) => [...segs, basename(f, ".md")].join(":");
   let ncmd = 0;
-  const cmdFile = (f, segs) => { const n = cmdName(segs, f); if (ncmd < 100 && n.split(":").every((x) => NAME_RE.test(x))) { ncmd++; addCommand(n, readText(f), ""); } };
+  const cmdFile = (f, segs) => { const n = cmdName(segs, f); if (!n.split(":").every((x) => NAME_RE.test(x))) return; if (ncmd === 100 && !issues.includes(CMDS_WHY)) issues.push(CMDS_WHY); if (ncmd < 100) { ncmd++; addCommand(n, readText(f), ""); } };
   const readCommands = (mc, added) => {
-  if (mc === undefined || mc === null) for (const x of walkMd(join(root, "commands"))) cmdFile(x.file, x.segs);
+  if (mc === undefined || mc === null) for (const x of walkMd(join(root, "commands"), 101)) cmdFile(x.file, x.segs);
   else if (typeof mc === "object" && !Array.isArray(mc)) {
     const srcs = [];
     for (const [k, v0] of Object.entries(mc).slice(0, 100)) {
@@ -234,7 +235,7 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
     if (!added) ignoredDefault("commands", "commands", srcs);
   } else {
     const paths = componentPaths(root, mc, "commands", issues);
-    for (const f of paths) { if (isDir(f)) for (const x of walkMd(f)) cmdFile(x.file, x.segs); else if (f.endsWith(".md")) cmdFile(f, []); }
+    for (const f of paths) { if (isDir(f)) for (const x of walkMd(f, 101)) cmdFile(x.file, x.segs); else if (f.endsWith(".md")) cmdFile(f, []); }
     if (!added) ignoredDefault("commands", "commands", paths);
   }
   };
@@ -243,11 +244,12 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
   const addAgent = (f, segs) => {
     const text = readText(f, 200_000);
     const sub = segs.join(":");
-    if (text === null || p.agents.length >= 30 || p.agents.some((a) => a.file === basename(f) && (a.sub || "") === sub)) return;
+    if (text === null || p.agents.some((a) => a.file === basename(f) && (a.sub || "") === sub)) return;
+    if (p.agents.length >= 30) { if (!issues.includes(AGENTS_WHY)) issues.push(AGENTS_WHY); return; }
     p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), ...(sub ? { sub } : {}), text: withVars(text, root, data, opts).slice(0, 20_000) });
   };
   const readAgents = (ma, added) => {
-  if (ma === undefined || ma === null) for (const x of walkMd(join(root, "agents"), 30)) addAgent(x.file, x.segs);
+  if (ma === undefined || ma === null) for (const x of walkMd(join(root, "agents"), 31)) addAgent(x.file, x.segs);
   else {
     const paths = componentPaths(root, ma, "agents", issues);
     for (const f of paths) {
@@ -299,6 +301,8 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
  * THE PLUGINS ON IN THIS FOLDER'S CHAT, read again before each message: { plugins, ownerSkills, pluginHooks, pluginAgents,
  * pluginFiles, roots } (`roots`: their folders and their data folders, which the agent accepts as plugin folders).
  */
+/** The plugins whose agents are past the 30 a chat takes in all (one plugin's own over that is said where it is read). */
+const agentsLeft = (plugins) => { let n = 0; return plugins.flatMap((p) => { const had = n; n += p.agents.length; return n > 30 && had > 0 && p.agents.length ? [{ plugin: p.plugin, id: p.id, text: had >= 30 ? "its agents are not used: a chat takes 30 plugin agents in all" : "only its first " + (30 - had) + " agents are used: a chat takes 30 plugin agents in all" }] : []; }); };
 export function localPlugins(home, folder) {
   const on = enabledPluginsFor(home, folder);
   const plugins = [], failed = [];
@@ -308,9 +312,10 @@ export function localPlugins(home, folder) {
   const inst = installedFor(home, folder);
   for (const x of inst) {
     if (on[x.id.toLowerCase()] !== true) continue;
+    // (One past the most is said, not left out without a word. 2026-12-26.)
+    if (plugins.length >= PLUGINS_MAX) { fail(x, "a chat loads at most " + PLUGINS_MAX + " plugins: turn one off to use this one"); continue; }
     try { if (!statSync(x.root).isDirectory()) { fail(x, "its folder is not a folder"); continue; } } catch { fail(x, "its folder is missing"); continue; }
     try { plugins.push(readPlugin(home, x.id, x.root, { entry: x.entry })); } catch (e) { fail(x, "it could not be read: " + String((e && e.message) || e).slice(0, 120)); continue; }
-    if (plugins.length >= PLUGINS_MAX) break;
   }
   // (DEPENDENCIES, CHECKED AT EVERY LOAD, dependencies.md and troubleshooting.md "Dependency errors", 2026-12-15: a plugin
   // whose dependency is not installed, is off, or is outside the declared range stays off, with `Dependency "<dep>" is not
@@ -336,7 +341,7 @@ export function localPlugins(home, folder) {
   return {
     plugins,
     failed,
-    pluginIssues: plugins.flatMap((p) => (p.issues || []).map((text) => ({ plugin: p.plugin, id: p.id, text }))).slice(0, 50),
+    pluginIssues: [...agentsLeft(plugins), ...plugins.flatMap((p) => (p.issues || []).map((text) => ({ plugin: p.plugin, id: p.id, text })))].slice(0, 50),
     skillIssues: plugins.flatMap((p) => p.skillIssues || []).slice(0, 50),
     ownerSkills: plugins.flatMap((p) => p.skills),
     pluginHooks: plugins.filter((p) => p.hooks).map((p) => ({ plugin: p.plugin, id: p.id, enabled: true, root: p.root, data: p.data, options: {}, hooks: p.hooks })),

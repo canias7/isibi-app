@@ -146,3 +146,20 @@ test("the forms a marketplace's address may have", () => {
   assert.ok(is("acme/tools@--upload-pack=x").error);
   assert.ok(is("ext::sh -c x").error);
 });
+
+test("the 31st plugin, the 31st agent and the 101st command are said, not left out without a word", async () => {
+  const agent = "---\nname: a\ndescription: d\n---\nx", many = (n, f, t) => Object.fromEntries(Array.from({ length: n }, (_, i) => [f + i + ".md", t]));
+  const s = shop({ ...Object.fromEntries(Array.from({ length: 31 }, (_, i) => ["p" + i, { files: i < 2 ? { ...man("p" + i), ...many(16, "agents/a", agent) } : man("p" + i) }])) });
+  try {
+    await s.p.addMarketplace(s.mk);
+    for (let i = 0; i < 31; i++) assert.equal((await s.p.installPlugin("p" + i + "@shop")).error, undefined);
+    const l = s.load();
+    assert.equal(l.plugins.length, 30);
+    assert.deepEqual(l.failed.map((x) => [x.id, x.why]), [["p30@shop", "a chat loads at most 30 plugins: turn one off to use this one"]]);
+    assert.equal(l.pluginAgents.length, 30);
+    assert.deepEqual(l.pluginIssues.map((x) => x.id + " " + x.text), ["p1@shop only its first 14 agents are used: a chat takes 30 plugin agents in all"]);
+    const r = join(s.home, "big");
+    for (const [n, want] of [[100, []], [101, ["only its first 100 commands are used"]]]) { rmSync(r, { recursive: true, force: true }); mkdirSync(join(r, "commands"), { recursive: true }); for (const [f, t] of Object.entries(many(n, "c", "x"))) writeFileSync(join(r, "commands", f), t); assert.deepEqual(readPlugin(s.home, "big@shop", r).issues, want); }
+    for (const [n, want] of [[30, []], [31, ["only the first 30 agents are used"]]]) { rmSync(r, { recursive: true, force: true }); mkdirSync(join(r, "agents"), { recursive: true }); for (const [f, t] of Object.entries(many(n, "a", agent))) writeFileSync(join(r, "agents", f), t); assert.deepEqual(readPlugin(s.home, "big@shop", r).issues, want); }
+  } finally { s.done(); }
+});
