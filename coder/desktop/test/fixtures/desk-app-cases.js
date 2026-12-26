@@ -242,7 +242,7 @@ const CASES = {
     for (let i = 0; i < 2; i++) {
       const v = await until(() => over() && over().isVisible() && over(), "the card, round " + i); await until(() => js(v.webContents, "!!document.getElementById('siMail')"), "its email box");
       js(v.webContents, "voiceApp.account.sendCode('sam@example.com').then(() => voiceApp.account.verify('123456')); 0").catch(() => {});
-      await until(() => js(p, "!!document.querySelector('#cdNlForm, #cdForm')").catch(() => false), "Coder, round " + i); await wait(3500);
+      await until(() => js(p, "!!document.querySelector('#cdNlForm, #cdForm, .gls-start')").catch(() => false), "Coder, round " + i); await wait(3500);
       o.rounds.push([win().isVisible(), !!(over() && over().isVisible())]); js(p, "window.Auth.signOut(); 0").catch(() => {});
     }
   },
@@ -281,7 +281,7 @@ const CASES = {
     const { until, js, wait, over, seen, shot, win } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", F = signinServer.flags, T = JSON.stringify({ id: PLACE.id, name: "Sunny Shop" }); let p = null;
     if (one) js(await until(h.page, "the page"), "gofartherDesktop.one.signin('sendCode', { email: 'sam@example.com' }).then(() => gofartherDesktop.one.signin('verify', { code: '123456' })); 0").catch(() => {});
     else { const v = await until(() => over() && over().isVisible() && over(), "the card"); await until(() => js(v.webContents, "!!document.getElementById('siMail')"), "its box"); js(v.webContents, "voiceApp.account.sendCode('sam@example.com').then(() => voiceApp.account.verify('123456')); 0").catch(() => {}); }
-    const up = () => until(async () => { p = h.page(); return js(p, "!!(window.gfTeam && window.Auth && window.Auth.isSignedIn() && document.querySelector('#cdNlForm, #cdForm') && (window.__up = 1))"); }, "Coder"), at = () => js(p, "gofartherDesktop.account.get().then((s) => s.user.id)"), runs = () => seen.local.running().sort();
+    const up = () => until(async () => { p = h.page(); return js(p, "!!(window.gfTeam && window.Auth && window.Auth.isSignedIn() && document.querySelector('#cdNlForm, #cdForm, .gls-start') && (window.__up = 1))"); }, "Coder"), at = () => js(p, "gofartherDesktop.account.get().then((s) => s.user.id)"), runs = () => seen.local.running().sort();
     await up(); if (process.env.ONE_VIEW_THEME) await js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"); await wait(1500); const Q = await quitChats(h), ask = () => js(p, "window.__said = null; window.gfTeam.go(" + T + ").then((x) => { window.__said = x; }); 0"), win1 = () => js(p, "(document.querySelector('.tm-win') || { innerText: '' }).innerText.replace(/\\s+/g, ' ')"), press = (w) => js(p, "[...document.querySelectorAll('.tm-win button')].find((b) => b.textContent === '" + w + "').click(); 0");
     const left = () => until(() => js(h.page(), "!window.__old").then((x) => x === true), "the page again");
     // Two at work, one of them only waiting for an answer, and one idle: asked; Stay changes nothing.
