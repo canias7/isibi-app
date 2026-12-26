@@ -160,8 +160,10 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
   const hub = { fn: null, req: null };
   // (The connection's revision: on MCP 2026-07-28 no session, and each request's headers say its method and name. `probing`:
   // the probe's own request, in that revision's headers; a legacy verdict forgets any session its answer gave.)
-  const st = { modern: false, probing: false, onLegacy: () => { session = ""; } };
-  const headersFor = (msg) => ({ "content-type": "application/json", accept: "application/json, text/event-stream", ...(msg.method && (st.modern || st.probing) ? modernHeaders(msg.method, msg.params) : { "mcp-protocol-version": VERSION, ...(session ? { "mcp-session-id": session } : {}) }), ...extra });
+  // (`version`: the one the server answered initialize with, sent with every request after it and not before. 2026-12-26.)
+  const st = { modern: false, probing: false, version: "", onLegacy: () => { session = ""; } };
+  const versionNow = () => (st.version ? { "mcp-protocol-version": st.version } : {});
+  const headersFor = (msg) => ({ "content-type": "application/json", accept: "application/json, text/event-stream", ...(msg.method && (st.modern || st.probing) ? modernHeaders(msg.method, msg.params) : { ...versionNow(), ...(session ? { "mcp-session-id": session } : {}) }), ...extra });
   const post = (msg, signal) => fetchFn(url, { method: "POST", ...(signal ? { signal } : {}), headers: headersFor(msg), body: JSON.stringify(msg) });
   // (Coder's answer to a request of the server's, on its own POST; the server answers it 202.)
   const reply = (a) => { post(a).then((r) => { try { if (r && r.body && typeof r.body.cancel === "function") r.body.cancel().catch(() => {}); } catch { /* read */ } }, () => {}); };
@@ -200,7 +202,7 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
     for (let fails = 0; fails <= 5 && !streamCtl.signal.aborted;) {
       const t0 = Date.now();
       let res = null;
-      try { res = await fetchFn(url, { method: "GET", signal: streamCtl.signal, headers: { accept: "text/event-stream", "mcp-protocol-version": VERSION, ...(session ? { "mcp-session-id": session } : {}), ...extra } }); } catch { res = null; }
+      try { res = await fetchFn(url, { method: "GET", signal: streamCtl.signal, headers: { accept: "text/event-stream", ...versionNow(), ...(session ? { "mcp-session-id": session } : {}), ...extra } }); } catch { res = null; }
       const isStream = !!res && res.ok && /text\/event-stream/.test(String((res.headers && res.headers.get("content-type")) || "")) && res.body && typeof res.body.getReader === "function";
       if (res && !isStream) { try { if (res.body && typeof res.body.cancel === "function") res.body.cancel().catch(() => {}); } catch { /* read */ } if (!(res.status >= 500)) return; }
       if (isStream) {
@@ -412,6 +414,7 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
   const req = (method, params, ms = 0, ctx = null) => (S.modern ? modernRequest((m, p) => rpc(m, p, false, ms, ctx), method, params, { caps: caps0, talk, ctx }) : rpc(method, params, false, ms, ctx));
   if (!S.modern) {
     init = await rpc("initialize", { protocolVersion: VERSION, capabilities: caps0, clientInfo: CLIENT_INFO });
+    S.version = init && /^\d{4}-\d\d-\d\d$/.test(String(init.protocolVersion)) ? init.protocolVersion : VERSION;
     await rpc("notifications/initialized", null, true).catch(() => null);
   }
   const caps = (init && init.capabilities && typeof init.capabilities === "object") ? init.capabilities : {};
