@@ -366,7 +366,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const description = String((o && o.description) || (old && old.description) || "").trim().slice(0, 300);
     const prompt = String((o && o.prompt) || "").trim();
     if (!prompt) return { error: "Write the instructions." };
-    if (prompt.length > 20000) return { error: "The instructions are too long." };
+    if (prompt.length > 20000) return { error: "The instructions are too long: " + prompt.length.toLocaleString("en-US") + " characters, and 20,000 is the most." };
     const folder = String((o && o.folder) || "");
     if (!folder) return { error: "Choose a folder." };
     if (!isTrusted(folder)) return { error: "Trust the folder first." };

@@ -54,3 +54,18 @@ test("HS4 a day of the month of */1 or 1-31 is every day, so with a day of the w
   assert.equal(nextCron("0 9 18 * 1", from), new Date(2026, 11, 18, 9, 0).getTime(), "both limited: either");
   assert.equal(tooOften("0 9 * * 1", from), false);
 });
+
+test("HS5 every setting of a task at its limits: taken at the edge, refused in words past it", () => rig(new Date(2026, 11, 18, 8, 0).getTime(), ({ s, folder, clock }) => {
+  const make = (o) => s.create({ name: "t" + Math.random().toString(36).slice(2), prompt: "x", folder, schedule: { kind: "manual" }, ...o }), bad = (o, re) => assert.match(make(o).error, re, JSON.stringify(o).slice(0, 80)), now = clock.t;
+  for (const n of [undefined, "", "   ", "!!!", "日本"]) bad({ name: n }, /Give the task a name/); assert.equal(make({ name: "Ünï Code_1" }).task.name, "uni-code-1"); bad({ name: "uni code 1" }, /already exists/); assert.equal(make({ name: "n".repeat(70) }).task.name.length, 60);
+  for (const p of [undefined, "", " \n"]) bad({ prompt: p }, /Write the instructions/); assert.equal(make({ prompt: "p".repeat(20000) }).task.prompt.length, 20000); bad({ prompt: "p".repeat(20001) }, /20,001 characters, and 20,000 is the most/);
+  bad({ folder: "" }, /Choose a folder/); assert.equal(make({ description: "d".repeat(400) }).task.description.length, 300); bad({ worktree: true }, /Git repository/);
+  const sc = (o) => make({ schedule: o }); for (const x of [undefined, null, 5, {}, { kind: "yearly" }]) bad({ schedule: x }, /how often/);
+  for (const t of ["", "24:00", "9", "09:60", undefined]) bad({ schedule: { kind: "daily", time: t } }, /Choose a time/); for (const t of ["00:00", "23:59", "9:05"]) assert.ok(sc({ kind: "daily", time: t }).ok, t);
+  for (const d of [-1, 7, 1.5, "x", undefined]) bad({ schedule: { kind: "weekly", time: "09:00", day: d } }, /Choose a day/); for (const d of [0, 6]) assert.ok(sc({ kind: "weekly", time: "09:00", day: d }).ok);
+  for (const at of [undefined, 0, now, now - 1, "x"]) bad({ schedule: { kind: "once", at } }, /future/); assert.ok(sc({ kind: "once", at: now + 1 }).ok); assert.ok(sc({ kind: "once", at: now + 400 * DAY }).ok);
+  for (const [cron, re] of [["", /five fields/], ["0 9 * *", /five fields/], ["0 9 * * 7", /Sunday is 0/], ["0 9 * * MON", /numbers/], ["60 9 * * *", /five fields/], ["0 9 30 2 *", /never comes/], ["*/30 * * * *", /once an hour/]]) bad({ schedule: { kind: "custom", cron } }, re); assert.ok(sc({ kind: "custom", cron: "0 9 29 2 *" }).ok, "a leap day");
+  const t = make({ name: "rules" }).task.name; for (const r of ["", 5, "a\nb", "r".repeat(501)]) assert.match(s.allow(t, r).error, /not a rule/); assert.ok(s.allow(t, "r".repeat(500)).ok);
+  for (let i = 1; i < 100; i++) assert.ok(s.allow(t, "Bash(x" + i + ")").ok); assert.match(s.allow(t, "Bash(one more)").error, /100 saved approvals/); assert.ok(s.allow(t, "Bash(x1)").ok, "one it has"); s.revoke(t, "Bash(x1)"); assert.ok(s.allow(t, "Bash(one more)").ok);
+  for (const n of ["", null, "none"]) for (const f of [() => s.setEnabled(n, true), () => s.edit(n, {}), () => s.runNow(n), () => s.remove(n), () => s.allow(n, "x")]) assert.match(f().error, /No such task/);
+}));
