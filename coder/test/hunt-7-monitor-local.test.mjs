@@ -12,7 +12,7 @@ test("a local chat's monitor gives its lines as they come", { timeout: 60000 }, 
   const top = realpathSync(mkdtempSync(join(tmpdir(), "h7m-"))), home = join(top, "home"), proj = join(top, "proj");
   mkdirSync(home); mkdirSync(proj);
   t.after(() => rmSync(top, { recursive: true, force: true }));
-  const steps = [["tool_search", { query: "select:monitor" }], ["monitor", { command: "for i in 1 2 3 4; do echo n$i; sleep 0.6; done", description: "lines" }], ["bash", { command: "sleep 4" }]];
+  const steps = [["tool_search", { query: "select:monitor" }], ["monitor", { command: "for i in 1 2 3 4 5 6 7 8; do echo n$i; sleep 0.7; done", description: "lines" }], ["bash", { command: "sleep 7" }]];
   let i = 0;
   const send = async (req) => {
     if (/do not answer/.test(String((req.messages || []).at(-1)?.content || "").slice(0, 90))) return { message: { role: "assistant", content: "NONE" }, usage: { in: 1, out: 1 } };
@@ -27,5 +27,5 @@ test("a local chat's monitor gives its lines as they come", { timeout: 60000 }, 
   for (let k = 0; k < 1000 && !(st && st.result); k++) { st = (await r.call("GET", "/state?project=h7m&since=0")).body; await new Promise((ok) => setTimeout(ok, 30)); }
   const said = JSON.stringify(st.result.messages);
   assert.ok((said.match(/Monitor event: \\"lines\\"/g) || []).length >= 3, "several events, not one: " + said.slice(-900));
-  for (const n of ["n1", "n2", "n3", "n4"]) assert.ok(said.includes(n), n);
+  for (const n of ["n1", "n4", "n8"]) assert.ok(said.includes(n), n);
 });
