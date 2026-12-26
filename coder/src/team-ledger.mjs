@@ -295,7 +295,7 @@ export function hand(s, { by, uid }, now) {
   me.role = "member"; p.role = "owner";
   // (Everybody is told who reads now, and asked again; what they wrote before is not for the new Owner.)
   for (const x of active(s)) if (x !== p) askAgain(x);
-  delete p.next; delete me.next;
+  delete p.next; delete me.next; delete s.asks[p.uid];
   return { ok: true };
 }
 export function setTeam(s, { by, name, more }, now) {
