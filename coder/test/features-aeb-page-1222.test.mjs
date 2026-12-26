@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const NOW = Date.now();
 
 /** The page open in Chromium. `s` is what stands behind it: s.runners[chat] = { background, finished, earlier, outs, down, hold }. */
-async function open(browser, { at = "/", dark = false, W = 1280, H = 860, chats = ["c1", "c2"], runners = {}, activity = null, extra = {} } = {}) {
+async function open(browser, { at = "/", dark = false, W = 1280, H = 860, chats = ["c1", "c2"], runners = {}, activity = null, extra = {}, slowRecent = 0 } = {}) {
   const top = realpathSync(mkdtempSync(path.join(tmpdir(), "aeb-"))), home = path.join(top, "home");
   const dirs = ["shop", "api", "web"].map((n) => { const d = path.join(home, n); mkdirSync(d, { recursive: true }); return d; });
   const folders = makeFolders({ file: path.join(top, "folders.json"), home });
@@ -37,7 +37,7 @@ async function open(browser, { at = "/", dark = false, W = 1280, H = 860, chats 
   const s = { top, home, dirs, folders, envs, posts: [], api: [], started: [], choose: "", actFail: null, apiDown: false, runners: Object.fromEntries(chats.map((c) => [c, run(runners[c])])) };
   const proj = (id) => ({ id, title: "Chat " + id, repo: "", base: "", branch: "", where: "local", computer: "Mac", computerId: CID, folder: dirs[0], status: "idle", mode: "auto", turn: 1, at: NOW, ...(extra[id] || {}) });
   const bridge = async (name, a) => {
-    if (name === "recent") return folders.recent();
+    if (name === "recent") { if (slowRecent) await sleep(slowRecent); return folders.recent(); }
     if (name === "envs") return envs.list();
     if (name === "envSave") return envs.save(a);
     if (name === "envDelete") return envs.remove(a);
@@ -123,6 +123,12 @@ test("BGP1 two chats: each shows only its own work, also when the second one's p
   await close();
 }));
 
+test("BGP1b a chat opened before the app's folders have come: its running tasks show all the same", skip, () => withBrowser(async (b) => {
+  const { p, go, errors, close } = await open(b, { slowRecent: 6000, runners: { c1: { background: [job("job1", "npm run dev"), job("job2", "npm test -- --watch")] } } });
+  await go("c1");
+  assert.ok(await until(async () => (await link(p)) === "2 running tasks", 4000), await link(p));
+  assert.deepEqual(errors, []); await close();
+}));
 test("BGP2 the window open while things end: a command that ended goes from Running to Finished, and its open output stays readable", skip, () => withBrowser(async (b) => {
   const { p, s, go, errors, close } = await open(b, { runners: { c1: { background: [job("job1", "npm run dev")], outs: { job1: { lines: ["listening on 3000"], file: "/h/job1.log" } } } } });
   await go("c1"); await until(async () => (await link(p)) === "1 running task");

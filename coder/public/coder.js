@@ -14661,7 +14661,9 @@
   // Local (its credential stays in the app), and opens the chat. Each message goes to the runner in the app through the
   // bridge; its steps come back through the bridge into the same chat; at the turn's end they are saved on the server.
   // (A chat kept on its computer in an app from before, which has no store to read it: as one of another computer's. 2026-12-24.)
-  const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
+  // (By the app's own id as soon as it is known, 2026-12-26: a chat opened before the app's folders had come counted as another
+  // computer's, so its running tasks and a turn under way there never showed.)
+  const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && hereCid() && hereCid() === p.computerId);
   const localHere = (p) => onThisOne(p) && !(p.kept && !storeOn());
   // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, on since 2026-12-25): a local chat in Gloopy's own
   // folder is Gloopy's, and the desktop app, not this page, makes it so. Here: its name in place of Coder's, what its turn is given of
