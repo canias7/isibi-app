@@ -64,7 +64,8 @@ const { contextMenu } = require("./context-menu");
 const ONE = OV.isOn({ env: process.env, file: path.join(app.getPath("userData"), "one-view.json") });
 
 // ONE WINDOW: opening the app again brings it to the front.
-if (!app.requestSingleInstanceLock()) app.quit();
+// (At once: after quit() the rest of this file still ran, and the start clears away private chats the open app is using. 2026-12-26.)
+if (!app.requestSingleInstanceLock()) app.exit(0);
 
 // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): asked for in the voice view's Profile panel (moved there from
 // Coder's Settings, General, owner 2026-12-20), which left a note and
@@ -535,7 +536,7 @@ function buildMenu() {
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     // (Coder's page is a view in its window since 2026-12-19, so these act on it by name.)
-    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => { if (win && win.isVisible()) win.setFullScreen(!win.isFullScreen()); } }] },
+    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => { if (win) { if (/^file:/i.test(win.webContents.getURL())) win.loadURL(HOME); else win.webContents.reload(); } } }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => { if (win && win.isVisible()) win.setFullScreen(!win.isFullScreen()); } }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
     mac ? { role: "windowMenu" } : ONE ? { label: "Window", submenu: [{ label: "Minimize", click: () => { if (win && win.isVisible()) win.minimize(); } }, { label: "Close Window", accelerator: "Ctrl+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } }] } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderCloseAsk() }] },
     { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },

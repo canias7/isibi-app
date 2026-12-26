@@ -13,6 +13,7 @@
 const crypto = require("node:crypto");
 const nodePath = require("node:path");
 const SI = require("./voice-signin");
+const { writeWhole } = require("./keep-file.js");
 
 const NET = "Sign-in could not be reached. Check your connection.";
 const OAUTH_MS = 10 * 60 * 1000;
@@ -47,7 +48,7 @@ function fromWorker(d, name) {
  *   file     where the encrypted session is kept (userData/account.bin)
  *   onChange called with "in", "out", "renewed" or "deleted" (the account was deleted: signed out too) when the session changes
  */
-function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now = () => Date.now(), random = (n) => crypto.randomBytes(n), onChange = () => {} }) {
+function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now = () => Date.now(), random = (n) => crypto.randomBytes(n), onChange = () => {}, waitMs = 30_000, renewMs = 5000 }) {
   const base = String(server || "").replace(/\/+$/, "");
   const canSeal = () => { try { return !!safeStorage && safeStorage.isEncryptionAvailable(); } catch { return false; } };
   let session = (() => {
@@ -78,7 +79,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     if (!d.trust || typeof d.trust !== "object") d.trust = {};
     return d;
   }
-  function saveDevice(d) { try { fs.writeFileSync(devFile, safeStorage.encryptString(JSON.stringify(d)), { mode: 0o600 }); return true; } catch { return false; } }
+  function saveDevice(d) { try { writeWhole(devFile, safeStorage.encryptString(JSON.stringify(d)), { fsx: fs, mode: 0o600 }); return true; } catch { return false; } }
   /** This computer's trust for this account, used for this session: the session with its pass, or null (the code is needed). */
   async function useTrust(s) {
     const d = device(false);
@@ -164,7 +165,8 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     try {
       if (!session) { fs.rmSync(file, { force: true }); return; }
       if (!canSeal()) return; // (kept in memory only: never in the clear)
-      fs.writeFileSync(file, safeStorage.encryptString(JSON.stringify(session)), { mode: 0o600 });
+      // (Written whole: it is renewed every hour, and a computer that stopped in the middle asked for a new sign-in. 2026-12-26.)
+      writeWhole(file, safeStorage.encryptString(JSON.stringify(session)), { fsx: fs, mode: 0o600 });
     } catch { /* not kept: signed in until the app quits */ }
   }
   function set(s, kind) {
@@ -180,7 +182,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
   async function post(path, body, auth) {
     let r;
     try {
-      r = await fetchFn(base + path, { method: "POST", headers: { "content-type": "application/json", ...(auth ? { authorization: "Bearer " + auth.token, "x-coder-proof": auth.proof } : {}) }, body: JSON.stringify(body || {}) });
+      r = await fetchFn(base + path, { method: "POST", headers: { "content-type": "application/json", ...(auth ? { authorization: "Bearer " + auth.token, "x-coder-proof": auth.proof } : {}) }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(waitMs) });
     } catch { const e = new Error(NET); e.offline = true; throw e; }
     const d = await r.json().catch(() => ({}));
     // (Never Supabase's own words, 2026-12-20: a known one from an older Worker is put plainly here too.)
@@ -346,7 +348,10 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
   async function signOut() {
     if (!session) return true;
     let tok = session.access_token;
-    try { tok = (await accessToken()) || tok; } catch { /* the old one */ }
+    // (A renewal that gets no answer never holds up the sign-out.)
+    let t; const late = new Promise((ok) => { t = setTimeout(() => ok(""), renewMs); });
+    try { tok = (await Promise.race([accessToken(), late])) || tok; } catch { /* the old one */ }
+    clearTimeout(t);
     const proof = session ? session.proof : "";
     if (!session) return true;
     pending = null; oauth = null;

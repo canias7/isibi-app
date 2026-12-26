@@ -298,7 +298,7 @@ function folderGrants(p, { paths = path } = {}) {
   for (const name of ["settings.json", "settings.local.json"]) {
     const f = paths.join(p, ".coder", name);
     let raw;
-    try { raw = fs.readFileSync(f, "utf8"); } catch { continue; }
+    try { raw = fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""); } catch { continue; }
     let j;
     try { j = JSON.parse(raw); } catch { out.bad.push(".coder/" + name); continue; }
     out.files.push(".coder/" + name);

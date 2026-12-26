@@ -37,7 +37,7 @@ function isInside(folder, p, P = path) {
 
 /** JSON with comments (launch.json "supports JSON with comments"): // and block comments and trailing commas, outside strings. */
 function parseJsonc(text) {
-  let out = "", i = 0, s = String(text || "");
+  let out = "", i = 0, s = String(text || "").replace(/^\uFEFF/, "");
   while (i < s.length) {
     const c = s[i];
     if (c === '"') { let j = i + 1; while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1; out += s.slice(i, j + 1); i = j + 1; }
