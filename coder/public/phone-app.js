@@ -76,7 +76,7 @@
   // ── THE BACK BUTTON (Android) ── closes what is open, one thing at a time; then the page before; then the app goes to the background.
   const seen = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   function back() {
-    if (closeAsk()) return 'sheet';
+    if (closeAsk() || (window.gfPlus && window.gfPlus.close(true))) return 'sheet';
     const U = window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null;
     if (U && U.shut()) return 'panel';
     const x = D.getElementById('cdPhX') || D.getElementById('cdPcMin'); if (seen(x)) { x.click(); return 'live'; }
@@ -160,7 +160,7 @@
   // ── A PHOTO FROM THE CAMERA (Android) ── the iPhone's own menu has Take Photo; Android's file picker has not, so it is asked first.
   let ask = null;
   function closeAsk() { if (!ask) return false; ask.remove(); ask = null; return true; }
-  const takesPhotos = (i) => { const a = i.accept.toLowerCase(); return !i.hasAttribute('capture') && !i.webkitdirectory && (!a || /image\/|\*\/\*/.test(a)); };
+  const takesPhotos = (i) => { const a = i.accept.toLowerCase(); return !i.dataset.plus && !i.hasAttribute('capture') && !i.webkitdirectory && (!a || /image\/|\*\/\*/.test(a)); };
   let passing = false;
   if (ANDROID) D.addEventListener('click', (e) => {
     const i = e.target;

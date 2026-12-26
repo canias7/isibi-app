@@ -133,14 +133,58 @@ for (const [where, o] of [["desktop", {}], ["phone", PHONE], ["small phone", { .
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await end();
 });
 
-test("H15-15 a picture and a file in a Mate's box: one line, the same height, apart from each other", { skip }, async () => {
+test("H15-15 what goes with a message to a Mate or a group: square tiles in one row; a picture fills its tile, a file has its name without the ending, a ring turns until it is there", { skip }, async () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), PIC = { name: "a.png", mimeType: "image/png", buffer: png }, doc = (n) => ({ name: n, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
   for (const o of [{}, PHONE]) {
-    const { p, end } = await open(o);
-    await p.route(/\/projects\/[^/]+\/files$/, (r) => (r.request().method() === "PUT" ? r.fulfill({ json: { ok: true, file: { id: "f1", name: "Trip.pdf", size: 9 } } }) : r.fallback()));
-    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-    await p.setInputFiles("#gfGloopyApp #cdFile", [{ name: "a.png", mimeType: "image/png", buffer: png }, { name: "Trip.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }]);
-    await p.waitForSelector("#gfGloopyApp .cd-boxatt .cd-pic"); await p.waitForSelector("#gfGloopyApp .cd-boxatt .cd-file-chip:not(.is-up)"); 
-    const [a, b] = await p.evaluate(() => [".cd-pic", ".cd-file-chip"].map((q) => { const r = document.querySelector("#gfGloopyApp .cd-boxatt " + q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, h: r.height }; }));
-    assert.equal(a.h, b.h); assert.ok(Math.abs(a.t - b.t) < 1); assert.ok(b.l - a.r >= 6, "a gap: " + (b.l - a.r)); await end();
+    const { p, group, end } = await open(o); let n = 0, hold = null, names = ["Trip.pdf", "Budget.v2.xlsx", "Passport.pdf"];
+    await p.route(/\/projects\/[^/]+\/files$/, async (r) => { if (r.request().method() !== "PUT") return r.fallback(); const k = n++; if (k === 2) await new Promise((ok) => { hold = ok; }); return r.fulfill({ json: { ok: true, file: { id: "f" + k, name: names[k] || "a.png", size: 9 } } }); });
+    const box = "#gfGloopyApp .cd-boxatt", row = () => p.evaluate((q) => { const el = document.querySelector(q); return { at: el.scrollLeft, room: el.scrollWidth - el.clientWidth }; }, box), left = () => p.waitForFunction((q) => !document.querySelector(q + " .is-up"), box);
+    await p.setInputFiles("#gfGloopyApp #cdFile", [PIC, PIC, ...names.map(doc)]);
+    await p.waitForFunction((q) => document.querySelectorAll(q + " .cd-pic").length === 2 && document.querySelectorAll(q + " .cd-file-chip").length === 3 && document.querySelectorAll(q + " .is-up").length === 1, box);
+    const tiles = await p.evaluate((q) => [...document.querySelectorAll(q + " .cd-pic, " + q + " .cd-file-chip")].map((x) => { const r = x.getBoundingClientRect(); return { t: r.top, w: r.width, h: r.height, l: r.left, r: r.right }; }), box);
+    for (const [k, t] of tiles.entries()) { assert.equal(t.w, 84); assert.equal(t.h, 84); assert.ok(Math.abs(t.t - tiles[0].t) < 1, "one row"); if (k) assert.equal(Math.round(t.l - tiles[k - 1].r), 8); }
+    assert.deepEqual(await p.locator(box + " .cd-file-n").allInnerTexts(), ["Trip", "Budget.v2", "Passport"]);
+    if (o === PHONE) {
+      let r = await row(); assert.ok(r.room > 50); assert.ok(r.at > r.room - 3, "the newest is in view: " + JSON.stringify(r));
+      await p.evaluate((q) => { document.querySelector(q).scrollLeft = 0; }, box); await p.type("#gfGloopyApp #cdIn", "hi"); await p.evaluate(() => window.GloopyView.attention());
+      hold(); await left(); r = await row(); assert.equal(r.at, 0, "it stays where it was moved to");
+    } else { hold(); await left(); }
+    await p.click(box + ' [aria-label="Remove Trip.pdf"]'); assert.deepEqual(await p.locator(box + " .cd-file-n").allInnerTexts(), ["Budget.v2", "Passport"]);
+    n = 0; names = ["a.png", "Plan.docx"]; await group("Travel", "Money"); await p.setInputFiles('.mg input[type="file"]', [PIC, doc("Plan.docx")]);
+    await p.waitForFunction(() => document.querySelectorAll(".mg-files > span:not(.is-up)").length === 2);
+    assert.equal(await p.locator(".mg-files > .is-pic img").evaluate((i) => i.complete && i.naturalWidth > 0), true); assert.deepEqual(await p.locator(".mg-files em").allInnerTexts(), ["Plan"]);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".mg-files > span")].map((x) => x.offsetWidth + "x" + x.offsetHeight)), ["84x84", "84x84"]);
+    if (process.env.GSHOT) await p.locator(".mg-box").screenshot({ path: process.env.GSHOT + (o === PHONE ? "-p.png" : "-w.png") }); await end();
   }
+});
+
+test("H15-16 the + in a Mate's box and in a group's: Camera (phones only), Photos and Files, each asking for its own kind; the box's own list comes back", { skip }, async () => {
+  const names = (p) => p.locator(".plus-menu button").allInnerTexts(), PIC = [{ name: "a.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") }];
+  const phone = await open({ ...PHONE, touch: true, ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" }), wide = await open();
+  try {
+    for (const [p, rows] of [[phone.p, ["Camera", "Photos", "Files"]], [wide.p, ["Photos", "Files"]]]) {
+      const was = await p.getAttribute("#gfGloopyApp #cdFile", "accept");
+      for (const name of rows) {
+        await p.click("#gfGloopyApp #cdAttach"); assert.deepEqual(await names(p), rows);
+        const [m, b] = await p.evaluate(() => [".plus-menu", "#gfGloopyApp #cdAttach"].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { t: r.top, b: r.bottom, l: r.left }; }));
+        assert.ok(m.b <= b.t && m.t >= 0 && m.l >= 0, "over the +, on the screen");
+        const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click('.plus-menu button:has-text("' + name + '")')]);
+        const now = await fc.element().evaluate((i) => ({ accept: i.getAttribute("accept"), camera: i.getAttribute("capture"), many: i.multiple }));
+        if (name === "Camera") assert.deepEqual(now, { accept: "image/*", camera: "environment", many: false });
+        if (name === "Photos") { assert.match(now.accept, /^image\/\*,video\//); assert.equal(now.camera, null); assert.equal(now.many, true); }
+        if (name === "Files") { assert.match(now.accept, /\.pdf/); if (p === phone.p) assert.doesNotMatch(now.accept, /image|\.mp4|\.heic/); else assert.equal(now.accept, was); }
+        assert.equal(await p.locator(".plus-menu").count(), 0, "it closes");
+        await fc.setFiles(name === "Files" ? [] : PIC);
+        await p.waitForFunction((w) => { const i = document.querySelector("#gfGloopyApp #cdFile"); return i.getAttribute("accept") === w && i.multiple && !i.hasAttribute("capture") && !i.dataset.plus; }, was);
+      }
+      assert.equal(await p.locator("#gfGloopyApp .cd-boxatt .cd-pic").count(), rows.length - 1);
+    }
+    const { p } = wide;
+    await p.click("#gfGloopyApp #cdAttach"); await p.keyboard.press("Escape"); assert.equal(await p.locator(".plus-menu").count(), 0);
+    assert.equal(await p.evaluate(() => document.activeElement.id), "cdAttach");
+    await p.click("#gfGloopyApp #cdAttach"); await p.keyboard.press("ArrowDown"); assert.equal(await p.evaluate(() => document.activeElement.textContent), "Files");
+    await p.mouse.click(900, 60); assert.equal(await p.locator(".plus-menu").count(), 0);
+    await wide.group("Travel", "Money"); await p.click('.mg [data-b="file"]'); assert.deepEqual(await names(p), ["Photos", "Files"]);
+    const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click(".plus-menu button")]); assert.ok(fc.isMultiple());
+  } finally { await phone.end(); await wide.end(); }
 });

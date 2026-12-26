@@ -9,9 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-26: Photos and files in a Mate's chat box line up (not live yet)
+## 2026-12-26: The + in a Mate's chat box, and how photos and files look there (not live yet)
 
-The + in a Mate's chat box was tried on the website, the Mac and Windows apps and the phone apps. A photo and a file added together used to touch and sit at different heights. They are now in one row, the same height, with a gap. Three automatic tests that failed because of how they were written were put right.
+The + opens a small menu over the box: Camera, Photos and Files, each with its icon. Computers show Photos and Files, because their file window has no camera. It is the same in a group chat.
+
+What you pick shows as square tiles in one row that moves sideways. A photo fills its tile. A file has an icon with its name under it. Each has a dark x to take it out, and a ring turns while it is being sent.
+
+On an iPhone, Photos may still show Apple's own short menu first. Going straight to the photo library needs a small addition to the iPhone app itself, in its next build.
+
+Three automatic tests that failed because of how they were written were put right.
 
 ## 2026-12-26: A deep check of the whole platform (built and tested, not live yet)
 

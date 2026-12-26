@@ -128,7 +128,7 @@
       el.addEventListener('keydown', key); box.addEventListener('input', () => { grow(); atList(); go(); });
       box.addEventListener('blur', () => setTimeout(() => { if (V && document.activeElement !== box) $('.mg-at').hidden = true; }, 150));
       $('.mg-box').onsubmit = (e) => { e.preventDefault(); if (active() && !box.value.trim() && !V.files.length) stop(); else send(); };
-      const pick = $('input[type="file"]'); $('[data-b="file"]').onclick = () => pick.click(); pick.onchange = () => { addFiles([...pick.files]); pick.value = ''; };
+      const pick = $('input[type="file"]'); $('[data-b="file"]').onclick = (e) => (window.gfPlus ? window.gfPlus.open(e.currentTarget, () => pick) : pick.click()); pick.onchange = () => { addFiles([...pick.files]); pick.value = ''; };
       box.addEventListener('paste', (e) => { const f = [...((e.clipboardData && e.clipboardData.files) || [])]; if (f.length) { e.preventDefault(); addFiles(f); } });
       el.addEventListener('dragover', (e) => e.preventDefault()); el.addEventListener('drop', (e) => { e.preventDefault(); addFiles([...((e.dataTransfer && e.dataTransfer.files) || [])]); });
       const mic = $('[data-b="mic"]'); if (!window.CoderVoice || !window.CoderVoice.supported()) mic.remove(); else mic.onclick = talk;
@@ -203,18 +203,25 @@
     function foot() {
       const up = $('.mg-above'), h = Q.replying(esc, V.reply) + (V.err ? '<p class="gls-err" role="alert">' + esc(V.err) + '</p>' : V.lost && V.g.events ? '<p class="gls-sub" role="status">No connection. Trying again…</p>' : V.talk ? '<p class="gls-sub" role="status">' + esc(V.talk) + '</p>' : '');
       if (up._h !== h) { up.innerHTML = h; up._h = h; const u = up.querySelector('[data-mg-unreply]'); if (u) u.onclick = () => { V.reply = null; foot(); $('#mgIn').focus(); }; }
-      const f = $('.mg-files'), fh = V.files.map((x, i) => '<span class="' + (x.up ? 'is-up' : '') + '">' + svg(I.doc, 14) + esc(x.name) + '<button type="button" data-i="' + i + '" aria-label="Remove ' + esc(x.name) + '">' + svg(I.x, 12, 2.200) + '</button></span>').join('');
-      if (f._h !== fh) { f.innerHTML = fh; f._h = fh; f.querySelectorAll('button').forEach((b) => { b.onclick = () => { V.files.splice(Number(b.dataset.i), 1); foot(); }; }); }
+      const f = $('.mg-files'), fh = V.files.map((x, i) => '<span class="' + (x.up ? 'is-up' : '') + (x.pic ? ' is-pic' : '') + '" title="' + esc(x.name) + '">' + (x.pic ? '<img src="' + x.pic + '" alt="">' : svg(I.doc, 16) + '<em>' + esc(x.name.replace(/(.)\.[A-Za-z0-9]{1,8}$/, '$1')) + '</em>') + '<button type="button" data-i="' + i + '" aria-label="Remove ' + esc(x.name) + '">' + svg(I.x, 12, 2.200) + '</button></span>').join('');
+      if (f._h !== fh) { const more = V.files.length > (f._n || 0); f.innerHTML = fh; f._h = fh; f._n = V.files.length; if (more) f.scrollLeft = f.scrollWidth; f.querySelectorAll('button').forEach((b) => { b.onclick = () => { V.files.splice(Number(b.dataset.i), 1); foot(); }; }); }
       go();
     }
+    // (A picture's tile shows the picture: a small copy, made here.)
+    const tiny = (f) => new Promise((done) => {
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) return done('');
+      const fr = new FileReader(), img = new Image(), no = () => done(''); fr.onerror = img.onerror = no; fr.onload = () => { img.src = String(fr.result || ''); };
+      img.onload = () => { const k = Math.min(1, 176 / Math.min(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, img.width * k); c.height = Math.max(1, img.height * k); try { c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); done(c.toDataURL('image/png')); } catch (e) { no(); } };
+      fr.readAsDataURL(f);
+    });
     async function addFiles(l) {
       const v = V; v.err = '';
       for (const f of l) {
         if (v.files.length >= FILES_MAX) { v.err = 'At most ' + FILES_MAX + ' files with one message.'; break; }
         if (f.size > 25 * 1048576) { v.err = f.name + ' is over 25 MB.'; continue; }
-        const chip = { name: f.name, up: true }; v.files.push(chip); if (V === v) foot();
+        const chip = { name: f.name, up: true, pic: await tiny(f) }; v.files.push(chip); if (V === v) foot();
         const r = await api('/projects/gloopy-main/files', { method: 'PUT', raw: f }, v.local), at = v.files.indexOf(chip);
-        if (at >= 0) { if (r.status === 200 && r.data && r.data.file) v.files.splice(at, 1, { id: r.data.file.id, name: r.data.file.name }); else { v.files.splice(at, 1); v.err = say(r, f.name + ' could not be attached.'); } }
+        if (at >= 0) { if (r.status === 200 && r.data && r.data.file) v.files.splice(at, 1, { id: r.data.file.id, name: r.data.file.name, ...(chip.pic ? { pic: chip.pic } : {}) }); else { v.files.splice(at, 1); v.err = say(r, f.name + ' could not be attached.'); } }
         // (The rest go on when another chat is looked at: the list of files is the same one when the group is open again. 2026-12-26.)
         if (V && V.id === v.id) { V.err = v.err; foot(); } else if (v.err && drafts.has(v.id)) drafts.get(v.id).err = v.err;
       }
