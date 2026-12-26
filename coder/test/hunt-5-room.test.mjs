@@ -58,3 +58,13 @@ run("everyone’s name in code, or as the start of a longer word, tells nobody",
   const { A, L } = await shop(w), all = await A.all(), l = await L.line({ vis: false }), told = () => l.of("msg").at(-1).tell === true;
   for (const [x, is] of [["use `@everyone` there", false], ["```\n@everyone\n```", false], ["@allé", false], ["@everyone hi", true], ["(@all)", true]]) { await A.say(all, x); assert.equal(told(), is, x); }
 });
+run("a message in the phone apps too: once for each phone, and a phone that is gone is forgotten", async (w) => {
+  const { pushTo } = await import("../src/messages-notify.mjs"), { changePush, readPush } = await import("../src/coder-push.mjs"), { mia } = await shop(w), sent = [];
+  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign"]), pem = "-----BEGIN PRIVATE KEY-----\n" + Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64") + "\n-----END PRIVATE KEY-----";
+  const env = { ...w.env, FCM_SERVICE_ACCOUNT: JSON.stringify({ project_id: "p", client_email: "a@b.c", private_key: pem }) }, sub = (n) => ({ endpoint: "android:" + n.repeat(80), native: "android", token: n.repeat(80) });
+  for (const uid of [mia.id, "place-of-mia"]) await changePush(env, w.bucket, uid, (c) => ({ ...c, subs: [sub("a"), sub("b")] }));
+  const fetchFn = async (u, o) => { if (/oauth2|token$/.test(String(u))) return Response.json({ access_token: "t", expires_in: 3600 }); const m = JSON.parse(o.body).message; sent.push(m); return m.token[0] === "b" ? Response.json({ error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }, { status: 404 }) : Response.json({ name: "x" }); };
+  await pushTo(env, [{ uid: mia.id, place: "place-of-mia" }], { title: "Ana", body: "hello", tag: "messages-c", url: "/messages?team=1&c=2" }, { fetchFn });
+  assert.equal(sent.filter((m) => m.token[0] === "a").length, 1); assert.match(JSON.stringify(sent[0]), /hello/); assert.match(JSON.stringify(sent[0]), /messages\?team=1/);
+  assert.deepEqual((await readPush(env, w.bucket, mia.id)).subs.map((s) => s.token[0]), ["a"]);
+});
