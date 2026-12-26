@@ -28,7 +28,7 @@ const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, 
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readConnectors, sameConnector } from "./coder-mcp.mjs";
 import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
-import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOf, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
+import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOfPage, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
 import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, readTypedData, dropTypedData, TYPE_IDS, typeUrl } from "./coder-page-types/index.mjs";
@@ -425,7 +425,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (one.hidden) return { error: "error: not found (data/users/<id> is that person's private part of the database)" };
     if (Array.isArray(body.writes)) for (const w of body.writes) { const x = priv(w && w.collection); if (x.error) return { error: "error: " + x.error }; if (x.hidden) return { error: "error: not found (data/users/<id> is that person's private part of the database)" }; w.collection = x.collection; }
     body.collection = one.collection;
-    const rules = rulesOf(found.capabilities), level = body.asLevel || "owner";
+    const rules = rulesOfPage(found), level = body.asLevel || "owner";
     const gate = dbRuleGate(rules, { op: body.dbOp, collection: body.collection, doc: body.doc, writes: body.writes }, level, uid);
     if (gate.refuse) return { error: "error: " + gate.refuse };
     if (gate.empty) return { ok: true, text: JSON.stringify({ doc: null }) };
@@ -458,7 +458,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     // (At most WATCH_MAX pages per chat, pages A 2026-12-07: a read never asks; a full chat just does not watch it.)
     if (watched && (await noteWatch(bucket, me.uid, me.chat, uid, id, found.title, now)).full) watched = await watchPage(bucket, uid, id, me.uid, me.chat, false);
     // (hasPreflight, pages B 2026-12-07: the chat runs a kept preflight.js against the open copy on an update.)
-    if (op !== "delete") { facts.capabilities = found.capabilities || {}; if (found.capabilities && found.capabilities.db) facts.dbRules = rulesText(rulesOf(found.capabilities)); }
+    if (op !== "delete") { facts.capabilities = found.capabilities || {}; if (found.capabilities && found.capabilities.db) facts.dbRules = rulesText(rulesOfPage(found)); }
     if (op === "get") return { ...facts, watched, ...((await readFile(bucket, uid, found, "preflight.js").catch(() => ({ error: 1 }))).error ? {} : { hasPreflight: true }) };
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));

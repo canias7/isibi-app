@@ -12,7 +12,7 @@ export const docs = {
   capabilities: { db: {}, downloads: {} },
   instructions: [
     "The document's data file is JSON: { \"title\": \"…\", \"markdown\": \"…\" }. `markdown` is the first text of the document (at most 200,000 characters): # and ## headings, paragraphs, - lists, 1. lists, > quotes, **bold**, *italic*, `code` and [links](https://…).",
-    "Once published, anyone who opens the page can edit it in place; the edits are kept in the page's database (collection \"doc\", document \"main\", field `markdown`), which then wins over the data file. To change a document someone has edited, read that document from the database and write it back there rather than publishing the data file again.",
+    "Once published, the owner and the people given edit access change it in place, and everyone else reads it; the edits are kept in the page's database (collection \"doc\", document \"main\", field `markdown`), which then wins over the data file. To change a document someone has edited, read that document from the database and write it back there rather than publishing the data file again.",
     "Write it as a document people will keep: a clear title, short sections with headings, plain words.",
   ].join("\n"),
   sample: { title: "Project plan", markdown: "# Project plan\n\nA short plan for the next month.\n\n## Goals\n\n- Ship the **phone app**\n- Make sign-in take two steps\n\n## Open questions\n\n> Who owns the launch email?\n\nWrite answers right here: this page saves as you type." },

@@ -17,7 +17,7 @@ import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
-import { resolveCollection, isPrivatePath, rulesOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
+import { resolveCollection, isPrivatePath, rulesOfPage, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
 import { readConnectors, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
@@ -420,7 +420,7 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
 export async function dbViewerOp(bucket, a, op, args) {
   if (!["get", "list", "query", "set", "update", "delete", "batch"].includes(op)) return err("bad_input", "db: get, list, query, set, update, delete or batch");
   // (Rules, 2026-12-07: a page with database rules sends every call here, so they know who is viewing: src/coder-artifact-db.mjs.)
-  const rules = rulesOf(a.caps);
+  const rules = rulesOfPage({ type: a.f.page.type, capabilities: a.caps });
   // (2026-12-07: every page's calls come here when the wrapper answers, so only the owner writes unless the rules grant more.)
   if (op === "batch") {
     const writes = Array.isArray(args.writes) ? args.writes : [];

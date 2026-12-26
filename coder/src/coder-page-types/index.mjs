@@ -52,7 +52,7 @@ export function howToFill(id) {
   return [
     "How to start it: call the artifact tool with action publish, type_url \"" + typeUrl(id) + "\" and a title. With no file_path it starts with the type's sample content; with file_path (a .json data file as described above) it starts with yours." + (t.designSystems ? " Add design_system: a Design System page's url to use its colors, type and corners." : ""),
     "How to change it: write the data file again and publish it with url (the page's url) and file_path (the .json). Publish data, not HTML: the type's viewer page stays fixed and is built again from the data.",
-    ...(t.capabilities.db ? ["What people change on the page is kept in its database; read it with action read before changing the data, so their edits are not lost."] : []),
+    ...(t.capabilities.db ? ["What people change on the page is kept in its database; read it there with the page_data tool before changing the data, so their edits are not lost."] : []),
   ].join("\n");
 }
 
