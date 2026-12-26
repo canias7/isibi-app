@@ -190,7 +190,7 @@ test("R2-6 Use the browser by default: a setting kept per owner, sent to the mac
   assert.match(read("container/server.mjs"), /\["accept", "decline", "forever"\]\.includes\(choice\)/);
   const js = read("public/coder.js");
   assert.match(js, /id="cdSetBrowser"/);
-  assert.match(js, /\$\('cdSetBrowser'\)\.onchange = \(e\) => save\('browserDefault', e\.currentTarget\.checked\);/);
+  assert.match(js, /on\('cdSetBrowser'\)\.onchange = \(e\) => save\('browserDefault', e\.currentTarget\.checked\);/);
 });
 
 // ── REAL PLAYWRIGHT ──────────────────────────────────────────────────────────────────────────────────────────────────

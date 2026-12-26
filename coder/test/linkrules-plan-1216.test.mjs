@@ -264,7 +264,7 @@ test("PC3 the Settings switch: on by default (Claude Code's default true), saved
   assert.match(row, /<input type="checkbox" class="cd-switch" role="switch" id="cdSetPlanChecks"' \+ \(prefs\.useAutoModeDuringPlan === false \? '' : ' checked'\)/);
   assert.match(row, /Use Auto\\u2019s checker in Plan/);
   assert.doesNotMatch(row, /Claude|Anthropic/);
-  assert.match(PAGE, /\$\('cdSetPlanChecks'\)\.onchange = \(e\) => save\('useAutoModeDuringPlan', e\.currentTarget\.checked\);/);
+  assert.match(PAGE, /on\('cdSetPlanChecks'\)\.onchange = \(e\) => save\('useAutoModeDuringPlan', e\.currentTarget\.checked\);/);
 });
 
 

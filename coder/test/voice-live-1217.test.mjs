@@ -91,7 +91,7 @@ test("VL6 the page: the voice's tools done as the phone's commands are; settings
   for (const b of boxes) assert.match(b, /class="cd-switch" role="switch"/);
   assert.doesNotMatch(html, /Double Shift|Hold a key to talk/); assert.match(html, /Always connected/);
   assert.doesNotMatch(html, /Claude|Anthropic/);
-  assert.match(js, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ rcSettingsHTML\(\) \+ '<\/div>'/); // (Computer control was between them, 2026-12-17; moved to the voice view 2026-12-20: computer-1217.test.mjs CC6)
+  assert.match(js, /only\('voice'\) \? '<div class=\"cd-set-genpart\">' \+ voiceSetHTML\(\) \+ vmodeSetHTML\(\) \+ '<\/div>'/); // (Computer control was between them, 2026-12-17; moved to the voice view 2026-12-20: computer-1217.test.mjs CC6)
   // What the voice model sends is its own wording, not typed by the person: a "!" in it never runs as a shell command.
   const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 1600);
   assert.ok(send.includes("localSend(text, { auto: true, voicePick: turn, voice: true })") && send.includes("ltBgTurn(id, { text, ...turn, voice: true })"));

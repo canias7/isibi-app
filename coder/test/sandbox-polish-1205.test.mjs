@@ -64,7 +64,7 @@ test("PO1 each blocked site is said once in a command's result; a \"!\" command 
   assert.match(PAGE, /function boxEmpty\(\) \{[^\n]*bangHintGone\(\); \}/);
   assert.match(PAGE, /S\.draft = input\.value; grow\(input\); voiceOnInput\(\); bangHintGone\(\);/);
   assert.match(PAGE, /if \(bang\) \{ text = String\(text\)\.trim\(\); rememberShell\(bang\); \}/, "kept as typed");
-  assert.equal(/'! ' \+ (?:bang|localBang\(text\))/.test(PAGE), false, "a local \"!\" command is no longer rebuilt with a space");
+  assert.equal(/(?<!n\.cloud \? )'! ' \+ (?:bang|localBang\(text\))/.test(PAGE), false, "a local \"!\" command is no longer rebuilt with a space");
   for (const [name, text] of [["coder.js", PAGE], ["coder.css", CSS], ["coder-dark.css", DARK]]) assert.equal(/Claude|Anthropic/.test(text), false, "no vendor names in " + name);
 });
 

@@ -202,7 +202,7 @@ test("SR8 the setting: off unless turned on, checked, kept, and sent to the runn
   // (The page: a switch, never a tick box, with the owner's one line, in Settings, General.)
   const page = src("public/coder.js");
   assert.match(page, /<input type="checkbox" class="cd-switch" role="switch" id="cdSetSecReview"' \+ \(prefs\.secReview \? ' checked' : ''\) \+ '><span><b>Security review after each turn<\/b><br>One extra Grok call after a turn that changed code\.<\/span><\/label>/);
-  assert.match(page, /\$\('cdSetSecReview'\)\.onchange = \(e\) => save\('secReview', e\.currentTarget\.checked\);/);
+  assert.match(page, /on\('cdSetSecReview'\)\.onchange = \(e\) => save\('secReview', e\.currentTarget\.checked\);/);
   assert.match(page, /if \(result && result\.secReviewing === true\) ltSecWatch\(run\.id, run\.next\);/);
 });
 

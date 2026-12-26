@@ -46,7 +46,7 @@ test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only 
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
   // (2026-12-13, reliab-1213: a message that waited goes out through localQueueGo, on screen or not, and again when its chat
   // is opened; so the turn's end and a stopped send no longer have their own, and localQueueGo has three.)
-  assert.equal((PAGE.match(/typed: true/g) || []).length, 8, "the box, /plan's task (typed-cmds-1206), a command that waited (chat-queue-1222), localQueueSend's (on screen: the turn's end, a chat opened with a message waiting, opened meanwhile), localQueueGo's own (not on screen), a message typed on the phone, open or not on screen (remote-control-1210), and /btw's Fork to a helper (skills-1215)");
+  assert.equal((PAGE.match(/typed: true/g) || []).length, 9, "a new chat's first message (hunt-21), the box, /plan's task (typed-cmds-1206), a command that waited (chat-queue-1222), localQueueSend's (on screen: the turn's end, a chat opened with a message waiting, opened meanwhile), localQueueGo's own (not on screen), a message typed on the phone, open or not on screen (remote-control-1210), and /btw's Fork to a helper (skills-1215)");
   assert.match(CSS, /\.cd-pl-d\.cd-pl-stack \{/); assert.match(CSS, /\.cd-sbx > \.cd-sbx-body \{/); assert.match(CSS, /ul\.cd-sbx-chips \{/);
   assert.match(DARK, /ul\.cd-sbx-chips li code \{/, "the dark sheet was made again (it holds the colours only)");
   for (const [name, text] of [["coder.js", PAGE], ["coder.css", CSS], ["coder-dark.css", DARK]]) assert.equal(/Claude|Anthropic/.test(text), false, "no vendor names in " + name);

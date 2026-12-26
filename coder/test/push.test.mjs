@@ -166,7 +166,7 @@ test("CD190 Coder's notify tool (no limit a job since 2026-12-09, as Claude Code
   assert.doesNotMatch(readFileSync(HERE("public/coder.js"), "utf8"), /\['notifications', 'Notifications', 'notifications'\]/);
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   // (2026-11-13: from the tab that's showing, Coder's or Gloopy's; GL147.)
-  assert.match(ui, /window\.addEventListener\('gf:notify', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) showNotifications\(\); \}\)/);
+  assert.match(ui, /window\.addEventListener\('gf:notify', \(\) => P\.open\('notifications'\)\);/);
   assert.match(ui, /<b>When a job finishes<\/b>[\s\S]*<b>When ' \+ who \+ ' needs you<\/b>/);
   assert.match(ui, /reg\.pushManager\.subscribe\(\{ userVisibleOnly: true, applicationServerKey: keyBytes\(info\.key\) \}\)/);
   assert.match(ui, /navigator\.serviceWorker\.register\('\/sw\.js'\)/);
