@@ -936,7 +936,7 @@ export async function serve(dir) {
     return {
       name: String(name).replace(/\s+/g, " ").trim().slice(0, 120),
       tag: c.tagName.toLowerCase(), type: String(c.getAttribute("type") || "").toLowerCase(), role: String(c.getAttribute("role") || ""),
-      password: c instanceof HTMLInputElement && c.type === "password", card,
+      password: c instanceof HTMLInputElement && c.type === "password", card, ...(c instanceof HTMLInputElement && c.maxLength > 0 ? { most: c.maxLength } : {}),
       form: !!(c.form || (c.closest && c.closest("form"))), formAction: String((c.form && c.form.action) || ""), href: String(n.href || ""),
     };
   };

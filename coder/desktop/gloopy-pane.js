@@ -31,7 +31,7 @@ const ABOUT = `const c = el.tagName === 'LABEL' && el.control ? el.control : el,
     : ac.includes('cc-exp') || /exp-?date|expiry|expiration|encryptedexpiry/.test(attrs) || /expir|mm\\s*\\/\\s*yy/.test(words) ? 'exp'
     : ac.includes('cc-name') || /cardholder|card.?holder|name.?on.?card|nameoncard/.test(all) ? 'name'
     : ac.includes('cc-number') || /cardnumber|card.?number|ccnumber|cc-number|creditcard|encryptedcardnumber/.test(attrs) || /card number|credit or debit card|\\b\\d{4} \\d{4} \\d{4} \\d{4}\\b/.test(words) ? 'number' : '';
-  const about = { name: String(name || '').replace(/\\s+/g, ' ').trim().slice(0, 120), tag: t.toLowerCase(), type: at('type').toLowerCase(), role: at('role'), password: t === 'INPUT' && c.type === 'password', card, form: !!(c.form || c.closest('form')), formAction: String((c.form && c.form.action) || ''), href: String(el.href || ''), secure: window.isSecureContext === true };
+  const about = { name: String(name || '').replace(/\\s+/g, ' ').trim().slice(0, 120), tag: t.toLowerCase(), type: at('type').toLowerCase(), role: at('role'), password: t === 'INPUT' && c.type === 'password', card, ...(t === 'INPUT' && c.maxLength > 0 ? { most: c.maxLength } : {}), form: !!(c.form || c.closest('form')), formAction: String((c.form && c.form.action) || ''), href: String(el.href || ''), secure: window.isSecureContext === true };
   {
     // (For the plain look when the check does not answer, as gloopy-browser.mjs has it.)
     const f = c.form || c.closest('form, [role=dialog], [aria-modal=true], dialog'), box = c.closest('[role=dialog], [aria-modal=true], dialog') || f, one = (x) => String(x || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
