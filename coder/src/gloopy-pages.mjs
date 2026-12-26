@@ -78,7 +78,7 @@ async function getJson(bucket, key, fallback) {
 export async function readPages(bucket, uid, ns = "gloopy") {
   return cleanPages(await getJson(bucket, listKey(uid, ns), []), ns);
 }
-const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
+const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(p.linkN ? { linkN: p.linkN } : {}), ...(nsOf(ns) === "gloopy" && Array.isArray(p.pastLinks) ? { pastLinks: p.pastLinks } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
 /** The list changed as it is at that moment (a page published, linked and deleted at once all hold. 2026-12-25). */
 const changePages = (bucket, uid, ns, fn) => updateJson(bucket, listKey(uid, ns), (l) => fn(cleanPages(l, ns)), { fallback: [], tries: 12 });
 
@@ -165,13 +165,14 @@ export async function servePageFile(env, bucket, uid, id, url, now = Date.now(),
 // ── A PUBLIC LINK (Coder's artifacts, 2026-11-23; Claude Code: "You can share it with a public link") ──────────────────
 
 /** The signed part of an artifact's public link: it works while the artifact is marked public, and never expires on its own. */
-export async function publicPass(env, uid, id) {
+// (`page`, its row: `linkN` counts the times it was made private, so each time it is public again the link is a new one. 2026-12-26.)
+export async function publicPass(env, uid, id, page = null) {
   const k = (await placeShut(env, uid, { shared: true })) ? null : await passKey(env);
-  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("public:artifacts:" + uid + ":" + id))) : "";
+  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("public:artifacts:" + uid + ":" + id + (page && page.linkN ? ":" + page.linkN : "")))) : "";
 }
 /** An artifact's public link (whole, with the site's address), or "" when Coder's key is not set. */
-export async function publicAddress(env, uid, id) {
-  const t = await publicPass(env, uid, id);
+export async function publicAddress(env, uid, id, page = null) {
+  const t = await publicPass(env, uid, id, page);
   const origin = String((env && (env.APP_ORIGIN || env.CODER_PUBLIC_URL)) || "https://gofarther.dev").replace(/\/+$/, "");
   return t ? origin + "/api/coder/artifact/" + encodeURIComponent(uid) + "/" + id + "?k=" + t : "";
 }
@@ -183,12 +184,12 @@ export async function servePublicArtifact(env, bucket, uid, id, url, shared = nu
   const nope = () => new Response("This page is not shared, or no longer exists.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const given = String(url.searchParams.get("k") || "");
   if (!PAGE_ID.test(id) || !uid || !/^[\w-]{1,80}$/.test(uid) || !given) return nope();
-  const want = await publicPass(env, uid, id);
+  const p = (await readPages(bucket, uid, "artifacts")).find((x) => x.id === id);
+  const want = await publicPass(env, uid, id, p);
   if (!want || want.length !== given.length) return nope();
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
   if (diff) return nope();
-  const p = (await readPages(bucket, uid, "artifacts")).find((x) => x.id === id);
   if (!p || p.public !== true) return nope();
   const o = await bucket.get(fileKey(uid, id, "artifacts"));
   if (!o) return nope();
@@ -228,16 +229,19 @@ export const DB_DOCS_MAX = 1000, DB_BYTES_MAX = 1024 * 1024, DB_DOC_MAX = 64 * 1
 const DB_NAME = /^[\w.-]{1,64}$/;
 const dbKey = (uid, id) => ["coder", uid, "artifacts", "db", id + ".json"].join("/");
 const appOrigin = (env) => String((env && (env.APP_ORIGIN || env.CODER_PUBLIC_URL)) || "https://gofarther.dev").replace(/\/+$/, "");
+async function artifactRow(bucket, uid, id) { const l = await getJson(bucket, listKey(uid, "artifacts"), []); return (Array.isArray(l) && l.find((x) => x && x.id === id)) || null; }
 /** The artifact's stored capabilities ({} when none). */
-export async function artifactCapabilities(bucket, uid, id) {
-  const l = await getJson(bucket, listKey(uid, "artifacts"), []);
-  const p = Array.isArray(l) ? l.find((x) => x && x.id === id) : null;
+export async function artifactCapabilities(bucket, uid, id, p = undefined) {
+  if (p === undefined) p = await artifactRow(bucket, uid, id);
   return p && p.capabilities && typeof p.capabilities === "object" && !Array.isArray(p.capabilities) ? p.capabilities : {};
 }
 /** The signed part of a page's database address (it works while the page declares db). */
-export async function dbPass(env, uid, id) {
+// (`page`, its row: `linkN` and `goneN` count the times it was made private and somebody was taken off it, so the address they
+// were given stops. A page open on gofarther.dev calls through its viewer, not by this address. 2026-12-26.)
+export async function dbPass(env, uid, id, page = null) {
+  const n = page ? [page.linkN || 0, page.goneN || 0] : [0, 0];
   const k = (await placeShut(env, uid, { shared: true })) ? null : await passKey(env);
-  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("db:artifacts:" + uid + ":" + id))) : "";
+  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("db:artifacts:" + uid + ":" + id + (n[0] || n[1] ? ":" + n.join(".") : "")))) : "";
 }
 /** A script put first in a page: in its head, or, with none written, after its html tag or doctype. (2026-12-26: "<header" was
  * taken for the head, and with no head the script went before the doctype, which draws the page in the browser's old mode.) */
@@ -247,13 +251,13 @@ export function intoHead(html, script) {
 }
 /** The page with what its capabilities need: { html, csp } (always the artifacts' rules, ARTIFACT_CSP). */
 export async function withCapabilities(env, bucket, uid, id, html) {
-  const caps = await artifactCapabilities(bucket, uid, id);
+  const row = await artifactRow(bucket, uid, id), caps = await artifactCapabilities(bucket, uid, id, row);
   const inject = intoHead;
   let out = html, csp = ARTIFACT_CSP;
   if (caps.downloads) out = inject(out, DOWNLOAD_SCRIPT);
   // (db too, live test 2026-12-02: its data/users/ rows go through the signed-in wrapper's bridge, window.claude._cap.)
   if (caps.db || Object.keys(caps).some((k) => LIVE_CAPABILITIES[k])) out = inject(out, BRIDGE_SCRIPT);
-  const t = caps.db ? await dbPass(env, uid, id) : "";
+  const t = caps.db ? await dbPass(env, uid, id, row) : "";
   if (t) {
     const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
     // (Rules, 2026-12-07: every call goes through the signed-in wrapper when it answers, so the rules (and the default: only the
@@ -374,11 +378,11 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   if (request.method === "OPTIONS") return dbAnswer({ ok: true });
   const given = String(url.searchParams.get("k") || "");
   if (!PAGE_ID.test(id) || !/^[\w-]{1,80}$/.test(uid) || !given) return dbAnswer({ error: "not found" }, 404);
-  const want = await dbPass(env, uid, id);
+  const row = await artifactRow(bucket, uid, id), want = await dbPass(env, uid, id, row);
   if (!want || want.length !== given.length) return dbAnswer({ error: "not found" }, 404);
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
-  const caps = await artifactCapabilities(bucket, uid, id);
+  const caps = await artifactCapabilities(bucket, uid, id, row);
   if (diff || !caps.db) return dbAnswer({ error: "not found" }, 404);
   // (Rules, 2026-12-07: this address has no sign-in, so it acts at "view" with no viewer id (owner: shared pages only read by
   // default; a rule with write "view" still opens a path); writes come through the signed-in wrapper; src/coder-artifact-db.mjs.)

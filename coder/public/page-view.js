@@ -387,7 +387,7 @@
       copyText(info.link || location.href).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Could not copy'; });
       setTimeout(function () { copy.textContent = 'Copy link'; }, 1800);
     });
-    shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; } info.shared = Array.isArray(s.people) ? s.people.length > 0 : info.shared; tag.textContent = info.public ? 'Public' : info.role && info.role !== 'owner' ? 'Shared with you' : info.shared ? 'Shared' : 'Private'; } }); });
+    shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; } if (s.link) info.link = s.link; info.shared = Array.isArray(s.people) ? s.people.length > 0 : info.shared; tag.textContent = info.public ? 'Public' : info.role && info.role !== 'owner' ? 'Shared with you' : info.shared ? 'Shared' : 'Private'; } }); });
     commentsBtn.addEventListener('click', function () { if (side.hidden) openSide(false); else side.hidden = true; });
     await load();
     if (!live()) return;

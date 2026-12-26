@@ -203,9 +203,9 @@ export async function servedWithFiles(bucket, uid, p) {
 }
 const filesPass = (env, uid, id, until) => pagePass(env, uid, "files:" + id, until, "artifacts");
 /** The owner's address of a page served with its files (10 minutes), or its public one (`pub`). */
-export async function filesAddress(env, uid, id, { now = Date.now(), pub = false, path = "index.html", ver = 0 } = {}) {
+export async function filesAddress(env, uid, id, { now = Date.now(), pub = false, path = "index.html", ver = 0, page = null } = {}) {
   const base = "/api/coder/artifact-files/" + encodeURIComponent(uid) + "/" + id + "/";
-  if (pub) { const k = await publicPass(env, uid, id); return k ? origin(env) + base + "k." + k + "/" + path : ""; }
+  if (pub) { const k = await publicPass(env, uid, id, page); return k ? origin(env) + base + "k." + k + "/" + path : ""; }
   const until = now + PAGE_PASS_MS, t = await filesPass(env, uid, ver ? id + ":v" + ver : id, until);
   if (ver) return t ? base + "v" + ver + "-" + until + "." + t + "/" + path : "";
   return t ? base + "e" + until + "." + t + "/" + path : "";
@@ -226,7 +226,7 @@ export async function serveArtifactFile(env, bucket, uid, id, pass, path, listOf
   const dot = String(pass || "").indexOf(".");
   const kind = String(pass).slice(0, dot), sig = String(pass).slice(dot + 1);
   let old = 0;
-  if (kind === "k") { if (p.public !== true || !same(await publicPass(env, uid, id), sig)) return nope(); }
+  if (kind === "k") { if (p.public !== true || !same(await publicPass(env, uid, id, p), sig)) return nope(); }
   else if (/^e\d{10,16}$/.test(kind)) {
     const until = Number(kind.slice(1));
     if (until < now || until > now + PAGE_PASS_MS + 60_000 || !same(await filesPass(env, uid, id, until), sig)) return nope();
