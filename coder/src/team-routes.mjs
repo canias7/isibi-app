@@ -118,7 +118,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (!r.ok) return refuse(r.why);
       await bucket.delete(TEAM_ERASE + id + ".json");
       if (sold && r.renews) await teamRenew(env, id, true, o).catch(() => {});
-      for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on) await bucket.delete(shutKey(p.place));
+      for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on || (await team(env, id, "open", { place: p.place, shared: true }, now)).open) await bucket.delete(shutKey(p.place)); // (and pages kept open for somebody who left)
       await pushSeats(env, id);
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
     }
