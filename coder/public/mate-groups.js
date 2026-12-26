@@ -68,14 +68,14 @@
         $('.mg-big').innerHTML = l.map((m) => fig(l.length < 4 ? most : l.length === 4 ? 68 : l.length === 5 ? 54 : 45, shapeOf(m))).join(''); $('.mg-big').classList.toggle('is-many', l.length > 3); $('#mgCount').textContent = l.length + ' of 6';
         d.box.querySelectorAll('.mg-pick input').forEach((i) => { i.disabled = !i.checked && (l.length >= 6 || (kind !== null && isLocal(of(i.value)) !== kind)); });
         go.disabled = busy || l.length < 2;
-        if (!g) name.placeholder = l.length ? names(l.map(nameOf)).slice(0, 40) : 'Miami trip';
+        if (!g) name.placeholder = l.length ? first40(names(l.map(nameOf))) : 'Miami trip';
       };
       let busy = false;
       d.box.querySelectorAll('.mg-pick input').forEach((i) => { i.onchange = () => { if (i.checked) picked.add(i.value); else picked.delete(i.value); d.err(''); sync(); }; });
       sync(); if (ph) d.box.querySelector('.gls-x').focus({ preventScroll: true }); else { if (g) name.select(); name.focus(); }
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return;
-        const members = [...picked].filter(of), title = name.value.trim() || names(members.map((id) => nameOf(of(id)))).slice(0, 40), local = g ? g.where === 'local' : isLocal(of(members[0]));
+        const members = [...picked].filter(of), title = name.value.trim() || first40(names(members.map((id) => nameOf(of(id))))), local = g ? g.where === 'local' : isLocal(of(members[0]));
         if (members.length < 2) return d.err('Choose 2 to 6 Mates.');
         busy = true; sync(); d.err('');
         const r = await api('/gloopy/groups' + (g ? '/' + g.id : ''), post({ name: title, members }), local);
@@ -91,6 +91,7 @@
         d.close(); gone(g.id);
       };
     }
+    const first40 = (t) => [...t].slice(0, 40).join(''); // (whole letters: never half an emoji)
     const names = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
     function gone(id) { S.mgroups = S.mgroups.filter((x) => x.id !== id); drafts.delete(id); if (V && V.id === id) { close(); G.shutSide(); G.land(); } G.drawSide(); }
 
