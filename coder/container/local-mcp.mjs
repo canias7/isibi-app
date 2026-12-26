@@ -1010,6 +1010,9 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const r = named[0];
         if (name === "all" || !(r.type === "http" || r.type === "sse")) return { ok: false, why: "Only a web connector signs in." };
         let s;
+        // (Pressed again: the one that was waiting ends, so its port is free. 2026-12-26.)
+        const old = signing.get(r.name);
+        if (old && old.cancel) { signing.delete(r.name); old.cancel(); await old.after; }
         try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www, clientDocUrl }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (!s || s.error) return { ok: false, why: (s && s.error) || "The sign-in could not be started." };
         const job = { paste: typeof s.paste === "function" ? s.paste : null, cancel: typeof s.cancel === "function" ? s.cancel : null, after: null };

@@ -139,7 +139,8 @@ export function listenOnce({ ms = SIGNIN_MS, port = 0 } = {}) {
     };
     const v4 = createServer(answer), v6 = createServer(answer);
     const t = setTimeout(() => done({ code: "", state: "", error: "the sign-in took longer than 5 minutes" }), ms);
-    wait.finally(() => { clearTimeout(t); setTimeout(() => { v4.close(); try { v6.close(); } catch { /* not open */ } }, 200); });
+    // (Its port is free again at once; the browser's page, being answered, still gets its answer. 2026-12-26.)
+    wait.finally(() => { clearTimeout(t); v4.close(); try { v6.close(); } catch { /* not open */ } setTimeout(() => { v4.closeAllConnections(); v6.closeAllConnections(); }, 1000).unref(); });
     v4.on("error", (e) => {
       clearTimeout(t);
       no(port && e && e.code === "EADDRINUSE" ? new Error("The sign-in port " + port + " is already in use on this computer. Close the program using it, or pick another sign-in port.") : e);
