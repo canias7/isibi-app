@@ -205,17 +205,18 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     try { st = fs.lstatSync(full); } catch { throw new Error("There is no file " + rel + "."); }
     if (!st.isFile()) throw new Error("Only a file inside the chat's folder can be saved.");
     // (A folder on the way that links outside the chat's folder: refused.)
-    const realRoot = fs.realpathSync(folder), real = fs.realpathSync(full), rr = path.relative(realRoot, real);
-    if (!rr || rr.startsWith("..") || path.isAbsolute(rr)) throw new Error("Only a file inside the chat's folder can be saved.");
+    if (linksOut(folder, full)) throw new Error("Only a file inside the chat's folder can be saved.");
     const now = fs.readFileSync(full);
     if (isBinary(now)) throw new Error("Only text can be saved.");
     if (!isUtf8(now)) throw new Error("This file isn't UTF-8 text, so it can't be saved here. Open it in an editor.");
     if (!force && expect != null) {
-      const plain = (t) => String(t).replace(/\r\n?/g, "\n").replace(/\n$/, "");
-      if (plain(now.toString("utf8")) !== plain(expect)) return { ok: false, changed: true, file: rel };
+      // (The text shown is the file's without its last line end, one only: a file ending in an empty line was always "changed on disk".)
+      const plain = (t) => String(t).replace(/\r\n?/g, "\n"), shown = plain(now.toString("utf8")).replace(/\n$/, "");
+      if (shown !== plain(expect) && shown !== plain(expect).replace(/\n$/, "")) return { ok: false, changed: true, file: rel };
     }
     let out = text;
-    if (now.length && now[now.length - 1] === 10 && !out.endsWith("\n")) out += "\n";
+    // (Its last line end back, which the text shown is without, also when that text ends in an empty line of its own.)
+    if (now.length && now[now.length - 1] === 10) out += "\n";
     out = keepEndings(now.toString("utf8"), out);
     // (A full disk in the middle of the write must not leave half a file: what was there goes back.)
     try { fs.writeFileSync(full, out); }
