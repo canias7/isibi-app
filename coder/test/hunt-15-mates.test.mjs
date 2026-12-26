@@ -100,3 +100,35 @@ for (const pick of [IN, TR]) test("H15-11 " + pick + ": a Mate opened while the 
   go(); await p.waitForTimeout(1200); assert.equal(await now(), pick); await p.waitForSelector("#gfGloopyApp #cdForm");
   assert.deepEqual(x.errors, []); await x.ctx.close();
 });
+// A Mate on this computer: the page's own code for it (gloopy-here.js) with its files kept in the page.
+const LOCAL = (files) => { const X = { folder: "/g", files, saved: [] }; window.__mem = X; const H = window.makeGloopyHere({ S: { projects: [] }, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: X.folder, allowed: [] }, esc: (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), LOCAL: { memory: async () => ({ ok: true, files: { ...X.files } }), memorySave: async (o) => { X.saved.push(o.name); X.files[o.name] = o.text; return { ok: true }; } } }); window.gfLocalGloopys = { create() {}, files() {}, memory: H.memory, notes: H.notes, notesSave: H.notesSave }; };
+async function localMemory(files) {
+  const x = await open({ g: { local: true }, before: (g) => { g.chats.find((c) => c.name === "Money").here = true; } }), { p } = x; await p.click('[data-gl="gloopy-chat-money0000001"]'); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Money"); await p.evaluate(LOCAL, files);
+  await p.click("#gfGear"); await p.click('.ac-row[data-ac="mate-settings"]'); await p.click('.cd-gset-navb:has-text("Memory")'); await p.waitForSelector(".gls-set [data-bring]"); return { ...x, mem: () => p.evaluate(() => window.__mem) };
+}
+test("H15-12: on this computer a memory over 25,000 bytes is refused with a word and nothing is written; exactly 25,000 is kept", { skip }, async () => {
+  const { p, mem, end } = await localMemory({ "MEMORY.md": "Lives in Austin." });
+  for (const i of [0, 1]) {
+    const f = p.locator('.gls-set form[data-i="' + i + '"]'), said = (re) => p.waitForFunction(([n, t]) => new RegExp(t).test(document.querySelector('.gls-set form[data-i="' + n + '"] [role="status"]').textContent), [i, re]), was = (await mem()).saved.length;
+    // (Fewer than 25,000 characters, more than 25,000 bytes; then plain letters.)
+    for (const t of ["é".repeat(12501), "a".repeat(25001)]) { await f.locator("textarea").fill(t); await f.locator("button").click(); await said("more than Mate can remember"); assert.equal((await f.locator("textarea").inputValue()).length, t.length, "what was written stays"); assert.equal(await f.locator("button").isDisabled(), false); assert.equal((await mem()).saved.length, was); await f.locator('[role="status"]').evaluate((e) => { e.textContent = ""; }); }
+    await f.locator("textarea").fill("é".repeat(12500)); await f.locator("button").click(); await said("^Saved$"); assert.equal((await mem()).saved.length, was + 1);
+  }
+  assert.deepEqual(Object.values((await mem()).files), ["é".repeat(12500), "é".repeat(12500)]); await end();
+});
+test("H15-13: a memory brought over to the Mates on this computer is measured in bytes: one that would not fit is refused, and what they know stays", { skip }, async () => {
+  const full = "é".repeat(12400), { p, mem, end } = await localMemory({ "MEMORY.md": full });
+  const bring = async (t) => { await p.click("[data-bring]"); await p.fill("#msIn", t); await p.click('.msh-dlg [type="submit"]'); await p.waitForSelector(".msh-facts"); await p.click('.msh-dlg [type="submit"]'); };
+  await bring("- " + "é".repeat(100)); await p.waitForFunction(() => /more than your Mates can remember/.test(document.querySelector(".msh-dlg [role=alert]").textContent)); assert.deepEqual([(await mem()).files["MEMORY.md"] === full, (await mem()).saved], [true, []]);
+  await p.keyboard.press("Escape"); await p.waitForSelector(".msh-dlg", { state: "detached" }); await bring("- Has a cat"); await p.waitForSelector(".msh-dlg", { state: "detached" }); assert.match((await mem()).files["MEMORY.md"], /\n- Has a cat\n$/); await end();
+});
+// Files in answers.
+const T0 = Date.now() - 6e4, FILE = (id, name) => ({ type: "file", id, name, size: 48200, at: T0 + 1 });
+const withFiles = (g) => { g.events[TR] = [{ type: "user", at: T0, text: "Make my itinerary" }, FILE("f1", "Itinerary.pdf"), { type: "done", at: T0 + 2, text: "Here is your trip, day by day." }, { type: "user", at: T0 + 3, text: "And the costs?" }, { type: "text", at: T0 + 4, text: "One moment." }, FILE("f2", "Costs.xlsx")]; g.chats.find((c) => c.id === TR).pending = null; };
+for (const [where, o] of [["desktop", {}], ["phone", PHONE], ["small phone", { ...PHONE, width: 320 }]]) for (const dark of [false, true]) test("H15-14 " + where + (dark ? ", dark" : "") + ": an answer that starts with a file has the Mate's " + (o.width ? "name" : "figure") + " above it, once; Preview has Download's shape and letters", { skip }, async () => {
+  const { p, side, end } = await open({ ...o, dark, before: withFiles, ...(process.env.H15_SHOTS ? { scale: 2 } : {}) }); await side(); await p.click('[data-gl="' + TR + '"]'); await p.waitForSelector(".cd-filecard"); await p.waitForTimeout(600);
+  if (process.env.H15_SHOTS) await p.screenshot({ path: process.env.H15_SHOTS + "/mates-" + where.replace(" ", "-") + (dark ? "-dark" : "-light") + ".png" });
+  assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-thread > *", (l) => l.map((e) => (e.matches(".gls-aav, .gls-nm:not(.is-you)") ? "who" : e.matches(".cd-user") ? "you" : e.matches(".cd-filecard") ? "file" : e.matches(".cd-ai") ? "words" : "")).filter(Boolean)), ["you", "who", "file", "words", "you", "who", "words", "file"]);
+  const looks = await p.$$eval("#gfGloopyApp .cd-filecard:has(.cd-filecard-view) button", (l) => l.map((b) => { const s = getComputedStyle(b); return [s.fontFamily, s.fontSize, s.fontWeight, s.borderRadius, s.padding, s.borderWidth, b.getBoundingClientRect().height]; })); assert.equal(looks.length, 2); assert.deepEqual(looks[0], looks[1]);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await end();
+});

@@ -1079,14 +1079,24 @@ async function hasOf(bucket, uid) {
   const conns = await readConnectors(bucket, uid).catch(() => []);
   return (what) => conns.some((c) => (what === "email" ? /mail|outlook/i : /calendar|outlook/i).test(String((c && c.name) || "") + " " + String((c && c.url) || "")));
 }
-/** A new Gloopy made and greeted: its record, its first messages, and what Gloopy is told of them. Answers its record. */
-async function makeGloopy(bucket, uid, set, person = "") {
+// (The last places are given one at a time, so several made at the same moment never come to more than the limit: who is being made is
+// noted here until its record is there, or for a minute. Read before the list, so one of the two always shows it. 2026-12-26.)
+const makingKey = (uid) => keyOf(uid, "mates-making.json"), makingNow = (v) => (Array.isArray(v) ? v : []).filter((x) => x && Date.now() - x.at < 60_000);
+async function placeForMate(bucket, uid, id) {
+  let free = true;
+  await updateJson(bucket, makingKey(uid), async (cur) => { const l = makingNow(cur); free = new Set([...(await gloopyChats(bucket, uid)), ...l].map((x) => x.id)).size < GLOOPY_CHATS_MAX; return free ? [...l, { id, at: Date.now() }] : undefined; }, { tries: 20 });
+  return free;
+}
+/** A new Gloopy made and greeted: its record, its first messages, and what Gloopy is told of them. `count`: how many there are. Answers its record, or null with no place left. */
+async function makeGloopy(bucket, uid, set, person, count) {
   const has = await hasOf(bucket, uid);
-  const made = { ...newGloopy(), id: newGloopyChatId(), name: "New Mate", title: "New Mate", look: { ...DEFAULT_LOOK }, ...set };
+  const near = count >= GLOOPY_CHATS_MAX - 10, id = newGloopyChatId(); if (near && !(await placeForMate(bucket, uid, id))) return null;
+  const made = { ...newGloopy(), id, name: "New Mate", title: "New Mate", look: { ...DEFAULT_LOOK }, ...set };
   const h = hello({ name: made.name, job: made.job, person, has });
   Object.assign(made, { note: h.note, last: lastLine(h.last) });
   await putJson(bucket, keyOf(uid, made.id, "events.json"), h.events);
   await saveMeta(bucket, uid, made);
+  if (near) await updateJson(bucket, makingKey(uid), (cur) => makingNow(cur).filter((x) => x.id !== id), { tries: 20 }).catch(() => {});
   return made;
 }
 const textOf = async (bucket, key) => { const o = await bucket.get(key); return o ? (await o.text()).slice(0, MEMORY_MAX) : ""; };
@@ -2668,8 +2678,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const given = Object.keys(f.set).length > 0;
     const empty = given ? null : chats.find((c) => c.id !== GLOOPY_ID && !c.turn && c.name === "New Mate" && !c.job && !works(c));
     if (empty && !(await getJson(bucket, keyOf(uid, empty.id, "queue.json"), [])).length) return json({ ok: true, project: empty });
-    if (chats.length >= GLOOPY_CHATS_MAX) return json({ error: "You have " + GLOOPY_CHATS_MAX + " Mates already: delete one first." }, 409);
-    return json({ ok: true, project: await makeGloopy(bucket, uid, f.set, typeof b.person === "string" ? b.person : "") });
+    const made = chats.length < GLOOPY_CHATS_MAX ? await makeGloopy(bucket, uid, f.set, typeof b.person === "string" ? b.person : "", chats.length) : null;
+    return made ? json({ ok: true, project: made }) : json({ error: "You have " + GLOOPY_CHATS_MAX + " Mates already: delete one first." }, 409);
   }
 
   // GROUP CHATS of the person's own Mates (2026-12-25, mate-groups.mjs), and the answer to a routine one suggested (mate-routines.mjs).
@@ -5647,7 +5657,7 @@ async function gloopyState(g) {
     // (The other Gloopys the owner asked the first one to make: its `new_gloopy` tool.)
     if (id === GLOOPY_ID && Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
       let n = (await gloopyChats(bucket, uid)).length;
-      for (const x of s.result.gloopyAdds.slice(0, 5)) { const f = gloopyFields({ name: x && x.name, job: (x && x.job) || "", look: { shape: SHAPES.includes(x && x.shape) ? x.shape : nextShape(n - 1) } }); if (!f.error && f.set.name && n++ < GLOOPY_CHATS_MAX) await makeGloopy(bucket, uid, f.set); }
+      for (const x of s.result.gloopyAdds.slice(0, 5)) { const f = gloopyFields({ name: x && x.name, job: (x && x.job) || "", look: { shape: SHAPES.includes(x && x.shape) ? x.shape : nextShape(n - 1) } }); if (!f.error && f.set.name && n++ < GLOOPY_CHATS_MAX) await makeGloopy(bucket, uid, f.set, "", n - 1); }
     }
     await unwatch();
     await dropLive(bucket, uid, id).catch(() => {});
