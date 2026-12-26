@@ -2,7 +2,7 @@
 // through this file, so they behave the same everywhere.
 //
 //   node run-tests.mjs                     every test file in test/ (what `npm test` does)
-//   node run-tests.mjs --shard=2/4         the second of four even parts (the deploy runs the four on four machines)
+//   node run-tests.mjs --shard=2/16        the second of sixteen even parts (the deploy runs them on sixteen machines)
 //   node run-tests.mjs --shard=2/4 --list  only prints that part's files
 //   node run-tests.mjs test/a.test.mjs     just the files named
 //   node run-tests.mjs --times=file.json   also writes how long each file took (to refresh test/slow-files.json)
@@ -97,7 +97,8 @@ export async function runTests(files, { out = process.stdout, concurrency = true
   const one = await pass(files, { concurrency, out, fileMs });
   const first = [...one.failed.keys()];
   if (times) { try { writeFileSync(times, JSON.stringify(Object.fromEntries([...one.took].sort((a, b) => b[1] - a[1]).map(([f, ms]) => [path.basename(f), Math.round(ms / 100) / 10])), null, 1) + "\n"); } catch { /* extra */ } }
-  const slowest = [...one.took].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  // (Every file of 5 s or more, so test/slow-files.json can be refreshed from the deploy's own logs.)
+  const slowest = [...one.took].sort((a, b) => b[1] - a[1]).filter(([, ms], i) => i < 10 || ms >= 5000);
   if (slowest.length > 1) { say("\nThe slowest files:"); for (const [f, ms] of slowest) say("  " + (ms / 1000).toFixed(1).padStart(6) + " s  " + f); }
   if (!first.length) {
     if (!one.ok) { say("\nTESTS FAILED, and no test file was named as the one that failed. Nothing was run again."); return { code: 1, again: [], twice: [] }; }

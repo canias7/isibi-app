@@ -5202,11 +5202,11 @@ key is derived from the client secret during the deploy. It also signs the
 sign-in proofs, so a new client secret means everyone connects GitHub and signs
 in again.
 
-**The tests run on four machines at once** (2026-12-13). A deploy is four jobs
+**The tests run on sixteen machines at once** (four from 2026-12-13, sixteen since 2026-12-26). A deploy is four jobs
 in a row: "allowed to deploy" (live only from `main`, and every secret is
-there), then "tests, part 1 to 4 of 4" and "root-only safety tests" side by
+there), then "tests, part 1 to 16 of 16" and "root-only safety tests" side by
 side, then "deploy", which runs only when all of those are green. Each part
-runs `node run-tests.mjs --shard=N/4`: `run-tests.mjs` deals the test files
+runs `node run-tests.mjs --shard=N/16`: `run-tests.mjs` deals the test files
 into even parts by how long they take (`test/slow-files.json` lists the slow
 ones; a new test file needs no entry), every file in exactly one part.
 `npm test` runs the same runner over every file. A test file that fails is run

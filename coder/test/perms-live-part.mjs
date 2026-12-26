@@ -1,5 +1,6 @@
-// THE PERMISSIONS PAGE AND THE RULES, FOR REAL, NO AI CALL (2026-12-22; docs/features/permissions.md). Runs test/perms-live.mjs in three parts, a test file each
-// (perms-live-1222, -b and -c), so that they run side by side (2026-12-23: in one file they took over six minutes on a slow machine):
+// THE PERMISSIONS PAGE AND THE RULES, FOR REAL, NO AI CALL (2026-12-22; docs/features/permissions.md). Runs test/perms-live.mjs in five parts, a test file each
+// (perms-live-1222 and -b to -e), so that they run side by side (2026-12-26: the deploy is as slow as its slowest file, and in three
+// parts one still took over six minutes):
 // Coder's real local runner with a scripted model, on this computer's own shells and disk: every command row at each value in
 // both lists, the special rows, reading outside, typed rules against the same thing written in other ways, a folder's own
 // settings trusted and not, and 600 rules a list. It found that a full rule list dropped the page's last "Never" rows, that

@@ -7,7 +7,7 @@
 //   git       the git rows against git's own options, other names and aliases
 //   4 folder    what a folder's own settings can and can't do, trusted and not; which rule wins; hundreds of rules
 // Every command here is harmless even when it runs: a wrong answer shows as a failed line, never as damage.
-// PERMS_OUT: where the log goes; PERMS_ONLY: some of the groups, "rows,typed" (the scenarios box of the buttons).
+// PERMS_OUT: where the log goes; PERMS_ONLY: some of the groups, "rows,typed", or half of one: rows:default, rows:auto, git:default, git:auto, typed:deny, typed:ask (the scenarios box of the buttons).
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -103,7 +103,8 @@ async function cells(name, list, opts) {
     left = left.slice(k);
   }
 }
-const want = (g) => !ONLY.length || ONLY.includes(g);
+// (A group in halves: "rows:auto" is the rows in Auto alone, so the deploy's machines can share them.)
+const want = (g, half) => !ONLY.length || ONLY.includes(g) || (half ? ONLY.includes(g + ":" + half) : ONLY.some((x) => x.startsWith(g + ":")));
 const PWSH = WIN || spawnSync("pwsh", ["-NoProfile", "-Command", "1"], { stdio: "ignore" }).status === 0;
 const sh = (command) => ["bash", { command, description: "a test" }], ps = (command) => ["powershell", { command, description: "a test" }];
 
@@ -112,7 +113,7 @@ const ROW_CMDS = {
   Bash: { look: "ls", "git-read": "git status", "git-commit": "git add --dry-run nothing.txt", "git-push": "git push --dry-run nowhere x", npm: "npm run nothing-here", run: "node -e 1", files: "mkdir d1", rm: "rm -f nothing.txt", docker: "docker --version", web: "curl --version", sudo: "sudo --version", "pipe-run": "echo true | sh", "force-push": "git push --force --dry-run nowhere x", "reset-hard": "git clean -n", disk: "dd --version", power: "shutdown --help", jobs: "crontab -V", perms: "chown --version", install: "npm install --dry-run --offline ./nothing-here", other: "touch other.txt" },
   PowerShell: { look: "Get-ChildItem", "git-read": "git status", "git-commit": "git add --dry-run nothing.txt", "git-push": "git push --dry-run nowhere x", npm: "npm run nothing-here", run: "node -e 1", files: "New-Item -ItemType Directory d2", rm: "Remove-Item nothing.txt", docker: "docker --version", web: "curl.exe --version", sudo: "Start-Process cmd -Verb RunAs -WhatIf", "pipe-run": "'1' | Invoke-Expression", "force-push": "git push --force --dry-run nowhere x", "reset-hard": "git clean -n", disk: "Clear-Disk -Number 99 -WhatIf", power: "Stop-Computer -WhatIf", jobs: "schtasks /?", perms: "icacls /?", install: "npm install --dry-run --offline ./nothing-here", other: "Set-Content other2.txt x" },
 };
-if (want("rows")) for (const shell of ["Bash", ...(PWSH ? ["PowerShell"] : [])]) for (const mode of ["default", "auto"]) for (const value of ["allow", "ask", "deny"]) {
+if (want("rows")) for (const shell of ["Bash", ...(PWSH ? ["PowerShell"] : [])]) for (const mode of ["default", "auto"].filter((m) => want("rows", m))) for (const value of ["allow", "ask", "deny"]) {
   const choices = {}, list = [];
   for (const row of CMD_ROWS.filter((r) => r.shell === shell)) {
     const key = row.id.split(":")[2];
@@ -165,7 +166,7 @@ if (want("special")) for (const mode of ["default", "auto"]) {
 
 // ── 3 ──
 const FOLD = WIN || MAC;
-if (want("typed")) for (const kind of ["deny", "ask"]) for (const mode of ["default", "auto", "plan"]) {
+if (want("typed")) for (const kind of ["deny", "ask"].filter((k) => want("typed", k))) for (const mode of ["default", "auto", "plan"]) {
   const w = kind === "deny" ? "no" : "card", all = (r) => ({ rules: { [kind]: r, allow: ["Bash", "PowerShell", "Read", "Edit", "Write"] }, mode });
   await cells(["typed", kind, mode, "Bash(curl *)"].join(" | "), [
     ...["curl --version", "ls && curl --version", "/usr/bin/curl --version", "bash -c 'curl --version'", "eval 'curl --version'", "trap 'curl --version' EXIT", "C='curl --version'; $C", "echo x | xargs curl --version", "c\\url --version", "$(curl --version)"].map((c) => [c.replace(/\n/g, " ⏎ "), sh(c), w]),
@@ -192,7 +193,7 @@ if (want("typed")) for (const kind of ["deny", "ask"]) for (const mode of ["defa
   if (PWSH) await cells(["typed", kind, mode, "PowerShell(Invoke-WebRequest *)"].join(" | "), ["Invoke-WebRequest http://127.0.0.1:9/", "iwr http://127.0.0.1:9/", "INVOKE-WEBREQUEST http://127.0.0.1:9/", "$x = iwr http://127.0.0.1:9/", "if (1) { iwr http://127.0.0.1:9/ }", "& 'Invoke-WebRequest' http://127.0.0.1:9/", "Microsoft.PowerShell.Utility\\Invoke-WebRequest http://127.0.0.1:9/"].map((c) => [c, ps(c), w]), all(["PowerShell(Invoke-WebRequest *)"]));
 }
 // ── 3b ── GIT'S OWN OPTIONS, NAMES AND ALIASES against the git rows (2026-12-22): every other row lets it run.
-if (want("git")) for (const shell of ["Bash", ...(PWSH ? ["PowerShell"] : [])]) for (const mode of ["default", "auto"]) for (const value of ["ask", "deny"]) {
+if (want("git")) for (const shell of ["Bash", ...(PWSH ? ["PowerShell"] : [])]) for (const mode of ["default", "auto"].filter((m) => want("git", m))) for (const value of ["ask", "deny"]) {
   const pre = mode === "auto" ? "auto:" : "", w = value === "ask" ? "card" : "no", run = shell === "Bash" ? sh : ps, S = shell.toLowerCase(), id = (k) => pre + "cmd:" + S + ":" + k;
   const setup = (c) => { const g = (...a) => spawnSync("git", ["-C", c.proj, ...a], { env: { ...process.env, HOME: c.home } }); g("init", "-q"); g("config", "alias.p", "push"); g("config", "alias.pf", "-c a.b=c push -f"); writeFileSync(join(c.home, ".gitconfig"), "[alias]\n\tmine = push\n"); };
   const list = (cmds, x) => cmds.map((c) => [c, run(c), x]), to = "--dry-run nowhere x";

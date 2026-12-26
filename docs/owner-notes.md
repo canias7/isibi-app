@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Deploys back to about 5 minutes
+
+A deploy's tests had grown from 5 minutes to 15 to 19 minutes on its four machines.
+
+- **Sixteen machines instead of four.** Every test still runs, each on exactly one machine. The repository is public, so
+  the extra machines cost nothing.
+- **The slowest test is split.** The permissions check took six and a half minutes by itself, and a deploy can't be
+  faster than its slowest test. It is five smaller tests now, with the same checks.
+- **The list of how long each test takes is measured again**, from the last deploy, so the machines finish together. Each
+  deploy's log now shows the time of every test of 5 seconds or more, so the list is easy to keep right.
+
 ## 2026-12-25: Every Mate in its own color
 
 - The Mates' figures are no longer all black: each animal has its own color, so you find the one you want without reading names. A blue cat, a pink bunny, a teal robot, a purple owl, an orange fox, and so on. Eight colors, black among them.
