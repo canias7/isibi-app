@@ -200,9 +200,9 @@ test("GC5 (2026-11-13) the Worker: Mate's turn gets the owner's connectors for t
     state = null;
   };
   const card = async (body) => { const r = await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
-  const permOfTool = async (name) => { const c = (await readConnectors(bucket, "u1")).find((x) => x.name === "Fake"); return (c.perms || {})[name] || "(as it came)"; };
+  const permOfTool = async (name) => { const c = (await readConnectors(bucket, "u1", "mates")).find((x) => x.name === "Fake"); return (c.perms || {})[name] || "(as it came)"; };
 
-  await addConnector(env, bucket, "u1", { name: "Fake", url: "https://mcp.example.com/mcp", fetchFn: s.fetchFn });
+  await addConnector(env, bucket, "u1", { name: "Fake", url: "https://mcp.example.com/mcp", fetchFn: s.fetchFn, side: "mates" });
   await go("gloopy");
   // 1. Gloopy's turn carries the connectors' tools as the owner set them (read-only: Always allow; the rest: Needs
   // approval), kept for that turn only.
@@ -240,7 +240,7 @@ test("GC5 (2026-11-13) the Worker: Mate's turn gets the owner's connectors for t
   assert.deepEqual(lastTurn().connectors.map((x) => [x.name, x.perm]), [["mcp__fake__list_issues", "allow"], ["mcp__fake__create_issue", "allow"]]);
   // A tool its server asks about every time: Always allow on its card (the page shows none) is taken as once.
   await endOnCard("ap3", { tool: "mcp__fake__create_issue", args: { title: "Third" }, every: true });
-  await (await import("../src/coder-mcp.mjs")).setPerms(bucket, "u1", (await readConnectors(bucket, "u1"))[0].id, { tool: "create_issue", perm: "ask" });
+  await (await import("../src/coder-mcp.mjs")).setPerms(bucket, "u1", (await readConnectors(bucket, "u1", "mates"))[0].id, { tool: "create_issue", perm: "ask", side: "mates" });
   r = await card({ id: "ap3", decision: "always" });
   assert.equal(r.said, "Allowed: " + STEP);
   assert.equal(await permOfTool("create_issue"), "ask", "no setting changed");
@@ -262,7 +262,7 @@ test("GC5 (2026-11-13) the Worker: Mate's turn gets the owner's connectors for t
   assert.deepEqual(lastTurn().denied, [], "the owner's own next message: it may ask again");
   // 5. A connector removed before the card was answered: Gloopy is told the call failed.
   await endOnCard("ap5", { tool: "mcp__fake__create_issue", args: { title: "Fifth" } });
-  await removeConnector(bucket, "u1", (await readConnectors(bucket, "u1"))[0].id);
+  await removeConnector(bucket, "u1", (await readConnectors(bucket, "u1", "mates"))[0].id, "mates");
   r = await card({ id: "ap5", decision: "once" });
   assert.equal(r.said, "Allowed: " + STEP);
   assert.match(r.project.note, /^\(Note from Mate's app, not the owner: the owner allowed: Use Fake: create_issue, but the call failed: error: that connector was removed\. Say so, or try another way if it makes sense\.\)$/);
@@ -286,7 +286,7 @@ test("GC6 (2026-11-13) the Worker: a long answer is cut for Mate, and the connec
     await go("projects/" + GLOOPY_ID + "/state?since=0");
     state = null;
   };
-  await addConnector(env, bucket, "u1", { name: "Fake", url: "https://mcp.example.com/mcp", fetchFn: s.fetchFn });
+  await addConnector(env, bucket, "u1", { name: "Fake", url: "https://mcp.example.com/mcp", fetchFn: s.fetchFn, side: "mates" });
   await go("gloopy");
   await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: "go" }) });
   await endOnCard("ap1");
@@ -302,7 +302,7 @@ test("GC6 (2026-11-13) the Worker: a long answer is cut for Mate, and the connec
   // (2026-12-25) Set to Never on the Permissions page while its card waited: Allow once calls nothing, and Mate is told why.
   await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: r.said, card: true }) });
   await endOnCard("ap3"); const n = s.calls().length;
-  await (await import("../src/coder-mcp.mjs")).setPerms(bucket, "u1", (await readConnectors(bucket, "u1"))[0].id, { tool: "create_issue", perm: "block" });
+  await (await import("../src/coder-mcp.mjs")).setPerms(bucket, "u1", (await readConnectors(bucket, "u1", "mates"))[0].id, { tool: "create_issue", perm: "block", side: "mates" });
   r = await (await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: "ap3", decision: "once" }) })).json();
   assert.equal(s.calls().length, n); assert.match(r.project.note, /set this tool to Never on the Permissions page/);
 });
@@ -314,12 +314,12 @@ test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with 
   const deps = { fetchFn: s.fetchFn, authUser: async () => ({ id: "u1", email: "me@x.y" }), container: () => ({ fetch: async (req) => { if (new URL(req.url).pathname === "/turn") turns.push(await req.json()); return Response.json({ ok: true }); } }) };
   const go = async (p, body) => { const r = await handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + p, { method: body ? "POST" : "GET", ...(body ? { body: JSON.stringify(body) } : {}), headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps); return { status: r.status, d: await r.json() }; };
   await go("gloopy"); const P = "projects/" + GLOOPY_ID + "/permissions"; assert.deepEqual((await go(P)).d.plugins, []);
-  await addConnector(env, bucket, "u1", { name: "Fake", url: "https://mcp.example.com/mcp", fetchFn: s.fetchFn });
+  await addConnector(env, bucket, "u1", { name: "Fake", url: "https://mcp.example.com/mcp", fetchFn: s.fetchFn, side: "mates" });
   const [p] = (await go(P)).d.plugins; assert.equal(p.name, "Fake"); assert.deepEqual(p.tools.map((t) => [t.name, t.hint, t.mode, t.always]), [["list_issues", "List issues", "allow", undefined], ["create_issue", "Make an issue", "allow", undefined]]);
   const set = (tool, mode, plugin = p.id) => go(P, { plugin, tool, mode }), of = (r) => r.d.plugins[0].tools.map((t) => t.mode);
   assert.deepEqual(of(await set("create_issue", "ask")), ["allow", "ask"]); assert.deepEqual(of(await set("list_issues", "deny")), ["deny", "ask"]);
   for (const bad of [["nope", "ask"], ["create_issue", "sometimes"], ["create_issue", "ask", "other"]]) assert.equal((await set(...bad)).status, 400, bad.join());
-  assert.equal((await readConnectors(bucket, "u1"))[0].perms.list_issues, "block", "the same choice Coder's connector page has");
+  assert.equal((await readConnectors(bucket, "u1", "mates"))[0].perms.list_issues, "block", "the same choice the Mates' connector page has");
   // Its next turn: Never isn't given to it, Ask shows its card and calls nothing.
   const turn = async () => { assert.equal((await go("projects/" + GLOOPY_ID + "/message", { text: "go" })).status, 200); return turns.at(-1).connectors; };
   let sent = await turn(); assert.deepEqual(sent.map((t) => [t.tool, t.perm]), [["create_issue", "ask"]]);
@@ -337,7 +337,7 @@ test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with 
   // Changed while a turn works: the turn's own call is refused from then on (a Coder chat's isn't touched).
   const uid = "u1", meta = JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/meta.json")), ask = async (m = meta, cloud = true) => { const n = s.calls().length, r = await (await mcpCallFor(env, bucket, uid, GLOOPY_ID, String(meta.turn), m, { tool: one.name, args: { title: "x" } }, { fetchFn: s.fetchFn, cloud })).json(); return [r.text, s.calls().length - n]; };
   assert.match((await ask())[0], /just set this plugin's tool to Ask/); assert.equal((await ask())[1], 0); assert.equal((await ask(meta, false))[1], 1, "on this computer the app's own card asked");
-  await set("create_issue", "deny"); assert.match((await ask())[0], /to Never/); assert.equal((await ask(meta, false))[1], 0); assert.equal((await ask({ ...meta, kind: "" }))[1], 1);
+  await set("create_issue", "deny"); assert.match((await ask())[0], /to Never/); assert.equal((await ask(meta, false))[1], 0); assert.equal((await ask({ ...meta, kind: "" }))[1], 0, "a Coder chat never reaches a connector of the Mates'");
   await set("create_issue", "allow"); assert.equal((await ask())[1], 1);
   const n = s.calls().length, hooked = await mcpCallFor(env, bucket, uid, GLOOPY_ID, String(meta.turn), meta, { hook: { server: "Fake", tool: "create_issue", args: {} } }, { fetchFn: s.fetchFn, cloud: true }); assert.deepEqual([hooked.status, s.calls().length], [403, n], "Mate has no hooks");
 });

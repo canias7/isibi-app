@@ -923,6 +923,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const glDirs = (list) => { if (gl) gl.dirs = (Array.isArray(list) ? list : []).filter((x) => typeof x === "string" && isAbsolute(x)).slice(0, 50); };
   if (gl) glDirs(gloopy.dirs);
   const via = model ? localVia(model) : null;
+  // (A MATE'S RUNNER SAYS IT IS ONE, 2026-12-26: its connectors are the Mates' own, not Coder's. src/coder-mcp.mjs MATE_HEADER.)
+  if (via && gl) via.headers["x-coder-mate"] = "1";
   if (!send && !via) throw new Error("no way to reach Coder's model");
   // THE PERSON'S REAL HOME (2026-12-03): theirs, never the project folder.
   const realHome = home && isAbsolute(home) ? home : homedir();

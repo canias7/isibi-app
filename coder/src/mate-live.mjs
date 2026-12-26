@@ -31,7 +31,7 @@ const saved = (l) => l.values.map((v) => ({ id: v.id, name: v.name, text: (l.now
 /** What the owner's window is given: the values, and what each button really does. */
 export async function liveFor(bucket, uid, id, schedules) {
   const l = await readLive(bucket, uid, id); if (!l) return null;
-  const list = l.buttons.some((b) => !b.routine) || l.values.length ? await readConnectors(bucket, uid) : [], jobs = l.buttons.some((b) => b.routine) ? (await schedules()).items : [];
+  const list = l.buttons.some((b) => !b.routine) || l.values.length ? await readConnectors(bucket, uid, "mates") : [], jobs = l.buttons.some((b) => b.routine) ? (await schedules()).items : [];
   return { values: saved(l), buttons: l.buttons.map((b) => {
     if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs “" + s.name + "” from your Schedule now.", detail: s.task } : { gone: "That was deleted from your Schedule." }) }; }
     const c = list.find((x) => x.id === b.plugin), t = c && (c.tools || []).find((x) => x.name === b.tool);
@@ -40,12 +40,12 @@ export async function liveFor(bucket, uid, id, schedules) {
 }
 /** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
 async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }) {
-  const c = (await readConnectors(bucket, uid)).find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
+  const c = (await readConnectors(bucket, uid, "mates")).find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
   if (!t) return { error: "Its app isn’t connected any more." };
   const mode = unsetPerm(c, t) ? "allow" : permOf(c, t);
   if (mode === "block" || (value && mode !== "allow")) return { error: c.name + ": " + (t.title || t.name) + " is set to " + (mode === "block" ? "Never" : "Ask") + " in Permissions." };
   if (value && !t.readOnly) return { error: "It can change things, so it is not read by itself." };
-  try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now }); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) } : { text: String((r && r.text) || "") }; } catch { return { error: c.name + " could not be reached." }; }
+  try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now, side: "mates" }); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) } : { text: String((r && r.text) || "") }; } catch { return { error: c.name + " could not be reached." }; }
 }
 /**
  * THE OWNER'S PRESSES (POST /projects/<chat>/pages): { refresh: page } reads its values again (at most once a minute); { run: page,

@@ -18,7 +18,7 @@ import { cacheKeyFor, MODEL_BODY_MAX, modelCallBody } from "./coder-model-gate.m
 import { goalAfter } from "../container/coder-goal.mjs";
 import { chatKind } from "../container/chat-kind.mjs";
 import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
-import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, readConnectorSettings, toolsFor, jobToolsKey } from "./coder-mcp.mjs";
+import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, readConnectorSettings, toolsFor, jobToolsKey, sideOfChat, mateMeta } from "./coder-mcp.mjs";
 import { isPrivateChat, privateMeta } from "../container/coder-private.mjs";
 import { skillsForMate, skillFile, countUses } from "./mate-skills.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
@@ -31,7 +31,8 @@ import { metered } from "./plan-meter.mjs";
  */
 export async function withSyncedOff(bucket, uid, meta, off) {
   const names = Array.isArray(off) ? off.filter((n) => typeof n === "string").map((n) => n.toLowerCase().replace(/@synced$/, "")).slice(0, 100) : [];
-  if (!names.length && off !== "all") return meta;
+  // (A Mate's connectors are its own: Coder's plugins, and this computer's switches for them, have no say in them. 2026-12-26.)
+  if ((!names.length && off !== "all") || sideOfChat(meta) === "mates") return meta;
   const ids = new Set((await readPlugins(bucket, uid).catch(() => [])).filter((p) => off === "all" || names.includes(String(p.name).toLowerCase())).map(pluginId));
   const conns = await readConnectors(bucket, uid).catch(() => []);
   const more = conns.filter((c) => c && typeof c.fromPlugin === "string" && ids.has(c.fromPlugin)).map((c) => c.id);
@@ -239,6 +240,7 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
     meta = isPrivateChat(chat) ? privateMeta(chat) : await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
   } catch (e) { return storageDown(e); }
   if (!meta || meta.where !== "local") return err("not a local chat", 403);
+  meta = mateMeta(meta, request);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
   // A PRIVATE CHAT'S CONNECTORS (2026-12-19): the account's connectors work in it, but nothing of the chat is kept here. Its
@@ -246,18 +248,18 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   // a connector asks is cancelled, as for a call that can't ask (its answer would have to be kept here to reach the call).
   if (isPrivateChat(chat)) {
     if (body && body.answer) return err(PRIVATE_NO_ASK, 400);
-    bucket = privateView(bucket, uid, chat);
+    bucket = privateView(bucket, uid, chat, sideOfChat(meta));
     if (body && typeof body === "object") body = { ...body, ask: false };
   }
   // (A connector whose server sent list_changed is read again first, 2026-12-09: refreshChanged.)
   // (`syncedOff`, 2026-12-09: the account plugins this computer turned off (syncAccountPlugins, "<name>@synced": false); their
   // connectors are left out of this chat's list, as the rest of those plugins is.)
   if (body && body.list === true) {
-    await refreshChanged(env, bucket, uid, { fetchFn, now }).catch(() => 0);
+    await refreshChanged(env, bucket, uid, { fetchFn, now, side: sideOfChat(meta) }).catch(() => 0);
     // (ONE CONNECTOR, TWO PLACES, 2026-12-11: `hideUrls`, this computer's web servers that are on; a web connector at the same
     // URL is left out of this chat and named in connectorsHidden, as Claude Code hides a claude.ai connector a local server
     // duplicates.)
-    const hid = Array.isArray(body.hideUrls) ? hiddenByLocal(await readConnectors(bucket, uid).catch(() => []), body.hideUrls.slice(0, 100)) : [];
+    const hid = Array.isArray(body.hideUrls) ? hiddenByLocal(await readConnectors(bucket, uid, sideOfChat(meta)).catch(() => []), body.hideUrls.slice(0, 100)) : [];
     const m = await withSyncedOff(bucket, uid, meta, body.syncedOff);
     const m2 = hid.length ? { ...m, connectorsOff: [...(Array.isArray(m.connectorsOff) ? m.connectorsOff : []), ...hid.map((c) => c.id)] } : m;
     const out = await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, m2, false);
@@ -287,15 +289,15 @@ export const PRIVATE_NO_ASK = "A connector's question can't be answered in a pri
  * their sign-ins); the chat's own files are not there and are never written: a write under `coder/<uid>/<chat>/` is dropped,
  * and its tool map (jobToolsKey) is the one jobConnectors would have kept, made now from the account's connectors.
  */
-export function privateView(bucket, uid, chat) {
+export function privateView(bucket, uid, chat, side = "coder") {
   const mine = "coder/" + uid + "/" + chat + "/", mapKey = jobToolsKey(uid, chat);
   const asObject = (value) => { const text = JSON.stringify(value); return { text: async () => text, json: async () => JSON.parse(text), etag: "", httpEtag: "" }; };
   return new Proxy(bucket, {
     get(target, prop) {
       if (prop === "get") return async (key, ...rest) => {
         if (key === mapKey) {
-          const all = await readConnectors(target, uid).catch(() => []);
-          const allOff = (await readConnectorSettings(target, uid).catch(() => ({ allOff: false }))).allOff === true;
+          const all = await readConnectors(target, uid, side).catch(() => []);
+          const allOff = (await readConnectorSettings(target, uid, side).catch(() => ({ allOff: false }))).allOff === true;
           return asObject({ turn: LOCAL_MCP_TURN, map: toolsFor(all, [], [], { allOff }).map });
         }
         if (String(key).startsWith(mine)) return null;

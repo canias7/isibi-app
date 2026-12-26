@@ -14,7 +14,7 @@
 //      (mfa-tries), Fly leftovers;
 //   3. share records coder-shared/<id>.json ({ uid, id }) and sent feedback coder-feedback/... (each names a uid);
 //   4. its connectors (2026-12-26; coder-mcp.mjs), which are kept beside coder/: connectors/<uid>.json (the list, with its
-//      sealed sign-ins), connectors/<uid>-settings.json, connectors/<uid>/..., and connectors/pending/<state>.json, a sign-in
+//      sealed sign-ins), connectors/<uid>-settings.json, connectors/<uid>/... (the Mates' own), and connectors/pending/<state>.json, a sign-in
 //      begun (whose it is stands in its sealed box). Only names of exactly these shapes: CONNECTOR_KEY.
 // Kept, always: Coder's app-wide config (KEEP: the push key pair coder/push/vapid.json), any loose file at the top of coder/,
 // coder-shared/'s sub-folders (the voice samples coder-shared/voice-samples/ and how often each Marketplace

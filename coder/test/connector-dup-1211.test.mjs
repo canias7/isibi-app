@@ -59,7 +59,7 @@ test("CD3 the runner sends this computer's web servers that are on, and lists th
 
 test("CD4 the Worker leaves the hidden one out and names it", () => {
   const src = readFileSync(join(here, "../src/coder-local.mjs"), "utf8");
-  assert.match(src, /hiddenByLocal\(await readConnectors\(bucket, uid\)/);
+  assert.match(src, /hiddenByLocal\(await readConnectors\(bucket, uid, sideOfChat\(meta\)\)/);
   assert.match(src, /connectorsHidden:/);
   assert.match(src, /connectorsOff: \[\.\.\.\(Array\.isArray\(m\.connectorsOff\)/);
 });

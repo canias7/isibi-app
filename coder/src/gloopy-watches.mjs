@@ -98,9 +98,9 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false }) {
     const n = d.added.length + d.gone.length;
     return { page: p.lines, news: n ? { n, data: "address: " + w.url + (d.added.length ? "\n\nnew on the page:\n" + d.added.slice(0, 60).join("\n") : "") + (d.gone.length ? "\n\nno longer on the page:\n" + d.gone.slice(0, 60).join("\n") : "") } : null };
   }
-  const f = appFor(w, await readConnectors(bucket, uid)); if (f.error) return { trouble: f.error };
+  const f = appFor(w, await readConnectors(bucket, uid, "mates")); if (f.error) return { trouble: f.error };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
-  const r = await callTool(env, bucket, uid, f.c.id, f.t.name, args, { fetchFn, now }).catch(() => null);
+  const r = await callTool(env, bucket, uid, f.c.id, f.t.name, args, { fetchFn, now, side: "mates" }).catch(() => null);
   if (!r) return { trouble: f.c.name + " could not be reached." };
   if (r.isError) return { trouble: /sign.?in|unauthori|expired|reconnect/i.test(r.text) ? "Connect " + f.c.name + " again in Plugins." : f.c.name + " didn't answer the way it should." };
   const items = itemsOf(r.text), got = newItems(w, items, first ? null : w.seen || {});
@@ -246,7 +246,7 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
 export const shownWatch = (w) => ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}) });
 /** Which kinds are ready to use, for the page's form: { mail: { ok, name } | { ok: false, why } … }. */
 async function appsReady(bucket, uid) {
-  const cs = await readConnectors(bucket, uid).catch(() => []), out = {};
+  const cs = await readConnectors(bucket, uid, "mates").catch(() => []), out = {};
   for (const k of ["mail", "calendar", "linear", "sentry", "pagerduty"]) { const f = appFor({ kind: k, on: ["new"] }, cs); out[k] = f.error ? { ok: false, why: f.error } : { ok: true, name: f.c.name }; }
   const g = await getJson(bucket, "coder/" + uid + "/github.json", null); out.github = g && g.login ? { ok: true, name: String(g.login) } : { ok: false, why: "Connect GitHub in Plugins first." };
   return out;

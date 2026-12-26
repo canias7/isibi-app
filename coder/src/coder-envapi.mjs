@@ -13,7 +13,7 @@ import { skillFile } from "./mate-skills.mjs";
 import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
 import { commentsNow } from "./coder-artifact-live.mjs";
-import { resourceCall, connectorWait } from "./coder-mcp.mjs";
+import { resourceCall, connectorWait, mateMeta, sideOfChat } from "./coder-mcp.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.mjs";
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
@@ -160,14 +160,14 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   // (A PRIVATE CHAT, 2026-12-19, container/coder-private.mjs: no record, and nothing of it is written here (privateView).
   // Pages, which would be kept with the chat, are refused in it.)
   const priv = isPrivateChat(id);
-  const meta = priv ? privateMeta(id) : await getJson(bucket, metaKey(uid, id), null);
+  const meta = mateMeta(priv ? privateMeta(id) : await getJson(bucket, metaKey(uid, id), null), request);
   if (!meta || meta.where !== "local") return answer({ error: "not a local chat" }, 403);
   const body = await bodyFields(request);
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   const action = String(body.action || "");
   if (priv) {
     if (PRIVATE_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a private chat. " + PRIVATE_NOT_KEPT }, 400);
-    bucket = privateView(bucket, uid, id);
+    bucket = privateView(bucket, uid, id, sideOfChat(meta));
   }
   // (Asked by an app from before 2026-12-24: GitHub is not connected for a local chat, and there is no token for its git, which then
   // goes with the person's own sign-in.)

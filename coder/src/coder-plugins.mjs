@@ -20,7 +20,7 @@
  * PAGE'S through /api/coder/plugins and /api/coder/owner-skills (handlePluginRoutes).
  */
 import { sharedFor, offHere } from "./team-shared.mjs";
-import { readConnectors, readConnectorSettings, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
+import { readConnectors, readConnectorSettings, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector, partSettings } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
 import { isPrivateChat } from "../container/coder-private.mjs";
 import { isKept } from "./coder-kept.mjs";
@@ -222,7 +222,7 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
   const list = await readPlugins(bucket, uid);
   if (list.some((x) => !x.marketplace && x.name === p.name)) return { ok: true, plugin: pluginOut(p, true), added: [], already: true, note: p.name + " is already installed. It is one of Coder's built-in plugins and updates with Coder." };
   if (list.length >= PLUGINS_MAX) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
-  // (Its connectors: added to the owner's list as not signed in yet; Connect in Connectors signs in. One already there is kept.)
+  // (Its connectors: added to Coder's own list, not the Mates' (2026-12-26), as not signed in yet; Connect in Connectors signs in. One already there is kept.)
   const added = [], connLeft = [];
   // (On the list as it is at the moment of writing: another connector added or signed in meanwhile stays. 2026-12-22.)
   if ((p.connectors || []).length) await changeConnectors(bucket, uid, (conns) => { added.length = connLeft.length = 0; for (const cn of p.connectors) {
@@ -230,7 +230,7 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
     const url = k && cleanUrl(k.url);
     if (!url || conns.some((x) => sameServer(x.url, url))) continue;
     if (conns.length >= CONNECTORS_MAX) { connLeft.push(k.name); continue; }
-    conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name });
+    conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name, mates: false });
     added.push(k.name);
   } return added.length ? conns : false; });
   let full = false;
@@ -383,11 +383,14 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   // anew (it asks to be signed in again), and a new one of a plugin that is off starts off. Before, the old address was kept and
   // the removed one stayed. One there is no room for is named, not dropped without a word.)
   const off = !!was && !isEnabled(was);
+  // (Taken off Coder's list: one the Mates have too, from before each had their own, stays theirs. 2026-12-26.)
+  const has = (x) => out.some((c) => c.name === x.name && sameServer(c.url, x.url));
+  for (const c of await readConnectors(bucket, uid)) if (c.fromPlugin === id && !has(c)) await removeConnector(bucket, uid, c.id);
   await changeConnectors(bucket, uid, (conns) => {
   added.length = connLeft.length = 0;
-  const stay = conns.filter((x) => x.fromPlugin !== id || out.some((c) => c.name === x.name && sameServer(c.url, x.url)));
-  let changed = stay.length !== conns.length;
-  for (const c of out) if (!stay.some((x) => x.fromPlugin === id && x.name === c.name)) { if (stay.length >= CONNECTORS_MAX) { connLeft.push(c.name); continue; } stay.push(off ? { ...c, disabled: true } : c); added.push(c.name); changed = true; }
+  const stay = conns.slice();
+  let changed = false;
+  for (const c of out) if (!stay.some((x) => x.fromPlugin === id && x.name === c.name)) { if (stay.length >= CONNECTORS_MAX) { connLeft.push(c.name); continue; } stay.push({ ...c, ...(off ? { disabled: true } : {}), mates: false }); added.push(c.name); changed = true; }
   return changed ? stay : false;
   });
   // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
@@ -480,7 +483,7 @@ export async function setPluginEnabled(bucket, uid, id, on, seen = []) {
   }
   const p = await changePlugin(bucket, uid, id, (x) => { x.enabled = on === true; });
   if (!p) return { error: "No installed plugin has that name." };
-  await changeConnectors(bucket, uid, (conns) => { let n = 0; for (const c of conns) if (c.fromPlugin === pluginId(p)) { c.disabled = !p.enabled; n++; } return n ? conns : false; });
+  await changeConnectors(bucket, uid, (conns) => { let n = 0; for (const c of conns) if (c.fromPlugin === pluginId(p)) { partSettings(c); c.disabled = !p.enabled; n++; } return n ? conns : false; });
   return { ok: true, enabled: p.enabled, ...(alsoOn.length ? { alsoOn } : {}) };
 }
 

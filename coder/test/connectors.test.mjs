@@ -117,7 +117,7 @@ test("MC4 (2026-11-10) a server that asks to sign in: its sign-in server is foun
   const r2 = await addConnector(env, b, "u1", { id: r.connector.id, nonce: "browser-nonce-123456", fetchFn: s.fetchFn });
   const state2 = new URL(r2.signIn).searchParams.get("state");
   const done = await finishSignIn(env, b, { state: state2, code: "the-code", nonce: "browser-nonce-123456", fetchFn: s.fetchFn });
-  assert.deepEqual(done, { uid: "u1", id: r.connector.id });
+  assert.deepEqual(done, { uid: "u1", id: r.connector.id, side: "coder", name: "Linear" });
   const [c] = await readConnectors(b, "u1");
   assert.equal(c.status, "ok");
   assert.equal(c.auth, "oauth");

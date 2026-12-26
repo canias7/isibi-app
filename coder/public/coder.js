@@ -607,7 +607,7 @@
    */
   async function storeTouch(id, p, limit) {
     const seen = STORE.seen.get(id) || [], used = storeUsed(p);
-    const body = { computer: p.computer || '', computerId: p.computerId || '', folder: p.folder || '', kind: p.kind || 'folder', ...(p.envId ? { env: p.envId } : {}), at: Number(p.at) || Date.now(), ...(used ? { used: true } : {}), archived: !!p.archived, ...(seen.length ? { seen } : {}) };
+    const body = { computer: p.computer || '', computerId: p.computerId || '', folder: p.folder || '', kind: p.kind || 'folder', ...(p.envId ? { env: p.envId } : {}), at: Number(p.at) || Date.now(), ...(used ? { used: true } : {}), ...(isGloopyHere(p) ? { mate: true } : {}), archived: !!p.archived, ...(seen.length ? { seen } : {}) };
     const r = await storeSrv(id, '/local-record', { method: 'POST', body: JSON.stringify(body), limit: limit || 8000 }).catch(() => null);
     if (!r || r.status !== 200 || !r.data || !r.data.project) { if (r && r.status === 404) STORE.told.delete(id); return null; }
     STORE.told.add(id); if (used) STORE.used.add(id);

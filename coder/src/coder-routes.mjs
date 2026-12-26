@@ -391,7 +391,8 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { whyNotConnected } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
@@ -1078,7 +1079,7 @@ const gloopyEntry = (m) => ({ id: m.id, name: nameNow(m, m.name), title: nameNow
 export const matesOf = async (bucket, uid) => (await gloopyChats(bucket, uid)).map(gloopyEntry).map(({ id, name, job, look }) => ({ id, name, job, look }));
 /** Whether the account's email or calendar is connected: has("email"). */
 async function hasOf(bucket, uid) {
-  const conns = await readConnectors(bucket, uid).catch(() => []);
+  const conns = await readConnectors(bucket, uid, "mates").catch(() => []);
   return (what) => conns.some((c) => (what === "email" ? /mail|outlook/i : /calendar|outlook/i).test(String((c && c.name) || "") + " " + String((c && c.url) || "")));
 }
 // (The last places are given one at a time, so several made at the same moment never come to more than the limit: who is being made is
@@ -2207,11 +2208,14 @@ export async function handleCoder(request, env, ctx, deps) {
     const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(MCP_COOKIE + "="));
     // (Started in the phone app: finished there, as GitHub's above.)
-    if (isAppNonce(await signInNonce(env, bucket, url.searchParams.get("state")))) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
-    if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed", 302);
-    try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); logoLater(d.uid, d.id, { icons: d.icons || [] }); }
-    catch { return Response.redirect(back + "?connector=failed", 302); }
-    return Response.redirect(back + "?connector=connected", 302);
+    // (`for=mates`: it goes back to the Mates' page, where it was begun. 2026-12-26.)
+    const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
+    if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
+    if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed" + whose, 302);
+    let id = "";
+    try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); id = d.id; logoLater(d.uid, d.id, { icons: d.icons || [] }); }
+    catch { return Response.redirect(back + "?connector=failed" + whose, 302); }
+    return Response.redirect(back + "?connector=connected" + (whose ? whose + "&id=" + id : ""), 302);
   }
 
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).
@@ -2370,48 +2374,50 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE PLATFORM (owner, 2026-11-10): list, add (with a key, none, or its own
   // sign-in), check again, remove. Never shows a sign-in or key.
+  // (`?for=mates`: the Mates' own; without it, Coder's. Each side has its list, its on and off and its permissions: coder-mcp.mjs SIDES. 2026-12-26.)
   if (parts[0] === "connectors") {
+    const side = sideFrom(url.searchParams.get("for")), out = (c, now = Date.now()) => connectorOut(c, uid, now, side);
     const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
     // (In a team: what it shares comes first in the list, and what its Owner has off can't be added or switched on.)
     const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
-    if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
+    if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }, side); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") {
-      const mine = await readConnectors(bucket, uid), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
+      const mine = await readConnectors(bucket, uid, side), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
       if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
-      return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: mine.map((c) => connectorOut(soon.includes(c.id) ? { ...c, logoAsk: now } : c, uid)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+      return json({ ok: true, for: side, allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: mine.map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     }
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
-      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
-      try { const d = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); logoLater(uid, d.id, { icons: d.icons || [] }); }
+      let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
+      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch { return json({ error: "The sign-in did not finish. Try again." }, 400); }
-      return json({ ok: true });
+      return json({ ok: true, for: done.side, id: done.id, name: done.name });
     }
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
-    if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
+    if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid, side)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
     if (shared && (body.disabled === false || !parts[2])) {
-      const at = cid ? ((await readConnectors(bucket, uid)).find((x) => x.id === cid) || {}).url : String(body.url || "");
+      const at = cid ? ((await readConnectors(bucket, uid, side)).find((x) => x.id === cid) || {}).url : String(body.url || "");
       if (at && connectorOff(shared, at, !!catalogEntryOf(at))) return json({ error: TEAM_OFF, teamOff: "connector" }, 403);
     }
     if (cid && parts[2] === "state") {
-      const c = await setConnectorState(bucket, uid, cid, { disabled: typeof body.disabled === "boolean" ? body.disabled : undefined, seen: body.seen === true });
-      return c ? json({ ok: true, connector: connectorOut(c, uid) }) : json({ error: "no such connector" }, 404);
+      const c = await setConnectorState(bucket, uid, cid, { disabled: typeof body.disabled === "boolean" ? body.disabled : undefined, seen: body.seen === true, side });
+      return c ? json({ ok: true, connector: out(c) }) : json({ error: "no such connector" }, 404);
     }
     if (cid && parts[2] === "perms") {
-      const c = await setPerms(bucket, uid, cid, { tool: String(body.tool || ""), group: String(body.group || ""), perm: body.perm });
-      return c ? json({ ok: true, connector: connectorOut(c, uid) }) : json({ error: "not changed" }, 400);
+      const c = await setPerms(bucket, uid, cid, { tool: String(body.tool || ""), group: String(body.group || ""), perm: body.perm, side });
+      return c ? json({ ok: true, connector: out(c) }) : json({ error: "not changed" }, 400);
     }
     const nonce = fromApp(request) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
-    try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, later: body.later === true, clientId: typeof body.clientId === "string" ? body.clientId : "", clientSecret: typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
-    catch (e) { if (e instanceof StoreError) throw e; return json({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
+    try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
+    catch (e) { if (e instanceof StoreError) throw e; return json({ error: side === "mates" ? whyNotConnected(e, { again: !!cid }) : String((e && e.message) || e).slice(0, 300) }, 400); }
     logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
-    const res = json({ ok: true, connector: connectorOut(r.connector, uid), ...(r.signIn ? { signIn: r.signIn } : {}) });
+    const res = json({ ok: true, connector: out(r.connector), ...(r.signIn ? { signIn: r.signIn } : {}) });
     if (r.signIn) {
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", MCP_COOKIE + "=" + nonce + "; Path=/api/coder/connectors; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
@@ -3143,7 +3149,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (@server:uri RESOURCE MENTIONS IN A LOCAL CHAT, 2026-12-09, as the cloud send route attaches them: `?mention=<the message>`,
       // the resources read with the account's sign-ins and attached; Claude Code's "@server:protocol://resource/path".)
       const said = String(url.searchParams.get("mention") || "").slice(0, 100_000);
-      const ref = said && MENTION_RE.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, mentionsOnly: true }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) })) : null;
+      const ref = said && MENTION_RE.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, mentionsOnly: true, side: meta.mate === true || url.searchParams.get("agent") === "gloopy" ? "mates" : "coder" }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) })) : null;
       // (THE ACCOUNT'S OWN SETTINGS, 2026-12-04: the Settings page's hooks and its choices that apply on the person's
       // computer, and the chat's /autocompact window, as a cloud turn is given them. The runner uses them with the files on
       // the computer: container/coder-local.mjs withAccount.)
@@ -3752,7 +3758,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // GET gives them as this chat sees them; POST { off: [connector ids], toolsOff: ["<id>:<tool>"] } saves them, from the next
   // message on.
   if (action === "connectors" && (request.method === "GET" || request.method === "POST")) {
-    const list = await readConnectors(bucket, uid);
+    // (A chat of a Mate's has the Mates' own; one on this computer says so itself.)
+    const side = sideOfChat(url.searchParams.get("for") === "mates" && meta.where === "local" ? { mate: true } : meta), list = await readConnectors(bucket, uid, side);
     if (request.method === "POST") {
       let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; }
       const ids = new Set(list.map((c) => c.id));
@@ -3765,7 +3772,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const off = Array.isArray(meta.connectorsOff) ? meta.connectorsOff : [], toolsOff = Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
     // (With ?q=, the Suggested connectors card's query: which of them, and which of the catalog's others, match it.)
     const q = request.method === "GET" ? String(url.searchParams.get("q") || "").slice(0, 100) : "";
-    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
+    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
       tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", on: !toolsOff.includes(c.id + ":" + t.name), blocked: (c.perms || {})[t.name] === "block" })) })) });
   }
   // THE OWNER'S ANSWER ON A CARD A STEP WAITS ON (Claude Code's permission prompt; a plan's approval), for the running job.
@@ -5335,7 +5342,7 @@ async function startGloopy(g) {
   // jobConnectors): every connector that is on, its tools but those Blocked, and their servers' instructions; each call goes
   // through this Worker with this job's pass, which adds the sign-in. Lists older than an hour are read again afterwards.
   const connOn = await jobConnectors(bucket, uid, id, next.turn, next, false);
-  if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true }).catch(() => {}));
+  if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true, side: "mates" }).catch(() => {}));
   let r;
   try {
     r = await post("/turn", { agent: "gloopy", ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
@@ -5883,10 +5890,11 @@ async function answerCard(g, action, body, meta, p) {
     } else {
       const which = await jobTool(bucket, uid, id, meta.turn, p.connector.tool);
       // (Set to Never on the Permissions page while its card waited, 2026-12-25: this once is no longer theirs to have meant; "always" is.)
-      const cn = which ? (await readConnectors(bucket, uid)).find((x) => x.id === which.id) : null, never = decision === "once" && !!(cn && cn.perms && cn.perms[which.tool] === "block");
+      const cn = which ? (await readConnectors(bucket, uid, "mates")).find((x) => x.id === which.id) : null, never = decision === "once" && !!(cn && cn.perms && cn.perms[which.tool] === "block");
+      const offNow = !!cn && (cn.disabled === true || (await readConnectorSettings(bucket, uid, "mates")).allOff);
       const always = decision === "always" && p.connector.every !== true && !!which;
-      if (always) await setPerms(bucket, uid, which.id, { tool: which.tool, perm: "allow" }).catch(() => null);
-      const r = never ? { text: "error: the owner set this tool to Never on the Permissions page", isError: true } : which ? await callTool(env, bucket, uid, which.id, which.tool, p.connector.args, { fetchFn: g.fetchFn || fetch }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
+      if (always) await setPerms(bucket, uid, which.id, { tool: which.tool, perm: "allow", side: "mates" }).catch(() => null);
+      const r = never ? { text: "error: the owner set this tool to Never on the Permissions page", isError: true } : offNow ? { text: "error: the owner switched this connector off on their Connectors page", isError: true } : which ? await callTool(env, bucket, uid, which.id, which.tool, p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates" }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
       const out = String((r && r.text) || "");
       const shown = out.length > CONNECTOR_NOTE_MAX ? out.slice(0, CONNECTOR_NOTE_MAX) + "\n…(cut: the answer was " + out.length.toLocaleString("en-US") + " characters)" : out;
@@ -6189,7 +6197,7 @@ async function gloopyPermissions(g) {
   const now = await readPermissions(bucket, uid);
   // (Each plugin connected, with its tools: the choices are the connector's own, the same Coder has; one nobody set is on Always
   // allow for Mate. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
-  const plugins = async () => (await readConnectors(bucket, uid)).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = unsetPerm(c, t) ? "allow" : permOf(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : asks ? "ask" : p, ...(asks ? { always: true } : {}) }; }) }));
+  const plugins = async () => (await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
   const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: team.perms } : {}) });
@@ -6198,9 +6206,9 @@ async function gloopyPermissions(g) {
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   // A PLUGIN'S TOOL: { plugin: its id, tool, mode }.
   if (typeof body.plugin === "string") {
-    const c = (await readConnectors(bucket, uid)).find((x) => x.id === body.plugin), t = c && (c.tools || []).find((x) => x.name === body.tool);
+    const c = (await readConnectors(bucket, uid, "mates")).find((x) => x.id === body.plugin), t = c && (c.tools || []).find((x) => x.name === body.tool);
     if (!t || !GLOOPY_MODES.includes(body.mode) || (body.mode === "allow" && asksAlways(c, t))) return json({ error: t ? "That can't be chosen for this tool." : "That plugin or tool is not there any more. Open this page again." }, 400);
-    await setPerms(bucket, uid, c.id, { tool: t.name, perm: body.mode === "deny" ? "block" : body.mode });
+    await setPerms(bucket, uid, c.id, { tool: t.name, perm: body.mode === "deny" ? "block" : body.mode, side: "mates" });
     return out(now);
   }
   const set = body.set && typeof body.set === "object" ? body.set : {};

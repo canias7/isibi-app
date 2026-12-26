@@ -22,9 +22,9 @@ export const LOCAL_ID = /^local-[a-z0-9]{8}$/;
  * The record's fields, and what each is for: which chat and computer (id, where, kept, computer, computerId); the folder, which
  * its permission rules are kept under and its row is named by (folder, name, kind, envId); its times and whether it was ever
  * used (at, used, archived); its pull request (pr, prs, prRepo, prHead, pushed); a question about its watched
- * pages (watchFull, noteAt); whether it is shared (visibility). The rest are the same for every local chat.
+ * pages (watchFull, noteAt); whether it is shared (visibility); that it is a Mate's, not which (mate: its connectors are the Mates' own, 2026-12-26). The rest are the same for every local chat.
  */
-export const RECORD_FIELDS = Object.freeze(["id", "where", "kept", "computer", "computerId", "folder", "name", "kind", "envId", "at", "used", "archived", "pr", "prs", "prRepo", "prHead", "pushed", "watchFull", "noteAt", "visibility", "repo", "base", "branch", "noRepo", "mode"]);
+export const RECORD_FIELDS = Object.freeze(["id", "where", "kept", "computer", "computerId", "folder", "name", "kind", "envId", "at", "used", "archived", "pr", "prs", "prRepo", "prHead", "pushed", "watchFull", "noteAt", "visibility", "mate", "repo", "base", "branch", "noRepo", "mode"]);
 /** The record as it is answered: only those fields, with no title and no turns (the computer has them). */
 export function keptView(meta) {
   const out = {};
@@ -33,7 +33,7 @@ export function keptView(meta) {
 }
 export const keptOn = (meta) => "This chat is kept on " + ((meta && meta.computer) || "another computer") + ". Open it in the desktop app there.";
 /** A new chat's small record. */
-export const keptMeta = (id, body, now = Date.now()) => { const m = localChatMeta(id, body, now); return m ? onlyRecord({ ...m, kept: KEPT }) : null; };
+export const keptMeta = (id, body, now = Date.now()) => { const m = localChatMeta(id, body, now); return m ? onlyRecord({ ...m, kept: KEPT, ...(body.mate === true || (body.gloopy && typeof body.gloopy === "object") ? { mate: true } : {}) }) : null; };
 function onlyRecord(m) { const out = {}; for (const k of RECORD_FIELDS) if (m[k] !== undefined) out[k] = m[k]; return out; }
 
 const key = (uid, id, f) => "coder/" + uid + "/" + id + "/" + f;
@@ -74,6 +74,7 @@ export async function keptRecord(bucket, uid, id, body, { drop, now = Date.now()
     if (typeof b.computer === "string" && b.computer.trim()) next.computer = b.computer.slice(0, 80);
     if (at > (Number(next.at) || 0)) next.at = at;
     if (b.used === true) next.used = true;
+    if (b.mate === true) next.mate = true;
     if (b.archived === true && !next.archived) next.archived = now;
     if (b.archived === false) delete next.archived;
     return JSON.stringify(next) === JSON.stringify(cur) ? undefined : next;

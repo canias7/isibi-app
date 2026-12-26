@@ -156,7 +156,7 @@ test("MR6 a server's list_changed is heard and its connector's lists are read ag
   assert.ok(s.lists() > before, "its lists read again");
   assert.equal((await MCP.readConnectors(b, "u1"))[0].listChanged, undefined);
   assert.equal(await MCP.refreshChanged(KEY, b, "u1", { fetchFn: s.fetchFn }), 0);
-  assert.match(readFileSync(HERE("src/coder-local.mjs"), "utf8"), /await refreshChanged\(env, bucket, uid, \{ fetchFn, now \}\)/);
+  assert.match(readFileSync(HERE("src/coder-local.mjs"), "utf8"), /await refreshChanged\(env, bucket, uid, \{ fetchFn, now, side: sideOfChat\(meta\) \}\)/);
 });
 
 test("MR7 @server:uri in a local chat: local-setup ?mention= reads and attaches the resources (mentions only, never / commands); the page sends them and shows the message as typed", async () => {

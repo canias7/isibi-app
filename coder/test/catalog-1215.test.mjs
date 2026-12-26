@@ -61,7 +61,7 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   for (const n of REMOVED) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n) && !CATALOG_LATER.some((k) => k.name === n), n);
   for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
   const routes = read("src/coder-routes.mjs");
-  assert.match(routes, /connectors: mine\.map\(\(c\) => connectorOut\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, uid\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
+  assert.match(routes, /connectors: mine\.map\(\(c\) => out\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, now\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
   assert.doesNotMatch(routes, /CATALOG_LATER/);
 });
 

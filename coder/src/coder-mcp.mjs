@@ -98,33 +98,107 @@ const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMet
 
 const goodList = (v) => (Array.isArray(v) ? v.filter((c) => c && typeof c.id === "string" && typeof c.url === "string") : []);
 /**
+ * CODER'S AND THE MATES' OWN (2026-12-26). Each side has its own connectors, with its own on and off and its own Allow, Ask and Never; the
+ * same tool may be on both, also with two accounts of it. Until then one list was everybody's, so nothing kept is moved or rewritten:
+ *   connectors/<uid>.json          Coder's list, as it always was. A record here says in `mates` how it stands with the Mates:
+ *                                    nothing      from before: theirs too, with Coder's settings, until one side changes any
+ *                                    { … }        theirs too, with these settings of their own (disabled, perms, changes)
+ *                                    false        Coder's alone
+ *   connectors/<uid>/mates.json    the ones only the Mates have, each a plain record
+ * One on both sides has one sign-in (a refresh token used by two copies would break), so it goes only when the last side lets go of it.
+ * Every reader and caller says which side it is (`side`, "coder" when it doesn't); one that isn't that side's is not there for it, whatever
+ * id or name is asked for. A Worker from before reads the first file alone: it shows Coder's list and loses nothing of either.
+ */
+export const SIDES = Object.freeze(["coder", "mates"]);
+export const sideFrom = (v) => (v === "mates" ? "mates" : "coder");
+/** Whose connectors a chat uses: a Mate's (in the cloud its record says so; on a computer its record, or its runner), else Coder's. */
+export const sideOfChat = (meta) => (meta && (meta.kind === "gloopy" || meta.mate === true) ? "mates" : "coder");
+/** How a Mate's runner on the person's computer says what it is (container/coder-local.mjs). */
+export const MATE_HEADER = "x-coder-mate";
+/** A local chat's record as its request says it: a Mate's when its runner does. (It only ever takes Coder's connectors away.) */
+export const mateMeta = (meta, request) => (meta && meta.where === "local" && request.headers.get(MATE_HEADER) === "1" ? { ...meta, mate: true } : meta);
+export const matesKey = (uid) => "connectors/" + uid + "/mates.json";
+/** A record as one side has it: null when it isn't that side's. */
+function seenBy(c, side) {
+  const { mates, ...rest } = c;
+  if (side !== "mates") return rest;
+  if (mates === false) return null;
+  return mates && typeof mates === "object" ? { ...rest, disabled: mates.disabled === true, perms: { ...(mates.perms || {}) }, changes: mates.changes || undefined } : rest;
+}
+/** Before a setting of a shared one changes: the Mates' own copy of its settings, as they are now. */
+export function partSettings(c) { if (c.mates === undefined || c.mates === null) c.mates = { disabled: c.disabled === true, perms: { ...(c.perms || {}) }, ...(c.changes ? { changes: c.changes } : {}) }; }
+const rawList = async (bucket, key) => goodList((await readJson(bucket, key, [])).value);
+/** One side's records, `from` their list in the bucket. */
+async function sideList(bucket, uid, side) {
+  const base = (await rawList(bucket, listKey(uid))).map((c) => seenBy(c, side)).filter(Boolean);
+  if (side !== "mates") return base;
+  const own = await rawList(bucket, matesKey(uid));
+  return [...base, ...own.filter((c) => !base.some((x) => x.id === c.id)).map((c) => seenBy(c, "coder"))];
+}
+/**
  * A person's connectors. A list that could not be read throws (2026-12-22): it was taken for "no connectors", so the page
  * showed none, and adding one at that moment wrote a list with only the new one, every other connector and its sign-in gone.
  */
-export const readConnectors = async (bucket, uid) => connectorsHere(bucket, uid, goodList((await readJson(bucket, listKey(uid), [])).value), (url) => !!catalogEntryOf(url)); // (in a team, less what its owner has off)
+export const readConnectors = async (bucket, uid, side = "coder") => connectorsHere(bucket, uid, await sideList(bucket, uid, side), (url) => !!catalogEntryOf(url)); // (in a team, less what its owner has off)
 export const writeConnectors = (bucket, uid, list) => putJson(bucket, listKey(uid), list.slice(0, CONNECTORS_MAX));
 /**
  * THE LIST CHANGED AS IT IS AT THE MOMENT OF WRITING (2026-12-22): `fn(list)` changes the list it is given, or gives a new one;
  * `false` leaves it alone. Before, each change wrote back the list it had read a moment (or a server's slow answer) earlier:
  * two added at once left one, and checking a connector again put back the sign-in a refresh had just replaced.
  */
-export async function changeConnectors(bucket, uid, fn) {
+export const changeConnectors = (bucket, uid, fn) => changeList(bucket, uid, listKey(uid), fn, CONNECTORS_MAX);
+async function changeList(bucket, uid, key, fn, most, { keepLogos = [] } = {}) {
   // (A connector that goes, or gets a new logo, takes our copy of the old one with it: whoever took it off the list.)
   let logos = [];
-  const r = await updateJson(bucket, listKey(uid), (v) => { const list = goodList(v); logos = list.map((c) => c.logoName).filter(Boolean); const x = fn(list); return x === false ? undefined : (Array.isArray(x) ? x : list).slice(0, CONNECTORS_MAX); }, { fallback: [], tries: 10 });
+  const r = await updateJson(bucket, key, (v) => { const list = goodList(v); logos = list.map((c) => c.logoName).filter(Boolean); const x = fn(list); return x === false ? undefined : (Array.isArray(x) ? x : list).slice(0, most); }, { fallback: [], tries: 10 });
   const now = goodList(r.value);
-  for (const n of logos) if (!now.some((c) => c.logoName === n)) await dropLogo(bucket, uid, n);
+  for (const n of logos) if (!keepLogos.includes(n) && !now.some((c) => c.logoName === n)) await dropLogo(bucket, uid, n);
   return now;
 }
-/** One connector changed on the list as it is now; the connector, or null when it is no longer there (or `fn` gave false). */
+const changeMates = (bucket, uid, fn, o) => changeList(bucket, uid, matesKey(uid), fn, CONNECTORS_MAX * 2, o);
+/**
+ * One connector's record changed on the list as it is now, whichever side has it: the record, or null when it is no longer there (or `fn`
+ * gave false). What its server and its sign-in say is one for both sides; a setting is changed by changeSetting.
+ */
 export async function changeConnector(bucket, uid, id, fn) {
-  let out = null;
-  await changeConnectors(bucket, uid, (list) => { out = list.find((x) => x.id === id) || null; if (!out || fn(out) === false) { out = null; return false; } return undefined; });
+  let out = null, there = false;
+  const one = (list) => { out = list.find((x) => x.id === id) || null; there = there || !!out; if (!out || fn(out) === false) { out = null; return false; } return undefined; };
+  await changeConnectors(bucket, uid, one);
+  if (!there) await changeMates(bucket, uid, one);
+  return out;
+}
+/** Every record `fn(c)` changes (false: left alone), on both lists. */
+async function changeEach(bucket, uid, side, fn) {
+  const all = (list) => { let n = 0; for (const c of list) if (fn(c) !== false) n++; return n ? undefined : false; };
+  await changeConnectors(bucket, uid, all);
+  if (side === "mates") await changeMates(bucket, uid, all);
+}
+/** One side's own settings of a connector (disabled, perms, changes) changed: `fn(settings, record)`. The connector as that side has it, or null. */
+async function changeSetting(bucket, uid, id, side, fn) {
+  let out = null, there = false;
+  await changeConnectors(bucket, uid, (list) => {
+    out = null;
+    const c = list.find((x) => x.id === id);
+    if (!c || (side === "mates" && c.mates === false)) return false;
+    there = true; partSettings(c);
+    if (fn(side === "mates" ? c.mates : c, c) === false) return false;
+    out = seenBy(c, side);
+    return undefined;
+  });
+  if (there || side !== "mates") return out;
+  await changeMates(bucket, uid, (list) => { out = null; const c = list.find((x) => x.id === id); if (!c || fn(c, c) === false) return false; out = seenBy(c, "coder"); return undefined; });
   return out;
 }
 /** What reading a connector's server again finds, put on its record as it is now (its switches and permissions are left alone). */
 const FOUND = ["tools", "toolsAt", "changes", "instructions", "prompts", "resources", "hasResources", "skills", "era", "netErrors", "status", "error"];
-const putFound = (to, from, more = []) => { for (const k of [...FOUND, ...more]) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
+const putFound = (to, from, more = []) => { matesChanges(to, from.tools); for (const k of [...FOUND, ...more]) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
+
+/** (The Mates' own note of what changed in its tools, kept apart from Coder's once their settings are.) */
+function matesChanges(c, tools) {
+  if (!c.mates || typeof c.mates !== "object" || !Array.isArray(c.tools) || !c.tools.length || !Array.isArray(tools) || tools === c.tools) return;
+  const d = toolChanges(c.tools, tools, c.mates.changes);
+  if (d.added.length || d.removed.length || d.changed.length) c.mates.changes = d; else delete c.mates.changes;
+}
 
 // ── TOOL PERMISSIONS, LIKE CLAUDE'S (owner, 2026-11-11, a screenshot of Claude's connector page: "Like this look"): each tool
 // is Allow, Needs approval or Block; read-only tools start on Allow, the others on Needs approval. Block: never offered.
@@ -137,16 +211,16 @@ export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((
 export const unsetPerm = (c, t) => !PERMS.includes(c && c.perms && c.perms[t.name]);
 
 /** Set one tool's permission, or a whole group's ("read" or "write"). Gives the connector, or null. */
-export async function setPerms(bucket, uid, id, { tool = "", group = "", perm }) {
+export async function setPerms(bucket, uid, id, { tool = "", group = "", perm, side = "coder" }) {
   if (!PERMS.includes(perm)) return null;
-  return changeConnector(bucket, uid, id, (c) => {
-  const perms = { ...(c.perms || {}) };
+  return changeSetting(bucket, uid, id, side, (mine, c) => {
+  const perms = { ...(mine.perms || {}) };
   // (A TOOL ITS MAKER MARKED ALWAYS-ASK, anthropic/requiresUserInteraction, like placing a trade: never Always allow, the
   // owner 2026-12-15 (Permissions page, Connectors: greyed out). Asked for that one alone, nothing changes; in a group, it
   // is left as it is.)
   if (tool && perm === "allow" && (c.tools || []).some((t) => t.name === tool && t.always)) return false;
   for (const t of c.tools || []) if (t.name === tool || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) { if (perm === "allow" && t.always) continue; perms[t.name] = perm; }
-  c.perms = perms;
+  mine.perms = perms;
   });
 }
 
@@ -230,20 +304,32 @@ export function toolChanges(before, after, kept = null) {
 }
 /** The owner's own connector settings: allOff turns every connector off for every chat (Claude Code: a deny rule "mcp__*"). */
 export const settingsKeyOf = (uid) => "connectors/" + uid + "-settings.json";
-export async function readConnectorSettings(bucket, uid) { const v = await getJson(bucket, settingsKeyOf(uid), {}); return { allOff: v && v.allOff === true }; }
-export async function writeConnectorSettings(bucket, uid, v) { await putJson(bucket, settingsKeyOf(uid), { allOff: v.allOff === true }); }
+/** The Mates' own (2026-12-26): until either side changes it, the one from before holds for both. */
+export const matesSettingsKey = (uid) => "connectors/" + uid + "/mates-settings.json";
+export async function readConnectorSettings(bucket, uid, side = "coder") {
+  const own = side === "mates" ? await getJson(bucket, matesSettingsKey(uid), null) : null, v = own || (await getJson(bucket, settingsKeyOf(uid), {}));
+  return { allOff: v && v.allOff === true };
+}
+export async function writeConnectorSettings(bucket, uid, v, side = "coder") {
+  if (side === "mates") return void (await putJson(bucket, matesSettingsKey(uid), { allOff: v.allOff === true }));
+  const was = (await readJson(bucket, settingsKeyOf(uid), {})).value;
+  await updateJson(bucket, matesSettingsKey(uid), (o, found) => (found ? undefined : { allOff: !!was && was.allOff === true }), { fallback: null });
+  await putJson(bucket, settingsKeyOf(uid), { allOff: v.allOff === true });
+}
 /** Switch a whole connector off or on (Claude's "disabled"), or mark its tool changes seen. */
-export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
-  return changeConnector(bucket, uid, id, (c) => {
+export async function setConnectorState(bucket, uid, id, { disabled, seen, side = "coder" }) {
+  return changeSetting(bucket, uid, id, side, (c) => {
     if (typeof disabled === "boolean") c.disabled = disabled;
     if (seen === true) delete c.changes;
   });
 }
 
 /** What the page is shown of a connector: never its sign-in. */
-export function connectorOut(c, uid = "", now = Date.now()) {
-  const k = catalogEntryOf(c.url);
-  return { id: c.id, name: c.name, url: c.url, ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+// (`side`: for the Mates a tool nobody chose for is on Allow, and one that asks every time on Ask: as their Permissions page says.)
+export const mateMode = (c, t) => { const p = unsetPerm(c, t) ? "allow" : permOf(c, t); return p !== "block" && asksAlways(c, t) ? "ask" : p; };
+export function connectorOut(c, uid = "", now = Date.now(), side = "coder") {
+  const k = catalogEntryOf(c.url), mates = side === "mates";
+  return { id: c.id, name: c.name, url: c.url, ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: mates ? mateMode(c, t) : permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always || (mates && asksAlways(c, t)) ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -1095,7 +1181,7 @@ export async function pkce() {
 }
 
 /** Starts a sign-in: keeps what the callback needs (sealed), and gives the address to send the person to. */
-export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce, fetchFn = fetch, now = Date.now() }) {
+export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce, side = "coder", fetchFn = fetch, now = Date.now() }) {
   let had = "";
   if (connector.auth === "oauth" && connector.box) { try { had = String((await unseal(env, connector.box)).oauth.scopes || ""); } catch { had = ""; } }
   const where = await discover(connector.url, wwwAuth, { fetchFn, scopes: connector.scopes || "", had });
@@ -1109,7 +1195,7 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   if (client.secret && where.postOnly && client.post === undefined) client.post = true;
   const { verifier, challenge } = await pkce();
   const state = rand(24);
-  await putJson(bucket, pendingKey(state), { box: await seal(env, { uid, id: connector.id, verifier, client, where, redirect, nonce, until: now + PENDING_MS }) });
+  await putJson(bucket, pendingKey(state), { box: await seal(env, { uid, id: connector.id, side, verifier, client, where, redirect, nonce, until: now + PENDING_MS }) });
   const u = new URL(where.authorize);
   u.searchParams.set("response_type", "code");
   u.searchParams.set("client_id", client.id);
@@ -1139,13 +1225,14 @@ async function tokenCall(endpoint, form, client, fetchFn) {
 }
 const tokenRecord = (j, now, old = {}) => ({ access: String(j.access_token), refresh: j.refresh_token ? String(j.refresh_token) : old.refresh || "", expires: Number(j.expires_in) > 0 ? now + Number(j.expires_in) * 1000 : 0 });
 
-/** The sign-in's return: the code for a token. Gives { uid, id } of the connector now signed in, or throws. */
-/** The random value a sign-in was started with, without using the sign-in up ("" when there is none). */
-export async function signInNonce(env, bucket, state) {
-  if (!/^[\w-]{20,64}$/.test(String(state || ""))) return "";
+/** The random value a sign-in was started with ("" when there is none), and whose it is, without using the sign-in up. */
+export async function signInNow(env, bucket, state) {
+  if (!/^[\w-]{20,64}$/.test(String(state || ""))) return { nonce: "", side: "coder" };
   const raw = await getJson(bucket, pendingKey(state), null);
-  try { return String(((raw && raw.box && (await unseal(env, raw.box))) || {}).nonce || ""); } catch { return ""; }
+  try { const p = (raw && raw.box && (await unseal(env, raw.box))) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side) }; } catch { return { nonce: "", side: "coder" }; }
 }
+export const signInNonce = async (env, bucket, state) => (await signInNow(env, bucket, state)).nonce;
+/** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws. */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
 // sign-in the app itself started, and only for the account that started it.)
 export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", appFor = "", fetchFn = fetch, now = Date.now() }) {
@@ -1159,8 +1246,8 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   if (appFor ? !isAppNonce(p.nonce) || p.uid !== appFor : !p.nonce || p.nonce !== nonce) throw new Error("finish the sign-in in the browser that started it");
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
-  const list = await readConnectors(bucket, p.uid);
-  const c = list.find((x) => x.id === p.id);
+  // (Its side let go of it meanwhile: not signed in for the other.)
+  const side = sideFrom(p.side), c = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id);
   if (!c) throw new Error("that connector was removed");
   c.auth = "oauth";
   c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, ...(p.where.scopes ? { scopes: p.where.scopes } : {}) } });
@@ -1170,10 +1257,11 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   // credentials could not be saved: noteAuth, read with the next message. 2026-11-27.)
   let saved = null;
   try { saved = await changeConnector(bucket, p.uid, c.id, (x) => { putFound(x, c, ["auth", "box"]); delete x.needScope; }); }
-  catch (e) { await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
+  catch (e) { if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
   if (!saved) throw new Error("that connector was removed");
-  await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
-  return { uid: p.uid, id: c.id, ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };
+  // (For Coder's Notification hooks; a Mate has none.)
+  if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
+  return { uid: p.uid, id: c.id, side, name: c.name, ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };
 }
 /** The owner's recent sign-in outcomes (the newest 10), for Notification hooks (coder-hookfacts.mjs). */
 export const authNotesKey = (uid) => "connectors/" + uid + "/auth-notes.json";
@@ -1243,12 +1331,12 @@ export const declaresResources = (c) => !!c && (c.hasResources === true || (c.ha
 async function markListChanged(bucket, uid, id) {
   await changeConnector(bucket, uid, id, (mine) => { if (mine.listChanged === true) return false; mine.listChanged = true; return undefined; });
 }
-export async function refreshChanged(env, bucket, uid, { fetchFn = fetch, now = Date.now() } = {}) {
-  if (!(await readConnectors(bucket, uid)).some((c) => c.listChanged === true)) return 0;
-  let marked = [];
-  await changeConnectors(bucket, uid, (list) => { marked = list.filter((c) => c.listChanged === true); if (!marked.length) return false; for (const c of marked) delete c.listChanged; return undefined; });
-  for (const c of marked) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
-  return marked.length;
+export async function refreshChanged(env, bucket, uid, { fetchFn = fetch, now = Date.now(), side = "coder" } = {}) {
+  if (!(await readConnectors(bucket, uid, side)).some((c) => c.listChanged === true)) return 0;
+  const marked = new Set();
+  await changeEach(bucket, uid, side, (c) => { if (c.listChanged !== true || (side === "mates" && c.mates === false)) return false; marked.add(c.id); delete c.listChanged; return undefined; });
+  for (const id of marked) await refreshTools(env, bucket, uid, { fetchFn, now, only: id, force: true, side }).catch(() => {});
+  return marked.size;
 }
 /**
  * A CALL'S SESSION ON THE CONNECTION CODER KEEPS FOR A CONNECTOR (a tool call, an mcp_tool hook's, a prompt, a resource): built
@@ -1293,10 +1381,12 @@ async function keptSession(bucket, uid, c, token, steps, opts, { fresh = false }
  * Adds (or re-checks) a connector: with a key, or none, its tools are read now; a server that asks to sign in gives
  * { signIn: address } for the page to open.
  */
+/** (Why a sign-in could not be begun, told from why the server could not be read: `signIn`. mate-connectors.mjs.) */
+const noSignIn = (e) => { throw e && typeof e === "object" ? Object.assign(e, { signIn: true }) : e; };
 /** The most characters a connector's key may have. */
 export const KEY_MAX = 4000;
-export async function addConnector(env, bucket, uid, { name, url, key = "", id = "", nonce = "", later = false, clientId = "", clientSecret = "", scopes = "", fetchFn = fetch, now = Date.now() }) {
-  const list = await readConnectors(bucket, uid);
+export async function addConnector(env, bucket, uid, { name, url, key = "", id = "", nonce = "", later = false, clientId = "", clientSecret = "", scopes = "", side = "coder", fetchFn = fetch, now = Date.now() }) {
+  const list = await readConnectors(bucket, uid, side);
   let c = id ? list.find((x) => x.id === id) : null;
   if (id && !c) throw new Error("no such connector");
   if (!c) {
@@ -1325,15 +1415,23 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   if (k.length > KEY_MAX) throw new Error("that key is " + k.length.toLocaleString("en-US") + " characters; a key can have at most " + KEY_MAX.toLocaleString("en-US"));
   if (/[^\x20-\x7e\x80-\xff]/.test(k)) throw new Error("that key holds a line break or a character a key can't have: copy it again");
   // (Saved onto the list as it is then: a new one added, one checked again given what was found, unless it was removed meanwhile.)
-  const save = () => changeConnectors(bucket, uid, (now2) => {
-    const mine = now2.find((x) => x.id === c.id);
-    if (mine) { putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])]); return undefined; }
-    if (id) return false;
-    if (now2.length >= CONNECTORS_MAX) throw new Error("at most " + CONNECTORS_MAX + " connectors");
-    if (now2.some((x) => sameServer(x.url, c.url))) throw new Error("that MCP server is already on your list");
-    now2.push(c);
-    return undefined;
-  });
+  let kept = !!id;
+  const save = async () => {
+    if (kept && (await changeConnector(bucket, uid, c.id, (mine) => putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])])))) return;
+    if (kept) return;
+    // (A new one is this side's alone. The ones the Mates share with Coder are on Coder's list, so they are counted with theirs here.)
+    const beside = side === "mates" ? (await rawList(bucket, listKey(uid))).filter((x) => x.mates !== false) : [];
+    const put = (now2) => {
+      const all = [...beside, ...now2];
+      if (all.some((x) => x.id === c.id)) return false;
+      if (all.length >= CONNECTORS_MAX) throw new Error("at most " + CONNECTORS_MAX + " connectors");
+      if (all.some((x) => sameServer(x.url, c.url))) throw new Error("that MCP server is already on your list");
+      now2.push(side === "mates" ? c : { ...c, mates: false });
+      return undefined;
+    };
+    await (side === "mates" ? changeMates : changeConnectors)(bucket, uid, put);
+    kept = true;
+  };
   if (k) { c.auth = "key"; c.box = await seal(env, { key: k }); }
   let token = "";
   try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch { token = ""; }
@@ -1345,7 +1443,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       let fresh = "";
       try { fresh = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true }); } catch { fresh = ""; }
       if (!fresh) throw e;
-      const again = await readConnectors(bucket, uid);
+      const again = await readConnectors(bucket, uid, side);
       const mine = again.find((x) => x.id === c.id);
       if (mine) c.box = mine.box;
       c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era);
@@ -1354,7 +1452,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     await save();
     if (wantsSignIn && (!token || c.needScope) && !k && !later) {
       let signIn = "";
-      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: c.needScope || "", nonce, fetchFn, now }); } catch { signIn = ""; }
+      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: c.needScope || "", nonce, side, fetchFn, now }); } catch { signIn = ""; }
       if (signIn) return { connector: c, signIn };
     }
     return { connector: c };
@@ -1362,11 +1460,13 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     // (A connector that signs in with a key, Render's, never opens a sign-in: a new key is asked for instead.)
     if (e instanceof NeedsSignIn && !k && c.auth !== "key") {
       c.status = "auth"; c.error = "";
+      // (A new one of the Mates' whose sign-in can't be started is not kept: they have no page that asks for an app's own codes.)
+      if (side === "mates" && !id && !later) { const signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: e.header, nonce, side, fetchFn, now }).catch(noSignIn); await save(); return { connector: c, signIn }; }
       await save();
       // "SIGN IN WHEN NEEDED" (Claude's custom connector choice): kept on the list, signed in from its page or when a chat
       // needs it.
       if (later) return { connector: c };
-      return { connector: c, signIn: await startSignIn(env, bucket, { uid, connector: c, wwwAuth: e.header, nonce, fetchFn, now }) };
+      return { connector: c, signIn: await startSignIn(env, bucket, { uid, connector: c, wwwAuth: e.header, nonce, side, fetchFn, now }).catch(noSignIn) };
     }
     // A new one that does not work is not kept.
     if (!id) throw e instanceof NeedsSignIn ? new Error("the MCP server refused that key") : e;
@@ -1384,8 +1484,8 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
  */
 export const TOOLS_FRESH_MS = 60 * 60 * 1000;
 // (`logos`: said by the callers nobody waits for; a connector read again is then looked at for its logo, lookLogo.)
-export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Date.now(), only = "", force = false, logos = false } = {}) {
-  const list = await readConnectors(bucket, uid);
+export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Date.now(), only = "", force = false, logos = false, side = "coder" } = {}) {
+  const list = await readConnectors(bucket, uid, side);
   // (The ones read again here: their connection's protocol is the newest; any other's is as saved now, a call's included.)
   const reread = new Set();
   let changed = false;
@@ -1400,7 +1500,7 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
   }
   if (changed) {
     // The latest of each (a refreshed login saved meanwhile is kept).
-    await changeConnectors(bucket, uid, (fresh) => { for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } } });
+    await changeEach(bucket, uid, side, (c) => { const mine = list.find((x) => x.id === c.id); if (!mine) return false; matesChanges(c, mine.tools); { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } return undefined; });
   }
   if (logos) for (const c of list) if (reread.has(c.id)) await lookLogo(bucket, uid, c.id, { icons: c.tools.icons, fetchFn, now });
   return changed;
@@ -1415,7 +1515,7 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
 export const LOGO_SOON_MS = 2 * 60_000, LOGO_DAY_MS = 24 * 60 * 60_000, LOGO_OLD_MS = 30 * LOGO_DAY_MS;
 export async function lookLogo(bucket, uid, id, { icons = null, again = false, fetchFn = fetch, now = Date.now() } = {}) {
   try {
-    const c = (await readConnectors(bucket, uid)).find((x) => x.id === id);
+    const c = [...(await rawList(bucket, listKey(uid))), ...(await rawList(bucket, matesKey(uid)))].find((x) => x.id === id);
     if (!c || logoOf(c.url)) return false;
     const was = c.logoLook || null, said = Array.isArray(icons) ? (icons.length ? await sumOf(JSON.stringify(icons.map((x) => x.src))) : "") : was ? was.said : "", age = was ? now - was.at : 0;
     if (was && !(said !== was.said && (!was.said || age >= LOGO_DAY_MS)) && !(age >= LOGO_OLD_MS) && !(again && !c.logoName && age >= 60_000)) return false;
@@ -1440,25 +1540,47 @@ const neverLooked = (c, now) => !c.logoLook && !catalogEntryOf(c.url) && !logoOf
 export const unlooked = (list, now = Date.now()) => list.filter((c) => neverLooked(c, now)).slice(0, LOOKS_MAX).map((c) => c.id);
 export async function lookUnlooked(bucket, uid, ids, { fetchFn = fetch, now = Date.now() } = {}) {
   try {
-    let mine = [];
-    await changeConnectors(bucket, uid, (list) => { const l = list.filter((c) => ids.includes(c.id) && neverLooked(c, now)); for (const c of l) c.logoAsk = now; mine = l.map((c) => c.id); return l.length ? undefined : false; });
+    const asked = new Set();
+    await changeEach(bucket, uid, "mates", (c) => { if (!ids.includes(c.id) || !neverLooked(c, now)) return false; c.logoAsk = now; asked.add(c.id); return undefined; });
+    const mine = [...asked];
     await Promise.all(Array.from({ length: LANES }, async () => { for (let id; (id = mine.shift());) await lookLogo(bucket, uid, id, { fetchFn, now }); }));
   } catch (e) { console.log("connector logos: " + String((e && e.message) || e).slice(0, 120)); }
 }
 
-export async function removeConnector(bucket, uid, id) {
+/**
+ * ONE SIDE LETS GO OF A CONNECTOR. The other's stays as it is, with the sign-in; with nobody left it goes, its sign-in too. One Coder lets
+ * go of and the Mates keep moves to their list: written there first, then taken off here as it is at that moment (a sign-in refreshed in
+ * between goes with it), so it is never nowhere.
+ */
+export async function removeConnector(bucket, uid, id, side = "coder") {
   let gone = false;
-  await changeConnectors(bucket, uid, (list) => { const next = list.filter((x) => x.id !== id); gone = next.length !== list.length; return gone ? next : false; });
+  if (side === "mates") {
+    await changeConnectors(bucket, uid, (list) => { const c = list.find((x) => x.id === id); gone = !!c && c.mates !== false; if (!gone) return false; c.mates = false; return undefined; });
+    let own = false;
+    await changeMates(bucket, uid, (list) => { const next = list.filter((x) => x.id !== id); own = next.length !== list.length; return own ? next : false; }, gone ? { keepLogos: await logosOf(bucket, listKey(uid)) } : {});
+    return gone || own;
+  }
+  const had = (await rawList(bucket, listKey(uid))).find((x) => x.id === id);
+  if (!had) return false;
+  const theirs = (c) => (c.mates === false ? null : seenBy(c, "mates"));
+  const hand = (c) => changeMates(bucket, uid, (list) => { const rest = list.filter((x) => x.id !== id); return c ? [...rest, c] : rest.length === list.length ? false : rest; }, { keepLogos: had.logoName ? [had.logoName] : [] });
+  const first = theirs(had);
+  if (first) await hand(first);
+  let last = null;
+  await changeConnectors1(bucket, uid, id, (c) => { gone = true; last = theirs(c); }, first ? (had.logoName ? [had.logoName] : []) : []);
+  if (gone && JSON.stringify(last) !== JSON.stringify(first)) await hand(last);
   return gone;
 }
+const logosOf = async (bucket, key) => (await rawList(bucket, key)).map((c) => c.logoName).filter(Boolean);
+const changeConnectors1 = (bucket, uid, id, fn, keepLogos) => changeList(bucket, uid, listKey(uid), (list) => { const c = list.find((x) => x.id === id); if (!c) return false; fn(c); return list.filter((x) => x !== c); }, CONNECTORS_MAX, { keepLogos });
 
 /**
  * One tool call for a job: the sign-in added here (refreshed and tried once more on a 401). `ask`: the job's way to ask the
  * owner the server's questions (src/coder-elicit.mjs), or null: then a question is cancelled. `roots`: the chat's working
  * folders, the session's roots (a server's roots/list).
  */
-export async function callTool(env, bucket, uid, connectorId, tool, args, { fetchFn = fetch, now = Date.now(), ask = null, roots = [], wait = null, probeMs = 0, extraHeaders = null } = {}) {
-  const list = await readConnectors(bucket, uid);
+export async function callTool(env, bucket, uid, connectorId, tool, args, { fetchFn = fetch, now = Date.now(), ask = null, roots = [], wait = null, probeMs = 0, extraHeaders = null, side = "coder" } = {}) {
+  const list = await readConnectors(bucket, uid, side);
   const c = list.find((x) => x.id === connectorId);
   if (!c) return { text: "error: that connector was removed", isError: true };
   let meta = (c.tools || []).find((t) => t.name === tool) || {};
@@ -1493,8 +1615,8 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     try { r = await send(false); }
     catch (e) {
       if (e && e.rpcCode === HEADER_MISMATCH) {
-        await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
-        const fresh = (await readConnectors(bucket, uid)).find((x) => x.id === c.id);
+        await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
+        const fresh = (await readConnectors(bucket, uid, side)).find((x) => x.id === c.id);
         meta = (fresh && (fresh.tools || []).find((t) => t.name === tool)) || meta;
         if (fresh) { keepVerdict(c, verdictOf(fresh)); keepCount(c, netErrorsOf(fresh)); }
         r = await send(false);
@@ -1502,11 +1624,11 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
       else r = await send(false);
     }
     // A tool the server no longer has: its list is read again, for the next job.
-    if (r.isError && /unknown tool|tool not found|not found: ?tool/i.test(r.text)) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
+    if (r.isError && /unknown tool|tool not found|not found: ?tool/i.test(r.text)) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
     return r;
   }
   catch (e) {
-    if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
+    if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
     if (e instanceof NeedsSignIn && c.auth === "oauth") {
       try { return await send(true); } catch { /* below */ }
     }
@@ -1591,8 +1713,8 @@ export function connectorNotes(list, off = []) {
 export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
   if (fromGithub) return {};
   try {
-    const allOff = (await readConnectorSettings(bucket, uid)).allOff === true;
-    const mine = await readConnectors(bucket, uid), off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
+    const side = sideOfChat(meta), allOff = (await readConnectorSettings(bucket, uid, side)).allOff === true;
+    const mine = await readConnectors(bucket, uid, side), off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
     const toolsOff = Array.isArray(meta && meta.toolsOff) ? meta.toolsOff : [];
     const on = (c) => !allOff && !c.disabled && !off.includes(c.id);
     // Connectors on for this chat but waiting for their sign-in ("Sign in when needed"): Coder is told, so it can say so.
@@ -1622,12 +1744,12 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
  * had; the message as it was when it names neither.
  */
 export const RESOURCE_MAX = 50_000;
-export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fetch, now = Date.now(), mentionsOnly = false } = {}) {
+export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fetch, now = Date.now(), mentionsOnly = false, side = "coder" } = {}) {
   const t = String(text || "");
   // (`mentionsOnly`: a local chat's message, 2026-12-09: only its @server:uri mentions; its / commands are the runner's.)
   const typed = !mentionsOnly && /^\s*\/(?:mcp__|[a-z0-9_-]+:)/i.test(t), said = [...t.matchAll(/@([a-z0-9_-]+):([a-z][a-z0-9+.-]*:\/\/[^\s]+)/gi)];
   if (!typed && !said.length) return { text: t };
-  const list = (await readConnectors(bucket, uid)).filter((c) => c.status === "ok");
+  const list = (await readConnectors(bucket, uid, side)).filter((c) => c.status === "ok");
   const find = (name) => list.find((c) => slug(c.name) === String(name).toLowerCase());
   const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
   const cmd = typed ? promptNamed(t, list.map((c) => slug(c.name)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
@@ -1679,9 +1801,9 @@ export const RESPONSE_MAX = 16 * 1024 * 1024;
 export const tooBig = (n) => "error: the connector's response is " + (n / 1048576).toFixed(1) + " MiB, over the 16 MiB a response may be, so it was not read. Ask for less at a time (for example a smaller resource, or one page of results).";
 /** The connectors a job may use (as jobConnectors gives them): on for the chat, not switched off, signed in and working. */
 async function chatConnectors(bucket, uid, meta) {
-  const allOff = (await readConnectorSettings(bucket, uid)).allOff === true;
+  const side = sideOfChat(meta), allOff = (await readConnectorSettings(bucket, uid, side)).allOff === true;
   const off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
-  return { all: await readConnectors(bucket, uid), on: (c) => !allOff && !c.disabled && !off.includes(c.id) };
+  return { side, all: await readConnectors(bucket, uid, side), on: (c) => !allOff && !c.disabled && !off.includes(c.id) };
 }
 const serverMatch = (c, name) => { const n = String(name || "").trim(); return !!n && (c.name === n || slug(c.name) === n.toLowerCase()); };
 
@@ -1695,13 +1817,13 @@ const serverMatch = (c, name) => { const n = String(name || "").trim(); return !
 export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fetch, now = Date.now() } = {}) {
   const op = body && body.op;
   if (!["list", "read", "dir", "refresh", "skill"].includes(op)) return { error: "error: op is list, read, dir or refresh" };
-  const { all, on } = await chatConnectors(bucket, uid, meta);
+  const { side, all, on } = await chatConnectors(bucket, uid, meta);
   const working = all.filter((c) => on(c) && c.status !== "auth" && c.status !== "error");
   const named = typeof body.server === "string" && body.server.trim() ? body.server.trim().slice(0, 100) : "";
   const pick = named ? working.filter((c) => serverMatch(c, named)) : working;
   if (named && !pick.length) return { error: "error: Server \"" + named + "\" not found. Available servers: " + (working.map((c) => c.name).join(", ") || "none") };
   const session = async (c, steps) => keptSession(bucket, uid, c, await tokenOf(env, bucket, uid, c, { fetchFn, now }), steps, { fetchFn });
-  if (op === "refresh") return refreshCall(env, bucket, uid, all, on, named, { fetchFn, now });
+  if (op === "refresh") return refreshCall(env, bucket, uid, all, on, named, { fetchFn, now, side });
   if (op === "dir") {
     // CLAUDE CODE'S ReadMcpResourceDirTool: a folder resource's direct children (not recursive), from the server's
     // resources/list; a deeper resource shows as its subfolder (mimeType inode/directory).
@@ -1815,7 +1937,7 @@ async function skillCall(c, named, body, session) {
  * entry per server: refreshed (the new list kept), error (the old tools kept) or not_connected (signing in), with
  * toolCount, added and removed.
  */
-async function refreshCall(env, bucket, uid, all, on, named, { fetchFn, now }) {
+async function refreshCall(env, bucket, uid, all, on, named, { fetchFn, now, side }) {
   const mine = all.filter(on);
   const pick = named ? mine.filter((c) => serverMatch(c, named)) : mine;
   if (named && !pick.length) return { error: "error: Server \"" + named + "\" not found. Available servers: " + (mine.map((c) => c.name).join(", ") || "none") };
@@ -1825,8 +1947,8 @@ async function refreshCall(env, bucket, uid, all, on, named, { fetchFn, now }) {
     const before = (Array.isArray(c.tools) ? c.tools : []).map((t) => t && t.name).filter(Boolean);
     if (c.status === "auth") { servers.push(waiting(c, before.length)); continue; }
     let err = "";
-    try { await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }); } catch (e) { err = String((e && e.message) || e).slice(0, 200); }
-    const after = (await readConnectors(bucket, uid)).find((x) => x.id === c.id) || c;
+    try { await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }); } catch (e) { err = String((e && e.message) || e).slice(0, 200); }
+    const after = (await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || c;
     const names = (Array.isArray(after.tools) ? after.tools : []).map((t) => t && t.name).filter(Boolean);
     if (after.status === "auth") servers.push(waiting(c, before.length));
     else if (err || Number(after.toolsAt) !== now || after.status !== "ok") servers.push({ server: c.name, status: "error", toolCount: before.length, added: [], removed: [], error: err || String(after.error || "its tool list could not be read; the old tools are kept").slice(0, 200) });
@@ -1843,12 +1965,12 @@ async function refreshCall(env, bucket, uid, all, on, named, { fetchFn, now }) {
  */
 export async function connectorWait(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now() } = {}) {
   const names = (Array.isArray(body && body.servers) ? body.servers : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 20).map((x) => x.trim().slice(0, 100));
-  let { all, on } = await chatConnectors(bucket, uid, meta);
+  let { side, all, on } = await chatConnectors(bucket, uid, meta);
   const mine = all.filter(on);
   const unknown = names.filter((n) => !mine.some((c) => serverMatch(c, n)));
   if (unknown.length) return { error: "error: no connector named " + unknown.join(", ") + " is on for this chat. Its connectors: " + (mine.map((c) => c.name).join(", ") || "none") };
   let pick = names.length ? mine.filter((c) => names.some((n) => serverMatch(c, n))) : mine.filter((c) => c.status === "auth" || c.status === "error");
-  for (const c of pick.filter((x) => x.status === "error")) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
+  for (const c of pick.filter((x) => x.status === "error")) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
   if (pick.some((x) => x.status === "error")) { ({ all } = await chatConnectors(bucket, uid, meta)); pick = all.filter((c) => pick.some((p) => p.id === c.id)); }
   const servers = pick.map((c) => ({ name: c.name, status: c.status === "auth" ? "needs-auth" : c.status === "error" ? "failed" : "connected", ...(c.status === "error" && c.error ? { error: errText(c.error) } : {}) }));
   const ready = servers.every((s) => s.status === "connected");
@@ -1916,15 +2038,18 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   // AN MCP_TOOL HOOK'S CALL (fix round 4, CL4): { hook: { server, tool, args, timeoutMs } }, only to a connector this chat
   // has: hookCall.
   // (Mate has no hooks: 2026-12-25.)
-  if (body && body.hook && meta && meta.kind === "gloopy") return answer({ error: "not one of this job's connector tools" }, 403);
+  const side = sideOfChat(meta);
+  if (body && body.hook && side === "mates") return answer({ error: "not one of this job's connector tools" }, 403);
   if (body && body.hook && typeof body.hook === "object" && !Array.isArray(body.hook)) return answer(await hookCall(env, bucket, uid, id, turn, meta, body.hook, { fetchFn, now }));
   if (!body || typeof body.tool !== "string") return answer({ error: "that tool call could not be read" }, 400);
   const which = await jobTool(bucket, uid, id, turn, body.tool);
   if (!which) return answer({ error: "not one of this job's connector tools" }, 403);
   // MATE'S PERMISSIONS PAGE CHANGED WHILE IT WORKS (2026-12-25): its tools came with the turn, so what was allowed then is looked at
   // again here. A cloud Mate's own card makes its call from the Worker, never through here; on this computer the card is the app's.
-  if (meta && meta.kind === "gloopy") {
-    const c = (await readConnectors(bucket, uid)).find((x) => x.id === which.id), p = c && c.perms && c.perms[which.tool];
+  // (And a connector switched off, or all of them, meanwhile. 2026-12-26.)
+  if (side === "mates") {
+    const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), p = c && c.perms && c.perms[which.tool];
+    if (c && (c.disabled || (await readConnectorSettings(bucket, uid, side)).allOff)) return answer({ text: "not done: " + (c.teamOff ? "the owner's team has turned this connector off" : "the owner just switched this connector off, on their Connectors page") + ". Don't do it another way; tell them it is off there.", isError: true });
     if (p === "block" || (cloud && p === "ask")) return answer({ text: "not done: the owner just set this plugin's tool to " + (p === "ask" ? "Ask" : "Never") + " on their Permissions page. " + (p === "ask" ? "Say what you were about to do and stop; it asks them on a card in your next message." : "Don't do it another way; tell them it is set to Never there."), isError: true });
   }
   // A JOB THAT CAN ASK THE OWNER (`ask`, Coder's own chats) gets the call as a stream: the server's questions as they come,
@@ -1933,8 +2058,8 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const roots = rootPaths(body.roots);
   // (The chat's headersHelper output, sent by Coder's machine: authentication-style names only, container/coder-mcphelper.mjs.)
   const extraHeaders = helperHeadersIn(body.headers);
-  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(withBlocks));
-  return answer(withBlocks(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, ...(extraHeaders ? { extraHeaders } : {}) })));
+  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(withBlocks));
+  return answer(withBlocks(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, ...(extraHeaders ? { extraHeaders } : {}) })));
 }
 
 /** A connector's name as Coder's tool names spell it (container/coder-agentmcp.mjs slug): "LT13 DeepWiki" -> "lt13_deepwiki".
