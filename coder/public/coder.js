@@ -1194,7 +1194,7 @@
   const mateNow = (id) => (S.gloopys || []).find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null);
   const MV = GL && window.makeMateVoice && window.MateVoiceLogic ? window.makeMateVoice({ S, call, esc, root: () => document.getElementById('gfGloopyApp'), name: (g) => GL.nameOf(mateNow(g.id) || g), fig: (h, g) => GL.fig(h, GL.shapeOf(mateNow(g.id) || g)), ask: (...a) => GL.ask(...a), fresh: (g) => mateNow(g.id) || g,
     // (One user of the microphone at a time: a dictation, here or in Coder's box, and Coder's own voice, end first.)
-    quiet: async () => { try { if (voiceActive()) await voiceStop({}); const d = window.gfDictation; if (d && d.active()) await d.stop(); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
+    quiet: async () => { const soon = (x) => Promise.race([x, new Promise((ok) => setTimeout(ok, 1500))]); /* (its words may come later) */ try { if (voiceActive()) await soon(voiceStop({})); const d = window.gfDictation; if (d && d.active()) await soon(d.stop()); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
     // (A talk's last lines stay in the chat while a job runs, which is read again only at its end.)
     keep: (id, l) => { if (l.length && S.project && S.project.id === id) { S.events = [...(S.events || []), ...l]; draw(); } },
     look: () => { if (S.root && !S.root.hidden) draw(); },
