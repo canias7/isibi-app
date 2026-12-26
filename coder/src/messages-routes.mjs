@@ -36,6 +36,7 @@ const WHY = {
   files: ["At most " + M.filesPer + " files with one message.", 400], file: ["One of those files is gone. Attach it again.", 409], nofile: ["That file is empty.", 400], bigfile: ["That file is over " + M.fileMax / 1048576 + " MB.", 413], full: ["Your team’s Messages are full. Delete some files first.", 409],
   left: ["They are not in this team any more.", 409], reply: ["The message you reply to is gone.", 409], ver: ["Somebody changed this just now. Here is how it is.", 409], name: ["Give the group a name.", 400], alone: ["Add somebody to the group.", 400], groups: ["This team has as many groups as it can have.", 409], many: ["That message has as many reactions as it can hold.", 409],
   locked: ["Messages can’t be opened right now. Nothing is lost. Try again in a while.", 503], broken: ["That can’t be read. What was kept of it is damaged.", 409],
+  mates: ["Your Mates can’t be reached right now. Try again in a moment.", 503],
   pic: ["Use a JPEG, PNG or WebP picture of at most 200 KB.", 400], local: ["That chat could not be read on this computer.", 400],
 };
 const refuse = (r) => { const w = WHY[r.why] || WHY.gone, { ok, ...more } = r; return json({ ...more, error: w[0] }, w[1]); };
@@ -119,7 +120,12 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
   // (Which Mates are theirs is looked up here: never taken from what was sent.)
   const { share: _never, own: _nor, placed: _put, ...args } = b;
   if (what === "set" && args.pic) return refuse({ why: "bad" }); // (a picture comes with its bytes, above)
-  if (what === "send" && String(args.text || "").includes("@")) args.own = (await matesOf(coder, as)).mates;
+  if (what === "send" && String(args.text || "").includes("@")) {
+    const l = await matesOf(coder, as);
+    // (They picked a Mate, and which are theirs can't be read right now: nothing is sent, and the page sends it again by itself.)
+    if ((!l.status || l.status >= 500) && Array.isArray(args.mates) && args.mates.length) return refuse({ why: "mates" });
+    args.own = l.mates;
+  }
   return send(await ask(what, args));
 
   function seal() { return sealer(env, id); }

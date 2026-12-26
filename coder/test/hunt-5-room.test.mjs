@@ -37,3 +37,9 @@ run("a message edited: the ones that quote it say the new words, on an open page
   assert.equal((l.of("msg").filter((x) => x.m.id === q.id).at(-1) || { m: { reply: {} } }).m.reply.text, "at two");
   const back = (await L.get("/changes?since=" + rev)).d.msgs.find((x) => x.id === q.id); assert.equal(back && back.reply.text, "at two"); assert.equal(back.edited, undefined);
 });
+run("a Mate that was picked, while the list of Mates can’t be had: the message is not sent without asking the Mate", async (w) => {
+  const { al, L } = await shop(w), all = await L.all(), b = { mates: [ROSA], nonce: "wait-for-it" }, had = w.bucket.list; await w.ai.mate(al.place, ROSA, "Rosa");
+  w.bucket.list = async (o) => { if (String(o.prefix).startsWith("coder/" + al.place + "/gloopy-")) throw new Error("storage"); return had.call(w.bucket, o); };
+  const r = await L.say(all, "@Rosa look", b); assert.equal(r.status, 503); assert.equal((await L.msgs(all)).length, 0); assert.equal((await L.say(all, "@leo hi")).status, 200, "a name that is no Mate’s goes");
+  w.bucket.list = had; assert.equal((await L.say(all, "@Rosa look", b)).d.ais.length, 1);
+});
