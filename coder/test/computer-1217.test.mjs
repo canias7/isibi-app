@@ -134,7 +134,7 @@ test("CC6 Coder's Settings has no Computer control section (moved to the voice v
   const browser = await chromium.launch();
   try {
     const { p, errors, posts } = await site(browser, { prefs: { computer: { mode: "full", apps: [], blocked: ["1Password"] } } });
-    await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+    await p.goto("https://gofarther.test/settings/coder", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cdSetTop", { timeout: 15000 });
     await p.waitForSelector(".cd-set-genpart .cd-set-head", { timeout: 15000 });
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
@@ -195,7 +195,7 @@ test("CC8 the page's code: no Settings section for computer control any more (th
   assert.doesNotMatch(sec, /compSetHTML|compSetWire|cd-cu-|Blocked apps|data-cu-/);
   assert.doesNotMatch(sec, /Claude|Anthropic|\p{Extended_Pictographic}/u);
   assert.ok(!/compSetHTML|compSetWire/.test(JS));
-  assert.match(JS, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ rcSettingsHTML\(\) \+ '<\/div>'/);
+  assert.match(JS, /voiceSetHTML\(\) \+ vmodeSetHTML\(\)/);
   assert.match(JS, /cuPush\(r\.data\.prefs\.computer\)/, "the account's setting handed to the desktop app at the start");
   assert.match(sec, /DESKTOP_COMPUTER\.onChanged\(/, "the voice view's changes kept with the account");
   for (const f of ["coder.css", "coder-dark.css"]) assert.doesNotMatch(readFileSync(new URL("../public/" + f, import.meta.url), "utf8"), /\.cd-cu-/, f);

@@ -108,6 +108,8 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
     /** A right code: the count starts again, and the new session gets its proof. */
     const done = async (s, extra = {}) => {
       await clearMfaCount(env, u.id);
+      // (Whoever has a second step, or makes one, has not lost it: a team's reset that is waiting is over.)
+      await secondStepOff(env, u.id, token, { used: true, fetchFn, now }).catch(() => false);
       const p = await proofFor(env, sessionIdOf(s.access_token));
       if (!p) return json({ error: "Sign-in did not finish. Try again." }, 502);
       return json({ ok: true, session: s, proof: p, ...extra });
@@ -145,7 +147,6 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
       if (r.res) return r.res;
       // TRUST THIS COMPUTER FOR 30 DAYS: the computer's public key, kept by its SHA-256 in the trust.
       const key = body.trust && typeof body.trust.key === "string" && /^[A-Za-z0-9_-]{40,400}$/.test(body.trust.key) ? body.trust.key : "";
-      await secondStepOff(env, u.id, token, { used: true, fetchFn, now }).catch(() => false);
       const trust = key ? await makeTrust(env, { uid: u.id, factor: two[0].id, keyHash: await keyHashOf(key) }, now) : "";
       return done(r.s, trust ? { trust } : {});
     }

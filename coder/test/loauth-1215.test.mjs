@@ -455,7 +455,7 @@ test("LO13 pinned scopes: saved as oauth.scopes, asked for in place of the disco
   const routes = readFileSync(join(here, "..", "src", "coder-routes.mjs"), "utf8");
   assert.match(routes, /scopes: typeof body\.scopes === "string" \? body\.scopes : ""/);
   const mcpSrc = readFileSync(join(here, "..", "src", "coder-mcp.mjs"), "utf8");
-  assert.match(mcpSrc, /discover\(connector\.url, wwwAuth, \{ fetchFn, scopes: connector\.scopes \|\| "" \}\)/);
+  assert.match(mcpSrc, /discover\(connector\.url, wwwAuth, \{ fetchFn, scopes: connector\.scopes \|\| "", had \}\)/);
 });
 
 // ── THE PAGE IN REAL CHROMIUM ──────────────────────────────────────────────────────────────────────

@@ -9,7 +9,7 @@
   const langName = (id) => (LANGS.find((l) => l[0] === id) || LANGS[0])[1];
 
   // ── ITS TIMES. The line to the voice costs by the minute, so it is only open while there is talk. ──
-  const T = { quiet: 20000, waiting: 60000, idle: 10 * 60000, max: 60 * 60000, away: 2 * 60000, taken: 4000, beat: 30000, look: 2000, heard: 8000, probe: 4000, cancel: 400, tries: 6, words: 1500 };
+  const T = { quiet: 20000, waiting: 60000, idle: 10 * 60000, max: 60 * 60000, away: 2 * 60000, taken: 4000, beat: 30000, look: 2000, heard: 8000, probe: 4000, cancel: 400, tries: 6, lasted: 20000, words: 1500 };
   const retryDelay = (n) => Math.min(30000, 2000 * 2 ** Math.min(Math.max(0, Number(n) || 0), 10));
   const RESUME_MS = 25 * 60000;
   const lineUrl = (url, conv, now) => (conv && conv.id && now - conv.at < RESUME_MS && /^[\w.:-]{1,200}$/.test(conv.id) ? url + (url.includes('?') ? '&' : '?') + 'conversation_id=' + encodeURIComponent(conv.id) : url);
@@ -44,10 +44,11 @@
   const NO = ['no', 'nope', 'nah', 'not', 'don t', 'dont', 'never', 'cancel', 'stop', 'wait', 'hold on', 'but', 'unless', 'later', 'except', 'first', 'maybe', 'instead', 'pero', 'espera', 'mais', 'non', 'nein', 'nicht', 'aber', 'não', 'nao', 'mas', 'ma', 'нет', 'не', 'но', 'hayır', 'hayir', 'ama', 'tidak', 'jangan', 'tapi', 'không', 'nhưng', 'नहीं', 'मत', 'लेकिन', 'না', 'কিন্তু', 'いいえ', 'だめ', 'ダメ', 'でも', '아니요', '아니', '안돼', '하지만', '不', '不要', '不行', '不是', '但', '别', 'لا', 'لكن'];
   const FILL = new Set(['please', 'thanks', 'thank', 'you', 'that', 'that s', 's', 'fine', 'it', 'is', 'can', 'just', 'this', 'once', 'uh', 'um', 'oh', 'ah', 'mate', 'por', 'favor', 'bitte', 'merci', 'gracias', 'now', 'with', 'and', 'then', 'go', 'ahead', 'do', 'good', 'great', 'perfect', 'right', 'i', 'said', 'allow', 'le', 'the', 'all']);
   function yesNo(text) {
+    const all = String(text || '').toLowerCase().normalize('NFC').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
     const s = ' ' + String(text || '').toLowerCase().normalize('NFC').replace(/í/g, 'i').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim() + ' ', cjk = /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(s), flat = s.replace(/ /g, '');
     if (s.trim() === '') return '';
-    // (Written without spaces between words: the whole answer has to be one of them.)
-    if (cjk) { const has = (l) => l.some((w) => flat === w || flat === w + w); return has(YES) ? 'yes' : NO.some((w) => /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(w) && flat.startsWith(w)) ? 'no' : ''; }
+    // (Written without spaces between words: the whole answer has to be one of them, or several with nothing else.)
+    if (cjk) { const has = (l) => l.some((w) => flat === w || flat === w + w); return has(YES) || (all.length > 0 && all.every((w) => YES.includes(w))) ? 'yes' : NO.some((w) => /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(w) && flat.startsWith(w)) ? 'no' : ''; }
     const has = (w) => s.includes(' ' + w + ' ');
     if (NO.some(has)) return ['no', 'nope', 'nah', 'don t', 'dont', 'never', 'cancel', 'stop', 'non', 'nein', 'não', 'nao', 'нет', 'hayır', 'hayir', 'tidak', 'jangan', 'không', 'नहीं', 'না', 'لا'].some(has) && !YES.some((w) => w !== 'allow' && has(w)) ? 'no' : '';
     let rest = s; for (const w of [...YES].sort((a, b) => b.length - a.length)) rest = rest.split(' ' + w + ' ').join(' ').replace(/^ ?/, ' ').replace(/ ?$/, ' ');
@@ -58,8 +59,15 @@
   const MEANT = '\n\n(Said in a voice chat, which understood it as: ';
   const plain = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   function taskText(heard, task) {
-    const h = String(heard || '').trim().slice(0, 4000), t = String(task || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+    const h = String(heard || '').trim().slice(0, 40000), t = String(task || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
     return !h ? t : !t || plain(h) === plain(t) ? h : h + MEANT + t + ')';
+  }
+  /** A line as the server takes it, 4,000 characters at most each: longer words go in pieces, cut between words. */
+  const PIECE = 4000;
+  function pieces(l) {
+    const out = []; let t = String(l.text || '');
+    for (let i = 0; t; i++) { const sp = t.length > PIECE ? t.lastIndexOf(' ', PIECE) : -1, n = t.length <= PIECE ? t.length : sp > PIECE / 2 ? sp : PIECE; out.push({ ...l, lid: i ? (l.lid + 'p' + i).slice(-40) : l.lid, text: t.slice(0, n) }); t = t.slice(n).replace(/^ /, ''); }
+    return out;
   }
   const shownText = (text) => { const s = String(text || ''), i = s.indexOf(MEANT); return i > 0 && s.endsWith(')') ? s.slice(0, i) : s; };
 
@@ -132,5 +140,5 @@
   /** The voice's words as text: no marks of formatting, and nothing of a leaked note. */
   const said = (t) => String(t || '').replace(/<\s*\/?\s*(?:system|developer|instruction|reminder|tool_call|function_call)[\w-]*[\s>][\s\S]*$/i, '').replace(/<\s*[a-z_][\w-]*\s*\/>/gi, '').replace(/\[(?:BACKGROUND WORK|A CARD|END\.)[\s\S]*$/, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/`+/g, '').replace(/[ \t]{2,}/g, ' ').trim();
 
-  return { VOICES, LANGS, SPEED, soundOf, langName, T, retryDelay, lineUrl, BY_HAND, mayVoice, cardOf, cardWords, yesNo, MEANT, taskText, shownText, instructions, TOOLS, sessionUpdate, item, respond, reportMessages, cardMessages, toPcm, fromPcm, rms, makeVad, makePlayhead, heardWords, said };
+  return { VOICES, LANGS, SPEED, soundOf, langName, T, retryDelay, lineUrl, BY_HAND, mayVoice, cardOf, cardWords, yesNo, MEANT, taskText, pieces, shownText, instructions, TOOLS, sessionUpdate, item, respond, reportMessages, cardMessages, toPcm, fromPcm, rms, makeVad, makePlayhead, heardWords, said };
 });

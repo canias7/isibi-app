@@ -251,8 +251,8 @@ test("AC8 browser, desktop app: Settings has Activity; the list newest first wit
   try {
     const { p, errors } = await site(browser);
     await p.waitForSelector(".cd-activity .cd-act-list", { timeout: 15000 });
-    assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent)), ["Profile", "General", "Activity"]);
-    assert.equal(await p.textContent(".cd-set-item.on"), "Activity");
+    assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent)), ["General", "Help", "Sign out"]); // (a page under Coder settings, 2026-12-26)
+    assert.equal(await p.textContent(".cd-set-item.on"), "General");
     assert.equal(await p.textContent(".cd-set-title"), "Activity");
     const rows = () => p.$$eval(".cd-act-list button.cd-act-row", (r) => r.map((x) => [x.querySelector(".cd-act-chat").textContent, x.querySelector(".cd-act-desc").textContent, x.querySelector(".cd-act-res").textContent, x.querySelector(".cd-act-by").textContent]));
     const all = await rows();

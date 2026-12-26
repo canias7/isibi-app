@@ -48,13 +48,14 @@
     });
   }
   async function signIn() {
-    headers = {};
+    var h = {}; // (Kept apart until it is ready: another call made meanwhile went out signed out.)
     try {
       if (window.Auth && window.Auth.isSignedIn()) {
         var token = await window.Auth.accessToken();
-        if (token) headers = { Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof() };
+        if (token) h = { Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof() };
       }
-    } catch (e) { headers = {}; }
+    } catch (e) { h = {}; }
+    headers = h;
   }
   // (Coder's server, with this viewer's sign-in: -> { status, data }.)
   // (The sign-in is asked for each time, 2026-12-22: a token lasts an hour, so on a page left open every comment failed after that.)
@@ -87,7 +88,7 @@
     });
   }
   var DEVICE_WORDS = { camera: 'your camera', microphone: 'your microphone', location: 'your location', screen: 'your screen', motion: 'your device’s motion sensors' };
-  var mcpDenied = false, mcpAsking = null;
+  var mcpDenied = false, mcpAsking = {};
   // CONNECTOR ANSWERS CACHED IN THIS BROWSER (2026-12-02; artifacts.md: "Responses are cached in the viewer's browser, so a
   // reopened page renders from the cached responses immediately, then updates with fresh results"). Filed per page and per
   // viewer (info.viewer.key, a one-way name from the server), never in an address; signed-out viewers make no calls, so
@@ -140,15 +141,16 @@
     if (cap === 'artifact' && op === 'publish') args = Object.assign({}, args, { base: info.version });
     var own = cap === 'artifact', r;
     if (own) saving++;
-    try { r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) }); if (own && r.status === 200 && r.data.ok && r.data.value && r.data.value.version) info.version = r.data.value.version; }
+    try { r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) }); if (own && op !== 'version' && r.status === 200 && r.data.ok && r.data.value && r.data.value.version) info.version = r.data.value.version; }
     catch (e) { throw { code: 'offline', message: 'Coder could not be reached. Check your connection.' }; }
     finally { if (own) { saving--; saves++; } }
     // (Viewers' connectors, 2026-12-01: each viewer is asked before the page's first connector call; "a denial lasts for the
     // rest of that page load. Reloading the page brings the permission ask back.")
     if (cap === 'mcp' && r.data && r.data.code === 'needs_approval') {
       if (mcpDenied) throw { code: 'not_granted', message: 'Not allowed' };
-      if (!mcpAsking) mcpAsking = askViewer(r.data.error || ('Allow this page to call ' + args.server + ' · ' + args.tool + '?'));
-      var yes = await mcpAsking; mcpAsking = null;
+      var ask = r.data.error || ('Allow this page to call ' + args.server + ' · ' + args.tool + '?');
+      if (!mcpAsking[ask]) mcpAsking[ask] = askViewer(ask);
+      var yes = await mcpAsking[ask]; delete mcpAsking[ask];
       if (!yes) { mcpDenied = true; throw { code: 'not_granted', message: 'Not allowed' }; }
       var ap = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: 'mcp', op: 'approve', args: args }) });
       if (ap.status !== 200) throw { code: ap.data.code || 'error', message: ap.data.error || 'Could not allow it.' };
@@ -192,7 +194,7 @@
     if (d.gfCap && typeof d.gfCap.id === 'number') {
       var id = d.gfCap.id, w = frame.contentWindow;
       capCallCached(String(d.gfCap.cap || ''), String(d.gfCap.op || ''), d.gfCap.args, function (v) { w.postMessage({ gfCapFresh: { id: id, value: v } }, '*'); }).then(function (v) { w.postMessage({ gfCapReply: { id: id, ok: true, value: v } }, '*'); },
-        function (x) { w.postMessage({ gfCapReply: { id: id, ok: false, code: (x && x.code) || 'error', message: (x && x.message) || String(x) } }, '*'); });
+        function (x) { w.postMessage({ gfCapReply: { id: id, ok: false, code: (x && x.code) || 'error', message: (x && x.message) || String(x), value: x && x.value } }, '*'); });
     }
   });
   // ── COMMENTS ──
@@ -385,7 +387,7 @@
       copyText(info.link || location.href).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Could not copy'; });
       setTimeout(function () { copy.textContent = 'Copy link'; }, 1800);
     });
-    shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; } info.shared = Array.isArray(s.people) ? s.people.length > 0 : info.shared; tag.textContent = info.public ? 'Public' : info.role && info.role !== 'owner' ? 'Shared with you' : info.shared ? 'Shared' : 'Private'; } }); });
+    shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; } if (s.link) info.link = s.link; info.shared = Array.isArray(s.people) ? s.people.length > 0 : info.shared; tag.textContent = info.public ? 'Public' : info.role && info.role !== 'owner' ? 'Shared with you' : info.shared ? 'Shared' : 'Private'; } }); });
     commentsBtn.addEventListener('click', function () { if (side.hidden) openSide(false); else side.hidden = true; });
     await load();
     if (!live()) return;

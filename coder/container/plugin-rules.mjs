@@ -71,3 +71,39 @@ export function satisfies(version, range) {
   });
 }
 export const validRange = (r) => typeof r === "string" && r.trim().split(/\|\||\s+/).filter(Boolean).every((p) => /^(\^|~|>=|<=|>|<|=)?v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.-]+)?$/.test(p) || p === "*");
+
+// ── WHAT A MARKETPLACE ENTRY ADDS TO ITS PLUGIN (2026-12-26) ─────────────────────────────────────────────────────────────
+// The manifest reference, "Marketplace entries and the manifest": with no plugin.json the entry is the manifest; beside a
+// plugin.json its commands, agents, skills, output styles and themes are added and its hooks take the place of the manifest's
+// for the same event; with "strict": false the two together are a conflict. An entry whose source is the marketplace's own
+// root and that lists skills loads only those.
+const PARTS = ["commands", "agents", "skills", "hooks", "outputStyles", "themes"];
+const WHOLE = ["mcpServers", "userConfig", "channels", "monitors", "experimental", "dependencies", "optionalDependencies"];
+/** The most characters of JSON an entry's own parts may have. */
+export const ENTRY_PARTS_MAX = 100_000;
+/** What an entry says of its plugin's parts, to keep with the install: {} when nothing, or { error }. */
+export function entryPartsOf(entry) {
+  const e = obj(entry), out = {};
+  for (const k of [...PARTS, ...WHOLE]) if (e[k] !== undefined && e[k] !== null) out[k] = e[k];
+  if (!Object.keys(out).length) return {};
+  if (e.strict === false) out.strict = false;
+  if (typeof e.source === "string" && !e.source.replace(/^\.\/?/, "").replace(/\/+$/, "")) out.atRoot = true;
+  const t = JSON.stringify(out);
+  return t.length > ENTRY_PARTS_MAX ? { error: "its marketplace entry's own parts are over " + ENTRY_PARTS_MAX.toLocaleString("en-US") + " characters" } : JSON.parse(t);
+}
+/**
+ * The manifest to read a plugin by: { manifest, extra: { commands, agents, skills }, hooks, onlySkills, issues } or { error }.
+ * `has`: whether the plugin has its own plugin.json.
+ */
+export function manifestWithEntry(manifest, has, parts, name = "") {
+  const p = obj(parts), issues = [], extra = {};
+  if (has && p.strict === false && PARTS.some((k) => p[k] !== undefined)) return { error: "Plugin " + name + " has conflicting manifests: both plugin.json and marketplace entry specify components" };
+  const inline = p.hooks && typeof p.hooks === "object" && !Array.isArray(p.hooks);
+  if (p.hooks !== undefined && !inline) issues.push("hooks given as a file or a list are not yet supported in a marketplace entry: write them as an object");
+  const onlySkills = p.atRoot === true && p.skills !== undefined;
+  if (!has) { const m = { ...manifest }; for (const k of [...PARTS, ...WHOLE]) if (p[k] !== undefined && (k !== "hooks" || inline)) m[k] = p[k]; return { manifest: m, extra, hooks: null, onlySkills, issues }; }
+  for (const k of ["commands", "agents", "skills"]) if (p[k] !== undefined) extra[k] = p[k];
+  const need = {};
+  for (const k of ["dependencies", "optionalDependencies"]) if (Array.isArray(p[k])) need[k] = [...(Array.isArray(manifest[k]) ? manifest[k] : []), ...p[k]];
+  return { manifest: { ...manifest, ...need }, extra, hooks: inline ? (obj(p.hooks.hooks) === p.hooks.hooks ? p.hooks.hooks : p.hooks) : null, onlySkills, issues };
+}

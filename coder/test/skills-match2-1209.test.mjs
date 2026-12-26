@@ -22,7 +22,7 @@ test("an inline skill gets Run in background while it runs (not background: fals
 test("a skill's model lasts only while it runs: helpers, forks and compaction stay on the chat's model", () => {
   assert.match(AGENT, /if \(!modelBeforeSkill\) modelBeforeSkill = model; model = sk\.modelName;/);
   assert.match(AGENT, /model: m \|\| sessionModel\(\)/);
-  assert.match(AGENT, /deps\.send\(\{ model: sessionModel\(\), \.\.\.\(effort \? \{ effort \} : \{\}\)/);
+  assert.match(AGENT, /sendOrStop\(\{ model: sessionModel\(\), \.\.\.\(effort \? \{ effort \} : \{\}\)/);
   assert.match(AGENT, /deps\.send\(\{ model: sessionModel\(\), \.\.\.summaryRequest\(/);
 });
 

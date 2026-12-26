@@ -60,8 +60,12 @@ export function toolInjectionHits(text) {
 /** The markers a flagged result comes between. */
 export const DATA_OPEN = (source) => '<untrusted_data source="' + String(source || "tool").replace(/[^a-z ()_-]/gi, "") + '">';
 export const DATA_CLOSE = "</untrusted_data>";
-/** Parts already wrapped (by this check or the browser's) are not checked twice. */
-const WRAPPED_RE = /<untrusted_data source="[^"]*">[\s\S]*?<\/untrusted_data>|<untrusted_page_data>[\s\S]*?<\/untrusted_page_data>|^WARNING: possible prompt injection\.[^\n]*/gm;
+/** Parts this check marked itself are not checked twice: known by their whole text, never by their marks, which any outside text can
+ *  write too (2026-12-26). */
+const made = new Set(), MADE_MAX = 200;
+const apart = (t) => { let parts = [[t, false]]; if (t.includes(DATA_CLOSE)) for (const m of made) if (t.includes(m)) parts = parts.flatMap(([p, own]) => (own ? [[p, own]] : p.split(m).flatMap((x, i) => (i ? [[m, true], [x, false]] : [[x, false]])))); return parts; };
+/** A mark an outside text writes itself, defused: it can't end the marked part. */
+const noMarks = (t) => t.replace(/<\s*(\/?)\s*(?=untrusted_(?:page_)?data)/gi, "<\\$1");
 export const WARN_HEAD = "WARNING: possible prompt injection.";
 
 /** The warning line for a flagged result. */
@@ -75,9 +79,12 @@ export function untrustedWarning(source, hits) {
  */
 export function markUntrusted(text, source = "tool result") {
   const t = String(text ?? "");
-  const hits = toolInjectionHits(t.replace(WRAPPED_RE, " "));
+  const parts = apart(t);
+  const hits = toolInjectionHits(parts.map(([p, own]) => (own ? " " : p)).join(""));
   if (!hits.length) return { text: t, flagged: false, hits };
-  return { text: untrustedWarning(source, hits) + "\n" + DATA_OPEN(source) + "\n" + t + "\n" + DATA_CLOSE, flagged: true, hits };
+  const out = untrustedWarning(source, hits) + "\n" + DATA_OPEN(source) + "\n" + parts.map(([p, own]) => (own ? p : noMarks(p))).join("") + "\n" + DATA_CLOSE;
+  made.add(out); if (made.size > MADE_MAX) made.delete(made.values().next().value);
+  return { text: out, flagged: true, hits };
 }
 
 /**

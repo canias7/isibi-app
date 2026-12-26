@@ -70,7 +70,7 @@ test("SL5 sign-in: an empty request is refused plainly; a code copied with a spa
 
 // ── The page ──
 const DEF = { bgHours: 2, endDetached: true, codeMode: false, secReview: false, suggestOff: false, keepChats: 30, chatSendMax: 100, mcpOutputTokens: 25000, skillListingMaxDescChars: 1536 };
-const pageRun = async (o, f) => { const b = await chromium.launch(); try { const s = await site(b, o); await s.p.click("#gfGear"); await s.p.click('.cd-set-item[data-set="settings"]'); await s.p.waitForSelector("#cdSetCodeMode", { state: "attached", timeout: 15000 }); await f(s); assert.deepEqual(s.errors, []); } finally { await b.close(); } };
+const pageRun = async (o, f) => { const b = await chromium.launch(); try { const s = await site(b, o); await s.p.click("#gfGear"); await s.p.click('.ac-row[data-ac="settings"]'); await s.p.waitForSelector("#cdSetCodeMode", { state: "attached", timeout: 15000 }); await f(s); assert.deepEqual(s.errors, []); } finally { await b.close(); } };
 test("SL6 the page: switches flicked fast over a slow server all stay as flicked and are all saved", skip, async () => {
   const saved = { ...DEF }, got = [];
   await pageRun({ api: async (m, path, body) => { if (path !== "/api/coder/settings") return undefined; if (m === "POST") { await new Promise((r) => setTimeout(r, 250)); got.push(body.prefs); Object.assign(saved, body.prefs); } return { ok: true, prefs: { ...saved } }; } }, async ({ p }) => {

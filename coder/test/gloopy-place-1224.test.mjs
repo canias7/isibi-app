@@ -34,7 +34,7 @@ test("GP1 the Assistant opens Mate's chat when Mate has a computer; Coder's page
     await p.waitForFunction(() => /5 minute walk/.test(document.getElementById("gfGloopyApp").innerText));
     assert.equal(await p.isVisible("#gfGloopyApp"), true); assert.equal(await p.isVisible("#gfApp"), false); assert.equal(await p.isVisible("#gfSoon"), false);
     assert.equal(await p.getAttribute(sq("assistant"), "aria-current"), "page"); assert.equal(new URL(p.url()).pathname, "/");
-    await p.click("#gfGear"); await p.waitForSelector("#gfGloopyApp .cd-gset"); assert.equal(await p.locator(".cd-set-nav").count(), 0, "Mate's settings alone, not inside Coder's settings menu"); assert.equal(await p.isVisible("#gfSideWrap"), true); await p.click("#gfGloopyApp .cd-page-back"); await p.waitForSelector("#gfGloopyApp .cd-gset", { state: "detached" });
+    await p.click("#gfGear"); await p.click('.ac-row[data-ac="mate-settings"]'); await p.waitForSelector("#gfGloopyApp .cd-gset"); assert.equal(new URL(p.url()).pathname, "/gloopy/settings"); assert.equal(await p.locator(".cd-set-nav").count(), 1, "one Settings, with its list"); await p.click(".cd-set-back"); await p.waitForSelector("#gfGloopyApp .cd-gset", { state: "detached" }); assert.equal(new URL(p.url()).pathname, "/");
     // (The box's buttons look as Coder's do: some had no style at all in Gloopy's chat.)
     assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-bglink, #gfGloopyApp #cdMic, #gfGloopyApp #cdVoiceMode, #gfGloopyApp .cd-mdd-btn", (l) => l.filter((e) => e.getClientRects().length && getComputedStyle(e).borderStyle === "outset").map((e) => e.className)), []);
     assert.equal(await p.$eval("#gfGloopyApp .cd-uav", (e) => getComputedStyle(e).position), "absolute");

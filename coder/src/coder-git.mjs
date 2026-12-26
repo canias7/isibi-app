@@ -113,7 +113,10 @@ export async function handleGit(request, env, { fetchFn = fetch, now = Date.now(
     if (body.byteLength > GIT_BODY_MAX) return text("that push is too large", 413);
     if (service === "git-receive-pack") {
       const cmds = await pushCommands(body, request.headers.get("content-encoding"));
-      if (!cmds || !cmds.length) return text("that push could not be read");
+      // (AN EMPTY REQUEST, only the end mark: git asks with one before it sends more than 1 MB, to see it is let in. Until 2026-12-26
+      // it was refused, and no such push got through.)
+      const probe = body.byteLength === 4 && new TextDecoder().decode(body) === "0000";
+      if (!probe && (!cmds || !cmds.length)) return text("that push could not be read");
       // (An added repository may be on an existing pull request's branch: coder-prfix.mjs.)
       const branch = branchIn(meta, mine.repo);
       for (const x of cmds) {

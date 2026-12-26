@@ -16,6 +16,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeWhole } = require("./keep-file.js");
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const MAX_ITEMS = 40;
@@ -80,7 +81,7 @@ function makeWhatsNew({ file, version, dir }) {
   const v = String(version || "");
   const read = () => { try { const j = JSON.parse(fs.readFileSync(file, "utf8")); return j && typeof j === "object" ? j : {}; } catch { return null; } };
   const write = (o) => {
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(o) + "\n"); return true; } catch { return false; }
+    try { writeWhole(file, JSON.stringify(o) + "\n"); return true; } catch { return false; }
   };
   const save = () => write({ lastVersionSeen: v });
   let decided = null; // the launch's answer, worked out once

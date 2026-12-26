@@ -15,6 +15,7 @@
 //     x-coder-method   its method
 //     x-coder-headers  its headers, as base64url JSON
 //     body             its body
+import { bodyUpTo } from "./host-cloud.mjs";
 import { chatShut } from "./team-place.mjs";
 import { termAlive } from "./coder-termkeys.mjs";
 import { okHost, hostMatches, keyAllowed, headerValue, REPO_NOT_ENABLED, API_PATH_NOT_AVAILABLE } from "../container/coder-secrets.mjs";
@@ -79,8 +80,8 @@ export async function githubApi(request, env, bucket, uid, meta, target, { fetch
   if (!headers["user-agent"]) headers["user-agent"] = "gofarther-coder";
   let body = null;
   if (!["GET", "HEAD"].includes(method)) {
-    const buf = new Uint8Array(await request.arrayBuffer());
-    if (buf.length > BODY_MAX) return ghRefused("the request body is over 10 MB", 413);
+    const buf = await bodyUpTo(request, BODY_MAX);
+    if (!buf) return ghRefused("the request body is over 10 MB", 413);
     body = buf;
   }
   let r;
@@ -229,8 +230,8 @@ export async function handleEgress(request, env, { fetchFn = fetch } = {}) {
   for (const [k, v] of Object.entries(asked && typeof asked === "object" ? asked : {})) if (!HOP.test(k) && typeof v === "string" && v.length < 8192) headers[k.toLowerCase()] = v;
   let body = null;
   if (!["GET", "HEAD"].includes(method)) {
-    const buf = new Uint8Array(await request.arrayBuffer());
-    if (buf.length > BODY_MAX) return text("the request body is over 10 MB", 413);
+    const buf = await bodyUpTo(request, BODY_MAX);
+    if (!buf) return text("the request body is over 10 MB", 413);
     body = buf;
   }
   // HELD FOR THE OWNER'S OK (Gloopy, the audit, 2026-11-10): its turn's check wants the owner to see this request first.

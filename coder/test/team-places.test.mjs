@@ -92,11 +92,11 @@ run("invites: one address, once, 21 days; sent again, the link before stops; can
   [s, id] = await send(); await ana.post(url + "/uninvite", { id }); assert.equal((await join(leo, s)).status, 404);
   [s] = await send(); assert.equal((await join(leo, s)).status, 200); assert.equal((await join(eve, s)).status, 409); assert.equal((await join(leo, s)).status, 200, "pressed twice");
 });
-run("Owner, Premium, Standard: what each may do, asked of the server itself", async (w) => {
+run("Premium (Admin), Premium, Standard: what each may do, asked of the server itself", async (w) => {
   const { ana, leo, mia, t, url } = await three(w), max = w.as("max"), eve = "eve@shop.test"; await w.join(t, ana, max, { kind: "premium" });
   const n = w.stripe.asked.filter((x) => x.m !== "GET").length, was = JSON.stringify((await ana.get(url)).d.people.map((p) => [p.uid, p.kind, p.role]));
   for (const p of [max, mia]) {
-    for (const [what, b] of [["invite", { emails: [eve] }], ["resend", { id: "x" }], ["uninvite", { id: "x" }], ["remove", { uid: leo.id }], ["remove", { uid: ana.id }], ["seat", { uid: p.id, kind: "premium", pay: true }], ["seat", { uid: leo.id, kind: "standard" }], ["hand", { uid: p.id }], ["set", { name: "Mine" }], ["set", { more: { on: true } }], ["perm", { key: "terminal", mode: "allow" }], ["connector", { name: "x", url: "https://x.test" }], ["skill", { name: "x" }], ["cancel"], ["resume"], ["yearly"], ["portal"], ["checkout", { kind: "pack", uid: p.id }], ["checkout", { kind: "team", every: "year" }], ["delete", { confirm: "Sunny Shop" }], ["undo"], ["clear", { uid: leo.id, what: "name" }]]) assert.equal((await p.post(url + "/" + what, b)).status, 403, p.name + " " + what);
+    for (const [what, b] of [["invite", { emails: [eve] }], ["resend", { id: "x" }], ["uninvite", { id: "x" }], ["remove", { uid: leo.id }], ["remove", { uid: ana.id }], ["seat", { uid: p.id, kind: "premium", pay: true }], ["seat", { uid: leo.id, kind: "standard" }], ["hand", { uid: p.id }], ["set", { name: "Mine" }], ["set", { more: { on: true } }], ["set", { premiumSees: true }], ["logo", { pic: "" }], ["perm", { key: "terminal", mode: "allow" }], ["connector", { name: "x", url: "https://x.test" }], ["skill", { name: "x" }], ["cancel"], ["resume"], ["yearly"], ["portal"], ["checkout", { kind: "pack", uid: p.id }], ["checkout", { kind: "team", every: "year" }], ["delete", { confirm: "Sunny Shop" }], ["undo"], ["clear", { uid: leo.id, what: "name" }]]) assert.equal((await p.post(url + "/" + what, b)).status, 403, p.name + " " + what);
     for (const what of ["/bills", "/usage"]) assert.equal((await p.get(url + what)).status, 403);
     const v = (await p.get(url)).d; assert.ok(!v.bill && !v.invites && !v.log && !v.left && !v.more); assert.ok(!JSON.stringify(v).includes('"place"'), "no place's id");
   }
@@ -135,21 +135,22 @@ run("their name and picture in the team: a copy at first, theirs to change, and 
 });
 
 const chatIn = async (w, t, at, id, meta = {}, events = []) => { const k = "coder/" + at.place + "/" + id + "/"; await w.bucket.put(k + "meta.json", JSON.stringify({ id, title: "Orders page", ...meta })); await w.bucket.put(k + "events.json", JSON.stringify(events)); await team(w.env, t.id, "did", { place: at.place, chat: id, kind: "coder", where: meta.where || "cloud" }); };
-run("reading: a Premium seat reads Standard ones, after their yes, view only, and each opening is seen", async (w) => {
+run("reading: where the admin has switched it on, a Premium seat reads Standard ones, after their yes, view only, and each opening is seen", async (w) => {
   const { ana, leo, mia, t, url, leoAt } = await three(w), o = { team: t.id }, max = w.as("max"), maxAt = await w.join(t, ana, max, { kind: "premium" });
+  await ana.post(url + "/set", { premiumSees: true }); const V = 2; // (asked anew by the switch)
   const read = (p, id, who = leo) => p.get(url + "/read?uid=" + who.id + "&chat=" + id);
   // Before the yes: looking goes on, writing doesn't, and what is there stays closed.
   await chatIn(w, t, leoAt, "before01");
-  const no = await leo.post("/projects", { title: "x" }, o); assert.equal(no.status, 403); assert.equal(no.d.place, "agree"); assert.equal(no.d.ver, 1); assert.deepEqual(no.d.readers, ["ana", "max"]);
+  const no = await leo.post("/projects", { title: "x" }, o); assert.equal(no.status, 403); assert.equal(no.d.place, "agree"); assert.equal(no.d.ver, V); assert.deepEqual(no.d.readers, ["ana", "max"]);
   assert.equal((await leo.get("/projects", o)).status, 200); assert.equal((await read(ana, "before01")).d.why, "before");
   // A Premium seat is asked too, about the owner only; the owner is asked nothing.
   const pm = await max.post("/projects", { title: "x" }, o); assert.equal(pm.d.place, "agree"); assert.deepEqual(pm.d.readers, ["ana"]); assert.notEqual((await ana.post("/projects", { title: "x" }, o)).d.place, "agree");
   await chatIn(w, t, maxAt, "premium0"); assert.equal((await max.post(url + "/agree", { ver: 1 })).status, 200);
-  assert.equal((await leo.post(url + "/agree", { ver: 9 })).status, 409); assert.equal((await leo.post(url + "/agree", { ver: 1 })).status, 200);
+  assert.equal((await leo.post(url + "/agree", { ver: 9 })).status, 409); assert.equal((await leo.post(url + "/agree", { ver: 1 })).status, 409, "what they were asked before the switch is no yes to this"); assert.equal((await leo.post(url + "/agree", { ver: V })).status, 200);
   assert.notEqual((await leo.post("/projects", { title: "x" }, o)).d.place, "agree");
   const key = "sk-ant-" + "api03-" + "A1b2C3d4".repeat(6);
-  await chatIn(w, t, leoAt, "after001", { teamRead: 1 }, [{ type: "user", text: "Fix the pay button. My key is " + key }, { tool: "vault_login", verb: "Used", command: "bank password hunter2" }, { type: "ask", token: "tok123" }, { type: "text", text: "Fixed." }]);
-  await chatIn(w, t, leoAt, "local001", { teamRead: 1, where: "local", name: "secret folder" }, [{ type: "user", text: "words at home" }]);
+  await chatIn(w, t, leoAt, "after001", { teamRead: V }, [{ type: "user", text: "Fix the pay button. My key is " + key }, { tool: "vault_login", verb: "Used", command: "bank password hunter2" }, { type: "ask", token: "tok123" }, { type: "text", text: "Fixed." }]);
+  await chatIn(w, t, leoAt, "local001", { teamRead: V, where: "local", name: "secret folder" }, [{ type: "user", text: "words at home" }]);
   await chatIn(w, t, maxAt, "premium1", { teamRead: 1 });
   // Both Premium seats read it; nobody else does.
   for (const p of [ana, max]) { const r = await read(p, "after001"), s = JSON.stringify(r.d); assert.equal(r.status, 200); assert.ok(s.includes("Fixed.")); for (const x of [key, "hunter2", "tok123"]) assert.ok(!s.includes(x), x); }
@@ -167,10 +168,10 @@ run("reading: a Premium seat reads Standard ones, after their yes, view only, an
   const seen = (await leo.get(url)).d; assert.deepEqual(seen.opens.map((x) => x.by).sort(), ["ana", "max"]); assert.equal(seen.opens[0].title, "Orders page"); assert.deepEqual(seen.readers.slice(0, 2), ["ana", "max"]);
 });
 run("the seat decides: who comes down is asked again, who goes up is read by the owner alone, and a new owner starts from new", async (w) => {
-  const ana = w.as("ana"), leo = w.as("leo"), max = w.as("max"), t = await w.team(ana), url = "/team/" + t.id, o = { team: t.id }, leoAt = await w.join(t, ana, leo), maxAt = await w.join(t, ana, max, { kind: "premium" });
+  const ana = w.as("ana"), leo = w.as("leo"), max = w.as("max"), t = await w.team(ana), url = "/team/" + t.id, o = { team: t.id }, on = await ana.post(url + "/set", { premiumSees: true }), leoAt = await w.join(t, ana, leo), maxAt = await w.join(t, ana, max, { kind: "premium" });
   const read = async (p, id, who) => (await p.get(url + "/read?uid=" + who.id + "&chat=" + id)).d.why || "yes", seat = (p, kind) => ana.post(url + "/seat", { uid: p.id, kind });
   await leo.post(url + "/agree", { ver: 1 }); await max.post(url + "/agree", { ver: 1 }); await chatIn(w, t, leoAt, "leo1", { teamRead: 1 }); await chatIn(w, t, maxAt, "max1", { teamRead: 1 });
-  assert.equal(await read(max, "leo1", leo), "yes");
+  assert.equal(on.status, 200); assert.equal(await read(max, "leo1", leo), "yes");
   // Leo up: Premium seats lose the reading at once, the owner keeps it, and Leo isn't asked again.
   await seat(leo, "premium"); assert.equal(await read(max, "leo1", leo), "reader"); assert.equal(await read(ana, "leo1", leo), "yes"); assert.notEqual((await leo.post("/projects", {}, o)).d.place, "agree");
   await chatIn(w, t, leoAt, "leo2", { teamRead: 1 });
@@ -214,7 +215,7 @@ run("what the team can use: the owner's switches count for everybody, on the ser
   for (const p of [leo, mia]) assert.equal((await set({ key: "voice", on: false }, p)).status, 403);
   for (const b of [{ key: "nothing", on: false }, { key: "voice" }, { url: "http://x", on: false }]) assert.equal((await set(b)).status, 400, JSON.stringify(b));
   for (const b of [{ key: "voice", on: false }, { key: "computer", on: false }, { key: "plugins", on: false }, { key: "custom", on: false }, { url: AIR, on: false }]) assert.equal((await set(b)).status, 200);
-  for (const [m, p] of [["POST", "/voice/session"], ["POST", "/voice/tts"], ["POST", "/voice/mate"], ["GET", "/voice/sample"], ["POST", "/plugins"]]) { const r = await mia.call(m, p, m === "GET" ? undefined : { name: "kit" }, o); assert.equal(r.status, 403, p); assert.equal(r.d.error, "Turned off by your team’s owner."); }
+  for (const [m, p] of [["POST", "/voice/session"], ["POST", "/voice/tts"], ["POST", "/voice/mate"], ["GET", "/voice/sample"], ["POST", "/plugins"]]) { const r = await mia.call(m, p, m === "GET" ? undefined : { name: "kit" }, o); assert.equal(r.status, 403, p); assert.equal(r.d.error, "Turned off by your team’s admin."); }
   assert.equal((await ana.post("/voice/session", {}, o)).status, 403, "the owner too");
   assert.deepEqual(await list(), [["Airtable", "disabled", true], ["Own", "disabled", true]]);
   for (const b of [["/connectors/cair1234567/state", { disabled: false }], ["/connectors", { name: "Airtable", url: AIR + "/" }], ["/connectors", { name: "New", url: "https://new.example/mcp" }]]) assert.equal((await mia.post(b[0], b[1], o)).status, 403, b[0]);
@@ -249,7 +250,7 @@ run("a cloud chat's app preview: somebody removed is out of an address and a coo
 test("Privacy and Terms speak of teams while teams are on, and only then", async () => {
   const says = async (path, o) => (await handleLegal(new Request("https://gofarther.dev" + path), path, o)).text();
   for (const path of ["/privacy", "/terms"]) { assert.ok(!(await says(path, {})).includes('id="teams"')); assert.ok(!(await says(path, { plans: true })).includes('id="teams"')); for (const plans of [true, false]) assert.match(await says(path, { plans, teams: true }), /id="teams"/); }
-  assert.match(await says("/privacy", { teams: true }), /can read what people with a Premium or a Standard seat ask/);
+  assert.match(await says("/privacy", { teams: true }), /admin can view your work and messages in this team/); assert.match(await says("/terms", { teams: true }), /starts at \$150 a month/); assert.match(await says("/privacy", { teams: true }), /What is not shown to them:<\/b> your personal account, your passwords/);
 });
 run("a Mate shared by a link from the team: it ends when its maker is removed, unless the owner keeps what they shared", async (w) => {
   const { ana, leo, mia, url, leoAt, miaAt } = await three(w), rec = (uid, id) => w.bucket.put("coder-shared/" + id + ".json", JSON.stringify({ uid, id, chat: "x", mate: { name: "Rosa", job: "Orders", skills: [], schedules: [] }, at: 1, updated: 1 }));

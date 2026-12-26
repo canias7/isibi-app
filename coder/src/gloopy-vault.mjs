@@ -14,6 +14,7 @@
 // The page may list them (site, username and hint, never the password), change and remove them; nothing reads a password
 // back but the machine's service, for the site it is on, during a Gloopy job that is running.
 
+import { visible } from "../container/mate-core.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { StoreError, condUnsupported } from "./coder-store.mjs";
 
@@ -67,7 +68,7 @@ export function loginSite(raw) {
   return SITE.test(s) && /[a-z0-9]/.test(s) ? s : "";
 }
 /** A hint as kept: plain words on one line, at most HINT_MAX characters. */
-export const cleanHint = (t) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, HINT_MAX);
+export const cleanHint = (t) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, HINT_MAX);
 /** A login's nickname (2026-11-12, Grok Bot's "an entry's nickname"), as a hint is kept: at most NICKNAME_MAX characters. */
 export const cleanNickname = (t) => cleanHint(t).slice(0, NICKNAME_MAX);
 
@@ -336,7 +337,7 @@ export const CONTACTS_MAX = 20;
 const contactsKey = (uid) => ["coder", uid, "gloopy", "contacts.json"].join("/");
 /** A contact entry's parts and their longest. */
 export const CONTACT_PARTS = Object.freeze({ name: 100, line1: 200, line2: 200, city: 100, region: 100, postal: 20, country: 60, phone: 40, email: 200 });
-const one = (t, n) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const one = (t, n) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
 /**
  * A CONTACT ENTRY AS TYPED, checked: { contact } or { error } in the owner's words. Something to keep (a name, an address,
@@ -345,7 +346,7 @@ const one = (t, n) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " "
 export function checkContact(body) {
   const b = body && typeof body === "object" ? body : {};
   const c = {};
-  for (const [k, n] of Object.entries(CONTACT_PARTS)) { const v = one(b[k], n); if (v) c[k] = v; }
+  for (const [k, n] of Object.entries(CONTACT_PARTS)) { const v = one(b[k], 100_000); if (v.length > n) return { error: "The " + ({ line1: "street address", line2: "second address line", region: "state or province", postal: "postal code", phone: "phone number" }[k] || k) + " is over " + n + " characters." }; if (v) c[k] = v; }
   if (!c.name && !c.line1 && !c.phone && !c.email) return { error: "Type a name, an address, a phone number or an email." };
   if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return { error: "That email doesn't look right." };
   if (c.phone && !/^[+\d][\d\s().-]{2,38}$/.test(c.phone)) return { error: "That phone number doesn't look right." };

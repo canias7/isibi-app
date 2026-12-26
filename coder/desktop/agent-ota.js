@@ -69,12 +69,18 @@ function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now, p
   let checking = null;
   const held = new Map(); // version -> how many running runners were started from it
 
+  /** Is every file of that version there, at the size it was unpacked with? (One lost or emptied by a crash or a virus scanner stopped every
+   *  local chat until the next deploy: the packed copy runs instead, and check() fetches it again. 2026-12-26. Unknown for one from before.) */
+  function whole(c) {
+    if (!c.files || typeof c.files !== "object") return true;
+    try { return Object.entries(c.files).every(([rel, n]) => fs.statSync(path.join(dir, c.version, rel)).size === n); } catch { return false; }
+  }
   /** The script to run now: the current downloaded version's when it is whole, else the packed one. */
   function script() {
     const c = readJson(currentFile);
     if (c && VERSION.test(c.version) && (!signing || c.signed === true)) {
       const s = path.join(dir, c.version, entry);
-      if (fs.existsSync(s)) return { script: s, version: c.version, from: "ota" };
+      if (fs.existsSync(s) && whole(c)) return { script: s, version: c.version, from: "ota" };
     }
     return { script: bundled, version: "bundled", from: "bundled" };
   }
@@ -194,8 +200,9 @@ function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now, p
         accept(m, data);
         fs.mkdirSync(dir, { recursive: true });
         // (A version a running chat was started from, named again by the site: used as it is, never unpacked over.)
-        if (!(held.has(v) && fs.existsSync(path.join(dir, v, entry)))) await unpack(v, data, { m, gz });
-        try { fs.writeFileSync(currentFile + ".tmp", JSON.stringify({ version: v, at: new Date(now()).toISOString(), ...(signing ? { signed: true } : {}) }));
+        const files = Object.fromEntries(Object.entries(data.files).map(([rel, b64]) => [rel, Buffer.from(String(b64), "base64").length]));
+        if (!(held.has(v) && fs.existsSync(path.join(dir, v, entry)) && whole({ version: v, files }))) await unpack(v, data, { m, gz });
+        try { fs.writeFileSync(currentFile + ".tmp", JSON.stringify({ version: v, at: new Date(now()).toISOString(), ...(signing ? { signed: true } : {}), files }));
         await renameSoon(currentFile + ".tmp", currentFile); } catch (e) { fs.rmSync(currentFile + ".tmp", { force: true }); throw e; }
         prune([v, before.version]);
         return { updated: true, version: v };

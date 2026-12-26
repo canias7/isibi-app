@@ -266,7 +266,9 @@ const OUTLINE_JS = outlineJs();
 // which of its frames are in that part.
 const TEXT_JS = `(() => {
   ${DEEP_JS}
-  const m = document.querySelector('main, article') || document.body;
+  // (Its main part, else its one article: a page of several articles is read whole. 2026-12-26.)
+  const posts = [...document.querySelectorAll('article')].filter((x) => !x.parentElement.closest('article'));
+  const m = document.querySelector('main') || (posts.length === 1 && posts[0]) || document.body;
   if (!m) return { text: '', frames: [] };
   const inner = []; const go = (root) => { for (const x of root.querySelectorAll('*')) if (x.shadowRoot) { const t = [...x.shadowRoot.children].filter((c) => !/^(STYLE|SCRIPT|TEMPLATE)$/.test(c.tagName)).map((c) => c.innerText || '').join('\\n').trim(); if (t) inner.push(t); go(x.shadowRoot); } };
   go(m);
@@ -356,7 +358,7 @@ const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === 
   }
   if (t === 'select') {
     const wants = (Array.isArray(v) ? v : [v]).map((x) => String(x));
-    const norm = (x) => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
+    const norm = (x) => String(x).replace(/\\s+/g, ' ').trim().toLowerCase();
     const opts = [...el.options];
     const pick = (w) => opts.find((o) => o.value === w) || opts.find((o) => o.label === w || o.text === w) || opts.find((o) => norm(o.label || o.text) === norm(w));
     const found = wants.map(pick);

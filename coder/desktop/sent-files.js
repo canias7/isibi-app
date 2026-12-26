@@ -44,6 +44,7 @@ function makeSentFiles({ file, fsx = fs, openPath = async () => "", showItem = (
     if (!list.length) return false;
     const d = load();
     const had = Array.isArray(d[chat]) ? d[chat] : [];
+    delete d[chat]; // (Put last again: past CHATS_MAX the chat that sent a file longest ago goes, never this one.)
     d[chat] = [...had.filter((x) => !list.includes(x)), ...list].slice(-PER_CHAT);
     const chats = Object.keys(d);
     if (chats.length > CHATS_MAX) for (const c of chats.slice(0, chats.length - CHATS_MAX)) delete d[c];

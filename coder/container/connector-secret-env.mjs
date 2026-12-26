@@ -128,7 +128,7 @@ export function hideSecretsOn(home) {
     const f = join(home, ".coder", "settings.json");
     const st = statSync(f);
     if (!st.isFile() || st.size > 5_000_000) return true;
-    const j = JSON.parse(readFileSync(f, "utf8"));
+    const j = JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
     return !(j && typeof j === "object" && j[HIDE_SETTING] === false);
   } catch { return true; }
 }

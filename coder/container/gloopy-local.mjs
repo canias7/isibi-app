@@ -138,7 +138,9 @@ export const storeWhy = (command) => (has(command, STORES) ? "It asks for saved 
 const HOME_WORD = "(?:~|\\$\\{?home\\}?|\\$\\{?env:(?:userprofile|home|systemdrive|homedrive)\\}?(?:/)?|%userprofile%|%homepath%|%systemdrive%|/(?:users|home)(?:/[^/\\s]+)?|(?:/?[a-z]:)?/(?:users)(?:/[^/\\s]+)?|/?[a-z]:/?|/root|/)/?\\*{0,2}(?:\\.\\*)?";
 const WIPES = [
   rx("diskutil\\s+(?:[^\\n;|&]*\\s)?(?:erase\\w*|partitiondisk|zerodisk|randomdisk|secureerase|reformat|deletecontainer|deletevolume|splitpartition|mergepartitions|resizevolume)\\b"),
-  rx("(?:mkfs|newfs|mke2fs|mkswap)(?:[._][\\w]+)?\\b"), rx("(?:wipefs|blkdiscard|sgdisk|sfdisk|fdisk|parted|gdisk|gpt|asr|hdparm|nvme|badblocks)\\s+\\S"), rx("diskpart(?:\\.exe)?\\b"), rx("format(?:\\.com|\\.exe)?\\s+(?:/\\w\\S*\\s+)*[a-z]:"),
+  rx("(?:mkfs|newfs|mke2fs|mkswap)(?:[._][\\w]+)?\\b"), rx("(?:wipefs|blkdiscard|sgdisk|sfdisk|fdisk|gdisk|hdparm|badblocks)\\s+\\S"),
+  // (Names that are ordinary words too, as in `grep gpt notes.md`: with a disk, a variable or one of their own orders after them.)
+  rx("(?:parted|gpt|asr|nvme)\\s+(?:[^\\n;|&]*[\\s=])?(?:/dev/|/volumes/|r?disk\\d|\\$\\{?[a-z_]|mk(?:label|table|part)\\b|destroy\\b|restore\\b|format\\b|sanitize\\b|write\\b|write-zeroes\\b|delete-ns\\b|--(?:target|erase|source|script)\\b|-s\\b)"), rx("diskpart(?:\\.exe)?\\b"), rx("format(?:\\.com|\\.exe)?\\s+(?:/\\w\\S*\\s+)*[a-z]:"),
   /\b(?:format-volume|clear-disk|initialize-disk|remove-partition|reset-physicaldisk|remove-physicaldisk|clear-content\s+[^;|]*physicaldrive)\b/i,
   rx("(?:dd|dcfldd)\\s+[^\\n;|&]*of=/(?:dev/(?!null|stdout|stderr|tty|fd/)|/?[.?]/physicaldrive)"), />\s*\/dev\/(?:r?disk\d|sd[a-z]|nvme\d|hd[a-z]|vd[a-z]|mmcblk\d)/i, rx("(?:shred|srm)\\s+[^\\n;|&]*/dev/"), rx("cipher(?:\\.exe)?\\s+/w"), rx("(?:vssadmin|wmic\\s+shadowcopy)\\s+[^\\n;|&]*delete"), rx("tmutil\\s+delete\\w*"),
   // (Coder's own check for removing important folders is made Never for Gloopy; these are the forms it leaves to a question or doesn't know.)
@@ -154,7 +156,7 @@ const BROWSERS = "(?:google chrome|chrome|chromium|brave browser|brave|microsoft
 const HANDS = [
   /\bsystem events\b|\bkeystroke\b|\bkey code \d|\bcgevent|\baxuielement/i, rx("(?:cliclick|xdotool|ydotool|wtype|xte|nircmd|autohotkey|sendkeys|pyautogui)\\b"), /\bpyautogui\b|\bpynput\b|\brobotjs\b|\bnut-js\b|sendkeys\]?::|\bmouse_event\b|\bsendinput\b|\bsetcursorpos\b|system\.windows\.forms\.cursor/i,
   rx("(?:screencapture|scrot|gnome-screenshot|grim|import\\s+-window|snippingtool)\\b"), /copyfromscreen|imagegrab\.grab|\bmss\.mss\(/i,
-  new RegExp("\\bapplication(?: process)? " + BROWSERS + "\\b|\\bapplication\\(" + BROWSERS + "\\)", "i"), new RegExp(BROWSERS + "(?:\\.exe|\\.app)?\\b[^\\n;|&]*(?:--remote-debugging|--user-data-dir|--profile-directory|-p(?:rofile)?\\s)", "i"), /--remote-debugging-(?:port|pipe)/i,
+  new RegExp("\\bapplication(?: process)? " + BROWSERS + "\\b|\\bapplication\\(" + BROWSERS + "\\)", "i"), new RegExp("(?<![a-z0-9])" + BROWSERS + "(?:\\.exe|\\.app)?\\b[^\\n;|&]*(?:--remote-debugging|--user-data-dir|--profile-directory|\\s-{1,2}p(?:rofile)?\\s+(?!\\d))", "i"), /--remote-debugging-(?:port|pipe)/i,
 ];
 /** Whether a command would move the person's mouse, type for them, take a picture of their screen, or drive their own browser. */
 export const handsWhy = (command) => (has(command, HANDS) ? "It would use your mouse, keyboard, screen or own browser. Mate works only in its own browser on this computer." : "");

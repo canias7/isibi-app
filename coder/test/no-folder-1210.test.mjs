@@ -44,7 +44,7 @@ test("NF3 the bridge: local:scratch in the app, scratch() in the preload, and th
   assert.match(PRELOAD, /scratch: \(\) => ipcRenderer\.invoke\("local:scratch"\)/);
   // (One helper since 2026-12-20, scratchFolder, shared with the voice's start_chat.)
   assert.match(PAGE, /async function scratchFolder\(\) \{\s*\n\s*if \(!DESKTOP_LOCAL \|\| typeof DESKTOP_LOCAL\.scratch !== 'function'\) return null;\s*\n\s*const sf = await DESKTOP_LOCAL\.scratch\(\)/);
-  const i = PAGE.indexOf("sf = await scratchFolder();"), j = PAGE.indexOf("if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT;");
+  const i = PAGE.indexOf("n.folder ? null : scratchFolder()"), j = PAGE.indexOf("if (!n.folder) { if (!sf) return no(NO_FOLDER_TEXT);");
   assert.ok(i > 0 && j > i, "scratch first, the message only when it fails");
 });
 

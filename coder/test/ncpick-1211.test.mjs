@@ -39,7 +39,7 @@ test("NCP3 mode: a dropdown with Manual, Plan and Auto (Manual back, the owner 2
 test("NCP4 Manual, Plan and Auto (the owner 2026-12-15): an old Accept edits chat opens as Manual; the key goes Manual, Plan, Auto; the new-chat screen sends its picked mode", () => {
   assert.match(fn("localChatMode"), /if \(m === 'acceptEdits'\) m = 'default';/);
   assert.match(fn("nextLocalMode"), /cur === 'default' \? 'plan' : cur === 'plan' && !S\.autoOff \? 'auto' : 'default'/);
-  assert.match(JS, /await setChatMode\(plan \? 'plan' : nlMode\);/);
+  assert.match(JS, /if \(!n\.cloud\) \{\n\s*setChatMode\(n\.mode\);/);
   assert.match(JS, /localSwitchHTML\('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP\)/);
 });
 

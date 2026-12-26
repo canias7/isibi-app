@@ -18,6 +18,7 @@
 //
 // Nothing somebody wrote is ever in an address or a header (a search, a file's name): those stand in the server's logs. Files, pictures
 // and shared copies are sealed before they go into the bucket, and what kind they are is not said there either (messages-seal.mjs).
+import { bodyUpTo } from "./host-cloud.mjs";
 import { memberNow, PlaceStop, stopAnswer, TEAM_ID } from "./team-place.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { sniffImage } from "./coder-profile.mjs";
@@ -31,16 +32,19 @@ import { sealer, sealFile, sealedRange, openStream, SealStop, AT } from "./messa
 export const MESSAGES_PATH = "/api/coder/messages";
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const WHY = {
-  gone: ["That is not there, or not for you.", 404], op: ["not found", 404], out: ["You are not in this team any more.", 403], role: ["You can’t change that.", 403], unpaid: ["This team is read only until its owner pays.", 409],
+  gone: ["That is not there, or not for you.", 404], op: ["not found", 404], out: ["You are not in this team any more.", 403], role: ["You can’t change that.", 403], unpaid: ["This team is read only until its admin pays.", 409],
   slow: ["That was a lot at once. Wait a moment, then try again.", 429], asks: ["That is a lot of asks at once. Wait a few minutes, then ask again.", 429], big: ["That message is too long. Send it as a file, or in parts.", 413], empty: ["Write something first.", 400], bad: ["That can’t be sent.", 400],
   files: ["At most " + M.filesPer + " files with one message.", 400], file: ["One of those files is gone. Attach it again.", 409], nofile: ["That file is empty.", 400], bigfile: ["That file is over " + M.fileMax / 1048576 + " MB.", 413], full: ["Your team’s Messages are full. Delete some files first.", 409],
   left: ["They are not in this team any more.", 409], reply: ["The message you reply to is gone.", 409], ver: ["Somebody changed this just now. Here is how it is.", 409], name: ["Give the group a name.", 400], alone: ["Add somebody to the group.", 400], groups: ["This team has as many groups as it can have.", 409], many: ["That message has as many reactions as it can hold.", 409],
   locked: ["Messages can’t be opened right now. Nothing is lost. Try again in a while.", 503], broken: ["That can’t be read. What was kept of it is damaged.", 409],
+  mates: ["Your Mates can’t be reached right now. Try again in a moment.", 503],
   pic: ["Use a JPEG, PNG or WebP picture of at most 200 KB.", 400], local: ["That chat could not be read on this computer.", 400],
 };
-const refuse = (r) => { const w = WHY[r.why] || WHY.gone, { ok, ...more } = r; return json({ ...more, error: w[0] }, w[1]); };
+export const refuse = (r) => { const w = WHY[r.why] || WHY.gone, { ok, ...more } = r; return json({ ...more, error: w[0] }, w[1]); };
 const send = (r) => (r.ok ? json(r) : refuse(r));
 const POSTS = new Set(["send", "edit", "delete", "react", "read", "dm", "group", "set", "add", "out", "own", "halt", "unshare", "ticket", "find"]);
+/** What puts something of theirs there. */
+const NEW = new Set(["send", "edit", "react", "dm", "group", "set", "add", "files", "pic", "share"]);
 /** (What kind of thing it is stays inside it, sealed.) */
 const NO_KIND = Object.freeze({ httpMetadata: { contentType: "application/octet-stream" } });
 const CHAT = /^[a-z0-9][a-z0-9-]{2,40}$/, isGif = (u) => u.length > 6 && /^GIF8[79]a$/.test(String.fromCharCode(...u.slice(0, 6)));
@@ -48,15 +52,24 @@ const CHAT = /^[a-z0-9][a-z0-9-]{2,40}$/, isGif = (u) => u.length > 6 && /^GIF8[
 const bytesOut = (body, type, name, more = {}, status = 200) => new Response(body, { status, headers: { ...more, "content-type": type || "application/octet-stream", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "content-disposition": (type ? "inline" : "attachment") + (name ? "; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16)) : "") } });
 /** A picture's bytes, no more than `max`: null when there are more. */
 async function bytesOf(request, max) {
-  if (Number(request.headers.get("content-length")) > max) return null;
-  const b = new Uint8Array(await request.arrayBuffer());
-  return b.length > max ? null : b;
+  return bodyUpTo(request, max);
 }
 /** The one stretch a Range asks for: { from, to }; null: all of it; "no": none of it is there. */
 function stretch(request, size) {
   const m = !request.headers.has("if-range") && /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || ""); if (!m || (!m[1] && !m[2])) return null;
   const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
   return m[1] && m[2] && Number(m[2]) < from ? null : from >= size || (!m[1] && !Number(m[2])) ? "no" : { from, to };
+}
+
+/** A file, or the stretch of it that was asked for, opened as it goes out. */
+export async function fileOut({ request, env, id }, fid, f) {
+  if (!f.ok) return refuse(f);
+  const key = fileKey(id, fid), bucket = env.CODER_BUCKET;
+  if (f.plain) { const o = await bucket.get(key); return o ? bytesOut(o.body, f.type, f.name) : refuse({ why: "gone" }); }
+  const r = stretch(request, f.size), all = { "accept-ranges": "bytes" }; if (r === "no") return new Response(null, { status: 416, headers: { "content-range": "bytes */" + f.size } });
+  const { from, to } = r || { from: 0, to: f.size - 1 }, S = await sealer(env, id), o = await bucket.get(key, r ? { range: sealedRange(f.size, from, to) } : undefined); if (!o) return refuse({ why: "gone" });
+  const body = await openStream(S, o.body, { size: f.size, from, to, at: AT.file({ id: fid, chat: f.chat, uid: f.uid }, "bytes") });
+  return bytesOut(body, f.type, f.name, { ...all, "content-length": String(to - from + 1), ...(r ? { "content-range": "bytes " + from + "-" + to + "/" + f.size } : {}) }, r ? 206 : 200);
 }
 
 export async function handleMessages(request, env, ctx, how) {
@@ -91,12 +104,14 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
       case "mates": { const r = await matesOf(coder, as); return json({ ok: true, mates: r.mates }); }
       case "chats": return json({ ok: true, chats: await ownChats() });
     }
-    if (third && what === "files") return fileOut(await ask("file", { id: third }));
+    if (third && what === "files") return fileOut({ request, env, id }, third, await ask("file", { id: third }));
     if (third && what === "pic") { const f = await ask("pic", { chat: third }), b = f.ok ? await kept(picKey(id, third), AT.pic(third), f.plain) : null; return b ? bytesOut(b, sniffImage(b) || "image/jpeg", "") : refuse(f.ok ? { why: "gone" } : f); }
-    if (third && what === "shared") { const f = await ask("shared", { id: third }), b = f.ok ? await kept(shareKey(id, third), AT.share(f.chat, third), f.plain) : null, d = b && JSON.parse(new TextDecoder().decode(b)); return d ? json({ ok: true, title: d.title, kind: d.kind, at: d.at, by: f.by, events: d.events }) : refuse(f.ok ? { why: "gone" } : f); }
+    if (third && what === "shared") { const f = await ask("shared", { id: third }), b = f.ok ? await kept(shareKey(id, third), AT.share(f.chat, third), f.plain) : null, d = b && JSON.parse(new TextDecoder().decode(b)); return d ? json({ ok: true, title: d.title, kind: d.kind, at: d.at, by: f.by, events: d.events, ...(d.cut ? { cut: true } : {}) }) : refuse(f.ok ? { why: "gone" } : f); }
     return json({ error: "not found" }, 404);
   }
   if (m !== "POST" || parts.length !== 2) return json({ error: "method" }, 405);
+  // (Their admin can read what is written here from now on: nothing new before they have said that they know.)
+  if (!me.agreed && NEW.has(what)) return stopAnswer(new PlaceStop("agree", me));
   if (what === "files") {
     // (The place first: somebody who may not write here sends no bytes into it.)
     const can = await ask("mayread", { chat: q.get("chat") || "" }); if (!can.ok) return refuse(can);
@@ -119,7 +134,12 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
   // (Which Mates are theirs is looked up here: never taken from what was sent.)
   const { share: _never, own: _nor, placed: _put, ...args } = b;
   if (what === "set" && args.pic) return refuse({ why: "bad" }); // (a picture comes with its bytes, above)
-  if (what === "send" && String(args.text || "").includes("@")) args.own = (await matesOf(coder, as)).mates;
+  if (what === "send" && String(args.text || "").includes("@")) {
+    const l = await matesOf(coder, as);
+    // (They picked a Mate, and which are theirs can't be read right now: nothing is sent, and the page sends it again by itself.)
+    if ((!l.status || l.status >= 500) && Array.isArray(args.mates) && args.mates.length) return refuse({ why: "mates" });
+    args.own = l.mates;
+  }
   return send(await ask(what, args));
 
   function seal() { return sealer(env, id); }
@@ -128,16 +148,6 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
     const o = await bucket.get(key); if (!o) return null;
     const b = new Uint8Array(await o.arrayBuffer());
     return plain && b[0] !== 1 ? b : (await seal()).open(b, at);
-  }
-  /** A file, or the stretch of it that was asked for, opened as it goes out. */
-  async function fileOut(f) {
-    if (!f.ok) return refuse(f);
-    const key = fileKey(id, third);
-    if (f.plain) { const o = await bucket.get(key); return o ? bytesOut(o.body, f.type, f.name) : refuse({ why: "gone" }); }
-    const r = stretch(request, f.size), all = { "accept-ranges": "bytes" }; if (r === "no") return new Response(null, { status: 416, headers: { "content-range": "bytes */" + f.size } });
-    const { from, to } = r || { from: 0, to: f.size - 1 }, S = await seal(), o = await bucket.get(key, r ? { range: sealedRange(f.size, from, to) } : undefined); if (!o) return refuse({ why: "gone" });
-    const body = await openStream(S, o.body, { size: f.size, from, to, at: AT.file({ id: third, chat: f.chat, uid: f.uid }, "bytes") });
-    return bytesOut(body, f.type, f.name, { ...all, "content-length": String(to - from + 1), ...(r ? { "content-range": "bytes " + from + "-" + to + "/" + f.size } : {}) }, r ? 206 : 200);
   }
   /** The person's own Coder and Mate chats in this team, the last used first. */
   async function ownChats() {
@@ -157,7 +167,7 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
     if (local) { if (!Array.isArray(b.events) || !b.events.length) return refuse({ why: "local" }); events = readable(b.events); }
     else events = await wordsOf(bucket, me.place, cid);
     const title = String((mate ? meta.name : meta.title) || (local && b.title) || meta.name || "Chat").replace(/\s+/g, " ").slice(0, 120), d = { title, kind: mate ? "mate" : "coder", at: Date.now(), events };
-    while (d.events.length > 1 && JSON.stringify(d).length > M.shareMax) d.events = d.events.slice(Math.ceil(d.events.length / 4));
+    while (d.events.length > 1 && JSON.stringify(d).length > M.shareMax) { d.events = d.events.slice(Math.ceil(d.events.length / 4)); d.cut = true; }
     await bucket.put(shareKey(id, s.id), await (await seal()).bytes(new TextEncoder().encode(JSON.stringify(d)), AT.share(b.chat, s.id)), NO_KIND);
     const drop = () => bucket.delete(shareKey(id, s.id)).catch(() => {});
     let r; try { r = await ask("send", { chat: b.chat, text: b.text || "", reply: b.reply || "", nonce: b.nonce, share: { id: s.id, kind: d.kind, title } }); } catch (e) { await drop(); throw e; }

@@ -55,7 +55,10 @@
   const agentNow = () => placed || (/^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
   window.gfPick = (agent) => { if (agentNow() !== agent && window.CoderPage) window.CoderPage.close(true); placed = agent; pick(agent, false); };
   let coderMounted = false, gloopyMounted = false;
-  function pick(agent, push) {
+  // (Settings are drawn by Coder's part of the page, Mate's own by Mate's: that part shows while they are open, and the place the person is in stays as
+  // it was. coder.js PAGE.open, 2026-12-26. → whether this part starts now)
+  window.gfShow = (agent) => { const first = agent === 'coder' ? !coderMounted : !gloopyMounted; pick(agent, false, true); return first; };
+  function pick(agent, push, lent) {
     // (A page open in one tab, Tools or Settings, closes on going to the other: coder.js window.CoderPage.)
     if (push && agentNow() !== agent && window.CoderPage) window.CoderPage.close(true);
     // (On a phone Mate and Coder are two tabs at the bottom: Back doesn't go through them. phone-view.js, 2026-12-25.)
@@ -68,7 +71,7 @@
     $('gfAgentName').textContent = agent === 'gloopy' ? 'Mates' : 'Coder';
     document.querySelector('.gf-rec').textContent = agent === 'gloopy' ? 'Your Mates' : 'Recents';
     if (agent !== 'gloopy') $('gfTopRight').textContent = ''; // (Coder has New chat instead)
-    keepPlace(agent);
+    if (!lent) keepPlace(agent);
     if (agent === 'coder') {
       if (!coderMounted) { coderMounted = true; window.CoderView.mount($('gfApp'), { tools: $('gfColTools'), recents: $('gfRecents') }); }
       else window.CoderView.drawSide();
@@ -78,8 +81,8 @@
       else window.GloopyView.drawSide();
     }
     if (!small) sideOpen(false);
-    if (PH) PH.place(agent);
-    if (was !== agent) window.dispatchEvent(new CustomEvent('gf:agent', { detail: agent }));
+    if (PH && !lent) PH.place(agent);
+    if (was !== agent && !lent) window.dispatchEvent(new CustomEvent('gf:agent', { detail: agent }));
   }
   // (Narrow, the left side slides in over the page; on a phone it is a page of its own: phone-view.js.)
   function sideOpen(on) { document.body.classList.toggle('gf-side-open', !!on); }
@@ -107,7 +110,7 @@
     $('gfShell').hidden = false;
     const mail = window.Auth.email();
     // THE FOOTER'S NAME AND AVATAR (2026-12-12): from window.gfProfile, the one source (the photo when there is one).
-    const meFoot = () => { const P = window.gfProfile; if (!P) { $('gfEmail').textContent = mail.split('@')[0] || mail; $('gfMeAv').textContent = (mail[0] || '?').toUpperCase(); return; } $('gfEmail').textContent = P.get().name; $('gfEmail').setAttribute('aria-label', P.get().name + ', Settings'); P.paint($('gfMeAv')); };
+    const meFoot = () => { const P = window.gfProfile; if (!P) { $('gfEmail').textContent = mail.split('@')[0] || mail; $('gfMeAv').textContent = (mail[0] || '?').toUpperCase(); return; } $('gfEmail').textContent = P.get().name; $('gfEmail').setAttribute('aria-label', P.get().name + ', your profile'); P.paint($('gfMeAv')); };
     meFoot();
     addEventListener('gf-profile', () => { meFoot(); if (window.gfTeam) window.gfTeam.draw(); });
     if (window.gfTeam) window.gfTeam.start();
@@ -122,10 +125,8 @@
       t.className = 'gf-tabtip'; t.setAttribute('role', 'status'); document.body.append(t); t.textContent = e.currentTarget.getAttribute('aria-label');
       t.style.top = at.bottom + 8 + 'px'; t.style.left = Math.max(8, at.left + at.width / 2 - t.offsetWidth / 2) + 'px'; clearTimeout(tip); tip = setTimeout(() => t.remove(), 3500);
     });
-    // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the gear, the avatar and the name all open it, at Profile.
-    // (The small account menu is gone; Sign out is on Profile.)
-    // (With teams, the name and the avatar open the switch between Personal and the teams: team.js, 2026-12-25. The gear stays Settings.)
-    const openSettings = (e) => { e.stopPropagation(); if (e.currentTarget !== $('gfGear') && window.gfTeam && window.gfTeam.menu()) return; if (window.gfPhoneUI && window.gfPhoneUI.on()) window.gfPhoneUI.arm(); else window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
+    // THE PROFILE AND SETTINGS (2026-12-26): the name and the picture open one card over them, the gear Settings, a full page: account.js.
+    const openSettings = (e) => { e.stopPropagation(); if (e.currentTarget !== $('gfGear') && window.gfAccount && window.gfAccount.card($('gfEmail'))) return; if (window.gfPhoneUI && window.gfPhoneUI.on()) window.gfPhoneUI.arm(); else window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
     $('gfGear').addEventListener('click', openSettings);
     $('gfMeAv').addEventListener('click', openSettings);
     $('gfEmail').addEventListener('click', openSettings);
@@ -134,7 +135,7 @@
     const PH = window.gfPhoneUI;
     $('gfSideBtn').addEventListener('click', () => (PH && PH.on() ? PH.menu() : sideOpen(false)));
     addEventListener('gf:side', (e) => { const on = e.detail !== false; if (PH && PH.on()) return PH.side(on); sideOpen(on); });
-    addEventListener('popstate', () => { pick(agentNow(), false); if (PH) PH.popped(); });
+    addEventListener('popstate', () => { const G = window.CoderPage; if (!G || !G.isSet(G.hash())) pick(agentNow(), false); if (PH) PH.popped(); });
     if (PH) PH.start();
     // GLOOPY NEEDS YOU (the docs, 2026-11-10): the mark on its tab, asked for when the page opens and when you come back.
     const attention = () => (window.GloopyView && window.GloopyView.attention ? window.GloopyView.attention().catch(() => {}) : null);

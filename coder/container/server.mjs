@@ -17,6 +17,7 @@
 // read); every command the AI runs is started as the unprivileged `dev` user
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
+import { goalOf } from "./coder-goal.mjs";
 import { driveMsys, gitBashPath, isFullPath, relInside } from "./coder-winpath.mjs";
 import { Transform } from "node:stream";
 import { codeModeOn } from "./coder-codemode.mjs";
@@ -1735,24 +1736,30 @@ export function readMonitors(now = Date.now()) {
 }
 export const monitorSuppressed = (n) => "[" + n + " events suppressed \u2014 output rate too high. Consider using stop_job to restart this monitor with a more selective filter.]";
 export const monitorFlooded = (n, sec) => "[Monitor stopped \u2014 too much output (" + n + " events suppressed over " + sec + "s). Restart with a more selective source.]";
+/** The first `n` characters, an emoji at the cut never halved. */
+const wholeCut = (s, n) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
 /** Reads what a monitor printed since the last look into its `pending` events (the end line the log gets is never one). */
 export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {}) {
   if (!j || !j.monitor || typeof j.log !== "string" || !j.log) return 0;
-  let fd = null, got = "";
+  let fd = null, got = "", more = false;
   try {
     fd = openSync(j.log, constants.O_RDONLY | constants.O_NOFOLLOW);
     const size = fstatSync(fd).size;
     if (size > (j.readAt || 0)) {
-      const n = Math.min(MONITOR_READ, size - (j.readAt || 0));
+      // (One that ended is read to its end now: its last notice goes out with this look.)
+      const n = Math.min(j.end ? 32 * MONITOR_READ : MONITOR_READ, size - (j.readAt || 0));
       const buf = Buffer.alloc(n);
-      const r = readSync(fd, buf, 0, n, j.readAt || 0);
+      let r = readSync(fd, buf, 0, n, j.readAt || 0);
+      // (A letter of several bytes not all there yet is read whole at the next look.)
+      if (!j.end || (j.readAt || 0) + r < size) r -= utf8Partial(buf.subarray(0, r));
       j.readAt = (j.readAt || 0) + r;
+      more = j.readAt < size;
       got = buf.subarray(0, r).toString("utf8");
     }
   } catch { return 0; } finally { if (fd !== null) { try { closeSync(fd); } catch { /* gone */ } } }
   const all = (j.part || "") + got;
   const lines = all.split("\n");
-  j.part = j.end ? "" : lines.pop();
+  j.part = j.end && !more ? "" : lines.pop();
   if (j.part.length > MONITOR_PART_MAX) j.part = j.part.slice(-MONITOR_PART_MAX);
   // (The exit code the log's last line gives, for a monitor whose end was found by its group being gone, with no code: its
   // notice says Claude Code's "ended without producing output (exit 0)" with the real code. Live test, 2026-11-24.)
@@ -1774,8 +1781,8 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
   j.pending = Array.isArray(j.pending) ? j.pending : [];
   // THE EVENTS: a command's lines read together are one, each line cut at 500 characters; a WebSocket's messages one each, as
   // they came (Claude Code: "Each text frame is an event"); each cut at 3,000.
-  const cut = (ev) => (ev.length > MONITOR_EVENT_MAX ? ev.slice(0, MONITOR_EVENT_MAX) + "\n...(truncated)" : ev);
-  const evs = j.ws ? fresh.map(cut) : [cut(fresh.map((l) => { const t = l.trim(); return t.length > MONITOR_LINE_MAX ? t.slice(0, MONITOR_LINE_MAX) + "...(truncated)" : t; }).join("\n"))];
+  const cut = (ev) => (ev.length > MONITOR_EVENT_MAX ? wholeCut(ev, MONITOR_EVENT_MAX) + "\n...(truncated)" : ev);
+  const evs = j.ws ? fresh.map(cut) : [cut(fresh.map((l) => { const t = l.trim(); return t.length > MONITOR_LINE_MAX ? wholeCut(t, MONITOR_LINE_MAX) + "...(truncated)" : t; }).join("\n"))];
   // THE BUCKET: 10 at once, one more every 2 seconds.
   const b = j.bucket || (j.bucket = { tokens: MONITOR_BUCKET, at: now });
   const refill = Math.floor((now - b.at) / MONITOR_REFILL_MS);
@@ -1877,6 +1884,20 @@ export function hooksForTurn(root, account, { github = false, several = false, t
 }
 /** A list of hooks with its wrong matchers' sentences as `problems` (not enumerable: the list stays a plain list of hooks). */
 const withProblems = (list, problems) => Object.defineProperty(list, "problems", { value: problems, enumerable: false });
+/**
+ * SETTINGS FILES THAT CAN'T BE READ AS SETTINGS (2026-12-26): one slip of the pen in ~/.coder/settings.json or the folder's
+ * own turned off every rule, hook and variable in it, and nothing said so. Each with why, said in the chat once (as wrong matchers are).
+ */
+export function brokenSettings(root, home = "") {
+  const out = [];
+  for (const [name, f] of [[home, "~/.coder/settings.json", "settings.json"], [root, ".coder/settings.json", "settings.json"], [root, ".coder/settings.local.json", "settings.local.json"]].filter((x) => x[0]).map((x) => [x[1], join(x[0], ".coder", x[2])])) {
+    let text = "";
+    try { const st = statSync(f); if (!st.isFile() || !st.size) continue; if (st.size > 1_000_000) { out.push(name + " (over 1,000,000 bytes)"); continue; } text = readFileSync(f, "utf8"); } catch { continue; }
+    try { const j = JSON.parse(text); if (!j || typeof j !== "object" || Array.isArray(j)) out.push(name + " (not an object of settings)"); } catch (e) { if (text.trim()) out.push(name + " (not valid JSON: " + String((e && e.message) || e).replace(/, (?:\.{3})?"[\s\S]*$/, "").slice(0, 120) + ")"); }
+  }
+  return out;
+}
+const SETTINGS_BROKEN_SAID = new Map();
 /** What a chat was last told of its hooks' wrong matchers (said again only when that changes). */
 const HOOK_PROBLEMS_SAID = new Map();
 // (Each local chat's mode at its last turn, for the activity log's mode change between turns: coder-activity.mjs.)
@@ -3003,17 +3024,21 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     const toBackground = async (byUser) => {
       if (answered || moving) return false;
       moving = true;
+      // (Its folder made first: what the command printed while it was being made, with nobody reading, was lost.)
+      if (!spill) await mkdir(bgDir, { recursive: true }).catch(() => {});
+      if (answered) return false;
       let log = spill && spillPath && spillPath !== "-" ? spillPath : join(bgDir, "bg-" + (++bgCount) + ".log");
       try {
         BG_PROCS.delete(p.pid); BG_PROCS.set(p.pid, proc); if (BG_PROCS.size > 500) for (const [k, x] of BG_PROCS) if (x.closed) { BG_PROCS.delete(k); break; }
         p.stdout.removeAllListeners("data"); p.stderr.removeAllListeners("data");
         let w = spill;
         if (!w) {
-          await mkdir(bgDir, { recursive: true });
           // A new plain file, never through a link someone left there.
           const fd = openSync(log, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
           w = createWriteStream(null, { fd });
-          w.write(spillDir ? Buffer.concat(early) : Buffer.concat([Buffer.from(out), leftover()]));
+          const first = spillDir ? Buffer.concat(early) : Buffer.concat([Buffer.from(out), leftover()]);
+          // (The folder line, too, of one whose shell has ended while what it left with `&` runs on.)
+          w.write(nonce ? Buffer.from(first.toString("latin1").replace(new RegExp("\\x1eCODER-CWD-" + nonce + ":[^\\n]*\\n"), ""), "latin1") : first);
         }
         // (Coder's own folder line, which the command's shell prints as it exits, `nonce`'s: kept out of the output file of a
         // command moved to the background, which Coder reads with read. Live test of bash, 2026-12-21: the file ended with
@@ -3447,7 +3472,7 @@ export const GIT_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
 // --ignore-submodules=all, and add and status carry keepOut's exclusions (below).
 // A diff of the work tree would need --ignore-submodules=all on its command line too.
 export const NO_SUBMODULES = ["-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=all", "-c", "fetch.recurseSubmodules=false", "-c", "push.recurseSubmodules=no"];
-const RAW_MAX = 256 * 1024 * 1024;
+const RAW_MAX = 256 * 1024 * 1024, STDOUT_MAX = 32 * 1024 * 1024;
 
 /** One git command as this process's user, on the project's own git folder, the token only in its own environment. `{ code, output, stdout }` (and `data`, all of git's answer as bytes, with `raw`). */
 /**
@@ -3471,8 +3496,8 @@ export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 18
     ...(moreEnv && moreEnv.GIT_NO_REPLACE_OBJECTS ? { GIT_NO_REPLACE_OBJECTS: "1" } : {}) };
   const safe = ["--git-dir=" + gitDir, "--work-tree=" + (workTree || dir), "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.sshCommand=false", "-c", "protocol.ext.allow=never", ...NO_SUBMODULES];
   return new Promise((done) => {
-    let out = "", stdout = "", size = 0;
-    const bytes = [];
+    let out = "", size = 0;
+    const bytes = [], text = [];
     // (With `progress`, git reports as it downloads, so the stall guard sees it moving; those lines are left out of its answer.)
     if (progress && args[0] === "fetch") args = ["fetch", "--progress", ...args.slice(1)];
     const p = spawn(bin, [...safe, ...args], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -3481,7 +3506,7 @@ export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 18
     moved();
     p.stdout.on("data", (b) => {
       moved();
-      if (!raw) { out += b; stdout += b; } else if ((size += b.length) <= RAW_MAX) bytes.push(b); else { try { p.kill("SIGKILL"); } catch { /* gone */ } }
+      if (!raw) { out += b; text.push(b); } else if ((size += b.length) <= RAW_MAX) bytes.push(b); else { try { p.kill("SIGKILL"); } catch { /* gone */ } }
     });
     p.stderr.on("data", (b) => { moved(); out += progress ? String(b).split(/[\r\n]/).filter((l) => l.trim() && !/^(remote: )?(Enumerating|Counting|Compressing|Receiving|Resolving|Total|Unpacking|Updating files)\b/.test(l)).map((l) => l + "\n").join("") : b; });
     const t = setTimeout(() => { try { p.kill("SIGKILL"); } catch { /* gone */ } }, timeoutS * 1000);
@@ -3493,7 +3518,8 @@ export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 18
     p.on("close", (code) => { clearTimeout(t); clearTimeout(stall); const hide = (s) => { if (token) s = s.split(token).join("[hidden]").split(header).join("[hidden]"); for (const v of secrets) s = s.split(v).join("[hidden]"); return s; };
       const over = size > RAW_MAX;
       // `stdout`: git's answer alone, without its warnings (used to read state).
-      done({ code: over ? -1 : typeof code === "number" ? code : -1, output: hide(over ? "git's answer was too long" : out).slice(0, 4000), stdout: hide(stdout).slice(0, 4000), ...(raw ? { data: Buffer.concat(bytes) } : {}) }); });
+      // (Whole, 2026-12-26: cut at 4,000 characters as `output` is, a list of files stopped after about a hundred names.)
+      done({ code: over ? -1 : typeof code === "number" ? code : -1, output: hide(over ? "git's answer was too long" : out).slice(0, 4000), stdout: hide(Buffer.concat(text).toString("utf8")).slice(0, STDOUT_MAX), ...(raw ? { data: Buffer.concat(bytes) } : {}) }); });
   });
 }
 
@@ -3958,6 +3984,9 @@ export async function prepareRepo({ dir, repo, base, branch, token, headers = []
       if (co.code !== 0) return { ok: false, why: "could not open the branch " + branch + ": " + co.output.slice(0, 200) };
     }
     // Already on it here: local work is kept (never reset onto the remote).
+    // (Behind GitHub, with no commit of its own: moved forward to it, or the work would be on old files and its push refused.
+    // Uncommitted changes stay; one in the way of it, or commits on both sides, leave the copy as it is. 2026-12-26.)
+    else { const k = await keepOut(dir, o); if (k.ok) await nestedAway(dir, gitDir, () => gitIn(dir, ["merge", "-q", "--ff-only", "refs/remotes/origin/" + branch], o), () => null); }
     // (AND ITS BASE BRANCH AS GITHUB HAS IT NOW, 2026-12-24: a conflict is fixed by merging origin/<base>, which was still the
     // first clone's. Not reached: the turn goes on with the one it has.)
     if (hadCopy && !note && base !== branch) await gitNet(dir, ["fetch", "--depth", "50", "--no-tags", url, "+refs/heads/" + base + ":refs/remotes/origin/" + base], { ...o, ...GIT_FETCH_O, token, headers }, []);
@@ -4201,7 +4230,7 @@ export async function stagedSecrets(dir, o) {
   const l = await gitIn(dir, ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"], o);
   if (l.code !== 0) return [];
   const out = [];
-  for (const path of String(l.stdout ?? l.output).split("\0").filter(Boolean).slice(0, 5000)) {
+  for (const path of String(l.stdout ?? l.output).split("\0").filter(Boolean)) {
     let st = null; try { st = await lstat(join(dir, path)); } catch { continue; }
     if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
     const text = await readFile(join(dir, path), "utf8").catch(() => "");
@@ -4223,7 +4252,7 @@ export async function bigFilesToPush(dir, o, { max = GITHUB_FILE_MAX } = {}) {
   if (list.code !== 0) return [];
   const out = [], seen = new Set();
   for (const c of String(list.stdout ?? "").split("\n").map((x) => x.trim()).filter((x) => /^[0-9a-f]{7,64}$/.test(x))) {
-    const t = await gitIn(dir, ["ls-tree", "-r", "-l", "--full-tree", c], o);
+    const t = await gitIn(dir, ["-c", "core.quotePath=false", "ls-tree", "-r", "-l", "--full-tree", c], o);
     if (t.code !== 0) continue;
     for (const line of String(t.stdout ?? "").split("\n")) {
       const m = /^\d+ blob ([0-9a-f]+)\s+(\d+)\t(.+)$/.exec(line);
@@ -4247,6 +4276,8 @@ export function bigFilesWhy(big) {
   const names = big.slice(0, 5).map((f) => f.path + " (" + mb(f.size) + (f.commit ? ", in commit " + f.commit : "") + ")").join(", ") + (big.length > 5 ? " and " + (big.length - 5) + " more" : "");
   return "GitHub rejects files larger than 100 MB, and " + (big.length === 1 ? "this file is" : "these files are") + " in the commits to push: " + names + ". Remove " + (big.length === 1 ? "it" : "them") + " from the branch's commits (or track " + (big.length === 1 ? "it" : "them") + " with Git LFS), then push again.";
 }
+/** A push the Worker (coder-git.mjs GIT_BODY_MAX) or GitHub would not take for its size. */
+const PUSH_TOO_BIG = "these commits are over 95 MB, the most one push can carry. They are kept here. Take large files out of the branch's commits, then push again.";
 export async function pushRepo({ dir, repo, branch, token, headers = [], message, trailer = "", text = "", remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, root = PROJECT_ROOT, noPush = false, netWaits = GIT_NET_WAITS, commitOnly = false }) {
   const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
   // THE AUDIT (2026-11-06): a project folder that fails the check is refused
@@ -4322,7 +4353,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
   if (p.code !== 0) {
     const sha = committed ? (await gitIn(dir, ["rev-parse", "HEAD"], o)).stdout.trim() : "";
     const gh = ghLargeFiles(p.output);
-    return { ok: false, pushed: false, changed: committed, ...(sha ? { sha } : {}), why: gh.length ? bigFilesWhy(gh) : "could not push: " + p.output.slice(0, 300), unpushed: await unpushedCount(dir, o), ...(committed ? await commitFiles(dir, o) : {}), ...told };
+    return { ok: false, pushed: false, changed: committed, ...(sha ? { sha } : {}), why: gh.length ? bigFilesWhy(gh) : /\bHTTP 413\b/.test(p.output) ? PUSH_TOO_BIG : "could not push: " + p.output.slice(0, 300), unpushed: await unpushedCount(dir, o), ...(committed ? await commitFiles(dir, o) : {}), ...told };
   }
   const sha = (await gitIn(dir, ["rev-parse", "HEAD"], o)).stdout.trim();
   // What GitHub now has is origin's (the push goes by Coder's own address, which moves no ref here): nothing left unpushed.
@@ -4914,7 +4945,7 @@ export function largeInstructionNotes(notes, sizes = {}) {
  */
 export const INSTRUCTION_TOTAL_WARN_CHARS = 100_000;
 export const combinedInstructionChars = (list) => (Array.isArray(list) ? list : []).reduce((a, x) => a + (Number(x && x.chars) > 0 ? Number(x.chars) : 0), 0);
-export const combinedInstructionNote = (total, count) => "Instruction files are long together: the " + count + " files loaded come to " + Number(total).toLocaleString("en-US") + " characters (over " + INSTRUCTION_TOTAL_WARN_CHARS.toLocaleString("en-US") + " in all). That much takes a big share of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules that load only for matching files.";
+export const combinedInstructionNote = (total, count) => (Number(count) === 1 ? "The instruction file loaded is long: it comes to " : "Instruction files are long together: the " + count + " files loaded come to ") + Number(total).toLocaleString("en-US") + " characters (over " + INSTRUCTION_TOTAL_WARN_CHARS.toLocaleString("en-US") + " in all). That much takes a big share of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules that load only for matching files.";
 /**
  * THE PROJECT FILES /memory LISTS BEFORE THEY EXIST (2026-12-01; memory.md: "The list includes user and project CLAUDE.md
  * entries for files that don't exist yet"; the user one is the account's personal instructions): the project's CLAUDE.md.
@@ -6198,8 +6229,10 @@ export function splitDiff(text, max = 100) {
   for (const part of String(text || "").split(/^diff --git /m).slice(1, max + 1)) {
     const lines = part.split("\n");
     let path = "";
-    for (const l of lines) { if (l.startsWith("+++ b/")) { path = l.slice(6); break; } if (l.startsWith("+++ ") || l.startsWith("@@")) break; }
-    if (!path) { const m = lines.find((l) => l.startsWith("--- a/")); if (m) path = m.slice(6); }
+    // (git ends a name that has a space in it with a tab, and puts one with a quote, a backslash or a tab in quotes. 2026-12-26.)
+    const named = (l, side) => { const t = l.slice(4).replace(/\t$/, ""), n = t.startsWith("\"") ? t.slice(1, -1).replace(/\\(.)/g, (x, c) => ({ t: "\t", n: "\n", r: "\r" })[c] || c) : t; return n.startsWith(side) ? n.slice(2) : ""; };
+    for (const l of lines) { if (l.startsWith("+++ ")) { path = named(l, "b/"); break; } if (l.startsWith("@@")) break; }
+    if (!path) { const at = lines.findIndex((l) => l.startsWith("@@")), m = lines.slice(0, at < 0 ? lines.length : at).find((l) => l.startsWith("--- ")); if (m) path = named(m, "a/"); }
     if (!path) { const i = lines[0].lastIndexOf(" b/"); path = i >= 0 ? lines[0].slice(i + 3) : lines[0]; }
     const at = lines.findIndex((l) => l.startsWith("@@"));
     const body = at >= 0 ? lines.slice(at) : [];
@@ -6814,8 +6847,8 @@ export async function untrackedNow(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REM
   // Nested repositories are kept out of this status too (the audit, 2026-11-06).
   const k = await keepOut(dir, o);
   if (!k.ok) return [];
-  const st = await nestedAway(dir, o.gitDir, () => gitIn(dir, ["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=all", ...k.pathspec], o), () => ({ code: -1, output: "", stdout: "" }));
-  return String(st.stdout ?? st.output).split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3).replace(/^"|"$/g, "")).filter(Boolean);
+  const st = await nestedAway(dir, o.gitDir, () => gitIn(dir, ["status", "--porcelain", "--untracked-files=normal", "-z", "--ignore-submodules=all", ...k.pathspec], o), () => ({ code: -1, output: "", stdout: "" }));
+  return String(st.stdout ?? st.output).split("\0").filter((l) => l.startsWith("?? ") && !l.includes("\n")).map((l) => l.slice(3)).filter(Boolean);
 }
 /** Files that are new right now (not tracked, not ignored, and not in `before`) go in the git folder's info/exclude. */
 export async function ignoreNew(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE, root = PROJECT_ROOT, { before = null } = {}) {
@@ -6827,7 +6860,7 @@ export async function ignoreNew(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE
   const file = join(gitDirFor(dir, gitRoot), "info", "exclude");
   await mkdir(dirname(file), { recursive: true });
   const old = await readFile(file, "utf8").catch(() => "");
-  const add = fresh.map((f) => "/" + f).filter((f) => !old.split("\n").includes(f));
+  const add = fresh.map((f) => "/" + f.replace(/[\\*?[]/g, "\\$&")).filter((f) => !old.split("\n").includes(f));
   if (add.length) await writeFile(file, old + (old && !old.endsWith("\n") ? "\n" : "") + "# made by the setup script (Coder)\n" + add.join("\n") + "\n");
   return fresh;
 }
@@ -8619,6 +8652,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       const { notices, lost, stalls } = backgroundNews();
       const turnHooks = gHere ? [] : hooksForTurn(cfgDir, body.hooks, { github: body.github === true, several: extraRepos(body).length > 0, trust: !!(body.rules && body.rules.trust === true), plugins: body.pluginHooks });
       { const ps = Array.isArray(turnHooks.problems) ? turnHooks.problems : [], key = ps.join("\n"); if (key && HOOK_PROBLEMS_SAID.get(project) !== key) t.events.push({ at: Date.now(), type: "note", warn: true, text: "Hook settings that are not valid: " + ps.join("; ") + "." }); if (key || HOOK_PROBLEMS_SAID.has(project)) HOOK_PROBLEMS_SAID.set(project, key); }
+      if (!gHere) { const key = brokenSettings(extraRepos(body).length || body.github === true ? "" : cfgDir, LOCAL ? LOCAL_HOME : "").join("; "); if (key && SETTINGS_BROKEN_SAID.get(project) !== key) t.events.push({ at: Date.now(), type: "note", warn: true, text: "Settings not used, rules and hooks included, until the file is fixed: " + key + "." }); SETTINGS_BROKEN_SAID.set(project, key); }
       // (The job's first look at the hooks is these, so a settings file Coder edits mid-job is a change: its ConfigChange hooks run
       // and the new hooks apply. 2026-11-27, the live test: the first edit was taken as the first look, and nothing fired.)
       t.hooksNext = turnHooks;
@@ -9295,6 +9329,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // THE PERMISSION MODE (the owner's pick; they may change it while Coder works: /mode), and THE OWNER'S ANSWERS TO
         // CODER'S CARDS (/answer): a step that asks waits here for one, for the owner's Stop, or for the job's time limit.
         mode: () => t.mode,
+        goalNow: () => t.goalNow, // (/goal set, replaced or cleared while it runs: /rules' `goal`; undefined: not changed)
         // THE OWNER'S RULES CHANGED WHILE IT RUNS (/rules; Claude Code: a rule change takes effect at the next tool call).
         // (And THE REPOSITORY'S SETTINGS FILES CHANGED WHILE IT RUNS, Bash docs pass 9: read again before the next step, their
         // rules, hooks and blocks; a read block they drop stays on, as Claude Code's "the file tools keep the block in the
@@ -9528,7 +9563,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         return { status: "error", messages, crashed: true, summary: why };
       };
       const earlierBox = gloopy ? null : { list: readEarlier(earlierFileOf(memRoot, project), project), agents: null };
-      Promise.all([picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo), secBaseP]).then(([msgsIn]) => runCoder(turnDeps, { cloudModes: !LOCAL && !gloopy && body.github !== true, parts: LOCAL ? body.parts : null, earlier: earlierBox, notices, secNote: secNewsTake(project, body.secFound), helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: homeSw.denyInstead === true, ...(!gloopy && body.skipAsks === true ? { skipAsks: true } : {}), netReadsOk: PREFS.netReads === "allow", outsideReadsAsk: PREFS.outsideReadsOff !== true, hookScriptCheck: PREFS.hookScriptCheckOff !== true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", codeMode: !gloopy && !!LOCAL && codeModeOn(ownerRaw, PREFS), fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, modePicked: body.modePicked === true, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, psInfo: psOn ? { edition: (plan && t.psExe && t.psExe.edition) || "core", exe: plan && t.psExe && !t.psDirect ? String(t.psExe.path) : "", direct: !!t.direct, primary: !!(plan && plan.primary === "powershell"), bashOff: !!(plan && !plan.tools.bash), cmdRmOff: !!(LOCAL_LAUNCH && LOCAL_ENV && ["CODER_DISABLE_POWERSHELL_CMD_RM_DENY", "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY"].some((n) => LOCAL_LAUNCH.has(n) && varOn(LOCAL_ENV[n]))), defaultShell: !!t.direct } : null, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: planExitFor(body.prePlanMode, !!LOCAL), respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: ownReadBlock || repoSet.blockReads, writeBlock: ownWriteBlock || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsLeftOut: Array.isArray(body.connectorsLeftOut) ? body.connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [], connectorsWithResources: Array.isArray(body.connectorsWithResources) ? body.connectorsWithResources.map(String).slice(0, 20) : null, connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: planChecksOn({ varOff: varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), prefsOff: !gloopy && PREFS.planChecksOff === true, fileSays: LOCAL && !gloopy ? planChecksSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null }), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && ((body.schedule && typeof body.schedule === "object") || LOCAL) ? { ...(body.schedule && typeof body.schedule === "object" ? body.schedule : {}), keepalive: loopKeepaliveOn(rawVars), ...(LOCAL && cronOffOn(rawVars) ? { off: true } : {}) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, scratch: body.scratch === true, planClear: LOCAL && !gloopy ? planClearSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null, local: LOCAL && !gloopy ? { folder: LOCAL.folder, home: LOCAL.home, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, ...(plan ? { noBash: !plan.tools.bash, psPrimary: plan.primary === "powershell", shellError: t.shellError || "" } : {}), ...(process.env.CODER_GIT_BUNDLED === "1" ? { gitBundled: true } : {}), git: gitAbove(dir), noGitSteps: gitOff, credit } : null, reviewLevel: !gloopy && typeof body.reviewLevel === "string" ? body.reviewLevel.slice(0, 10) : "", reviewMd: !gloopy && (body.reviewMd === "all" || body.reviewMd === "root") ? body.reviewMd : "", secScan: !gloopy && body.github !== true && body.secScan === true, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, outputStyle: gloopy || body.github === true ? null : cleanTurnStyle(body.outputStyle), cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + promptSafe(String(body.text || "")), ...(body.compact && typeof body.compact === "object" ? { compact: { ...(typeof body.compact.label === "string" ? { label: body.compact.label } : {}), focus: String(body.compact.focus || "").slice(0, 300) } } : {}), ownWords: typeof body.ownWords === "string" ? body.ownWords : "", shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, repo: String(body.repo || ""), extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, fromVoice, fromGloopy, ...effortFor(body, repoSet, env, t) , skills: gloopy || gHere || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(chatSkills(dir, skillAdded), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET), descChars: skillDescCharsFor(repoSet, LOCAL && !gloopy ? body.userSettings : null, PREFS), failedPlugins: Array.isArray(body.failedPlugins) ? body.failedPlugins.filter((x) => x && typeof x.plugin === "string").slice(0, 20).map((x) => ({ plugin: x.plugin.slice(0, 100), why: String(x.why || "").slice(0, 200) })) : [] }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: LOCAL && !gloopy ? worktreeSettingsWith(body.userSettings, repoSet.worktree) : repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), bundledOff: bundledOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts, ...hereOpts }))
+      Promise.all([picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo), secBaseP]).then(([msgsIn]) => runCoder(turnDeps, { cloudModes: !LOCAL && !gloopy && body.github !== true, parts: LOCAL ? body.parts : null, earlier: earlierBox, notices, secNote: secNewsTake(project, body.secFound), helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: homeSw.denyInstead === true, ...(!gloopy && body.skipAsks === true ? { skipAsks: true } : {}), netReadsOk: PREFS.netReads === "allow", outsideReadsAsk: PREFS.outsideReadsOff !== true, hookScriptCheck: PREFS.hookScriptCheckOff !== true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", codeMode: !gloopy && !!LOCAL && codeModeOn(ownerRaw, PREFS), fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, modePicked: body.modePicked === true, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, psInfo: psOn ? { edition: (plan && t.psExe && t.psExe.edition) || "core", exe: plan && t.psExe && !t.psDirect ? String(t.psExe.path) : "", direct: !!t.direct, primary: !!(plan && plan.primary === "powershell"), bashOff: !!(plan && !plan.tools.bash), cmdRmOff: !!(LOCAL_LAUNCH && LOCAL_ENV && ["CODER_DISABLE_POWERSHELL_CMD_RM_DENY", "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY"].some((n) => LOCAL_LAUNCH.has(n) && varOn(LOCAL_ENV[n]))), defaultShell: !!t.direct } : null, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: planExitFor(body.prePlanMode, !!LOCAL), respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: ownReadBlock || repoSet.blockReads, writeBlock: ownWriteBlock || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsLeftOut: Array.isArray(body.connectorsLeftOut) ? body.connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [], connectorsWithResources: Array.isArray(body.connectorsWithResources) ? body.connectorsWithResources.map(String).slice(0, 20) : null, connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: planChecksOn({ varOff: varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), prefsOff: !gloopy && PREFS.planChecksOff === true, fileSays: LOCAL && !gloopy ? planChecksSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null }), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && ((body.schedule && typeof body.schedule === "object") || LOCAL) ? { ...(body.schedule && typeof body.schedule === "object" ? body.schedule : {}), keepalive: loopKeepaliveOn(rawVars), ...(LOCAL && cronOffOn(rawVars) ? { off: true } : {}) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, scratch: body.scratch === true, planClear: LOCAL && !gloopy ? planClearSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null, local: LOCAL && !gloopy ? { folder: LOCAL.folder, home: LOCAL.home, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, ...(plan ? { noBash: !plan.tools.bash, psPrimary: plan.primary === "powershell", shellError: t.shellError || "" } : {}), ...(process.env.CODER_GIT_BUNDLED === "1" ? { gitBundled: true } : {}), git: gitAbove(dir), noGitSteps: gitOff, credit } : null, reviewLevel: !gloopy && typeof body.reviewLevel === "string" ? body.reviewLevel.slice(0, 10) : "", reviewMd: !gloopy && (body.reviewMd === "all" || body.reviewMd === "root") ? body.reviewMd : "", secScan: !gloopy && body.github !== true && body.secScan === true, goal: !gloopy ? goalOf(body.goal) : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, outputStyle: gloopy || body.github === true ? null : cleanTurnStyle(body.outputStyle), cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + promptSafe(String(body.text || "")), ...(body.compact && typeof body.compact === "object" ? { compact: { ...(typeof body.compact.label === "string" ? { label: body.compact.label } : {}), focus: String(body.compact.focus || "").slice(0, 300) } } : {}), ownWords: typeof body.ownWords === "string" ? body.ownWords : "", shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, repo: String(body.repo || ""), extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, fromVoice, fromGloopy, ...effortFor(body, repoSet, env, t) , skills: gloopy || gHere || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(chatSkills(dir, skillAdded), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET), descChars: skillDescCharsFor(repoSet, LOCAL && !gloopy ? body.userSettings : null, PREFS), failedPlugins: Array.isArray(body.failedPlugins) ? body.failedPlugins.filter((x) => x && typeof x.plugin === "string").slice(0, 20).map((x) => ({ plugin: x.plugin.slice(0, 100), why: String(x.why || "").slice(0, 200) })) : [] }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: LOCAL && !gloopy ? worktreeSettingsWith(body.userSettings, repoSet.worktree) : repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), bundledOff: bundledOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts, ...hereOpts }))
         // (Its job is over: a connector's question still waiting closes, coder-elicit.mjs.)
         // (A BACKGROUND HELPER'S CARD STILL OPEN WHEN CODER ANSWERS keeps the turn open until it is answered: live test
         // 2026-12-01, two helpers' Bash cards ended "No answer" ~9 s in, when the reply ended, the owner still answering.
@@ -9898,6 +9933,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         const r = body.rules && typeof body.rules === "object" && !Array.isArray(body.rules) ? body.rules : null;
         // (THE OWN-NETWORK SETTING, changed while the chat runs: from the next page opened, a helper's too. 2026-12-22.)
         if (LOCAL && typeof body.ownNetAsk === "boolean") { ownNetLive = body.ownNetAsk; if (!r) return send(200, { ok: true }); }
+        // (THE CHAT'S GOAL, set, replaced or cleared (null) while its turn runs: checked as it is now when the turn would end.)
+        if (body.goal !== undefined) { const on = !!(t && t.running && !t.result && !t.answerDone); if (on) t.goalNow = goalOf(body.goal); if (!r) return send(200, on ? { ok: true } : { ok: false, notRunning: true }); }
         if (!r) return send(400, { ok: false, why: "bad rules" });
         if (!t || !t.running || t.result || t.answerDone) return send(200, { ok: false, notRunning: true });
         // (AND THE PERMISSIONS PAGE'S CHOICES, changed while the job runs (2026-12-15): Claude Code applies a rule change
@@ -10275,7 +10312,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (tr.length) await gitIn(dir, ["commit", "--amend", "-q", "--no-edit", "--no-verify", ...tr], o);
         // (The files the undo put back, for the chat's line: "Undid the last job: a.txt is back as it was.")
         // (With --name-status: a file the job had made is removed by the undo, and the line says so: the owner, 2026-11-17.)
-        const nm = await gitIn(dir, ["show", "--name-status", "--no-renames", "--format=", "HEAD", "--"], o);
+        const nm = await gitIn(dir, ["-c", "core.quotePath=false", "show", "--name-status", "--no-renames", "--format=", "HEAD", "--"], o);
         const rows = nm.code === 0 ? String(nm.output).split("\n").map((x) => /^([A-Z])\t(.+)$/.exec(x.trim())).filter(Boolean).slice(0, 50) : [];
         const undoneFiles = rows.map((m) => m[2]), removedFiles = rows.filter((m) => m[1] === "D").map((m) => m[2]);
         const p = await pushRepo({ dir, repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: "", ...gitFrom(body, { via: gitVia, remote }), gitRoot, root, noPush });

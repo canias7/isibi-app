@@ -33,6 +33,8 @@ const { writeWhole } = require("./keep-file.js");
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const KEEP = [7, 30, 90, 365, "forever"];
 const DAY_MS = 86_400_000;
+/** The most chats of each list the page hands over (preload.js retention). */
+const LIST_MAX = 20000;
 const HISTORY = [".steps.jsonl", ".messages.jsonl"], RECORD = ".chat.json";
 /** A chat's own entries in a project's lasting folder: [folder under the project ("" for the project itself), name test]. */
 const OWN = (chat) => [
@@ -99,17 +101,19 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     const keep = o.keep;
     const asked = o.asked === true;
     const ids = (a) => (Array.isArray(a) ? a.map(String).filter((x) => CHAT_ID.test(x)) : []);
-    const s = { keep, asked, pinned: ids(o.pinned).slice(0, 500), at: now() };
+    const s = { keep, asked, pinned: ids(o.pinned).slice(0, LIST_MAX), at: now() };
     // (The account's list is kept only when it came: a call without it sweeps nothing by age.)
     if (old.old === true || (Array.isArray(old.known) && !Array.isArray(old.ever))) s.old = true;
-    if (Array.isArray(o.known)) s.known = ids(o.known).slice(0, 20000);
+    // (A list as long as the page hands over, preload.js, may have been cut: a chat it doesn't name may still be the account's, so nothing
+    //  goes by age.)
+    if (Array.isArray(o.known)) { if (o.known.length < LIST_MAX) s.known = ids(o.known); }
     else if (Array.isArray(old.known)) s.known = old.known;
     // (Every chat this account ever had here: `ever`.)
-    s.ever = [...new Set([...(Array.isArray(s.known) ? s.known : []), ...ids(old.ever || old.known)])].slice(0, 40000);
+    s.ever = [...new Set([...(Array.isArray(o.known) ? ids(o.known) : Array.isArray(s.known) ? s.known : []), ...ids(old.ever || old.known)])].slice(0, 40000);
     write(s);
     const forgot = [];
     const open = busy(), pins = new Set(s.pinned);
-    for (const id of ids(o.deleted).slice(0, 20000)) if (!open.has(id) && !pins.has(id) && !keptHere(id) && forgetOne(id) > 0) forgot.push(id);
+    for (const id of ids(o.deleted).slice(0, LIST_MAX)) if (!open.has(id) && !pins.has(id) && !keptHere(id) && forgetOne(id) > 0) forgot.push(id);
     forgot.push(...sweep().forgot);
     return { keep, asked, forgot };
   }

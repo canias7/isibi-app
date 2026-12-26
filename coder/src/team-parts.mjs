@@ -1,6 +1,6 @@
 // WHAT A TEAM SHARES, CHECKED (2026-12-25): a connector (its name and address; each person signs in to it themselves, so no sign-in is
 // ever shared) and a skill (its name, when to use it, and what it says).
-import { cleanSkill } from "./coder-plugins.mjs";
+import { cleanSkill, SKILL_BODY_MAX, SKILL_DESC_KEPT } from "./coder-plugins.mjs";
 
 export const SHARED_MAX = 50;
 const line = (v, n) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
@@ -13,6 +13,9 @@ export function cleanConnector(b) {
   return { name, url: u.href };
 }
 export function cleanTeamSkill(b) {
+  // (Said, never cut: what is saved is what was written.)
+  if (String(b.description || "").trim().length > SKILL_DESC_KEPT) return { error: "“When to use it” can be " + SKILL_DESC_KEPT + " letters at most." };
+  if (String(b.body || "").trim().length > SKILL_BODY_MAX) return { error: "What a skill says can be " + SKILL_BODY_MAX.toLocaleString("en-US") + " letters at most." };
   const s = cleanSkill({ name: String(b.name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60), description: b.description, body: b.body });
   return s && String(b.description || "").trim() ? { name: s.name, description: s.description, body: s.body } : { error: "A skill needs a name, when to use it, and what it says." };
 }

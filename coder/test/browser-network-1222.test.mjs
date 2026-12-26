@@ -146,7 +146,7 @@ test("NW8 the page: the switch in Settings, General, on by default, saved at onc
     try {
       const got = []; let fail = false, prefs = {};
       const { p, errors } = await site(b, { theme, size: { width: 1200, height: 900 }, api: async (m, path, body) => { if (path !== "/api/coder/settings") return undefined; if (m === "POST") { if (fail) return { status: 503, body: { error: "Not saved." } }; got.push(body.prefs); prefs = { ...prefs, ...body.prefs }; } return { prefs }; } });
-      await p.click("#gfGear"); await p.click('.cd-set-item[data-set="settings"]'); await p.waitForSelector("#cdSetOwnNet", { state: "attached" });
+      await p.click("#gfGear"); await p.click('.ac-row[data-ac="settings"]'); await p.waitForSelector("#cdSetOwnNet", { state: "attached" });
       const look = () => p.$eval("#cdSetOwnNet", (e) => [e.checked, e.getAttribute("role"), e.closest("label").innerText.replace(/\s+/g, " ").trim()]);
       const words = "Ask before opening addresses on your own network Like your router, printers and cameras. Your own site on localhost always opens.";
       assert.deepEqual(await look(), [true, "switch", words]);

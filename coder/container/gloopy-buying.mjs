@@ -106,6 +106,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
         const f = x && x.found ? known.get(String(x.found)) : null;
         if (x && x.found && !f) return { no: "error: item " + (i + 1) + ": no result of find_offers has the id " + String(x.found).slice(0, 20) };
         if (f) { out.push({ ...f, ...(x.cancellation && !f.cancel ? { cancel: String(x.cancellation).slice(0, 160) } : {}) }); continue; }
+        if (listOf(x && x.facts).length > 8) return { no: "error: item " + (i + 1) + ": at most 8 facts, the same ones for every item" };
         const r = cleanOption(x, { currency: cur, at, n: i + 1 });
         if (r.error) return { no: "error: " + r.error };
         // NEVER A PRICE IT DID NOT READ: the number has to be in what a page, a search or a reader gave it in this chat.

@@ -11,6 +11,7 @@
 // A request's state: waiting → taken (one phone, once: a second look, tap or phone is refused) → done, read and gone.
 //   later: no phone could be reached; kept an hour for a card there. dropped: taken back (Stop, or the time is over).
 //   told: an answer that came after Mate had stopped waiting; Mate gets it as a message, when it is free.
+import { visible } from "../container/mate-core.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { phoneAsk, cleanAnswer, phoneWords, phoneReport, forPerson, keepable, PHONE_THINGS, PHONE_CODES, PHONE_TOOL_NAMES, ASK_MS, PERSON_MS, LATER_MS, PHOTO_MAX } from "../container/gloopy-phonetools.mjs";
 import { toolPermission, modeOf } from "../container/gloopy-permissions.mjs";
@@ -23,7 +24,7 @@ export const REACH_MS = 45_000;
 export const PHONES_MAX = 5, OPEN_MAX = 5, KEEP_ASKS = 40;
 const SEEN_EVERY = 15_000, HOLD_MS = 15_000, STEP_MS = 1000, PUSH_WAIT_MS = 60_000, FORGET_MS = 60 * 24 * 3600_000;
 const STATES = ["on", "ask", "denied", "off", "no"];
-const line = (s, n) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, n);
+const line = (s, n) => visible(s, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const phonesOf = (d) => (d && Array.isArray(d.phones) ? d.phones.filter((p) => p && typeof p.id === "string" && typeof p.hash === "string") : []);
 const asksOf = (d) => (d && Array.isArray(d.asks) ? d.asks.filter((a) => a && typeof a.id === "string") : []);
 export const readPhones = async (bucket, uid, now = Date.now()) => phonesOf(await getJson(bucket, phonesKey(uid), null)).filter((p) => now - Number(p.seen) < FORGET_MS);

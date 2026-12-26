@@ -7,13 +7,15 @@
 //   paid / failed / cancelled
 // The choices and limits are looked at HERE, at each step, by what is written down: nothing the AI says can skip them. A saved card
 // goes to Mate's computer only for a record that is `ready` (gloopy-desktop.mjs vaultAnswer).
+import { bodyUpTo } from "./host-cloud.mjs";
+import { visible } from "../container/mate-core.mjs";
 import { readJson, getJson, putJson, updateJson } from "./coder-store.mjs";
 import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
 
 const keyOf = (uid) => "coder/" + uid + "/gloopy/purchases.json", offersKey = (uid) => "coder/" + uid + "/gloopy/offers.json";
 export const RATES_KEY = "coder-rates/ecb.json", RATES_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 export const PURCHASES_MAX = 500, OFFERS_MAX = 200, READY_MS = 24 * 3600e3, AGAIN_MS = 12 * 3600e3, OFFER_MS = 30 * 86400e3, CHECK_MS = 5 * 60e3;
-const line = (t, n) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const line = (t, n) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const ID = /^b[a-z0-9]{8}$/;
 const zoneOk = (z) => { try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return typeof z === "string" && z.length <= 64; } catch { return false; } };
 const monthOf = (at, tz) => { const p = new Intl.DateTimeFormat("en-CA", { timeZone: zoneOk(tz) ? tz : "UTC", year: "numeric", month: "2-digit" }).formatToParts(new Date(at)); return p.find((x) => x.type === "year").value + "-" + p.find((x) => x.type === "month").value; };
@@ -208,8 +210,8 @@ export async function servePic(env, sig, enc, { fetchFn = fetch } = {}) {
       const r = await fetchFn(url, { redirect: "manual", headers: { accept: "image/avif,image/webp,image/png,image/jpeg,image/gif" }, signal: AbortSignal.timeout(10_000) });
       if (r.status >= 300 && r.status < 400) { url = new URL(r.headers.get("location") || "", url).href; continue; }
       const type = String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-      if (!r.ok || !PIC_TYPES.test(type) || Number(r.headers.get("content-length") || 0) > PIC_MAX) return nope();
-      const b = await r.arrayBuffer(); if (!b.byteLength || b.byteLength > PIC_MAX) return nope();
+      if (!r.ok || !PIC_TYPES.test(type)) return nope();
+      const b = await bodyUpTo(r, PIC_MAX); if (!b || !b.length) return nope();
       return new Response(b, { status: 200, headers: { "content-type": type, "cache-control": "public, max-age=604800, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "cross-origin-resource-policy": "same-origin" } });
     }
   } catch { /* no picture */ }

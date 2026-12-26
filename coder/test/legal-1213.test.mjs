@@ -17,7 +17,7 @@ for (const [path, title, sections] of [
     const html = await res.text();
     assert.match(html, new RegExp(`<h1>${title}</h1>`));
     for (const s of sections) assert.ok(html.includes(`<h2>${s.replace("'", "'")}</h2>`), s);
-    assert.ok(html.includes("Last updated: " + (path === "/privacy" ? "2026-12-25" : "2026-12-24")));
+    assert.ok(html.includes("Last updated: 2026-12-26"));
     assert.match(html, /Contact: see the support email on gofarther\.dev/);
     assert.match(html, /href="https:\/\/gofarther\.dev\/"/);
     assert.doesNotMatch(html, /<script|Claude|Anthropic|@[a-z0-9-]+\.[a-z]/i);

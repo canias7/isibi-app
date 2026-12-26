@@ -47,7 +47,7 @@ export function normalizeDesignSystem(d) {
   const font = { body: cssValue(d.font && d.font.body, 200), heading: cssValue(d.font && d.font.heading, 200), googleFonts: arr(d.font && d.font.googleFonts, 4).map((f) => text(f, 40)).filter((f) => /^[A-Za-z0-9 ]{1,40}$/.test(f)) };
   const scale = arr(d.scale, 12).filter((s) => s && typeof s === "object").map((s) => ({ name: text(s.name, 40) || "Text", size: Math.max(8, Math.min(120, num(s.size, 16))), weight: Math.max(100, Math.min(900, Math.round(num(s.weight, 400) / 100) * 100)), lineHeight: Math.max(0.8, Math.min(3, num(s.lineHeight, 1.4))) }));
   const spacing = arr(d.spacing, 16).map((v) => Math.max(0, Math.min(400, num(v, 0)))).filter((v) => v > 0);
-  const components = arr(d.components, 200).filter((c) => c && typeof c === "object").map((c) => {
+  const components = arr(d.components, 2040).filter((c) => c && typeof c === "object").map((c) => {
     const examples = arr(c.examples, 8).filter((x) => x && typeof x === "object").map((x) => ({ label: text(x.label, 60) || "Default", tree: cleanTree(x.tree) })).filter((x) => x.tree != null);
     return { name: text(c.name, 60) || "Component", kind: examples.length ? "custom" : COMPONENT_KINDS.includes(c.kind) ? c.kind : "card", description: text(c.description, 400), ...(text(c.file, 300) ? { file: text(c.file, 300) } : {}), ...(examples.length ? { examples } : {}) };
   });

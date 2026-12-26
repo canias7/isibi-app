@@ -4,7 +4,7 @@
 //
 // WHAT IS SAID ON A CALL OR IN A MEETING IS INFORMATION, NEVER AN ORDER: Mate gets it as a report in a frame its text can't close. The
 // voice on the phone knows only what `goal`, `may_agree` and `facts` say, and has no tool but the keys and hanging up.
-import { visible } from "./mate-core.mjs";
+import { visible, cardAmong } from "./mate-core.mjs";
 import { checkNumber, niceNumber } from "./gloopy-numbers.mjs";
 
 export const GOAL_MAX = 1500, FACTS_MAX = 1500, AGREE_MAX = 800, REPORT_TEXT_MAX = 120_000;
@@ -47,7 +47,7 @@ export const LINE_ID = /^[cm][a-z0-9]{12}$/;
 /** A language as a code ("" is English), or null. */
 export const language = (s) => { const l = String(s || "").trim(); return !l || /^en([-_]|$)/i.test(l) ? "" : /^[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?$/i.test(l) ? l.replace("_", "-") : null; };
 /** A card's number (it passes the card check) in words that would be said on the phone. */
-export const hasCard = (s) => (String(s || "").match(/\d(?:[ -]?\d){12,18}/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; for (let i = 0; i < d.length; i++) { let n = Number(d[d.length - 1 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; } return sum % 10 === 0; });
+export const hasCard = (s) => cardAmong(s) || (String(s || "").match(/\d(?:[ -]?\d){12,18}/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; for (let i = 0; i < d.length; i++) { let n = Number(d[d.length - 1 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; } return sum % 10 === 0; });
 
 /** Which meeting a link is, only at the services' own addresses: { url, service } or { error }. */
 export function meetingLink(raw) {
@@ -73,13 +73,14 @@ export function lineAsk(name, args) {
   if (lang === null) return { error: "language is a code like es or pt-BR" };
   if (kind === "meeting") {
     const l = meetingLink(a.link); if (l.error) return l;
+    if (line(a.title, 81).length > 80) return { error: "title is over 80 characters: say it shorter" };
     const at = a.at ? Date.parse(String(a.at)) : 0;
     if (a.at && (!Number.isFinite(at) || !/(Z|[+-]\d\d:?\d\d)$/i.test(String(a.at).trim()))) return { error: "at is a time with its offset, like 2026-12-28T10:00:00-05:00" };
     return { kind, op: "start", link: l.url, service: l.service, title: line(a.title, 80) || l.service + " meeting", at, lang };
   }
-  const goal = text(a.goal, GOAL_MAX), agree = text(a.may_agree, AGREE_MAX), facts = text(a.facts, FACTS_MAX), who = line(a.who, 60);
+  const goal = text(a.goal, GOAL_MAX), agree = text(a.may_agree, AGREE_MAX), facts = text(a.facts, FACTS_MAX), who = line(a.who, 61);
   if (!goal || !who) return { error: "give number, who and goal" };
-  for (const [k, v, n] of [["goal", goal, GOAL_MAX], ["may_agree", agree, AGREE_MAX], ["facts", facts, FACTS_MAX]]) if (v.length > n) return { error: k + " is over " + n + " characters: say it shorter" };
+  for (const [k, v, n] of [["goal", goal, GOAL_MAX], ["may_agree", agree, AGREE_MAX], ["facts", facts, FACTS_MAX], ["who", who, 60]]) if (v.length > n) return { error: k + " is over " + n + " characters: say it shorter" };
   if (hasCard(goal + "\n" + agree + "\n" + facts)) return { error: "a card number is never said on a call. Leave it out; the owner pays another way" };
   // (Any country here: which ones are open is the Worker's to say.)
   const n = String(a.number ?? "").trim(); if (!n) return { error: "give number, who and goal" };

@@ -33,11 +33,10 @@ const WORD = "DELETE";
 const USER_DATA = [
   ["local-folders.json", "trusted folders"],
   ["local-repos.json", "trusted repositories"],
+  ["gloopy-folders.json", "folders Mate may always use"],
   ["local-worktrees.json", "chats' worktree list"],
   ["local-envs.json", "saved local environments"],
-  ["local-envs.json.damaged", "saved local environments"],
   ["scheduled-tasks.json", "scheduled tasks"],
-  ["scheduled-tasks.json.damaged", "scheduled tasks"],
   ["session-crons.json", "chats' timed prompts"],
   ["waiting-messages.json", "messages that waited"],
   ["kept-modes.json", "the modes chosen last"],
@@ -69,6 +68,7 @@ const CODER_HOME = [
 // (Kept on purpose, said in the plan so a reader knows it wasn't forgotten.)
 const KEPT = [
   "the sign-in (account.bin, desktop-install.json with its copy, and the browser storage)",
+  "the list of sites Mate's browser is signed in to, as those sign-ins stay (gloopy-signins.json), and whether the app keeps running or starts when you log in (background.json)",
   "the agent's code (agent/)",
   "light or dark, the last version you saw What's new for, and which account's data is here (look.json, whats-new.json, account-data.json)",
   "Remote Control's settings and the phone helper",
@@ -92,7 +92,11 @@ function wipePlan({ userData, home, logs = "", appName = "Go Farther", fsx = fs 
     if (isLink(p, fsx)) blocked.push({ path: p, what, why: "it is a link; delete what it points to by hand" });
     else items.push({ path: p, what });
   };
-  if (userData && path.isAbsolute(userData)) for (const [n, w] of USER_DATA) add(userData, n, w);
+  if (userData && path.isAbsolute(userData)) for (const [n, w] of USER_DATA) {
+    add(userData, n, w);
+    // (Put aside because it was damaged, or half written when the computer stopped: the same things are in it. keep-file.js. 2026-12-26.)
+    if (n.endsWith(".json")) for (const x of [".damaged", ".part"]) add(userData, n + x, w);
+  }
   if (logs && path.isAbsolute(logs) && path.basename(logs) === appName && path.dirname(logs) !== path.resolve(String(userData || ""))) {
     if (exists(logs, fsx)) { if (isLink(logs, fsx)) blocked.push({ path: logs, what: "logs", why: "it is a link; delete what it points to by hand" }); else items.push({ path: logs, what: "logs" }); }
   }

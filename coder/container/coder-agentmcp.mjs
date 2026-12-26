@@ -32,7 +32,8 @@ export const RESULT_CHARS_CEILING = 500_000;
 /** An unset tool time limit for an MCP task followed to its end: about 28 hours, as local-mcp.mjs TOOL_MS_DEFAULT. */
 const TASK_MS_DEFAULT = 28 * 60 * 60 * 1000;
 /** A JSON-RPC error answer as an Error, its code and data kept (the probe reads -32022's). */
-const rpcError = (method, m) => { const x = new Error(String((m.error && m.error.message) || "error")); if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
+// (`answered`: the server's own words over a connection that works, whatever they say. 2026-12-26.)
+const rpcError = (method, m) => { const x = new Error(String((m.error && m.error.message) || "error")); x.answered = true; if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
 const NOT_FOUND = (id) => ({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
 
@@ -159,8 +160,10 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
   const hub = { fn: null, req: null };
   // (The connection's revision: on MCP 2026-07-28 no session, and each request's headers say its method and name. `probing`:
   // the probe's own request, in that revision's headers; a legacy verdict forgets any session its answer gave.)
-  const st = { modern: false, probing: false, onLegacy: () => { session = ""; } };
-  const headersFor = (msg) => ({ "content-type": "application/json", accept: "application/json, text/event-stream", ...(msg.method && (st.modern || st.probing) ? modernHeaders(msg.method, msg.params) : { "mcp-protocol-version": VERSION, ...(session ? { "mcp-session-id": session } : {}) }), ...extra });
+  // (`version`: the one the server answered initialize with, sent with every request after it and not before. 2026-12-26.)
+  const st = { modern: false, probing: false, version: "", onLegacy: () => { session = ""; } };
+  const versionNow = () => (st.version ? { "mcp-protocol-version": st.version } : {});
+  const headersFor = (msg) => ({ "content-type": "application/json", accept: "application/json, text/event-stream", ...(msg.method && (st.modern || st.probing) ? modernHeaders(msg.method, msg.params) : { ...versionNow(), ...(session ? { "mcp-session-id": session } : {}) }), ...extra });
   const post = (msg, signal) => fetchFn(url, { method: "POST", ...(signal ? { signal } : {}), headers: headersFor(msg), body: JSON.stringify(msg) });
   // (Coder's answer to a request of the server's, on its own POST; the server answers it 202.)
   const reply = (a) => { post(a).then((r) => { try { if (r && r.body && typeof r.body.cancel === "function") r.body.cancel().catch(() => {}); } catch { /* read */ } }, () => {}); };
@@ -199,7 +202,7 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
     for (let fails = 0; fails <= 5 && !streamCtl.signal.aborted;) {
       const t0 = Date.now();
       let res = null;
-      try { res = await fetchFn(url, { method: "GET", signal: streamCtl.signal, headers: { accept: "text/event-stream", "mcp-protocol-version": VERSION, ...(session ? { "mcp-session-id": session } : {}), ...extra } }); } catch { res = null; }
+      try { res = await fetchFn(url, { method: "GET", signal: streamCtl.signal, headers: { accept: "text/event-stream", ...versionNow(), ...(session ? { "mcp-session-id": session } : {}), ...extra } }); } catch { res = null; }
       const isStream = !!res && res.ok && /text\/event-stream/.test(String((res.headers && res.headers.get("content-type")) || "")) && res.body && typeof res.body.getReader === "function";
       if (res && !isStream) { try { if (res.body && typeof res.body.cancel === "function") res.body.cancel().catch(() => {}); } catch { /* read */ } if (!(res.status >= 500)) return; }
       if (isStream) {
@@ -238,7 +241,7 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
 const lostSession = (status, words) => status === 400 && /(?:session[\s_-]*id|session)\b.*\b(?:not found|invalid|expired|unknown|no valid|missing|required)|\b(?:invalid|expired|unknown|no valid|missing)\b.*\bsession/i.test(String(words || ""));
 const LOST = /has ended|the server exited|stream ended|socket closed|fetch failed|ECONNREFUSED|ECONNRESET|EPIPE|got HTTP 404/i;
 /** Whether a failure is its connection's: made again, the request may work (local-mcp.mjs). */
-export const lostError = (e) => { const m = String((e && e.message) || e || ""); return LOST.test(m) || !!(e && e.unsent) || lostSession(Number((/got HTTP (\d+)/.exec(m) || [])[1]), m); };
+export const lostError = (e) => { if (e && e.answered) return false; const m = String((e && e.message) || e || ""); return LOST.test(m) || !!(e && e.unsent) || lostSession(Number((/got HTTP (\d+)/.exec(m) || [])[1]), m); };
 /** initialize, tools/list (every page), and the tools as Coder's: { tools, call, close } (throws when the server fails). */
 export const PROMPTS_MAX = 500, PIC_B64_MAX = 7_000_000, PICS_MAX = 5, FILES_MAX = 50;
 /**
@@ -411,6 +414,7 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
   const req = (method, params, ms = 0, ctx = null) => (S.modern ? modernRequest((m, p) => rpc(m, p, false, ms, ctx), method, params, { caps: caps0, talk, ctx }) : rpc(method, params, false, ms, ctx));
   if (!S.modern) {
     init = await rpc("initialize", { protocolVersion: VERSION, capabilities: caps0, clientInfo: CLIENT_INFO });
+    S.version = init && /^\d{4}-\d\d-\d\d$/.test(String(init.protocolVersion)) ? init.protocolVersion : VERSION;
     await rpc("notifications/initialized", null, true).catch(() => null);
   }
   const caps = (init && init.capabilities && typeof init.capabilities === "object") ? init.capabilities : {};
@@ -515,7 +519,7 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
       } catch (e) {
         const said = String((e && e.message) || e), why = said === "tools/call got no answer" ? "MCP server \"" + name + "\" tool \"" + d.tool + "\" timed out after " + Math.round((callMs || 0) / 1000) + "s" : said;
         // (`unsent`: the call never reached the server, so sending it again cannot run it twice. 2026-12-09.)
-        return { text: "error: " + errText(why, secrets), isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}) };
+        return { text: "error: " + errText(why, secrets), isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}), ...(e && e.status ? { httpStatus: e.status } : {}) };
       } finally { talk.end(ctx); if (ctx.unkill) ctx.unkill(); if (token) progress.delete(token); }
     },
     prompt: async (pname, args) => promptText(await req("prompts/get", { name: pname, arguments: args || {} })),
@@ -696,7 +700,7 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
     const body = JSON.stringify({ jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id }) });
     if (notify) { await fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body }).catch(() => null); return null; }
     const send = (o) => fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: typeof o === "string" ? o : JSON.stringify(o) });
-    const m = await awaitAnswer({ waiting, id, method, ms: ms || timeoutMs, ctx, tell: (o) => { send(o).catch(() => null); }, start: (no) => { send(body).then(async (r) => { if (!r.ok) no(new Error(httpError(method, r.status, await bodyWords(r)))); }, no); } });
+    const m = await awaitAnswer({ waiting, id, method, ms: ms || timeoutMs, ctx, tell: (o) => { send(o).catch(() => null); }, start: (no) => { send(body).then(async (r) => { if (!r.ok) no(Object.assign(new Error(httpError(method, r.status, await bodyWords(r))), { status: r.status })); }, no); } });
     if (m.error) throw rpcError(method, m);
     return m.result;
   };

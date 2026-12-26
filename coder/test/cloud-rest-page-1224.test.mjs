@@ -52,8 +52,8 @@ test("CR2 the desktop app: a cloud chat not on screen that finishes, or waits fo
 
 test("CR3 Settings: the two switches and this device's own, on the website, the phone and the desktop app", skip, each([...EVERY, ["app", false]], async (r, where, dark) => {
   await r.scratch(); const o = await open(r, { where, dark }), { p } = o;
-  await p.evaluate(() => window.CoderView && window.CoderView.settings ? window.CoderView.settings("general") : null).catch(() => null);
-  if (!(await p.$("#cdSetPush, #cdPushHere, .cd-set-push"))) await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+  await p.evaluate(() => window.CoderView && window.CoderView.settings ? window.CoderView.settings("notifications") : null).catch(() => null);
+  if (!(await p.$("#cdSetPush, #cdPushHere, .cd-set-push"))) await p.goto("https://gofarther.test/settings/notifications", { waitUntil: "domcontentloaded" });
   await p.waitForFunction(() => /finished while you weren’t looking at it/.test(document.body.innerText));
   const t = await p.evaluate(() => { const e = [...document.querySelectorAll("*")].filter((x) => /finished while you weren’t looking at it/.test(x.textContent)).at(-1); e.scrollIntoView({ block: "center" }); return document.body.innerText; });
   assert.match(t, /On for this (computer|phone)|this (computer|phone)/); // ("app" is one from before 1.1; the newer ones: phone-app-page-1225, PA8)

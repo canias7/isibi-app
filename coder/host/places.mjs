@@ -73,6 +73,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
   /** The disk goes, and the place is free. (Said again after a power cut: the copy is whole by then.) */
   async function leave(m) {
     await driver.remove(m);
+    if (!m.leaving) return; // (done by somebody else meanwhile)
     const slot = m.slot;
     m.slot = 0; m.made = false; delete m.leaving;
     // (Not written down, and the place would be somebody else's after a power cut: it stays this one's until it is.)
@@ -107,7 +108,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
     for (const m of candidates(ms)) if (await park(m)) return true;
     if (ms === undefined) for (const m of turns()) { turning = m.id; try { if (await park(m)) return true; } finally { turning = ""; } }
     // (Work that was never saved keeps a computer's place. The one unused for longest is woken once a day, so that the website can save it.)
-    const t = now(), m = canCopy() && all().filter((x) => x.slot > 0 && x.made && !x.leaving && x.quiet !== "yes" && !lives.has(x.id) && t - usedAt(x) >= config.awayAfterMinutes * 60_000 && !(t - (x.nudgedAt || 0) < DAY)).sort((a, b) => usedAt(a) - usedAt(b))[0];
+    const t = now(), m = canCopy() && all().filter((x) => x.slot > 0 && x.made && !x.leaving && sizeOf(x.id) && x.quiet !== "yes" && !lives.has(x.id) && t - usedAt(x) >= config.awayAfterMinutes * 60_000 && !(t - (x.nudgedAt || 0) < DAY)).sort((a, b) => usedAt(a) - usedAt(b))[0];
     if (m && nudge(m.id)) { m.nudgedAt = t; log(m.name + " is woken to see that its work is saved: its place is wanted"); save(); }
     return false;
   })().finally(() => { making = null; }));
@@ -115,11 +116,16 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
   const cancel = (id) => { if (parking && parking.id === id && turning !== id) parking.abort(); };
 
   // ── BRINGING ONE BACK ──
-  /** Its files put in its new place, in the background; an answer only when it can't be tried now. */
-  function bring(id) {
-    const rec = data.machines[id];
+  /** Why one that is put away can't come back now, or null. (Looked at before it gets a place: it would hold that for nothing.) */
+  function cantBring(rec) {
     if (!canCopy()) return { ok: false, why: "error", say: "GLOOPY_BACKUP_KEY is missing: a computer that was put away can't come back without it" };
     if (now() - (rec.backFailed || 0) < AGAIN_BACK_MS) return { ok: false, why: "error", say: "it did not come back a moment ago: tried again in a few minutes" };
+    return null;
+  }
+  /** Its files put in its new place, in the background; an answer only when it can't be tried now. */
+  function bring(id) {
+    const rec = data.machines[id], no = cantBring(rec);
+    if (no) return no;
     const live = { state: "held", back: true, memoryMb: 0, inflight: 0, lastUsed: now(), since: now(), url: "", left: false, done: null }, t0 = now();
     lives.set(id, live);
     live.done = (async () => {
@@ -128,7 +134,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
         await driver.create(rec);
         await copyBack({ driver, rec, file: join(dir, rec.away.file), pass });
         if (rec.renewLater) { await driver.renew(rec, rec.renewLater); delete rec.renewLater; }
-        rec.made = true; delete rec.backFailed;
+        rec.made = true; delete rec.backFailed; delete rec.leaving; // (its place counts again: look() would take it away)
         store.save();
         log(rec.name + " is back in its place, after " + Math.round((now() - t0) / 1000) + " s");
       } catch (e) {
@@ -165,7 +171,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
       if (has(x.id) || lives.has(x.id)) continue;
       if (free() < 1 && !holders().some((h) => h.name === machineName(x.id))) continue;
       const rec = data.machines[x.id];
-      if (rec && now() - (rec.backFailed || 0) < AGAIN_BACK_MS) continue;
+      if (rec && rec.away && !rec.made && cantBring(rec)) continue;
       record(x.id); save();
       if (rec && rec.away) bring(x.id);
     }
@@ -196,7 +202,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
   }
 
   return {
-    has, free, nextSlot, found, take, give, /** Its place is being given on: it waits like everybody. */ givingOn: (id) => turning === id && !!parking, make, cancel, bring, backWell, look, start, candidates,
+    has, free, nextSlot, found, take, give, /** Its place is being given on: it waits like everybody. */ givingOn: (id) => turning === id && !!parking, make, cancel, bring, cantBring, leave, backWell, look, start, candidates,
     holder: (name) => holders().find((h) => h.name === name) || null,
     /**
      * Every copy of that computer goes, whole or half written, up to `at`. False: `file` should be there and is not, on a disk of its own

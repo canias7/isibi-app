@@ -80,7 +80,7 @@ async function withPage({ chats, crons = null }, f) {
 }
 const live = (name, o, f) => test(name, { timeout: 60000, skip: !chromium && "no browser here" }, () => withPage(o, f));
 live("KE6 a shorter time asks first and says how many chats here would go; No changes nothing; a longer one and Forever don't ask", { chats: [chat("local-new1", 1), chat("local-mid1", 20), chat("local-old1", 100), chat("local-old2", 200)] }, async (p, { posts }) => {
-  await p.goto("https://gofarther.test/settings/general"); await p.waitForSelector("#cdSetKeep");
+  await p.goto("https://gofarther.test/settings/coder"); await p.waitForSelector("#cdSetKeep");
   await p.selectOption("#cdSetKeep", "30"); await p.waitForSelector(".cd-sure-ask");
   assert.match(await p.textContent(".cd-sure-ask"), /Keep chats for 30 days\?[\s\S]*2 chats on this computer are older than that and will be deleted now[\s\S]*can’t be undone/);
   if (process.env.KEEP_SHOTS) await p.screenshot({ path: path.join(process.env.KEEP_SHOTS, "2026-12-22-keep-chats-shorter-asks.png") });

@@ -84,8 +84,9 @@ async function ghApi(token, path, { method = "GET", body, fetchFn = fetch } = {}
 export async function canWrite(token, repo, login, fetchFn = fetch) {
   if (!token || !login) return false;
   const r = await ghApi(token, "/repos/" + repo + "/collaborators/" + encodeURIComponent(login) + "/permission", { fetchFn }).catch(() => null);
-  const role = String((r && r.ok && r.data && (r.data.role_name || r.data.permission)) || "");
-  return ["admin", "maintain", "write"].includes(role);
+  // (`role_name` may be a role an organization named itself: `permission` then says what it may do. 2026-12-26.)
+  const d = (r && r.ok && r.data) || {}, may = ["admin", "maintain", "write"];
+  return may.includes(d.role_name) || may.includes(d.permission);
 }
 
 // ── WHO IS ASKING ────────────────────────────────────────────────────────────
@@ -134,6 +135,8 @@ async function accountForHit(bucket, login, hit) {
 }
 
 // ── THE WEBHOOK ──────────────────────────────────────────────────────────────
+/** A long comment or description: its start and its end, where the request often is, and a word where it was cut. */
+export const fitWords = (t, n) => (t.length > n ? t.slice(0, n / 2) + "\n\n[Part of this is left out here: read the rest on GitHub.]\n\n" + t.slice(-n / 2) : t);
 /** What a webhook asks for: `{ repo, number, isPr, text, login, installation, extra, headRef? }`, or null. */
 export function readMention(event, p) {
   if (!p || !p.repository) return null;
@@ -144,24 +147,24 @@ export function readMention(event, p) {
     const body = String(p.review.body || "");
     if (!MENTION.test(body)) return null;
     const n = p.pull_request.number;
-    return { repo: String(p.repository.full_name), login: String((p.sender && p.sender.login) || p.review.user?.login || ""), installation: p.installation && p.installation.id, text: body.slice(0, 6000), sourceId: "r" + p.review.id,
+    return { repo: String(p.repository.full_name), login: String((p.sender && p.sender.login) || p.review.user?.login || ""), installation: p.installation && p.installation.id, text: fitWords(body, 6000), sourceId: "r" + p.review.id,
       number: n, isPr: true, headRef: p.pull_request.head && p.pull_request.head.ref, extra: "Pull request #" + n + " \"" + String(p.pull_request.title || "").slice(0, 200) + "\", a review (" + String(p.review.state || "commented").toLowerCase().replace("_", " ") + ")" };
   }
   if (event === "issues" && p.action === "opened" && p.issue) {
     if (p.sender && p.sender.type === "Bot") return null;
     const title = String(p.issue.title || ""), body = String(p.issue.body || "");
     if (!MENTION.test(title) && !MENTION.test(body)) return null;
-    return { repo: String(p.repository.full_name), login: String((p.sender && p.sender.login) || p.issue.user?.login || ""), installation: p.installation && p.installation.id, text: (title + "\n\n" + body).slice(0, 6000), sourceId: "i" + p.issue.number,
-      number: p.issue.number, isPr: false, extra: "Issue #" + p.issue.number + " \"" + title.slice(0, 200) + "\"" + (body ? ":\n" + body.slice(0, 4000) : "") };
+    return { repo: String(p.repository.full_name), login: String((p.sender && p.sender.login) || p.issue.user?.login || ""), installation: p.installation && p.installation.id, text: fitWords(title + "\n\n" + body, 6000), sourceId: "i" + p.issue.number,
+      number: p.issue.number, isPr: false, extra: "Issue #" + p.issue.number + " \"" + title.slice(0, 200) + "\"" + (body ? ":\n" + fitWords(body, 4000) : "") };
   }
   if (p.action !== "created" || !p.comment) return null;
   if (p.sender && p.sender.type === "Bot") return null;
   const body = String(p.comment.body || "");
   if (!MENTION.test(body)) return null;
-  const base = { repo: String(p.repository.full_name), login: String((p.sender && p.sender.login) || p.comment.user?.login || ""), installation: p.installation && p.installation.id, text: body.slice(0, 6000), sourceId: (event === "issue_comment" ? "c" : "rc") + p.comment.id };
+  const base = { repo: String(p.repository.full_name), login: String((p.sender && p.sender.login) || p.comment.user?.login || ""), installation: p.installation && p.installation.id, text: fitWords(body, 6000), sourceId: (event === "issue_comment" ? "c" : "rc") + p.comment.id };
   if (event === "issue_comment" && p.issue) {
     const isPr = !!p.issue.pull_request;
-    return { ...base, number: p.issue.number, isPr, extra: (isPr ? "Pull request" : "Issue") + " #" + p.issue.number + " \"" + String(p.issue.title || "").slice(0, 200) + "\"" + (p.issue.body ? ":\n" + String(p.issue.body).slice(0, 4000) : "") };
+    return { ...base, number: p.issue.number, isPr, extra: (isPr ? "Pull request" : "Issue") + " #" + p.issue.number + " \"" + String(p.issue.title || "").slice(0, 200) + "\"" + (p.issue.body ? ":\n" + fitWords(String(p.issue.body), 4000) : "") };
   }
   if (event === "pull_request_review_comment" && p.pull_request) {
     return { ...base, number: p.pull_request.number, isPr: true, headRef: p.pull_request.head && p.pull_request.head.ref, extra: "Pull request #" + p.pull_request.number + " \"" + String(p.pull_request.title || "").slice(0, 200) + "\", a comment on " + String(p.comment.path || "") + (p.comment.line ? " line " + p.comment.line : "") + (p.comment.diff_hunk ? ":\n" + String(p.comment.diff_hunk).slice(0, 2000) : "") };
@@ -288,14 +291,14 @@ export async function startMention(env, deps, m) {
     await putJson(bucket, threadKey, thread);
   }
   const ask = m.text.replace(MENTION, "$1").trim();
-  const text = "From GitHub, " + m.repo + ".\n\n@" + m.login + " (the owner) asks: " + ask + "\n\n" + UNTRUSTED + "\n<<<GITHUB\n" + m.extra + "\nGITHUB>>>\n\n(Your answer is posted PUBLICLY on GitHub: never put secrets, tokens or environment values in it. If they ask for a pull request, use the pull_request tool.)";
+  const text = "From GitHub, " + m.repo + ".\n\n@" + m.login + " (the owner) asks: " + ask + "\n\n" + UNTRUSTED + boxed(m.extra) + "\n\n(Your answer is posted PUBLICLY on GitHub: never put secrets, tokens or environment values in it. If they ask for a pull request, use the pull_request tool.)";
   // (The host away now: said at once. The job waits, and starts by itself.)
   const away = deps.cloud && !(await deps.cloud.status(acct.uid).catch(() => null));
   const ack = await say((away ? "Got it, @" + m.login + ". " + waitSaid("offline") + " I'll update this comment when I'm done." : "On it, @" + m.login + ". I'm working on `" + m.repo + "` and will update this comment when I'm done.") + "\n\n— Coder (gofarther.dev)");
   // THE JOB IS STARTED BY THE EVERY-MINUTE CHECK (queueStart), never here: this runs in the 30 seconds
   // Cloudflare allows after the answer to GitHub. A failed start is told in the "On it" comment.
   await queueStart(bucket, { uid: acct.uid, email: acct.email, id: thread.id, repo: m.repo, number: m.number, login: m.login, installation: m.installation, ackId: ack && ack.ok ? ack.data.id : null, ...(away ? { waitSaid: "offline" } : {}), title: "@coder on #" + m.number + " in " + m.repo },
-    { text: text.slice(0, 12000), fromGithub: true, shown: "@" + m.login + " on GitHub: " + ask.slice(0, 260) });
+    { text: text.slice(0, 14000), fromGithub: true, shown: "@" + m.login + " on GitHub: " + ask.slice(0, 260) });
   return { ok: true, id: thread.id };
 }
 
@@ -618,7 +621,7 @@ export async function startAutofix(env, deps, f, now = Date.now()) {
     const r = await fetchFn("https://api.github.com/repos/" + f.repo + "/actions/jobs/" + Number(f.checkId) + "/logs", { headers: { authorization: "Bearer " + botToken, accept: "application/vnd.github+json", "user-agent": "gofarther-coder" } }).catch(() => null);
     if (r && r.ok) log = (await r.text().catch(() => "")).replace(/^\S+Z /gm, "").slice(-6000);
   }
-  const text = "AUTO-FIX for pull request" + (f.number ? " #" + f.number : "") + " on " + f.branch + ".\n\n" + UNTRUSTED + "\n<<<GITHUB\n" + f.text + (log ? "\n\nThe end of the failed run's log:\n" + log : "") + "\nGITHUB>>>" +
+  const text = "AUTO-FIX for pull request" + (f.number ? " #" + f.number : "") + " on " + f.branch + ".\n\n" + UNTRUSTED + boxed(f.text + (log ? "\n\nThe end of the failed run's log:\n" + log : "")) +
     "\n\nFix this on the branch with small, focused changes, and check them (run the same tests or build locally if you can). If nothing needs to change (a duplicate, or already done), say so and stop. If it is unclear what the reviewer wants, or the change would be large, change nothing: ask the owner with ask_user (one short question, with the readings you see as the choices), and stop. (Auto-fix: a clear fix is made and pushed and explained in the chat; an unclear one is asked about first.)" +
     (f.commentId ? "\n\nThis is review comment " + f.commentId + ": once you have resolved it, you may answer in its thread on GitHub with reply_review (one or two sentences on what you changed, or why nothing needed to change)." : "");
   if (deps.cloud) {

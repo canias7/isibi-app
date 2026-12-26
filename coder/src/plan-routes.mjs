@@ -12,7 +12,7 @@
 // THE PHONE APPS are told the plan and its use only: no price, no page to pay on, nothing that points to one. The app stores'
 // rules allow an account's plan from the web to work there, not selling it (README.md, "Memberships").
 import { FONT, FONT_FACE } from "./page-font.mjs";
-import { PLAN, PLANS, EVERY, TEAM, seatBy, canSellTeams, givesNow, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, TEAM, seatBy, teamStart, canSellTeams, givesNow, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { stopWords } from "./plan-meter.mjs";
 import { checkout, change, stay, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
@@ -42,8 +42,8 @@ async function viewOf(env, user, phone) {
   // IN A TEAM'S PLACE: what this person's seat holds and has used. The team's bill is its Owner's, on the team's own pages (team-routes.mjs).
   if (user.place) {
     const { view } = await account(env, user.id, "view"), t = user.place;
-    const { state, month, week, parts, stopped } = view;
-    return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, week } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, kind: t.kind, seat: (seatBy(t.kind) || {}).name || "" } } };
+    const { state, month, split, parts, stopped } = view;
+    return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, split } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, kind: t.kind, seat: (seatBy(t.kind) || {}).name || "" } } };
   }
   const { view, late } = await account(env, user.id, "view", { free: freeEmail(env, user.email) });
   const v = { ...view, ...(view.stopped ? { stopped: { ...view.stopped, words: stopWords(view.stopped) } } : {}) };
@@ -58,7 +58,7 @@ async function viewOf(env, user, phone) {
   return { late, out: { ...out,
     plans: PLANS.map((p) => ({ id: p.id, name: p.name, head: p.head, about: p.about, ...(p.best ? { best: true } : {}), use: p.use || p.times + "x the usage of " + PLANS[0].name, price: both((e) => money(priceOf(p.id, e))), ...(now ? { move: both((e) => moveOf(now, { plan: p.id, every: e })) } : {}) })),
     gives: givesNow(), save: yearSave(),
-    team: { open: canSellTeams(env), price: both((e) => money(priceFor(seatBy(TEAM.owner).cents, e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, price: both((e) => money(priceFor(x.cents, e))) })), kinds: kindsOf(both), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
+    team: { open: canSellTeams(env), price: both((e) => money(teamStart(e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, price: both((e) => money(priceFor(x.cents, e))) })), kinds: kindsOf(both), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
     pack: { price: money(PLAN.packCents), share: Math.round((packOf() / monthOf(mine ? mine.id : PLANS[0].id)) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer } };
 }
 
@@ -84,7 +84,7 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
     }
     if (m !== "POST") return json({ error: "method" }, 405);
     let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
-    if (user.place && what !== "contact") return json({ error: "Your team’s owner looks after that, on the team’s own pages." }, 403);
+    if (user.place && what !== "contact") return json({ error: "Your team’s admin looks after that, on the team’s own pages." }, 403);
     if (what === "cancel" || what === "resume") { const r = await renew(env, uid, what === "resume", { fetchFn }); return r.why ? json({ error: WHY[r.why] }, 409) : await now_(); }
     if (phone) return json({ error: "That isn't available in this app." }, 403);
     if (what === "checkout") {
@@ -114,19 +114,15 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
 
 /** Said before a team is paid for, to somebody with a personal plan. */
 export const teamNote = (name) => (TEAM.endsPersonal ? "You have the " + name + " plan. It ends when you pay for a team, and what is left of it comes off your team's next bill. Your personal chats and files stay readable; to write there again you need a personal plan." : "You have the " + name + " plan. It goes on beside your team, and you pay for both.");
-/** The kinds of seat as the card lists them, a kind's sizes together: "$100 or $200", "about 3x or 7x the usage" (as many times the first kind's). */
-function kindsOf(both) {
-  const first = TEAM.seats[0];
-  return [...new Set(TEAM.seats.map((x) => x.name))].map((name) => {
-    const xs = TEAM.seats.filter((x) => x.name === name), n = xs.map((x) => x.times / first.times), or = (l) => l.join(" or ");
-    return { name, price: both((e) => or(xs.map((x) => money(priceFor(x.cents, e))))), ...(xs.includes(first) ? {} : { use: (n.every((y) => Math.abs(y - Math.round(y)) < 0.01) ? "" : "about ") + or(n.map((y) => Math.round(y) + "x")) + " the usage" }), ...(xs[0].sees ? { sees: xs[0].sees } : {}) };
-  });
-}
+/** The kinds of seat as the card lists them, each with the personal plan it has the usage of. */
+const kindsOf = (both) => TEAM.seats.map((x) => { const p = PLANS.find((y) => y.times === x.times); return { name: x.name, price: both((e) => money(priceFor(x.cents, e))), ...(p ? { use: "the usage of " + p.name } : {}) }; });
 const picked = (b) => !!planBy(b.plan) && EVERY.includes(b.every);
 /** A Custom plan asked for: kept and emailed as a feedback report is, with area "Sales". */
 async function contact(request, env, ctx, user, b) {
-  const t = (v, n) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
-  const name = t(b.name, 100), company = t(b.company, 120), people = t(b.people, 40), email = t(b.email, 200) || user.email, message = String(b.message || "").trim().slice(0, 4000);
+  const t = (v) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim();
+  const name = t(b.name), company = t(b.company), people = t(b.people), email = t(b.email) || user.email, message = String(b.message || "").trim();
+  // (Said, not cut: what was left off would never be seen.)
+  for (const [what, v, most] of [["Your name", name, 100], ["The company", company, 120], ["How many people", people, 40], ["The email address", email, 200], ["What you need", message, 4000]]) if (v.length > most) return json({ error: what + " can be at most " + most.toLocaleString("en-US") + " characters. This is " + v.length.toLocaleString("en-US") + "." }, 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Give an email address we can answer." }, 400);
   if (!message) return json({ error: "Say in a few words what you need." }, 400);
   const r = await submitReport(env.CODER_BUCKET, user.id, { title: "Contact sales" + (company ? ": " + company : ""), area: "Sales", details: "Name: " + (name || "(not given)") + "\nAnswer to: " + email + "\nCompany: " + (company || "(not given)") + "\nPeople: " + (people || "(not given)") + "\n\n" + message }, { ua: request.headers.get("user-agent") || "" });

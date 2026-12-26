@@ -244,20 +244,26 @@ async function openPage(b, { desktop = false, look = {}, at = "/" } = {}) {
 const openGeneral = async (page) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
   await page.waitForSelector(".cd-set-page", { timeout: 15000 });
-  if (!(await page.$(".cd-set-page .cd-settings #cdSetStop"))) await page.click('.cd-set-item[data-set="settings"]');
+  if (!(await page.$(".cd-set-page .cd-settings #cdSetStop"))) await page.click('.ac-row[data-ac="settings"]');
   await page.waitForSelector(".cd-set-page .cd-settings #cdSetStop", { timeout: 15000 });
 };
 
 withPw("VS6 Coder's Settings in the desktop app has no Theme row and no Dictation language row; the website keeps both; /appearance still opens Settings", async (b) => {
   const web = await openPage(b);
-  await openGeneral(web.page);
+  // (Appearance and Voice are pages of their own since 2026-12-26.)
+  const to = async (page, k, sel) => { await openGeneral(page); await page.evaluate((x) => window.CoderPage.open(x), k); await page.waitForSelector(".cd-set-page " + sel); };
+  await to(web.page, "appearance", "#cdSetTheme");
   assert.equal(await web.page.locator("#cdSetTheme").count(), 1, "the website: Theme");
+  await to(web.page, "voice", '[data-voice-set="language"]');
   assert.equal(await web.page.locator('[data-voice-set="language"]').count(), 1, "the website: Dictation language");
   await web.ctx.close();
   const d = await openPage(b, { desktop: true });
   await openGeneral(d.page);
   assert.equal(await d.page.locator("#cdSetTheme").count(), 0, "no Theme row");
   assert.equal(await d.page.locator("#cdSetAppearHead").count(), 0, "no Appearance heading");
+  await d.page.evaluate(() => window.CoderPage.open("general")); await d.page.waitForSelector('.ac-row[data-ac="voice"]');
+  assert.equal(await d.page.locator('.ac-row[data-ac="appearance"]').count(), 0, "no Appearance row in General");
+  await to(d.page, "voice", '[data-voice-set="enabled"]');
   assert.equal(await d.page.locator('[data-voice-set="language"]').count(), 0, "no Dictation language row");
   assert.equal(await d.page.locator('[data-voice-set="enabled"]').count(), 1, "the other dictation rows stay");
   assert.doesNotMatch(await d.page.textContent(".cd-settings"), /Dictation language|Theme/);
@@ -265,7 +271,7 @@ withPw("VS6 Coder's Settings in the desktop app has no Theme row and no Dictatio
   await d.ctx.close();
   const o = await openPage(b, { desktop: true, at: "/appearance" });
   await o.page.waitForSelector(".cd-set-page .cd-settings", { timeout: 15000 });
-  assert.equal(new URL(o.page.url()).pathname, "/settings/general");
+  assert.equal(new URL(o.page.url()).pathname, "/settings/appearance"); assert.equal(await o.page.locator("#cdSetTheme").count(), 0);
   assert.deepEqual(o.errors, []);
   await o.ctx.close();
 });

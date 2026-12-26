@@ -163,7 +163,7 @@ test("AP8 Memory on the website and the phone shows what cloud chats remember, w
 
 test("AP9 Settings on a phone: no menu is wider than its card; and beside an open pane, Local shares a line with the folder", skip, async () => {
   const R = await world(); try {
-    const o = await openPage(await browser(), R, { phone: true, at: "/settings/general" }), { p } = o;
+    const o = await openPage(await browser(), R, { phone: true, at: "/settings/coder" }), { p } = o;
     await p.waitForSelector("#cdSetInsFiles"); await o.see("Cloud chats stay until you delete them");
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".cd-set-gcard select, .cd-set-gcard input[type=number]")].filter((e) => e.getBoundingClientRect().right > e.closest(".cd-set-gcard").getBoundingClientRect().right - 10).map((e) => e.id)), []);
     assert.deepEqual(o.errors, []); await o.ctx.close();
@@ -244,7 +244,7 @@ test("AP14 work a failed push left on the cloud computer is counted, with a Push
 
 test("AP15 Delete account on the phone and the website: DELETE typed first, an error said plainly, then signed out and told so", skip, async () => {
   const R = await world(); try {
-    const o = await openPage(await browser(), R, { phone: true, at: "/settings/profile" }), { p } = o;
+    const o = await openPage(await browser(), R, { phone: true, at: "/settings/delete-account" }), { p } = o;
     assert.equal(await p.evaluate(() => { const k = document.querySelector(".gf-search-k"); return k ? getComputedStyle(k).display : "none"; }), "none", "no Ctrl K on a phone's search box");
     await p.waitForSelector("#cdSetDelOpen"); await p.click("#cdSetDelOpen");
     assert.equal(await p.isDisabled("#cdSetDelGo"), true); await p.fill("#cdSetDelIn", "delete"); assert.equal(await p.isDisabled("#cdSetDelGo"), true);

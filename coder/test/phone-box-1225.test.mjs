@@ -40,14 +40,14 @@ test("PX1 Coder: words and a picture not sent stay with their chat; New chat sta
 });
 
 test("PX2 Coder: a new chat's first message leaves no copy behind, and the open chat's draft stays; one that can't start comes back to New chat, whatever was opened meanwhile", skip, async () => {
-  let fail = true, wait = null; const made = { id: "n1", title: "", repo: "", scratch: true, status: "idle", mode: "default", turn: 1, at: Date.now() };
-  const x = await open({ answer: (k) => { if (k === "POST /projects") return Promise.resolve(wait).then(() => (fail ? [500, { error: "No room right now." }] : { ok: true, project: made })); if (k === "GET /projects/n1") return { project: made, events: [], messages: [], queue: [] }; if (/^POST \/projects\/n1\/message/.test(k)) return { ok: true, project: { ...made, status: "running" } }; if (k === "GET /projects/n1/state") return { running: false, events: [], next: 0, project: made }; } }), { p, go, box } = x;
+  let fail = true, wait = null, said = 0; const made = { id: "n1", title: "", repo: "", scratch: true, status: "idle", mode: "default", turn: 1, at: Date.now() };
+  const x = await open({ answer: (k) => { if (k === "POST /projects") return Promise.resolve(wait).then(() => (fail ? [500, { error: "No room right now." }] : { ok: true, project: made })); if (k === "GET /projects/n1") return { project: made, events: [], messages: [], queue: [] }; if (/^POST \/projects\/n1\/message/.test(k)) return said++, { ok: true, project: { ...made, status: "running" } }; if (k === "GET /projects/n1/state") return { running: false, events: [], next: 0, project: made }; } }), { p, go, box } = x;
   await go(...C3); await p.fill("#cdIn", "draft of c3"); await go(...NEW); await p.fill("#cdNlIn", "first words"); await p.press("#cdNlIn", "Enter"); await p.click("#cdNlForm [type=submit]").catch(() => {});
   await p.waitForSelector("#cdNlErr"); assert.equal((await box())[0], "first words");
-  // Another chat opened while it is being made: that chat's words stay, the first message is in the chat it made.
+  // Another chat opened while it is being made: that chat's words stay, the first message goes in the chat it made (2026-12-26; it waited in its box).
   let on; wait = new Promise((r) => { on = r; }); fail = false; await p.click("#cdNlForm [type=submit]"); await p.waitForTimeout(200); await go(...C3); assert.equal((await box())[0], "draft of c3");
   on(); await p.waitForSelector('.gf-item[data-chat="n1"]', { state: "attached" }); await p.waitForTimeout(300); assert.equal((await box())[0], "draft of c3");
-  await go(...NEW); assert.equal((await box())[0], "", "no second copy in New chat"); await go('.gf-item[data-chat="n1"]', '!!document.querySelector("#gfApp #cdIn")'); assert.equal((await box())[0], "first words");
+  await go(...NEW); assert.equal((await box())[0], "", "no second copy in New chat"); await go('.gf-item[data-chat="n1"]', '!!document.querySelector("#gfApp #cdIn")'); assert.deepEqual([(await box())[0], said], ["", 1]);
   await go(...C3); assert.equal((await box())[0], "draft of c3"); await x.end();
 });
 

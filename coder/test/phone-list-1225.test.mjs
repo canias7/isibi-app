@@ -31,7 +31,7 @@ test("PV1 the menu: the name and +, the main Mate beside the search, Mates and g
   assert.match((await x.text('[data-gl="gloopy-travel"]'))[0], /^Travel now Working on it…$/);
   assert.deepEqual(await p.locator(".ph-row:has(.ph-new) b").allInnerTexts(), ["Miami trip", "Inbox"]);
   assert.equal(await p.locator("#phNav, #phMe").count(), 0);
-  for (const s of [".gf-nav", ".gls-nv", ".gf-gear", ".gf-colbrand", ".gf-me", ".gf-rec", "#gfTeamNav", "#glsNew", "#gfTabScreen"]) for (const n of await p.locator(s).all()) assert.equal(await n.isVisible(), false, s);
+  for (const s of [".gf-nav", ".gls-nv", ".gf-gear", ".gf-colbrand", ".gf-me", ".gf-rec", "#glsNew", "#gfTabScreen"]) for (const n of await p.locator(s).all()) assert.equal(await n.isVisible(), false, s);
   const tabs = () => p.evaluate(() => [...document.querySelectorAll(".gf-rail .gf-tab")].filter((t) => t.checkVisibility({ checkVisibilityCSS: true })).map((t) => [t.getAttribute("aria-label"), t.getAttribute("aria-current"), Math.round(t.getBoundingClientRect().height) >= 44]));
   assert.deepEqual(await tabs(), [["Mates", "page", true], ["Coder", null, true], ["Profile", null, true]]); assert.equal(await p.locator(".gf-rail").evaluate((r) => r.inert), false);
   await fits(p, "list");

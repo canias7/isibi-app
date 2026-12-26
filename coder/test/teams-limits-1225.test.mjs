@@ -15,12 +15,12 @@ const secretOf = (link) => link.split(".").at(-1);
 const del = (p, confirm = "DELETE") => p.post("/account/delete", { confirm });
 
 run("a team from 1 to 100 people: each new seat is charged once, the 101st is refused and charges nothing", async (w) => {
-  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id; let paid = w.stripe.total(); assert.equal(paid, 10000);
+  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id; let paid = w.stripe.total(); assert.equal(paid, 15000);
   for (let from = 1; from < 100; from += 20) {
     const names = Array.from({ length: Math.min(20, 100 - from) }, (_, i) => "p" + (from + i)), r = await ana.post(url + "/invite", { emails: names.map((n) => n + "@shop.test"), kind: "standard" }); assert.equal(r.status, 200, JSON.stringify(r.d)); assert.equal(w.stripe.total(), paid, "an invite costs nothing");
-    for (const [i, n] of names.entries()) { const j = await w.as(n).post("/team/join", { team: t.id, secret: secretOf(r.d.sent[i].link) }); assert.equal(j.status, 200, n + JSON.stringify(j.d)); const now = w.stripe.total(); assert.ok(now - paid <= 3000 && now - paid >= 2990, n + ": " + (now - paid)); paid = now; }
+    for (const [i, n] of names.entries()) { const j = await w.as(n).post("/team/join", { team: t.id, secret: secretOf(r.d.sent[i].link) }); assert.equal(j.status, 200, n + JSON.stringify(j.d)); const now = w.stripe.total(); if (n === "p1") assert.equal(now, paid, "the Standard seat a team starts with"); else assert.ok(now - paid <= 2500 && now - paid >= 2490, n + ": " + (now - paid)); paid = now; }
   }
-  const v = (await ana.get(url)).d; assert.equal(v.people.length, 100); assert.equal(v.count, 100); assert.equal(w.stripe.bill(), 10000 + 99 * 3000);
+  const v = (await ana.get(url)).d; assert.equal(v.people.length, 100); assert.equal(v.count, 100); assert.equal(w.stripe.bill(), 12500 + 99 * 2500);
   const no = await ana.post(url + "/invite", { emails: ["p101@shop.test"], kind: "standard" }); assert.equal(no.status, 409); assert.match(no.d.error, /full/); assert.equal(w.stripe.total(), paid);
   // (One goes: there is a place again, and its seat is not paid for a second time.)
   await ana.post(url + "/remove", { uid: w.as("p7").id }); const x = await w.join(t, ana, w.as("late")); assert.equal(x.works, true, JSON.stringify(x)); assert.equal(w.stripe.total(), paid);
@@ -59,7 +59,7 @@ run("an invite that waits is never lost to the many that came after it", async (
 });
 
 run("who reads whom, for every pair of Owner, Premium and Standard, before and after a yes", async (w) => {
-  const P = { ana: w.as("ana"), leo: w.as("leo"), pia: w.as("pia"), mia: w.as("mia"), sam: w.as("sam") }, t = await w.team(P.ana), at = { ana: t }, url = "/team/" + t.id;
+  const P = { ana: w.as("ana"), leo: w.as("leo"), pia: w.as("pia"), mia: w.as("mia"), sam: w.as("sam") }, t = await w.team(P.ana), at = { ana: t }, url = "/team/" + t.id; await P.ana.post(url + "/set", { premiumSees: true });
   for (const [k, kind] of [["leo", "premium"], ["pia", "premium"], ["mia", "standard"], ["sam", "standard"]]) at[k] = await w.join(t, P.ana, P[k], { kind });
   const put = async (k, id, where, teamRead) => { await w.bucket.put("coder/" + at[k].place + "/" + id + "/meta.json", JSON.stringify({ id, title: "T", at: 1, where, teamRead })); await w.bucket.put("coder/" + at[k].place + "/" + id + "/events.json", JSON.stringify([{ type: "user", text: "words of " + k }])); };
   const read = async (me, k, id) => { const r = await P[me].get(url + "/read?uid=" + P[k].id + "&chat=" + id); return r.status === 200 && JSON.stringify(r.d).includes("words of " + k); };

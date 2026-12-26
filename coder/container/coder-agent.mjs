@@ -115,7 +115,7 @@ import { commandRows } from "./mate-commands.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems } from "./gloopy-shop.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
-import { asText, asNumber, checklistFrom } from "./coder-text.mjs";
+import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
@@ -222,7 +222,7 @@ export function toolsCall(req, max = REQUEST_ARG_MAX) {
 export function readTokensChars(v) { const x = String(v ?? "").trim(); return /^\d{1,9}$/.test(x) && Number(x) > 0 ? Math.min(Number(x) * 4, READ_LARGE_CHARS) : 0; }
 export const CWD_MARK = "\u001eCODER-CWD-";
 export const CWD_WORDS = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir)(?=$|[\s;&|)])/m;
-export const noCwdMarks = (s) => String(s).replace(/\n\u001eCODER-CWD-[0-9a-f]{16}:[^\n]*\n/g, "");
+export const noCwdMarks = (s) => String(s).replace(/(?:^|\n)\u001eCODER-CWD-[0-9a-f]{16}:[^\n]*(?:\n|$)/g, "");
 /**
  * A PATH IN A NOTE FROM CODER'S APP (the @-mentioned files, the files read again after a summary, the files a command
  * changed, the owner's saved pictures): those name files from the project's folder; while Grok's commands are in another
@@ -544,19 +544,9 @@ export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at",
  * instructions. A file that is not there (a package name like @types/node, say) is left alone. At most MENTIONS_MAX
  * files a message, and MENTIONS_CHARS of them in all (one read's worth).
  */
-export const MENTIONS_MAX = 100, MENTIONS_CHARS = READ_CHARS;
-/** The paths a message @-mentions: the Worker's fileMentions finds the same ones (and names them in a note). */
-export function mentionedPaths(text) {
-  // Letters, digits and . _ - / plus the ( ) [ ] + ~ @ , that real paths have (Next.js's app/(auth)/page.tsx, pages/[id].tsx).
-  const found = [...String(text || "").matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1]));
-  return [...new Set(found.filter((p) => p && !p.split("/").includes("..")))].slice(0, MENTIONS_MAX);
-}
-/** A path's end without the full stop, comma or unmatched bracket of the sentence around it ("(and @lib/)"). */
-export function tidyPath(p) {
-  p = String(p).replace(/[.,]+$/, "");
-  for (const [o, c] of [["(", ")"], ["[", "]"]]) while (p.endsWith(c) && p.split(c).length > p.split(o).length) p = p.slice(0, -1).replace(/[.,]+$/, "");
-  return p;
-}
+export { MENTIONS_MAX } from "./coder-text.mjs";
+export const MENTIONS_CHARS = READ_CHARS;
+export { mentionedPaths, tidyPath } from "./coder-text.mjs";
 /** AFTER A SUMMARY, the files the job was working on are read again, like Claude Code ("up to five", "the most recently
  * modified first"; a file over 5,000 tokens comes back as its path, a "Referenced file"). */
 export const REREAD_FILES = 5, REREAD_ONE = 20_000;
@@ -1415,8 +1405,9 @@ export function commandTimeoutS(args, tmo = null) {
  * A FOREGROUND TIMEOUT OVER THE MOST (600000 ms unless BASH_MAX_TIMEOUT_MS says otherwise) is cut to it, not refused, and
  * the command's result says so in a note, as Claude Code's does. "" when it was not cut.
  */
-export function timeoutCutNote(args, tmo = null) {
-  const max = tmo && tmo.maxMs > 0 ? Math.round(tmo.maxMs) : MAX_TIMEOUT_S * 1000;
+export function timeoutCutNote(args, tmo = null, { background = false } = {}) {
+  // (One in the background, in a cloud chat: 2 hours, or what Settings says.)
+  const max = background ? (tmo && tmo.bgMaxMs > 0 ? Math.round(tmo.bgMaxMs) : 7_200_000) : tmo && tmo.maxMs > 0 ? Math.round(tmo.maxMs) : MAX_TIMEOUT_S * 1000;
   const ms = asNumber(args && args.timeout);
   if (!Number.isFinite(ms) || ms <= max) return "";
   return "Note: timeout " + Math.round(ms) + " is over the maximum of " + max + " ms (" + Math.round(max / 60000) + " minutes), so it was cut to " + max + ".";
@@ -3518,6 +3509,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     return STEP_KINDS.some(counts) || (OWN_STEPS.some(counts) && OWN_WORDS.test([t.label, t.description, JSON.stringify(args || {})].map((x) => String(x || "").slice(0, 2500)).join(" ")));
   };
   /** What a checked step comes to; one Mate takes, of a kind that matters, gets at least medium effort from here on. */
+  // (Words over what a card or the Vault holds are said, never cut: the person would have read, or kept, only the start of them. 2026-12-26.)
+  const overWords = (args, most) => { for (const [k, n] of Object.entries(most)) if (typeof args[k] === "string" && plain(args[k]).length > n) return "error: " + k + " is over " + n + " characters: say it shorter"; return ""; };
   const judged = (v) => { const d = decide(v, perms); if (own && d !== "deny") { own.kind(v.kind); effort = own.level(); } return d; };
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
   const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
@@ -3596,8 +3589,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // covers asks, and its card, which no one can answer, denies it in Claude Code's words.
   const githubFetch = (url) => (checker ? null : fetchDecision(url, { mode: "acceptEdits", rules: {} }));
   // (Claude Code's titles for each link, Coder's chats only: Gloopy's stays as it was. coder-websearch.mjs withTitles.)
-  const searchTitles = offered && !subagent ? null : async (urls) => {
+  // (A site the person's WebFetch rules deny, or ask about by its name, is not opened for its title: its address stands. 2026-12-26.)
+  const titleOk = (u) => { const d = fetchDecision(u, { mode: "auto", rules: ownRules }); return d.verdict === "allow" || (d.verdict === "ask" && d.rule === "WebFetch"); };
+  const searchTitles = offered && !subagent ? null : async (all) => {
     try {
+      const urls = all.filter(titleOk);
+      if (!urls.length) return {};
       const r = await deps.exec({ ...toolsCall({ tool: "page_titles", args: { urls } }), timeoutS: 30, tool: true, here: true });
       const o = r && r.code === 0 ? JSON.parse(String(r.output || "").trim() || "{}") : {};
       return o && typeof o === "object" && !Array.isArray(o) ? o : {};
@@ -3677,11 +3674,11 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // its model's request at once, keeps nothing of the answer it cut, and adds "[Request interrupted by user]" ("by the owner"
   // here, coder-parallel.mjs; its ki on an aborted stream). Coder's request goes with an abort signal, and its Stop is looked
   // for every STOP_POLL_MS meanwhile: STOP_SEEN when the Stop came first. In Coder's own runs, and Mate's since 2026-12-25 (its answer
-  // came all the same, however long after the Stop); a helper's as before.
+  // came all the same, however long after the Stop); a helper's too since 2026-12-26 (the chat waited for the helper's whole answer).
   const STOP_SEEN = Symbol("stopped while Grok answered"), STOP_POLL_MS = 200;
   const helperRun = !!offered && !localGloopy && !gloopyRun;
   const sendOrStop = (req) => {
-    if (helperRun || typeof deps.stopped !== "function") return deps.send(req);
+    if (typeof deps.stopped !== "function") return deps.send(req);
     const ctl = new AbortController();
     let timer = null, over = false;
     const seen = new Promise((ok) => {
@@ -5986,7 +5983,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // SessionStart with source "clear", as Claude Code runs them around a /clear. Batch 6, MISS-61.)
   const afterClear = cleared === true && !hadChat;
   if (afterClear && hookList.length) await runHooks("SessionEnd", "clear", { reason: "clear" });
-  if (hookList.length && (!hadChat || resumed === true)) {
+  // (Not a helper's start: that is SubagentStart's. Its own run of these also emptied the variables the chat's hooks had set.)
+  const isHelper = !!(subagent && typeof subagent === "object");
+  if (hookList.length && !isHelper && (!hadChat || resumed === true)) {
     const source = afterClear ? "clear" : hadChat ? "resume" : "startup";
     if (!hadChat && hookList.some((h) => ENV_FILE_EVENTS.has(h.event))) await resetHookEnv();
     const answered = hadChat && messages.some((m) => m && m.role === "assistant");
@@ -6007,7 +6006,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // INSTRUCTIONSLOADED HOOKS (Claude Code: "Fires when a CLAUDE.md or .claude/rules/*.md file is loaded into context … at
   // session start for eagerly loaded files"; "It runs asynchronously for observability purposes"; matched on load_reason):
   // the instruction files in the chat's context when it starts or its machine started again, as SessionStart. 2026-11-27.
-  if (hookList.length && (!hadChat || resumed === true) && Array.isArray(ctxNow)) instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || ""));
+  if (hookList.length && (!hadChat || resumed === true) && Array.isArray(ctxNow)) instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "session_start", deps.home));
   // CONFIGCHANGE HOOKS FOR A SETTINGS CHANGE MADE BETWEEN MESSAGES (Claude Code: "Runs when a configuration file changes during
   // a session"; matched on source): the owner's Settings dialog (user_settings), said by the Worker (hookFacts.configChanges).
   // Settings saved there apply when they are saved, so a block from these hooks is not honored; the repository's settings
@@ -6045,7 +6044,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const ownSaid = () => (typeof ownWords === "string" && ownWords.trim() ? ownWords : typeof shown === "string" && shown.trim() ? shown : text);
   if (typeof text === "string" && text.trim()) {
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
-    const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
+    const up = hookList.length && !isHelper ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
     if (up && (up.stop || up.decision === "block")) {
       emit({ type: opening === "note" ? "note" : "user", text: typed, ...(replied && opening !== "note" ? { reply: replied } : {}), ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       const why = up.stop ? up.stop.reason : up.reason;
@@ -6427,7 +6426,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     const whyOf = (e) => scrub(String((e && e.message) || e)).replace(/\s+/g, " ").slice(0, 220);
     while (true) {
       let r = null, err = null;
-      try { r = await deps.send({ model: sessionModel(), ...(effort ? { effort } : {}), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(msgs)), { role: "user", content: prompt }], tools: tools0, tool_choice: "auto" }); } catch (e) { err = e; }
+      try { r = await sendOrStop({ model: sessionModel(), ...(effort ? { effort } : {}), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(msgs)), { role: "user", content: prompt }], tools: tools0, tool_choice: "auto" }); } catch (e) { err = e; }
+      // (The owner's Stop while the summary is written: none is made, and the conversation stays as it was.)
+      if (r === STOP_SEEN) return { text: "", headCut, stopped: true };
       if (r && r.usage) usage.push(r.usage);
       const said = r && r.message ? r.message.content : "";
       const text = r ? summaryText(said) : "";
@@ -6446,7 +6447,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       break;
     }
     const req = summaryRequest(msgs, asks);
-    try { const r = await deps.send({ model, ...req, webSearch: false }); if (r && r.usage) usage.push(r.usage); const text = String((r && r.message && r.message.content) || "").trim(); return { text, headCut: headCut || req.headCut, ...(text ? {} : why ? { why } : {}) }; } catch (e) { if (!tooLongError(e)) why = whyOf(e); return { text: "", headCut, ...(why ? { why } : {}) }; }
+    try { const r = await sendOrStop({ model, ...req, webSearch: false }); if (r === STOP_SEEN) return { text: "", headCut, stopped: true }; if (r && r.usage) usage.push(r.usage); const text = String((r && r.message && r.message.content) || "").trim(); return { text, headCut: headCut || req.headCut, ...(text ? {} : why ? { why } : {}) }; } catch (e) { if (!tooLongError(e)) why = whyOf(e); return { text: "", headCut, ...(why ? { why } : {}) }; }
   };
   // RIGHT AFTER A SUMMARY MADE BETWEEN MESSAGES (/compact, a long chat summarized before a job, Rewind's summaries), the
   // files the summarized part worked on (the summary names them: `reread`) are read again, once, like Claude Code
@@ -6463,8 +6464,17 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const started = now();
   let rounds = 0;
   // (/goal: the chat's goal while it is active this job, its checks, tokens, the last verdict, and tool use since the last check.)
-  let goalOn = goal && typeof goal.condition === "string" && goal.condition.trim() && !github && who === "Coder" ? { condition: goal.condition.slice(0, GOAL_MAX) } : null;
-  let goalTurns = 0, goalIdle = 0, goalToolUse = false, goalState = null;
+  let goalOn = goal && typeof goal.condition === "string" && goal.condition.trim() && !github && who === "Coder" ? { condition: goal.condition.slice(0, GOAL_MAX), at: Number(goal.at) || 0 } : null;
+  let goalTurns = 0, goalIdle = 0, goalToolUse = false, goalState = null, goalAt = 0, goalSeen;
+  /** The goal set, replaced or cleared while this turn runs (deps.goalNow): true when it changed since last looked at. */
+  const goalChanged = () => {
+    if (typeof deps.goalNow !== "function" || github || who !== "Coder") return false;
+    const g = deps.goalNow();
+    if (g === undefined || g === goalSeen) return false;
+    goalSeen = g; goalOn = g ? { condition: g.condition, at: Number(g.at) || 0 } : null;
+    goalTurns = 0; goalIdle = 0; goalState = null;
+    return true;
+  };
   // (This job's first step still to come, for plan mode's reminder: planReminderDue, before each step.)
   let firstStep = true;
   // The mode Grok was last told of (a change while Coder works is said in the chat; the notes of the modes, in the conversation
@@ -7122,7 +7132,15 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   };
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
   // (A turn that ends stopped runs its Interrupt hooks: interruptNow. 2026-12-19.)
-  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  // (BACKGROUND HELPERS STILL OUT WHEN A TURN ENDS EARLY, on the AI's error, a No or a limit, go to the machine too, as at an
+  // answer below: they went on, but their reports reached no one.)
+  const handHelpersOver = () => {
+    if (!agentBg.size || typeof deps.helpersAfter !== "function" || isSubHere()) return;
+    const going = [...agentBg.entries()];
+    agentBg.clear();
+    try { deps.helpersAfter(going.map(([id, b]) => ({ id, b, note: () => takeBgAgents(new Map([[id, b]]))[0] || null }))); } catch { /* the machine could not keep them */ }
+  };
+  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? null : handHelpersOver()), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, ...(goalAt ? { at: goalAt } : {}), turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -7195,6 +7213,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     } else {
       const custom = [focus, preC && preC.context.length ? preC.context.map((x) => { const t = scrub(String(x)); return t.length > PRECOMPACT_OUTPUT_MAX ? t.slice(0, PRECOMPACT_OUTPUT_MAX) + "\n[\u2026]" : t; }).join("\n") : ""].filter(Boolean).join("\n\n");
       const made = await summarizeChat(history, custom, asks);
+      if (made.stopped) { emit({ type: "stopped" }); return end("stopped", { compact: { done: false } }); }
       sumText = made.text; sumCut = made.headCut; sumLong = !!made.tooLong;
     }
     if (!sumText) { emit({ type: "error", text: sumLong ? COMPACT_TOO_LONG : "The summary could not be made. Try again in a minute." }); return end("done", { compact: { done: false } }); }
@@ -7392,6 +7411,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     const part = convo.slice();
     // (Claude Code's compact request, the conversation itself: summarizeChat.)
     const made = await summarizeChat(part, asks, asks);
+    if (made.stopped) { convo.push(interruptedNote(false)); emit({ type: "stopped" }); return "stopped"; }
     const text = made.text;
     if (!text) { compactFailures++; compactWhy = made.tooLong ? "" : made.why || ""; if (made.tooLong && reactive) emit({ type: "error", text: COMPACT_TOO_LONG }); return "failed"; }
     compactFailures = 0; rapidRefills = refill; lastCompactRound = rounds; autoCompacted++; compactions++;
@@ -7415,7 +7435,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // re-injects CLAUDE.md and its memory "from disk" after compaction.)
     if (ctxOn) {
       if (typeof deps.freshContext === "function") {
-        try { const c = await deps.freshContext(); if (Array.isArray(c) || (typeof c === "string" && c.trim())) { ctxNow = [...piecesOf(c), ...ctxNow.filter((p) => jobPieces.has(p.key))]; context = piecesText(ctxNow); instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact")); } } catch { /* the one it had stays */ }
+        try { const c = await deps.freshContext(); if (Array.isArray(c) || (typeof c === "string" && c.trim())) { ctxNow = [...piecesOf(c), ...ctxNow.filter((p) => jobPieces.has(p.key))]; context = piecesText(ctxNow); instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact", deps.home)); } } catch { /* the one it had stays */ }
       }
       convo.push(...contextNotes(convo, ctxNow, { reason: "compaction" }));
       await markShownStart(deps, context);
@@ -7489,6 +7509,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // thrashing, the job ends there with Claude Code's line.
     if (!offered) {
       const ac = await autoCompact();
+      if (ac === "stopped") return end("stopped");
       if (ac === "blocked" || ac === "thrashing") return end("done", { summary: lastSaid || (ac === "blocked" ? contextLimitShown({ compactOff: cset.off, autoOff: cset.autoOff }) : THRASHING) });
     }
     // A LONG JOB IS SUMMARIZED, NOT CUT (owner item 3, like Claude Code's auto-compact "when the context
@@ -7540,7 +7561,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
                 ctxNow = [...piecesOf(c), ...ctxNow.filter((p) => jobPieces.has(p.key))];
                 context = piecesText(ctxNow);
                 convo.push(...contextNotes(convo, ctxNow, { reason: "compaction" }));
-                instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact"));
+                instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact", deps.home));
                 await markShownStart(deps, context);
               } else if (typeof c === "string" && c.trim()) { context = c; await markShownStart(deps, c); }
             } catch { /* the one it had stays */ }
@@ -7694,6 +7715,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         reactiveTried = true; compactWhy = "";
         const ac = await autoCompact({ reactive: true });
         if (ac === "compacted") { rounds--; continue; }
+        if (ac === "stopped") return end("stopped");
         if (ac === "blocked" || ac === "thrashing") return end("done", { summary: lastSaid || (ac === "blocked" ? contextLimitShown({ compactOff: cset.off, autoOff: cset.autoOff }) : THRASHING) });
         if (ac === "failed") failWhy = compactWhy;
       }
@@ -7716,6 +7738,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // (The owner's Stop while Grok answered, sendOrStop: its answer is not kept, cut by the Stop or come after the Stop's time,
     // as one Claude Code's Stop would have cut; then its mark of a model's answer cut short. Round 6.)
     // (The chat's record of what that request carried goes on the mark, as its answer is not kept: the cache fix.)
+    if (helperRun && answer === STOP_SEEN) { emit({ type: "stopped" }); return end("stopped"); }
     if (!helperRun && (answer === STOP_SEEN || ((await stopped()) && stopSaidAt() > 0 && stopSaidAt() < answeredAt))) { convo.push({ ...interruptedNote(false), ...(tsUpfrontNew ? { toolsDeclared: tsUpfrontNew } : {}), ...(tsLocksNew ? { toolLocks: tsLocksNew, toolLocksV: TOOLS_V } : {}) }); emit({ type: "stopped" }); return end("stopped"); }
     }
     // PICTURES STAY FOR THE WHOLE JOB (live test, 2026-11-05: sending them only
@@ -7800,9 +7823,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // the turn ends; their notification starts a later turn, as a background command's end does. One that had already
     // finished is told now, below, as before.
     if (!calls.length && agentBg.size && typeof deps.helpersAfter === "function" && !isSubHere() && ![...agentBg.values()].some((b) => b.done)) {
-      const going = [...agentBg.entries()];
-      for (const [id] of going) agentBg.delete(id);
-      try { deps.helpersAfter(going.map(([id, b]) => ({ id, b, note: () => takeBgAgents(new Map([[id, b]]))[0] || null }))); } catch { /* the machine could not keep them */ }
+      handHelpersOver();
     }
     if (!calls.length && agentBg.size) {
       // (An agent that had ALREADY finished while Grok wrote this answer: the answer was written without its notification,
@@ -7881,14 +7902,27 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // against the conversation. Not yet met: Coder goes on with the reason. Met or impossible: the goal clears. Not checked
     // while a background command or agent still runs. GOAL_IDLE_MAX not-met answers in a row with no tool use stop the loop.
     if (calls.length) goalToolUse = true;
+    if (!calls.length && !subagent) goalChanged();
     if (!calls.length && goalOn && !subagent && typeof deps.send === "function" && ![...jobs.values()].some((j) => !j.done) && !agentBg.size) {
       let v = null, why = "";
-      try {
-        const r = await deps.send({ model, effort: "low", webSearch: false, tools: [], messages: [{ role: "system", content: GOAL_JUDGE }, { role: "user", content: goalAsk(goalOn.condition, convo) }] });
-        if (r && r.usage) usage.push(r.usage);
-        v = parseHookVerdict(r && r.message && r.message.content);
-        if (!v) why = "the evaluator's answer was not a verdict";
-      } catch (e) { why = "the evaluator could not be reached: " + String((e && e.message) || e).slice(0, 200); }
+      do { // (asked again when the goal was replaced meanwhile: that verdict was the old goal's)
+        v = null; why = "";
+        try {
+          const r = await sendOrStop({ model, effort: "low", webSearch: false, tools: [], messages: [{ role: "system", content: GOAL_JUDGE }, { role: "user", content: goalAsk(goalOn.condition, convo) }] });
+          if (r && r.usage) usage.push(r.usage);
+          v = parseHookVerdict(r && r.message && r.message.content);
+          if (!v) why = "the evaluator's answer was not a verdict";
+        } catch (e) { why = "the evaluator could not be reached: " + String((e && e.message) || e).slice(0, 200); }
+        // (Stop pressed while the goal was being checked: the turn stops at once, its answer kept, the goal still set.)
+        if (!(v && v.ok) && (await stopped())) {
+          if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); }
+          convo.push(interruptedNote(false));
+          emit({ type: "stopped" });
+          return end("stopped");
+        }
+      } while (goalChanged() && goalOn);
+      if (goalOn) {
+      goalAt = goalOn.at;
       goalTurns++;
       if (!v) {
         goalState = { state: "paused", reason: "Goal paused: " + why };
@@ -7909,6 +7943,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           convo.push({ role: "user", appNote: true, content: scrub(goalNotMetNote(goalOn.condition, v.reason || "")) });
           continue;
         }
+      }
       }
     }
     // (The hooks run every time; once they have kept the turn going stopCap times in a row, the next block is overridden and the
@@ -9505,7 +9540,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!bg && ghRateLimited(command, r && r.output)) text += "\n\n(Note from Coder's app: " + GH_RATE_HINT + ")";
         if (r && typeof r.netNote === "string" && r.netNote) text += "\n\n" + r.netNote;
         // (A foreground timeout over the most, cut to it and said: timeoutCutNote.)
-        if (!bg && !c.monitor) { const cut = timeoutCutNote(c.args, timeouts); if (cut) text += "\n\n" + cut; }
+        if (!c.monitor && (!bg || (inBg && !isLocal))) { const cut = timeoutCutNote(c.args, timeouts, { background: inBg }); if (cut) text += "\n\n" + cut; }
         // CONNECTIONS THAT FAILED WHILE IT RAN, for a reason other than a block (Bash docs pass 9; Claude Code adds its
         // agent proxy's note only to a command that failed, after a blank line: "[agent-proxy] While this command ran, …").
         if (isError && r && typeof r.failNote === "string" && r.failNote) text = text.trimEnd() + "\n\n" + r.failNote;
@@ -10143,6 +10178,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
         const reason0 = plain(scrub(String(args.reason || ""))).slice(0, 300);
+        { const long = overWords(args, { reason: 300, username: 500 }); if (long) { no(long); continue; } }
         // The look at the page, and what the card and Gloopy are told of it.
         const looked = async (page, field) => {
           const v = await signinCheck({ send: deps.send, model, page, field, reason: reason0, convo, code: asCode });
@@ -10298,6 +10334,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "bash", id: c.id, tool: "vault", verb: "Changed", command: (what ? "the " + what + " of " : "") + "your " + (known ? known.label : "saved card") });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!deps.vault || typeof deps.vault.card !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it in Settings → Vault"); continue; }
+        { const long = overWords(args, { nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (!cid) { no("error: give card: the card's id, as SAVED CARDS lists it"); continue; }
         if (!what) { no("error: give nickname, hint, or both: only those change here (card numbers and security codes change only in the owner's Settings → Vault)"); continue; }
         const r = await deps.vault.card({ id: cid, ...(args.nickname !== undefined ? { nickname: plain(scrub(String(args.nickname))).slice(0, 60) } : {}), ...(args.hint !== undefined ? { hint: plain(scrub(String(args.hint))).slice(0, 200) } : {}) });
@@ -10317,6 +10354,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "bash", id: c.id, tool: "vault", verb: cid ? "Changed" : "Saved", command: "your contact info" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!deps.vault || typeof deps.vault.contact !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to add it in Settings → Vault"); continue; }
+        { const long = overWords(args, { name: 100, line1: 200, line2: 200, city: 100, region: 100, postal: 20, country: 60, phone: 40, email: 200, nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (perms.share === "deny") { no("not done: the owner's settings never allow sharing their details (" + permissionLabel("share") + "), so their contact info isn't kept or used by you."); continue; }
         if (!Object.keys(fields).length) { no("error: give the details to keep: name, line1, city, postal, country, phone or email (and nickname or hint)"); continue; }
         const r = await deps.vault.contact(cid ? { id: cid, change: fields } : { add: fields });
@@ -10335,6 +10373,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "bash", id: c.id, tool: "vault", verb: "Changed", command: (what ? "the " + what + " of " : "") + "your " + (site || "saved") + " login" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!deps.vault || typeof deps.vault.edit !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it in Settings → Vault"); continue; }
+        { const long = overWords(args, { nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (!site) { no("error: give site: the login's website, as SAVED LOGINS lists it"); continue; }
         if (!what) { no("error: give nickname, hint, or both: only those change here (passwords, usernames and websites change only in the owner's Settings → Vault)"); continue; }
         let r;
@@ -10406,6 +10445,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const total = plain(scrub(String(args.total || ""))).slice(0, 40), reason = plain(scrub(String(args.reason || ""))).slice(0, 300);
         // THE ORDER, WRITTEN DOWN FIRST (gloopy-buying.mjs): refused when it is over a limit, was already bought, or may already have
         // gone through; asked about when it is dearer than when the owner chose it. Then its card, or its button.
+        { const long = overWords(args, { total: 40, reason: 300, delivery: 200, cancellation: 200, ship_to: 300 }) || (Array.isArray(args.items) && args.items.length > 20 ? "error: items: at most 20. Put the small ones together in one line, so the owner sees everything they pay for" : ""); if (long) { no(long); continue; } }
         let written = null;
         const items0 = orderItems(args.items, (t) => plain(scrub(t)));
         if (buying) {
@@ -10536,6 +10576,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!act) { no("error: action is publish or list"); continue; }
         if (act === "list") { const out = mine.length ? mine.map((x) => "- " + x.id + " · " + plain(String(x.title || "")) + " · version " + (Number(x.version) || 1)).join("\n") : "no pages yet"; emit({ type: "result", id: c.id, code: 0, output: out }); reply(out); continue; }
         if (!title) { no("error: give title: the page's title, a few words"); continue; }
+        { const long = overWords(args, { title: 80, note: 200 }); if (long) { no(long); continue; } }
         if (typeof args.path !== "string" || !args.path.trim()) { no("error: give path: the page's .html file (write it first with your file tools)"); continue; }
         if (pageRequests.length >= PAGES_PER_TURN) { no("error: at most " + PAGES_PER_TURN + " pages in one message"); continue; }
         const before = args.id ? pageRequests.findLast((x) => x.id === String(args.id)) || mine.find((x) => x.id === String(args.id)) : null;
@@ -10814,6 +10855,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             if (timing) spec = checkSchedule({ ...when, name: words.name, task: words.task, time_zone: args.time_zone || it.tz }, now());
           } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
           if (!timing && words.name === it.name && words.task === it.task) { no("error: give what changes: name, task, or the whole when (as for add)"); continue; }
+          if (spec && Number.isFinite(spec.once) && spec.once - now() < WAKE_MIN_MINUTES * 60_000 - 1000) { no("error: come back at least " + WAKE_MIN_MINUTES + " minutes from now"); continue; }
           const once = spec ? Number.isFinite(spec.once) : it.once === true;
           const mode = once ? perms.wake : perms.schedule;
           if (mode === "deny") { no("not done: the owner's settings never allow " + (once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
@@ -10865,10 +10907,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const mode = Number.isFinite(spec.once) ? perms.wake : perms.schedule;
         if (mode === "deny") { no("not done: the owner's settings never allow " + (Number.isFinite(spec.once) ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
         { const same = mine.find((x) => !x.other && !x.paused && (x.spec || !x.once) && x.task === spec.task && x.when === whenWords(spec)); if (same) { no("error: you have that one already (" + same.id + ", “" + same.name + "”): nothing was added"); continue; } }
+        // (At least WAKE_MIN_MINUTES ahead with a card too, as its description says: a sooner one was over before the card was answered.)
+        const soon = Number.isFinite(spec.once) && first - now() < WAKE_MIN_MINUTES * 60_000 - 1000 ? "error: come back at least " + WAKE_MIN_MINUTES + " minutes from now" : "";
+        if (soon) { no(soon); continue; }
         if (Number.isFinite(spec.once) && mode === "allow") {
           // A WAKE-UP (owner, 2026-11-09: "just automatically wake up"; dots "can decide when to pause and wake up to
           // continue"): kept with no card, at least WAKE_MIN_MINUTES ahead, at most WAKEUPS_MAX waiting.
-          if (first - now() < WAKE_MIN_MINUTES * 60_000 - 1000) { no("error: come back at least " + WAKE_MIN_MINUTES + " minutes from now"); continue; }
           // (Its own ones: a one-time job the owner OKed, or another Mate's wake-up, is not one of them.)
           const waiting = mine.filter((x) => x.once === true && x.self === true && !x.other).length;
           if (waiting >= WAKEUPS_MAX) { no("error: you have " + WAKEUPS_MAX + " wake-ups waiting already: let one run first, or stop one (schedule list shows them)"); continue; }
@@ -10907,6 +10951,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
+        { const long = overWords(args, { task: 200, reason: 300 }); if (long) { no(long); continue; } }
         if (!task) { no("error: give task: what the owner should do in your browser, in a few words"); continue; }
         let where;
         try { where = await hub.describe(""); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }

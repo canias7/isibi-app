@@ -53,7 +53,8 @@ export function injectionWarning(hits, hidden = []) {
  * (the browser's own check); they are flagged only when they read like instructions.
  */
 export function wrapUntrusted(text, { hidden = [] } = {}) {
-  const t = String(text ?? "");
+  // (A mark the page itself writes is defused, so the page can't end the marked part. 2026-12-26.)
+  const t = String(text ?? "").replace(/<\s*(\/?)\s*(?=untrusted_page_data)/gi, "<\\$1");
   const hits = injectionHits(t);
   const hid = (Array.isArray(hidden) ? hidden : []).map(String).filter((h) => injectionHits(h).length);
   const flagged = hits.length > 0 || hid.length > 0;
@@ -83,7 +84,7 @@ export const CATEGORY_WORDS = Object.freeze({ adult: "adult content", piracy: "p
 export const blockedNote = (host, cat) => host + " is blocked in Coder's browser: it is " + CATEGORY_WORDS[cat] + ". Don't use it or reach it another way. (The owner can let it through with an allow rule, Browser(domain:" + host + "), on the Permissions page.)";
 
 // ── STEPS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const PURCHASE_RE = /\b(?:buy(?: it)? now|purchase|place (?:your )?order|complete (?:your )?(?:order|purchase)|confirm (?:and )?pay|pay(?: now| \$| €| £)|checkout|check out|proceed to (?:checkout|payment)|submit (?:order|payment)|transfer (?:money|funds)?|send (?:money|payment)|donate now|subscribe now|start (?:my |your )?(?:paid )?subscription)\b|^pay$/i;
+const PURCHASE_RE = /\b(?:buy(?: it)? now|purchase|place (?:your )?order|complete (?:your )?(?:order|purchase)|confirm (?:and )?pay|pay(?: now| \$| €| £)|checkout|check out(?! (?:our|the|my|this|these|those|how|what|what's|why|some|more|all|a|an)\b)|proceed to (?:checkout|payment)|submit (?:order|payment)|transfer (?:money|funds)?|send (?:money|payment)|donate now|subscribe now|start (?:my |your )?(?:paid )?subscription)\b|^pay$/i;
 const ACCOUNT_RE = /\b(?:create (?:an |my |your )?account|sign ?up|register|join now|open (?:an )?account)\b/i;
 const DELETE_RE = /\b(?:delete|close|deactivate|terminate|remove) (?:my |your |the )?(?:account|profile|repository|repo|project|workspace|organi[sz]ation|database|data|everything)\b|\bpermanently delete\b|\bdelete (?:forever|permanently)\b|\bempty (?:the )?trash\b/i;
 const AUTH_RE = /\b(?:authori[sz]e|grant (?:access|permission)|allow access|approve (?:access|app|application)|install (?:app|application|integration))\b/i;
@@ -98,6 +99,8 @@ export function looksLikeCardOrId(text) {
   for (const m of t.matchAll(/\b(?:\d[ -]?){13,19}\b/g)) {
     const d = m[0].replace(/\D/g, "");
     if (d.length < 13 || d.length > 19) continue;
+    // (No card starts with 0; with 1, only one of 15 digits does; with 13 digits, only one that starts with 4: a time in milliseconds is none.)
+    if (d[0] === "0" || (d[0] === "1" && d.length !== 15) || (d.length === 13 && d[0] !== "4")) continue;
     let s = 0;
     for (let i = 0; i < d.length; i++) { let n = Number(d[d.length - 1 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; }
     if (s % 10 === 0) return true;

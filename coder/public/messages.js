@@ -30,7 +30,10 @@
   const dataOf = (b) => new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result || '')); f.onerror = () => ok(''); f.readAsDataURL(b); });
   function pic(path) {
     const had = pics.get(path); if (typeof had === 'string') return had;
-    if (!had) pics.set(path, call(path, { file: 'picture' }).then(async (r) => { const s = r && r.blob && /^image\/(png|jpeg|webp|gif)$/.test(r.blob.type) ? await dataOf(r.blob) : ''; pics.set(path, s); if (pics.size > 300) pics.delete(pics.keys().next().value); $$('[data-pic]').forEach((el) => { if (el.dataset.pic !== path) return; if (s) put(el, s); else el.classList.add('is-none'); }); }).catch(() => pics.delete(path)));
+    if (!had) pics.set(path, call(path, { file: 'picture' }).then(async (r) => { const s = r && r.blob && /^image\/(png|jpeg|webp|gif)$/.test(r.blob.type) ? await dataOf(r.blob) : '';
+      // (No answer, or not now: asked again in a while. That it isn't there is an answer.)
+      if (!s && (!r || !r.status || r.status === 429 || r.status >= 500)) return void setTimeout(() => { pics.delete(path); $$('[data-pic]').forEach((el) => { if (el.dataset.pic === path) pic(path); }); }, 5000);
+      pics.set(path, s); if (pics.size > 300) pics.delete(pics.keys().next().value); $$('[data-pic]').forEach((el) => { if (el.dataset.pic !== path) return; if (s) put(el, s); else el.classList.add('is-none'); }); }).catch(() => pics.delete(path)));
     return '';
   }
   const put = (el, s) => { const stick = atEnd(); el.innerHTML = '<img alt="" src="' + s + '">'; el.removeAttribute('data-pic'); if (stick) toEnd(); };
@@ -75,19 +78,25 @@
   const from = (m) => (m.ai ? m.ai.name : nameOf(m.uid)), fromLong = (m) => (m.ai ? m.ai.name + ' · ' + (m.uid === A.me ? 'Your Mate' : P(m.uid).name + '’s Mate') : nameOf(m.uid));
 
   // ── WHAT COMES IN: kept by id, the newest `rev` wins, shown by `n` ──
-  function take(m) {
+  /** `n`: how many are unread in its chat, by the server's count (with a message that came by the line). */
+  function take(m, n) {
     const l = box(m.chat), c = chatOf(m.chat);
     if (m.nonce) { const n = A.pend.length; A.pend = A.pend.filter((p) => p.nonce !== m.nonce); if (n !== A.pend.length) keepPend(); }
     if (l && l.loaded) { const had = l.by.get(m.id), max = l.cut ? Math.max(...[...l.by.values()].map((x) => x.n)) : Infinity; if (had ? m.rev >= had.rev : m.n <= max && (m.n >= l.low || !l.more)) l.by.set(m.id, m); }
+    // (Not loaded yet: kept till it is, load puts the two together.)
+    else if (l) { const had = l.by.get(m.id); if (!had || m.rev >= had.rev) l.by.set(m.id, m); }
     if (c && (!c.last || m.n > c.last.n || (m.id === c.last.id && m.rev >= c.last.rev))) {
       if (m.kind !== 'note' && !m.deleted && (m.uid !== A.me || m.ai) && m.n > Math.max(c.last ? c.last.n : 0, c.seen[A.me] || 0)) c.unread++;
       c.last = m;
     }
+    // (What was read here a moment ago, and is not known there yet, stays read.)
+    if (c && n !== undefined && m.n > (c.seen[A.me] || 0)) c.unread = n;
     const t = A.typing.get(m.chat); if (t && !m.ai) t.delete(m.uid);
   }
+  let leaving = ''; // (the group they are leaving themselves)
   function lists(d) {
     A.me = d.me; A.people = new Map(d.people.map((p) => [p.uid, p])); A.chats = d.chats; A.quiet = d.quiet; A.loaded = true; A.error = '';
-    if (A.open && !chatOf(A.open)) { A.lists.delete(A.open); A.open = ''; A.reply = A.edit = null; if (shown()) { toast('You are not in that chat any more.'); address(true); } }
+    if (A.open && !chatOf(A.open)) { const was = A.open; A.lists.delete(A.open); A.open = ''; A.reply = A.edit = null; if (shown()) { if (leaving !== was) toast('You are not in that chat any more.'); address(true); } }
     for (const id of [...A.lists.keys()]) if (!chatOf(id)) A.lists.delete(id);
   }
   /** Everything as it is now, with what changed since the last look. */
@@ -131,7 +140,7 @@
       return fresh(d);
     }
     if (d.t === 'lists') { lists(d); read(); return draw(); }
-    if (d.t === 'msg') { take(d.m); A.rev = Math.max(A.rev, d.rev); if (d.tell && !looking(d.m.chat)) ring(d.m); read(); return draw(); }
+    if (d.t === 'msg') { take(d.m, d.unread); A.rev = Math.max(A.rev, d.rev); if (d.tell && !looking(d.m.chat)) ring(d.m); read(); return draw(); }
     if (d.t === 'read') { const c = chatOf(d.chat); A.rev = Math.max(A.rev, d.rev); if (c) { c.seen[d.uid] = Math.max(c.seen[d.uid] || 0, d.n); if (d.uid === A.me && (!c.last || d.n >= c.last.n)) c.unread = 0; draw(); } return; }
     if (d.t === 'here') { const p = A.people.get(d.uid); if (p) { p.here = d.on; draw(); } return; }
     if (d.t === 'typing') { const m = A.typing.get(d.chat) || new Map(); m.set(d.uid, Date.now() + 5000); A.typing.set(d.chat, m); drawTyping(); setTimeout(drawTyping, 5100); }
@@ -151,6 +160,8 @@
     if (!r || r.status !== 200) { l.error = r && r.data && r.data.error ? r.data.error : 'These messages could not be loaded.'; return draw(); }
     // (What came by the line while this was asked is newer: it stays.)
     for (const m of r.data.msgs) { const had = l.by.get(m.id); if (!had || had.rev <= m.rev) l.by.set(m.id, m); }
+    // (But not an older one that changed meanwhile: there would be a gap after it.)
+    if (!l.loaded && r.data.msgs.length) { const ns = r.data.msgs.map((m) => m.n), lo = r.data.more ? Math.min(...ns) : 0, hi = r.data.cut ? Math.max(...ns) : Infinity; for (const m of [...l.by.values()]) if (m.n < lo || m.n > hi) l.by.delete(m.id); }
     l.loaded = true; l.more = r.data.more; if (!o.before) l.cut = !!r.data.cut; l.low = l.by.size ? Math.min(...[...l.by.values()].map((m) => m.n)) : 0;
     const d = !A.reply && id === A.open && store.get(key('d_' + id), null); if (d && d.reply && l.by.get(d.reply)) A.reply = l.by.get(d.reply);
     const el = $('.ms-log'), was = el && o.before ? el.scrollHeight - el.scrollTop : 0;
@@ -160,7 +171,7 @@
   }
   function openChat(id, o = {}) {
     if (!chatOf(id)) return; saveDraft(); shutMenu();
-    if (A.open !== id) { A.open = id; A.reply = A.edit = null; A.files = []; A.picked = new Map(); const d = store.get(key('d_' + id), null); drawAll(); const t = $('#msIn'), l = box(id); if (t) { t.value = (d && d.text) || ''; if (d && d.reply && l && l.by.get(d.reply)) A.reply = l.by.get(d.reply); grow(); } }
+    if (A.open !== id) { A.open = id; A.reply = A.edit = null; A.files = held.get(id) || []; A.picked = new Map(); const d = store.get(key('d_' + id), null); drawAll(); const t = $('#msIn'), l = box(id); if (t) { t.value = (d && d.text) || ''; if (d && d.reply && l && l.by.get(d.reply)) A.reply = l.by.get(d.reply); grow(); } }
     const l = box(id); if (!l || !l.loaded || o.around || l.cut) load(id, o); else { draw(); toEnd(); }
     address(o.replace); here(); read(); mates(); if (!touch()) focusBox();
   }
@@ -168,27 +179,30 @@
   function address(replace) { if (!shown()) return; const to = '/messages' + (A.team ? '?team=' + A.team + (A.open || want ? '&c=' + (A.open || want) : '') : ''); if (location.pathname + location.search !== to) history[replace ? 'replaceState' : 'pushState']({ gfMsg: 1 }, '', to); }
   const atEnd = () => { const el = $('.ms-log'); return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 60; }, toEnd = () => { const el = $('.ms-log'); if (el) el.scrollTop = el.scrollHeight; };
   function flash(id) { const el = $$('[data-m]').find((x) => x.dataset.m === id); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('is-found'); setTimeout(() => el.classList.remove('is-found'), 1800); }
-  let readT = 0;
+  let readT = 0; const toRead = new Map();
   /** What is on the screen is read, once it is the last of it. */
   function read() {
     const c = chatOf(A.open), l = c && box(c.id); if (!c || !l || !l.loaded || l.cut || !looking(c.id) || !atEnd()) return;
     const n = Math.max(0, ...[...l.by.values()].map((m) => m.n)); c.unread = 0; if (n <= (c.seen[A.me] || 0)) return;
-    c.seen[A.me] = n; clearTimeout(readT); readT = setTimeout(() => post('/read', { chat: c.id, n }).catch(() => {}), 250);
+    c.seen[A.me] = n; toRead.set(c.id, n); clearTimeout(readT); readT = setTimeout(() => { for (const [chat, k] of toRead) post('/read', { chat, n: k }).catch(() => {}); toRead.clear(); }, 250);
   }
 
   // ── WRITING: shown at once, sent one after the other, each with its own number, so one sent twice is there once ──
   const keepPend = () => store.set(key('p'), A.pend.map(({ err, off, ...p }) => p));
   const nonce = () => 'n' + Date.now().toString(36) + '-' + [...crypto.getRandomValues(new Uint8Array(9))].map((x) => (x % 36).toString(36)).join('');
-  function saveDraft() { const t = $('#msIn'); if (!t || !A.open || A.edit) return; const k = key('d_' + A.open), l = A.lists.get(A.open), re = A.reply ? A.reply.id : l && l.loaded ? '' : (store.get(k, null) || {}).reply || ''; store.set(k, t.value.trim() || re ? { text: t.value, reply: re } : null); } // (its messages not here yet: what the draft answers is kept as it was)
+  const held = new Map(); // (each chat's attached files, while the page is open)
+  function saveDraft() { if (A.open) held.set(A.open, A.files); const t = $('#msIn'); if (!t || !A.open || A.edit) return; const k = key('d_' + A.open), l = A.lists.get(A.open), re = A.reply ? A.reply.id : l && l.loaded ? '' : (store.get(k, null) || {}).reply || ''; store.set(k, t.value.trim() || re ? { text: t.value, reply: re } : null); } // (its messages not here yet: what the draft answers is kept as it was)
   const bare = (t) => t.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, ' '), hasAt = (t, n) => new RegExp('(^|[^\\p{L}\\p{N}@])@' + rx(n) + '(?![\\p{L}\\p{N}])', 'iu').test(bare(t));
   /** Their Mates that a text calls (what the server will do: src/messages-ai.mjs `called`). */
-  function calls(t) { const c = chatOf(A.open); if (!c || !t.includes('@')) return []; const ppl = new Set(c.people.map((u) => P(u).name.toLowerCase())); let left = bare(t); const out = []; for (const m of [...A.mates].sort((a, b) => b.name.length - a.name.length)) if (!m.local && hasAt(left, m.name) && (A.picked.has(m.id) || (!ppl.has(m.name.toLowerCase()) && A.mates.filter((x) => x.name === m.name).length === 1))) { out.push(m); left = left.replace(new RegExp('@' + rx(m.name), 'giu'), ' '); } return out; }
-  const QUIET = { theirs: (q) => q.name + ' is ' + of(q.uid) + ' Mate. Only ' + P(q.uid).name + ' can ask it.', two: (q) => 'You have two Mates called ' + q.name + '. Type @ and pick one.', local: (q) => q.name + ' works on your computer, so it can’t be asked from here yet.' };
+  function calls(t) { const c = chatOf(A.open); if (!c || !t.includes('@')) return []; const ppl = new Set(c.people.map((u) => P(u).name.toLowerCase())); let left = bare(t); const out = []; for (const m of [...A.mates].sort((a, b) => b.name.length - a.name.length)) if (!m.local && hasAt(left, m.name) && (A.picked.has(m.id) || (!ppl.has(m.name.toLowerCase()) && A.mates.filter((x) => x.name === m.name).length === 1))) { out.push(m); left = left.replace(new RegExp('@' + rx(m.name), 'giu'), ' '); } return out.slice(0, 3); }
+  const QUIET = { theirs: (q) => q.name + ' is ' + of(q.uid) + ' Mate. Only ' + P(q.uid).name + ' can ask it.', two: (q) => 'You have two Mates called ' + q.name + '. Type @ and pick one.', local: (q) => q.name + ' works on your computer, so it can’t be asked from here yet.', many: (q) => q.name + ' was not asked: one message goes to three Mates at most.' };
   async function submit() {
     const t = $('#msIn'), c = chatOf(A.open); if (!t || !c) return; const text = t.value.trim();
     if (A.edit) {
-      const m = A.edit; if (!text && !(m.files || []).length) return; const r = await post('/edit', { id: m.id, text, ver: m.ver }).catch(() => null);
+      const m = A.edit; if (m.saving || (!text && !(m.files || []).length)) return; m.saving = true; const r = await post('/edit', { id: m.id, text, ver: m.ver }).catch(() => null); m.saving = false;
       if (r && r.data && r.data.m) take(r.data.m);
+      // (Another chat was opened meanwhile: what is written there stays.)
+      if (A.edit !== m) { if (!r || r.status !== 200) toast(why(r)); return draw(); }
       if (!r || r.status !== 200) { if (r && r.status === 409 && r.data.m) { A.edit = r.data.m; t.value = r.data.m.text; grow(); } toast(why(r)); return draw(); }
       return endEdit();
     }
@@ -221,15 +235,15 @@
   /** A file with its name before its bytes, as the server takes it: a name in an address or a header would stand in its logs. */
   const named = (f, name) => { const n = new TextEncoder().encode(name.slice(0, 1000)); return new Blob([new Uint8Array([n.length >> 8, n.length & 255]), n, f]); };
   async function attach(fl) {
-    const c = chatOf(A.open); if (!c || A.edit) return;
+    const c = chatOf(A.open), mine = A.files; if (!c || A.edit) return;
     for (const f of [...fl]) {
-      if (A.files.length >= FILES) { toast('At most ' + FILES + ' files with one message.'); break; }
+      if (mine.length >= FILES) { toast('At most ' + FILES + ' files with one message.'); break; }
       if (f.size > FILE_MAX) { toast(f.name + ' is over 25 MB.'); continue; } if (!f.size) { toast(f.name + ' is empty.'); continue; }
-      const x = { name: f.name || 'picture.png', size: f.size, type: '', busy: true }; A.files.push(x); drawBox();
+      const x = { name: f.name || 'picture.png', size: f.size, type: '', busy: true }; mine.push(x); drawBox();
       (async () => {
         let wh = ''; if (/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { x.src = await dataOf(f); const im = new Image(); await new Promise((ok) => { im.onload = im.onerror = ok; im.src = x.src; }); if (im.naturalWidth) wh = '&w=' + im.naturalWidth + '&h=' + im.naturalHeight; }
         drawBox(); const r = await get('/files?chat=' + encodeURIComponent(c.id) + wh, { method: 'POST', raw: named(f, x.name) }).catch(() => null); x.busy = false;
-        if (r && r.status === 200) { Object.assign(x, r.data.file); if (x.src) pics.set(url('/files/' + x.id), x.src); } else { A.files = A.files.filter((y) => y !== x); toast(why(r)); }
+        if (r && r.status === 200) { Object.assign(x, r.data.file); if (x.src) pics.set(url('/files/' + x.id), x.src); } else { if (mine.includes(x)) mine.splice(mine.indexOf(x), 1); toast(why(r)); }
         drawBox();
       })();
     }
@@ -265,7 +279,9 @@
     set(el, !A.team ? '' : !A.loaded ? (A.error ? '<p class="ms-none">' + esc(A.error) + '</p><button type="button" class="ms-btn" data-a="retry">Try again</button>' : '<div class="ms-sk" role="status" aria-label="Loading">' + '<i></i>'.repeat(5) + '</div>') : on.map(rowHTML).join('') + (off.length ? '<button type="button" class="ms-link" data-a="archived" aria-expanded="' + A.archived + '">' + (A.archived ? 'Hide archived' : 'Archived (' + off.length + ')') + '</button>' + (A.archived ? off.map(rowHTML).join('') : '') : ''));
   }
   const typists = (id) => [...(A.typing.get(id) || [])].filter(([u, t]) => t > Date.now() && u !== A.me).map(([u]) => P(u).name);
-  const privacy = (c) => (c.kind === 'dm' ? 'Private to you two' : c.kind === 'all' ? 'Everyone in ' + ((T() || {}).name || 'the team') + ' can read this' : 'Private to this group');
+  // (The admin, and Premium seats where the admin says so, may look at a teammate's Messages: said wherever who reads this is said.)
+  const others = (c) => { const m = T() || {}; return m.readBy === 'premium' ? ', your team’s admin and Premium seats' : c.people.some((u) => P(u).role === 'owner') ? '' : ' and your team’s admin'; };
+  const privacy = (c) => (c.kind === 'all' ? 'Everyone in ' + ((T() || {}).name || 'the team') : (c.kind === 'dm' ? 'You two' : 'This group') + others(c)) + ' can read this';
   function headSub(c) {
     if (c.kind === 'dm') { const p = P(other(c)); return !p.in ? 'Not in the team any more' : [p.here ? 'Here now' : '', p.does].filter(Boolean).join(' · '); }
     const l = c.people.filter((u) => P(u).in), n = l.length; return c.kind === 'all' && n > 7 ? n + ' people' : ['You', ...l.filter((u) => u !== A.me).slice(0, 6).map((u) => P(u).name)].join(', ') + (n > 7 ? ' and ' + (n - 7) + ' more' : '');
@@ -281,11 +297,11 @@
     const o = c.kind === 'dm' ? P(other(c)) : null;
     set($('.ms-who'), chatFace(c) + '<span class="ms-rt"><b>' + esc(titleOf(c)) + '</b><span>' + esc(headSub(c)) + '</span></span>');
     const stick = atEnd(); if (set($('.ms-log'), logHTML(c)) && stick) toEnd(); drawState(); drawBox(); drawTyping();
-    const t = $('#msIn'), no = !works() || (o && !o.in); t.disabled = no; $('.ms-box').classList.toggle('is-off', no); t.placeholder = !works() ? 'This team is read only until its Owner pays' : o && !o.in ? o.name + ' is not in this team any more' : 'Message, or @ one of your Mates';
+    const t = $('#msIn'), no = !works() || (o && !o.in); t.disabled = no; $('.ms-box').classList.toggle('is-off', no); t.placeholder = !works() ? 'This team is read only until its admin pays' : o && !o.in ? o.name + ' is not in this team any more' : 'Message, or @ one of your Mates';
   }
   function drawState() { const el = $('.ms-state'); if (el) set(el, !L.up && L.tries > 1 && A.loaded ? '<span class="ms-off">' + (navigator.onLine === false ? 'You are offline. What you write is sent when you are back.' : 'Connecting…') + '</span>' : ''); }
   function drawTyping() { const el = $('.ms-typing'), t = typists(A.open), stick = atEnd(); if (el) { set(el, t.length ? '<span class="ms-dots" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(t.length > 2 ? 'Several people are typing' : list(t) + (t.length > 1 ? ' are' : ' is') + ' typing') : ''); if (stick) toEnd(); } if (shown()) drawSide(); }
-  function quoteHTML(q) { const who = q.ai || (q.uid ? nameOf(q.uid) : ''), t = q.gone === 'early' ? 'From before you were here' : q.gone ? 'A deleted message' : cut(plain(q.text), 140) || 'File'; return '<button type="button" class="ms-q"' + (q.id && !q.gone ? ' data-jump="' + esc(q.id) + '"' : ' disabled') + '>' + (who && !q.gone ? '<b>' + esc(who) + '</b>' : '') + '<span>' + esc(t) + '</span></button>'; }
+  function quoteHTML(q) { const who = q.ai || (q.uid ? nameOf(q.uid) : ''), t = q.gone === 'early' ? 'From before you were here' : q.gone ? 'A deleted message' : cut(plain(q.text), 140) || (q.ai ? '' : 'File'); return '<button type="button" class="ms-q"' + (q.id && !q.gone ? ' data-jump="' + esc(q.id) + '"' : ' disabled') + '>' + (who && !q.gone ? '<b>' + esc(who) + '</b>' : '') + '<span>' + esc(t) + '</span></button>'; }
   function filesHTML(l) {
     return (l || []).map((f) => {
       const p = url('/files/' + f.id); if (!/^image\//.test(f.type)) return '<button type="button" class="ms-file" data-save="' + esc(f.id) + '" data-name="' + esc(f.name) + '">' + svg(I.file, 20) + '<span><b>' + esc(f.name) + '</b><small>' + size(f.size) + '</small></span></button>';
@@ -439,7 +455,7 @@
     const seg = (c) => '<div class="ms-seg" role="radiogroup" aria-label="Notifications">' + [['all', 'All'], ['me', 'Only @me'], ['off', 'Off']].map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (c.notify === k) + '" data-notify="' + k + '">' + n + '</button>').join('') + '</div>';
     const d = () => {
       const c = chatOf(id); if (!c) return p.shut(); const o = c.kind === 'dm' ? P(other(c)) : null, g = c.kind === 'group', ppl = c.people.filter((u) => P(u).in), mayOut = c.by === A.me || P(A.me).role === 'owner';
-      p.body.innerHTML = '<div class="ms-about">' + (g ? '<label class="ms-gpic" data-tip="Change the picture">' + chatFace(c) + '<input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Change the picture"></label><input class="ms-inp" data-name maxlength="60" aria-label="Group name" value="' + esc(c.name) + '">' : chatFace(c) + '<b>' + esc(titleOf(c)) + '</b>') + (o && o.does ? '<span>' + esc(o.does) + '</span>' : '') + '</div><p class="ms-dim">' + svg(I.lock, 14) + '<span>' + esc(privacy(c)) + '.' + (c.kind === 'all' ? '' : ' The team’s Owner can’t either' + (g ? ', unless they are in it' : ' if it is not one of you') + '.') + '</span></p>' +
+      p.body.innerHTML = '<div class="ms-about">' + (g ? '<label class="ms-gpic" data-tip="Change the picture">' + chatFace(c) + '<input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Change the picture"></label><input class="ms-inp" data-name maxlength="60" aria-label="Group name" value="' + esc(c.name) + '">' : chatFace(c) + '<b>' + esc(titleOf(c)) + '</b>') + (o && o.does ? '<span>' + esc(o.does) + '</span>' : '') + '</div><p class="ms-dim">' + svg(I.lock, 14) + '<span>' + esc(privacy(c)) + '.</span></p>' +
         '<h3>Notifications</h3>' + seg(c) + '<label class="ms-line"><span>Archived</span><input type="checkbox" class="cd-switch" role="switch" data-arch' + (c.archived ? ' checked' : '') + '></label><button type="button" class="ms-line" data-all><span>Do not disturb, and a copy of your messages</span></button>' +
         (o ? '' : '<h3>' + (ppl.length === 1 ? '1 person' : ppl.length + ' people') + '</h3><div>' + ppl.map((u) => '<div class="ms-row ms-p">' + withDot(u) + '<span class="ms-rt"><b>' + esc(P(u).name + (u === A.me ? ' (you)' : '')) + '</b><span>' + esc(P(u).does || '') + '</span></span>' + (g && mayOut && u !== A.me ? '<button type="button" class="ms-link" data-out="' + esc(u) + '">Take out</button>' : '') + '</div>').join('') + '</div>' +
           (!g ? '' : adding ? '<input class="ms-inp" data-q type="search" placeholder="Add people" aria-label="Add people"><div data-people></div><p class="ms-dim">They see what is written from now on, not what was said before.</p><div class="ms-acts"><button type="button" class="ms-btn is-main" data-add>Add</button></div>' : '<div class="ms-acts"><button type="button" class="ms-btn" data-adding>Add people</button><button type="button" class="ms-btn is-bad" data-leave>Leave group</button></div>'));
@@ -453,24 +469,24 @@
       if (x.notify) return save('/own', { chat: id, notify: x.notify }); if (x.all !== undefined) { p.shut(); return settings(); }
       if (x.adding !== undefined) { adding = { sel: new Set() }; return d(); } if (x.u && adding) { if (adding.sel.has(x.u)) adding.sel.delete(x.u); else adding.sel.add(x.u); return adding.d(); }
       if (x.add !== undefined && adding) { const l = [...adding.sel]; if (l.length) { adding = null; save('/add', { chat: id, people: l }); } return; }
-      if (x.out || x.leave !== undefined) { if (!x.sure) { x.sure = '1'; b.textContent = x.out ? 'Take out?' : 'Leave for good?'; return; } const r = await save('/out', { chat: id, uid: x.out || A.me }); if (r && !x.out) { p.shut(); A.chats = A.chats.filter((c) => c.id !== id); A.open = ''; address(true); drawAll(); } else if (r && !L.up) look(); }
+      if (x.out || x.leave !== undefined) { if (!x.sure) { x.sure = '1'; b.textContent = x.out ? 'Take out?' : 'Leave for good?'; return; } if (!x.out) leaving = id; const r = await save('/out', { chat: id, uid: x.out || A.me }); leaving = ''; if (r && !x.out) { p.shut(); A.chats = A.chats.filter((c) => c.id !== id); A.open = ''; address(true); drawAll(); } else if (r && !L.up) look(); }
     });
   }
   function settings() {
-    const q = A.quiet || {}, tz = (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || 'UTC', p = pop('Messages settings', '<label class="ms-line"><span>Do not disturb<small>No notifications in these hours</small></span><input type="checkbox" class="cd-switch" role="switch" data-on' + (q.on ? ' checked' : '') + '></label><div class="ms-hours"><label>From <input type="time" class="ms-inp" data-from value="' + esc(q.from || '20:00') + '"></label><label>to <input type="time" class="ms-inp" data-to value="' + esc(q.to || '08:00') + '"></label></div><p class="ms-dim">You are told of person-to-person messages, your @name and replies to you. Each chat has its own choice.</p><h3>Your messages</h3><div class="ms-acts"><button type="button" class="ms-btn" data-save-all>Save a copy</button></div><p class="ms-dim">In the team, nobody can open a chat they are not in, the Owner included. What you ask a Mate here is also in your own chat with it: whoever may read your Mates in this team sees your words there, never what others wrote in a private chat.</p>');
+    const q = A.quiet || {}, tz = (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || 'UTC', p = pop('Messages settings', '<label class="ms-line"><span>Do not disturb<small>No notifications in these hours</small></span><input type="checkbox" class="cd-switch" role="switch" data-on' + (q.on ? ' checked' : '') + '></label><div class="ms-hours"><label>From <input type="time" class="ms-inp" data-from value="' + esc(q.from || '20:00') + '"></label><label>to <input type="time" class="ms-inp" data-to value="' + esc(q.to || '08:00') + '"></label></div><p class="ms-dim">You are told of person-to-person messages, your @name and replies to you. Each chat has its own choice.</p><h3>Your messages</h3><div class="ms-acts"><button type="button" class="ms-btn" data-save-all>Save a copy</button></div><p class="ms-dim">Your team’s admin can view your messages in this team. What you ask a Mate here is also in your own chat with it.</p>');
     const f = (s) => p.el.querySelector(s), save = async () => { const r = await post('/own', { quiet: { on: f('[data-on]').checked, from: f('[data-from]').value, to: f('[data-to]').value, tz } }).catch(() => null); if (!r || r.status !== 200) err(p, why(r)); else A.quiet = r.data.quiet; };
     p.body.addEventListener('change', save);
     f('[data-save-all]').onclick = async (e) => { const b = e.target; b.disabled = true; b.textContent = 'Saving…'; let out = null, after = 0; do { const r = await get('/export?after=' + after).catch(() => null); if (!r || r.status !== 200) { out = null; err(p, why(r)); break; } if (!out) out = { team: (T() || {}).name, saved: new Date().toISOString(), chats: r.data.chats, messages: [] }; out.messages.push(...r.data.messages.map((m) => ({ ...m, at: new Date(m.at).toISOString() }))); after = r.data.next; } while (after); b.disabled = false; b.textContent = 'Save a copy'; if (out) saveAs(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }), 'messages.json'); };
   }
   async function saveAs(b, name) { const a = document.createElement('a'); a.href = await dataOf(b); a.download = name; document.body.append(a); a.click(); a.remove(); }
   async function shareMine() {
-    const chat = A.open, p = pop('Share a chat', '<p class="ms-dim">They see a copy of it as it is now, to read only. You can take it back.</p><input class="ms-inp" data-q data-first type="search" placeholder="Search your chats" aria-label="Search your chats"><div data-l><div class="ms-sk"><i></i><i></i><i></i></div></div>'), r = await get('/chats').catch(() => null), l = (r && r.data && r.data.chats) || [], q = p.el.querySelector('[data-q]'); if (!p.el.isConnected) return;
+    const chat = A.open, p = pop('Share a chat', '<p class="ms-dim">They see a copy of it as it is now, to read only. You can take it back.</p><input class="ms-inp" data-q data-first type="search" placeholder="Search your chats" aria-label="Search your chats"><div data-l><div class="ms-sk"><i></i><i></i><i></i></div></div>'), r = await get('/chats').catch(() => null), l = (r && r.data && r.data.chats) || [], q = p.el.querySelector('[data-q]'), marks = new Map(); if (!p.el.isConnected) return; // (`marks`: each chat's own number, the same when it is pressed again)
     const d = () => { const t = l.filter((c) => c.title.toLowerCase().includes(q.value.trim().toLowerCase())); p.el.querySelector('[data-l]').innerHTML = !r || r.status !== 200 ? '<p class="ms-none">' + esc(why(r)) + '</p>' : t.map((c) => '<button type="button" class="ms-row ms-p" data-s="' + esc(c.id) + '"><span class="ms-avw">' + (c.kind === 'mate' ? mateFace(A.mates.find((x) => x.id === c.id)) : coderFace()) + '</span><span class="ms-rt"><b>' + esc(c.title) + '</b><span>' + (c.kind === 'mate' ? 'Mate chat' : 'Coder chat') + (c.local ? ' on your computer' : '') + '</span></span></button>').join('') || '<p class="ms-none">' + (l.length ? 'No chat by that name.' : 'You have no chats to share yet.') + '</p>'; }; q.oninput = d; d();
-    p.body.addEventListener('click', async (e) => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; const c = l.find((x) => x.id === b.dataset.s); b.disabled = true; let events; if (c.local && hooks.events) { const x = await Promise.resolve(hooks.events(c.id)).catch(() => null); events = x && x.length ? x : undefined; } const s = await post('/share', { chat, what: c.id, nonce: nonce(), ...(events ? { events, title: c.title } : {}) }).catch(() => null); if (!s || s.status !== 200) { b.disabled = false; return err(p, why(s)); } take(s.data.m); p.shut(); draw(); toEnd(); });
+    p.body.addEventListener('click', async (e) => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; const c = l.find((x) => x.id === b.dataset.s); b.disabled = true; let events; if (c.local && hooks.events) { const x = await Promise.resolve(hooks.events(c.id)).catch(() => null); events = x && x.length ? x : undefined; } if (!marks.has(c.id)) marks.set(c.id, nonce()); const s = await post('/share', { chat, what: c.id, nonce: marks.get(c.id), ...(events ? { events, title: c.title } : {}) }).catch(() => null); if (!s || s.status !== 200) { b.disabled = false; return err(p, why(s)); } take(s.data.m); p.shut(); draw(); toEnd(); });
   }
   async function shared(id) {
     const p = pop('Shared chat', '<div class="ms-sk"><i></i><i></i><i></i></div>', { wide: true }), r = await get('/shared/' + encodeURIComponent(id)).catch(() => null); if (!p.el.isConnected) return; if (!r || r.status !== 200) { p.body.innerHTML = '<div class="ms-empty"><p>' + esc(r && r.status === 404 ? 'This chat is not shared any more.' : why(r)) + '</p></div>'; return; }
-    const d = r.data; p.el.querySelector('h2').textContent = d.title; p.body.innerHTML = '<p class="ms-dim">Shared by ' + esc(d.by) + ', ' + esc(dated(d.at)) + '. To read only.</p><div class="ms-ro">' + d.events.map((e) => (e.type === 'step' ? '<div class="ms-step">' + esc(e.text) + '</div>' : '<div class="ms-m is-top' + (e.type === 'user' ? ' is-me' : '') + '"><div class="ms-in"><div class="ms-b">' + (e.from ? '<p class="ms-dim">From ' + esc(e.from) + '</p>' : '') + '<div class="ms-tx">' + words(e.text, null, e.type !== 'user') + '</div></div></div></div>')).join('') + '</div>';
+    const d = r.data; p.el.querySelector('h2').textContent = d.title; p.body.innerHTML = '<p class="ms-dim">Shared by ' + esc(d.by) + ', ' + esc(dated(d.at)) + '. To read only.' + (d.cut ? ' It is long: only its last part is here.' : '') + '</p><div class="ms-ro">' + d.events.map((e) => (e.type === 'step' ? '<div class="ms-step">' + esc(e.text) + '</div>' : '<div class="ms-m is-top' + (e.type === 'user' ? ' is-me' : '') + '"><div class="ms-in"><div class="ms-b">' + (e.from ? '<p class="ms-dim">From ' + esc(e.from) + '</p>' : '') + '<div class="ms-tx">' + words(e.text, null, e.type !== 'user') + '</div></div></div></div>')).join('') + '</div>';
   }
   const see = (id, name) => { const s = pic(url('/files/' + id)); pop(name, '<div class="ms-see"' + (s ? '' : ' data-pic="' + esc(url('/files/' + id)) + '"') + '>' + (s ? '<img alt="' + esc(name) + '" src="' + s + '">' : '') + '</div><div class="ms-acts"><button type="button" class="ms-btn" data-save="' + esc(id) + '" data-name="' + esc(name) + '">Save</button></div>', { wide: true }); };
   async function save(id, name) { const r = await get('/files/' + encodeURIComponent(id), { file: name }).catch(() => null); if (r && r.blob) saveAs(r.blob, name); else toast(why(r)); }
@@ -533,7 +549,7 @@
     root.addEventListener('scroll', (e) => { if (!e.target.classList || !e.target.classList.contains('ms-log')) return; hideBar(); if (menu && menu.on) shutMenu(); const l = box(A.open); if (e.target.scrollTop < 80 && l && l.loaded && l.more && !l.busy && e.target.scrollHeight > e.target.clientHeight) load(A.open, { before: l.low }); if (atEnd()) { const c = chatOf(A.open); if (c && c.unread) { read(); draw(); } } }, true);
     document.addEventListener('pointerdown', (e) => { if (menu && !menu.el.contains(e.target) && !root.contains(e.target) && !side.contains(e.target)) shutMenu(); }, true);
     // (Another place at the top, or a chat or page of Coder's in the side menu on a phone, leaves this one.)
-    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target) || e.target.closest('.gf-sidetop')) return; const p = e.target.closest('.gf-place, .gf-tab:not(#gfTabYou)'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox, #gfTeamNav'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
+    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target) || e.target.closest('.gf-sidetop')) return; const p = e.target.closest('.gf-place, .gf-tab:not(#gfTabYou)'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox, .ac-card'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
     addEventListener('keydown', (e) => { if (shown() && e.key === 'Escape' && e.target === document.body && !document.body.classList.contains('cd-set-open')) { e.stopImmediatePropagation(); keys(e); } }, true);
     addEventListener('resize', () => { settle(); });
   }
@@ -566,11 +582,13 @@
   }
   function hide(leave) { if (!shown()) return; want = null; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history[phone() ? 'replaceState' : 'pushState'](null, '', '/'); if (phone()) window.gfPhoneUI.left(); } if (phone()) window.gfPhoneUI.place($('#gfApp').hidden ? 'gloopy' : 'coder'); mark(); here(); }
   /** From coder.js: how to ask the server, and what else the page can do ({ open(chat), events(chat) }). */
-  async function use(fn, h) {
+  async function use(fn, h, n = 0) {
     call = fn; hooks = h || {};
-    const r = await call('/messages').catch(() => null); if (!r || r.status !== 200 || !r.data.on) { if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }
+    const r = await call('/messages').catch(() => null);
+    if (!r || !r.status || r.status >= 500) return void setTimeout(() => use(fn, h, n + 1), Math.min(60000, 2000 * 2 ** n)); // (no answer is not "off")
+    if (!r || r.status !== 200 || !r.data.on) { if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }
     if (window.gfTeam) await window.gfTeam.load(); A.on = true; told(); addEventListener('gf:plan', told); drawSpot();
-    addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; connect(); look(); flush(); }); addEventListener('offline', drawState);
+    addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!A.loaded) start(); else if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; if (!A.loaded) return start(); /* (what was not sent is kept from before: start reads it) */ connect(); look(); flush(); }); addEventListener('offline', drawState);
     addEventListener('popstate', () => { if (location.pathname !== '/messages') return hide(); if (!shown()) return show(); setTimeout(() => { mark(); phoneSide(); }, 0); const c = new URLSearchParams(location.search).get('c') || ''; if (c === A.open) return; if (c && chatOf(c)) openChat(c, { replace: true }); else { saveDraft(); A.open = ''; drawAll(); } });
     // (The phone's own Back in a chat leads to the list, as in the other places.)
     addEventListener('gf:list', (e) => { if (e.detail && shown() && phone() && A.open) { saveDraft(); A.open = ''; A.reply = A.edit = null; address(true); here(); drawAll(); } }); addEventListener('gf:ph', () => { settle(); seat(); });

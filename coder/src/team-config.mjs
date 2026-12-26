@@ -30,13 +30,16 @@ export const TEAM = Object.freeze({
 });
 export const teamsSold = (env) => teamsOn(env) && plansOn(env) && canSellTeams(env);
 
-/** SEATS ARE COUNTED BY KIND, the Owner's among them: { standard, premium, premium_plus }, the smallest first. */
-export const KINDS = Object.freeze(PRICE.seats.map((x) => x.id));
+/** SEATS ARE COUNTED BY KIND, the admin's among them: { standard, premium, premium_plus }, the smallest first. `SOLD`: the kinds somebody can be given now; another one is only in older records. */
+export const SOLD = Object.freeze(PRICE.seats.map((x) => x.id));
+export const KINDS = Object.freeze([...SOLD, ...PRICE.old.map((x) => x.id)]);
 /** Counts with every kind in them, each from `f(kind)`. */
 export const counts = (f = () => 0) => Object.fromEntries(KINDS.map((k) => [k, f(k)]));
 export const isPremium = (kind) => kind !== "standard" && KINDS.includes(kind);
-/** The seats of a team with nobody but its Owner. */
-export const ONE = Object.freeze(counts((k) => (k === PRICE.owner ? 1 : 0)));
+/** The seats of the smallest team: its admin's, and one Standard, which is there for the first person who joins on one. */
+export const ONE = Object.freeze(counts((k) => PRICE.start[k] || 0));
+/** The seats a bill is for: those people sit in (`c`), and never fewer than the smallest team's. */
+export const atLeast = (c) => (KINDS.reduce((a, k) => a + c[k], 0) > 1 ? c : { ...c, standard: c.standard + ONE.standard });
 export const covers = (have, need) => KINDS.every((k) => need[k] <= have[k]);
 /** What a team with these seats pays, in cents before tax: a month, or a year. */
 export const teamCents = (c, every = "month") => priceFor(KINDS.reduce((a, k) => a + (c[k] || 0) * seatBy(k).cents, 0), every);

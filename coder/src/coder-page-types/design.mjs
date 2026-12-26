@@ -57,7 +57,7 @@ export const design = {
       const layers = arr(a.layers, 300).filter((l) => l && typeof l === "object").map((l) => ({
         kind: LAYER_KINDS.includes(l.kind) ? l.kind : "rect", x: Math.round(num(l.x, 0)), y: Math.round(num(l.y, 0)), w: Math.max(1, Math.round(num(l.w, 100))), h: Math.max(1, Math.round(num(l.h, 40))),
         text: text(l.text, 1000), size: Math.max(6, Math.min(200, num(l.size, 16))), weight: Math.max(100, Math.min(900, Math.round(num(l.weight, 400) / 100) * 100)), align: ["left", "center", "right"].includes(l.align) ? l.align : "left",
-        fill: colorOf(l.fill), stroke: colorOf(l.stroke), color: colorOf(l.color), radius: Math.max(0, Math.min(1000, num(l.radius, -1))),
+        fill: colorOf(l.fill), stroke: colorOf(l.stroke), color: colorOf(l.color), radius: num(l.radius, -1) < 0 ? -1 : Math.min(1000, num(l.radius)),
       }));
       boards.push({ name: text(a.name, 120) || "Artboard " + (i + 1), width: W, height: H, background: colorOf(a.background, "var(--bg)"), layers });
     }

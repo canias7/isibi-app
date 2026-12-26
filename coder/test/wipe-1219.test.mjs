@@ -28,13 +28,13 @@ async function page(browser, { desktop = true } = {}) {
   try { return await site(browser); } finally { browser.newContext = realNew; }
 }
 const openGeneral = async (p) => {
-  await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+  await p.goto("https://gofarther.test/settings/coder", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSetTop", { timeout: 60000 });
 };
 
 test("WU1 code: General's wipe item, its box and its styles are gone from Coder's page", () => {
   const js = readFileSync(PUB + "coder.js", "utf8");
-  assert.match(js, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ rcSettingsHTML\(\) \+ '<\/div>'/, "General ends with Remote Control");
+  assert.match(js, /deskAppSetHTML\(\) \+ rcSettingsHTML\(\) \+ '<div class="cd-set-head">History/, "Coder settings end with Remote Control and Activity");
   for (const gone of ["wipeSetHTML", "wipeSetWire", "wipeAsk", "DESKTOP_WIPE", "cdSetWipe", "Data on this computer", "Delete all Go Farther data on this computer", TEXT_GONE]) assert.ok(!js.includes(gone), gone);
   for (const f of ["coder.css", "coder-dark.css"]) assert.doesNotMatch(readFileSync(PUB + f, "utf8"), /cd-set-wipe|cd-wipe/, f);
 });
@@ -67,7 +67,7 @@ test("WU3 browser: on the website (no desktop bridge) it isn't shown either", { 
   const browser = await chromium.launch();
   try {
     const { p } = await page(browser, { desktop: false });
-    await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+    await p.goto("https://gofarther.test/settings/coder", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cdSetTop", { timeout: 60000 });
     await noWipe(p);
   } finally { await browser.close(); }

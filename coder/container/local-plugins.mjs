@@ -16,6 +16,7 @@ import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSy
 import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
 import { marketplaceLoadError, satisfies } from "./local-plugin-install.mjs";
+import { manifestWithEntry } from "./plugin-rules.mjs";
 import { lspServerNames } from "./coder-lsp-plugins.mjs";
 import { frontMatter, nameOk, skillFrom, SKILLS_MAX } from "./coder-skills.mjs";
 import { drivePathSlashed } from "./coder-winpath.mjs";
@@ -53,7 +54,7 @@ export function installedFor(home, folder) {
     if (mk && known[mk] && marketplaceLoadError(mk, obj(known[mk]).source)) continue;
     const entries = Array.isArray(v) ? v : [v];
     const pick = entries.find((e) => e && typeof e === "object" && typeof e.installPath === "string" && (!e.scope || e.scope === "user" || ((e.scope === "project" || e.scope === "local") && e.projectPath && resolve(String(e.projectPath)) === resolve(folder))));
-    if (pick && isAbsolute(pick.installPath)) out.push({ id, root: pick.installPath, ...(typeof pick.version === "string" ? { version: pick.version } : {}), ...(pick.lspServers !== undefined ? { lsp: pick.lspServers } : {}) });
+    if (pick && isAbsolute(pick.installPath)) out.push({ id, root: pick.installPath, ...(typeof pick.version === "string" ? { version: pick.version } : {}), ...(pick.lspServers !== undefined ? { lsp: pick.lspServers } : {}), ...(pick.entry ? { entry: pick.entry } : {}) });
   }
   return out;
 }
@@ -115,7 +116,7 @@ export const withUserConfig = (text, opts) => (opts ? String(text).replace(/\$\{
  */
 export function manifestPaths(root, v) {
   const out = [];
-  for (const x of (Array.isArray(v) ? v : [v]).filter((y) => typeof y === "string").slice(0, 20)) {
+  for (const x of (Array.isArray(v) ? v : [v]).filter((y) => typeof y === "string").slice(0, SKILLS_MAX)) {
     const f = resolve(root, x);
     if (f === root || f.startsWith(resolve(root) + "/") || f.startsWith(resolve(root) + "\\")) out.push(f);
   }
@@ -130,7 +131,7 @@ const insideOf = (root, f) => { const r = resolve(root); return f === r || f.sta
  */
 function componentPaths(root, v, key, issues) {
   const out = [];
-  for (const x of (Array.isArray(v) ? v : [v]).filter((y) => typeof y === "string").slice(0, 20)) {
+  for (const x of (Array.isArray(v) ? v : [v]).filter((y) => typeof y === "string").slice(0, SKILLS_MAX)) {
     const f = resolve(root, x);
     if (!insideOf(root, f)) { issues.push(key + " path escapes plugin directory: " + x); continue; }
     if (!existsSync(f)) { issues.push(key + " path not found: " + f); continue; }
@@ -164,14 +165,20 @@ export function dependenciesOf(manifest, ownMk) {
 }
 
 /** One plugin's parts from its folder. (`dataDir` and `options`: an account plugin's own data folder and saved values.) */
-export function readPlugin(home, id, root, { dataDir = "", options = null } = {}) {
-  const manifest = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json")) || {};
+const CMDS_WHY = "only its first 100 commands are used", AGENTS_WHY = "only the first 30 agents are used";
+export function readPlugin(home, id, root, { dataDir = "", options = null, entry = null } = {}) {
+  const own0 = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json"));
+  // (Its marketplace entry's own parts, kept with the install: plugin-rules.mjs manifestWithEntry. 2026-12-26.)
+  const merged = manifestWithEntry(own0 || {}, !!own0, entry, String(id).split("@")[0]);
+  if (merged.error) throw new Error(merged.error);
+  const manifest = merged.manifest, extra = merged.extra;
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
   const data = dataDir || pluginDataDir(home, id);
   const opts = pluginOptionValues(home, id, manifest, { given: options });
   const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {}, skillIssues: [], ...(manifest.lspServers !== undefined ? { lspDeclared: manifest.lspServers } : {}) };
   // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
-  const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills), ...((Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills]).some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])];
+  const skillPaths = [manifest.skills, extra.skills].flat().filter((x) => x !== undefined && x !== null);
+  const skillDirs = [...new Set([...(merged.onlySkills ? [] : [join(root, "skills")]), ...manifestPaths(root, skillPaths), ...(skillPaths.some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])])];
   // (Read as any skill's file is, PS9, 2026-12-22: a description over several lines, or its text's first line when it has none; a
   // folder with a space in its name; a name that already starts with the plugin's, "acme:fancy", not doubled.)
   const skillOne = (dir, n) => {
@@ -199,7 +206,7 @@ export function readPlugin(home, id, root, { dataDir = "", options = null } = {}
   // folder; "commands/db/migrate.md is /my-plugin:db:migrate"; `commands` may also be an object map of `source` files and
   // inline `content`; agents in subfolders of agents/ load as my-plugin:review:security, a file the manifest lists without its
   // subfolders, and "agents entries must be .md files. Directories aren't accepted".)
-  const issues = [];
+  const issues = [...merged.issues];
   p.issues = issues;
   p.deps = dependenciesOf(manifest, String(id).split("@")[1] || "");
   const addCommand = (name, body, desc) => {
@@ -210,9 +217,9 @@ export function readPlugin(home, id, root, { dataDir = "", options = null } = {}
   const ignoredDefault = (key, folder, paths) => { const d = join(root, folder); if (isDir(d) && !paths.some((f) => insideOf(d, f))) issues.push("Default " + folder + "/ folder is ignored because the manifest sets \"" + key + "\""); };
   const cmdName = (segs, f) => [...segs, basename(f, ".md")].join(":");
   let ncmd = 0;
-  const cmdFile = (f, segs) => { const n = cmdName(segs, f); if (ncmd < 100 && n.split(":").every((x) => NAME_RE.test(x))) { ncmd++; addCommand(n, readText(f), ""); } };
-  const mc = manifest.commands;
-  if (mc === undefined || mc === null) for (const x of walkMd(join(root, "commands"))) cmdFile(x.file, x.segs);
+  const cmdFile = (f, segs) => { const n = cmdName(segs, f); if (!n.split(":").every((x) => NAME_RE.test(x))) return; if (ncmd === 100 && !issues.includes(CMDS_WHY)) issues.push(CMDS_WHY); if (ncmd < 100) { ncmd++; addCommand(n, readText(f), ""); } };
+  const readCommands = (mc, added) => {
+  if (mc === undefined || mc === null) for (const x of walkMd(join(root, "commands"), 101)) cmdFile(x.file, x.segs);
   else if (typeof mc === "object" && !Array.isArray(mc)) {
     const srcs = [];
     for (const [k, v0] of Object.entries(mc).slice(0, 100)) {
@@ -225,28 +232,38 @@ export function readPlugin(home, id, root, { dataDir = "", options = null } = {}
       srcs.push(f);
       addCommand(k, readText(f), typeof v.description === "string" ? v.description : "");
     }
-    ignoredDefault("commands", "commands", srcs);
+    if (!added) ignoredDefault("commands", "commands", srcs);
   } else {
     const paths = componentPaths(root, mc, "commands", issues);
-    for (const f of paths) { if (isDir(f)) for (const x of walkMd(f)) cmdFile(x.file, x.segs); else if (f.endsWith(".md")) cmdFile(f, []); }
-    ignoredDefault("commands", "commands", paths);
+    for (const f of paths) { if (isDir(f)) for (const x of walkMd(f, 101)) cmdFile(x.file, x.segs); else if (f.endsWith(".md")) cmdFile(f, []); }
+    if (!added) ignoredDefault("commands", "commands", paths);
   }
+  };
+  readCommands(manifest.commands, false);
+  if (extra.commands !== undefined) readCommands(extra.commands, true);
   const addAgent = (f, segs) => {
     const text = readText(f, 200_000);
     const sub = segs.join(":");
-    if (text === null || p.agents.length >= 30 || p.agents.some((a) => a.file === basename(f) && (a.sub || "") === sub)) return;
-    p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), ...(sub ? { sub } : {}), text: withVars(text, root, data, opts).slice(0, 20_000) });
+    if (text === null || p.agents.some((a) => a.file === basename(f) && (a.sub || "") === sub)) return;
+    if (p.agents.length >= 30) { if (!issues.includes(AGENTS_WHY)) issues.push(AGENTS_WHY); return; }
+    const whole = withVars(text, root, data, opts);
+    if (whole.length > 20_000) issues.push("agent " + basename(f) + " is " + whole.length.toLocaleString("en-US") + " characters: only its first 20,000 are used");
+    p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), ...(sub ? { sub } : {}), text: whole.slice(0, 20_000) });
   };
-  if (manifest.agents === undefined || manifest.agents === null) for (const x of walkMd(join(root, "agents"), 30)) addAgent(x.file, x.segs);
+  const readAgents = (ma, added) => {
+  if (ma === undefined || ma === null) for (const x of walkMd(join(root, "agents"), 31)) addAgent(x.file, x.segs);
   else {
-    const paths = componentPaths(root, manifest.agents, "agents", issues);
+    const paths = componentPaths(root, ma, "agents", issues);
     for (const f of paths) {
       if (isDir(f)) issues.push("agents path is a directory: " + f + ". Directories aren't accepted: list each agent's .md file");
       else if (!f.endsWith(".md")) issues.push("agents path is not a .md file: " + f);
       else addAgent(f, []);
     }
-    ignoredDefault("agents", "agents", paths);
+    if (!added) ignoredDefault("agents", "agents", paths);
   }
+  };
+  readAgents(manifest.agents, false);
+  if (extra.agents !== undefined) readAgents(extra.agents, true);
   // (Hooks: hooks/hooks.json, then the manifest's: inline, or a path or paths to more hooks files; merged per event.)
   const hookSets = [[readJson(join(root, "hooks", "hooks.json")), false, join(root, "hooks", "hooks.json")]];
   for (const x of (Array.isArray(manifest.hooks) ? manifest.hooks : [manifest.hooks]).slice(0, 20)) {
@@ -264,8 +281,11 @@ export function readPlugin(home, id, root, { dataDir = "", options = null } = {}
     p.hooks = p.hooks || {};
     for (const [k, v] of Object.entries(ev)) if (Array.isArray(v)) p.hooks[k] = [...(p.hooks[k] || []), ...v];
   }
+  for (const [k, v] of Object.entries(merged.hooks || {})) if (Array.isArray(v)) p.hooks = { ...(p.hooks || {}), [k]: v };
   // (MCP servers: .mcp.json, then the manifest's: inline, or a path or paths to more .mcp.json-shaped files.)
-  const servers = { ...obj((readJson(join(root, ".mcp.json")) || {}).mcpServers) };
+  // (The file with or without the "mcpServers" wrapper, as the manifest's files and the account's plugins are read. 2026-12-26.)
+  const root0 = obj(readJson(join(root, ".mcp.json")));
+  const servers = Object.fromEntries(Object.entries(obj(root0.mcpServers || root0)).filter(([, v]) => v && typeof v === "object" && !Array.isArray(v)));
   if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
   else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
   p.servers = withServerOptions(servers, pluginOptionValues(home, id, manifest, { raw: true, given: options }));
@@ -283,6 +303,8 @@ export function readPlugin(home, id, root, { dataDir = "", options = null } = {}
  * THE PLUGINS ON IN THIS FOLDER'S CHAT, read again before each message: { plugins, ownerSkills, pluginHooks, pluginAgents,
  * pluginFiles, roots } (`roots`: their folders and their data folders, which the agent accepts as plugin folders).
  */
+/** The plugins whose agents are past the 30 a chat takes in all (one plugin's own over that is said where it is read). */
+const agentsLeft = (plugins) => { let n = 0; return plugins.flatMap((p) => { const had = n; n += p.agents.length; return n > 30 && had > 0 && p.agents.length ? [{ plugin: p.plugin, id: p.id, text: had >= 30 ? "its agents are not used: a chat takes 30 plugin agents in all" : "only its first " + (30 - had) + " agents are used: a chat takes 30 plugin agents in all" }] : []; }); };
 export function localPlugins(home, folder) {
   const on = enabledPluginsFor(home, folder);
   const plugins = [], failed = [];
@@ -292,9 +314,10 @@ export function localPlugins(home, folder) {
   const inst = installedFor(home, folder);
   for (const x of inst) {
     if (on[x.id.toLowerCase()] !== true) continue;
+    // (One past the most is said, not left out without a word. 2026-12-26.)
+    if (plugins.length >= PLUGINS_MAX) { fail(x, "a chat loads at most " + PLUGINS_MAX + " plugins: turn one off to use this one"); continue; }
     try { if (!statSync(x.root).isDirectory()) { fail(x, "its folder is not a folder"); continue; } } catch { fail(x, "its folder is missing"); continue; }
-    try { plugins.push(readPlugin(home, x.id, x.root)); } catch (e) { fail(x, "it could not be read: " + String((e && e.message) || e).slice(0, 120)); continue; }
-    if (plugins.length >= PLUGINS_MAX) break;
+    try { plugins.push(readPlugin(home, x.id, x.root, { entry: x.entry })); } catch (e) { fail(x, "it could not be read: " + String((e && e.message) || e).slice(0, 120)); continue; }
   }
   // (DEPENDENCIES, CHECKED AT EVERY LOAD, dependencies.md and troubleshooting.md "Dependency errors", 2026-12-15: a plugin
   // whose dependency is not installed, is off, or is outside the declared range stays off, with `Dependency "<dep>" is not
@@ -320,7 +343,7 @@ export function localPlugins(home, folder) {
   return {
     plugins,
     failed,
-    pluginIssues: plugins.flatMap((p) => (p.issues || []).map((text) => ({ plugin: p.plugin, id: p.id, text }))).slice(0, 50),
+    pluginIssues: [...agentsLeft(plugins), ...plugins.flatMap((p) => (p.issues || []).map((text) => ({ plugin: p.plugin, id: p.id, text })))].slice(0, 50),
     skillIssues: plugins.flatMap((p) => p.skillIssues || []).slice(0, 50),
     ownerSkills: plugins.flatMap((p) => p.skills),
     pluginHooks: plugins.filter((p) => p.hooks).map((p) => ({ plugin: p.plugin, id: p.id, enabled: true, root: p.root, data: p.data, options: {}, hooks: p.hooks })),
@@ -482,7 +505,7 @@ export function localPluginRows(home, folder) {
   const n = (k, w) => (k ? k + " " + w + (k === 1 ? "" : "s") : "");
   for (const x of installedFor(home, folder).slice(0, 60)) {
     let p = null;
-    try { p = statSync(x.root).isDirectory() ? readPlugin(home, x.id, x.root) : null; } catch { p = null; }
+    try { p = statSync(x.root).isDirectory() ? readPlugin(home, x.id, x.root, { entry: x.entry }) : null; } catch { p = null; }
     const hooks = p && p.hooks ? Object.values(p.hooks).reduce((a, g) => a + (Array.isArray(g) ? g.reduce((b, y) => b + (y && Array.isArray(y.hooks) ? y.hooks.length : 0), 0) : 0), 0) : 0;
     const contents = p ? [n(p.skills.length, "skill"), n(p.agents.length, "agent"), n(hooks, "hook"), n(Object.keys(p.servers).length, "connector"), n(lspServerNames(x.root, { lspServers: p.lspDeclared }, x.lsp).length, "LSP server")].filter(Boolean).join(", ") || "nothing yet" : "its folder is missing";
     out.push({ id: x.id, name: p ? p.plugin : x.id.split("@")[0], description: p ? p.description : "", on: on[x.id.toLowerCase()] === true, contents });

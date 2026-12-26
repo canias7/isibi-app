@@ -672,21 +672,41 @@
       A.stream = stream;
       await A.ctx.audioWorklet.addModule("voice-worklet.js");
       if (stale()) return;
-      const src = A.ctx.createMediaStreamSource(A.stream);
-      A.node = new AudioWorkletNode(A.ctx, "voice-tap");
-      A.node.port.onmessage = (e) => onMic(e.data);
-      src.connect(A.node);
-      setMuted(S.muted);
+      tapMic();
       S.mic = "allowed"; // (for the Permissions tab)
     } catch (e) { if (!stale()) { S.mic = "blocked"; say("The microphone isn't available. Check that Go Farther may use it."); } }
   }
+  /** The microphone in use, listened to; unplugged, another one takes its place (2026-12-26: it went on listening to nothing). */
+  function tapMic() {
+    if (A.node) { A.node.port.onmessage = null; A.node.disconnect(); }
+    A.node = new AudioWorkletNode(A.ctx, "voice-tap");
+    A.node.port.onmessage = (e) => onMic(e.data);
+    A.ctx.createMediaStreamSource(A.stream).connect(A.node);
+    for (const t of A.stream.getAudioTracks()) t.onended = nextMic;
+    setMuted(S.muted);
+  }
+  const MIC_GONE = "The microphone was disconnected. Connect one to go on.";
+  const micLive = () => !!A.stream && A.stream.getAudioTracks().some((t) => t.readyState === "live");
+  async function nextMic() {
+    const ctx = A.ctx;
+    if (!S.open || !ctx || !A.stream || A.swapping || micLive()) return;
+    A.swapping = true; A.vad.reset(); S.level = 0;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      if (!S.open || A.ctx !== ctx) { stream.getTracks().forEach((t) => t.stop()); return; }
+      A.stream = stream; tapMic(); if (S.note === MIC_GONE) say("");
+    } catch (e) { if (S.open && A.ctx === ctx) say(MIC_GONE); } finally { A.swapping = false; }
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", nextMic);
   function stopAudio() {
     stopPlayback();
-    try { if (A.stream) A.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* gone */ }
+    try { if (A.stream) A.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); } catch (e) { /* gone */ }
     try { if (A.ctx) A.ctx.close(); } catch (e) { /* gone */ }
     A.ctx = null; A.stream = null; A.node = null; A.gain = null; A.an = null; A.vad.reset(); A.pre.take(); S.level = 0;
   }
   function setMuted(on) {
+    // (Muted in the middle of a sentence: a second of silence goes after it, so what was said is answered, as with a Mate.)
+    if (on && !S.muted && W.ready && !W.down && (S.inSpeech || A.vad.talking())) for (let i = 0; i < 10; i++) W.send({ type: "input_audio_buffer.append", audio: b64(new Uint8Array(L.SAMPLE_RATE / 5)) });
     S.muted = !!on;
     try { if (A.stream) A.stream.getAudioTracks().forEach((t) => { t.enabled = !S.muted; }); } catch (e) { /* gone */ }
     if (S.muted) { P.stop(); S.level = 0; A.vad.reset(); A.pre.take(); }
@@ -736,7 +756,7 @@
   /** The voice's tools that set Coder working on the picked chat. */
   const BUSY_TOOLS = new Set(["send_to_chat", "start_chat", "answer_approval", "approve_plan"]);
   // (down, tries, retryAt, retrying: the line dropped mid-call and the app is getting it back; goDown, the 200 ms tick.)
-  const W = { ws: null, ready: false, connecting: false, line: L.makeLine({ alwaysConnected: false }), down: false, tries: 0, retryAt: 0, retrying: false };
+  const W = { ws: null, ready: false, connecting: false, line: L.makeLine({ alwaysConnected: false }), down: false, tries: 0, retryAt: 0, retrying: false, fails: 0, holdUntil: 0 };
   W.send = (m) => { try { if (W.ws && W.ws.readyState === 1) W.ws.send(JSON.stringify(m)); } catch (e) { /* closed */ } };
   // (Our own response.create, counted, so an answer nobody asked for is known (NO NUDGES: such an answer is cancelled). The
   //  only ones: a tool's output after the person's turn, and Coder's or the screen helper's report to retell.)
@@ -753,6 +773,8 @@
     if (S.unasked.size > 50) S.unasked.delete(S.unasked.values().next().value);
     W.send({ type: "response.cancel", response_id: rid });
   }
+  /** How long a line has to open. */
+  const OPEN_MS = 10_000;
   async function connect() {
     if (W.ws || W.connecting) return;
     // (Offline: no token and no line asked for; it says so and waits for the computer to be online. 2026-12-20.)
@@ -763,13 +785,16 @@
     const t = app ? await app.token(S.history, resume).catch(() => null) : null;
     W.connecting = false;
     if (!S.open || S.openedAt !== opening) { W.line.dropped(); return; } // (closed, or closed and opened again, another place's voice maybe: this token's context isn't its)
-    if (!t || !t.token) { W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
+    if (!t || !t.token) { W.holdUntil = Date.now() + L.retryDelay(W.fails++); W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
     // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
     // (The server's limit for one connection, maxSeconds: the line closes within it. 2026-12-18.)
     W.line.setMax(Number(t.maxSeconds) > 0 ? Number(t.maxSeconds) * 1000 : 0);
     const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
+    // (A line that never opens is given up, as a dropped one: with somebody talking on, it was waited for without end.)
+    setTimeout(() => { if (W.ws === ws && !W.ready) lineLost(); }, OPEN_MS);
     ws.onopen = () => {
+      W.fails = 0; W.holdUntil = 0;
       W.heardBy = 0; W.probeBy = 0; W.wasTalking = false;
       // (Back after a drop: the app connected by itself, so the line's quiet time counts from now.)
       if (W.retrying) W.line.opened(Date.now());
@@ -832,7 +857,7 @@
     if (/^(conversation\.item\.(added|created|done)|response\.output_item\.(added|done))$/.test(t) && m.item && m.item.type === "force_message" && m.item.id) { S.forced.add(String(m.item.id)); return; }
     // (The person's turn, waiting for its answer: kept until a finished answer, so a drop before it can bring it back.)
     if (t === "input_audio_buffer.committed") { S.pendingTurn = { text: "", at: Date.now() }; return; }
-    if (t === "input_audio_buffer.speech_started") { S.lostTurn = null; S.awaiting = false; S.inSpeech = true; S.spokeSinceDone = true; S.idleHit = false; talkedOver(); return; } // (the person talks over the AI: it stops)
+    if (t === "input_audio_buffer.speech_started") { S.lostTurn = null; S.awaiting = false; S.inSpeech = true; S.spokeSinceDone = true; S.idleHit = false; S.telling = null; talkedOver(); return; } // (the person talks over the AI: it stops)
     // (NO NUDGES: xAI's idle timer is never turned on, but if its event comes anyway (live test 2026-12-18: it fired after
     //  "off"), the silent turn's answer is cancelled and the timer is said off again.)
     if (t === "input_audio_buffer.timeout_triggered") { S.idleHit = true; W.send(L.idleOff()); return; }
@@ -907,7 +932,7 @@
       if (S.pendingTurn && L.answered(rd, S.callsInResponse) && !S.forcedResp.has(String(rd.id || ""))) S.pendingTurn = null;
       if (S.respCard && rd.id === S.respCard.resp) { if (rd.status === "completed") S.heardCard = { chat: S.respCard.chat, pid: S.respCard.pid }; S.respCard = null; }
     }
-    if (t === "response.done") { S.aiBusy = false; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; if (S.loudCall) W.ask({ type: "response.create" }); } return; }
+    if (t === "response.done") { S.aiBusy = false; if (!m.response || m.response.status === "completed") S.telling = null; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; if (S.loudCall) W.ask({ type: "response.create" }); } return; }
     // (Cancelling an answer xAI had already finished or cancelled itself, or a cut it doesn't need, isn't a problem for the person.)
     if (t === "error" && /cancel|truncat|no active response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) return;
     // (A response.create xAI refused never starts: it isn't waited for.)
@@ -976,6 +1001,9 @@
   const needsLine = () => !!S.lostTurn || S.reports.length > 0 || S.force.length > 0 || (!!S.settings.alwaysConnected && !S.muted);
   function goDown() {
     if (S.pendingTurn) { S.lostTurn = S.pendingTurn; S.pendingTurn = null; }
+    // (News cut off by it is told again on the next line, twice at most.)
+    const n = S.telling; S.telling = null;
+    if (n && (!n.chat || n.chat === S.target.chat) && (n.again || 0) < 2) S.reports.unshift({ ...n, again: (n.again || 0) + 1 });
     W.line.lost();
     if (!W.down) { W.down = true; W.tries = 0; W.retryAt = Date.now() + L.retryDelay(0); }
     say(L.NET_LOST);
@@ -1022,6 +1050,8 @@
     const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: busy, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open, quiet: L.quietFor(S.awaiting) });
     // (While the line is down, talking connects too, but only on the backoff's clock: never a token asked every tick.)
     if (act === "connect" && W.down) { if (!navigator.onLine || Date.now() < W.retryAt) W.line.lost(); else { W.tries++; W.retryAt = Date.now() + L.retryDelay(W.tries); connect(); } }
+    // (No pass was to be had: the next is asked for after a wait that grows, whether talking or news wants it. It was every tick.)
+    else if (act === "connect" && Date.now() < W.holdUntil) W.line.lost();
     else if (act === "connect") connect();
     // (Closed after the wait, it says nothing more; the question stays in the history for the next connection.)
     else if (act === "disconnect") { S.awaiting = false; hangUp(); }
@@ -1065,6 +1095,7 @@
    *  problem, the newest, is what is said then (it waits on the person). Live test 2026-12-18. */
   function newsOf(news) { const xs = news.filter((r) => r && r.kind === "answer"); return xs.length === news.length ? L.mergeReports(xs) : news[news.length - 1]; }
   function askRetell(r) {
+    S.telling = r || null;
     if (r && r.kind === "needs") S.awaiting = true; // (Coder's approval or plan, read out: the person is asked)
     S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
     // (NEVER READ OUR NOTES ALOUD, live test 2026-12-20: the report's facts alone as an item, what to do with them only in
@@ -1272,7 +1303,7 @@
     S.opening = false;
     S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.sub2 = ""; S.picker = false; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     if (S.place === "coder") S.muted = false; // (started by its own button)
-    S.pendingTurn = null; S.lostTurn = null;
+    S.pendingTurn = null; S.lostTurn = null; S.telling = null; W.fails = 0; W.holdUntil = 0;
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.idleHit = false; S.unasked = new Set(); clearTimeout(S.cancelTimer);
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
@@ -1293,7 +1324,7 @@
   function closing() {
     openSeq++; S.opening = false;
     S.open = false; S.menu = ""; clearTimeout(saveTimer); if (S.place) { S.pin = ""; S.hov = ""; S.sub = ""; S.hide = false; Panels.closed(); drawControls(); } hit = false; P.stop();
-    W.down = false; W.tries = 0; W.retryAt = 0; W.retrying = false; S.pendingTurn = null; S.lostTurn = null;
+    W.down = false; W.tries = 0; W.retryAt = 0; W.retrying = false; S.pendingTurn = null; S.lostTurn = null; S.telling = null; W.fails = 0; W.holdUntil = 0;
     document.body.classList.remove("on");
     hangUp(); stopAudio();
     W.line.step({ now: 0, open: false }); // (told at once: opened again before the next tick, another place's voice, talking has to connect anew)

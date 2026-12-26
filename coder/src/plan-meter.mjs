@@ -100,8 +100,7 @@ const day = (t) => new Date(t).toLocaleDateString("en-US", { weekday: "long", mo
 /** The words for a limit, the same everywhere: in the chat, from the server, in a schedule's note. (No price and no "buy": the phone apps show it too, and their rules allow neither. The page adds its own button where it may.) */
 export function stopWords(stop) {
   const s = stop || {}, again = s.resetsAt ? " It starts again on " + day(s.resetsAt) + "." : "";
-  if (s.short) return "This needs more than what is left of " + (s.which === "week" ? "this week's part of your plan." : s.which === "month" ? "this month's plan." : "your plan.") + again;
-  if (s.which === "week") return "You've used this week's part of your plan." + again;
+  if (s.short) return "This needs more than what is left of " + (s.which === "month" ? "this month's plan." : "your plan.") + again;
   if (s.which === "month") return "You've used all of this month's plan." + again;
   if (s.which === "past_due") return "Your last payment didn't go through, so your plan is paused. Your chats and files are all still here.";
   if (s.which === "stopped") return "Your plan is paused while a payment is being looked into with your bank.";
@@ -117,12 +116,12 @@ const downAnswer = () => new Response(JSON.stringify({ error: { message: DOWN } 
 const later = (ctx, p) => { const q = Promise.resolve(p).catch((e) => console.log("plan meter: " + String((e && e.message) || e).slice(0, 200))); try { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(q); } catch { /* the request is over */ } return q; };
 
 /** Keeps what one call will cost, before a path that doesn't go through `metered`: → { stop } or { close(ticks) }. */
-export async function hold(env, uid, { est, turn = "", who = "coder", email, ctx, now, whole = false } = {}) {
+export async function hold(env, uid, { est, turn = "", who = "coder", side = "", email, ctx, now, whole = false } = {}) {
   const mode = plansMode(env);
   if (mode === "off" || !uid) return { close: async () => {} };
   const id = crypto.randomUUID();
   let r;
-  try { r = await usage(env, uid, "open", { id, est, turn, who, ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeHere(env, uid, email) } : {}) }, now); }
+  try { r = await usage(env, uid, "open", { id, est, turn, who, ...(side ? { side } : {}), ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeHere(env, uid, email) } : {}) }, now); }
   catch (e) { if (mode === "on") return { down: true, stop: null, close: async () => {} }; return { close: async () => {} }; }
   if (!r.ok) return { stop: r.stop, close: async () => {} };
   let done = false;
@@ -132,10 +131,11 @@ export async function hold(env, uid, { est, turn = "", who = "coder", email, ctx
 
 /**
  * `fetch`, counted for `uid`. `turn`: the piece of work the calls belong to (so it may finish when a limit is reached); `who`:
- * "coder", "mate", "voice" or "media"; `email` when it is known (the free list); `ctx`: the request's, so a count is kept when
+ * "coder", "mate", "voice" or "media"; `side`: whose use it is ("mates" or "coder") when that doesn't tell: a picture or a video asked for with
+ * `who` "coder" is Coder's by itself; `email` when it is known (the free list); `ctx`: the request's, so a count is kept when
  * the caller has gone.
  */
-export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", email, ctx } = {}) {
+export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", side = "", email, ctx } = {}) {
   if (plansMode(env) === "off" || !uid) return fetchFn;
   return async (url, init = {}) => {
     const to = String((url && url.url) || url);
@@ -145,7 +145,7 @@ export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", e
     if (c.kind === "look") return lookAt(env, uid, c.video, await fetchFn(url, init), ctx);
     // (A picture or a video starts only when what it will cost is left.)
     const dear = c.kind === "picture" || c.kind === "video";
-    const h = await hold(env, uid, { est: c.est, turn, who: c.kind === "speech" ? "voice" : dear ? "media" : who, email, ctx, whole: dear });
+    const h = await hold(env, uid, { est: c.est, turn, who: c.kind === "speech" ? "voice" : dear ? "media" : who, side: side || (dear && who === "coder" ? "coder" : ""), email, ctx, whole: dear });
     if (h.down) return downAnswer();
     if (h.stop) return stopAnswer(h.stop);
     let r;

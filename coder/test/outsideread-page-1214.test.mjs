@@ -115,7 +115,7 @@ test("OP1 page: General no longer has the switch; it points to Permissions (in t
     for (const t of ["light", "dark"]) {
       await theme(p, t);
       await p.click("#gfGear");
-      await p.click('.cd-set-item[data-set="settings"]');
+      await p.click('.ac-row[data-ac="settings"]');
       await p.waitForSelector("#cdSetPermsMoved");
       assert.equal(await p.locator("#cdSetOutsideReads").count(), 0);
       assert.equal(await p.locator("#cdSetOutsideHead").count(), 0);
