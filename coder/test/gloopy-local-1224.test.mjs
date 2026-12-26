@@ -421,7 +421,7 @@ test("GH29 every row that applies here holds: Never refuses with no card, Ask is
 });
 test("GH31 the rows of what it can make, watch, compare and call hold here too: Never refuses with no card, Ask is one card for that row", async () => {
   const c = computer();
-  const one = { t_image: ["create_image", { prompt: "a red cat" }], t_video: ["create_video", { prompt: "a red cat walks" }], t_watch: ["watch", { action: "add", what: "page", url: "https://shop.example.com/lamp", prompt: "Tell me", name: "Lamp" }], t_options: ["options", { title: "Lamps", items: [{ name: "Lamp" }] }], t_call: ["phone_call", { op: "start", number: "+14155550123", goal: "Book a table" }], t_meet: ["meeting", { op: "join", url: "https://meet.google.com/abc-defg-hij" }] };
+  const one = { t_image: ["create_image", { prompt: "a red cat" }], t_video: ["create_video", { prompt: "a red cat walks" }], t_watch: ["watch", { action: "add", what: "page", url: "https://shop.example.com/lamp", prompt: "Tell me", name: "Lamp" }], t_options: ["options", { title: "Lamps", items: [{ name: "Lamp" }] }], t_call: ["phone_call", { op: "call", number: "+14155550123", who: "Luigi's", goal: "Book a table" }], t_meet: ["meeting", { op: "join", link: "https://meet.google.com/abc-defg-hij", title: "Weekly" }] };
   try {
     for (const [key, [name, args]] of Object.entries(one)) {
       const steps = [call("tool_search", { query: "select:" + name }, "c0"), call(name, args), say("ok")], bro = () => ({ browser: G.makeGloopyBrowser(pane().ask), conn: async (u, init) => { const b = JSON.parse(init.body); return Response.json(b.list ? { connectors: [] } : { ok: true, skills: [] }); } });
