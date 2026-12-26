@@ -123,6 +123,14 @@ test("GF10 its folder moved with Documents is found again, the chats that name t
     fs.mkdirSync(f, { recursive: true }); assert.equal(g.is(f), false, "yours now");
   } finally { r.done(); }
 });
+test("GF14 its folder is a link by now: followed only to a folder marked as Mate's, as one the person moved to another disk is; any other place is not taken for it", () => {
+  const r = room(), disk = path.join(r.home, "disk"), photos = path.join(r.home, "Photos"); fs.mkdirSync(disk); fs.mkdirSync(photos);
+  try {
+    const g = make(r), f = g.ensure(); fs.renameSync(f, path.join(disk, "Mate")); fs.symlinkSync(photos, f, "junction");
+    assert.equal(g.ensure(), f, "as it was named: the runner refuses it"); assert.deepEqual(fs.readdirSync(photos), []); assert.equal(g.is(photos), false);
+    fs.rmSync(f); fs.symlinkSync(path.join(disk, "Mate"), f, "junction"); assert.equal(g.ensure(), path.join(disk, "Mate")); assert.equal(g.is(path.join(disk, "Mate")), true); assert.equal(g.is(f), true); assert.equal(make(r).ensure(), path.join(disk, "Mate"));
+  } finally { r.done(); }
+});
 test("GF11 its files: the newest first, none hidden, no links, programs only shown in their folder; none outside it can be asked for", () => {
   const r = room(), g = make(r), f = g.ensure(), w = (n, t) => { fs.mkdirSync(path.dirname(path.join(f, n)), { recursive: true }); fs.writeFileSync(path.join(f, n), "x"); fs.utimesSync(path.join(f, n), t, t); };
   try {

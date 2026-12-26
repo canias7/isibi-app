@@ -56,6 +56,9 @@ function makeGloopyHome({ file, on = true, documents = () => "", home: homeSaid 
   function ensure() {
     if (!on) return "";
     const kept = read();
+    // (A link by now, it or a folder it is in: followed only to a folder marked as Mate's, as when the person moved it to another disk and
+    // left a link. Any other place is not its folder: the runner says so and does not start. 2026-12-26.)
+    if (kept.folder && isDir(kept.folder) && same(real(kept.folder)) !== same(kept.folder)) return marked(real(kept.folder)) ? moveTo(kept, real(kept.folder)) : kept.folder;
     if (kept.folder && isDir(kept.folder)) { try { if (marked(kept.folder)) mark(kept.folder); } catch { /* as it was */ } return kept.folder; }
     const docs = String(documents() || "");
     // (Deleted or moved by the person: made again where it was, if that place is still there; else where a new one goes.)
