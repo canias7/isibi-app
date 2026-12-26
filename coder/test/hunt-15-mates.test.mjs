@@ -161,6 +161,8 @@ test("H15-15 what goes with a message to a Mate or a group: square tiles in one 
 test("H15-16 the + in a Mate's box and in a group's: Camera (phones only), Photos and Files, each asking for its own kind; the box's own list comes back", { skip }, async () => {
   const names = (p) => p.locator(".plus-menu button").allInnerTexts(), PIC = [{ name: "a.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") }];
   const phone = await open({ ...PHONE, touch: true, ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" }), wide = await open();
+  // (What the picker is asked for, as the page presses it: half a second later the box has its own list back, sooner than a busy computer looks.)
+  for (const { p } of [phone, wide]) await p.evaluate(() => addEventListener("click", (e) => { const i = e.target; if (i.id === "cdFile") window.asked = { accept: i.getAttribute("accept"), camera: i.getAttribute("capture"), many: i.multiple }; }, true));
   try {
     for (const [p, rows] of [[phone.p, ["Camera", "Photos", "Files"]], [wide.p, ["Photos", "Files"]]]) {
       const was = await p.getAttribute("#gfGloopyApp #cdFile", "accept");
@@ -169,7 +171,7 @@ test("H15-16 the + in a Mate's box and in a group's: Camera (phones only), Photo
         const [m, b] = await p.evaluate(() => [".plus-menu", "#gfGloopyApp #cdAttach"].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { t: r.top, b: r.bottom, l: r.left }; }));
         assert.ok(m.b <= b.t && m.t >= 0 && m.l >= 0, "over the +, on the screen");
         const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click('.plus-menu button:has-text("' + name + '")')]);
-        const now = await fc.element().evaluate((i) => ({ accept: i.getAttribute("accept"), camera: i.getAttribute("capture"), many: i.multiple }));
+        const now = await p.evaluate(() => { const a = window.asked; window.asked = null; return a; });
         if (name === "Camera") assert.deepEqual(now, { accept: "image/*", camera: "environment", many: false });
         if (name === "Photos") { assert.match(now.accept, /^image\/\*,video\//); assert.equal(now.camera, null); assert.equal(now.many, true); }
         if (name === "Files") { assert.match(now.accept, /\.pdf/); if (p === phone.p) assert.doesNotMatch(now.accept, /image|\.mp4|\.heic/); else assert.equal(now.accept, was); }
@@ -187,4 +189,16 @@ test("H15-16 the + in a Mate's box and in a group's: Camera (phones only), Photo
     await wide.group("Travel", "Money"); await p.click('.mg [data-b="file"]'); assert.deepEqual(await names(p), ["Photos", "Files"]);
     const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click(".plus-menu button")]); assert.ok(fc.isMultiple());
   } finally { await phone.end(); await wide.end(); }
+});
+test("H15-17 the +: a row pressed soon after another asks for its own kinds, and the box has its own list back at the end", { skip }, async () => {
+  const { p, end } = await open();
+  // (All in one go in the page: half a second is short on a busy computer.)
+  const x = await p.evaluate(async () => {
+    const i = () => document.querySelector("#gfGloopyApp #cdFile"), now = () => ({ accept: i().getAttribute("accept"), many: i().multiple, plus: i().dataset.plus || "" }), was = now(), asked = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    addEventListener("click", (e) => { if (e.target.id === "cdFile") { asked.push(now()); e.preventDefault(); } }, true);
+    const press = (k) => { document.querySelector("#gfGloopyApp #cdAttach").click(); document.querySelector('.plus-menu [data-k="' + k + '"]').click(); };
+    press("photos"); press("files"); press("photos"); press("photos"); await wait(900); const first = now(); press("files"); await wait(900); return { was, asked, first, last: now() };
+  });
+  const photos = { accept: "image/*,video/mp4,video/quicktime,video/webm", many: true, plus: "photos" }, files = { ...x.was, plus: "files" };
+  assert.match(x.was.accept, /\.pdf/); assert.deepEqual(x.asked, [photos, files, photos, photos, files]); assert.deepEqual(x.first, x.was); assert.deepEqual(x.last, x.was); await end();
 });

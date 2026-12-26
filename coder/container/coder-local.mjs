@@ -1265,10 +1265,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (GLOOPY HERE: none of what is Coder's, or this computer's own servers and settings; its own go with the turn, and what it may
         // never open is refused by Coder's own rules, whatever the settings. Whatever the page said about any of it is dropped.)
         delete b.gloopyHere;
-        delete b.mateSkills;
+        delete b.mateSkills; delete b.mateSkillsDown;
         if (mateMoved()) return { status: 400, body: { ok: false, error: mateMoved() } };
         if (mateLook) await withinMs(mateLook, RELOAD_WAIT_MS);
-        if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept;
+        if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept; else if (mateSkills && mateSkills.down) b.mateSkillsDown = true;
         if (gl) Object.assign(b, gloopyTurn(b, { ...gl, places: glPlaces, home: realHome, platform, folder: real }));
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
         try { b.outputStyle = gl ? null : styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }

@@ -229,12 +229,12 @@ export function cloudSkillFetcher(via, fetchFn = fetch, wait = FILE_WAIT) {
  * THE ACCOUNT'S MATE SKILLS FOR THE RUNNER ON THE PERSON'S COMPUTER, with its sign-in: `look()` → { list, fresh }: the list, or the last one
  * it got when the Worker can't be reached (null before any). `fresh`: this look got the newest answer; only then is a skill that is not in it
  * known to be gone. `file` one file's bytes; `used(id)` one use told, or kept until the Worker answers again when it surely was not counted.
- * An older Worker, which has no such list, gives none.
+ * An older Worker, which has no such list, gives none. `down`: there is no list yet, and the last look got no answer, or trouble.
  */
 export function accountMateSkills(via, fetchFn = fetch, { timeoutMs = 5000, wait = FILE_WAIT } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp"), owed = [];
-  let last = null, asked = 0, newest = 0;
+  let last = null, asked = 0, newest = 0, none = false;
   const tell = async (id) => {
     let r = null;
     try { r = await ask(fetchFn, url, via, { mateSkillUsed: id }, { ms: timeoutMs, idle: timeoutMs }); }
@@ -244,9 +244,10 @@ export function accountMateSkills(via, fetchFn = fetch, { timeoutMs = 5000, wait
     return r.ok;
   };
   const look = async () => {
-    const n = ++asked;
+    const n = ++asked; let older = false;
     try {
       const r = await ask(fetchFn, url, via, { mateSkills: true }, { ms: timeoutMs, idle: timeoutMs, most: 30_000 }), j = r.ok ? JSON.parse(r.bytes.toString("utf8")) : null;
+      older = r.status < 500 && !(j && Array.isArray(j.mateSkills));
       // (An answer that comes after a newer one is the older list.)
       if (j && Array.isArray(j.mateSkills) && n > newest) {
         newest = n; last = j.mateSkills;
@@ -254,11 +255,12 @@ export function accountMateSkills(via, fetchFn = fetch, { timeoutMs = 5000, wait
         return { list: last, fresh: true };
       }
     } catch { /* the last one */ }
-    return { list: last, fresh: false };
+    none = older; return { list: last, fresh: false };
   };
   return {
     look,
     get kept() { return last; },
+    get down() { return !last && !none; },
     file: async (skill, file, size) => fileOf(await ask(fetchFn, url, via, { mateSkillFile: { skill, file } }, { ...wait, max: size })),
     used: tell,
   };

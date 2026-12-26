@@ -1213,6 +1213,7 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
   old shape. A use is counted from a cloud turn's steps, or by `{ mateSkillUsed: id }`; a private chat's is not counted.
 - **When the skills can't be read** as a cloud turn starts, they are asked for twice more, a moment apart; then the turn goes on with
   `mateSkillsDown: true`, and the Mate is told they could not be loaded, so it can say so when one was needed. Its files stay on its computer.
+  A Mate on the person's own computer uses the list it got last, and is told the same when none has come since the app started.
 - **A team's skill** is read from the team each time (`team-<name>`), can be switched off for oneself, and is changed only by the team's admin.
 - **In a Mate's share link** (`src/mate-share.mjs`) a skill goes as words, without its files; an unchanged Marketplace one is added from there, files too.
 - **When an answer is lost:** a write of the list that fails is looked at again before its files are touched, so a skill never loses them. The same

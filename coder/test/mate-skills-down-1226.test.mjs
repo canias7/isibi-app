@@ -1,10 +1,12 @@
-// A CLOUD MATE'S TURN WHOSE SKILLS CAN'T BE READ (2026-12-26; src/mate-skills.mjs skillsForTurn, container/gloopy-agent.mjs): asked again for a
-// moment, then the turn goes on and the Mate is told, so it can say so. No network, no AI call.
+// A MATE'S TURN WHOSE SKILLS CAN'T BE READ (2026-12-26; src/mate-skills.mjs skillsForTurn, container/gloopy-agent.mjs): asked again for a
+// moment, then the turn goes on and the Mate is told, so it can say so. The same on the person's own computer (container/coder-local.mjs). No network, no AI call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shaky, person } from "./fixtures/mate-skill-kit.mjs";
 import { rig, say } from "./fixtures/mate-rig.mjs";
+import { computer, worker, skill, mate, call } from "./fixtures/mate-skill-rig.mjs";
 import { skillsForTurn } from "../src/mate-skills.mjs";
+import { accountMateSkills } from "../container/mate-skills.mjs";
 import { gloopySkillsLine, gloopyContext, gloopyContextPieces } from "../container/gloopy-agent.mjs";
 
 const LIST = /\/mate-skills\.json$/;
@@ -30,4 +32,28 @@ test("the whole way: one failed read is made up for; storage that stays down is 
     x = await turn("two", 99); assert.match(x.said, /THE OWNER'S SKILLS could not be loaded/); assert.ok(!x.tools.includes("skill"));
     x = await turn("three", 0); assert.match(x.said, /- My Way: Trips/); assert.ok(x.tools.includes("skill"));
   } finally { r.stop(); }
+});
+const DOWN = /THE OWNER'S SKILLS could not be loaded/;
+// (What this turn added: an earlier turn's note stays in the chat.)
+const added = (x) => { const m = JSON.parse(x.said).messages; return JSON.stringify(m.slice(m.findLastIndex((y) => y.role === "assistant") + 1)); };
+test("on the person's computer: never loaded since the start and the server out of reach: the Mate is told; once it answers, they are there; later trouble uses the ones it has", { timeout: 90_000 }, async () => {
+  for (const f of [() => { throw new Error("offline"); }, () => Response.json({ error: "trouble" }, { status: 503 })]) {
+    const c = computer(), w = worker([skill("sk1", "One", {})]), m = await mate(c, w);
+    try {
+      w.fail = (b) => (b.mateSkills ? f() : null);
+      for (const n of [1, 2]) { const x = await m.turn([say("Hello.")]); assert.equal(x.st.result.status, "done"); assert.match(x.said, DOWN, "turn " + n); if (n === 1) assert.match(added(x), DOWN); assert.ok(!x.names.includes("skill")); assert.ok(!x.events.some((e) => e.type === "error")); }
+      w.fail = null; let x = await m.turn([call("skill", { skill: "One" }), say("ok")]); assert.match(added(x), /- One: When asked about One/); assert.doesNotMatch(added(x), DOWN); assert.match(x.tools[0], /Instructions of One/);
+      w.fail = (b) => (b.mateSkills ? f() : null); x = await m.turn([say("ok")]); assert.ok(x.names.includes("skill")); assert.doesNotMatch(added(x), DOWN);
+    } finally { await m.close(); c.done(); }
+  }
+});
+test("on the person's computer, not told: no skills, an older server, or because the page says so", { timeout: 90_000 }, async () => {
+  for (const f of [null, () => Response.json({ error: "no such call" }, { status: 400 }), () => Response.json({ ok: true })]) {
+    const c = computer(), w = worker([]), m = await mate(c, w); w.fail = f && ((b) => (b.mateSkills ? f() : null));
+    try { const x = await m.turn([say("Hello.")], { body: { mateSkillsDown: true } }); assert.equal(x.st.result.status, "done"); assert.doesNotMatch(x.said, DOWN); } finally { await m.close(); c.done(); }
+  }
+});
+test("on the person's computer: no answer yet is not taken for none", async () => {
+  const via = { url: "https://gofarther.dev/api/coder/model", headers: {} }; let go; const a = accountMateSkills(via, () => new Promise((r) => { go = r; })), l = a.look(); await new Promise((r) => setTimeout(r, 5));
+  assert.equal(a.down, true); go(Response.json({ ok: true, mateSkills: [] })); assert.equal((await l).fresh, true); assert.equal(a.down, false);
 });
