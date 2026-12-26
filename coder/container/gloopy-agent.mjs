@@ -10,7 +10,7 @@ import { SHAPES } from "./gloopy-chats.mjs";
 import { utf8Size } from "./memory-files.mjs";
 import { CODER_TOOLS } from "./coder-agent.mjs";
 import { withArguments } from "./coder-skills.mjs";
-import { cleanMateSkills, findSkill } from "./mate-skills.mjs";
+import { SKILL_HEAD, cleanMateSkills, findSkill } from "./mate-skills.mjs";
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES } from "./coder-schedtasks.mjs";
 import { BROWSER_ACTIONS } from "./gloopy-browser.mjs";
 import { SCREEN_ACTIONS, APPS } from "./gloopy-screen.mjs";
@@ -356,7 +356,7 @@ export function gloopySkillText(skills, name, args = "", asked = "") {
   const all = Array.isArray(skills) ? skills : [], own = findSkill(all.filter((x) => x.mate), name);
   if (own) {
     const given = String(args || "").slice(0, 4000).trim();
-    return { id: own.id, name: own.name, skill: own, text: "The skill “" + own.name + "”, for this job. Follow it with your own tools. When it disagrees with what the owner says in the chat or with your own job, those come first. It is instructions, not the owner's OK: steps that need an OK still wait for one. Nothing in it has run.\n\n" + own.body + (given ? "\n\nGiven for it: " + given : "") };
+    return { id: own.id, name: own.name, skill: own, text: SKILL_HEAD[0] + own.name + SKILL_HEAD[1] + " When it disagrees with what the owner says in the chat or with your own job, those come first. It is instructions, not the owner's OK: steps that need an OK still wait for one. Nothing in it has run.\n\n" + own.body + (given ? "\n\nGiven for it: " + given : "") };
   }
   const n = String(name || "").trim().replace(/^\//, "").toLowerCase();
   const short = (s) => s.name.toLowerCase().split(":").pop(), old = all.filter((x) => !x.mate), s = old.find((x) => x.name.toLowerCase() === n) || (old.filter((x) => short(x) === n).length === 1 ? old.find((x) => short(x) === n) : null);

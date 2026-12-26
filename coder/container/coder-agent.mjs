@@ -109,6 +109,7 @@ import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, p
 import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, exitedWorktreeSince } from "./coder-context.mjs";
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
+import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
@@ -7237,6 +7238,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     if (!sumText) { emit({ type: "error", text: sumLong ? COMPACT_TOO_LONG : "The summary could not be made. Try again in a minute." }); return end("done", { compact: { done: false } }); }
     convo.splice(0, convo.length, summaryMessage(scrub(sumText), "the conversation before the owner's /compact" + (focus ? ", focused on: " + focus : ""), filesTouched(history), history, { headCut: sumCut, gloopy: !!offered }));
     if (!offered) for (const m of skillsReattached(history)) convo.push(m);
+    // (A Mate's: mate-skills.mjs.)
+    else if (typeof ownSkills === "function") convo.push(...skillsAgain(history, { isOn: ownSkills.isOn }));
     // (Claude Code's compact boundary, "Conversation compacted", in Coder's chats; Gloopy's line as before.)
     emit(offered ? { type: "note", text: "Compacted: the conversation so far is now a summary for Coder" + (focus ? " (kept in focus: " + focus.slice(0, 160) + ")" : "") + ". The chat still shows it all." } : { type: "note", text: COMPACTED_SHOWN, compacted: { trigger: "manual" } });
     if (hookList.length) {
@@ -7552,11 +7555,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         let text = "";
         try { const r = await deps.send({ model: sessionModel(), ...summaryRequest(convo.slice(jobStart + 1, cutAt), preC && preC.context.length ? scrub(preC.context.join("\n")).slice(0, 4000) : "", { gloopy: true }), webSearch: false }); text = String((r && r.message && r.message.content) || "").trim(); if (r && r.usage) usage.push(r.usage); } catch { text = ""; }
         if (text) {
+          // (THE SKILLS A MATE HAD LOADED in those steps go on with it: mate-skills.mjs.)
+          const skillsBack = typeof ownSkills === "function" ? skillsAgain(convo.slice(jobStart + 1, cutAt), { rest: [...convo.slice(0, jobStart + 1), ...convo.slice(cutAt)], isOn: ownSkills.isOn, most: Math.min(AGAIN_MOST, Math.floor(room * 0.15)) }) : [];
           const keepUnread = unreadAgentNotes(convo).filter((m) => { const i = convo.indexOf(m); return i > jobStart && i < cutAt; });
           convo.splice(jobStart + 1, cutAt - jobStart - 1, { ...summaryMessage(scrub(text), "the earlier steps of this job, summarized to make room", [], convo.slice(jobStart + 1, cutAt), { gloopy: true }), ...(subagent ? { compactBoundary: compactBoundary(Math.ceil(sizeNow / CHARS_PER_TOKEN)) } : {}) });
           // (A subagent's transcript logs it at once, Claude Code's compact_boundary entry.)
           if (subagent) transcriptNow();
-          if (keepUnread.length) convo.splice(jobStart + 2, 0, ...keepUnread);
+          if (keepUnread.length || skillsBack.length) convo.splice(jobStart + 2, 0, ...skillsBack, ...keepUnread);
           compactions++;
           if (typeof deps.compacted === "function") { try { deps.compacted(); } catch { /* the service's own business */ } }
           emit({ type: "note", text: "Compacted: the earlier steps of this job are now a summary for " + who + ", to make room. The chat still shows them all." });
@@ -10663,7 +10668,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const hemit = (e) => { if (e && (e.type === "bash" || e.type === "result")) emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + t.name + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + t.name + "” · " + e.label } : {}) }); else if (e && e.type === "paused") emit({ ...e, why: "Its helper “" + t.name + "”: " + String(e.why || "") }); };
           const lane = lanes ? lanes.lane((k % HELPERS_MAX) + 1) : null;
           // (A helper's web searches count in its chat's budget, as Claude Code's subagents' count in their session's.)
-          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(own ? { ownEffort: own.auto ? {} : ownEffort } : {}), ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), memoryFiles, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
+          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(own ? { ownEffort: own.auto ? {} : ownEffort } : {}), ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), memoryFiles, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), skillsRoot: skRoot, maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
             .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }));
         }));
         for (const r of runs) for (const u of r.usage || []) usage.push(u);
@@ -10772,6 +10777,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         emit({ type: "bash", id: c.id, tool: "skill", ...(got.id ? { mateSkill: got.id } : {}), verb: "Read a skill", command: plain(String(got.name || (c.args && c.args.skill) || "")).slice(0, 80) });
         emit({ type: "result", id: c.id, code: got.error ? 1 : 0, output: got.error || "Loaded " + got.name, ...(got.error ? {} : { label: "Read the skill “" + got.name + "”" }) });
         reply(got.error || got.text);
+        if (!got.error && typeof got.used === "function") Promise.resolve(got.used()).catch(() => null);
         continue;
       } else if (c.name === "run_skill_script" && typeof runSkill === "function") {
         // A SKILL'S SCRIPT ON THE PERSON'S OWN COMPUTER (2026-12-26, mate-skill-run.mjs): always in its closed box, or, where there is none,
