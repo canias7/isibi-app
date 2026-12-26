@@ -56,7 +56,7 @@ function makeDeskFiles({ trusted, git = gitRun }) {
   const inside = (folder, file) => {
     const full = path.resolve(folder, String(file || ""));
     const rel = path.relative(folder, full);
-    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Only a file inside the chat's folder can be shown.");
+    if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) throw new Error("Only a file inside the chat's folder can be shown.");
     return { full, rel: rel.split(path.sep).join("/") };
   };
 
@@ -95,13 +95,17 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     const stamp = st.mtimeMs + ":" + st.size;
     if (have && have === stamp) return { ok: true, file: rel, same: true };
     const picture = { kind, size: st.size, stamp, ...pictureOf(root, full, kind, st) };
-    return { ...(kind === "svg" ? fileText({ folder, file }) : { ok: true, file: rel, binary: true }), picture };
+    return { ...(kind === "svg" && !linksOut(root, full) ? fileText({ folder, file }) : { ok: true, file: rel, binary: true }), picture };
+  }
+  /** Whether a file leads, through a link on the way, to something outside the chat's folder. */
+  function linksOut(folder, full) {
+    let rr = ""; try { rr = path.relative(fs.realpathSync(folder), fs.realpathSync(full)); } catch { rr = ""; }
+    return !rr || rr === ".." || rr.startsWith(".." + path.sep) || path.isAbsolute(rr);
   }
   /** A picture's address to show it at, or why not. */
   function pictureOf(folder, full, kind, st) {
     // (A link, or a folder on the way that is one, to something outside the chat's folder.)
-    let rr = ""; try { rr = path.relative(fs.realpathSync(folder), fs.realpathSync(full)); } catch { rr = ""; }
-    if (!rr || rr === ".." || rr.startsWith(".." + path.sep) || path.isAbsolute(rr)) return { why: "This is a link to a file outside the chat’s folder, so it isn’t shown." };
+    if (linksOut(folder, full)) return { why: "This is a link to a file outside the chat’s folder, so it isn’t shown." };
     if (!st.size) return { why: "This file is empty." };
     if (st.size > PIC_MAX) return { why: "This picture is " + Math.ceil(st.size / 1048576) + " MB. Files shows pictures up to " + PIC_MAX / 1048576 + " MB." };
     let buf; try { buf = fs.readFileSync(full); } catch { return { why: "This file couldn’t be read." }; }
@@ -119,6 +123,8 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     let st;
     try { st = fs.statSync(full); } catch { throw new Error("There is no file " + rel + "."); }
     if (!st.isFile()) throw new Error("There is no file " + rel + ".");
+    // (As a picture is: pictureOf.)
+    if (linksOut(folder, full)) throw new Error("This is a link to a file outside the chat’s folder, so it isn’t shown.");
     const fd = fs.openSync(full, "r");
     let buf;
     try { buf = Buffer.alloc(Math.min(st.size, MAX_BYTES)); fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
