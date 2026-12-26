@@ -204,7 +204,7 @@
   async function copy() {
     if (S.copy) return; const out = [], v = S.v; let at = '', n = 0; S.copy = 'Saving…'; S.x = ''; draw();
     for (;;) { const r = await api('/export' + (at ? '?at=' + encodeURIComponent(at) : '')); if (r.status !== 200) { S.copy = ''; S.x = why(r); return draw(); } const c = r.data.chat; if (c) { n++; out.push('# ' + (c.title || 'A chat') + (c.repo ? ' (' + c.repo + ')' : '') + (c.at ? ', ' + new Date(c.at).toLocaleString() : '') + '\n\n' + (c.local ? 'This chat’s words are on the computer it was made on.' : c.words.map((w) => w.who + ':\n' + w.text).join('\n\n') || 'Nothing in it.')); S.copy = 'Saving ' + n + ' of ' + r.data.count + '…'; draw(); } at = r.data.next; if (!at) break; }
-    S.copy = ''; if (!n) S.x = 'There are no chats to save.'; else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out.join('\n\n\n')], { type: 'text/plain' })); a.download = (v.name.replace(/[^\p{L}\p{N} ._-]+/gu, '') || 'team') + ' chats.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); S.x = 'Saved ' + n + (n === 1 ? ' chat.' : ' chats.'); }
+    S.copy = ''; if (!n) S.x = 'There are no chats to save.'; else { const a = document.createElement('a'); a.href = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(new Blob([out.join('\n\n\n')], { type: 'text/plain' })); }); a.download = (v.name.replace(/[^\p{L}\p{N} ._-]+/gu, '') || 'team') + ' chats.txt'; document.body.append(a); a.click(); a.remove(); S.x = 'Saved ' + n + (n === 1 ? ' chat.' : ' chats.'); }
     draw();
   }
   const DO = {
