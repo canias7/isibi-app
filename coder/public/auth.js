@@ -198,11 +198,13 @@ const Auth = (() => {
     if (!session) throw new Error('Sign-in did not finish. Try again.');
     return session;
   }
+  let stepLate = false; // (another tab found that the code is needed, while this one shows Coder)
   /** Coder refused this session for two-factor: a trusted browser's pass, or back to the code step. → true when it may go on. */
   async function needMfa() {
     if (DESK) { try { return (await DESK.mfa()) === true; } catch (e) { return false; } }
     const s = session;
-    if (!s || s.mfa) return false;
+    if (!s) return false;
+    if (s.mfa) { if (stepLate) location.reload(); return false; }
     const p = await useTrust(s);
     if (p) { save({ ...s, proof: p }); return true; }
     save({ ...s, mfa: true });
@@ -353,10 +355,13 @@ const Auth = (() => {
   const who = () => (session ? String((session.user && session.user.id) || 'yes') : '');
   window.addEventListener('storage', (e) => {
     if (DESK || e.key !== SESSION_KEY) return;
-    const had = who();
+    const had = who(), waited = !!session && !!session.mfa;
     try { session = usable(e.newValue ? JSON.parse(e.newValue) : null); } catch (err) { session = null; }
-    if (had !== who()) location.reload();
+    // (The two-factor code entered in another tab opens this one too. Asked for there, this one goes to the step at its next call.)
+    if (session && !waited && session.mfa) stepLate = true;
+    if (had !== who() || (waited && session && !session.mfa)) location.reload();
   });
+
 
   load();
   // (The desktop app's session, asked for once at the start; app.js waits for it. Then every change: a renewed token is kept;

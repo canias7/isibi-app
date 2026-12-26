@@ -51,3 +51,9 @@ test("signed in on this page, the session ended elsewhere later: back to the car
   assert.equal(await said(p), "Sign in again."); assert.equal(await p.evaluate(() => document.getElementById("gfShell").hidden), true);
   const loads = w.log.filter((a) => a === "providers").length; await p.waitForTimeout(1500); assert.ok(w.log.filter((a) => a === "providers").length <= loads + 1, "and no loop");
 });
+
+test("two tabs at the two-factor step: the code in one opens the other too", opts, async (t) => {
+  const S = { two: true }, w = await site(t, S), a = await w.open(), b = await w.open();
+  await w.byCode(a); await atStep3(a); await atStep3(b);
+  await type(a, "123456"); await inApp(a); await inApp(b);
+});
