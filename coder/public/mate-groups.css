@@ -30,30 +30,33 @@
 .mg-pick label:has(input:disabled) { opacity: .45; cursor: default; }
 /* ── The group's screen, over the open Mate's chat ── */
 #gfGloopyApp.has-mg > :not(.mg):not(.cd-page) { visibility: hidden; }
-#gfGloopyApp .mg { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--gl-bg); color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-.mg-head { flex: none; box-sizing: border-box; min-height: 59px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 20px; border-bottom: 1px solid var(--gl-ln); }
-.mg-back, .mg-dots, .mg-b { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; display: grid; place-items: center; background: none; color: var(--gl-tx); cursor: pointer; }
+#gfGloopyApp .mg { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--gl-hm); color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+/* (The same bar as a Mate's chat, gloopys.css: a pill and a round button that float over the messages.) */
+.mg-head { position: relative; z-index: 6; flex: none; box-sizing: border-box; height: 74px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 0; background: linear-gradient(var(--gl-hm) 35%, transparent); pointer-events: none; } .mg-head > * { pointer-events: auto; }
+.mg-dots { margin-top: 4px; border-color: var(--gl-rl); background: var(--gl-hm); color: var(--gl-tx); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); }
+.mg-b { flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 10px; display: grid; place-items: center; background: none; color: var(--gl-tx); cursor: pointer; }
 .mg-back { display: none; }
-.mg-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.mg-t > span:last-child { min-width: 0; }
-.mg-t b, .mg-t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mg-t b { font-weight: 700; line-height: 1.3; } .mg-t small { font-size: 13px; line-height: 1.3; color: var(--gl-dm); }
-.mg-dots:hover, .mg-b:hover, .mg-back:hover { background: color-mix(in srgb, var(--gl-on) 60%, transparent); }
-#gfGloopyApp .mg .mg-log { flex: 1; min-height: 0; overflow-y: auto; outline: 0; }
+.mg-t { padding-left: 13px; color: inherit; font: 15.5px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; } .mg-t:hover { background: var(--gl-bg); }
+.mg-t small { font-size: 12.5px; line-height: 1.25; color: var(--gl-dm); } .mg-t .mg-stack { width: 34px; height: 33px; } .mg-t .mg-stack .gls-g, .mg-t .mg-stack svg { width: 21px; height: 21px; }
+.mg-dots:hover, .mg-b:hover, .mg-back:hover { background: var(--gl-on); }
+/* (Also over the empty home, whose own rules for a log are others.) */
+#gfGloopyApp.gls.gls.gls .mg .mg-log { flex: 1; min-height: 0; overflow-y: auto; outline: 0; margin: -74px 0 0; padding: 84px 24px 16px; scroll-padding-top: 84px; }
+@media (max-width: 760px) { #gfGloopyApp.gls.gls.gls .mg .mg-log { padding-left: 16px; padding-right: 16px; } } html.ph #gfGloopyApp .mg-dots { margin-top: 0; } html.ph #gfGloopyApp.gls.gls.gls .mg .mg-log { margin-top: -58px; padding: 66px 16px 12px; justify-content: flex-start; display: block; }
+#gfGloopyApp.gls.gls.gls .mg-foot > .gls-wh { justify-content: flex-start; padding-left: 18px; }
 #gfGloopyApp .mg .mg-thread { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; margin: 0 auto; min-height: 100%; }
 .mg-hi { margin: auto; text-align: center; padding: 20px 0; } .mg-hi > .gls-g { margin: 0 5px; }
 .mg-hi h2 { margin: 10px 0 0; font: 700 22px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; } .mg-hi p { margin: 4px 0 0; color: var(--gl-dm); }
 .mg-row { display: flex; align-items: flex-start; gap: 0; }
 .mg-row.is-first { margin-top: 8px; }
 /* (On a computer the face of the one who speaks, beside the first bubble, and your picture at the right; on a phone the names alone.) */
-.mg-face { flex: none; width: 42px; padding: 26px 0 0 1px; }
+.mg-face { flex: none; width: 42px; padding: 28px 0 0 1px; }
 .mg-row:not(.is-first) .mg-face > * { visibility: hidden; }
 html:not(.ph) #gfGloopyApp .mg .mg-thread > .cd-user { position: relative; padding-right: 42px; } #gfGloopyApp .mg .cd-uav { right: 0; }
 html:not(.ph) #gfGloopyApp .mg .mg-thread > .mg-q.is-you { margin-right: 46px; } html:not(.ph) #gfGloopyApp .mg .mg-thread > .mg-re.is-you { margin-right: 54px; }
 html.ph .mg-face { display: none; }
 .mg-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-.mg-name { margin: 0 0 3px 15px; font-size: 12.5px; color: var(--gl-dm); }
-.mg-need p { margin: 0; } .mg-need .gls-pill { margin-top: 9px; } .mg-need small { color: var(--gl-dm); font-size: 12.5px; }
+.mg-name { margin: 0 0 4px 14px; font-size: 13px; font-weight: 600; color: var(--gl-dm); }
+#gfGloopyApp.gls .mg-need { padding: 14px 18px 16px; } .mg-need p { margin: 0; font-weight: 700; } .mg-need .gls-pill { margin-top: 13px; padding: 8px 20px; font-size: 15.5px; font-weight: 500; } .mg-need small { color: var(--gl-dm); font-size: 12.5px; }
 .mg-bad p { margin: 0; color: var(--gl-bad); }
 #gfGloopyApp.gls .mg-line { margin: 10px 0; }
 #gfGloopyApp .mg .cd-user.is-going > .cd-bubble { opacity: .65; }
@@ -63,16 +66,16 @@ html.ph .mg-face { display: none; }
 .mg-sent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 5px; }
 .mg-sent > span, .mg-files > span { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 5px 10px; border-radius: 10px; background: var(--gl-it); color: var(--gl-tx); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ── Its box ── */
-.mg-foot { flex: none; position: relative; box-sizing: border-box; width: calc(100% - 48px); max-width: 772px; margin: 0 auto; padding: 0 0 22px; }
+.mg-foot { flex: none; position: relative; box-sizing: border-box; width: calc(100% - 48px); max-width: 720px; margin: 0 auto; padding: 0 0 17px; }
 .mg-above .gls-err, .mg-above .gls-sub { margin: 0 4px 8px; }
-.mg-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; padding: 7px; border: 1px solid var(--gl-ln); border-radius: 26px; background: var(--gl-bx); }
+.mg-box { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; min-height: 62px; padding: 9px; border: 1px solid var(--gl-rl); border-radius: 32px; background: var(--gl-bx); box-shadow: 0 10px 30px -18px #00000033; }
 .mg-box:focus-within { border-color: var(--gl-dm); }
-.mg-box textarea { flex: 1; min-width: 0; box-sizing: border-box; border: 0; outline: 0; resize: none; background: none; color: var(--gl-tx); font: 15px/22px "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 7px 6px; height: 36px; max-height: 160px; }
-.mg-box textarea::placeholder { color: var(--gl-dm); opacity: 1; }
-.mg-b { border-radius: 50%; } .mg-b[aria-pressed="true"] { background: var(--gl-bad); color: var(--gl-bx); }
-.mg-go { flex: none; width: 36px; height: 36px; padding: 0; margin-left: 4px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--gl-you); color: var(--gl-yout); cursor: pointer; }
-.mg-go:disabled { opacity: .35; cursor: default; }
-.mg-files { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; } .mg-files:not(:empty) { padding: 3px 4px 6px; }
+.mg-box textarea { flex: 1; min-width: 0; box-sizing: border-box; border: 0; outline: 0; resize: none; background: none; color: var(--gl-tx); font: 17px/24px "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 9px 0; height: 42px; max-height: 160px; }
+.mg-box textarea::placeholder { color: var(--gl-dm); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-b { padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--gl-it); color: var(--gl-tx); cursor: pointer; } .mg-b[aria-pressed="true"] { background: var(--gl-bad); color: var(--gl-bx); }
+.mg-go { flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--gl-go); color: var(--gl-yout); cursor: pointer; }
+.mg-go:disabled { cursor: default; } .mg-foot > .gls-wh > svg { flex: none; } html.ph .mg-foot > .gls-wh { display: none; }
+.mg-files:empty { display: none; } .mg-files { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; } .mg-files:not(:empty) { padding: 3px 4px 6px; }
 .mg-files .is-up { opacity: .55; } .mg-files button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .mg-at { position: absolute; left: 0; bottom: calc(100% + 2px); z-index: 3; min-width: 210px; max-height: 260px; overflow-y: auto; padding: 6px; border: 1px solid var(--gl-ln); border-radius: 14px; background: var(--gl-bx); box-shadow: 0 8px 28px rgb(0 0 0 / .14); }
 .mg-at[hidden] { display: none; }
@@ -97,9 +100,9 @@ html[data-theme="dark"] #gfGloopyApp.gls [data-mm].is-held { filter: brightness(
 .mg-emo { display: flex; gap: 2px; } .mg-emo button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 21px; line-height: 38px; cursor: pointer; } .mg-emo button:hover, .mg-emo button[aria-checked="true"] { background: var(--gl-on); }
 #gfGloopyApp.gls .mg-routine .mg-task { color: var(--gl-dm); font-size: 14px; }
 @media (hover: none) { #gfGloopyApp.gls [data-mm] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
-@media (max-width: 760px) { .mg-back { display: grid; margin-left: -6px; } .mg-head { padding: 0 8px; gap: 2px; } }
+@media (max-width: 760px) { .mg-back { display: grid; } }
 @media (max-width: 640px) {
-  .mg-foot { width: calc(100% - 28px); padding-bottom: max(14px, env(safe-area-inset-bottom)); } .mg-box textarea { font-size: 16px; }
+  .mg-foot { width: calc(100% - 32px); padding-bottom: max(14px, env(safe-area-inset-bottom)); } html.ph .mg-box { min-height: 58px; padding: 8px; border-radius: 30px; } html.ph :is(.mg-b, .mg-go) { width: 40px; height: 40px; } html.ph .mg-box textarea { font-size: 18px; padding: 8px 0; height: 40px; }
   #gfGloopyApp .mg .cd-ai { max-width: 92%; }
   .gls-veil:has(> .mg-sheet) { padding: 0; } .gls-dlg.mg-sheet { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 }

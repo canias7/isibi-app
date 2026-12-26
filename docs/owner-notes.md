@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Four of the Mates' screens, as drawn
+
+- **The side menu on a phone.** The two-lines button slides the page to the right, with a round edge, and the menu shows beside it; a tap on the page, a swipe or Escape puts it back. At the top the gofarther logo and a black +, then the first Mate beside a search bar, then the Mates. At the bottom only the account: a person's own picture and name, or a team's first letter and name with the person's name small under it. Schedule, Plugins, Permissions, Team, Settings and the way to another account open from there, in today's plain look, until their own page is drawn. Coder's menu slides the same way and holds what it did.
+- **New Mate.** The animals to choose from are all black; the big one on top shows the animal and the color picked. Eight colors, black first. Edit is the same screen. A Mate nobody picked a color for is black now, so the colors by animal from yesterday are only on the front page and the sign-in screens. A picked color stays when a Mate is shared, copied, in a group or in team messages, and an older app leaves it alone.
+- **A chat with a Mate.** Its figure, name and state are in a pill that floats at the top, with no line under it, and one round button at the right: its computer, or the three dots on a phone. The box says "Ask" and its name. While it works there are three dots where its answer will be, with the step it is on when there is one, and the voice button becomes stop. Allow and Not now are round.
+- **A group chat.** The same pill with two figures and who is in it, and a send arrow in the box. An approval is still answered in that Mate's own chat, one press away.
+- Fixed on the way: on a small phone, a group opened over an empty screen could push its message box off the bottom.
+- On the working branch, tried with stand-in answers only; not yet tried live.
+
+Also: the dot on the Mates button is black, as the rest of the bar. And in the desktop app, the left side comes up when the app loads again on Mates (it does when switching teams); it had stayed empty.
+
 ## 2026-12-26: Mate's tools checked, fourth part: files, commands, checklists and memory
 
 15 problems fixed. The main ones:

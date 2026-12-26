@@ -121,7 +121,7 @@ const plainName = (t) => String(typeof t === "string" ? t : "").replace(/[\u0000
 function whichGloopy(g) {
   if (!isObj(g)) return null;
   const word = (v, re, d) => (typeof v === "string" && re.test(v) ? v : d), l = isObj(g.look) ? g.look : {};
-  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Mate", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "drip"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") }, ...(isObj(g.sound) ? { sound: { voice: word(g.sound.voice, /^[a-z]{2,20}$/, "ara"), lang: word(g.sound.lang, /^(?:[a-z]{2}(?:-[A-Z]{2})?)?$/, ""), speed: Number(g.sound.speed) >= 0.7 && Number(g.sound.speed) <= 1.5 ? Number(g.sound.speed) : 1 } } : {}), ...(Number(g.made) > 0 ? { made: Number(g.made) } : {}) };
+  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Mate", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "drip"), color: word(l.color, /^(?:#[0-9a-f]{6}|pick-(?:black|pink|blue|teal|green|gold|orange|purple)|(?!pick-)[a-z][a-z0-9-]{0,23})$/, "blue") }, ...(isObj(g.sound) ? { sound: { voice: word(g.sound.voice, /^[a-z]{2,20}$/, "ara"), lang: word(g.sound.lang, /^(?:[a-z]{2}(?:-[A-Z]{2})?)?$/, ""), speed: Number(g.sound.speed) >= 0.7 && Number(g.sound.speed) <= 1.5 ? Number(g.sound.speed) : 1 } } : {}), ...(Number(g.made) > 0 ? { made: Number(g.made) } : {}) };
 }
 /** A chat that is working or waiting on the person is never deleted by age (src/coder-retention.mjs chatBusy). */
 const GLOOPY_LINE = 120;
@@ -324,7 +324,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
         const s = isObj(set) ? set : {};
         if (!p.gloopy) throw new ChatError("bad", "That chat is not one with Mate.");
         if (s.name !== undefined && !plainName(s.name)) throw new ChatError("bad", "A name is 1 to 40 characters.");
-        const g = whichGloopy({ ...p.gloopy, ...s });
+        const g = whichGloopy({ ...p.gloopy, ...s, ...(isObj(s.look) ? { look: { ...p.gloopy.look, ...s.look } } : {}) }); // (a colour not said again is kept)
         return { project: { ...p, gloopy: g, title: g.name, titleCustom: true } };
       });
     },

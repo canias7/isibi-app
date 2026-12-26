@@ -1,8 +1,8 @@
 /* SEVERAL GLOOPYS (2026-12-24; gloopys.js). Everything is under .gls (Gloopy's page), body.gls-side (its sidebar) or this
    sheet's own gls- names, which exist only when the account's Gloopy has a computer. The dark colours are here too, from
    html[data-theme]: this sheet is not one of those coder-dark.css is made from. */
-html { --gl-hm: #ffffff; --gl-bg: #fbfbfb; --gl-side: #f4f4f4; --gl-ln: #e6e6e6; --gl-tx: #1e1e1e; --gl-dm: #666666; --gl-on: #e5e5e5; --gl-bx: #ffffff; --gl-you: #1e1e1e; --gl-yout: #ffffff; --gl-it: #efefef; --gl-live: #2c7a49; --gl-bad: #b3261e; }
-html[data-theme="dark"] { --gl-hm: #1b1b1b; --gl-bg: #1b1b1b; --gl-side: #202020; --gl-ln: #3d3d3d; --gl-tx: #efefef; --gl-dm: #aaaaaa; --gl-on: #3c3c3c; --gl-bx: #262626; --gl-you: #efefef; --gl-yout: #1b1b1b; --gl-it: #313131; --gl-live: #7cc796; --gl-bad: #ff9d92; }
+html { --gl-hm: #ffffff; --gl-bg: #fbfbfb; --gl-side: #f4f4f4; --gl-ln: #e6e6e6; --gl-tx: #1e1e1e; --gl-dm: #666666; --gl-on: #e5e5e5; --gl-bx: #ffffff; --gl-you: #1e1e1e; --gl-yout: #ffffff; --gl-it: #efefef; --gl-live: #2c7a49; --gl-bad: #b3261e; --gl-rl: #dedede; --gl-sq: #ebebeb; --gl-go: #151515; }
+html[data-theme="dark"] { --gl-hm: #1b1b1b; --gl-bg: #1b1b1b; --gl-side: #202020; --gl-ln: #3d3d3d; --gl-tx: #efefef; --gl-dm: #aaaaaa; --gl-on: #3c3c3c; --gl-bx: #262626; --gl-you: #efefef; --gl-yout: #1b1b1b; --gl-it: #313131; --gl-live: #7cc796; --gl-bad: #ff9d92; --gl-rl: #4a4a4a; --gl-sq: #454545; --gl-go: #efefef; }
 .gls-g { display: inline-grid; place-items: center; flex: none; }
 .gls-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -68,11 +68,14 @@ html:not(.ph) .gf-recents:has(> .gls-one, > .gls-bot) { margin: 0 8px; }
 /* ── The chat ── */
 #gfGloopyApp.gls { background: var(--gl-bg); color: var(--gl-tx); }
 #gfGloopyApp.gls .cd { background: var(--gl-bg); }
-#gfGloopyApp.gls .gls-head { box-sizing: border-box; height: 55px; min-height: 55px; padding: 0 20px; gap: 10px; border-bottom: 1px solid var(--gl-ln); background: none; font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); }
-.gls-me { min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; color: inherit; padding: 4px 6px 4px 0; border-radius: 10px; cursor: pointer; }
-.gls-me b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-#gfGloopyApp.gls .gls-head small { flex: 1; min-width: max-content; color: var(--gl-dm); font-size: 13px; white-space: nowrap; }
 /* (2026-12-25: a long name is cut with …, never on a line of its own; a table's words stay whole and it slides sideways.) */
+/* A chat's bar: a pill and a round button that float over the messages, with no line under them. */
+#gfGloopyApp.gls .gls-head { position: relative; z-index: 6; box-sizing: border-box; flex: none; height: 74px; min-height: 0; padding: 16px 20px 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 12px; border: 0; background: linear-gradient(var(--gl-hm) 35%, transparent); pointer-events: none; color: var(--gl-tx); font: 15.5px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; } #gfGloopyApp.gls .gls-head > * { pointer-events: auto; }
+#gfGloopyApp.gls .gls-head:not(.gls-top) + .cd-log { margin-top: -74px; padding-top: 84px; scroll-padding-top: 84px; }
+.gls-chip { position: relative; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 11px; height: 50px; padding: 0 20px 0 12px; border: 1px solid var(--gl-rl); border-radius: 32px; background: var(--gl-hm); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); }
+.gls-chip > .gls-g { flex: none; } .gls-chip > span:last-child { min-width: 0; } .gls-chip b, .gls-chip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gls-chip b { font-weight: 600; }
+#gfGloopyApp.gls .gls-head .gls-chip small { font-size: 12.5px; line-height: 1.25; color: var(--gl-dm); }
+.gls-me { display: block; max-width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; } .gls-me::after { content: ''; position: absolute; inset: -1px; border-radius: 32px; } #gfGloopyApp.gls .gls-me:focus-visible { outline: 0; } .gls-me:focus-visible::after { outline: 2px solid var(--gl-tx); outline-offset: 1px; } .gls-chip:has(> span > .gls-me:hover) { background: var(--gl-bg); }
 #gfGloopyApp.gls .gls-head { flex-wrap: nowrap; } #gfGloopyApp.gls .gls-head .gls-me { flex: 0 1 auto; } #gfGloopyApp.gls .gls-head .gls-me > .gls-g { flex: none; }
 #gfGloopyApp.gls .cd-table :is(th, td) { overflow-wrap: normal; word-break: normal; } #gfGloopyApp.gls .cd-table td:last-child:not(:first-child) { min-width: 120px; }
 #gfGloopyApp.gls .cd-filecard-icon b { width: max-content; line-height: 1.3; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
@@ -80,20 +83,20 @@ html:not(.ph) .gf-recents:has(> .gls-one, > .gls-bot) { margin: 0 8px; }
 #gfGloopyApp.gls .cd-qline-a { color: var(--gl-tx); } #gfGloopyApp.gls .cd-qline-show { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--gl-dm); text-decoration: underline; cursor: pointer; }
 #gfGloopyApp.gls .cd-ask-cnt { display: none; } #gfGloopyApp.gls .cd-secret > .cd-secret-l { margin: 8px 0 0; color: var(--gl-dm); }
 #gfGloopyApp.gls #cdIn::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gls-pc { flex: none; width: 32px; height: 30px; padding: 0; border: 0; border-radius: 8px; display: grid; place-items: center; background: none; color: var(--gl-dm); cursor: pointer; }
-.gls-pc:hover, .gls-pc[aria-pressed="true"] { background: var(--gl-on); color: var(--gl-tx); }
-#gfGloopyApp.gls .gls-time { align-self: center; display: block; width: 100%; text-align: center; font: 12.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); margin: 0 0 8px; }
+#gfGloopyApp.gls .gls-pc { margin-left: auto; margin-top: 4px; border-color: var(--gl-rl); background: var(--gl-hm); color: var(--gl-tx); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); } .gls-pc svg { width: 21px; height: 21px; } .gls-head > .tm-eye { align-self: center; }
+#gfGloopyApp.gls .gls-pc:hover, #gfGloopyApp.gls .gls-pc[aria-pressed="true"] { background: var(--gl-on); color: var(--gl-tx); }
+#gfGloopyApp.gls .gls-time { align-self: center; display: block; width: 100%; text-align: center; font: 13px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); margin: 0 0 8px; }
 #gfGloopyApp.gls .cd-thread > * ~ .gls-time { margin-top: 14px; }
 .gls-hi { text-align: center; margin: 26px 0 24px; }
 .gls-hi h2 { margin: 8px 0 0; font: 700 22px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); overflow-wrap: anywhere; }
 .gls-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
-#gfGloopyApp.gls .cd-log { padding: 20px 24px 12px; }
-#gfGloopyApp.gls .cd-thread { max-width: 772px; padding: 0; gap: 6px; }
-#gfGloopyApp.gls .cd-ai { box-sizing: border-box; width: fit-content; max-width: 76%; margin: 0; padding: 9px 15px; border-radius: 19px; background: var(--gl-it); color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
+#gfGloopyApp.gls .cd-log { padding: 20px 24px 16px; } #gfGloopyApp.gls .cd { background: var(--gl-hm); }
+#gfGloopyApp.gls .cd-thread { max-width: 720px; padding: 0; gap: 7px; }
+#gfGloopyApp.gls .cd-ai { box-sizing: border-box; width: fit-content; max-width: 88%; margin: 0; padding: 9px 16px; border-radius: 22px; background: var(--gl-it); color: var(--gl-tx); font: 16px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
 #gfGloopyApp.gls .cd-ai > :first-child { margin-top: 0; }
 #gfGloopyApp.gls .cd-ai > :last-child { margin-bottom: 0; }
 #gfGloopyApp.gls .cd-user { padding: 0; margin: 4px 0 10px; }
-#gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 76%; margin: 0 0 0 auto; padding: 9px 15px; border: 0; border-radius: 19px; background: var(--gl-you); color: var(--gl-yout); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+#gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 88%; margin: 0 0 0 auto; padding: 9px 16px; border: 0; border-radius: 22px; background: var(--gl-go); color: var(--gl-yout); font: 16px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 #gfGloopyApp.gls .cd-user > .cd-bubble a { color: inherit; }
 #gfGloopyApp.gls .gls-first { margin: 0 auto; }
 /* Who said it: the pictures beside the bubbles on a computer, the names over them on a phone. */
@@ -102,7 +105,7 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls .cd-uav { right: -42px; top: 5px; }
 .gls-aav { position: relative; height: 0; margin-bottom: -6px; }
 .gls-aav > .gls-g { position: absolute; left: -40px; top: 5px; }
-.gls-nm { margin: 4px 14px -2px; font: 500 12.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); overflow-wrap: anywhere; }
+.gls-nm { margin: 4px 14px -3px; font: 600 13px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); overflow-wrap: anywhere; }
 .gls-nm.is-you { text-align: right; }
 /* THE EMPTY HOME (2026-12-25): its figure, one line and the box, in the middle on a computer, the box at the bottom on a phone. No bar
    over it: the menu's round button and + are in a phone's and a narrow window's top corners only. */
@@ -114,12 +117,12 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls.gls-home:has(.gls-start) .cd-log { margin-bottom: auto; padding-bottom: 40px; }
 .gls-bare .gls-hi { margin: 0 0 34px; display: flex; flex-direction: column; align-items: center; }
 #gfGloopyApp.gls .gls-line { box-sizing: border-box; max-width: 100%; margin: 20px 0 0; font: 600 32px/1.25 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.035em; color: var(--gl-tx); white-space: nowrap; }
-#gfGloopyApp.gls.gls-home .cd-compose { min-height: 62px; padding: 9px 10px; gap: 10px; border-radius: 32px; box-shadow: 0 10px 30px -18px #00000033; }
-#gfGloopyApp.gls.gls-home .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send) { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; }
+#gfGloopyApp.gls#gfGloopyApp .cd-compose { min-height: 62px; padding: 9px 10px; gap: 10px; border-radius: 32px; box-shadow: 0 10px 30px -18px #00000033; }
+#gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send) { width: 42px; height: 42px; border-radius: 50%; place-items: center; }
 #gfGloopyApp.gls.gls-home .cd-compose:not(.has-text, :has(> .cd-boxatt)):has(> .cd-vmode) > .cd-main-send, #gfGloopyApp.gls.gls-home .cd-compose:is(.has-text, :has(> .cd-boxatt)) > .cd-vmode { display: none; }
-#gfGloopyApp.gls.gls-home .cd-compose > :is(.cd-attach, .cd-mic) { background: var(--gl-it); color: var(--gl-tx); }
-#gfGloopyApp.gls.gls-home .cd-compose > textarea { font-size: 17px; }
-#gfGloopyApp.gls.gls-home .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode) svg { width: 21px; height: 21px; }
+#gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic) { background: var(--gl-it); color: var(--gl-tx); }
+#gfGloopyApp.gls#gfGloopyApp .cd-compose > textarea { font-size: 17px; }
+#gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode) svg { width: 21px; height: 21px; }
 /* (Under an open page it is covered: not read out, no Tab into it.) */
 #gfGloopyApp.gls.gls-home:has(.cd-page) :is(.cd-log, .cd-composewrap) { visibility: hidden; }
 #gfGloopyApp.gls.gls-home .gls-wh { justify-content: center; padding-left: 0; }
@@ -131,14 +134,14 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 }
 
 /* Cards (its OK, signing in, a code, a card, a key, a question) are bubbles as its words are. */
-#gfGloopyApp.gls :is(.cd-secret, .cd-ask, .cd-todo, .cd-paused) { box-sizing: border-box; width: fit-content; max-width: min(76%, 520px); min-width: 0; margin: 0; padding: 12px 16px; border: 0; border-radius: 19px; background: var(--gl-it); box-shadow: none; color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; }
+#gfGloopyApp.gls :is(.cd-secret, .cd-ask, .cd-todo, .cd-paused) { box-sizing: border-box; width: fit-content; max-width: min(88%, 520px); min-width: 0; margin: 0; padding: 14px 18px 16px; border: 0; border-radius: 22px; background: var(--gl-it); box-shadow: none; color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; }
 #gfGloopyApp.gls .cd-secret > .cd-secret-icon { display: none; }
-#gfGloopyApp.gls .cd-secret .cd-secret-t { display: block; margin: 0; font: 700 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); overflow-wrap: anywhere; }
+#gfGloopyApp.gls .cd-secret .cd-secret-t { display: block; margin: 0; font: 700 16px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); overflow-wrap: anywhere; }
 #gfGloopyApp.gls .cd-secret > p { margin: 0; font: inherit; color: var(--gl-tx); }
-#gfGloopyApp.gls .cd-secret > small, #gfGloopyApp.gls .cd-secret .cd-card-until { display: block; font-size: 12.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .cd-secret > small, #gfGloopyApp.gls .cd-secret .cd-card-until { display: block; font-size: 13.5px; color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-secret code { background: none; padding: 0; font: inherit; color: inherit; border: 0; }
-#gfGloopyApp.gls .cd-secret .cd-secret-btns { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin: 11px 0 0; padding: 0; border: 0; }
-#gfGloopyApp.gls .cd-secret-btns > button, .gls-pill { font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); background: var(--gl-bx); border: 1px solid var(--gl-ln); border-radius: 8px; padding: 7px 16px; cursor: pointer; flex: none; width: auto; min-width: 0; height: auto; margin: 0; }
+#gfGloopyApp.gls .cd-secret .cd-secret-btns { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin: 13px 0 0; padding: 0; border: 0; }
+#gfGloopyApp.gls .cd-secret-btns > button, .gls-pill { font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); background: var(--gl-bx); border: 1px solid var(--gl-ln); border-radius: 22px; padding: 7px 16px; cursor: pointer; flex: none; width: auto; min-width: 0; height: auto; margin: 0; }
 #gfGloopyApp.gls .gls-pill { width: auto; text-align: left; }
 #gfGloopyApp.gls .cd-secret-btns > button:hover, .gls-pill:hover { background: var(--gl-on); }
 #gfGloopyApp.gls .cd-secret-btns > :is(.cd-card-yes, .cd-secret-save) { order: -1; }
@@ -150,7 +153,7 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 .gls-pill.is-wide { width: 100%; margin-top: 22px; padding: 11px 16px; font-size: 15px; }
 
 /* The message box: one line, + at the left; mic and voice (or Send) at the right; where it runs under it. */
-#gfGloopyApp.gls .cd-composewrap { max-width: 772px; width: calc(100% - 48px); }
+#gfGloopyApp.gls .cd-composewrap { max-width: 720px; width: calc(100% - 48px); }
 #gfGloopyApp.gls .cd-compose { max-width: none; width: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 50px; box-sizing: border-box; padding: 8px 8px 8px 10px; border: 1px solid var(--gl-ln); border-radius: 25px; background: var(--gl-bx); box-shadow: none; color: var(--gl-tx); }
 #gfGloopyApp.gls .cd-compose:focus-within { border-color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-compose > * { order: 2; }
@@ -165,15 +168,14 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls .cd-compose:not(.has-text, :has(> .cd-boxatt)):has(> .cd-vmode) > .cd-main-send, #gfGloopyApp.gls .cd-compose:is(.has-text, :has(> .cd-boxatt)) > .cd-vmode { display: none; }
 #gfGloopyApp.gls .cd-picks { display: block; padding: 0; margin: 0; border: 0; }
 #gfGloopyApp.gls .cd-picks > :not(.gls-wh) { display: none; }
-.gls-wh { display: flex; align-items: center; gap: 7px; padding: 9px 0 0 18px; font: 13px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); }
+.gls-wh { display: flex; align-items: center; gap: 7px; padding: 9px 0 0 18px; font: 13.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); }
 /* (Not switched on yet: said there, and beside what was pressed.) */
 .gls-off::before { content: '·'; margin-right: 7px; }
 .gls-tip { position: fixed; z-index: 210; box-sizing: border-box; max-width: calc(100vw - 16px); padding: 6px 11px; border-radius: 9px; background: var(--gl-you); color: var(--gl-yout); font: 13px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; pointer-events: none; }
 
 /* ── Its screen: under the bar, at the right ── */
 #gfGloopyApp.gls .cd.scr-open { margin-right: 0; padding-right: 430px; }
-#gfGloopyApp.gls .cd.scr-open > .cd-head { margin-right: -430px; }
-#gfGloopyApp.gls .cd-scr:not(.is-full) { top: 55px; width: 430px; }
+#gfGloopyApp.gls .cd-scr:not(.is-full) { top: 0; width: 430px; }
 #gfGloopyApp.gls .cd-scr { background: var(--gl-side); color: var(--gl-tx); border-left-color: var(--gl-ln); }
 #gfGloopyApp.gls .cd-scr-top { min-height: 50px; padding: 0 18px; gap: 12px; border-bottom: 0; }
 #gfGloopyApp.gls .cd-scr-top b { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -264,17 +266,56 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-lnk { padding: 0; border: 0; background: none; font: inherit; color: var(--gl-tx); text-decoration: underline; cursor: pointer; }
 .gls-perm input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 1px; } .gls-perm:disabled { opacity: .6; }
 
-@media (max-width: 1100px) { #gfGloopyApp.gls .cd.scr-open { padding-right: 0; } #gfGloopyApp.gls .cd.scr-open > .cd-head { margin-right: 0; } #gfGloopyApp.gls .cd-scr:not(.is-full) { width: 100%; border-left: 0; } }
+@media (max-width: 1100px) { #gfGloopyApp.gls .cd.scr-open { padding-right: 0; } #gfGloopyApp.gls .cd-scr:not(.is-full) { top: 78px; width: 100%; border-left: 0; } }
 @media (max-width: 640px) {
-  #gfGloopyApp.gls .gls-head { padding: 0 12px; } #gfGloopyApp.gls .cd-log { padding: 16px 14px 8px; } #gfGloopyApp.gls .cd-composewrap { width: calc(100% - 28px); }
+  #gfGloopyApp.gls .cd-log { padding: 16px 16px 12px; } #gfGloopyApp.gls .cd-composewrap { width: calc(100% - 32px); }
   #gfGloopyApp.gls :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused), #gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 88%; }
   #gfGloopyApp.gls .cd-compose > textarea { font-size: 16px; }
   .gls-dlg { padding: 16px 18px 20px; }
-  .gls-cols { grid-template-columns: repeat(6, 1fr); } .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
+  .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
   .gls-in { font-size: 16px; }
   .gls-page { padding: 16px 16px 32px; } .gls-list li { gap: 8px; } .gls-list li:has(.gls-perm) { display: block; } .gls-perm { margin-top: 9px; } .gls-perm label { flex: 1; text-align: center; }
   .gls-list li[data-hook] { flex-wrap: wrap; } .gls-list li[data-hook] > div { flex: 1 0 100%; }
 }
+/* ── New Mate, and the same window to change one (2026-12-26): its figure in the colour picked, thirty critters in black, eight colours.
+   A window on a computer, the whole screen on a phone. ── */
+.gls-dlg.is-mate { width: 500px; padding: 20px 26px 24px; border-radius: 34px; background: var(--gl-hm); box-shadow: 0 24px 70px -14px #00000059; }
+html[data-theme="dark"] .gls-dlg.is-mate { background: var(--gl-bx); }
+.is-mate .gls-dh { font-size: 18px; } .is-mate .gls-dh b { font-weight: 600; white-space: nowrap; }
+.is-mate .gls-x { box-sizing: border-box; width: 42px; height: 42px; margin: 0; border: 1px solid var(--gl-rl); border-radius: 50%; background: var(--gl-hm); box-shadow: 0 6px 18px -8px #00000024; }
+html[data-theme="dark"] .is-mate .gls-x { background: none; }
+.is-mate .gls-x:hover { background: var(--gl-it); } .is-mate .gls-x svg { width: 20px; height: 20px; }
+.is-mate .gls-big { min-height: 88px; margin: 2px 0 12px; line-height: 0; }
+.is-mate .gls-cols { gap: 3px; margin: 0; } .is-mate .gls-cols label > span { height: 39px; border-radius: 14px; }
+.is-mate .gls-cols input:checked + span { background: var(--gl-sq); } .is-mate .gls-cols label:hover input:not(:checked) + span { background: color-mix(in srgb, var(--gl-sq) 50%, transparent); }
+.gls-tints { display: flex; justify-content: center; gap: 14px; min-width: 0; margin: 14px 0 4px; padding: 0; border: 0; }
+.gls-tints label { position: relative; flex: none; width: 24px; height: 24px; cursor: pointer; } .gls-tints label[data-tint="black"] { --gt: #1e1e1e; }
+.gls-tints input { position: absolute; inset: -7px; width: auto; height: auto; margin: 0; opacity: 0; cursor: pointer; }
+.gls-tints span { display: block; height: 100%; border-radius: 50%; background: var(--gt); }
+html[data-theme="dark"] .gls-tints label[data-tint="black"] span { background: #1e1e1e; box-shadow: inset 0 0 0 1.5px #8a8a8a; } html[data-theme="dark"] .gls-tints label[data-tint="black"] { --gt: #8a8a8a; }
+.gls-tints input:checked + span, html[data-theme="dark"] .gls-tints label[data-tint="black"] input:checked + span { outline: 2px solid var(--gt); outline-offset: 3px; }
+.gls-tints input:focus-visible + span { outline: 2px solid var(--gl-tx) !important; outline-offset: 5px !important; }
+.is-mate .gls-l { margin: 12px 4px 6px; font-size: 13.5px; }
+.is-mate .gls-in { padding: 10px 17px; border-color: var(--gl-rl); border-radius: 23px; background: var(--gl-hm); font-size: 16px; line-height: 1.4; }
+html[data-theme="dark"] .is-mate .gls-in { background: none; }
+.is-mate textarea.gls-in { min-height: 44px; resize: none; } .is-mate .gls-in::placeholder { opacity: 1; }
+.is-mate .gls-seg { margin: 12px 0 0; } .is-mate .gls-seg .gls-l { margin: 0 4px 6px; } .is-mate .gls-seg > div { padding: 4px; border-radius: 23px; background: var(--gl-it); }
+.is-mate .gls-seg label > span { box-sizing: border-box; height: 38px; padding: 0 8px; border-radius: 19px; font-size: 15.5px; font-weight: 500; color: var(--gl-tx); }
+.is-mate .gls-seg input:checked + span { background: var(--gl-hm); color: var(--gl-tx); box-shadow: 0 1px 4px #00000024; }
+html[data-theme="dark"] .is-mate .gls-seg input:checked + span { background: #525252; }
+.is-mate .gls-seg input:disabled + span { opacity: .35; } .is-mate .gls-seg .gls-sub { margin: 6px 4px 0; font-size: 13px; text-align: right; }
+.is-mate .gls-pill.is-wide { box-sizing: border-box; height: 50px; margin-top: 18px; padding: 0 16px; border: 0; border-radius: 25px; background: var(--gl-go); font-size: 16.5px; font-weight: 600; text-align: center; }
+html.ph .gls-veil:has(> .is-mate) { padding: 0; background: var(--gl-hm); }
+html.ph .gls-dlg.is-mate { display: flex; flex-direction: column; width: 100%; min-height: 100%; margin: 0; padding: calc(4px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(4px + max(10px, env(safe-area-inset-bottom, 0px) - 8px)) calc(20px + env(safe-area-inset-left, 0px)); border-radius: 0; background: var(--gl-hm); box-shadow: none; }
+html.ph .is-mate > * { flex: none; }
+html.ph .is-mate .gls-dh { position: relative; justify-content: center; height: 46px; margin: 0 -4px 18px; padding: 0 56px; } html.ph .is-mate .gls-x { position: absolute; left: 0; top: 0; width: 46px; height: 46px; } html.ph .is-mate .gls-x svg { width: 23px; height: 23px; }
+html.ph .is-mate .gls-big { min-height: 92px; margin: 0 0 14px; }
+html.ph .is-mate .gls-cols { grid-template-columns: repeat(8, 1fr); gap: 2px; margin: 0 -8px; } html.ph .is-mate .gls-cols label > span { height: 44px; border-radius: 15px; }
+html.ph .gls-tints { gap: 15px; margin: 16px 0 4px; } html.ph .gls-tints label { width: 28px; height: 28px; }
+html.ph .is-mate .gls-l { margin: 16px 6px 7px; font-size: 14.5px; } html.ph .is-mate .gls-in { padding: 12px 19px; border-radius: 26px; font-size: 17px; }
+html.ph .is-mate .gls-pill.is-wide { height: 56px; margin-top: auto; border-radius: 28px; font-size: 18px; } html.ph .is-mate :is(#glsJob, .mv-ed) { margin-bottom: 20px; }
+@media (max-width: 350px) { html.ph .is-mate .gls-cols svg { width: 27px; height: 27px; } html.ph .gls-tints { gap: 10px; } }
+
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }
 
 /* ── Coding it handed to Coder (gloopy-coder.js): a bubble with the Coder chat's name and how it goes ── */
@@ -338,8 +379,19 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 
 /* A big phone on its side: the row to type into the page stays in sight, whatever scrolls. (2026-12-25) */
 @media (max-height: 520px) {
+  html:not(.ph) #gfGloopyApp.gls .gls-head:not(.gls-top) { height: 54px; padding-top: 2px; } html:not(.ph) #gfGloopyApp.gls .gls-head:not(.gls-top) + .cd-log { margin-top: -54px; padding-top: 60px; }
   #gfGloopyApp.gls .cd-scr-mid { justify-content: safe center; padding-bottom: 12px; }
   #gfGloopyApp.gls .cd-scr:not(.ph-scr) .cd-scr-pic { max-width: max(160px, calc((100vh - 245px) * 1.6)); }
   #gfGloopyApp.gls .cd-scr-mid > .cd-scr-touch { position: sticky; bottom: -12px; z-index: 1; padding: 6px 0; background: var(--gl-side); }
   .cd-scr-touch .cd-web-in { flex: 1 1 160px; }
 }
+
+@media (max-height: 520px) and (max-width: 1100px) { #gfGloopyApp.gls .cd-scr:not(.is-full) { top: 54px; } }
+/* ── A CHAT, AS DRAWN (2026-12-26) ── at work, three dots where its next words will be, and the step beside them */
+#gfGloopyApp.gls .cd-secret .cd-secret-btns > button { padding: 8px 20px; font-size: 15.5px; font-weight: 500; }
+#gfGloopyApp.gls .cd-thread > .gls-dots { box-sizing: border-box; width: fit-content; max-width: 88%; min-height: 41px; margin: 0; padding: 9px 16px; gap: 11px; border-radius: 22px; background: var(--gl-it); color: var(--gl-dm); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.gls-dots.is-bare > .cd-status-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #gfGloopyApp.gls .cd-thread > .gls-dots.is-bare { position: relative; }
+.gls-dots .mg-dotsb i { width: 8px; height: 8px; opacity: 1; } .gls-dots .mg-dotsb i:nth-child(2) { opacity: .7; } .gls-dots .mg-dotsb i:nth-child(3) { opacity: .4; }
+#gfGloopyApp.gls .cd-compose > .cd-stop svg { width: 15px; height: 15px; }
+html:not(.ph) #gfGloopyApp.gls .cd-thread.cd-av-on :is(.cd-ai, .cd-user > .cd-bubble) { max-width: 100%; }
+.gls-who em.is-ok { font-weight: 700; color: var(--gl-tx); }

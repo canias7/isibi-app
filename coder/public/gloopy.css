@@ -1,4 +1,4 @@
-/* GLOOPY'S FIGURE (2026-12-24; gloopy.js): each critter in its own colour (2026-12-25), a little lighter on dark; a black one
+/* GLOOPY'S FIGURE (2026-12-24; gloopy.js): black, or in the colour picked for it, a little lighter on dark; a black one
    has a thin light edge there, as Coder's logo has. Every colour stands out 3 to 1 or more on the page and on a picked row.
    Its eyes look at the pointer (--ex, --ey: squares), glance about by themselves when it is still, and blink, each in its own
    time (--gg); the critter

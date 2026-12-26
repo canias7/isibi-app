@@ -17,7 +17,7 @@ const walk = (name, o, f) => test(name, { timeout: 300_000 }, async (t) => {
   x.phone = o.on === false;
   // (On a phone, 2026-12-25: the menu, which has what the sidebar has; and from it back into the open chat.)
   x.listed = () => p.evaluate(() => !!window.gfPhoneUI && window.gfPhoneUI.listOpen());
-  x.side = async (go) => { if (!x.phone) return go && p.click({ permissions: "#glsPerm", "": "#gfGear" }[go.slice(1)]); if (!(await x.listed())) await p.click("#gfGloopyApp #cdMenu"); if (go) { await p.click('#phNav [data-go="' + go.slice(1) + '"]'); } };
+  x.side = async (go) => { if (!x.phone) return go && p.click({ permissions: "#glsPerm", "": "#gfGear" }[go.slice(1)]); if (!(await x.listed())) await p.click("#gfGloopyApp #cdMenu"); if (go) { await p.click("#phMe button"); await p.click('.ph-sheet button:has-text("' + (go.slice(1) === "permissions" ? "Permissions" : "Settings") + '")'); } };
   x.chat = async () => { if (x.phone && (await x.listed())) await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:side", { detail: false }))); };
   x.send = async (s) => { await p.fill("#gfGloopyApp #cdIn", s); await p.press("#gfGloopyApp #cdIn", "Enter"); };
   x.see = (s, ms = 60000) => p.waitForFunction((w) => document.querySelector("#gfGloopyApp").innerText.includes(w), s, { timeout: ms });

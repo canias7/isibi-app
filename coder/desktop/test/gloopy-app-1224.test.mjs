@@ -9,7 +9,7 @@ test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a fol
   const o = start({ again: true, label: "GA1" }); assert.equal(o.error, undefined, o.error);
   assert.equal(o.offered, true); assert.match(o.empty, /Make your first Mate/); assert.deepEqual([o.form.where, o.form.cloudOff], ["local", true]); assert.equal(o.mark, true);
   // It writes first, in the texting look: nothing of Coder's, no computer icon, no "0 running tasks".
-  assert.match(o.hello.its[0], /^Hi Sam! I'm Money 👋 I'll add up your receipts/); assert.deepEqual([o.hello.box, o.hello.under, o.hello.pc, o.hello.bg, o.hello.figure, o.hello.coder], ["Message Money", "Local", false, false, true, false]); assert.match(o.hello.side, /Money[\s\S]*Hi Sam!/);
+  assert.match(o.hello.its[0], /^Hi Sam! I'm Money 👋 I'll add up your receipts/); assert.deepEqual([o.hello.box, o.hello.under, o.hello.pc, o.hello.bg, o.hello.figure, o.hello.coder], ["Ask Money", "Local", false, false, true, false]); assert.match(o.hello.side, /Money[\s\S]*Hi Sam!/);
   // The folder question in its bubble; no browser opens by itself.
   assert.deepEqual(o.card.buttons.map(slashes), ["Allow", "Always allow ~/Documents/Taxes", "Not now"]); assert.match(slashes(o.card.text), /Needs your OK\s+Open ~\/Documents\/Taxes\?/); assert.equal(o.pane, false);
   assert.equal(o.made, "Total for 2025: 41\n"); assert.equal(o.chat.mine.length, 1); assert.equal(o.chat.coder, false);

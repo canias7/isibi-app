@@ -115,6 +115,7 @@
     if (nav) { nav.hidden = !show; if (show) nav.innerHTML = ICON.team + '<span>Team</span>' + badge(m.asks); }
     gate();
     if (T.pages) T.pages.draw();
+    if (window.gfPhoneUI) window.gfPhoneUI.who();
   }
   T.draw = draw;
   // (On a phone a page that opens closes the list by itself: phone-view.js.)

@@ -155,7 +155,7 @@
     if (invited && !mfaWait()) say('To join the team, sign in with the email the invite is for.', true);
   }
   // (Four Mates look over the top of the card; gloopy.js has the figures, and may come after this file.)
-  function mates() { const m = $('gfMates'); if (m && !m.firstChild && window.gloopyHTML) m.innerHTML = ['robot', 'cat', 'coder', 'bunny'].map((k) => window.gloopyHTML(62, k)).join(''); }
+  function mates() { const m = $('gfMates'); if (m && !m.firstChild && window.gloopyHTML) m.innerHTML = ['robot', 'cat', 'coder', 'bunny'].map((k) => window.gloopyHTML(62, k + ' own')).join(''); }
   document.addEventListener('DOMContentLoaded', mates);
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
   function openSignin() { mates(); $('gfGate').classList.add('signing'); land('signin'); drawProviders(); draw(); if (!inApp || inDesktop) setTimeout(() => $('gfMail').focus(), 0); } // (on a phone the keyboard would cover the card as the app opens)

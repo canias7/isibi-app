@@ -14,6 +14,7 @@ import { getJson, updateJson } from "./coder-store.mjs";
 import { chatState } from "./gloopy-coder.mjs";
 import { keepFile } from "./gloopy-files.mjs";
 import { resultOf } from "../container/gloopy-coder.mjs";
+import { tintOf } from "../container/gloopy-chats.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
 import { M } from "./messages-config.mjs";
 
@@ -84,10 +85,10 @@ async function api(coder, who, path, body, method) {
 }
 /** (No computer free, or that Mate still at work: tried again. "Not switched on" is an answer.) */
 const later = (r) => r.paused !== true && (r.waiting === true || [0, 409, 429, 502, 503].includes(r.status));
-/** A person's own Mates, the last used first. → { status, mates: [{ id, name, shape, local? }] } */
+/** A person's own Mates, the last used first. → { status, mates: [{ id, name, shape, tint, local? }] } */
 export async function matesOf(coder, who) {
   const r = await api(coder, who, "/gloopy/chats");
-  return { status: r.status, mates: (Array.isArray(r.chats) ? r.chats : []).filter((x) => x && typeof x.id === "string").map((x) => ({ id: x.id, name: String(x.name || "Mate").slice(0, 60), shape: String((x.look && x.look.shape) || "drip").slice(0, 20), at: Number(x.at) || 0, ...(x.where === "local" ? { local: true } : {}) })) };
+  return { status: r.status, mates: (Array.isArray(r.chats) ? r.chats : []).filter((x) => x && typeof x.id === "string").map((x) => ({ id: x.id, name: String(x.name || "Mate").slice(0, 60), shape: String((x.look && x.look.shape) || "drip").slice(0, 20), ...(tintOf(x.look) !== "black" ? { tint: tintOf(x.look) } : {}), at: Number(x.at) || 0, ...(x.where === "local" ? { local: true } : {}) })) };
 }
 
 /**
