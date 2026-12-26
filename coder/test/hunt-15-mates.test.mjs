@@ -190,3 +190,15 @@ test("H15-16 the + in a Mate's box and in a group's: Camera (phones only), Photo
     const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click(".plus-menu button")]); assert.ok(fc.isMultiple());
   } finally { await phone.end(); await wide.end(); }
 });
+test("H15-17 the +: a row pressed soon after another asks for its own kinds, and the box has its own list back at the end", { skip }, async () => {
+  const { p, end } = await open();
+  // (All in one go in the page: half a second is short on a busy computer.)
+  const x = await p.evaluate(async () => {
+    const i = () => document.querySelector("#gfGloopyApp #cdFile"), now = () => ({ accept: i().getAttribute("accept"), many: i().multiple, plus: i().dataset.plus || "" }), was = now(), asked = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    addEventListener("click", (e) => { if (e.target.id === "cdFile") { asked.push(now()); e.preventDefault(); } }, true);
+    const press = (k) => { document.querySelector("#gfGloopyApp #cdAttach").click(); document.querySelector('.plus-menu [data-k="' + k + '"]').click(); };
+    press("photos"); press("files"); press("photos"); press("photos"); await wait(900); const first = now(); press("files"); await wait(900); return { was, asked, first, last: now() };
+  });
+  const photos = { accept: "image/*,video/mp4,video/quicktime,video/webm", many: true, plus: "photos" }, files = { ...x.was, plus: "files" };
+  assert.match(x.was.accept, /\.pdf/); assert.deepEqual(x.asked, [photos, files, photos, photos, files]); assert.deepEqual(x.first, x.was); assert.deepEqual(x.last, x.was); await end();
+});

@@ -26,10 +26,10 @@ function closing(first) {
   };
 }
 /**
- * Told a [ ] list piece by piece, says after each how it stands, the lists and { } inside it and what is in quotes counted: 1 still open,
+ * Told a [ ] list or a { } map piece by piece, says after each how it stands, the lists and maps inside it and what is in quotes counted: 1 still open,
  * 0 closed with nothing after it, -1 neither (something after its end, or a bracket that closes another kind).
  */
-function listEnd() {
+function flowEnd() {
   const open = []; let q = "", was = "", ended = false, wrong = false;
   return (piece) => {
     for (let i = 0; i < piece.length && !wrong; i++) {
@@ -106,6 +106,8 @@ function levels(v, deep) {
   if (v && typeof v === "object") { if (deep >= FLOW_DEEP) throw TOO_DEEP; for (const x of Object.values(v)) levels(x, deep + 1); }
   return v;
 }
+/** What opens a block of text: | or >. */
+const BLOCK = /^[|>][+-]?$/;
 const isDash = (t) => t === "-" || t.startsWith("- ");
 const keyOf = (k) => (k.startsWith('"') || k.startsWith("'") ? scalar(k) : k.trim());
 
@@ -119,7 +121,9 @@ export function yamlParse(text) {
 function parse(text) {
   const lines = [];
   for (const raw of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
-    if (!raw.trim() || /^\s*#/.test(raw)) { lines.push({ blank: true, raw }); continue; }
+    if (!raw.trim()) { lines.push({ blank: true, raw }); continue; }
+    // (`note`: how far in its # is. In a block of text it is the text's own line; elsewhere a note.)
+    if (/^\s*#/.test(raw)) { lines.push({ blank: true, raw, note: raw.search(/[^ ]/) }); continue; }
     if (/^\t/.test(raw)) return undefined;
     const indent = raw.length - raw.trimStart().length;
     lines.push({ indent, text: raw.trim(), raw, at: lines.length });
@@ -130,15 +134,19 @@ function parse(text) {
   let bad = false, deep = 0;
   const blockText = (from, indent, fold) => {
     // (The lines of a | or > block: those indented past the key, kept from the raw text.)
-    const start = L[from - 1].at + 1;
-    const out = [];
-    let j = start, cut = -1;
-    for (; j < rawAll.length; j++) {
+    const rows = [], out = []; let first = Infinity, cut = -1, over = false;
+    for (let j = L[from - 1].at + 1; j < rawAll.length; j++) {
       const r = rawAll[j];
-      if (r.blank) { out.push(""); continue; }
-      if (r.indent <= indent) break;
-      if (cut < 0) cut = r.indent;
-      out.push(r.raw.slice(cut));
+      if (!r.blank) { if (r.indent <= indent) break; if (first === Infinity) first = r.indent; }
+      rows.push(r);
+    }
+    for (const r of rows) {
+      if (!r.blank) { if (cut < 0) cut = r.indent; out.push(r.raw.slice(cut)); continue; }
+      // (A line that starts with # is text when it is as far in as the text is; one further out is a note, and so are those after it.)
+      const text = r.note > indent && !over && (cut < 0 ? r.note <= first : r.note >= cut);
+      if (text && cut < 0) cut = r.note;
+      if (r.note <= indent || (cut >= 0 && r.note < cut)) over = true;
+      out.push(text ? r.raw.slice(cut) : "");
     }
     while (out.length && out[out.length - 1] === "") out.pop();
     let used = 0;
@@ -152,9 +160,9 @@ function parse(text) {
     let v = rest, n = i + 1;
     // (A `# note` at the end of a list's line is that line's, not the rest of the list's.)
     if (/^["'[{]/.test(rest)) {
-      const flow = /^[[{]/.test(rest), closed = closing(rest[0]), standing = rest[0] === "[" ? listEnd() : () => 0; if (flow) v = noNote(rest);
+      const flow = /^[[{]/.test(rest), closed = closing(rest[0]), standing = flow ? flowEnd() : () => 0; if (flow) v = noNote(rest);
       let done = closed(v), left = standing(v); while (!done && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) { const piece = " " + (flow ? noNote(L[n++].text) : L[n++].text); v += piece; done = closed(piece); left = standing(piece); }
-      // (The ] was an inner list's, or in quotes: the lines after it are the list's too, up to its own ]. With no such lines it is as it was.)
+      // (The ] or } was an inner one's, or in quotes: the lines after it belong to it too, up to its own end. With no such lines it is as it was.)
       const from = n; while (done && left > 0 && n < L.length && (L[n].indent > indent || (/^[\]}]/.test(L[n].text) && !keyLine(L[n].text)))) { const piece = " " + noNote(L[n++].text); v += piece; left = standing(piece); }
       if (n > from && left) bad = true;
       if (!done) bad = true;
@@ -168,7 +176,7 @@ function parse(text) {
       if (i + 1 < L.length && L[i + 1].indent === indent && isDash(L[i + 1].text)) return seq(i + 1, indent);
       return [null, i + 1];
     }
-    if (/^[|>][+-]?$/.test(rest)) { const b = blockText(i + 1, indent, rest[0] === ">"); return [b.value, b.next]; }
+    if (BLOCK.test(rest)) { const b = blockText(i + 1, indent, rest[0] === ">"); return [b.value, b.next]; }
     return scalarAt(rest, i, indent);
   };
   function map(i, indent) {
@@ -188,6 +196,7 @@ function parse(text) {
     while (i < L.length && L[i].indent === indent && isDash(L[i].text)) {
       const rest = L[i].text === "-" ? "" : L[i].text.slice(2).trim();
       if (!rest) { const [v, n] = valueAfter("", i, indent); arr.push(v); i = n; continue; }
+      if (BLOCK.test(rest)) { const b = blockText(i + 1, indent, rest[0] === ">"); arr.push(b.value); i = b.next; continue; }
       if (keyLine(rest) && !/^["']/.test(rest.trim()) || /^["'][^"']*["']\s*:/.test(rest)) {
         // (`- key: value` opens a mapping whose keys line up after the dash.)
         const col = indent + (L[i].text.length - rest.length);

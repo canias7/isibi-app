@@ -15,6 +15,7 @@ const LONG = {
   "a quote over many lines": 'description: "x' + many('\n  \\"'), "a single quote over many lines": "description: 'x" + many("\n  y"), "a list over many lines": "a: [x" + many("\n  y,"), "quotes in a list": "a: [x" + many("'a") + "]", "two quotes again and again": "'" + many("''"),
   "many blocks": lines(N / 8, () => "a: |\n  b"), "many blocks on dashes": many("\n", N / 4) + many("- a: |\n"),
   "many blocks on dashes, with words": many("- a: |\n    b\n\n"), "a list of lists over many lines": "a: [x" + many(",\n  [1, 2]") + "\n]", "lists left open again and again": many("a: [[b]\n]x: 1\n"),
+  "many blocks with no key": many("- |\n  b\n"), "a block of # lines": "a: |\n  b" + many("\n  # c") + many("\n# d"), "a map of maps over many lines": 'a: {"x": 1' + many(',\n  "y": {"z": 2}') + "\n}",
 };
 test("a long line, or very many, is read in a moment, by each reader", { timeout: 60_000 }, async (t) => {
   for (const [name, x] of Object.entries(LONG)) await t.test(name, () => {
@@ -53,4 +54,20 @@ test("a list over several lines that holds another one ends at its own ]", () =>
     ["a: [[1],\n  [2]", undefined], ["a: [x, [1]\n  ] y", undefined], ["a: [x, {y]\n}", undefined], ["a: [[b]\nc: 1", { a: ["[b"], c: 1 }], ["a: [b] c]", { a: ["b] c"] }],
   ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
   assert.equal(yamlParse("a: " + "[".repeat(33) + "x\n" + "]".repeat(33)), undefined); assert.ok(yamlParse("a: " + "[".repeat(32) + "x\n" + "]".repeat(32)));
+});
+test("in a block of text a line that starts with # is text; one further out is a note", () => {
+  for (const [x, want] of [
+    ["a: |\n  #!/bin/sh\n  # say it\n  echo hi # there\nb: 1", { a: "#!/bin/sh\n# say it\necho hi # there", b: 1 }], ["- a: |\n    #!x\n    y\n  # a note\n  b: 1", [{ a: "#!x\ny", b: 1 }]], ["a: |\n  # only\nb: 1", { a: "# only", b: 1 }], ["a: |\n  # c\n    y", { a: "# c\n  y" }],
+    ["a: |\n  x\n  # end\n\n# out\nb: 1", { a: "x\n# end", b: 1 }], ["a: |\n  x\n# c\n  # d\nb: 1", { a: "x", b: 1 }], ["a: |\n   x\n # half\nb: 1", { a: "x", b: 1 }], ["a: >\n  x\n  # y\n  z", { a: "x # y z" }], ["# a\na: b\n  # c\nd: e # f", { a: "b", d: "e" }],
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+  assert.equal(frontmatterHooks("---\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: |\n            #!/usr/bin/env python3\n            print(1)\n---\nhi").Stop[0].hooks[0].command, "#!/usr/bin/env python3\nprint(1)");
+});
+test("a block of text that is a list's item, with no key", () => {
+  for (const [x, want] of [["a:\n  - |\n    one\n    b: two\n  - >-\n    x\n    y\n  - z\nc: 1", { a: ["one\nb: two", "x y", "z"], c: 1 }], ["- |\n  #!s\n  q\n- |\n- x", ["#!s\nq", "", "x"]], ["- | x", ["| x"]], ["- a|b", ["a|b"]]]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+});
+test("a map in { } over several lines may hold others, and lists", () => {
+  for (const [x, want] of [
+    ['a: {"x": {"q": 1},\n  "y": [1, {"z": 2}]\n}\nb: 1', { a: { x: { q: 1 }, y: [1, { z: 2 }] }, b: 1 }], ['a: {"x": "}", # }\n  "y": 1}', { a: { x: "}", y: 1 } }],
+    ['a: {"x": {"y": 1},\n  "z": 2', undefined], ['a: {"x": {"y": 1}\n  } z', undefined], ['a: {"x": {"y": 1}\nb: 1', { a: '{"x": {"y": 1}', b: 1 }], ["a: {b: {c: 1}, d: 2}", { a: "{b: {c: 1}, d: 2}" }],
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
 });

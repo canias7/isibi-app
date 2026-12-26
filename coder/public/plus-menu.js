@@ -9,7 +9,7 @@
     ['photos', 'Photos', '<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><circle cx="15.800" cy="9.200" r="1.700"/><path d="M3.800 16.500 8.500 11.500l7.500 7.700"/>'],
     ['files', 'Files', '<path d="M17 7.500v8.300a5 5 0 0 1-10 0V7a3.500 3.500 0 0 1 7 0v8.500a2 2 0 0 1-4 0V8.500"/>'],
   ];
-  let menu = null, from = null;
+  let menu = null, from = null, undo = null;
   function close(back) {
     if (!menu) return false;
     menu.remove(); menu = null; removeEventListener('resize', place);
@@ -27,6 +27,8 @@
   // (The input keeps its own list of kinds; each row changes it for its one press. An iPhone asked for pictures and files together
   // shows a menu of its own, so Files there asks for no pictures: its Photos row has those.)
   function pick(kind, input) {
+    // (A row pressed soon after another: the box has its own list back first, so that one is what is kept and put back.)
+    if (undo) undo();
     const i = input(); if (!i) return;
     const was = i.getAttribute('accept'), many = i.multiple;
     const docs = (was || '').split(',').filter((x) => x && !/^(image|video)\/|\.(png|jpe?g|webp|gif|heic|svg|mp4|mov|webm)$/i.test(x)).join(',');
@@ -35,7 +37,8 @@
     else if (IOS && docs) i.setAttribute('accept', docs);
     i.dataset.plus = kind;
     try { i.click(); } finally {
-      setTimeout(() => { delete i.dataset.plus; i.removeAttribute('capture'); if (was === null) i.removeAttribute('accept'); else i.setAttribute('accept', was); i.multiple = many; }, 500);
+      const t = setTimeout(() => undo(), 500);
+      undo = () => { clearTimeout(t); undo = null; delete i.dataset.plus; i.removeAttribute('capture'); if (was === null) i.removeAttribute('accept'); else i.setAttribute('accept', was); i.multiple = many; };
     }
   }
   /** Opens it over `button`, or closes it; `input()` is the box's file input as it stands when a row is pressed. */
