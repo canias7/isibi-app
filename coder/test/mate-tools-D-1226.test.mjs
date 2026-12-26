@@ -2,6 +2,8 @@
 // host and machine service with a scripted model; no network, no AI call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
 import { rig, say } from "./fixtures/mate-rig.mjs";
 import * as S from "../container/gloopy-schedule.mjs";
 import * as SS from "../src/gloopy-schedules.mjs";
@@ -136,4 +138,21 @@ test("D11 in a group, work handed to a Mate is not lost when the owner writes to
   let g = M.newGroup("group-000000000000", { name: "Team", members: ["a", "b", "c"] }, 1); g = M.personSays(g, { text: "@Ana @Cy plan it" }, mates, 2).group; g = M.takeNext(g, "m1", 3); g = M.memberDone(g, done("a", 1, [{ to: "b", ask: "Book the blue room." }]), 4);
   g = M.personSays(g, { text: "@Bea and make it cheap" }, mates, 5).group; assert.deepEqual(g.queue.map((q) => q.to), ["b", "c"], "once, in its place"); const b = M.takeNext(g, "m2", 6), said = M.groupWords(b, mates, "b"); assert.match(said, /Ana handed this to you: Book the blue room\./); assert.match(said, /make it cheap/);
   let h = M.takeNext({ ...g, queue: [{ to: "c" }, { to: "b", by: "a", ask: "Book the blue room." }] }, "m3", 7); h = M.memberDone(h, done("c", 1, [{ to: "b", ask: "Order lunch." }]), 8); assert.deepEqual(h.queue.map((q) => q.ask), ["Order lunch.", "Book the blue room."]);
+});
+
+test("D12 on this computer: a due job's own hand-overs are counted anew each time, not only until five have gone since the owner last wrote", async () => {
+  const kept = new Map(), w = { Auth: { userId: () => "u1" } }, sent = [], people = [["local-a", "Rosa"], ["local-b", "Bea"]].map(([id, name]) => ({ id, gloopy: { name, job: "", look: {} } })), read = (f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8");
+  new Function("window", "localStorage", "imp", read("mate-here.js").replace("import('/mate-core.js')", "imp()"))(w, { getItem: (k) => kept.get(k) || null, setItem: (k, v) => kept.set(k, v) }, async () => M); const L = w.gfLocalGroups; await L.ready;
+  L.on({ rows: () => people, busy: () => false, asking: () => false, message: async (id, b) => { sent.push(id); return { status: 200 }; } });
+  for (let i = 0; i < 8; i++) { L.person("local-a"); assert.equal(L.selfOf(people[0], {}).left, M.HANDS_MAX); await L.ended(people[0], { summary: "ok", handOvers: [{ to: "local-b", ask: "part " + i }] }); await new Promise((ok) => setTimeout(ok, 5)); }
+  assert.equal(sent.length, 8); const page = read("coder.js"); for (const f of ["ghScheduled(run)", "ghEvent(e)"]) assert.match(page.slice(page.indexOf("async function " + f)).slice(0, 1500), /gfLocalGroups\.person\(id\)/, f);
+});
+
+test("D13 on this computer: a file given to a group is there for each of its Mates, not only for the first to answer", async () => {
+  const w = {}, read = (f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8"), took = []; vm.runInNewContext(read("gloopy-here.js"), { window: w, document: { addEventListener() {} }, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, encodeURIComponent, decodeURIComponent, console });
+  let groups = null; w.gfLocalGroups = { ready: Promise.resolve(), words: (_id, _b, t) => t, on: (h) => { groups = h; }, gone() {} };
+  const G2 = (id) => ({ id, where: "local", folder: "/g", gloopy: { name: id, job: "", look: {}, made: 1 } }), S2 = { projects: [G2("local-a"), G2("local-b")], localQ: [] };
+  const H = w.makeGloopyHere({ S: S2, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED: null, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, saving: () => false, readB64: async () => "QQ==", turn: async (id, o) => { took.push([id, (o.items[0].att || []).length]); return true; } });
+  const f = (await H.api("/projects/local-a/files", { method: "PUT", raw: { name: "plan.pdf", size: 1 } })).data.file; assert.ok(f.id);
+  for (const id of ["local-a", "local-b"]) assert.equal((await groups.message(id, { text: "Read it", files: [f.id], passed: true })).status, 200); assert.deepEqual(took, [["local-a", 1], ["local-b", 1]]);
 });

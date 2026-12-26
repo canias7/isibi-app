@@ -4099,7 +4099,7 @@ test("GL84 (2026-11-10) found by the live test on the test copy: Mate's browser 
   assert.deepEqual([out.scheduleEdits[0].spec.every, out.scheduleEdits[0].spec.days, out.scheduleEdits[0].spec.time], ["week", ["mon", "thu"], "09:00"]);
   out = await job({ in_minutes: 30 });
   assert.equal(Number.isFinite(out.scheduleEdits && out.scheduleEdits[0] ? out.scheduleEdits[0].spec.once : NaN) || !!out.approvalRequest, true, "a one-time change is not mixed with the old repeat");
-  assert.match(GLOOPY_TOOLS.find((t) => t.function.name === "schedule").function.description, /a new time or new days alone keep the rest of when it repeats/);
+  assert.match(GLOOPY_TOOLS.find((t) => t.function.name === "schedule").function.description, /what you leave out stays, so a new time alone keeps its days/);
 });
 
 // ── THE BROWSER FIXES (owner, 2026-11-10: "yes go ahead", after the browser was checked against Grok Bot's and dots' docs) ──
