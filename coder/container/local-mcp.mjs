@@ -44,7 +44,7 @@ export const CREDENTIAL_VARS = Object.freeze(["ANTHROPIC_API_KEY", "ANTHROPIC_AU
 export const START_MS = 30_000;
 /** An unset MCP_TOOL_TIMEOUT's limit: "about 28 hours". */
 export const TOOL_MS_DEFAULT = 28 * 60 * 60 * 1000;
-const SERVERS_MAX = 50;
+export const SERVERS_MAX = 50;
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 20_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
@@ -220,8 +220,9 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
       if (s.scope === "plugin" && ends.has(e)) { row.status = "skipped"; row.why = "The same server as " + ends.get(e); }
       else if (!ends.has(e)) ends.set(e, display);
     }
+    // (One past the most a chat starts is named, not missing without a word. 2026-12-26.)
+    if (row.status === "ready" && out.filter((r) => r.status === "ready").length >= SERVERS_MAX) { row.status = "skipped"; row.why = "A chat starts at most " + SERVERS_MAX + " connectors: disable one to use this one"; }
     out.push(row);
-    if (out.length >= SERVERS_MAX) break;
   }
   return out;
 }
