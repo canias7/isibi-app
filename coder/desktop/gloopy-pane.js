@@ -13,12 +13,14 @@ const crypto = require("node:crypto");
 /** What an element is ({ name, tag, type, role, password, card, form, formAction, href, secure }). Runs in the page, `el` the element. */
 const ABOUT = `const c = el.tagName === 'LABEL' && el.control ? el.control : el, t = c.tagName;
   const field = (t === 'INPUT' && !/^(submit|button|reset|image)$/i.test(c.type)) || t === 'TEXTAREA' || t === 'SELECT';
-  const labels = c.labels ? [...c.labels].map((l) => l.innerText).join(' ') : '';
+  // (A label's own words, never the choices of the list inside it.)
+  const own = (l) => { if (!l.querySelector('select, input, textarea, button')) return l.innerText; const k = l.cloneNode(true); k.querySelectorAll('select, input, textarea, button, datalist, script, style').forEach((x) => x.remove()); return k.textContent; };
+  const labels = c.labels ? [...c.labels].map(own).join(' ') : '';
   const w = (s) => (!s ? '' : s.nodeType === 3 ? s.textContent : s.nodeType === 1 && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(s.tagName) ? s.textContent : '');
   const beside = () => String(w(c.nextSibling) || w(c.previousSibling) || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
   const at = (k) => c.getAttribute(k) || '';
   const pick = () => /^(checkbox|radio)$/i.test(c.type) ? beside() : '';
-  const name = el !== c ? el.innerText : field ? at('aria-label') || at('title') || labels || at('placeholder') || pick() || at('name') : at('aria-label') || at('title') || el.innerText || el.value || at('placeholder') || at('name') || at('alt') || '';
+  const name = el !== c ? own(el) : field ? at('aria-label') || at('title') || labels || at('placeholder') || pick() || at('name') : at('aria-label') || at('title') || el.innerText || el.value || at('placeholder') || at('name') || at('alt') || '';
   const ac = at('autocomplete').toLowerCase().split(/\\s+/);
   const attrs = [at('name'), c.id, at('data-fieldtype'), at('data-elements-stable-field-name')].join(' ').toLowerCase();
   const words = [at('aria-label'), at('placeholder'), labels].join(' ').toLowerCase(), all = attrs + ' ' + words;
@@ -62,8 +64,8 @@ const formJs = (secret) => `const all = (b) => [...b.querySelectorAll('input, te
 const HIDE_JS = "const c = el.tagName === 'LABEL' && el.control ? el.control : el; c.setAttribute('data-gloopy-secret', ''); return { ok: true };";
 /** Puts text in a box that is still what it was said to be (`kind`: a card's part, or "user"), as typing would; a list gets the option. */
 const putJs = (kind, tries, secret) => ABOUT + ` const kind = ${JSON.stringify(kind)}, tries = ${JSON.stringify(tries)};
-  const own = ['number', 'exp', 'month', 'year', 'cvc'].includes(kind);
-  if (own ? about.card !== kind : about.password || ['number', 'cvc', 'exp'].includes(about.card)) return { gone: true };
+  const ofCard = ['number', 'exp', 'month', 'year', 'cvc'].includes(kind);
+  if (ofCard ? about.card !== kind : about.password || ['number', 'cvc', 'exp'].includes(about.card)) return { gone: true };
   if (c.matches(':disabled') || c.readOnly === true) return { no: true };
   if (${secret ? "true" : "false"}) c.setAttribute('data-gloopy-secret', '');
   if (t === 'SELECT') { const o = tries.map((x) => [...c.options].find((y) => y.value === x || y.text.trim() === x)).find(Boolean); if (!o) return { none: true }; c.value = o.value; c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true }; }
@@ -72,6 +74,117 @@ const putJs = (kind, tries, secret) => ABOUT + ` const kind = ${JSON.stringify(k
   if (!ok || !c.value) { const P = t === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(c, tries[0]); c.dispatchEvent(new Event('input', { bubbles: true })); }
   c.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true };`;
 const SHOWS_JS = "const r = el.getBoundingClientRect(); return { password: el.tagName === 'INPUT' && el.type === 'password' && r.width > 0 && r.height > 0 };";
+
+// MATE'S OWN STEPS ON A PAGE (2026-12-26), as its cloud browser does them (container/gloopy-browser.mjs). They were Coder's, which has
+// other tools for the rest: Mate's Scroll moved nothing on a page that scrolls inside itself and still said "Scrolled", a date could not
+// be typed, a switched-off button was "Clicked", a card number could be typed into a card field, and the button that sends an upload was
+// never pressed. Each script runs in the page or in the frame the element is in.
+const CARD_TOLD = "that is a payment card field: you never type card details. At a checkout the owner asked for, use pay: the card goes straight into the page, from their Vault or from them.";
+const OFF_TOLD = "that is switched off on the page (disabled) for now: most often something else has to be filled in or chosen first.";
+const Q = (x) => "\u201c" + String(x == null ? "" : x) + "\u201d";
+/** Before a click: whether it is switched off, and what lies over its middle. */
+const READY_JS = ABOUT + ` { const off = c.matches(':disabled') || el.getAttribute('aria-disabled') === 'true', r = el.getBoundingClientRect();
+  let over = ''; const at = el.getRootNode().elementFromPoint ? el.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+  if (at && at !== el && !el.contains(at) && !at.contains(el) && !(c.labels && [...c.labels].some((l) => l.contains(at))) && !(at.shadowRoot)) over = String(at.getAttribute('aria-label') || at.innerText || at.tagName.toLowerCase()).replace(/\\s+/g, ' ').trim().slice(0, 80);
+  return { name: about.name, card: about.card, off, over }; }`;
+/** Text into a field: { set } when the page took it whole here, { type: true } when it is to be typed, or why not. */
+const FIELD_JS = (text) => ABOUT + ` { const text = ${JSON.stringify(text)}, kind = t === 'INPUT' ? c.type : '';
+  if (about.password) return { password: true }; if (['number', 'cvc', 'exp'].includes(about.card)) return { card: true };
+  if (/^(checkbox|radio)$/.test(kind)) return { no: 'that is a box to tick, not one to type in: use click.' };
+  if (kind === 'file') return { no: 'that is a field for a file: use upload.' };
+  if (t === 'SELECT') return { no: 'that is a list: use select.' };
+  if (!(t === 'INPUT' && !/^(submit|button|reset|image)$/.test(kind)) && t !== 'TEXTAREA' && !c.isContentEditable && !['textbox', 'searchbox', 'combobox', 'spinbutton'].includes(about.role)) return { no: "that is not a field to type in. Give the field's own number from the outline." };
+  if (c.matches(':disabled')) return { off: true };
+  if (c.readOnly === true || c.getAttribute('aria-readonly') === 'true') return { no: 'that field is read-only: nothing can be typed in it. If it opens a calendar or a list, click it and choose there.' };
+  if (/^(date|time|month|week|datetime-local|color|range|number)$/.test(kind)) {
+    const was = c.value, set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, want = kind === 'color' ? text.trim().toLowerCase() : text.trim(); c.focus(); set.call(c, want);
+    const same = kind === 'range' || kind === 'number' ? want === '' || (c.value !== '' && Number(c.value) === Number(want)) : want === '' ? true : c.value !== '' && c.value.slice(0, want.length) === want;
+    if (!same) { const now = c.value; set.call(c, was); return { no: kind === 'number' ? 'that field takes only a number, in digits. Nothing was typed.' : kind === 'range' ? 'that slider takes only a number from ' + (c.min || 0) + ' to ' + (c.max || 100) + (c.step && c.step !== '1' ? ' in steps of ' + c.step : '') + '. Nothing was changed.' : 'that field takes only its own form of writing: a date as 2026-12-31, a time as 14:30, a month as 2026-12, a week as 2026-W53, a date and time as 2026-12-31T14:30, a colour as #1a2b3c. Nothing was typed.' }; }
+    c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); return { set: true, name: about.name };
+  }
+  c.focus(); if ('value' in c && t !== 'BUTTON') { c.value = ''; c.dispatchEvent(new Event('input', { bubbles: true })); } else { const g = getSelection(), k = document.createRange(); k.selectNodeContents(c); g.removeAllRanges(); g.addRange(k); }
+  return { type: true, name: about.name }; }`;
+const HOLDS_JS = "const c = el.tagName === 'LABEL' && el.control ? el.control : el; return { v: 'value' in c && c.tagName !== 'BUTTON' ? String(c.value) : null };";
+/** A list's choice, by its words, however they are written, or its value; one of several is added. */
+const SELECT_JS = (want) => ABOUT + ` { const want = ${JSON.stringify(want)}; if (t !== 'SELECT') return { no: "that is not a list of the page's own kind: click it to open it, then click the choice" };
+  const one = (x) => String(x || '').replace(/\\s+/g, ' ').trim(), o = [...c.options], w = one(want), off = (x) => x.disabled || (x.parentElement.tagName === 'OPTGROUP' && x.parentElement.disabled), on = o.filter((x) => !off(x));
+  if (c.matches(':disabled')) return { off: true };
+  let hit = null; for (const f of [(x) => one(x.label) === w || one(x.text) === w, (x) => x.value === want, (x) => one(x.text).toLowerCase() === w.toLowerCase()]) { const m = o.filter(f); hit = m.find((x) => !off(x)) || m[0] || null; if (hit) break; }
+  const there = ' It has: ' + on.slice(0, 25).map((x) => '\u201c' + one(x.text).slice(0, 40) + '\u201d').join(', ') + (on.length > 25 ? ' and ' + (on.length - 25) + ' more' : '');
+  if (!hit || off(hit)) return { no: (hit ? 'that choice is switched off on the page now.' : 'there is no such choice in that list.') + there };
+  if (c.multiple) hit.selected = true; else c.selectedIndex = hit.index;
+  c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true }));
+  return { ok: true, name: about.name, chosen: c.multiple ? [...c.selectedOptions].map((x) => one(x.text).slice(0, 60)).slice(0, 25) : null }; }`;
+/** Most of a screen up or down, in whatever scrolls at the middle of the page; else the page; else the largest thing that can. */
+const SCROLL_JS = (dy) => `(() => { const dy = ${dy}, page = document.scrollingElement || document.documentElement, H = innerHeight, W = innerWidth;
+  const can = (e) => { if (e !== page && !/(auto|scroll|overlay)/.test(getComputedStyle(e).overflowY)) return false; return dy > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0; };
+  const mid = document.elementFromPoint(W / 2, H / 2), list = []; for (let e = mid; e; e = e.parentElement || (e.getRootNode() && e.getRootNode().host)) list.push(e);
+  list.push(page, ...[...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && e.clientHeight > 100 && e.clientWidth > 100).sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth).slice(0, 20));
+  for (const e of list) { if (!can(e)) continue; const was = e.scrollTop; e.scrollBy({ top: Math.sign(dy) * Math.min(Math.abs(dy), Math.max(100, (e === page ? H : e.clientHeight) - 60)), behavior: 'instant' }); if (e.scrollTop !== was) return { moved: true }; }
+  return { moved: false, frame: !!(mid && /^I?FRAME$/.test(mid.tagName)) }; })()`;
+/** The page's file field for a button that opens one: itself, its label's, one inside or beside it, or the page's only one. Its number. */
+const FILE_JS = (prefix) => `const isFile = (x) => x && x.tagName === 'INPUT' && x.type === 'file'; let f = isFile(el) ? el : isFile(el.control) ? el.control : null;
+  for (let n = el, i = 0; !f && n && i < 5; n = n.parentElement, i++) { const all = [...n.querySelectorAll('input[type=file]')]; if (all.length === 1) f = all[0]; else if (all.length) break; }
+  if (!f) { const all = [...document.querySelectorAll('input[type=file]')]; if (all.length === 1) f = all[0]; }
+  if (!f) return { none: true }; if (!f.dataset.cdref) f.dataset.cdref = ${JSON.stringify(prefix)} + 'e' + (window.__cdRefN = (window.__cdRefN || 0) + 1); return { ref: f.dataset.cdref };`;
+
+/** `P`: the pane's own ways with a page, as makeGloopyPane's, and run(v, js), point(v, ref), mouse(v, x, y), hover, insert(v, text), wheel(v, dy), upload(v, ref, id), note(v, words), look(v, did), noPassword(v), wait(ms). */
+function makeGloopySteps(P) {
+  const gone = () => new Error("there is no element for that number on the page now: look again and use a number from the latest outline");
+  const inRef = async (v, ref, js) => { const r = await P.inRef(v, ref, js); if (!r || r.missing) throw gone(); return r; };
+  const words = (t) => { const s = String(t).replace(/\s+/g, " ").trim(); return Q(s.length > 60 ? s.slice(0, 60) + "\u2026" : s); };
+  async function click(v, ref) {
+    const p = await P.point(v, ref), r = await inRef(v, ref, READY_JS);
+    if (r.off) throw new Error(OFF_TOLD);
+    if (r.over) P.note(v, "Something else (" + Q(r.over) + ") lies over that spot, so the click may have gone to it: look whether it did what you meant.");
+    await P.mouse(v, p.x, p.y);
+    return r.name || ref;
+  }
+  return {
+    click: async (v, a) => P.look(v, "Clicked " + Q(await click(v, a.ref))),
+    hover: async (v, a) => { const p = await P.point(v, a.ref), r = await inRef(v, a.ref, ABOUT_JS); await P.hover(v, p.x, p.y); return P.look(v, "Hovered over " + Q(r.name || a.ref)); },
+    async type(v, a) {
+      if (typeof a.text !== "string") throw new Error("give text: what to type");
+      const at = /^f\d+e/.test(a.ref) ? await P.point(v, a.ref) : null, r = await inRef(v, a.ref, FIELD_JS(a.text));
+      if (r.password) await P.passwordTold();
+      if (r.card) throw new Error(CARD_TOLD);
+      if (r.off) throw new Error(OFF_TOLD);
+      if (r.no) throw new Error(r.no);
+      if (r.type) {
+        // (A field in a frame is clicked first: a frame of another site can't take the focus by itself.)
+        if (at) { await P.mouse(v, at.x, at.y); await inRef(v, a.ref, FIELD_JS(a.text)); }
+        await P.noPassword(v);
+        if (a.text) await P.insert(v, a.text); else await P.press(v, "Delete");
+        const got = await P.inRef(v, a.ref, HOLDS_JS).catch(() => null), n = got && typeof got.v === "string" ? got.v.length : -1;
+        if (n >= 0 && n < a.text.length && a.text.startsWith(got.v)) P.note(v, n ? "The field took only the first " + n + " of the " + a.text.length + " characters: that is the most it holds." : "The field kept nothing of what was typed.");
+      }
+      if (a.submit === true) await P.press(v, "Enter");
+      return P.look(v, "Typed " + words(a.text) + " into " + Q(r.name || a.ref) + (a.submit === true ? " and pressed Enter" : ""));
+    },
+    async select(v, a) {
+      const r = await inRef(v, a.ref, SELECT_JS(String(a.option == null ? "" : a.option)));
+      if (r.off) throw new Error(OFF_TOLD);
+      if (r.no) throw new Error(r.no);
+      if (r.chosen) P.note(v, "This list takes several. Chosen now: " + r.chosen.map(Q).join(", ") + ". To have only one, click that one.");
+      return P.look(v, "Chose " + Q(a.option) + " in " + Q(r.name || a.ref));
+    },
+    async scroll(v, a) {
+      const up = a.direction === "up", r = await P.run(v, SCROLL_JS(up ? -700 : 700)).catch(() => null);
+      if (r && r.moved) await P.wait(150);
+      else if (r && r.frame) await P.wheel(v, up ? 1 : -1);
+      else P.note(v, "Nothing scrolled: this is " + (up ? "the top" : "the end") + " of the page, or the page doesn't scroll.");
+      return P.look(v, "Scrolled " + (up ? "up" : "down"));
+    },
+    async upload(v, a) {
+      const r = await inRef(v, a.ref, FILE_JS((/^f\d+/.exec(String(a.ref)) || [""])[0]));
+      if (r.none) throw new Error("that opens no field for a file on this page: give the number of the page's file field or its upload button (some pages show it only after a click)");
+      const seen = await P.upload(v, r.ref, String(a.staged || ""), String(a.at || ""));
+      if (!a.submit_ref) return seen;
+      const name = await click(v, String(a.submit_ref));
+      return P.look(v, "Uploaded " + String(a.name || "the file") + " and clicked " + Q(name));
+    },
+  };
+}
 
 /** A strong password: at least one of each kind, from the system's own random source. */
 function newPassword(length = 20, symbols = true) {
@@ -195,4 +308,4 @@ function makeGloopyPane(P, { vault, secretFields }) {
   };
 }
 
-module.exports = { makeGloopyPane, newPassword, ABOUT_JS, formJs, putJs, HIDE_JS };
+module.exports = { makeGloopyPane, makeGloopySteps, CARD_TOLD, newPassword, ABOUT_JS, formJs, putJs, HIDE_JS };

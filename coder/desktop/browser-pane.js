@@ -189,10 +189,12 @@ const DEEP_JS = `
 // •••••• (card numbers in the page's text are blanked after: redactCardText).
 // `prefix`: a frame's refs begin with its own number ("f1e5"). `frames`: each frame is a line the pane then fills in (FRAME_MARK
 // and its number among the page's frames). `max`: the most characters.
-const OUTLINE_MAX = 20000, OUTLINE_FULL = 2000000, FRAME_OUTLINE_MAX = 6000, FRAME_MARK = "\u0001";
-const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX } = {}) => `(() => {
-  const MAX = ${Number(max)}; let n = 0, size = 0; const out = [];
-  const put = (l) => { out.push(l); size += l.length + 1; };
+const MATE_OUTLINE = 10500, OUTLINE_MAX = 20000, OUTLINE_FULL = 2000000, FRAME_OUTLINE_MAX = 6000, FRAME_MARK = "\u0001";
+// `near` (Mate's, 2026-12-26): of a page longer than that, the part in view and what is around it, with the lines left out said; from the
+// top, the rest of a long page never had a number to click, however far it was scrolled.
+const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX, near = false } = {}) => `(() => {
+  const MAX = ${near ? 1500000 : Number(max)}; let n = 0, size = 0, here = null; const out = [], rows = [];
+  const put = (l) => { out.push(l); size += l.length + 1; ${near ? "if (here) { const b = here.getBoundingClientRect(); rows.push({ l, d: /^ */.exec(l)[0].length, seen: b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth, on: false }); }" : ""} };
   ${DEEP_JS}
   const secret = ${SECRET_JS}, secretName = ${SECRET_NAME_JS}, cardSpans = ${cardSpans.toString()};
   // (A card number split over several elements, "4111" "1111" …: one line of the element's words, blanked after.)
@@ -221,7 +223,7 @@ const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX } = {}) => `
     for (const c of kidsOf(el)) {
       if (size > MAX) return;
       if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(c.tagName) || !vis(c)) continue;
-      const pad = '  '.repeat(depth);
+      const pad = '  '.repeat(depth); here = c;
       if (${frames ? "true" : "false"} && (c.tagName === 'IFRAME' || c.tagName === 'FRAME')) { put(pad + '- iframe "' + String(c.getAttribute('title') || c.getAttribute('aria-label') || c.getAttribute('name') || '').replace(/\\s+/g, ' ').replace(/"/g, "'").trim().slice(0, 120) + '" ' + '\u0001' + frameNo(c) + '\u0001'); continue; }
       const r = role(c);
       if (r) {
@@ -248,6 +250,15 @@ const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX } = {}) => `
   };
   walk(document.body || document.documentElement, 0);
   const t = out.join('\\n');
+  ${near ? `if (t.length > ${Number(max)} && rows.some((r) => r.seen)) {
+    let left = ${Number(max)}; const up = []; for (const r of rows) { while (up.length && up[up.length - 1].d >= r.d) up.pop(); r.p = up[up.length - 1] || null; up.push(r); }
+    const keep = (r) => { const need = []; for (let p = r; p && !p.on; p = p.p) need.push(p); const k = need.reduce((a, x) => a + x.l.length + 1, 0); if (k > left) return false; left -= k; for (const x of need) x.on = true; return true; };
+    const main = rows.map((r, i) => i).filter((i) => rows[i].seen), mid = main[Math.floor(main.length / 2)];
+    let ok = true; for (const i of main) if (!(ok = keep(rows[i]))) break;
+    if (ok) for (let i = mid; i < rows.length; i++) if (!keep(rows[i])) break;
+    if (left > 200) for (let i = mid; i >= 0; i--) if (!keep(rows[i])) break;
+    const cut = []; let gap = 0; for (let i = 0; i <= rows.length; i++) { const r = rows[i]; if (r && !r.on) { gap++; continue; } if (gap) cut.push((r ? ' '.repeat(r.d) : '') + '[' + gap + (gap === 1 ? ' line' : ' lines') + ' of the page left out here: scroll to see what is ' + (i > mid ? 'below' : 'above') + ']'); gap = 0; if (r) cut.push(r.l); }
+    return cut.join('\\n'); }` : ""}
   return t.length > MAX ? t.slice(0, MAX) + '\\n[the outline goes on]' : t || '(the page shows nothing)';
 })()`;
 const OUTLINE_JS = outlineJs();
@@ -414,6 +425,7 @@ const within = (p, ms, over) => { let t; return Promise.race([Promise.resolve(p)
 const oneLine = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 // (An agent from before the question below never gives a yes with its typing: it is told to leave the box to the person.)
 const PASSWORD_TOLD = "that would go into a password field, and the owner has not said yes to that for this field, so nothing was typed. Click the password field, then type in a step of its own: the owner is asked then. Or ask the owner to type it in the Browser pane.";
+const MATE_PASSWORD = "that is a password field: you never type a password. When the owner should sign in, use sign_in: they type it themselves, or a login they saved is filled in.";
 const PASSWORD_MOVED = { gone: "the page or its password field changed after the owner was asked, so nothing was typed. Look at the page again; typing there asks the owner again.", moved: "another field has the focus now, not the password field the owner was asked about, so nothing was typed. Click the password field and try again; the owner is asked again." };
 /** Keys that put nothing in a box: moving on, sending, giving up. Any other key, a shortcut such as ctrl+v too, changes what it holds. */
 const PLAIN_KEYS = /^(?:Enter|Tab|Escape|Arrow(?:Up|Down|Left|Right)|PageUp|PageDown|Home|End|F(?:[1-9]|1[0-2]))$/;
@@ -444,7 +456,7 @@ function sideSize(content) {
 // Tab ids are 1 to TABS_MAX, the lowest free one, as Coder's tabId takes them. A chat has at most TABS_MAX tabs.
 const TABS_MAX = 10;
 // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
-const { makeGloopyPane } = require("./gloopy-pane.js");
+const { makeGloopyPane, makeGloopySteps, ABOUT_JS, CARD_TOLD } = require("./gloopy-pane.js");
 const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
 // A HELPER'S OWN TABS (2026-12-22, tool-by-tool O-BR3): each of a chat's helpers has a set of tabs of its own, so none of the others'
 // can be seen, used or closed by it, nor its by them; never on screen, so the person's place and focus stay theirs. They go when it ends.
@@ -592,7 +604,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
     // (`trail`: each page this tab went to, so a step's answer can say every site it may hold something of: sitesOf.)
-    wc.on("did-navigate", (_e, url) => { t.gone = false; t.hist = ""; wentTo(t, String(url || "")); if (t.hand === "person") { t.by = ""; mayOpen(s, siteName(url)); } if (!live()) return; t.frameNos.clear(); place(); tell(s); });
+    wc.on("did-navigate", (_e, url, code, words) => { t.status = Number(code) >= 400 ? Number(code) + (words ? " " + oneLine(words, 60) : "") : ""; t.gone = false; t.hist = ""; wentTo(t, String(url || "")); if (t.hand === "person") { t.by = ""; mayOpen(s, siteName(url)); } if (!live()) return; t.frameNos.clear(); place(); tell(s); });
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
     // (A frame's own steps are steps of the tab's history too.)
     wc.on("did-navigate-in-page", () => { if (live()) tell(s); });
@@ -822,7 +834,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     t.dialog = null;
     const yes = d.type !== "alert" && t.sayYes === true && t.busy > 0, ok = yes || d.type === "alert";
     if (yes) t.sayYes = false;
-    note(t, yes ? "The page asked: " + JSON.stringify(d.message) + ". It was answered OK." : ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.", d.from, "A page on " + (hostOf(d.from) || "another site") + " showed " + (ok ? "an alert. It was closed." : "a question. It was answered Cancel.") + " Its words are not given: the tab is not on that site now.");
+    note(t, yes ? "The page asked: " + JSON.stringify(d.message) + ". It was answered OK." : ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel" + (isGloopy(t.set && t.set.folder) ? ". If the owner wants that done, do the step again with confirm: true." : ": Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane."), d.from, "A page on " + (hostOf(d.from) || "another site") + " showed " + (ok ? "an alert. It was closed." : "a question. It was answered Cancel.") + " Its words are not given: the tab is not on that site now.");
     cdp(t.wc, "Page.handleJavaScriptDialog", { accept: ok }).catch(() => {});
     // (Electron's own box for it, if it is already up, goes too: otherwise it stays over the app's window.)
     setTimeout(() => { try { t.wc.emit("-cancel-dialogs"); } catch { /* gone */ } }, 0);
@@ -960,7 +972,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const sites = sitesOf(v);
     if (!(await alive(v, ALIVE_MS))) throw new Error(FROZEN);
     const max = full ? OUTLINE_FULL : OUTLINE_MAX;
-    const read = () => run(v, outlineJs({ frames: true, max }));
+    const mate = isGloopy(v.set && v.set.folder);
+    const read = () => run(v, outlineJs({ frames: true, max: mate ? MATE_OUTLINE : max, near: mate }));
     let outline = String(await read().catch(async () => { await wait(300); await settle(v.wc); return read(); }).catch((e) => "(the page could not be read: " + String((e && e.message) || e) + ")"));
     const frames = [];
     if (outline.includes(FRAME_MARK)) {
@@ -973,7 +986,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           if (!m) { parts.push(line.replaceAll(FRAME_MARK, "")); continue; }
           const rec = childAt(recs, parent, Number(m[3]));
           if (!rec) { parts.push(m[1] + m[2]); continue; }
-          const inner = depth < 5 ? await run(v, outlineJs({ prefix: "f" + rec.n, frames: true, max: full ? max : FRAME_OUTLINE_MAX }), rec).catch(() => "") : "";
+          const inner = depth < 5 ? await run(v, outlineJs({ prefix: "f" + rec.n, frames: true, max: full ? max : FRAME_OUTLINE_MAX, near: mate }), rec).catch(() => "") : "";
           const said = await fill(stayed(rec) ? String(inner || "(the frame did not answer)") : "(this frame went to another page while it was read: read the page again)", rec, depth + 1);
           if (rec.own) { parts.push(m[1] + m[2] + ":", ...said.split("\n").map((l) => m[1] + "  " + l)); continue; }
           parts.push(m[1] + m[2] + " [frame f" + rec.n + " of " + (rec.host || "another site") + "]");
@@ -989,6 +1002,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (!full) try { const c = await secretCapture(v, undefined, cover); pics = c.pics; const img = masked(cssPicture(v, c.img), c); const got = img && !(typeof img.isEmpty === "function" && img.isEmpty()); shot = got ? img.toJPEG(70).toString("base64") : ""; if (got && thumb) small = thumbOf(img); } catch { shot = ""; }
     // (No picture, said plainly, never a blank one: for example while the app's window is minimized. The outline still holds the page.)
     const none = shot || full ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
+    // (A site that answered with an error, said: its page is often blank. Mate's.)
+    if (mate && v.status) { note(v, "The site answered with an error: " + v.status + "."); v.status = ""; }
     const x = extras(v, sites());
     return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + (x.news ? "\n" + x.news.join("\n") : "") + "\n\n" + outline + none, shot, ...(small ? { thumb: small } : {}), ...(frames.length ? { frames } : {}), ...(pics.length ? { pics } : {}), ...x, urls: sites() };
   }
@@ -1381,6 +1396,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
       if (kind === "back") return goHistory(v, "back");
       if (kind === "screenshot") return look(v, "Took a screenshot", { thumb: true, cover: a.cover });
       const ref = String(a.ref || "");
+      // (Mate's own way of these: gloopy-pane.js makeGloopySteps.)
+      if (isGloopy(folder) && Object.hasOwn(GS, kind)) return GS[kind](v, { ...a, ref });
+      if (kind === "press" && isGloopy(folder) && typesText(a.key)) { const f = await reach(v, () => focusJs(ABOUT_JS)).catch(() => null); if (f && f.value && f.value.password) throw new Error(MATE_PASSWORD); if (f && f.value && ["number", "cvc", "exp"].includes(f.value.card)) throw new Error(CARD_TOLD); }
       if (kind === "click") { const p = await point(v, ref); spot(v, [p.x, p.y]); await mouse(wc, p.x, p.y); return look(v, "Clicked " + ref); }
       if (kind === "hover") { const p = await point(v, ref); await moveTo(wc, p.x, p.y); return look(v, "Hovered over " + ref); }
       if (kind === "type") {
@@ -1618,6 +1636,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // (Every answer passes here: the sites it may hold something of go with it (sitesOf), and a password or card number that a box on the
   // page holds, or held, is taken out of its words: browser-secrets.js. 2026-12-22, BR1 and BR12.)
   const GP = makeGloopyPane({ inRef, frameOfRef, hostOf, passwordBox, passwordType, remember: (v, texts) => SEC.remember(v, { secretValues: texts }), press: (v, key) => press(v.wc, key), click: async (v, ref) => { const p = await point(v, ref); await mouse(v.wc, p.x, p.y); }, settle: async (v) => { await wait(400); await settle(v.wc); await wait(200); } }, { vault: (body) => Promise.resolve().then(() => gloopy.vault(body)), secretFields: MASK_FIELDS });
+  const GS = makeGloopySteps({ inRef, run, point, note, look, noPassword, wait, passwordTold: () => { throw new Error(MATE_PASSWORD); }, press: (v, key) => press(v.wc, key), insert: (v, text) => insert(v.wc, text), mouse: (v, x, y) => { spot(v, [x, y]); return mouse(v.wc, x, y); }, hover: (v, x, y) => moveTo(v.wc, x, y), wheel: (v, n) => { const b = viewSize(v) || { width: 800, height: 600 }; return wheel(v.wc, Math.round(b.width / 2), Math.round(b.height / 2), 0, n, 6); }, upload: (v, ref, id, at) => upload(v, ref, [id], at) });
   const GLOOPY_OPS = ["describeFull", "hideBox", "vault"];
   async function gloopyOp(s, op, a, lane) {
     const v = !(Number(lane) || 0) && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, (Number(lane) || 0) + 1);

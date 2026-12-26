@@ -291,12 +291,14 @@ export const NO_CLOUD_FILES = "error: in a chat on this computer there is nothin
  */
 export function makeGloopyBrowser(ask) {
   const err = (e) => String((e && e.message) || e).slice(0, 300);
+  // (The pane's words are Coder's, whose tools have other names: Mate looks again, and has one tab at a time. 2026-12-26.)
+  const mates = (e) => new Error(String((e && e.message) || e).replace(/read_page again/g, "look again and use a number from the latest outline").replace(/wait and read_page, or go elsewhere/, "wait and look again, or open another address").replace(/Wait and try again, use another tab, or navigate this tab to a page \(that ends the stuck one\)\./, "Wait a moment and look again, or open its address again: that starts it afresh, without what was typed in it.").replace(/, or use another tab\b/, "").replace(/ \((?:it is a|give) [^)]*upload_image[^)]*\)/, ""));
   const make = (helper = "") => {
     const say = (op, a, lane = 0) => ask(op, a || {}, lane, helper);
-    let at = 1;
+    let at = 1; const from = new Map(); // (each tab a link opened → the one it came from)
     const tabs = async () => { const t = await say("tabs").catch(() => null); return t && Array.isArray(t.tabs) ? t.tabs.map((x) => Number(x.id)) : []; };
     // (The tab it is in, or, closed since, the one on screen.)
-    const lane = async () => { const t = await say("tabs").catch(() => null), ids = t && Array.isArray(t.tabs) ? t.tabs.map((x) => Number(x.id)) : []; if (ids.length && !ids.includes(at)) at = Number(t.sel) || ids[0]; if (!ids.length) at = 1; return at - 1; };
+    const lane = async () => { const t = await say("tabs").catch(() => null), ids = t && Array.isArray(t.tabs) ? t.tabs.map((x) => Number(x.id)) : []; if (ids.length && !ids.includes(at)) at = ids.includes(from.get(at)) ? from.get(at) : Number(t.sel) || ids[0]; if (!ids.length) at = 1; return at - 1; };
     const told = async (r, k) => {
       const { downloads, frames, opened: _o, ...rest } = r || {};
       let text = String(rest.text || "");
@@ -311,14 +313,25 @@ export function makeGloopyBrowser(ask) {
     };
     const act = async (a) => {
       const { keep: _keep, full: _full, ...rest } = a || {}, k = await lane();
-      const r = (await say("act", rest, k)) || {}, first = await told(r, k), next = (Array.isArray(r.opened) ? r.opened : []).map(Number).filter(Boolean).pop();
+      let r;
+      try { r = (await say("act", rest, k)) || {}; } catch (e) {
+        // (Back on the first page of a tab a link opened: that tab closes, and it is on the page with the link again. 2026-12-26.)
+        const home = from.get(k + 1);
+        if (rest.action !== "back" || !home || !/there is no page to go back to/.test(String(e && e.message)) || !(await tabs()).includes(home)) throw mates(e);
+        const c = await say("cc", { op: "closeTab", tabId: k + 1 }, k).catch(() => null);
+        if (!c || !c.closed) throw mates(e);
+        from.delete(k + 1); at = home;
+        const back = await told(await say("act", { action: "look" }, home - 1).catch((x) => { throw mates(x); }), home - 1);
+        return { ...back, text: "Did: Went back\nThat page was in a tab of its own, which is closed now: this is the page it was opened from.\n" + back.text.replace(/^Did: [^\n]*\n/, "") };
+      }
+      const first = await told(r, k), next = (Array.isArray(r.opened) ? r.opened : []).map(Number).filter(Boolean).pop();
       if (!next || !(await tabs()).includes(next)) return first;
-      at = next;
+      from.set(next, at); at = next;
       const look = await say("act", { action: "look" }, next - 1).then((x) => told(x, next - 1), (e) => ({ text: "The new tab could not be read: " + err(e) }));
       const given = [...(first.given || []), ...(look.given || [])];
       return { ...first, ...look, ...(given.length ? { given } : {}), text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
     };
-    const describe = async (ref) => { const d = (await say("describeFull", { ref: String(ref || "") }, await lane())) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
+    const describe = async (ref) => { const d = (await say("describeFull", { ref: String(ref || "") }, await lane()).catch((e) => { throw mates(e); })) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
     return { say, act, describe, lane };
   };
   const main = make(), helpers = new Map();

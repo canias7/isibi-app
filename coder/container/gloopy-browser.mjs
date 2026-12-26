@@ -69,7 +69,8 @@ export function fileNameOf(raw, fallback = "download") {
   return fitName(s) || fallback;
 }
 /** The most of a page's outline one answer carries (a big page's goes on past it; the screenshot shows what is in view). */
-export const OUTLINE_MAX = 20000;
+/** (What the turn passes on of one answer is a little more than this: longer ones lost their middle on the way. 2026-12-26.) */
+export const OUTLINE_MAX = 10500;
 export const VIEW = Object.freeze({ width: 1280, height: 800 });
 /**
  * A LONG PAGE'S OUTLINE (2026-12-26): it always began at the top, so what is past OUTLINE_MAX could be seen on the picture, but had no
