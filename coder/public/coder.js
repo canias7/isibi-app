@@ -17678,7 +17678,7 @@
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
-    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) + (ans.length > 8000 ? '…' : '') : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(whole && ans.length > 8000 ? { cut: true } : {}), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
   // A PLAN APPROVED BY VOICE (2026-12-21, tool-by-tool O-PM1, option C): into the mode the person named ("approve in Auto":
   // approve_plan's `mode`, "auto" or "manual"); with none named, back to the mode the chat was in before planning (the one its
