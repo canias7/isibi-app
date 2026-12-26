@@ -243,7 +243,7 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 /** What the page is shown of a connector: never its sign-in. */
 export function connectorOut(c, uid = "", now = Date.now()) {
   const k = catalogEntryOf(c.url);
-  return { id: c.id, name: c.name, url: c.url, ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - (Number(c.at) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -1423,10 +1423,27 @@ export async function lookLogo(bucket, uid, id, { icons = null, again = false, f
     const name = got && !same ? await keepLogo(bucket, uid, got) : "";
     let kept = false;
     // (Removed, or its address changed, meanwhile: our copy goes again.)
-    try { kept = !!(await changeConnector(bucket, uid, id, (x) => { if (x.url !== c.url) return false; x.logoLook = { at: now, said, sum: sum || (was && x.logoName ? was.sum : "") }; if (name) x.logoName = name; return undefined; })); }
+    try { kept = !!(await changeConnector(bucket, uid, id, (x) => { if (x.url !== c.url) return false; delete x.logoAsk; x.logoLook = { at: now, said, sum: sum || (was && x.logoName ? was.sum : "") }; if (name) x.logoName = name; return undefined; })); }
     finally { if (name && !kept) await dropLogo(bucket, uid, name); }
     return kept && !!name;
   } catch (e) { console.log("connector logo: " + String((e && e.message) || e).slice(0, 120)); return false; }
+}
+
+/**
+ * THE CUSTOM ONES NOBODY EVER LOOKED FOR (on the list since before logos; 2026-12-26): looked for once when their person opens the
+ * list, LOOKS_MAX at an opening and LANES at a time (each look has findLogo's own limits; the Worker has half a minute after its
+ * answer). `unlooked`: which, for the answer to say so; `lookUnlooked`: after it. `logoAsk` is written on each before its look, so
+ * the page asking again, or another one opened, starts no second; one that never finished may be looked for again LOGO_AGAIN_MS later.
+ */
+export const LOOKS_MAX = 6, LOGO_AGAIN_MS = 60 * 60_000, LANES = 3;
+const neverLooked = (c, now) => !c.logoLook && !catalogEntryOf(c.url) && !logoOf(c.url) && now - (Number(c.at) || 0) >= LOGO_SOON_MS && now - (Number(c.logoAsk) || 0) >= LOGO_AGAIN_MS;
+export const unlooked = (list, now = Date.now()) => list.filter((c) => neverLooked(c, now)).slice(0, LOOKS_MAX).map((c) => c.id);
+export async function lookUnlooked(bucket, uid, ids, { fetchFn = fetch, now = Date.now() } = {}) {
+  try {
+    let mine = [];
+    await changeConnectors(bucket, uid, (list) => { const l = list.filter((c) => ids.includes(c.id) && neverLooked(c, now)); for (const c of l) c.logoAsk = now; mine = l.map((c) => c.id); return l.length ? undefined : false; });
+    await Promise.all(Array.from({ length: LANES }, async () => { for (let id; (id = mine.shift());) await lookLogo(bucket, uid, id, { fetchFn, now }); }));
+  } catch (e) { console.log("connector logos: " + String((e && e.message) || e).slice(0, 120)); }
 }
 
 export async function removeConnector(bucket, uid, id) {

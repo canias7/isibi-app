@@ -174,8 +174,7 @@ test("CL8 a hosting company's icon is never the tool's: on a shared host only th
 
 test("CL9 looked for once: not at each refresh, nor after finding nothing; again when its server says other icons, a day apart; the new logo has a new address and the old copy goes", async () => {
   const w = web({ "https://acme.com/": page(link("/i.png")), "https://acme.com/i.png": A }), x = worker(w), DAY = MCP.LOGO_DAY_MS, now = Date.now(), look = (o, at = now) => MCP.refreshTools(x.env, x.bucket, UID, { fetchFn: w.fetchFn, now: at, force: true, logos: true, ...o });
-  // (On the list since before: no logo until its tools are read again.)
-  await x.list((l) => { l.push({ id: "cold00001", name: "Acme", url: "https://mcp.acme.com/mcp", auth: "none", status: "ok", tools: [], at: 5 }); }); assert.deepEqual([(await x.one()).logo, (await x.one()).logoSoon], [undefined, undefined]); assert.equal(w.asked().length, 0);
+  await x.list((l) => { l.push({ id: "cold00001", name: "Acme", url: "https://mcp.acme.com/mcp", auth: "none", status: "ok", tools: [], at: 5 }); });
   await look(); const first = (await x.one()).logo, asks = w.asked().length; assert.ok(first); await look({}, now + DAY * 5); await look({}, now + DAY * 6); assert.equal(w.asked().length, asks, "once");
   w.icons = [{ src: data(B) }]; await look({}, now + DAY * 7); const second = (await x.one()).logo; assert.ok(second && second !== first); assert.equal(x.pics().length, 1); assert.equal((await x.raw("GET", first, null, null)).status, 404); assert.ok(Buffer.from(await (await x.raw("GET", second, null, null)).arrayBuffer()).equals(B));
   w.icons = [{ src: data(A) }]; await look({}, now + DAY * 7 + 1000); assert.equal((await x.one()).logo, second, "a server that changes them all the time is asked once a day"); await look({}, now + DAY * 8 + 1000); assert.notEqual((await x.one()).logo, second);
@@ -218,6 +217,37 @@ test("CL13 a team's place has its own copy, not shown once the place is shut; Ma
   const x = worker(w, b); await x.add(); await x.settle(); assert.equal(x.pics().length, 2); const c = (await MCP.readConnectors(b, UID))[0]; assert.equal(MCP.badgeOf(UID, c).logo, (await x.one()).logo); assert.equal(MCP.badgeOf(UID, c).custom, true);
 });
 
+const OLD = (id, host, more) => ({ id, name: id, url: "https://mcp." + host + "/mcp", auth: "none", status: "ok", tools: [], at: 5, ...more });
+test("CL14 on the list since before logos: looked for once when the list is opened, after the answer, which says it is coming; not again however often it is opened", async () => {
+  const w = web({ "https://acme.com/favicon.ico": ico(A) }), f = w.fetchFn; let go; const gate = new Promise((r) => { go = r; }); w.fetchFn = async (...a) => { await gate; return f(...a); }; const x = worker(w);
+  await x.list((l) => { l.push(OLD("cold00001", "acme.com"), OLD("cold00002", "none.example"), OLD("clinear01", "x.y", { url: MCP.CATALOG.find((k) => k.name === "Linear").url }), OLD("cseen0001", "seen.example", { logoLook: { at: 1, said: "", sum: "" } })); });
+  const all = async () => (await x.ask("GET", "/connectors")).connectors, first = await all(); assert.deepEqual(first.map((c) => c.logoSoon), [true, true, undefined, undefined]); assert.equal(w.asked().length, 0, "the answer waits for nothing"); assert.equal(x.later.length, 1);
+  // (Its page asks again while the look goes on, and another page is opened: one look.)
+  await new Promise((r) => setTimeout(r, 5)); assert.deepEqual((await all()).map((c) => c.logoSoon), [true, true, undefined, undefined]); await all(); assert.equal(x.later.length, 1); go(); await x.settle();
+  assert.equal(w.asked().filter((u) => u === "https://acme.com/favicon.ico").length, 1); const n = w.asked().length, now = await all(); assert.ok(now[0].logo); assert.deepEqual(now.map((c) => c.logoSoon), [undefined, undefined, undefined, undefined]);
+  await x.settle(); await all(); await x.settle(); assert.equal(w.asked().length, n); assert.equal(x.pics().length, 1); assert.ok(!w.asked().some((u) => /linear|seen\.example/.test(u))); assert.ok(!/logoAsk/.test(JSON.stringify([now, await MCP.readConnectors(x.bucket, UID)])));
+});
+test("CL15 opened with many: a few at a time, the others at the next openings; one just added is left to its own look; one never finished is looked for again an hour later; nothing started without time after the answer", async () => {
+  let on = 0, most = 0; const w = web({}), f = w.fetchFn; w.fetchFn = async (...a) => { on++; most = Math.max(most, on); await new Promise((r) => setTimeout(r, 1)); on--; return f(...a); };
+  const x = worker(w); await x.list((l) => { for (let i = 0; i < 8; i++) l.push(OLD("cmany000" + i, "m" + i + ".example")); l.push(OLD("cnew00001", "new.example", { at: Date.now() }), OLD("chalf0001", "half.example", { logoAsk: Date.now() - 60_000 })); });
+  const soon = async () => (await x.ask("GET", "/connectors")).connectors.filter((c) => c.logoSoon).map((c) => c.id), site = (h) => w.asked().some((u) => u.includes(h));
+  assert.deepEqual(await soon(), [..."012345"].map((i) => "cmany000" + i).concat("cnew00001", "chalf0001")); await x.settle(); assert.ok(most <= 3, String(most)); assert.ok(site("m5.") && !site("m6."));
+  await soon(); await x.settle(); assert.ok(site("m7.")); assert.ok(!site("new.example") && !site("half.example"));
+  await x.list((l) => { l.at(-1).logoAsk -= 3_600_000; }); await soon(); await x.settle(); assert.ok(site("half.example"));
+  const q = worker(web({})); await q.list((l) => { l.push(OLD("cold00001", "acme.com")); }); const r = await (await handleCoder(new Request("https://gofarther.dev/api/coder/connectors"), q.env, undefined, { authUser: async () => ({ id: UID, email: "a@b.c" }), fetchFn: q.w.fetchFn })).json(); assert.equal(r.connectors[0].logoSoon, undefined); assert.deepEqual(q.w.asked(), []);
+  // (Storage that won't be written, or one removed meanwhile: no error, no picture left.)
+  const z = worker(web({ "https://acme.com/favicon.ico": ico(A) })); await z.list((l) => { l.push(OLD("cold00001", "acme.com")); }); const put = z.bucket.put; z.bucket.put = async () => { throw new Error("storage"); }; await z.one(); await z.settle(); z.bucket.put = put; assert.equal(z.pics().length, 0);
+});
+test("CL16 an SVG that is all white shows nothing on the light tile and is refused; one with any other colour, or that may be black, is kept", async () => {
+  const p = '<path d="M0 0h9v9z"/>', V = 'viewBox="0 0 24 24" ', g = async (b) => !!(await L.goodLogo(b));
+  const white = { root: SVG(p, V + 'fill="#fff"'), line: SVG(p, V + 'fill="none" stroke="#FFFFFF" stroke-width="2"'), shape: SVG('<path d="M0 0h9v9z" fill="white"/><circle r="3" style="fill: #fff; stroke:none"/>'), group: SVG('<g fill="rgb(255, 255, 255)"><g>' + p + "</g>" + p + "</g>"), "style sheet": SVG('<style>.a,.b{fill:#fff}</style><path class="a" d="M0 0"/><path class="b" d="M0 0"/>'), gradient: SVG('<defs><linearGradient id="g"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><path fill="url(#g)" d="M0 0"/>'), nothing: SVG(p, V + 'fill="none"') };
+  for (const [k, b] of Object.entries(white)) assert.equal(await g(b), false, k);
+  const shown = { black: SVG(p), "white on black": SVG('<rect width="24" height="24"/><path fill="#fff" d="M0 0"/>'), "white on blue": SVG('<rect fill="#06c" width="24" height="24"/><path fill="#fff" d="M0 0"/>'), "after a white group": SVG('<g fill="#fff">' + p + "</g>" + p), "current colour": SVG(p, V + 'fill="currentColor"'), "black outline": SVG(p, V + 'fill="#fff" stroke="#000"'), "white on a dark page only": SVG("<style>@media (prefers-color-scheme:dark){.a{fill:#fff}}</style><path class='a' d='M0 0'/>"), "a class with no colour": SVG('<style>.a{fill:#fff}.b{opacity:1}</style><path class="a" d="M0 0"/><path class="b" d="M0 0"/>'), "a stop with no colour": SVG('<linearGradient id="g"><stop offset="0"/><stop offset="1" stop-color="#fff"/></linearGradient><path fill="url(#g)" d="M0 0"/>'), background: SVG(p, V + 'fill="#fff" style="background:#000"'), "a used shape": SVG('<defs><path id="s" d="M0 0"/></defs><use href="#s"/>'), filter: SVG('<filter id="f"><feFlood/></filter><path fill="#fff" filter="url(#f)" d="M0 0"/>'), moving: SVG('<path fill="#fff" d="M0 0"><animate attributeName="fill" values="#fff;#000"/></path>') };
+  for (const [k, b] of Object.entries(shown)) assert.equal(await g(b), true, k);
+  is(await find(web({ "https://acme.com/": page(link("/w.svg", 'sizes="any"'), link("/i.png")), "https://acme.com/w.svg": white.root, "https://acme.com/i.png": A })), A);
+  const t = Date.now(); for (const s of ['<a "'.repeat(30_000), "<path ".repeat(20_000), "<g>".repeat(40_000), '<path style="fill:'.repeat(6000), "<style>" + ".a,".repeat(40_000) + "{fill:#fff}</style>"]) await g(SVG(s + p)); assert.ok(Date.now() - t < 2000, "one made to be slow to read");
+});
+
 // ── THE PAGE ──
 after(done);
 const T = (n, f) => test(n, { skip: !chromium && "playwright not installed", timeout: 120_000 }, f), shot = async (p, n) => { if (process.env.CL_SHOT) await p.screenshot({ path: join(process.env.CL_SHOT, n + ".png") }); };
@@ -242,4 +272,9 @@ T("CLP2 a logo that can't be shown gives way to the letter, and stays the letter
   const w = web({ "https://acme.com/": page(link("/i.svg")), "https://acme.com/i.svg": SVG('<style>path{fill:#107860}@media (prefers-color-scheme:dark){path{fill:#fff}}</style><path d="M12 2l10 20H2z"/>') }), x = worker(w); await x.add(); await x.settle();
   const y = await pageOf(x, { dark: true }), { p } = y; await p.waitForFunction(() => { const i = document.querySelector("#gfGloopyApp .cx-row[data-row] .cx-logo img"); return i && i.complete && i.naturalWidth > 0; }); assert.equal(await p.$eval("#gfGloopyApp .cx-row[data-row] .cx-logo", (e) => getComputedStyle(e).backgroundColor), "rgb(239, 239, 239)"); await shot(p, "dark"); assert.deepEqual(y.errors, []); await y.end();
   const z = await pageOf(x), q = z.p; z.bad.on = true; await q.reload(); await q.waitForFunction(() => { const b = document.querySelector("#gfGloopyApp .cx-row[data-row] .cx-badge"); return b && b.textContent === "A" && !b.querySelector("img"); }); await q.fill("#cxQ", "a"); assert.deepEqual(await badge(q, "Acme"), { letter: "A" }); assert.deepEqual(z.errors, []); await z.end();
+});
+T("CLP3 the page is opened with one from before logos: it is drawn at once with its letter, and its logo comes into its place", async () => {
+  const x = worker(web({ "https://acme.com/": page(link("/i.png")), "https://acme.com/i.png": PIC })); await x.list((l) => { l.push(OLD("cold00001", "acme.com", { name: "Acme" })); });
+  const y = await pageOf(x), { p } = y; await p.waitForSelector("#gfGloopyApp .cx-row[data-row]"); assert.deepEqual(await badge(p, "Acme"), { letter: "A" }); await x.settle();
+  await p.waitForFunction(() => { const i = document.querySelector("#gfGloopyApp .cx-row[data-row] .cx-logo img"); return i && i.naturalWidth === 64; }, null, { timeout: 15_000 }); assert.deepEqual(y.errors, []); await y.end();
 });

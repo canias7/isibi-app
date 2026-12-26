@@ -391,7 +391,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, badgeOf, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
@@ -2376,7 +2376,11 @@ export async function handleCoder(request, env, ctx, deps) {
     const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
-    if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map((c) => connectorOut(c, uid)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    if (!cid && request.method === "GET") {
+      const mine = await readConnectors(bucket, uid), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
+      if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
+      return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: mine.map((c) => connectorOut(soon.includes(c.id) ? { ...c, logoAsk: now } : c, uid)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    }
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }

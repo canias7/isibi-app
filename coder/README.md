@@ -1166,7 +1166,7 @@ pause below. Coder's cloud chats have a switch of their own.
 - **Watching and taking control.** `GET /gloopy/screen?view=screen` streams the whole screen (made only while somebody
   watches), `/gloopy/control` with `view: "screen"` takes the owner's mouse and keys. While they have control Gloopy waits and
   gets no picture. One screen for the account, one working chat on it: the browser's sign-ins can be open on one screen only.
-- **App connections** are one list per account for Gloopy and Coder (`connectors/<uid>.json`), kept on the Worker. Not shared:
+- **App connections** are one list per account for Gloopy and Coder (`connectors/<uid>.json`), kept on the Worker and deleted with the account or the team place (`src/coder-account-scope.mjs`). Not shared:
   the computer, the browser's sign-ins, the Vault.
 - **The page** (`public/gloopys.js` with `gloopys.css`, called by `coder.js` as `GL`; only when the server answers `screen: true`,
   else the older look): the sidebar (search, +, Schedule, Plugins, the first Gloopy, the others as contacts), the chat as texting,
@@ -3539,9 +3539,10 @@ catalog gets its logo by itself, after the answer to adding it (`ctx.waitUntil`)
 `serverInfo.icons` (from its own site or a `data:` address), the icon its host's page names, then the page of the site above it, then
 `/favicon.ico`; else the coloured letter. On hosts many people share (`SHARED`) only the exact host counts, and on gateways (`GATEWAYS`) only
 what the server says. Each address goes through `webUrl` at every redirect, with no sign-in or cookie, at most 12 GETs in 15 seconds; the
-type is read from the bytes, and a blank, tiny or very large picture is refused. Our copy is `coder/<uid>/connector-logos/<name>`, shown from
+type is read from the bytes, and a blank, all-white, tiny or very large picture is refused. Our copy is `coder/<uid>/connector-logos/<name>`, shown from
 `/api/coder/connector-logo/<uid>/<name>` (a random name, new for each picture) and removed with the connector. Looked for once, again when
-the server's icons change (at most once a day), after 30 days, or when its person checks one that has none. A custom connector never gets a
+the server's icons change (at most once a day), after 30 days, or when its person checks one that has none. One
+on the list since before logos is looked for once when the list is opened, after the answer (`lookUnlooked`: 6 an opening, 3 at a time). A custom connector never gets a
 company's logo for its name. Tests: `test/connector-logos-1226.test.mjs`.
 
 **Gloopy** (built on the test copy, test.gofarther.dev, 2026-11-09 to 11-13; merged

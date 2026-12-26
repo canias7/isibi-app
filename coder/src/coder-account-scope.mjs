@@ -10,23 +10,30 @@
 //      (desktop-installs.json), Gloopy's data;
 //   2. its records in Coder's top-level folders (PERSON_DIRS): people, logins, sign-in codes and sends, push subscriptions,
 //      page links/invites/wakes, triggers, cron, running jobs and watches, GitHub jobs/threads/branches and auto-repos index,
-//      code review settings and results, Gloopy's hooks and timers, sign-in (oauth) flows, Fly leftovers;
-//   3. share records coder-shared/<id>.json ({ uid, id }) and sent feedback coder-feedback/... (each names a uid).
+//      code review settings and results, Gloopy's hooks and timers, sign-in (oauth) flows, wrong two-step codes counted
+//      (mfa-tries), Fly leftovers;
+//   3. share records coder-shared/<id>.json ({ uid, id }) and sent feedback coder-feedback/... (each names a uid);
+//   4. its connectors (2026-12-26; coder-mcp.mjs), which are kept beside coder/: connectors/<uid>.json (the list, with its
+//      sealed sign-ins), connectors/<uid>-settings.json, connectors/<uid>/..., and connectors/pending/<state>.json, a sign-in
+//      begun (whose it is stands in its sealed box). Only names of exactly these shapes: CONNECTOR_KEY.
 // Kept, always: Coder's app-wide config (KEEP: the push key pair coder/push/vapid.json), any loose file at the top of coder/,
 // coder-shared/'s sub-folders (the voice samples coder-shared/voice-samples/ and how often each Marketplace
 // skill was added, coder-shared/mate-market/: app-wide, no names), and every key outside coder/,
-// coder-shared/ and coder-feedback/ (the old app's site files). Also kept: the marks of deleted accounts, coder/deleted/
+// coder-shared/, coder-feedback/ and those of connectors/ (the old app's site files). Also kept: the marks of deleted accounts, coder/deleted/
 // (DELETED_DIR: a uid and a time, nothing else), which stop a deleted account signing in again.
 
-export const PREFIXES = ["coder/", "coder-shared/", "coder-feedback/"];
+export const PREFIXES = ["coder/", "coder-shared/", "coder-feedback/", "connectors/"];
 /** App-wide config: not about a person, kept. */
 export const KEEP = new Set(["coder/push/vapid.json"]);
 /** Coder's own top-level folders under coder/: everything in them is per person (keyed by uid, email, login or repo). */
-export const PERSON_DIRS = new Set(["review", "people", "teams", "team-erase", "team-sso", "push", "logins", "signin-codes", "signin-sends", "page-links", "page-invites", "page-wakes", "trigger-hooks", "trigger-gh", "trigger-due", "running-jobs", "background-watch", "autofix-watch", "cron-due", "github-jobs", "github-threads", "github-branches", "github-reviews-again", "gh-auto-repos", "gloopy-hooks", "gloopy-due", "gloopy-waiting", "gloopy-runs", "gloopy-erase", "gloopy-coder", "gloopy-mates", "gloopy-lines", "gloopy-watch", "gloopy-watch-gh", "gloopy-once", "cloud-waiting", "cloud-drop", "oauth", "fly-machines", "fly-spares"]);
+export const PERSON_DIRS = new Set(["review", "people", "teams", "team-erase", "team-sso", "push", "logins", "signin-codes", "signin-sends", "mfa-tries", "page-links", "page-invites", "page-wakes", "trigger-hooks", "trigger-gh", "trigger-due", "running-jobs", "background-watch", "autofix-watch", "cron-due", "github-jobs", "github-threads", "github-branches", "github-reviews-again", "gh-auto-repos", "gloopy-hooks", "gloopy-due", "gloopy-waiting", "gloopy-runs", "gloopy-erase", "gloopy-coder", "gloopy-mates", "gloopy-lines", "gloopy-watch", "gloopy-watch-gh", "gloopy-once", "cloud-waiting", "cloud-drop", "oauth", "fly-machines", "fly-spares"]);
 /** Where a deleted account's mark is kept: coder/deleted/<uid>.json { at }. Never deleted by either way of deleting. */
 export const DELETED_DIR = "deleted";
 /** A share record at the top of coder-shared/ (sub-folders such as voice-samples/ are app-wide, kept). */
 export const SHARED_RECORD = /^coder-shared\/[^/]+\.json$/;
+
+/** A key of somebody's connectors: [1] or [2] is the account; neither for a sign-in begun (connectors/pending/). */
+export const CONNECTOR_KEY = /^connectors\/(?:pending\/[^/]+\.json|([\w-]{16,80}?)(?:-settings)?\.json|([\w-]{16,80})\/[^/]+)$/;
 
 /** An account id that is safe to put in a key: a Supabase uid (a UUID: letters, digits, - and _), never empty or
  *  short enough to turn up by chance inside another key's name. */

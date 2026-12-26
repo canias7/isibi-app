@@ -14,18 +14,20 @@
 //      subscriptions, page links/invites/wakes, triggers, cron, running jobs and watches, GitHub jobs/threads/branches and
 //      auto-repos index, code review settings and results, Gloopy's hooks and timers, sign-in (oauth) flows, Fly leftovers;
 //   3. share records coder-shared/<id>.json ({ uid, id }: a shared chat or onboarding guide) whose record names an account,
-//      and sent feedback coder-feedback/... (each names a person's uid).
+//      and sent feedback coder-feedback/... (each names a person's uid);
+//   4. every account's connectors (2026-12-26): connectors/<uid>.json, connectors/<uid>-settings.json, connectors/<uid>/...
+//      and the sign-ins begun, connectors/pending/... (names of exactly these shapes: CONNECTOR_KEY).
 // It keeps: Coder's app-wide config (KEEP: the push key pair coder/push/vapid.json), any loose file at the top of coder/,
 // coder-shared/'s sub-folders (2026-12-18: the voice samples coder-shared/voice-samples/, made by coder-voice-live.mjs and
 // paid to make again, are app-wide), the marks of accounts deleted from the app (coder/deleted/, 2026-12-19), a share record that can't be read or names no account, and every key outside
-// coder/, coder-shared/ and coder-feedback/ (the old app's site files are never listed).
+// coder/, coder-shared/, coder-feedback/ and those of connectors/ (the old app's site files are never listed).
 //
 // PUBLIC LOGS (2026-12-18): the workflow's log is public, so nothing printed holds a full uid, a chat id, a page link, an
 // invite token or any other key's secret part: counts, bytes, shortened uids (shortUid) and masked keys (maskKey) only.
 
 // (The list of what an account's data is, and what is kept, is in src/coder-account-scope.mjs since 2026-12-19: the desktop
 // app's own "Delete account" uses the same list for one account. Re-exported here for this script's tests.)
-import { PREFIXES, KEEP, PERSON_DIRS, SHARED_RECORD, DELETED_DIR } from "./src/coder-account-scope.mjs";
+import { PREFIXES, KEEP, PERSON_DIRS, SHARED_RECORD, CONNECTOR_KEY, DELETED_DIR } from "./src/coder-account-scope.mjs";
 export { PREFIXES, KEEP, PERSON_DIRS, SHARED_RECORD, DELETED_DIR };
 
 /** A uid (or any id) as printed in a public log: its start only. */
@@ -49,6 +51,7 @@ export function classify(key) {
   if (typeof key !== "string" || KEEP.has(key)) return null;
   if (key.startsWith("coder-shared/")) return SHARED_RECORD.test(key) ? { category: "coder-shared" } : null;
   if (key.startsWith("coder-feedback/")) return { category: "coder-feedback" };
+  if (key.startsWith("connectors/")) return CONNECTOR_KEY.test(key) ? { category: "connectors" } : null;
   const p = key.split("/");
   if (p[0] !== "coder" || p.length < 3 || !p[1]) return null; // a loose file at the top of coder/, or not Coder's
   if (p[1] === DELETED_DIR) return null; // (a deleted account's mark: kept, so it can't sign in again; 2026-12-19)
