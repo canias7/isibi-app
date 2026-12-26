@@ -61,7 +61,8 @@ export function roll(s, now) {
   const had = s.paid && s.paid.start === p.start ? s.paid.n : null, n = { ...p.paid }, m = useMonth(p, now), up = s.bill.up;
   s.paid = { start: p.start, end: p.end, n };
   // (A new paid month or year: who was to go to the other kind goes, if its seat is there.)
-  if (!had) for (const x of active(s)) if (x.next && active(s).filter((y) => y.kind === x.next).length < n[x.next]) { x.kind = x.next; delete x.next; if (isRead(x)) down(x); }
+  // (Again after each one: the seat one of them leaves may be the one another waits for.)
+  if (!had) for (let x; (x = active(s).find((y) => y.next && active(s).filter((z) => z.kind === y.next).length < n[y.next]));) { x.kind = x.next; delete x.next; if (isRead(x)) down(x); }
   // (Somebody's seat made Premium: paid for just now.)
   let moved = null;
   if (had && up && n[up.to] === had[up.to] + 1 && n[up.from] === had[up.from] - 1) {
