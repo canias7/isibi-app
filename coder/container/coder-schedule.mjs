@@ -205,7 +205,7 @@ export function checkCron(raw, now = Date.now(), limits = cronLimits(), tz = "UT
   const zone = zoneOf(tz);
   const next = nextCron(c, now, zone);
   if (next === null) throw new Error("cron: “" + c.text + "” never matches in the next year");
-  if (recurring && limits.minMinutes > 1 && shortestGap(c, now, 60, zone, limits.minMinutes) < limits.minMinutes) throw new Error("cron: at most once every " + limits.minMinutes + " minutes");
+  if (recurring && limits.minMinutes > 1 && shortestGap(c, now, 60, "UTC", limits.minMinutes) < limits.minMinutes) throw new Error("cron: at most once every " + limits.minMinutes + " minutes");
   const job = { id: hex(8), cron: c.text, prompt, recurring, durable: x.durable === true, tz: zone, at: now, next, ...(recurring ? { expires: now + RECURRING_DAYS * DAY } : {}) };
   return { ...job, fire: Math.max(now, fireAt(job)) };
 }
@@ -325,7 +325,8 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
     if (askedCron && /^0 (\*|\*\/\d+) \* \* \*$/.test(cron)) cron = String(localParts(now, zone).mi) + cron.slice(1);
     const c = parseCron(cron);
     if (nextCron(c, now, zone) === null) throw new Error("cron: “" + cron + "” never matches in the next year");
-    if (shortestGap(c, now, 200, zone, limits.triggerMinHours * 60) < limits.triggerMinHours * 60) throw new Error("cron_expression: a cloud scheduled task runs at most once every " + (limits.triggerMinHours === 1 ? "hour" : limits.triggerMinHours + " hours") + " (“" + cron + "” runs more often)");
+    // (By the clock's own hours, no zone: the hour left out as daylight saving starts brings two runs closer once, and is no reason to refuse.)
+    if (shortestGap(c, now, 200, "UTC", limits.triggerMinHours * 60) < limits.triggerMinHours * 60) throw new Error("cron_expression: a cloud scheduled task runs at most once every " + (limits.triggerMinHours === 1 ? "hour" : limits.triggerMinHours + " hours") + " (“" + cron + "” runs more often)");
     cron = c.text;
   }
   // (No repository, owner 2026-11-30: body.repo "" or null says so; noRepo tells create not to put this chat's in.)

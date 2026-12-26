@@ -143,8 +143,10 @@ function cronTimes(expr, from, to, max = 20000) {
 }
 /** Whether a cron runs more often than once an hour (the forms refuse it). */
 function tooOften(expr, from = Date.now()) {
-  const ts = cronTimes(expr, from, from + 8 * DAY, 400);
-  for (let i = 1; i < ts.length; i++) if (ts[i] - ts[i - 1] < HOUR) return true;
+  const c = parseCron(expr), ts = cronTimes(expr, from, from + 8 * DAY, 400), d = ts.map((t) => new Date(t));
+  // (By the clock's own hours: the hour left out as daylight saving starts brings two runs closer once, and is no reason to refuse.)
+  const own = (x) => c.hour.has(x.getHours()) && c.min.has(x.getMinutes());
+  for (let i = 1; i < ts.length; i++) if (ts[i] - ts[i - 1] < HOUR && own(d[i]) && own(d[i - 1]) && d[i].getTimezoneOffset() === d[i - 1].getTimezoneOffset()) return true;
   return false;
 }
 /** A schedule's cron: Hourly at its minute, Daily, Weekdays (Monday to Friday) and Weekly at its local time and day. */
