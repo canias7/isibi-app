@@ -578,9 +578,11 @@
   }
   function hide(leave) { if (!shown()) return; want = null; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history[phone() ? 'replaceState' : 'pushState'](null, '', '/'); if (phone()) window.gfPhoneUI.left(); } if (phone()) window.gfPhoneUI.place($('#gfApp').hidden ? 'gloopy' : 'coder'); mark(); here(); }
   /** From coder.js: how to ask the server, and what else the page can do ({ open(chat), events(chat) }). */
-  async function use(fn, h) {
+  async function use(fn, h, n = 0) {
     call = fn; hooks = h || {};
-    const r = await call('/messages').catch(() => null); if (!r || r.status !== 200 || !r.data.on) { if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }
+    const r = await call('/messages').catch(() => null);
+    if (!r || !r.status || r.status >= 500) return void setTimeout(() => use(fn, h, n + 1), Math.min(60000, 2000 * 2 ** n)); // (no answer is not "off")
+    if (!r || r.status !== 200 || !r.data.on) { if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }
     if (window.gfTeam) await window.gfTeam.load(); A.on = true; told(); addEventListener('gf:plan', told); drawSpot();
     addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!A.loaded) start(); else if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; if (!A.loaded) return start(); /* (what was not sent is kept from before: start reads it) */ connect(); look(); flush(); }); addEventListener('offline', drawState);
     addEventListener('popstate', () => { if (location.pathname !== '/messages') return hide(); if (!shown()) return show(); setTimeout(() => { mark(); phoneSide(); }, 0); const c = new URLSearchParams(location.search).get('c') || ''; if (c === A.open) return; if (c && chatOf(c)) openChat(c, { replace: true }); else { saveDraft(); A.open = ''; drawAll(); } });

@@ -86,3 +86,7 @@ run("opened without a connection: what was not sent before goes when it is back,
   x.net.down = true; x.ctl.map = (u) => (/\/messages\/[^/]+\//.test(u) ? { status: 503, body: { error: "later" } } : null); await p.reload(); await p.waitForSelector('[data-a="retry"]'); x.net.down = false; x.ctl.map = null; await p.evaluate(() => dispatchEvent(new Event("online")));
   await x.see("First one", ".ms-log"); await until(async () => (await s.m.leo.msgs(s.g)).some((m) => m.text === "Written on the train"), "sent"); assert.equal((await s.m.leo.msgs(s.g)).filter((m) => m.text === "Written on the train").length, 1);
 });
+run("the first question of all failed: Messages comes when the server answers again", shop, async (s) => {
+  const x = await s.page(s.ana, { at: link(s, s.g), before: (c) => c.addInitScript(() => { const f = window.fetch; let n = 0; window.fetch = (...a) => { if (/\/api\/coder\/messages$/.test(String((a[0] && a[0].url) || a[0])) && n++ < 1) return Promise.reject(new TypeError("lost")); return f(...a); }; }) });
+  await x.see("First one", ".ms-log"); assert.ok(x.p.url().includes("c=" + s.g));
+});
