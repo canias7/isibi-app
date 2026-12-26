@@ -35,9 +35,9 @@
 //   POST /api/coder/projects/:id/stop
 import { unreadNote, unreadIn } from "../container/coder-commitscan.mjs";
 export { unreadNote };
+import { isBranch } from "../container/coder-branch.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
-import { isBranch } from "../container/coder-branch.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { groupRoutes, groupTold, movePerson, keepHands, handsLeft, mateGone } from "./mate-groups.mjs";
 import { shareRoutes, dropLink } from "./mate-share.mjs";
@@ -337,7 +337,7 @@ import { credentialHost, hostMatches } from "../container/coder-secrets.mjs";
 import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix, unwatchGone, dropWaitingFixes } from "./coder-mentions.mjs";
-import { pullRefOf } from "../container/coder-prref.mjs";
+import { pullRefOf, commitWords } from "../container/coder-prref.mjs";
 import { mentionedPaths } from "../container/coder-text.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
@@ -1961,7 +1961,7 @@ export async function crashMessages(env, bucket, uid, meta, result) {
 /** The first line of the agent's summary, as a commit message and a pull request title. */
 export function commitTitle(summary) {
   const first = String(summary || "").split(/\n|(?<=\.)\s/)[0].trim();
-  return (first || "Changes by Coder").slice(0, 120);
+  return commitWords(first).title;
 }
 
 /**

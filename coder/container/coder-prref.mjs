@@ -86,3 +86,17 @@ export function ghCommands(name, args, { branch = "" } = {}) {
   if (name === "pr_update") return { comment: ["gh pr comment " + n + " --body x"], ready: ["gh pr ready " + n], draft: ["gh pr ready " + n + " --undo"], reply: ["gh api repos/o/r/pulls/" + n + "/comments/1/replies -X POST"], resolve: ["gh api graphql -f query=x"] }[a.op] || [];
   return [];
 }
+/**
+ * A COMMIT'S TITLE AND BODY from the message Coder wrote (2026-12-26: a long one was cut at 120 characters, in the middle of a word
+ * and without a sign, and the rest was lost): the first line is the title; one over `max` ends at a word with an ellipsis, and the whole message is the body.
+ */
+export function commitWords(message, max = 120) {
+  const all = String(message || "").replace(/\r\n?/g, "\n").trim(), at = all.indexOf("\n");
+  const first = (at < 0 ? all : all.slice(0, at)).replace(/\s+/g, " ").trim(), rest = at < 0 ? "" : all.slice(at).trim();
+  if (!first) return { title: "Changes by Coder", body: "" };
+  if (first.length <= max) return { title: first, body: rest };
+  let cut = first.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "");
+  const word = first[max - 1] === " " ? cut : cut.replace(/\s+\S*$/, "");
+  if (word.length > max / 2) cut = word;
+  return { title: cut.replace(/[\s,;:]+$/, "") + "\u2026", body: all };
+}

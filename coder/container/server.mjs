@@ -17,8 +17,9 @@
 // read); every command the AI runs is started as the unprivileged `dev` user
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
-import { goalOf } from "./coder-goal.mjs";
+import { commitWords } from "./coder-prref.mjs";
 import { isBranch, branchWord } from "./coder-branch.mjs";
+import { goalOf } from "./coder-goal.mjs";
 import { driveMsys, gitBashPath, isFullPath, relInside } from "./coder-winpath.mjs";
 import { Transform } from "node:stream";
 import { codeModeOn } from "./coder-codemode.mjs";
@@ -4316,15 +4317,15 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
     // moved to another commit); the index alone shows it, without looking in any folder.
     const committed = !!String(st.stdout ?? st.output).trim() || (await gitIn(dir, ["diff", "--cached", "--quiet", "--ignore-submodules=none"], o)).code === 1;
     if (committed) {
-      const c = await gitIn(dir, ["commit", "-q", "--no-verify", "-m", String(message || "Changes by Coder").slice(0, 300), ...(text ? ["-m", String(text).slice(0, 1000)] : []), ...trailerArgs(trailer)], o);
+      const c = await gitIn(dir, ["commit", "-q", "--no-verify", "-m", String(message || "Changes by Coder").slice(0, 300), ...(text ? ["-m", String(text).slice(0, 20_000)] : []), ...trailerArgs(trailer)], o);
       if (c.code !== 0) return { why: "could not commit: " + c.output.slice(0, 200) };
     }
     return { committed };
   }, (why) => ({ why }));
   if (saved.why) return { ok: false, pushed: false, why: saved.why, ...(saved.secretFiles ? { secretFiles: saved.secretFiles } : {}), ...told };
   const committed = saved.committed;
-  // A READ-ONLY REPOSITORY (owner item 5): the work is committed here, on the chat's branch, and never pushed.
   if (committed && unread.length) told.unread = unread.slice(0, 200);
+  // A READ-ONLY REPOSITORY (owner item 5): the work is committed here, on the chat's branch, and never pushed.
   if (noPush) {
     const sha = committed ? (await gitIn(dir, ["rev-parse", "HEAD"], o)).stdout.trim() : "";
     return { ok: true, pushed: false, kept: true, changed: committed, ...(sha ? { sha } : {}), ...(committed ? await commitFiles(dir, o) : {}), ...told };
@@ -4580,14 +4581,14 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
   if (!go) return { ok: false, pushed: false, why: NOT_STOPPED };
   try {
     const g = gitFrom(body, { via: gitVia, remote });
-    const msg = String(message || "Changes by Coder").replace(/\s+/g, " ").trim().slice(0, 120) || "Changes by Coder";
-    const attribution = attributionOf(join(root, project), body);
-    const main = { ...(await pushRepo({ dir: join(root, project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: msg, ...commitMarks(body.chatUrl, attribution, body.coAuthor), ...g, gitRoot, root })), ...(attribution ? { attribution } : {}) };
+    const { title: msg, body: more } = commitWords(message);
+    const attribution = attributionOf(join(root, project), body), marks = commitMarks(body.chatUrl, attribution, body.coAuthor);
+    const main = { ...(await pushRepo({ dir: join(root, project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: msg, ...marks, text: [more, marks.text].filter(Boolean).join("\n\n"), ...g, gitRoot, root })), ...(attribution ? { attribution } : {}) };
     const extra = [];
     for (const [i, x] of extraRepos(body).entries()) {
       const xdir = extraDir(root, project, x, i);
       if (!(await stat(join(gitDirFor(xdir, gitRoot), "HEAD")).then(() => true, () => false))) continue;
-      const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: msg, trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, ...g, gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
+      const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: msg, text: more, trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, ...g, gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
       extra.push({ repo: x.repo, ...r });
     }
     return extra.length ? { ...main, extra } : main;
