@@ -47,27 +47,41 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 
 @media (max-width: 520px) { .gf-top { padding: 10px 14px; } }
 
-/* THE LEFT SIDE, LIKE THE CLAUDE APP: the agent rail, then the open agent's
-   column (New chat, Repositories, Recents, the account at the bottom). */
+/* THE LEFT SIDE: its top (one row: the places' tabs, and + at the right end where there is one; a phone's menu has its round button
+   over them instead), then the open
+   place's column (its pages, its list, the account at the bottom). One look for Mates and Coder (2026-12-25). */
 .gf-cardbrand { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
 .gf-cardbrand b { font-size: 16px; }
 .gf-shell { flex: 1; min-height: 0; display: flex; }
-.gf-sidewrap { display: flex; flex: none; min-height: 0; align-self: stretch; background: #f5f5f5; border-right: 1px solid #ececec; }
-.gf-rail { width: 64px; border-right: 1px solid #e8e8e8; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0; }
-.gf-tab { width: 46px; height: 46px; border: 0; background: none; border-radius: 12px; display: grid; place-items: center; cursor: pointer; padding: 0; }
-.gf-tab:hover { background: #ededed; }
-.gf-tab.on { background: #e4e4e4; }
-.gf-av { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; }
-.gf-av-coder { border-radius: 0; overflow: visible; } /* the typewriter (coder-logo.js), on its own like Gloopy */
-.gf-av-gloopy { border-radius: 0; overflow: visible; }
-.gf-col { width: 252px; display: flex; flex-direction: column; padding: 12px 8px 10px; min-height: 0; overflow-y: auto; } /* (a very short window scrolls the column, not the page: 2026-12-10, Repositories back) */
-.gf-colbrand { display: flex; align-items: center; gap: 9px; padding: 4px 10px 14px; }
-.gf-colbrand b { font-size: 16px; }
+.gf-sidewrap { display: flex; flex-direction: column; flex: none; width: 276px; box-sizing: border-box; min-height: 0; align-self: stretch; position: relative; background: #f7f7f7; border-right: 1px solid #ececec; }
+.gf-sidetop { flex: none; display: flex; align-items: center; justify-content: space-between; box-sizing: content-box; height: 42px; padding: 16px 16px 0; }
+.gf-rb { flex: none; box-sizing: border-box; width: 42px; height: 42px; padding: 0; border: 1px solid #dedede; border-radius: 50%; display: grid; place-items: center; background: #ffffff; color: #151515; cursor: pointer; }
+.gf-rb:hover { background: #f1f1f1; }
+.gf-rb svg { width: 22px; height: 22px; }
+html:not(.ph) #gfSideBtn { display: none; }
+html:not(.ph) .gf-sidetop { position: absolute; z-index: 1; top: 16px; right: 16px; height: 44px; padding: 0; }
+.gf-rail { flex: none; display: flex; gap: 6px; padding: 16px 68px 10px 16px; }
+.gf-tab { position: relative; flex: 1 1 0; min-width: 0; height: 44px; border: 0; background: none; border-radius: 24px; display: grid; place-items: center; cursor: pointer; padding: 0; color: #151515; }
+.gf-tab[hidden] { display: none; }
+.gf-tab > * { opacity: .55; }
+.gf-tab:not(.gf-tab-off):hover { background: #efefef; }
+.gf-tab.on { background: #e9e9e9; }
+.gf-tab.on > *, .gf-tab.needs-you > * { opacity: 1; }
+.gf-tab > svg { width: 23px; height: 23px; }
+.gf-tab:focus-visible, .gf-rb:focus-visible { outline: 2px solid #151515; outline-offset: 2px; }
+/* (Screen control on the website: there, but the desktop apps' only.) */
+.gf-tab-off, .gf-tab-off:hover { background: none; cursor: default; }
+.gf-tab-off > * { opacity: .22; }
+.gf-desktop .gf-tab-off, .ph .gf-tab-off { display: none; }
+.gf-tabtip { position: fixed; z-index: 90; box-sizing: border-box; max-width: calc(100vw - 16px); padding: 8px 12px; border-radius: 12px; background: #151515; color: #ffffff; font: 13px/1.35 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.gf-av { width: 25px; height: 25px; flex: none; display: grid; place-items: center; }
+.gf-col { flex: 1; display: flex; flex-direction: column; padding: 8px 8px 10px; min-height: 0; overflow-y: auto; } /* (a very short window scrolls the column, not the page: 2026-12-10, Repositories back) */
+.gf-colbrand { display: none; }
 .gf-nav { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 9px 10px; border-radius: 10px; font: 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; cursor: pointer; text-align: left; }
 .gf-nav:hover:not(:disabled) { background: #ededed; }
 .gf-nav:disabled { color: #b1b1b1; cursor: default; }
 .gf-nav svg { flex: none; }
-.gf-rec { font: 500 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; padding: 18px 10px 6px; }
+.gf-rec { flex: none; font: 500 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; padding: 20px 20px 6px; }
 .gf-recents { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .gf-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; font: 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; cursor: pointer; }
 .gf-item:hover { background: #ededed; }
@@ -95,9 +109,9 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-upd.ready .gf-upd-t { font-weight: 600; color: #0f766e; }
 .gf-upd.busy { cursor: default; }
 .gf-upd.busy:hover { background: none; }
-.gf-me { position: relative; display: flex; align-items: center; gap: 10px; border-top: 1px solid #e5e5e5; padding: 12px 10px 2px; margin-top: 8px; }
-.gf-meav { width: 28px; height: 28px; border-radius: 50%; background: #e6e6e6; display: grid; place-items: center; font: 600 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; flex: none; }
-.gf-mename { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gf-me { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px 4px; margin-top: 8px; }
+.gf-meav { width: 32px; height: 32px; border-radius: 50%; background: #e6e6e6; display: grid; place-items: center; font: 600 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; flex: none; }
+.gf-mename { flex: 1; min-width: 0; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gf-gear { border: 0; background: none; color: #727272; cursor: pointer; padding: 4px; border-radius: 8px; display: grid; }
 .gf-gear:hover { background: #ededed; }
 .gf-shell > .gf-app { flex: 1; min-width: 0; }
@@ -108,7 +122,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
   .gf-sidewrap { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; transform: translateX(-100%); transition: transform .2s ease; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); } /* (its own room for the status bar and the home bar: a fixed box gets none of the page's. 2026-12-22) */
   body.gf-side-open .gf-sidewrap { transform: none; box-shadow: 0 0 40px rgba(21, 21, 21,.18); } /* (only while open: closed, its shadow lay over the chat's left edge) */
   body.gf-side-open .gf-scrim { display: block; position: fixed; inset: 0; background: rgba(21, 21, 21,.25); z-index: 30; }
-  .gf-col { width: min(252px, calc(100vw - 110px)); }
+  .gf-sidewrap { width: min(300px, calc(100vw - 50px)); }
 }
 
 /* THE LANDING PAGE: top bar, the download buttons (look only), the ask box.
@@ -185,33 +199,8 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
   .gf-item .gf-more { display: block; padding: 8px 10px; margin: -8px -6px -8px 0; }
 }
 /* GLOOPY NEEDS YOU (the docs, 2026-11-10): a mark on its tab while it waits for your answer. */
-.gf-tab { position: relative; }
-.gf-tab.needs-you::after { content: ''; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: #d93025; box-shadow: 0 0 0 2px #f4f4f4; }
+.gf-tab.needs-you::after { content: ''; position: absolute; top: 6px; left: calc(50% + 9px); width: 10px; height: 10px; border-radius: 50%; background: #d93025; box-shadow: 0 0 0 2px #f4f4f4; }
 
-/* ONE SIDEBAR, LIKE THE CLAUDE APP (the owner, 2026-11-15, screen 1, with a screenshot of the reference app): the Coder and
-   Gloopy switch is two small icons at the top of the one column (as the reference app's chat and code icons), not a second
-   strip; no brand row. Browser view only (wide screens). */
-@media (min-width: 801px) {
-  .gf-sidewrap { flex-direction: column; width: 300px; } /* (a little wider, owner 2026-12-11: was 272px) */
-  .gf-rail { width: auto; flex-direction: row; border-right: 0; padding: 12px 14px 6px; gap: 4px; justify-content: flex-start; }
-  .gf-tab { width: 38px; height: 34px; border-radius: 9px; }
-  .gf-tab .gf-av, .gf-tab .gf-av svg { width: 24px !important; height: 24px !important; }
-  .gf-colbrand { display: none; }
-  .gf-col { width: auto; flex: 1; padding-top: 4px; }
-}
-/* CODER'S MINI WINDOW IS THE SAME SCREEN, ONLY SMALLER (owner-approved fix, 2026-12-20: "at 50% should be the same screen
-   that when is 100, but like a mini version of it"). The desktop app zooms the page out in its small Coder window, so the
-   page is 768 to 1100 px wide (least window 384 at half size); there it keeps the one-column sidebar above at every one of
-   those widths, never the strip beside the list (761 to 800). (Narrower only when the person zooms in, Ctrl +: then the
-   phone's layout, as before.) Not in a split-view pane (html.gf-pane: no sidebar there). The website in a browser is unchanged. */
-@media (min-width: 761px) {
-  .gf-desktop:not(.gf-pane) .gf-sidewrap { flex-direction: column; width: 300px; }
-  .gf-desktop:not(.gf-pane) .gf-rail { width: auto; flex-direction: row; border-right: 0; padding: 12px 14px 6px; gap: 4px; justify-content: flex-start; }
-  .gf-desktop:not(.gf-pane) .gf-tab { width: 38px; height: 34px; border-radius: 9px; }
-  .gf-desktop:not(.gf-pane) .gf-tab .gf-av, .gf-desktop:not(.gf-pane) .gf-tab .gf-av svg { width: 24px !important; height: 24px !important; }
-  .gf-desktop:not(.gf-pane) .gf-colbrand { display: none; }
-  .gf-desktop:not(.gf-pane) .gf-col { width: auto; flex: 1; padding-top: 4px; }
-}
 .gf-failed { font-style: normal; font-weight: 700; font-size: 11px; color: #c0392b; flex: none; }
 .gf-item:hover .gf-failed { display: none; }
 /* Archive (round 6, 2026-11-21): the row's ⋯ menu, the Archived list and Unarchive */

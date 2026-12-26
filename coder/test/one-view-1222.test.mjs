@@ -1,5 +1,5 @@
 // ONE APP, THREE PLACES (2026-12-22; public/one-view.js, desktop/one-view.js): the page with the desktop app's switch on, in a
-// real browser: the squares, the sidebar under them, the Assistant's empty side, the one Settings place, small windows, light
+// real browser: the places' tabs, the sidebar under and around them, the Assistant's empty side, the one Settings place, small windows, light
 // and dark. And with the switch off: nothing of it.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,10 +24,10 @@ test("O1 nothing overlaps at 1440x900, 1280x720, 1920x1080 and small: the square
   for (const [width, height] of [[1440, 900], [1280, 720], [1920, 1080], [1024, 640], [800, 600]]) for (const open of ["c1", "new"]) {
     const { p, ctx, errors } = await site({ width, height, open }), tag = width + "x" + height + " " + open;
     const side = await box(p, "#gfSideWrap"), all = await Promise.all(["assistant", "screen", "coder"].map((i) => box(p, sq(i)))), app = await box(p, "#gfApp"), form = await box(p, open === "new" ? "#cdNlForm" : "#cdForm");
-    assert.deepEqual(all.map((b) => [b.l, b.t, b.w, b.h]), [[81, 12, 38, 38], [131, 12, 38, 38], [181, 12, 38, 38]], tag + ": the same place at every size");
-    assert.deepEqual([side.l, side.t, side.w, side.b], [0, 62, 300, height], tag + ": the sidebar under them");
+    assert.deepEqual(all.map((b) => [b.l, b.t, b.w, b.h].map(Math.round)), [[16, 16, 60, 44], [82, 16, 60, 44], [148, 16, 60, 44]], tag + ": the same place at every size");
+    assert.deepEqual([side.l, side.t, side.w, side.b], [0, 0, 276, height], tag + ": the sidebar behind them");
     assert.ok(app.l >= side.r - 0.5 && app.r <= width && form.b <= height && form.r <= width && form.l >= app.l, tag + ": all in the window");
-    for (const b of all) { assert.ok(!meets(b, side) && !meets(b, app), tag); }
+    for (const b of all) { assert.ok(b.l >= side.l && b.r <= side.r && !meets(b, app), tag); for (const s of ["#gfColTools", "#gfTopRight"]) assert.ok(!meets(b, await box(p, s)), tag + " " + s); }
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), true, tag + ": the page doesn't scroll");
     for (const s of ["#gfPlaces", "#gfColTools", ".gf-me", open === "new" ? "#cdNlForm" : "#cdForm"]) assert.deepEqual(await covered(p, s), [], tag + " " + s);
     assert.deepEqual(errors, [], tag);
@@ -38,13 +38,13 @@ test("O1 nothing overlaps at 1440x900, 1280x720, 1920x1080 and small: the square
 test("O2 the squares: Assistant, Screen control, Coder; icons only, named, with tooltips; not in the sidebar; the same list as the voice view's and the app's", { skip }, async () => {
   const { p, ctx } = await site({});
   const seen = await p.$$eval(".gf-place", (bs) => bs.map((b) => [b.dataset.place, b.getAttribute("aria-label"), b.dataset.tip, b.textContent.trim(), b.getAttribute("aria-current")]));
-  assert.deepEqual(seen, [["assistant", "Mate", "Mate", "", null], ["screen", "Screen control", "Screen control", "", null], ["coder", "Coder", "Coder", "", "page"]]);
+  assert.deepEqual(seen, [["assistant", "Mates", "Mates", "", null], ["screen", "Screen control", "Screen control", "", null], ["coder", "Coder", "Coder", "", "page"]]);
   const VP = require("../desktop/voice-places.js").LIST;
   assert.deepEqual(VP.map((x) => [x.id, x.name]), seen.map((x) => [x[0], x[1]]));
   assert.deepEqual(await p.$$eval(".gf-place svg", (s) => s.map((x) => x.innerHTML)), await p.evaluate((l) => l.map((h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild.innerHTML; }), VP.map((x) => x.icon)), "the same drawings");
   assert.deepEqual(require("../desktop/one-view.js").PLACES, seen.map((x) => x[0]));
   assert.equal(await p.$eval("#gfPlaces", (b) => !document.getElementById("gfSideWrap").contains(b)), true);
-  assert.deepEqual(await p.evaluate(() => window.__one.at), { x: 81, y: 12, dark: true }, "the app knows where they are");
+  assert.deepEqual(await p.evaluate(() => window.__one.at).then((a) => ({ ...a, w: Math.round(a.w) })), { x: 16, y: 16, w: 60, dark: true }, "the app knows where they are");
   // Screen control is the app's own view: the page only asks for it, and stays as it was.
   await p.click(sq("screen"));
   assert.deepEqual(await p.evaluate(() => window.__one.calls), [["go", "screen"]]);
@@ -57,7 +57,7 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
     const { p, ctx, errors } = await site({ open: "c1", dark, gloopy: {} });
     await p.fill("#cdIn", "half a mess"); const foot = await box(p, ".gf-me");
     await p.click(sq("assistant"));
-    assert.match(await p.innerText("#gfSoon"), /^Mate\s+Coming soon$/);
+    assert.match(await p.innerText("#gfSoon"), /^Mates\s+Coming soon$/);
     assert.equal(await p.$eval("#gfColTools", (e) => getComputedStyle(e).visibility), "hidden");
     assert.equal(await p.$eval("#cdForm", (e) => getComputedStyle(e).visibility), "hidden");
     assert.deepEqual(await p.evaluate(() => window.__one.calls), [["go", "assistant"]]);
@@ -66,11 +66,11 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
     for (const [press, page] of [["#gfGear", "settings"], ["#gfEmail", "profile"]]) {
       await p.click(press); await p.waitForSelector('.cd-set-page'); await p.waitForFunction((x) => { const b = document.querySelector('.cd-set-nav .is-on, .cd-set-nav [aria-current]'); return b && b.dataset.set === x; }, page);
       assert.equal(await p.isVisible(".cd-set-page"), true); assert.deepEqual(await covered(p, "#gfPlaces"), []);
-      await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.match(await p.innerText("#gfSoon"), /^Mate/);
+      await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.match(await p.innerText("#gfSoon"), /^Mates/);
     }
     await p.evaluate(() => { window.__one.calls.length = 0; });
     await p.keyboard.type("x");
-    assert.deepEqual([await box(p, sq("assistant")).then((b) => b.l), await box(p, "#gfSideWrap").then((b) => b.t)], [81, 62]);
+    assert.deepEqual([await box(p, sq("assistant")).then((b) => b.l), await box(p, "#gfSideWrap").then((b) => b.t)], [16, 0]);
     // (The app sends the page back to Coder: a chat's notification, say.)
     await p.evaluate(() => window.__one.place("coder"));
     assert.equal(await p.isVisible("#cdForm"), true); assert.equal(await p.inputValue("#cdIn"), "half a mess");
@@ -87,7 +87,7 @@ test("O4 the sidebar has no More; Permissions is in Settings, with Profile, Gene
   for (const k of ["permissions", "activity", "profile", "settings"]) {
     await p.click('.cd-set-nav [data-set="' + k + '"]'); await p.waitForSelector('.cd-set-page[data-page="' + k + '"]');
     assert.deepEqual(await covered(p, "#gfPlaces"), [], k); assert.deepEqual(await covered(p, ".cd-set-nav"), [], k);
-    assert.equal((await box(p, ".cd-set-nav")).t, 62, k);
+    assert.equal((await box(p, ".cd-set-nav")).t, 0, k); assert.ok((await box(p, ".cd-set-nav button")).t >= 60, k + ": under the tabs");
   }
   await p.click(sq("coder"));
   assert.equal(await p.$(".cd-set-page"), null, "Coder's own square leaves Settings"); assert.equal(await p.isVisible("#cdForm"), true);
@@ -151,9 +151,9 @@ test("O7b the Assistant in a small window has the profile and Settings too; from
 test("O7c a Mac's window filling the screen: the icons and the sidebar leave room for the menu bar, and go back", { skip }, async () => {
   const { p, ctx, errors } = await site({ open: "c1" });
   const at = async () => [(await box(p, sq("assistant"))).t, (await box(p, "#gfSideWrap")).t];
-  assert.deepEqual(await at(), [12, 62]);
-  await p.evaluate(() => window.__one.place("coder", 25)); assert.deepEqual(await at(), [37, 87]); assert.equal(await p.evaluate(() => window.__one.at.y), 37); assert.deepEqual(await covered(p, "#gfPlaces, .gf-me"), []);
-  await p.evaluate(() => window.__one.place("coder", 0)); assert.deepEqual(await at(), [12, 62]);
+  assert.deepEqual(await at(), [16, 0]);
+  await p.evaluate(() => window.__one.place("coder", 25)); assert.deepEqual(await at(), [41, 0]); assert.equal(await p.evaluate(() => window.__one.at.y), 41); assert.deepEqual(await covered(p, "#gfPlaces, .gf-me"), []);
+  await p.evaluate(() => window.__one.place("coder", 0)); assert.deepEqual(await at(), [16, 0]);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

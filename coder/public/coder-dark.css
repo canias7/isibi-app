@@ -12,9 +12,13 @@ body { background: #1b1b1b; color: #ededed }
 .gf-switch { color: #979797 }
 .gf-msg.gf-ok { color: #acead0 }
 .gf-sidewrap { background: #202020; border-right: 1px solid #3a3a3a }
-.gf-rail { border-right: 1px solid #3d3d3d }
-.gf-tab:hover { background: #343434 }
-.gf-tab.on { background: #3a3a3a }
+.gf-rb { border: 1px solid #444444; background: #262626; color: #ededed }
+.gf-rb:hover { background: #323232 }
+.gf-tab { color: #ededed }
+.gf-tab:not(.gf-tab-off):hover { background: #333333 }
+.gf-tab.on { background: #373737 }
+.gf-tab:focus-visible, .gf-rb:focus-visible { outline: 2px solid #e6e6e6 }
+.gf-tabtip { background: #e4e4e4; color: #212121 }
 .gf-nav { color: #ededed }
 .gf-nav:hover:not(:disabled) { background: #343434 }
 .gf-nav:disabled { color: #808080 }
@@ -32,7 +36,6 @@ body { background: #1b1b1b; color: #ededed }
 .gf-upd-bar i { background: #b3ece7 }
 .gf-upd.ready { background: #2b3432; border: 1px solid #525252 }
 .gf-upd.ready .gf-upd-t { color: #a5e8e3 }
-.gf-me { border-top: 1px solid #3f3f3f }
 .gf-meav { background: #383838 }
 .gf-gear { color: #979797 }
 .gf-gear:hover { background: #343434 }

@@ -19,7 +19,7 @@ test("LK2 the quiet look is Coder's only (#gfApp): the mode menu's Mode title, p
   const css = read("coder.css"), app = read("app.css");
   assert.match(css, /#gfApp \.cd-modes::before \{ content: "Mode";/);
   assert.match(css, /#gfApp \.cd-mode-btn svg \{ display: none; \}/);
-  assert.match(app, /@media \(min-width: 801px\) \{\n  \.gf-sidewrap \{ flex-direction: column;/);
+  assert.match(app, /^\.gf-sidewrap \{ display: flex; flex-direction: column;/m);
 });
 
 test("LK3 connectors show their apps' own logos (Simple Icons, CC0), served from /logos; one without a logo keeps its letter", async () => {

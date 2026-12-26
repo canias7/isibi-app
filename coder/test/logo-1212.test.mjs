@@ -22,14 +22,14 @@ test("LG1 the sidebar's top-left logo shows the </_ tile, not GF; the sign-in ca
   assert.equal(spans.length, 2, "the top bar and the sidebar");
   assert.doesNotMatch(html.slice(html.indexOf('id="gfSignin"') < 0 ? html.indexOf('id="gfMates"') : html.indexOf('id="gfSignin"'), html.indexOf('class="gf-colbrand"')), /gf-logo/);
   for (const s of spans) { for (const x of SHAPES) assert.ok(s.includes(x.replace(/ fill="#fbfbfb"\/>$/, "")), x); assert.doesNotMatch(s, /GF|<text/); }
-  assert.match(html, /<div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg/);
+  assert.match(html, /<div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg/); assert.match(read("public/app.css"), /^\.gf-colbrand \{ display: none; \}/m);
   assert.doesNotMatch(read("public/app.css"), /\.gf-logo \{[^}]*background/);
 });
 
-test("LG2 the title bar and the tab draw the </_ tile through coderLogoHTML", () => {
+test("LG2 the title bar draws the </_ tile through coderLogoHTML, the tab Coder's own figure", () => {
   const ui = read("public/coder.js"), app = read("public/app.js");
   assert.match(ui, /'<span class="cd-cl-av" aria-hidden="true">' \+ coderFig\(26\) \+ '<\/span>'/);
-  assert.match(app, /\$\('gfTabCoder'\)\.innerHTML = window\.coderLogoHTML\(34\)/);
+  assert.match(app, /\$\('gfTabCoder'\)\.innerHTML = window\.gloopyHTML\(25, 'coder'\)/);
   const window = { matchMedia: () => ({ matches: false }) };
   vm.runInNewContext(read("public/coder-logo.js"), { window, document: { addEventListener() {}, querySelectorAll: () => [] }, performance: { now: () => 0 }, setTimeout, clearTimeout });
   const svg = window.coderLogoHTML(26);

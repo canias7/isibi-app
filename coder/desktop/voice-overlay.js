@@ -559,7 +559,7 @@
     if (!one) return;
     const h = window.VoicePlaces.html(one.now);
     if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
-    el.style.left = one.at.x + "px"; el.style.top = one.at.y + "px"; el.style.transform = one.at.k === 1 ? "" : "scale(" + one.at.k + ")";
+    el.style.setProperty("--plc-w", (one.at.w || 60) + "px"); el.style.left = one.at.x + "px"; el.style.top = one.at.y + "px"; el.style.transform = one.at.k === 1 ? "" : "scale(" + one.at.k + ")";
     $("quit").setAttribute("aria-label", signedIn() ? "Back to Coder" : "Quit Go Farther");
   }
   function drawControls() {

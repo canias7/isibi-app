@@ -1764,10 +1764,11 @@ ipcMain.handle("voice:pageLook", allowed(() => look().saved()));
 // the profile's two-factor and deletions, and updates. Refused while the layout is off. Only gofarther.dev's own pages (allowed).
 const oneOnly = (f) => allowed((o) => { if (!ONE) throw new Error("not allowed"); return f(o === undefined || o === null ? {} : o); });
 ipcMain.handle("one:signin", oneOnly((o) => (Object.hasOwn(SIGNIN, String(o.op)) ? signedBy(SIGNIN[o.op])(o) : { error: "Unknown request." })));
-ipcMain.handle("one:place", oneOnly(() => ({ place, top: oneTop() })));
+// (`start`: the place the page opens in, as the person left it: told, with no window brought to the front.)
+ipcMain.handle("one:place", oneOnly((o) => { if (o.start === "assistant" && place === "coder") place = "assistant"; return { place, top: oneTop() }; }));
 ipcMain.handle("one:go", oneOnly((to) => { oneGo(String(to || "")); return { place }; }));
 // (`dark`: the page's colours now, so the window's own title bar goes with them.)
-ipcMain.handle("one:squares", oneOnly((o) => { const x = Number(o.x), y = Number(o.y); if (Number.isFinite(x) && Number.isFinite(y)) oneRect = { x, y }; nativeTheme.themeSource = o.dark === true ? "dark" : "light"; return true; }));
+ipcMain.handle("one:squares", oneOnly((o) => { const x = Number(o.x), y = Number(o.y); if (Number.isFinite(x) && Number.isFinite(y)) oneRect = { x, y, w: Number(o.w) || 0 }; nativeTheme.themeSource = o.dark === true ? "dark" : "light"; return true; }));
 ipcMain.handle("one:setLook", oneOnly((o) => look().set({ theme: o.theme, language: o.language })));
 ipcMain.handle("one:voice", oneOnly((o) => {
   if (o.op === "start") return coderVoiceStart();

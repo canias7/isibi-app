@@ -106,11 +106,10 @@ test("PA6 Android's back button closes one thing at a time, then leaves the app 
   // (A cloud chat's Terminal and Preview: Back shuts the pane, and the chat is still there.)
   await p.waitForSelector("#cdMenu");
   for (const [id, k] of [["ctPane", "ct"], ["cvPane", "cv"]]) { await p.evaluate(([i, d]) => { const old = document.getElementById(i); if (old) old.remove(); const e = document.createElement("div"); e.id = i; e.style.cssText = "position:fixed;inset:0;z-index:99"; const b = document.createElement("button"); b.dataset[d] = "shut"; b.textContent = "x"; b.onclick = () => e.remove(); e.append(b); document.body.append(e); }, [id, k]); await back(); assert.equal(await p.locator("#" + id).isVisible(), false, id); await list(false); }
-  await p.waitForSelector("#cdMenu"); await back(); await list(true); await p.tap("#phMenu"); await back(); assert.equal(await p.locator(".ph-draw").count(), 0); await list(true);
-  await p.tap("#phMenu"); await p.tap('.ph-draw [data-go="pages"]'); await p.waitForFunction(() => window.CoderPage.cur); await back(); await p.waitForFunction(() => !window.CoderPage.cur); await list(true);
+  await p.waitForSelector("#cdMenu"); await back(); await list(true); await p.tap('#phNav [data-go="pages"]'); await p.waitForFunction(() => window.CoderPage.cur); await back(); await p.waitForFunction(() => !window.CoderPage.cur); await list(true);
   await p.tap("#phAdd"); await p.waitForSelector("[data-ce-btn]"); await p.click("[data-ce-btn]"); await p.waitForSelector('[role="menu"]:visible, [role="listbox"]:visible, [role="dialog"]:visible'); await back();
   assert.equal(await p.locator("[data-ce-btn][aria-expanded=true]").count(), 0); assert.deepEqual(await a.calls("App.minimizeApp"), []);
-  await back(); await list(true); assert.deepEqual(await a.calls("App.minimizeApp"), []); await back(); assert.equal((await a.calls("App.minimizeApp")).length, 1); assert.equal(a.asked.some(([k]) => /\/stop$/.test(k)), false);
+  await list(false); await back(); assert.equal((await a.calls("App.minimizeApp")).length, 1, "the empty screen is the first one"); assert.equal(a.asked.some(([k]) => /\/stop$/.test(k)), false);
   assert.deepEqual(a.errors, []); await a.ctx.close();
 });
 
@@ -118,7 +117,7 @@ test("PA7 the status bar's letters follow the look, also when it is changed; a t
   const a = await app({ dark: true, ios: true }), { p } = a;
   assert.equal((await a.calls("SystemBars.setStyle")).at(-1).style, "DARK");
   await p.evaluate(() => window.gfTheme.set("light")); await p.waitForFunction(() => window.__native.of("SystemBars.setStyle").at(-1).style === "LIGHT");
-  await p.tap("#cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await p.tap("#phMenu"); await p.keyboard.press("Escape"); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
+  await p.tap("#cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await p.keyboard.press("Escape"); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
 });
 
 test("PA8 notifications: no word of them until they can work; on, off and a refused phone in Settings; asked for once, after the first message; a tap opens the chat; signing out stops them", skip, async () => {
@@ -180,7 +179,7 @@ test("PA11 Privacy and Terms (the app), and Delete account in Profile, on the we
 });
 
 test("PA12 Mate's screen on a phone: once you have control, a row to type into the page, its keys and scrolling (a picture brings no keyboard up); not with a mouse", skip, async () => {
-  const { matePage } = await import("./fixtures/mate-page.mjs");
+  const { matePage } = await import("./fixtures/mate-page.mjs"), { say } = await import("./fixtures/mate-rig.mjs");
   for (const touch of [true, false]) {
     const x = await matePage(await browser(), { on: false, web: true, width: touch ? 393 : 1280, height: 852, ...(touch ? { ua: IOS_UA, touch, init: shell() } : {}) }), { p } = x, sent = []; let mine = false;
     await p.route(/projects\/gloopy-[^/]*\/screen/, async (q) => {
@@ -188,6 +187,7 @@ test("PA12 Mate's screen on a phone: once you have control, a row to type into t
       if (/stream=1/.test(q.request().url())) return q.fulfill({ status: 404, contentType: "application/json", body: "{}" });
       return q.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, view: "screen", shot: "/9j/" + "A".repeat(200), hash: "h1", w: 1280, h: 800, control: mine, url: "https://shop.example/", title: "Shop" }) });
     });
+    x.r.answer = () => say("Hello."); await p.fill("#gfGloopyApp #cdIn", "hi"); await p.press("#gfGloopyApp #cdIn", "Enter"); await p.waitForFunction(() => /Hello\./.test(document.querySelector("#gfGloopyApp").innerText)); // (its bar comes with the first message)
     if (touch) { await p.tap("#gfGloopyApp #cdPhMore"); await p.tap('.ph-sheet button:has-text("computer")'); } else await p.click("#cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
     if (!touch) assert.equal(await p.locator("#cdWebType").count(), 0);
     else {

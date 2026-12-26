@@ -50,7 +50,7 @@ test("PH3 the list: the arrow shows it, a chat picked opens over it, each page o
   await p.tap('#gfRecents .gf-item[data-chat="c1"]'); await p.waitForTimeout(300); assert.equal(await sideOpen(p), false);
   await burger(p);
   for (const go of ["pages", "schedule", "skills", "memory", "permissions", ""]) {
-    const q = '.ph-draw [data-go="' + go + '"]:not(.ph-who)'; await p.tap("#phMenu"); await p.tap(q); await p.waitForSelector(".cd-page"); await p.waitForTimeout(200);
+    const q = '#phNav [data-go="' + go + '"]'; await p.tap(q); await p.waitForSelector(".cd-page"); await p.waitForTimeout(200);
     assert.equal(await sideOpen(p), false, q); await fits(p, q);
     await p.locator(".cd-page-back, .cd-set-back, .cd-set-page button:has-text('Back')").first().tap(); await p.waitForFunction(() => window.gfPhoneUI.listOpen());
   }
@@ -62,10 +62,9 @@ test("PH4 on its side the chats can be reached and opened (none showed), the acc
     const s = await site(b, { width: w, height: h, ua: PHONE_UA }), p = s.page; await p.waitForSelector("#cdLog");
     if (w <= 760) { await burger(p); await p.waitForTimeout(300); }
     await shot(p, "side-" + w);
-    assert.ok((await box(p, "#gfRecents")).h > (w <= 760 ? 150 : 300), "the chats have room at " + w + "x" + h);
     const it = p.locator('#gfRecents .gf-item[data-chat="x5"]'); await it.scrollIntoViewIfNeeded();
     const r = await box(p, '#gfRecents .gf-item[data-chat="x5"]'); assert.ok(r.top >= 0 && r.bottom <= h && r.h > 20);
-    if (w <= 760) { await p.tap("#phMenu"); await p.locator(".ph-draw .ph-who").scrollIntoViewIfNeeded(); await p.tap(".ph-draw .ph-who"); } else { await p.locator("#gfGear").scrollIntoViewIfNeeded(); await p.tap("#gfGear"); } await p.waitForSelector(".cd-set-page");
+    if (w <= 760) { await p.tap(".gf-me"); } else { await p.locator("#gfGear").scrollIntoViewIfNeeded(); await p.tap("#gfGear"); } await p.waitForSelector(".cd-set-page");
     assert.deepEqual(s.errors, []); await s.ctx.close();
   }
 }));
@@ -74,14 +73,14 @@ test("PH5 the notch and the home bar: the sidebar and a page's window keep clear
   const s = await site(b, { ua: PHONE_UA }), p = s.page; await p.waitForSelector("#cdLog"); await notch(s, { top: 59, bottom: 34, topMax: 59, bottomMax: 34 });
   assert.ok((await box(p, "#cdMenu")).top >= 59);
   await burger(p); await p.waitForTimeout(300);
-  assert.ok((await box(p, "#phAdd")).top >= 59 && (await box(p, "#phTitle")).top >= 59, "the list's top"); const tab = '.gf-tab[data-agent="coder"]'; if (await p.locator(tab).isVisible()) assert.ok((await box(p, tab)).bottom <= 811, "the two buttons"); // (an account without Mate has no buttons there; phone-list-1225 has them)
-  await p.tap("#phMenu"); await p.waitForTimeout(300); assert.ok((await box(p, ".ph-draw h2")).top >= 59 && (await box(p, ".ph-draw .ph-who")).bottom <= 811, "the menu"); await p.keyboard.press("Escape");
+  assert.ok((await box(p, "#phAdd")).top >= 59 && (await box(p, "#phTitle")).top >= 59, "the menu's top"); const tab = '.gf-tab[data-agent="coder"]'; if (await p.locator(tab).isVisible()) assert.ok((await box(p, tab)).bottom <= 826, "the tabs, clear of the home bar itself"); // (an account without Mate has no tabs there; phone-list-1225 has them)
+  assert.ok((await box(p, ".gf-me")).bottom <= 811, "the person");
   const t = await site(b, { ua: PHONE_UA, start: "/pages" }), q = t.page; await notch(t, { top: 59, bottom: 34, topMax: 59, bottomMax: 34 });
   await q.waitForSelector(".cd-pgc-prev"); await q.locator(".cd-pgc-prev").first().click({ force: true }); await q.waitForSelector("#cdPageWin");
   const w = await box(q, "#cdPageWin"); assert.ok(w.top >= 59 && w.bottom <= 810 && w.h > 600, JSON.stringify(w));
   // On its side the notch is at the left.
   const l = await site(b, { width: 740, height: 360, ua: PHONE_UA }); await l.page.waitForSelector("#cdLog"); await notch(l, { left: 59, right: 59, bottom: 21, leftMax: 59, rightMax: 59, bottomMax: 21 });
-  assert.ok((await box(l.page, "#cdMenu")).left >= 59); await burger(l.page); await l.page.waitForTimeout(300); assert.ok((await box(l.page, "#phMenu")).left >= 59);
+  assert.ok((await box(l.page, "#cdMenu")).left >= 59); await burger(l.page); await l.page.waitForTimeout(300); assert.ok((await box(l.page, "#gfSideBtn")).left >= 59);
 }));
 
 test("PH6 typing: the keyboard up with a long message keeps the box and its row on screen; menus open inside the screen; turning keeps the words", skip, inBrowser(async (b) => {

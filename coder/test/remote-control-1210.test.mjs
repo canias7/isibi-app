@@ -337,7 +337,7 @@ test("RC13 browser (phone app): connected chats in Recents by computer; the chat
   try {
     const state = { online: true, cards: [{ pid: "p1", kind: "permission", tool: "bash", what: "npm test", options: [["yes", "Yes"], ["no", "No"]] }] };
     const { p, errors, posted } = await site(browser, { init: PHONE, phone: true, remote: remoteApi(state) });
-    await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await p.click("#gfApp #cdMenu"); await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
     assert.match(await p.textContent(".gf-rc"), /ana-mac[\s\S]*Fix the cart[\s\S]*shop-front · main/);
     assert.ok(await p.$(".gf-rc-dot.is-on"));
     await p.evaluate(() => document.querySelector('[data-rc-open]').click());
@@ -405,7 +405,7 @@ test("RC16 browser (phone app): a chat of a computer with Remote Control on open
   try {
     const state = { online: true, cards: [] };
     const { p, errors } = await site(browser, { init: PHONE, phone: true, remote: remoteApi(state), projects: LISTED });
-    await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await p.click("#gfApp #cdMenu"); await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
     await p.evaluate(() => document.querySelector('.gf-item[data-chat="local-rc1"]').click());
     await p.waitForSelector(".cd-rcv .cd-rcv-title", { timeout: 10000 });
     assert.match(await p.textContent(".cd-rcv"), /Working on it\./);
@@ -413,7 +413,7 @@ test("RC16 browser (phone app): a chat of a computer with Remote Control on open
     state.online = false;
     const ctx = p.context(); const q = await ctx.newPage();
     await q.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-    await q.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await q.click("#gfApp #cdMenu"); await q.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
     await q.evaluate(() => document.querySelector('.gf-item[data-chat="local-rc1"]').click());
     await q.waitForSelector("#cdLocalAway", { timeout: 10000 });
     await q.waitForSelector("#cdRcvOpenHere", { timeout: 10000 });
@@ -432,7 +432,7 @@ test("RC17 browser (phone app): its own commands show at once and stay through a
     const api = remoteApi(state);
     // (A slow computer: each command answers after 1.5 s; the card and Stop still go at once. Live test, 2026-12-10.)
     const { p, errors, posted } = await site(browser, { init: PHONE, phone: true, remote: (u, j) => { if (u.pathname.endsWith("/chat")) asked++; return api(u, j); }, command: async (b, j) => { await new Promise((ok) => setTimeout(ok, 1500)); return j({ ok: true, queued: false }); } });
-    await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await p.click("#gfApp #cdMenu"); await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
     await p.evaluate(() => document.querySelector("[data-rc-open]").click());
     await p.waitForSelector(".cd-rcv-card");
     // The mode: highlighted at once, asked for again at once, and still Plan though the computer still says Manual.
@@ -464,7 +464,7 @@ test("RC17b browser (phone app): an answer or Stop that fails puts the card or S
     const state = { online: true, cards: [{ pid: "p1", kind: "permission", tool: "bash", what: "npm test", options: [["yes", "Yes"], ["no", "No"]] }] };
     const api = remoteApi(state);
     const { p, errors } = await site(browser, { init: PHONE, phone: true, remote: (u, j) => api(u, j), command: async (b, j) => { await new Promise((ok) => setTimeout(ok, 800)); return j({ error: "The computer didn't take that." }, 502); } });
-    await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await p.click("#gfApp #cdMenu"); await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
     await p.evaluate(() => document.querySelector("[data-rc-open]").click());
     await p.waitForSelector(".cd-rcv-card");
     await p.click('[data-rcv-ans="yes"]');

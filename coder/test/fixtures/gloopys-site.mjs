@@ -8,7 +8,7 @@ import { shownWatch } from "../../src/gloopy-watches.mjs";
 import { okHost } from "../../container/coder-secrets.mjs";
 export const MAIN = "gloopy-main";
 export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], watches = [], apps = {}, log = [], files = [], local = false, plugins = null } = {}) {
-  const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 : t.getTime(); };
+  const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 - (1440 - h * 60 - m) : t.getTime(); }; // (before that hour of the day: a minute ago, in the same order)
   const one = (id, name, shape, last, when, extra) => ({ id, kind: "gloopy", name, title: name, look: { shape }, job: "", last, at: when, where: "cloud", status: "idle", waiting: null, pending: null, turn: 1, ...extra });
   const g = { chats: [one(MAIN, "Mate", "drip", "", at(7, 0)), ...(empty ? [] : [
     one("gloopy-chat-inbox0000001", "Inbox", "cat", "3 emails need you today", at(9, 2), { job: "Read my email every morning, tell me what matters, and draft the replies." }),

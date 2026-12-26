@@ -190,7 +190,7 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
       await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => { if (route.request().resourceType() === "image") outside.push(route.request().url()); return route.abort(); });
       await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
       // (A phone's width opens on the list of chats, with + for a new one, 2026-12-25.)
-      await page.waitForSelector(W <= 760 ? "#phAdd" : "#cdSideNew", { timeout: 15000 });
+      await page.waitForSelector(W <= 760 ? "#cdMenu" : "#cdSideNew", { timeout: 15000 });
       await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
       await page.waitForSelector(".cx [data-tab='discover']");
       await page.click(".cx [data-tab='discover']");

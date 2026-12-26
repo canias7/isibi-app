@@ -108,7 +108,7 @@ test("AP6 a card's keys are not shown on a phone, and no dot is left alone at th
     const R = await world(); try {
       R.answer = async (q) => (q.messages.at(-1).role === "tool" ? say("All done.") : run("echo hi > made.txt"));
       const o = await openPage(await browser(), R, { phone }), { p } = o;
-      if (phone) { await p.tap("#phAdd"); await p.waitForTimeout(300); } // (the list is a phone's first screen)
+      if (phone) await p.waitForTimeout(300); // (a phone opens on New chat)
       await p.click('[data-cl-repo="ana/shop"]'); await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]');
       await o.send("make the file"); await o.see("Waiting for your approval");
       assert.equal(await p.locator(".cd-pl.is-live kbd:visible").count(), phone ? 0 : 2);
@@ -132,7 +132,7 @@ test("AP7 Schedule on a phone: the GitHub event reads whole; a weekly or monthly
   assert.equal(cronWords("30 8 1 * *"), "every month on day 1 at 08:30 UTC");
   const R = await world(); try {
     const o = await openPage(await browser(), R, { phone: true }), { p } = o;
-    await p.evaluate(() => document.querySelector("#cdSideSchedule").click()); await p.click("#cdScNew");
+    await p.tap("#gfApp #cdMenu"); await p.tap('#phNav [data-go="schedule"]'); await p.click("#cdScNew");
     await p.fill("#cdScfName", "Weekly look"); await p.fill("#cdScfPrompt", "Look at it"); await p.selectOption("[data-sc-ttype]", "github"); await p.waitForSelector("[data-sc-tev]");
     const room = await p.evaluate(() => { const s = document.querySelector("[data-sc-tev]"), g = getComputedStyle(s), c = document.createElement("canvas").getContext("2d"); c.font = g.font; return s.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight) - 24 - c.measureText(s.selectedOptions[0].textContent).width; });
     assert.ok(room >= 0, "short by " + -room);
