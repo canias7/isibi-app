@@ -53,7 +53,8 @@ export function injectionWarning(hits, hidden = []) {
  * (the browser's own check); they are flagged only when they read like instructions.
  */
 export function wrapUntrusted(text, { hidden = [] } = {}) {
-  const t = String(text ?? "");
+  // (A mark the page itself writes is defused, so the page can't end the marked part. 2026-12-26.)
+  const t = String(text ?? "").replace(/<\s*(\/?)\s*(?=untrusted_page_data)/gi, "<\\$1");
   const hits = injectionHits(t);
   const hid = (Array.isArray(hidden) ? hidden : []).map(String).filter((h) => injectionHits(h).length);
   const flagged = hits.length > 0 || hid.length > 0;
