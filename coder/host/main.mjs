@@ -72,7 +72,9 @@ export async function serve({ config, env = process.env, driver = makeDriver(con
   ticker = makeTicker({ url: config.workerUrl, secret, everyMs: config.tickSeconds * 1000, ready: pool.ready, fetchFn, log: say });
   ticker.start();
   const sweeps = setInterval(() => pool.sweep().catch((e) => say("the look failed: " + e.message)), sweepMs);
-  const copy = ({ to, account = null } = {}) => { const dir = to || config.backupDir; if (!dir) throw new Error("say where: --to <folder on another disk>"); return backupAll({ pool, driver, dir, dataDir: config.dataDir, pass: env[SECRETS.backup], keep: config.backupKeep, only: account, log: say }); };
+  // (One at a time: each run clears away what the one before left half written, which would be another's that is still being made.)
+  let copies = Promise.resolve();
+  const copy = ({ to, account = null } = {}) => { const dir = to || config.backupDir; if (!dir) throw new Error("say where: --to <folder on another disk>"); return (copies = copies.catch(() => {}).then(() => backupAll({ leaveGb: config.diskHardFloorGb * 2, freeGb: freeDiskGb, pool, driver, dir, dataDir: config.dataDir, pass: env[SECRETS.backup], keep: config.backupKeep, only: account, log: say }))); };
   // THE NIGHTLY COPY: at its hour, or as soon as this machine is on again that day (it was off, or restarting). One that was busy is tried
   // again every half hour.
   const nights = store.data.copies ||= { day: "", at: 0, left: [] }; let copying = false;
@@ -84,8 +86,8 @@ export async function serve({ config, env = process.env, driver = makeDriver(con
     copying = true;
     try {
       const out = []; for (const who of first ? [null] : nights.left) out.push(...(await copy({ account: who })).copies);
-      nights.left = out.filter((c) => c.why === "busy").map((c) => c.id); nights.failed = out.filter((c) => !c.ok && c.why !== "busy").length; nights.made = (first ? 0 : nights.made || 0) + out.filter((c) => c.ok).length; nights.why = "";
-    } catch (e) { say("copies: " + e.message); nights.why = String(e.message).slice(0, 200); }
+      nights.left = out.filter((c) => c.why === "busy").map((c) => c.id); nights.failed = (first ? 0 : nights.failed || 0) + out.filter((c) => !c.ok && c.why !== "busy").length; nights.made = (first ? 0 : nights.made || 0) + out.filter((c) => c.ok).length; nights.why = "";
+    } catch (e) { say("copies: " + e.message); nights.why = String(e.message).slice(0, 200); if (first) { nights.left = pool.ids(); nights.made = nights.failed = 0; } } // (all of them, in half an hour)
     nights.day = today; nights.at = Date.now(); copying = false;
     try { store.save(); } catch { /* at the next look */ }
   }, 60_000);
@@ -100,7 +102,7 @@ export async function serve({ config, env = process.env, driver = makeDriver(con
   };
   mkdirSync(config.runDir, { recursive: true });
   const sock = join(config.runDir, "host.sock"); rmSync(sock, { force: true });
-  const admin = http.createServer(async (req, res) => { let s = ""; for await (const c of req) s += c; let out; try { const a = JSON.parse(s || "{}"), f = doIt[req.url.slice(1)]; out = f ? await f(a) : { error: "no such command" }; } catch (e) { out = { error: e.message }; } res.end(JSON.stringify(out)); });
+  const admin = http.createServer(async (req, res) => { let s = ""; for await (const c of req) s += c; let out; try { const a = JSON.parse(s || "{}"), name = req.url.slice(1), f = Object.hasOwn(doIt, name) ? doIt[name] : null; out = f ? await f(a) : { error: "no such command" }; } catch (e) { out = { error: e.message }; } res.end(JSON.stringify(out)); });
   admin.requestTimeout = 0; admin.timeout = 0;
   const mask = process.umask(0o177);
   try { await new Promise((ok, fail) => { admin.once("error", fail); admin.listen(sock, ok); }); } finally { process.umask(mask); }
@@ -165,7 +167,7 @@ async function main([cmd, ...rest]) {
   if (cmd === "tidy") { const { tidy } = await import("./tidy.mjs"); console.log(await tidy({ config })); return; }
   if (cmd === "update" && !rest.some((x) => !x.startsWith("--"))) { const { updateAll } = await import("./update.mjs"); process.exitCode = (await updateAll({ config })) ? 0 : 1; return; }
   const account = rest.find((x, i) => !x.startsWith("--") && !(rest[i - 1] || "").startsWith("--"));
-  const asks = { status: {}, backup: { to: opt("to"), account: opt("account") }, restore: { file: account }, update: { id: account }, recover: { id: account }, reset: { id: account }, sleep: { id: account } };
+  const asks = { status: {}, backup: { to: opt("to") && resolve(opt("to")), account: opt("account") }, restore: { file: account && resolve(account) }, update: { id: account }, recover: { id: account }, reset: { id: account }, sleep: { id: account } };
   if (!asks[cmd]) { console.log("gloopy-host health | update | install | status | check [--boot] | tidy | serve | net | home | backup [--to folder] [--account id] | restore file | update, recover, reset, sleep account"); process.exitCode = 2; return; }
   const out = await command(config, cmd, asks[cmd]);
   console.log(JSON.stringify(out, null, 2));

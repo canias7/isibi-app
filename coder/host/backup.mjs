@@ -5,7 +5,7 @@
 // it is the last][the piece, AES-256-GCM][16 bytes: its tag]. Each piece's number and last-mark are part of what is checked, so
 // one that was changed, moved, or cut short is refused as a whole, before anything is put in place.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, realpathSync, openSync, fsyncSync, closeSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, statfsSync, realpathSync, openSync, fsyncSync, closeSync } from "node:fs";
 import { copyFile } from "node:fs/promises";
 import { Transform, PassThrough, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -90,12 +90,14 @@ export async function opensWith(file, pass) {
   try { return await new Promise((ok) => { say.once("data", () => ok(true)); say.once("error", () => ok(false)); from.once("error", () => ok(false)); from.pipe(say); }); } finally { from.destroy(); say.destroy(); }
 }
 
-export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, only = null, now = () => new Date(), log = () => {} }) {
+export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, only = null, leaveGb = 0, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; }, now = () => new Date(), log = () => {} }) {
   keyOf(pass, Buffer.alloc(16));
   if (pool.disks) pool.disks.mustBeHere(dir);
   const place = checkPlace(dir, dataDir), out = [];
   if (pool.disks) pool.disks.remember(place.dir, !place.sameDisk);
   for (const f of readdirSync(place.dir)) if ((copyOf(f) || {}).part) rmSync(join(place.dir, f), { force: true }); // (one a power cut left half way)
+  /** On the computers' own disk: a copy that doesn't fit would fill it, and a full one damages every computer's files. */
+  const roomFor = async (gb) => { if (place.sameDisk && leaveGb && (await freeGb(place.dir)) < gb + leaveGb) throw new Error("no room for its copy on this disk"); };
   for (const id of only ? [only] : pool.ids()) {
     const name = machineName(id), named = (at) => join(place.dir, name + "-" + at.toISOString().replace(/[-:]|\.\d+/g, "") + ".glbak");
     let file = named(now()), r;
@@ -103,11 +105,11 @@ export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, on
     if (away) {
       // (Put away: its copy is made and checked already, and is the same kind of file.)
       file = named(new Date(away.at));
-      try { if (!existsSync(file)) { await copyFile(away.file, file + ".part"); const fd = openSync(file + ".part", "r"); try { fsyncSync(fd); } finally { closeSync(fd); } renameSync(file + ".part", file); settleDir(place.dir); } r = { ok: true, bytes: statSync(file).size, away: true }; }
+      try { if (!existsSync(file)) { await roomFor(statSync(away.file).size / 2 ** 30); await copyFile(away.file, file + ".part"); const fd = openSync(file + ".part", "r"); try { fsyncSync(fd); } finally { closeSync(fd); } renameSync(file + ".part", file); settleDir(place.dir); } r = { ok: true, bytes: statSync(file).size, away: true }; }
       catch (e) { rmSync(file + ".part", { force: true }); r = { ok: false, why: "error", say: String(e.message).slice(0, 300) }; }
     } else {
       // (Asleep first, so its files are whole; one with a job going on is left for the next time.)
-      r = await pool.alone(id, async (rec) => (rec.made === false ? { ok: false, why: "empty" } : { bytes: await writeCopy({ driver, rec, id, file, pass }) }));
+      r = await pool.alone(id, async (rec) => { if (rec.made === false) return { ok: false, why: "empty" }; await roomFor((driver.usedGb && driver.usedGb(rec)) || 0); return { bytes: await writeCopy({ driver, rec, id, file, pass }) }; });
       if (r.why === "empty") continue;
     }
     // (Its account was deleted meanwhile.)
@@ -121,12 +123,16 @@ export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, on
 
 /** A copy put back in its account's computer. Read and checked whole first; nothing is changed by one that is damaged. */
 export async function restore({ pool, driver, file, pass }) {
+  if (typeof file !== "string" || !file) throw new Error("say which copy: gloopy-host restore <file>");
   let head = "", said = false;
   await readCopy(file, pass, new Writable({ write(d, _, cb) { if (!said) { head += d.subarray(0, 4096).toString("latin1"); said = head.includes("\n") || head.length > 4096; } cb(); } }));
   let h = null; try { h = JSON.parse(head.slice(0, head.indexOf("\n"))); } catch { h = null; }
   if (!h || h.v !== 1 || typeof h.id !== "string") throw new Error("this is not a copy made by this program");
   if (h.driver !== driver.name) throw new Error("this copy is of a " + h.driver + " computer and this host makes " + driver.name + " ones");
-  return pool.putBack(h.id, async (rec) => { await copyBack({ driver, rec, file, pass }); return { name: rec.name }; });
+  return pool.putBack(h.id, async (rec) => { await copyBack({ driver, rec, file, pass });
+    // (A reset from before is not this copy's: at its next start its first program would clear the files just put back.)
+    if (rec.renewKeep) rec.renewKeep = "all"; delete rec.renewLater;
+    return { name: rec.name }; });
 }
 /** A copy's files into this computer (its place is made already). */
 export async function copyBack({ driver, rec, file, pass }) {
