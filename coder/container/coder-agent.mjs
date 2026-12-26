@@ -5986,7 +5986,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // SessionStart with source "clear", as Claude Code runs them around a /clear. Batch 6, MISS-61.)
   const afterClear = cleared === true && !hadChat;
   if (afterClear && hookList.length) await runHooks("SessionEnd", "clear", { reason: "clear" });
-  if (hookList.length && (!hadChat || resumed === true)) {
+  // (Not a helper's start: that is SubagentStart's. Its own run of these also emptied the variables the chat's hooks had set.)
+  const isHelper = !!(subagent && typeof subagent === "object");
+  if (hookList.length && !isHelper && (!hadChat || resumed === true)) {
     const source = afterClear ? "clear" : hadChat ? "resume" : "startup";
     if (!hadChat && hookList.some((h) => ENV_FILE_EVENTS.has(h.event))) await resetHookEnv();
     const answered = hadChat && messages.some((m) => m && m.role === "assistant");
@@ -6007,7 +6009,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // INSTRUCTIONSLOADED HOOKS (Claude Code: "Fires when a CLAUDE.md or .claude/rules/*.md file is loaded into context … at
   // session start for eagerly loaded files"; "It runs asynchronously for observability purposes"; matched on load_reason):
   // the instruction files in the chat's context when it starts or its machine started again, as SessionStart. 2026-11-27.
-  if (hookList.length && (!hadChat || resumed === true) && Array.isArray(ctxNow)) instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || ""));
+  if (hookList.length && (!hadChat || resumed === true) && Array.isArray(ctxNow)) instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "session_start", deps.home));
   // CONFIGCHANGE HOOKS FOR A SETTINGS CHANGE MADE BETWEEN MESSAGES (Claude Code: "Runs when a configuration file changes during
   // a session"; matched on source): the owner's Settings dialog (user_settings), said by the Worker (hookFacts.configChanges).
   // Settings saved there apply when they are saved, so a block from these hooks is not honored; the repository's settings
@@ -6045,7 +6047,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const ownSaid = () => (typeof ownWords === "string" && ownWords.trim() ? ownWords : typeof shown === "string" && shown.trim() ? shown : text);
   if (typeof text === "string" && text.trim()) {
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
-    const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
+    const up = hookList.length && !isHelper ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
     if (up && (up.stop || up.decision === "block")) {
       emit({ type: opening === "note" ? "note" : "user", text: typed, ...(replied && opening !== "note" ? { reply: replied } : {}), ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       const why = up.stop ? up.stop.reason : up.reason;
@@ -7424,7 +7426,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // re-injects CLAUDE.md and its memory "from disk" after compaction.)
     if (ctxOn) {
       if (typeof deps.freshContext === "function") {
-        try { const c = await deps.freshContext(); if (Array.isArray(c) || (typeof c === "string" && c.trim())) { ctxNow = [...piecesOf(c), ...ctxNow.filter((p) => jobPieces.has(p.key))]; context = piecesText(ctxNow); instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact")); } } catch { /* the one it had stays */ }
+        try { const c = await deps.freshContext(); if (Array.isArray(c) || (typeof c === "string" && c.trim())) { ctxNow = [...piecesOf(c), ...ctxNow.filter((p) => jobPieces.has(p.key))]; context = piecesText(ctxNow); instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact", deps.home)); } } catch { /* the one it had stays */ }
       }
       convo.push(...contextNotes(convo, ctxNow, { reason: "compaction" }));
       await markShownStart(deps, context);
@@ -7549,7 +7551,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
                 ctxNow = [...piecesOf(c), ...ctxNow.filter((p) => jobPieces.has(p.key))];
                 context = piecesText(ctxNow);
                 convo.push(...contextNotes(convo, ctxNow, { reason: "compaction" }));
-                instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact"));
+                instructionsLoadedHooks(instructionFiles(ctxNow, deps.root || "", "compact", deps.home));
                 await markShownStart(deps, context);
               } else if (typeof c === "string" && c.trim()) { context = c; await markShownStart(deps, c); }
             } catch { /* the one it had stays */ }
