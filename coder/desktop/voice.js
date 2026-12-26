@@ -59,9 +59,12 @@ function mergePick(cur, a, models, { autoOff = false } = {}) {
   const m = x.model ? list.find((k) => k.id === x.model || String(k.name).toLowerCase().startsWith(String(x.model).toLowerCase())) : list.find((k) => k.id === c.model) || list[0];
   if (!m) return { error: "There is no model called " + String(x.model).slice(0, 40) + "." };
   const effs = m.efforts || [];
+  // (One there isn't is said, never answered with ok and nothing changed. 2026-12-26.)
+  if (x.effort && !effs.includes(x.effort)) return { error: "There is no effort called " + String(x.effort).slice(0, 40) + " for " + m.name + ". It has: " + effs.join(", ") + "." };
+  if (x.mode && !MODES.includes(x.mode)) return { error: "There is no mode called " + String(x.mode).slice(0, 40) + ". It is manual, plan or auto." };
   const effort = x.effort && effs.includes(x.effort) ? x.effort : effs.includes(c.effort) ? c.effort : m.effort || c.effort;
   const mode = MODES.includes(x.mode) && !(x.mode === "auto" && autoOff) ? x.mode : MODES.includes(c.mode) ? c.mode : "manual";
-  return { pick: { model: m.id, effort, mode }, modelName: m.name };
+  return { pick: { model: m.id, effort, mode }, modelName: m.name, ...(x.mode === "auto" && autoOff ? { note: "Auto is turned off on this computer, so the mode stays as it was." } : {}) };
 }
 /** Whether `a` asks for any setting (start_chat's optional mode, model and effort). */
 const asksPick = (a) => !!a && typeof a === "object" && ["model", "effort", "mode"].some((k) => typeof a[k] === "string" && a[k].trim() !== "");
