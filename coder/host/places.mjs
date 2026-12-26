@@ -116,11 +116,16 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
   const cancel = (id) => { if (parking && parking.id === id && turning !== id) parking.abort(); };
 
   // ── BRINGING ONE BACK ──
-  /** Its files put in its new place, in the background; an answer only when it can't be tried now. */
-  function bring(id) {
-    const rec = data.machines[id];
+  /** Why one that is put away can't come back now, or null. (Looked at before it gets a place: it would hold that for nothing.) */
+  function cantBring(rec) {
     if (!canCopy()) return { ok: false, why: "error", say: "GLOOPY_BACKUP_KEY is missing: a computer that was put away can't come back without it" };
     if (now() - (rec.backFailed || 0) < AGAIN_BACK_MS) return { ok: false, why: "error", say: "it did not come back a moment ago: tried again in a few minutes" };
+    return null;
+  }
+  /** Its files put in its new place, in the background; an answer only when it can't be tried now. */
+  function bring(id) {
+    const rec = data.machines[id], no = cantBring(rec);
+    if (no) return no;
     const live = { state: "held", back: true, memoryMb: 0, inflight: 0, lastUsed: now(), since: now(), url: "", left: false, done: null }, t0 = now();
     lives.set(id, live);
     live.done = (async () => {
@@ -166,7 +171,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
       if (has(x.id) || lives.has(x.id)) continue;
       if (free() < 1 && !holders().some((h) => h.name === machineName(x.id))) continue;
       const rec = data.machines[x.id];
-      if (rec && now() - (rec.backFailed || 0) < AGAIN_BACK_MS) continue;
+      if (rec && rec.away && !rec.made && cantBring(rec)) continue;
       record(x.id); save();
       if (rec && rec.away) bring(x.id);
     }
