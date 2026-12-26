@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mate's tools checked, first part: shopping, pictures, apps and skills
+
+About 30 problems found and fixed. The main ones:
+
+- **Paying:** a payment could be taken for "not paid" when the AI left a box empty. Items given in other shapes are now understood too.
+- **Finding offers:** the highest price is kept, or Mate says it could not be used. Missing or impossible dates, too many people or an unknown class are said plainly.
+- **Connected apps:** every tool of an app can be used. Before, only the first 40 of each app and 80 in all, with no word of it.
+- **Stop:** ends a page being read, a search or an app's action at once.
+- **Pictures and videos:** a shape that can't be kept, or a video that is too big, is said before it costs more. Names in Persian and Hindi and family emoji stay whole.
+- **Skills:** the words given with a skill reach the right place in it.
+- **A chat opened right after the app starts** shows its running tasks. Before, it could say "0 running tasks" for as long as it was open.
+
+Tests: `mate-tools-C-1226`, `mate-tools-C2-1226`, `features-aeb-page-1222` (BGP1b), `webfetch`. No real purchases, pictures or AI calls were made. The other tools are being checked now.
+
 ## 2026-12-26: Deploys back to about 5 minutes
 
 A deploy's tests had grown from 5 minutes to 15 to 19 minutes on its four machines.
