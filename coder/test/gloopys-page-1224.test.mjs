@@ -36,7 +36,6 @@ test("GS1 the sidebar from top to bottom: the tabs and + in one row, Schedule, P
   const who = (n) => p.waitForFunction((x) => ((document.querySelector(".gls-bot[aria-current] b") || {}).textContent) === x, n), icon = '.gf-place[data-place="assistant"]';
   await who("Mate"); await p.click(".gls-bot"); await who("Inbox"); await p.click(icon); await who("Mate"); assert.equal(await p.locator(".gls-bot[aria-current]").count(), 1); await p.click("#glsSched"); await p.waitForSelector(".gls-page"); await p.click(icon); await p.waitForSelector(".gls-page", { state: "detached" }); await who("Mate");
   const side = await p.innerText("#gfSideWrap"); assert.doesNotMatch(side, /Files|Vault|Memory|Recents|Search|New chat/); assert.match(side, /Permissions\s+Your Mates\s+Inbox/); assert.match(side, /Inbox\s+(?:now|\d+:\d\d)\s+3 emails need you today/); assert.match(side, /Money\s+(?:Yest\.|\d+:\d\d)/);
- 
   await p.click('.gf-place[data-place="coder"]'); assert.match(await p.innerText("#gfSideWrap"), /New chat[\s\S]*Fix login page/); assert.equal(await p.locator("#glsNew:visible").count(), 0); assert.equal(await p.innerText(".gf-rec"), "Recents"); assert.equal(await p.evaluate(() => document.body.classList.contains("gls-side")), false);
   await end();
 });
