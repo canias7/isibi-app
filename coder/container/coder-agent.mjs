@@ -222,7 +222,7 @@ export function toolsCall(req, max = REQUEST_ARG_MAX) {
 export function readTokensChars(v) { const x = String(v ?? "").trim(); return /^\d{1,9}$/.test(x) && Number(x) > 0 ? Math.min(Number(x) * 4, READ_LARGE_CHARS) : 0; }
 export const CWD_MARK = "\u001eCODER-CWD-";
 export const CWD_WORDS = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir)(?=$|[\s;&|)])/m;
-export const noCwdMarks = (s) => String(s).replace(/\n\u001eCODER-CWD-[0-9a-f]{16}:[^\n]*\n/g, "");
+export const noCwdMarks = (s) => String(s).replace(/(?:^|\n)\u001eCODER-CWD-[0-9a-f]{16}:[^\n]*(?:\n|$)/g, "");
 /**
  * A PATH IN A NOTE FROM CODER'S APP (the @-mentioned files, the files read again after a summary, the files a command
  * changed, the owner's saved pictures): those name files from the project's folder; while Grok's commands are in another
