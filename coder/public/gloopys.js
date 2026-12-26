@@ -90,7 +90,9 @@
     const seenAll = () => { try { const v = JSON.parse(localStorage.getItem(SEEN) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } };
     const seenPut = (v) => { try { localStorage.setItem(SEEN, JSON.stringify(v)); } catch (e) { /* none */ } };
     const onNow = (own) => (MG && MG.cur() ? MG.cur() : own); // (a group over the Mate's chat is the one looked at)
-    const seenNow = (id) => { if (id) seenPut({ ...(seenAll() || {}), [id]: Date.now() }); };
+    // (By the later of this clock and the chat's own time: with a slow clock here, what was just read stayed new. 2026-12-26.)
+    const timeOf = (id) => Math.max(0, ...[...((MG && window.gfMateGroups && window.gfMateGroups.list()) || []), ...list(), S.project].filter((g) => g && g.id === id).map((g) => Number(g.at) || 0));
+    const seenNow = (id) => { if (id) seenPut({ ...(seenAll() || {}), [id]: Math.max(Date.now(), timeOf(id)) }); };
     /** Looked at until now: the chat being left, or the one on screen as the page goes. */
     window.addEventListener('gf:list', (e) => { if (!S.root || S.root.hidden || !S.many) return; seenNow(onNow(S.project && S.project.id)); if (e.detail) { refresh(); X.drawSide(); } });
     document.addEventListener('visibilitychange', () => { if (document.hidden && X.shown && X.shown()) seenNow(onNow(X.shown())); });
@@ -181,7 +183,7 @@
     function options(g, at) {
       const again = shutMenu && shutMenu.id === g.id; if (shutMenu) shutMenu(); if (again) return;
       const m = document.createElement('div'); m.className = 'gls-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', nameOf(g));
-      m.innerHTML = '<button type="button" role="menuitem" data-do="edit">' + ic('pen', 16) + 'Edit</button><button type="button" role="menuitem" data-do="delete" class="is-bad">' + ic('bin', 16) + 'Delete</button>';
+      m.innerHTML = '<button type="button" role="menuitem" data-do="edit">' + ic('pen', 16) + 'Edit</button><button type="button" role="menuitem" data-do="delete" class="is-bad">' + ic('bin', 16) + (g.id === MAIN ? 'Clear chat' : 'Delete') + '</button>';
       document.body.append(m); at.setAttribute('aria-expanded', 'true');
       const r = at.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
       m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'; m.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
@@ -473,7 +475,7 @@
     /** Asks, then deletes it (the main one: clears its chat). Answers what went wrong, or ''. */
     async function removeOne(g, gone) {
       const main = g.id === MAIN;
-      if (!(await ask(main ? 'Clear this chat?' : 'Delete ' + nameOf(g) + '?', main ? 'Your messages with Mate and what it remembers from them go away for good.' : 'Its messages, what it remembers and its schedules go away for good. Files on the computer stay.', main ? 'Clear' : 'Delete'))) return '';
+      if (!(await ask(main ? 'Clear this chat?' : 'Delete ' + nameOf(g) + '?', main ? 'Your messages with ' + nameOf(g) + ' and what it remembers from them go away for good.' : 'Its messages, what it remembers and its schedules go away for good. Files on the computer stay.', main ? 'Clear' : 'Delete'))) return '';
       const r = isLocal(g) && LOCAL() ? await Promise.resolve().then(() => LOCAL().remove(g.id)).catch(() => null) : await call('/projects/' + encodeURIComponent(g.id), { method: 'DELETE' });
       if (!r || r.error || (r.status && r.status !== 200)) return say(r, 'It could not be deleted. Try again.');
       if (S.glSaid === g.id) S.glSaid = ''; if (S.project && S.project.id === g.id) Object.assign(S, { events: [], queue: [] }); // (its words are gone)
@@ -639,7 +641,7 @@
         into.querySelectorAll('[data-file-get]').forEach((b) => { b.onclick = () => X.getFile(b); });
         into.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { if (await ask('Delete “' + b.dataset.name + '”?', 'It goes away for good.', 'Delete')) set(await call(at, { method: 'POST', body: JSON.stringify({ remove: b.dataset.rm }) })); }; });
       };
-      const set = (r) => { if (!into.isConnected) return; if (r.status === 200 && r.data) return put(r.data.files || []); const p = into.querySelector('.gls-err'); p.textContent = say(r, 'That did not work. Try again.'); p.hidden = false; };
+      const set = (r) => { if (!into.isConnected) return; if (r.status === 200 && r.data) return put(r.data.files || []); const p = into.querySelector('.gls-err'), w = into.querySelector('[role="status"]'); if (w) w.remove(); p.textContent = say(r, 'That did not work. Try again.'); p.hidden = false; };
       put(null); set(await call(at));
     }
     /** PAGES it made, under the files: open one, or delete it. (Nothing is shown while there are none.) */
@@ -689,7 +691,7 @@
       into.innerHTML = '<p class="gls-sub" role="status">Loading…</p>';
       const r = await call(at); if (!into.isConnected) return;
       if (r.status !== 200 || !r.data) { into.innerHTML = '<p class="gls-err" role="alert">' + esc(say(r, 'It could not be read. Try again.')) + '</p>'; return; }
-      into.innerHTML = kinds.map(([k, label]) => '<form data-kind="' + k + '"><label class="gls-l" for="gls-' + k + '">' + esc(label) + '</label><textarea class="gls-in" id="gls-' + k + '" rows="5" maxlength="25000" placeholder="Nothing yet.">' + esc(r.data[k] || '') + '</textarea><div class="gls-row"><span role="status"></span><button type="submit" class="gls-pill is-main">Save</button></div></form>').join('');
+      into.innerHTML = kinds.map(([k, label]) => '<form data-kind="' + k + '"><label class="gls-l" for="gls-' + k + '">' + esc(label) + '</label><textarea class="gls-in" id="gls-' + k + '" rows="5" placeholder="Nothing yet.">' + esc(r.data[k] || '') + '</textarea><div class="gls-row"><span role="status"></span><button type="submit" class="gls-pill is-main">Save</button></div></form>').join('');
       // (A memory from another assistant, looked at line by line before it is kept: mate-share.js.)
       bringRow(into, { read: async () => { const x = await call(at); return x.status === 200 && x.data ? String(x.data.notes || '') : null; }, save: async (t) => { const x = await call('/gloopy/notes', { method: 'POST', body: JSON.stringify({ notes: t }) }); return x.status === 200 ? { ok: true } : { error: say(x, '') }; } });
       into.querySelectorAll('form').forEach((f) => { f.onsubmit = async (e) => { e.preventDefault(); e.stopPropagation(); const k = f.dataset.kind, b = f.querySelector('button'), out = f.querySelector('[role="status"]'); b.disabled = true; out.textContent = ''; const x = await call(kinds.find((y) => y[0] === k)[2], { method: 'POST', body: JSON.stringify({ [k]: f.querySelector('textarea').value }) }); b.disabled = false; out.textContent = x.status === 200 ? 'Saved' : say(x, 'It could not be saved. Try again.'); }; });

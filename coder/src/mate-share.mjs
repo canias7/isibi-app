@@ -90,13 +90,13 @@ export async function shareRoutes({ request, parts, bucket, user, chats, coder, 
     project = d.project;
   }
   // (A skill of the person's own by the same name stays as it is.)
-  const kept = []; for (const s of c.mate.skills) { const r = await saveSkill(bucket, uid, s); if (!r || !r.ok) kept.push(s.name); }
+  const kept = [], full = []; for (const s of c.mate.skills) { const r = await saveSkill(bucket, uid, s); if (!r || !r.ok) (r && (r.exists || r.taken) ? kept : full).push(s.name); }
   let late = 0;
   if (project && c.mate.schedules.length) {
     const tz = okZone(b.tz) ? b.tz : "UTC";
     await changeSchedules(bucket, uid, user.email, (data) => { late = 0; for (const s of c.mate.schedules) try { setPaused(data, addSchedule(data, { ...s, tz, ...(s.every === "hours" ? { anchor: Date.now() } : {}) }, Date.now(), project.id).id, true); } catch { late++; } });
   }
-  return json({ ok: true, project, kept, late });
+  return json({ ok: true, project, kept, full, late });
 }
 /** A Mate's link stops working: pressed, or the Mate deleted. */
 export async function dropLink(bucket, uid, chat) {

@@ -374,10 +374,10 @@
       const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); if (!into.isConnected) return;
       if (!r || !r.ok || !id) { into.innerHTML = '<p class="gls-err" role="alert">It could not be read. Try again.</p>'; return; }
       const kinds = [['mine-' + id + '.md', 'What ' + name + ' remembers'], ['MEMORY.md', 'What all your Mates on this computer know about you']], was = {};
-      into.innerHTML = kinds.map(([f, label], i) => '<form data-i="' + i + '"><label class="gls-l" for="gls-m' + i + '">' + esc(label) + '</label><textarea class="gls-in" id="gls-m' + i + '" rows="5" maxlength="25000" placeholder="Nothing yet.">' + esc((r.files || {})[f] || '') + '</textarea><div class="gls-row"><span role="status"></span><button type="submit" class="gls-pill is-main">Save</button></div></form>').join('') + '<p class="gls-sub">Kept on this computer only.</p>';
+      into.innerHTML = kinds.map(([f, label], i) => '<form data-i="' + i + '"><label class="gls-l" for="gls-m' + i + '">' + esc(label) + '</label><textarea class="gls-in" id="gls-m' + i + '" rows="5" placeholder="Nothing yet.">' + esc((r.files || {})[f] || '') + '</textarea><div class="gls-row"><span role="status"></span><button type="submit" class="gls-pill is-main">Save</button></div></form>').join('') + '<p class="gls-sub">Kept on this computer only.</p>';
       kinds.forEach(([f]) => { was[f] = String((r.files || {})[f] || ''); });
       into.querySelectorAll('form').forEach((el) => { el.onsubmit = async (e) => {
-        e.preventDefault(); e.stopPropagation(); const f = kinds[Number(el.dataset.i)][0], b = el.querySelector('button'), out = el.querySelector('[role="status"]'), t = el.querySelector('textarea'); b.disabled = true; out.textContent = '';
+        e.preventDefault(); e.stopPropagation(); const f = kinds[Number(el.dataset.i)][0], b = el.querySelector('button'), out = el.querySelector('[role="status"]'), t = el.querySelector('textarea'); if (new TextEncoder().encode(t.value).length > 25000) { out.textContent = 'That is more than Mate can remember. Take some lines off.'; return; } b.disabled = true; out.textContent = '';
         // (It may have written to it since: then what it wrote is shown, and nothing of either is lost without a word.)
         const now = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null), have = String((now && now.files && now.files[f]) || '');
         if (now && now.ok && have !== was[f] && have !== t.value) { was[f] = have; b.disabled = false; out.textContent = 'It changed this meanwhile. Press Save again to keep yours.'; return; }
@@ -388,7 +388,7 @@
     const H = { rows, message, stop, api, schedules, busy: (id) => busy(id) || X.goingOut(id) || queueOf(id).length > 0, asking: (id) => running(id) && X.asking(LT.get(id).evs), fileName: (k) => (files.get(k) || {}).name || '' };
     if (T()) T().on(H);
     const notes = async () => { const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); return r && r.ok ? String((r.files || {})['MEMORY.md'] || '') : null; };
-    const notesSave = async (text) => { const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
+    const notesSave = async (text) => { if (new TextEncoder().encode(text).length > 25000) return { error: 'That is more than your Mates can remember. Take some lines off.' }; const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
     return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();

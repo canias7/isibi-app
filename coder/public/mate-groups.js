@@ -68,14 +68,14 @@
         $('.mg-big').innerHTML = l.map((m) => fig(l.length < 4 ? most : l.length === 4 ? 68 : l.length === 5 ? 54 : 45, shapeOf(m))).join(''); $('.mg-big').classList.toggle('is-many', l.length > 3); $('#mgCount').textContent = l.length + ' of 6';
         d.box.querySelectorAll('.mg-pick input').forEach((i) => { i.disabled = !i.checked && (l.length >= 6 || (kind !== null && isLocal(of(i.value)) !== kind)); });
         go.disabled = busy || l.length < 2;
-        if (!g) name.placeholder = l.length ? names(l.map(nameOf)).slice(0, 40) : 'Miami trip';
+        if (!g) name.placeholder = l.length ? first40(names(l.map(nameOf))) : 'Miami trip';
       };
       let busy = false;
       d.box.querySelectorAll('.mg-pick input').forEach((i) => { i.onchange = () => { if (i.checked) picked.add(i.value); else picked.delete(i.value); d.err(''); sync(); }; });
       sync(); if (ph) d.box.querySelector('.gls-x').focus({ preventScroll: true }); else { if (g) name.select(); name.focus(); }
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return;
-        const members = [...picked].filter(of), title = name.value.trim() || names(members.map((id) => nameOf(of(id)))).slice(0, 40), local = g ? g.where === 'local' : isLocal(of(members[0]));
+        const members = [...picked].filter(of), title = name.value.trim() || first40(names(members.map((id) => nameOf(of(id))))), local = g ? g.where === 'local' : isLocal(of(members[0]));
         if (members.length < 2) return d.err('Choose 2 to 6 Mates.');
         busy = true; sync(); d.err('');
         const r = await api('/gloopy/groups' + (g ? '/' + g.id : ''), post({ name: title, members }), local);
@@ -91,6 +91,7 @@
         d.close(); gone(g.id);
       };
     }
+    const first40 = (t) => [...t].slice(0, 40).join(''); // (whole letters: never half an emoji)
     const names = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
     function gone(id) { S.mgroups = S.mgroups.filter((x) => x.id !== id); drafts.delete(id); if (V && V.id === id) { close(); G.shutSide(); G.land(); } G.drawSide(); }
 
@@ -111,7 +112,7 @@
       try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ }
       const g = known || rowOf(id) || { id, name: 'Group', members: [] }, d = drafts.get(id) || {}, el = document.createElement('section');
       el.className = 'mg'; el.setAttribute('aria-label', g.name);
-      V = { id, el, g: { events: null, queue: [], ...g }, under: S.project && S.project.id, local: g.where === 'local', files: d.files || [], reply: d.reply || null, sending: false, err: '', stick: true };
+      V = { id, el, g: { events: null, queue: [], ...g }, under: S.project && S.project.id, local: g.where === 'local', files: d.files || [], reply: d.reply || null, sending: false, err: d.err || '', stick: true };
       el.innerHTML = '<header class="mg-head"><button type="button" class="gf-rb mg-back ph-bk"' + (G.back() || ' aria-label="Menu">' + svg(I.menu, 22, 1.8)) + '</button><button type="button" class="mg-t gls-chip" data-tip="Name and members"></button><button type="button" class="gf-rb mg-dots" aria-label="Name and members" data-tip="Name and members">' + svg(I.dots, 22, 3.6) + '</button></header>' +
         '<div class="mg-log cd-log" role="log" aria-live="polite" tabindex="-1"><div class="mg-thread cd-thread"></div></div>' +
         '<div class="mg-foot"><div class="mg-at" role="listbox" aria-label="Mates in this group" hidden></div><div class="mg-above"></div><form class="mg-box" novalidate><div class="mg-files"></div><button type="button" class="mg-b" data-b="file" aria-label="Attach a file" data-tip="Attach a file or a picture">' + svg(I.plus, 21) + '</button><input type="file" multiple hidden><textarea id="mgIn" rows="1" placeholder="Message the group" aria-label="Message the group"></textarea><button type="button" class="mg-b" data-b="mic" aria-label="Dictate" aria-pressed="false" data-tip="Dictate">' + svg(I.mic, 21) + '</button><button type="submit" class="mg-go" aria-label="Send"></button></form><div class="gls-wh">' + svg(V.local ? I.pc : I.cloud, 15) + (V.local ? 'Local' : 'Cloud') + '</div></div>';
@@ -207,16 +208,17 @@
       go();
     }
     async function addFiles(l) {
-      const v = V;
+      const v = V; v.err = '';
       for (const f of l) {
         if (v.files.length >= FILES_MAX) { v.err = 'At most ' + FILES_MAX + ' files with one message.'; break; }
         if (f.size > 25 * 1048576) { v.err = f.name + ' is over 25 MB.'; continue; }
-        const chip = { name: f.name, up: true }; v.files.push(chip); v.err = ''; if (V === v) foot();
+        const chip = { name: f.name, up: true }; v.files.push(chip); if (V === v) foot();
         const r = await api('/projects/gloopy-main/files', { method: 'PUT', raw: f }, v.local), at = v.files.indexOf(chip);
         if (at >= 0) { if (r.status === 200 && r.data && r.data.file) v.files.splice(at, 1, { id: r.data.file.id, name: r.data.file.name }); else { v.files.splice(at, 1); v.err = say(r, f.name + ' could not be attached.'); } }
-        if (V !== v) return;
+        // (The rest go on when another chat is looked at: the list of files is the same one when the group is open again. 2026-12-26.)
+        if (V && V.id === v.id) { V.err = v.err; foot(); } else if (v.err && drafts.has(v.id)) drafts.get(v.id).err = v.err;
       }
-      foot();
+      if (V === v) foot();
     }
     async function send() {
       const v = V, box = $('#mgIn'), text = box.value.trim(), files = v.files.slice(), reply = v.reply;
@@ -228,10 +230,13 @@
       const r = await api('/gloopy/groups/' + v.id + '/message', post({ text, mid, ...(files.length ? { files: files.map((f) => f.id) } : {}), ...(reply ? { reply: { who: reply.who, text: reply.text } } : {}) }), v.local);
       v.sending = false; v.wait = null;
       const ok = r.status === 200 && r.data && r.data.group; if (ok) v.unsent = null;
-      if (V !== v) { if (!ok) drafts.set(v.id, { text, files, reply }); return; }
-      if (ok) { take(r.data.group); return next(); }
-      v.err = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.'; if (!r.status) v.cutAt = Date.now();
-      if (!box.value) box.value = text; v.files = files; v.reply = reply; grow(); paint(); next();
+      if (ok) { if (V !== v) return; take(r.data.group); return next(); }
+      const why = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.';
+      // (Its words go back before what was written meanwhile, wherever the group is now: open, open again, or closed. 2026-12-26.)
+      const both = (t) => [text, t].filter((x) => x && x.trim()).join('\n');
+      if (!V || V.id !== v.id) { const d = drafts.get(v.id) || {}; if (d.files) d.files.unshift(...files); return void drafts.set(v.id, { text: both(d.text), files: d.files || files, reply: d.reply || reply, err: why }); }
+      const w = V, b = $('#mgIn'); if (w !== v) w.unsent = v.unsent;
+      b.value = both(b.value); w.files.unshift(...files); w.reply = w.reply || reply; w.err = why; if (!r.status) w.cutAt = Date.now(); grow(); paint(); next();
     }
     async function stop() {
       const v = V; v.sending = true; go(); const r = await api('/gloopy/groups/' + v.id + '/stop', post(), v.local); v.sending = false; if (V !== v) return;
