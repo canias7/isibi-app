@@ -71,7 +71,7 @@
     if (!a.taken) {
       let t = null;
       // (A moment without the network, 2026-12-26: asked again, or the request was dropped here and Mate waited for nothing.)
-      for (let i = 0; i < 4; i++) { t = await post('take', { ask: a.id, ...(fromCard ? { later: true } : {}) }); if (t && t.status && t.status < 500 && t.status !== 429) break; if (i < 3) await new Promise((ok) => setTimeout(ok, 1000 * (i + 1))); }
+      for (let i = 0; i < 4; i++) { t = await post('take', { ask: a.id, ...(fromCard ? { later: true } : {}), ...(i ? { again: true } : {}) }); if (t && t.status && t.status < 500 && t.status !== 429) break; if (i < 3) await new Promise((ok) => setTimeout(ok, 1000 * (i + 1))); }
       if (!t || t.status !== 200) { if (fromCard) A.toast('That request is over.'); return; }
     }
     let body;

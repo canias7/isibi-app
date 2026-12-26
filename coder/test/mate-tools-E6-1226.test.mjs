@@ -24,6 +24,6 @@ test("MN2 the server tells the phone that took it the same again, and no other p
   await page("beat", one); await page("beat", two);
   const made = await phoneJob({ bucket: b, job: { uid: "u1", chat: "gloopy-main", turn: "1" }, body: { op: "ask", tool: "phone_calendar", act: "calendar.add", args: { title: "Dentist", start: "2026-12-29T09:00" } }, now: () => at }); assert.ok(made.id, JSON.stringify(made));
   const a = [one, two].map((who) => page("beat", who)), who = (await a[0]).body.asks.length ? one : two, other = who === one ? two : one;
-  const first = await page("take", who, { ask: made.id }), again = await page("take", who, { ask: made.id }); assert.equal(first.status, 200); assert.deepEqual(again, first); assert.equal((await page("take", other, { ask: made.id })).status, 409);
-  assert.equal((await page("answer", who, { ask: made.id, result: { id: "E1" } })).status, 200); assert.equal((await page("take", who, { ask: made.id })).status, 409, "answered: over");
+  const first = await page("take", who, { ask: made.id }), again = await page("take", who, { ask: made.id, again: true }); assert.equal(first.status, 200); assert.deepEqual(again, first); assert.equal((await page("take", other, { ask: made.id, again: true })).status, 409);
+  assert.equal((await page("answer", who, { ask: made.id, result: { id: "E1" } })).status, 200); assert.equal((await page("take", who, { ask: made.id, again: true })).status, 409, "answered: over");
 });

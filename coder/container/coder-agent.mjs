@@ -8527,7 +8527,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const read = {};
         for (const [k, p] of Object.entries(props)) {
           const v = c.args[k], kind = p && p.type;
-          if (kind === "string" && typeof v === "number" && Number.isFinite(v)) read[k] = String(v);
+          if (kind === "string" && !p.enum && typeof v === "number" && Number.isFinite(v)) read[k] = String(v);
           else if (kind === "boolean" && typeof v === "string" && /^\s*(?:true|false)\s*$/i.test(v)) read[k] = /true/i.test(v);
           else if ((kind === "number" || kind === "integer") && typeof v === "string" && /^\s*[-+]?(?:\d+\.?\d*|\.\d+)\s*$/.test(v)) read[k] = Number(v);
         }

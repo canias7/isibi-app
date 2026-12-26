@@ -66,7 +66,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_image", label: "Create pictures", hint: "Makes and changes pictures (each one uses Grok)", tools: ["create_image"], does: "create a picture" },
   { key: "t_video", label: "Create videos", hint: "Makes short videos (each one uses Grok)", tools: ["create_video"], does: "create a video" },
   { key: "t_getfiles", label: "Get files you sent it", hint: "Opens again a file you sent, or one it made before", tools: ["files"], when: (a) => a.action === "get" || a.action === "list", does: "get the files you sent it for this job", job: true, from: "t_files" },
-  { key: "t_page", label: "Publish pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], free: (a) => a.action === "list", does: "publish a page" },
+  { key: "t_page", label: "Publish pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "publish a page" },
   { key: "t_live", label: "Live pages", hint: "Puts numbers that refresh and buttons in a page. A button asks you each time you press it", tools: ["page"], when: (a) => !!(a.live && typeof a.live === "object" && Object.values(a.live).some((l) => Array.isArray(l) && l.length)), under: "t_page", does: "publish a page with live numbers or buttons" },
   { key: "t_ask", label: "Ask you questions", hint: "Asks when it can’t choose for you", tools: ["ask_user"], does: "ask you a question", gone: true },
   { key: "t_todo", label: "Checklist", hint: "Shows its steps for a bigger job", tools: ["todo"], does: "show you a checklist for this job", job: true, gone: true },
@@ -132,7 +132,7 @@ export function askedFor(name, args) {
   const a = args && typeof args === "object" ? args : {}, s = (...l) => l.map((k) => (typeof a[k] === "string" ? a[k].trim() : "")).filter(Boolean), two = (...l) => s(...l).join(": ");
   if (name === "files") return a.action === "send" ? s("name", "path")[0] || "" : "";
   if (name === "browser") return a.action === "upload" ? two("path") : "";
-  if (name === "page") return s("title", "path")[0] || "";
+  if (name === "page") return a.action === "list" ? "only the list of its pages" : s("title", "path")[0] || "";
   if (name === "create_image" || name === "create_video") return two("prompt");
   if (name === "notify") return two("message");
   if (name === "watch") return [a.action && a.action !== "add" ? a.action + " " + (s("name", "id")[0] || "") : s("name")[0], s("task", "url").join(" · ")].filter(Boolean).join(": ");

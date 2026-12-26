@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commandRows } from "../container/mate-commands.mjs";
-import { toolPermission } from "../container/gloopy-permissions.mjs";
+import { askedFor, toolPermission } from "../container/gloopy-permissions.mjs";
 import { writeSchedules, readSchedules } from "../src/gloopy-schedules.mjs";
 import { G, tool, mate } from "./fixtures/mate-rows.mjs";
 import { LINKED, say, sleep } from "./fixtures/mate-rig.mjs";
@@ -24,7 +24,7 @@ test("MW1 what a command does that another row is for: read, made, changed, look
   for (const [c, want] of Object.entries(ROWS)) assert.equal(commandRows("bash", c).sort().join(" "), want, c);
   for (const [c, want] of Object.entries({ "Get-Content a.txt": "t_read", "'x' > a.txt": "t_write", "iwr https://a.example": "t_fetch", "Start-Process x": "t_bg", "if ($a -gt 1) {2}": "", "Get-Date 2>$null": "" })) assert.equal(commandRows("powershell", c).join(" "), want, c);
   assert.equal(toolPermission("edit", { path: "n.txt", old_string: "", new_string: "x" }).key, "t_write"); assert.equal(toolPermission("edit", { path: "n.txt", old_string: "a", new_string: "x" }).key, "t_edit");
-  assert.equal(toolPermission("page", { action: "list" }), null, "looking at its own pages asks nothing");
+  assert.match(askedFor("page", { action: "list" }), /only the list/);
 });
 
 test("MW2 round a row: the command, the other tool, a helper and a run with nobody there all go by it; a restart while the card waits loses nothing", async () => {

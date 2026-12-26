@@ -177,7 +177,7 @@ export async function phonePage({ bucket, uid, method, path, body, perms = async
   if (path[0] === "take") {
     const was = (await allowed((await readAsks(bucket, uid)).filter((a) => a.id === askId)))[0]; if (!was) return gone();
     // (Taken by this very phone, whose answer was lost on the way: it asks again, and is told the same.)
-    if (was.by === id && t < Number(was.until) && (was.state === "taken" || (was.state === "overdue" && b.later === true))) return yes({ ask: given(was) });
+    if (b.again === true && was.by === id && t < Number(was.until) && (was.state === "taken" || (was.state === "overdue" && b.later === true))) return yes({ ask: given(was) });
     const a = await change(bucket, uid, askId, (x) => (t < Number(x.until) && can(known, x.act) && ((x.state === "waiting" && (!x.to || x.to === id)) || (x.state === "later" && b.later === true)) ? { state: x.state === "later" ? "overdue" : "taken", by: id, until: x.state === "later" ? t + PERSON_MS : Math.max(Number(x.until), t + 30_000) } : null));
     return a ? yes({ ask: given(a) }) : gone();
   }
