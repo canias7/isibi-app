@@ -21115,8 +21115,11 @@
         if (had || mentionMatches().length || slashHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       input.addEventListener('paste', (e) => {
-        const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); return; }
+        const files = [...(e.clipboardData && e.clipboardData.files || [])]; 
         const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        // (CELLS AND WORDS COPIED FROM AN OFFICE PROGRAM, 2026-12-26: they come with a picture of themselves, which went in instead of the text.)
+        const words = !!t.trim() && !!e.clipboardData.getData('text/html') && files.every((f) => /^image\//.test(f.type));
+        if (files.length && !words) { e.preventDefault(); addPics(files); return; }
         if (t && longPaste(t) && !/^[!/]/.test(input.value)) { e.preventDefault(); S.draft = input.value; S.pastes = [...(S.pastes || []), { text: t, lines: t.replace(/\n$/, '').split('\n').length }]; const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
