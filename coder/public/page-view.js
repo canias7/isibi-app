@@ -88,7 +88,7 @@
     });
   }
   var DEVICE_WORDS = { camera: 'your camera', microphone: 'your microphone', location: 'your location', screen: 'your screen', motion: 'your device’s motion sensors' };
-  var mcpDenied = false, mcpAsking = null;
+  var mcpDenied = false, mcpAsking = {};
   // CONNECTOR ANSWERS CACHED IN THIS BROWSER (2026-12-02; artifacts.md: "Responses are cached in the viewer's browser, so a
   // reopened page renders from the cached responses immediately, then updates with fresh results"). Filed per page and per
   // viewer (info.viewer.key, a one-way name from the server), never in an address; signed-out viewers make no calls, so
@@ -148,8 +148,9 @@
     // rest of that page load. Reloading the page brings the permission ask back.")
     if (cap === 'mcp' && r.data && r.data.code === 'needs_approval') {
       if (mcpDenied) throw { code: 'not_granted', message: 'Not allowed' };
-      if (!mcpAsking) mcpAsking = askViewer(r.data.error || ('Allow this page to call ' + args.server + ' · ' + args.tool + '?'));
-      var yes = await mcpAsking; mcpAsking = null;
+      var ask = r.data.error || ('Allow this page to call ' + args.server + ' · ' + args.tool + '?');
+      if (!mcpAsking[ask]) mcpAsking[ask] = askViewer(ask);
+      var yes = await mcpAsking[ask]; delete mcpAsking[ask];
       if (!yes) { mcpDenied = true; throw { code: 'not_granted', message: 'Not allowed' }; }
       var ap = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: 'mcp', op: 'approve', args: args }) });
       if (ap.status !== 200) throw { code: ap.data.code || 'error', message: ap.data.error || 'Could not allow it.' };
