@@ -111,7 +111,7 @@
     const t = typeof document !== 'undefined' && document.querySelector('.gf-tab[data-agent="gloopy"]');
     if (!t) return;
     t.classList.toggle('needs-you', !!on);
-    const name = on ? 'Mate agent · needs you' : 'Mate agent';
+    const name = on ? 'Mates · needs you' : 'Mates';
     t.setAttribute('aria-label', name); setTip(t, name);
   }
   // EACH SIDEBAR PANEL ITS OWN PAGE (the owner, 2026-11-29): Tools, Permission rules, Settings, Connectors, Notifications,
@@ -264,7 +264,10 @@
   const PHU = () => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
   /** The left side gives way to the chat that opens. (On a phone only for one the person opened: `own` is the page's own, under the list.) */
   const sideShut = (own) => { if (PHU() && (own === true || S.phStay)) return; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); };
-  const menuBtn = (label) => (PHU() ? '<button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + PHU().ic('back', 25, 2.2) + '</button>' : '<button type="button" class="cd-menu" id="cdMenu" aria-label="' + label + '">☰</button>');
+  /** The menu's round button, on a phone's empty home (phone-view.js). */
+  const HOME_MENU = '<button type="button" class="gf-rb" id="cdMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg></button>';
+  const phHome = () => !!PHU() && ['pick', 'error', 'off'].includes(S.phase);
+  const menuBtn = (label) => (phHome() ? HOME_MENU : PHU() ? '<button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + PHU().ic('back', 25, 2.2) + '</button>' : '<button type="button" class="cd-menu" id="cdMenu" aria-label="' + label + '">☰</button>');
   const POLL_MS = 1500;
   // While a message is still being sent, how often the chat is looked at for an ending already saved and for the start-up's
   // step (watchSend). FAST (live, 2026-11-16: polled every 4 s, the first look came after "Setting up a cloud container" was
@@ -662,7 +665,7 @@
       const r = await call(path, { ...init, srv: true, body: JSON.stringify({ ...b, keep: 'computer' }) });
       const p = r.status === 200 && r.data && r.data.project;
       if (!p || p.kept !== 'computer') return r;
-      const h = r.data.hello, s = await storeAsk({ op: 'create', id: p.id, project: p, ...(b.gloopy ? { gloopy: b.gloopy, ...(h && Array.isArray(h.events) ? { events: h.events, messages: h.note ? [{ role: 'user', appNote: true, content: h.note }] : [] } : {}) } : {}) });
+      const h = r.data.hello, s = await storeAsk({ op: 'create', id: p.id, project: p, ...(b.gloopy ? { gloopy: b.gloopy, ...(h && !b.quiet && Array.isArray(h.events) ? { events: h.events, messages: h.note ? [{ role: 'user', appNote: true, content: h.note }] : [] } : {}) } : {}) });
       if (s.ok) { STORE.told.add(p.id); return { ...r, data: { ...r.data, project: s.project } }; }
       if (s.code === 'write' && !b.gloopy) { STORE.told.add(p.id); STORE.unmade.set(p.id, { p, last: null }); return r; }
       storeSrv(p.id, '', { method: 'DELETE' }).catch(() => {});
@@ -1175,6 +1178,8 @@
     // (The page came back after a reload or a crash: where it was. placeKeep.)
     if (!want && back === '') return showPicker('new', true);
     if (!want && back && coderChats().some((x) => x.id === back)) return openProject(back, true);
+    // (A phone opens ready to type, 2026-12-25: its chats are in the menu.)
+    if (PHU()) return showPicker('new', true);
     { const first = coderChats().find((x) => !x.empty && !x.archived); if (first) return openProject(first.id, true); }
     return showPicker('new', true);
   }
@@ -7753,7 +7758,7 @@
     return art ? '<div class="cd-aav' + (GLOOPY ? ' cd-aav-g' : '') + (live ? ' is-live' : '') + '" aria-hidden="true">' + art + '</div>' : '';
   }
   function chatAvatars(out) {
-    if (GLS()) return out;
+    if (GLS()) return GL.sides(out, meAvatarHTML);
     const me = meAvatarHTML(), res = [];
     let after = false, lastAt = -1;
     for (const h of out) {
@@ -13852,7 +13857,7 @@
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
       turnLineHTML() + permInlineHTML() + (MM() ? MM().bar() : '') + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above' + (TOUCH_ONLY ? '' : ', or press Esc to skip') : permWaiting() && !S.running ? 'Tell ' + whoName() + ' what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLS() ? 'Message ' + esc(GL.name()) : GLOOPY ? 'Mate is working… you can close this tab' : 'Queue another message…') : GLS() ? 'Message ' + esc(GL.name()) : whoName() === 'Mate' ? 'Ask Mate anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above' + (TOUCH_ONLY ? '' : ', or press Esc to skip') : permWaiting() && !S.running ? 'Tell ' + whoName() + ' what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLS() ? 'Message ' + esc(GL.name()) : GLOOPY ? 'Mate is working… you can close this tab' : 'Queue another message…') : GLS() ? (GL.home() ? 'Ask ' + esc(GL.name() === 'Mate' ? 'your Mate' : GL.name()) : 'Message ' + esc(GL.name())) : whoName() === 'Mate' ? 'Ask Mate anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
@@ -14656,7 +14661,9 @@
   // Local (its credential stays in the app), and opens the chat. Each message goes to the runner in the app through the
   // bridge; its steps come back through the bridge into the same chat; at the turn's end they are saved on the server.
   // (A chat kept on its computer in an app from before, which has no store to read it: as one of another computer's. 2026-12-24.)
-  const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
+  // (By the app's own id as soon as it is known, 2026-12-26: a chat opened before the app's folders had come counted as another
+  // computer's, so its running tasks and a turn under way there never showed.)
+  const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && hereCid() && hereCid() === p.computerId);
   const localHere = (p) => onThisOne(p) && !(p.kept && !storeOn());
   // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, on since 2026-12-25): a local chat in Gloopy's own
   // folder is Gloopy's, and the desktop app, not this page, makes it so. Here: its name in place of Coder's, what its turn is given of
@@ -19931,7 +19938,7 @@
     // (A window or a preview opened over this chat stays open while the chat redraws under it, 2026-12-25; it goes with the chat.)
     const overAt = S.phase + ' ' + ((S.project && S.project.id) || ''), overs = overAt === S.overAt ? root.querySelectorAll(':scope > .cd-sure, :scope > #cdPeek, :scope > #gfsShare') : []; S.overAt = overAt;
     const kept = [...overs, spKeep, cfKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? root.querySelector(':scope > .mg') : keyHintKept(root)].filter(Boolean);
-    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + bodyHTML() + rp + '</div>' +
+    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + bodyHTML() + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));

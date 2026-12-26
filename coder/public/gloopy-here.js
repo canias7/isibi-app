@@ -96,13 +96,14 @@
     const first = () => rows().sort((a, b) => (Number(a.gloopy.made) || 0) - (Number(b.gloopy.made) || 0))[0] || null;
 
     // ── MADE, CHANGED, REMOVED ──
-    async function create({ name = '', job = '', look = null, person = '' } = {}) {
+    /** `quiet`: with none of its first words, so it starts on the empty screen (picked there: gloopys.js). */
+    async function create({ name = '', job = '', look = null, person = '', quiet = false } = {}) {
       await X.load(true); // (its folder is made with the first one)
       if (!GH.on || !GH.folder) return { error: GH.on ? 'Mate’s folder could not be made on this computer.' : 'Mate is turned off on this computer.' };
       const info = await X.info(), si = info ? await X.signin() : null;
       if (!info) return { error: 'The desktop app did not answer.' };
       if (!si || !si.ok) return { error: 'The desktop app could not be signed in. Sign in again and retry.' };
-      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: GH.folder, gloopy: { name: String(name || 'Mate').slice(0, 40), job: String(job || '').slice(0, 2000), ...(look && typeof look === 'object' ? { look } : {}) }, person: String(person || '').slice(0, 40), computer: info.computer || '', computerId: si.computerId || info.computerId || '', kind: 'folder' }) });
+      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: GH.folder, gloopy: { name: String(name || 'Mate').slice(0, 40), job: String(job || '').slice(0, 2000), ...(look && typeof look === 'object' ? { look } : {}) }, person: String(person || '').slice(0, 40), ...(quiet ? { quiet: true } : {}), computer: info.computer || '', computerId: si.computerId || info.computerId || '', kind: 'folder' }) });
       const p = r.status === 200 && r.data ? r.data.project : null;
       if (!p) return { error: (r.data && r.data.error) || 'It could not be made.' };
       X.known(p);

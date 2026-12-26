@@ -78,7 +78,7 @@ live("SP8 the page loaded again: a run still going is left alone", { open: true,
   assert.equal((await said(p, "failed")).length + (await said(p, "ended")).length, 0);
 });
 
-const open = async (p, name) => { if (await p.locator("#phMenu").isVisible()) { await p.click("#phMenu"); await p.click('.ph-draw [data-go="schedule"]'); } else await p.click("#cdSideSchedule"); await p.waitForSelector("[data-lsc-pick]"); if (name) await p.click('[data-lsc-pick="' + name + '"]'); };
+const open = async (p, name) => { if (await p.evaluate(() => document.documentElement.classList.contains("ph"))) { if (!(await p.locator("#phNav").isVisible())) await p.click("#gfApp #cdMenu"); await p.click('#phNav [data-go="schedule"]'); } else await p.click("#cdSideSchedule"); await p.waitForSelector("[data-lsc-pick]"); if (name) await p.click('[data-lsc-pick="' + name + '"]'); };
 live("SP9 History shows 30 runs, then 50 more at each Show more, until all are there", {}, async (p) => {
   await open(p, "many-runs");
   const n = () => p.locator(".cd-sc-hist .cd-sc-run").count();

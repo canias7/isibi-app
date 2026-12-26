@@ -57,14 +57,14 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
       // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
       signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), company: !!o && o.company === true, code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
       onSignin: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:signin", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {})); },
-      place: () => ipcRenderer.invoke("one:place"),
+      place: (start) => ipcRenderer.invoke("one:place", start ? { start: String(start) } : undefined),
       go: (to) => ipcRenderer.invoke("one:go", String(to || "")),
       onPlace: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:place", (_e, p, top) => fn(String(p || ""), Number(top) || 0)); },
       // (Coder's voice: start, stop, mute, sample (a voice's id); and its state, { on, word, muted, bars, who, text, note }, as it changes.)
       voice: (op, on) => ipcRenderer.invoke("one:voice", { op: String(op || ""), on: typeof on === "string" ? on : on === true }),
       onQuiet: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:quiet", () => fn()); },
       onVoice: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:voice", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : { on: false })); },
-      squares: (o) => ipcRenderer.invoke("one:squares", { x: Number(o && o.x), y: Number(o && o.y), dark: !!o && o.dark === true }),
+      squares: (o) => ipcRenderer.invoke("one:squares", { x: Number(o && o.x), y: Number(o && o.y), w: Number(o && o.w) || 0, dark: !!o && o.dark === true }),
       setLook: (o) => ipcRenderer.invoke("one:setLook", { ...(o && o.theme !== undefined ? { theme: String(o.theme) } : {}), ...(o && o.language !== undefined ? { language: String(o.language) } : {}) }),
       twoFactor: () => ipcRenderer.invoke("one:twoFactor"),
       twoFactorEnroll: () => ipcRenderer.invoke("one:twoFactorEnroll"),

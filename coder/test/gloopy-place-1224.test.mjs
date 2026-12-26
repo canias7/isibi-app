@@ -48,7 +48,7 @@ test("GP2 an error, or an answer that says neither: Coming soon, and Mate's chat
   for (const answer of [{}, { error: "no" }]) {
     let asked = 0; const { p, ctx, errors } = await site({ gloopy: { "/gloopy": (m, u) => { if (u.searchParams.get("brief") !== "1") asked++; return answer; } } });
     await p.click(sq("assistant")); await p.waitForTimeout(400);
-    assert.match(await p.innerText("#gfSoon"), /^Mate\s+Coming soon$/); assert.equal(await p.isVisible("#gfGloopyApp"), false); assert.equal(asked, 0);
+    assert.match(await p.innerText("#gfSoon"), /^Mates\s+Coming soon$/); assert.equal(await p.isVisible("#gfGloopyApp"), false); assert.equal(asked, 0);
     await p.click(sq("coder")); assert.equal(await p.isVisible("#gfApp"), true); assert.deepEqual(errors, []); await ctx.close();
   }
 });

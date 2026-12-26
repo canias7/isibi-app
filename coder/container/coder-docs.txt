@@ -855,7 +855,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Go Farther for iPhone and Android has the same cloud chats as the website, for Coder and for Mate. What you start on one goes on on the other.
 
-- On a phone, in the app and on the website, you start on a list: your Mates, or Coder's chats by day. Mate and Coder at the bottom switch between them. A green dot means it is working, a black dot that there is something new. + makes a new Mate or starts a new Coder chat.
+- On a phone, in the app and on the website, you start ready to type. The icons at the bottom, also under a chat with a Mate, switch between Mates and Coder; they make room for the keyboard. The round button at the top left opens the menu: Schedule, Plugins, Permissions, Settings, your account, and your Mates or Coder's chats, with a search. A green dot means it is working, a black dot that there is something new. + at the top right makes a new Mate or starts a new Coder chat.
 
 - The three lines at the top left open the menu: Schedule, Plugins, Permissions and Settings, and in Coder also Pages and Memory.
 
@@ -1141,7 +1141,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 Mate is an assistant that does jobs for you: files, the web, research, forms, reminders. In the desktop app for Mac and Windows it can work on your own computer. Its chats, its files and what it remembers stay there.
 
-- To make one: press the Mate icon, then New Mate, and choose Local. You can have several, each with its own name, job and chat. On the website and the phone, Mates in the cloud are the only choice.
+- To make one: press the Mates icon, then + at the top of the side menu, New Mate, and choose Local. You can have several, each with its own name, job and chat. A Mate you haven't written to yet has a small Cloud or Local button under the message box that does the same. On the website and the phone, Mates in the cloud are the only choice.
 
 - Its folder. The first one makes a folder called Mate in your Documents. It works and saves there freely.
 

@@ -35,11 +35,11 @@ test("V2 the switch is read in one place, its files ship with the app, and its m
 
 test("V3 the squares in the voice view are where the window has them, and never on its own controls or off the screen", () => {
   const display = { x: 0, y: 0, width: 1440, height: 900 };
-  assert.deepEqual(OV.squaresAt({ content: { x: 100, y: 60 }, rect: { x: 81, y: 12 }, display }), { x: 181, y: 72, k: 1 });
-  assert.deepEqual(OV.squaresAt({ content: { x: 100, y: 60 }, rect: { x: 81, y: 12 }, zoom: 1.25, display }), { x: 201, y: 75, k: 1.25 });
-  assert.deepEqual(OV.squaresAt({ content: { x: 1540, y: 60 }, rect: { x: 81, y: 12 }, display: { ...display, x: 1440 } }), { x: 181, y: 72, k: 1 }, "on the second screen");
+  assert.deepEqual(OV.squaresAt({ content: { x: 100, y: 60 }, rect: { x: 16, y: 78, w: 77 }, display }), { x: 116, y: 138, k: 1, w: 77 });
+  assert.deepEqual(OV.squaresAt({ content: { x: 100, y: 60 }, rect: { x: 16, y: 78, w: 77 }, zoom: 1.25, display }), { x: 120, y: 158, k: 1.25, w: 77 });
+  assert.deepEqual(OV.squaresAt({ content: { x: 1540, y: 60 }, rect: { x: 16, y: 78, w: 57 }, display: { ...display, x: 1440 } }), { x: 116, y: 138, k: 1, w: 57 }, "on the second screen");
   for (const [W, H] of [[1440, 900], [1280, 720], [1920, 1080], [1024, 640]]) for (let x = -400; x < W; x += 97) for (let y = -50; y < H; y += 61) for (const zoom of [1, 1.5]) {
-    const s = OV.squaresAt({ content: { x, y }, rect: { x: 81, y: 12 }, zoom, display: { x: 0, y: 0, width: W, height: H } }), w = 138 * s.k, h = 38 * s.k, t = JSON.stringify([W, H, x, y, zoom, s]);
+    const s = OV.squaresAt({ content: { x, y }, rect: { x: 16, y: 78, w: 77 }, zoom, display: { x: 0, y: 0, width: W, height: H } }), w = (3 * 77 + 2 * OV.GAP) * s.k, h = OV.HIGH * s.k, t = JSON.stringify([W, H, x, y, zoom, s]);
     assert.ok(s.x >= 0 && s.y >= 0 && s.x + w <= W && s.y + h <= H - 250, t);
     assert.ok(!(s.x < 90 && s.y + h > H / 2 - 170 && s.y < H / 2 + 170), "clear of the little menu " + t);
     assert.ok(!(s.x + w > W - 60 && s.y < 54), "clear of the ✕ " + t);
@@ -78,9 +78,9 @@ function run(on, { w = 1440, h = 900, voice = false, moves = false } = {}) {
 }
 // (Where there is no screen control, on Linux, the voice keeps do_on_screen alone, to say why: voice-tools.js. A Mac has all three.)
 const SCREEN_TOOLS = process.platform === "darwin" ? ["answer_screen_task", "do_on_screen", "stop_screen_task", "web_search", "x_search"] : ["do_on_screen", "web_search", "x_search"];
-test("V4 in Electron, on: opens on Coder in a normal window; the three places; the squares don't move; the ✕ goes back; closing", { skip: !runnable && "no Electron to run (or no display)", timeout: 120000 }, () => {
+test("V4 in Electron, on: opens in a normal window, the first time on Mates; the three places; the squares don't move; the ✕ goes back; closing", { skip: !runnable && "no Electron to run (or no display)", timeout: 120000 }, () => {
   const o = run(true);
-  assert.deepEqual([o.start.window, o.start.voice, o.start.full], [true, false, false], "Coder first, no voice view");
+  assert.deepEqual([o.start.window, o.start.voice, o.start.full], [true, false, false], "the window first, no voice view"); assert.equal(o.first, "assistant");
   assert.deepEqual([o.start.resizable, o.start.closable], [true, true]);
   assert.equal(o.start.zoom, 1);
   assert.equal(o.typed, "hello");

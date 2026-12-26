@@ -87,6 +87,7 @@ async function openCoder(browser, { project: extra = {}, events, bg } = {}) {
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await p.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+  await p.addInitScript(() => localStorage.setItem("gf_last_place", "coder")); // (somebody who was in Coder last)
   await p.goto(ORIGIN + "/#c1", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
   return { page: p, errors };

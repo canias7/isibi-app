@@ -112,7 +112,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
-import { sameShop } from "./gloopy-shop.mjs";
+import { sameShop, orderItems } from "./gloopy-shop.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
@@ -137,7 +137,7 @@ import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl,
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
 import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
-import { RESOURCE_TOOL_NAMES, mcpInlineMax, savedNote, hasLongLine, fileNameFor, STOP_POLL_MS, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
+import { RESOURCE_TOOL_NAMES, mcpInlineMax, savedNote, hasLongLine, fileNameFor, STOP_POLL_MS, INTERRUPTED, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
 // (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
@@ -2191,22 +2191,11 @@ export function connectorTools(list) {
       parameters: t.parameters && typeof t.parameters === "object" && !Array.isArray(t.parameters) && t.parameters.type === "object" ? t.parameters : { type: "object", properties: {} } }));
 }
 /**
- * GLOOPY'S CONNECTOR TOOLS, AS BEFORE (Gloopy stays as it was): the first 40 of each connector (by `server`, else by its
- * name's mcp__<server>__ part), at most 80 in all, descriptions up to 16,384 characters, as the Worker gave them until
- * 2026-11-14.
+ * GLOOPY'S CONNECTOR TOOLS: every one its owner connected, descriptions up to 16,384 characters. More than GLOOPY_TOOLS_UPFRONT are
+ * found by connector_search. (Until 2026-12-26 only the first 40 of each connector and 80 in all: the rest were missing, with no word of it.)
  */
-export const GLOOPY_TOOLS_PER_CONNECTOR = 40, GLOOPY_TOOLS_MAX = 80;
-export function gloopyConnectorTools(list) {
-  const per = new Map(), out = [];
-  for (const t of Array.isArray(list) ? list : []) {
-    if (out.length >= GLOOPY_TOOLS_MAX) break;
-    const k = t.server || (mcpParts(t.name) || {}).server || "";
-    if ((per.get(k) || 0) >= GLOOPY_TOOLS_PER_CONNECTOR) continue;
-    per.set(k, (per.get(k) || 0) + 1);
-    out.push({ ...t, description: String(t.description).slice(0, CONNECTOR_DESC_FOUND) });
-  }
-  return out;
-}
+export const GLOOPY_TOOLS_UPFRONT = 80;
+export const gloopyConnectorTools = (list) => (Array.isArray(list) ? list : []).map((t) => ({ ...t, description: String(t.description).slice(0, CONNECTOR_DESC_FOUND) }));
 /**
  * A connector tool call through the Worker (the job's AI pass; the Worker adds the sign-in): { text, isError }. With
  * `opts.ask` (a connector's questions for the owner, MCP elicitation: coder-elicit.mjs) the call comes as a stream, its
@@ -2302,15 +2291,18 @@ export const connectorFits = (r) => (r && Array.isArray(r.fit) ? r.fit : []).fil
 /** What Coder is told with the card. */
 export const connectorFitNote = (list) => "The owner now sees a Suggested connectors card with " + list.map((x) => x.name + (x.for ? " (it reaches " + x.for.join(", ") + ")" : "")).join(", ") + ", which " + (list.length === 1 ? "is" : "are") + " not connected yet, so you can't use " + (list.length === 1 ? "it" : "them") + " now. If the request needs it, tell the owner in a sentence they can connect it from the card; otherwise carry on. Do not ask for keys.";
 export function searchTool(tools) {
+  const names = []; let long = 0;
+  for (const t of tools) { const l = t.name + " (" + t.label + ")"; if ((long += l.length + 1) > 12_000) break; names.push(l); }
+  const more = tools.length - names.length;
   return { type: "function", function: { name: "connector_search",
-    description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + tools.map((t) => t.name + " (" + t.label + ")").join("\n").slice(0, 8000) + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
+    description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + names.join("\n") + (more ? "\n(and " + more + " more: look for them by words)" : "") + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
     parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } };
 }
 /** The connector tools a query finds: "select:a,b" for exact names, or the best word matches, at most SEARCH_RESULTS_MAX. */
 export function findConnectorTools(tools, query) {
   const q = String(query || "").trim();
   if (/^select:/i.test(q)) { const want = q.slice(7).split(",").map((x) => x.trim()).filter(Boolean); return tools.filter((t) => want.includes(t.name)).slice(0, SEARCH_RESULTS_MAX * 2); }
-  const words = q.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
   if (!words.length) return [];
   const score = (t) => { const name = t.name.toLowerCase(), text = (t.label + " " + t.description).toLowerCase(); return words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0); };
   return tools.map((t) => [score(t), t]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, SEARCH_RESULTS_MAX).map(([, t]) => t);
@@ -5424,7 +5416,14 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // result is given at a later step when it has come (deliverDetached). `deps.queuedWaiting()`: whether a message waits.
   const detached = [];
   const DETACH = Symbol("detach");
-  const raceNow = async (id, name, p, shape) => {
+  const raceNow = async (id, name, p0, shape) => {
+    // (MATE'S STOP ENDS A PAGE OR A SEARCH IT WAITS FOR, 2026-12-26: it had waited for the answer, up to minutes, before it stopped.)
+    let look = null;
+    const p = !offered || helperRun || typeof deps.stopped !== "function" ? p0 : Promise.race([p0, new Promise((ok) => { let busy = false; look = setInterval(async () => { if (busy) return; busy = true; if (await stopped()) ok(STOP_SEEN); busy = false; }, STOP_POLL_MS); })]).finally(() => clearInterval(look));
+    const r = await raceQueued(id, name, p, shape);
+    return r.value === STOP_SEEN ? { stopped: true } : r;
+  };
+  const raceQueued = async (id, name, p, shape) => {
     if (typeof deps.queuedWaiting !== "function") return { value: await p };
     let poll = null;
     const hit = new Promise((ok) => { poll = setInterval(() => { let w = false; try { w = !!deps.queuedWaiting(); } catch { w = false; } if (w) ok(DETACH); }, DETACH_POLL_MS); });
@@ -5592,7 +5591,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const descUp = descMax || CONNECTOR_DESC_UPFRONT, descFound = descMax || CONNECTOR_DESC_FOUND;
   const asFn = (t, found = false) => ({ type: "function", function: { name: t.name, description: String(t.description).slice(0, found ? descFound : descUp), parameters: t.parameters } });
   // (Gloopy's connector_search only: Coder's own chats have Claude Code's tool search instead, tsOn below. 2026-11-14.)
-  const mcpDeferred = !!offered && !subagent && mcpTools.length > 0 && deferConnectors(mcpTools);
+  const mcpDeferred = !!offered && !subagent && mcpTools.length > 0 && (mcpTools.length > GLOOPY_TOOLS_UPFRONT || deferConnectors(mcpTools));
   // (A tool its server marks `_meta["anthropic/alwaysLoad"]` is loaded at the start even with tool search.)
   const mcpUpfront = mcpDeferred ? mcpTools.filter((t) => t.alwaysLoad) : mcpTools;
   const mcpLoaded = new Set(mcpUpfront.map((t) => t.name));
@@ -8043,7 +8042,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // to come back, and tells the server. Looked for every STOP_POLL_MS while it runs; not for an MCP task gone to the background.)
     const mcpRun = (c) => {
       const failed = (e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true });
-      if (offered || typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
+      // (Mate's too, 2026-12-26: its Stop waited for the app's answer. A helper's as before.)
+      if (helperRun || typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
       const ctl = new AbortController();
       let over = false, timer = null;
       const ran = Promise.resolve().then(() => mcpCall(c, ctl.signal)).catch(failed).finally(() => { over = true; clearTimeout(timer); });
@@ -8053,7 +8053,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (over || (s && s.info)) return;
           let is = false; try { is = (await stopped()) === true; } catch { is = false; }
           if (over) return;
-          if (is) { ctl.abort("the owner stopped it"); return ok({ text: "error: interrupted by the owner", isError: true }); }
+          if (is) { ctl.abort("the owner stopped it"); return ok({ text: INTERRUPTED, isError: true }); }
           timer = setTimeout(look, STOP_POLL_MS);
         };
         timer = setTimeout(look, STOP_POLL_MS);
@@ -8497,6 +8497,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       // (Mate's own tools: a list or an object where words are meant would be shown and used as "[object Object]". 2026-12-25.)
       if (offered && offered.has(c.name)) {
         const own2 = tools.find((t) => t && t.function && t.function.name === c.name), props = (own2 && own2.function.parameters && own2.function.parameters.properties) || {};
+        // (A value it may leave out, given as null, is one it left out: it had been refused, or taken for the word "null". 2026-12-26.)
+        const must = (own2 && own2.function.parameters && own2.function.parameters.required) || [];
+        if (c.args && typeof c.args === "object" && Object.keys(c.args).some((k) => c.args[k] === null && props[k] && !must.includes(k))) c.args = Object.fromEntries(Object.entries(c.args).filter(([k, v]) => v !== null || !props[k] || must.includes(k)));
         const wrong = Object.keys(props).find((k) => props[k] && props[k].type === "string" && c.args[k] !== null && typeof c.args[k] === "object");
         if (wrong) { reply("error: " + wrong + " must be text"); continue; }
       }
@@ -8511,7 +8514,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const step = SCHED_TASK_TOOL_NAMES.includes(c.name) ? scrub(taskAskWords(c.name, c.args)).slice(0, 300) : (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
         const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (byRow.mode === "deny") { no("not done: the owner's Permissions page never allows this tool (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
-        if (at >= 0) { if (!t.job) granted.splice(at, 1); }
+        if (at >= 0) { c.okd = true; if (!t.job) granted.splice(at, 1); }
         else if (denied.has(step)) { no(noAgain(step)); continue; }
         else if (subagent || asHelper) { no("not done: this tool (" + t.label + ") needs the owner's OK, and a helper can't ask. Say in your answer what is needed, so Mate can do it."); continue; }
         // (A command's and a file's own card says more, and offers the folder it is in: that one asks, so there is one card, not two.)
@@ -8520,6 +8523,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: PAGE_ASKS, perm: t.key, ...(what ? { detail: what.slice(0, 1500) } : {}) });
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
+          c.okd = true;
           if (t.job) granted.push(want);
         } else {
           const id = "ap" + Math.random().toString(36).slice(2, 10);
@@ -9627,6 +9631,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         }
         if (!searched) ranAt.set(c.id, now());
         const srR = searched ? { value: searched } : await raceNow(c.id, "web_search", runWebSearch(deps.send, { model, effort, args: chk.args, now, titles: searchTitles }), (x) => ({ text: x.error || x.text, usage: x.usage }));
+        if (srR.stopped) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply); }
         if (srR.detached) { emit({ type: "result", id: c.id, code: 0, output: DETACHED_SHOWN }); reply(detachedText("web_search", c.id)); continue; }
         const sr = srR.value;
         // (The search's own call is counted with the others: what it used, its searches and its cost.)
@@ -10275,7 +10280,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (await stopped()) { reply("stopped by the owner"); emit({ type: "stopped" }); return end("stopped"); }
         const r = await (c.name === "options" ? buying.show(JSON.parse(scrub(JSON.stringify(c.args || {})))) : buying.find(c.args || {}));
         if (r.no) { no(r.no); continue; }
-        emit({ type: "result", id: c.id, code: 0, output: r.text, label: c.name === "options" ? "Showed " + r.event.items.length + (r.event.items.length === 1 ? " result" : " results") : "Searched shops and travel" });
+        emit({ type: "result", id: c.id, code: 0, output: r.shown, label: c.name === "options" ? "Showed " + r.event.items.length + (r.event.items.length === 1 ? " result" : " results") : "Searched shops and travel" });
         if (r.event) emit(r.event);
         reply(r.text);
       } else if (c.name === "pay") {
@@ -10289,8 +10294,11 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // says how it went ("Once the order is placed, the card shows what you Paid with").
         const args = c.args || {};
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
-        if (args.result !== undefined) {
-          const paid = String(args.result) === "paid";
+        // (An AI that fills every field sends result null or empty with the card's fields: that is paying, not saying it wasn't paid.)
+        const how = String(args.result ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+        if (how && how !== "paid" && how !== "not paid") { emit({ type: "bash", id: c.id, tool: "pay", verb: "Paying", command: "" }); no("error: result is \"paid\" or \"not paid\", after you placed the order; leave it out to fill in the card"); continue; }
+        if (how) {
+          const paid = how === "paid";
           const note = plain(scrub(String(args.note || ""))).slice(0, 300);
           emit({ type: "bash", id: c.id, tool: "pay", verb: paid ? "Paid" : "Not paid", command: "" });
           if (buying) {
@@ -10327,16 +10335,16 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // THE ORDER, WRITTEN DOWN FIRST (gloopy-buying.mjs): refused when it is over a limit, was already bought, or may already have
         // gone through; asked about when it is dearer than when the owner chose it. Then its card, or its button.
         let written = null;
-        const items0 = (Array.isArray(args.items) ? args.items : []).filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim()).slice(0, 20).map((x) => ({ name: plain(scrub(x.name)).slice(0, 120), ...(Number.isInteger(x.quantity) && x.quantity > 0 ? { quantity: Math.min(x.quantity, 9999) } : {}), ...(typeof x.price === "string" && x.price.trim() ? { price: plain(scrub(x.price)).slice(0, 30) } : {}) }));
+        const items0 = orderItems(args.items, (t) => plain(scrub(t)));
         if (buying) {
           if (asHelper) { no("not done: a helper only looks things up: say in your answer what should be bought, so Mate can do it."); continue; }
           if (!reason) { no("error: give reason: what is being bought, in a few words"); continue; }
           let at = null; try { at = await hub.describe(refs.number || ""); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           const site = String((at && at.host) || ""); if (!site) { no("error: open the shop's checkout page first"); continue; }
-          const book = args.kind === "book";
+          const book = String(args.kind || "").trim().toLowerCase() === "book";
           if (perms[book ? "book" : "buy"] === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel(book ? "book" : "buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
           if (!args.delivery || !args.cancellation) { no("error: give " + [!args.delivery ? "delivery (when and how it arrives, or a booking's date and time)" : "", !args.cancellation ? "cancellation (the cancellation or return rule, or \"not shown\")" : ""].filter(Boolean).join(" and ") + ", as the page shows it"); continue; }
-          const r = await buying.start({ site, total, currency: String(args.currency || "").toUpperCase(), kind: args.kind, what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), again: args.again === true, priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
+          const r = await buying.start({ site, total, currency: String(args.currency || "").trim().toUpperCase(), kind: book ? "book" : "buy", what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), again: String(args.again).toLowerCase() === "true", priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
           if (r.no) { no(r.no); continue; }
           if (r.price) {
             const step = r.price.step, order = { total, reason, ...(items0.length ? { items: items0 } : {}), delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancel: plain(scrub(String(args.cancellation))).slice(0, 200), was: r.price.was, now: r.price.now };
@@ -10397,7 +10405,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const site = String(els.number.host || "");
         if (!site) { no("error: the page has no web address of its own: open the shop's checkout page"); continue; }
         // The order, for the owner's order card: what is in it and where it ships, in the page's words.
-        const items = (Array.isArray(args.items) ? args.items : []).filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim()).slice(0, 20).map((x) => ({ name: plain(scrub(x.name)).slice(0, 120), ...(Number.isInteger(x.quantity) && x.quantity > 0 ? { quantity: Math.min(x.quantity, 9999) } : {}), ...(typeof x.price === "string" && x.price.trim() ? { price: plain(scrub(x.price)).slice(0, 30) } : {}) }));
+        const items = items0;
         const shipTo = plain(scrub(String(args.ship_to || ""))).slice(0, 300);
         const order = { site, total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}), payWith: "" };
         if (deps.order && typeof deps.order.set === "function") deps.order.set(order);
@@ -10468,7 +10476,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         try { file = r && r.code === 0 ? JSON.parse(String(r.output || "")) : null; } catch { file = null; }
         if (!file || typeof file.html !== "string") { no(String((r && r.output) || "error: the page could not be read").replace(/^(?!error: )/, "error: ").slice(0, 400)); continue; }
         // (What stays alive in it: container/mate-live.mjs. The Worker checks it all again, and each time it is used.)
-        const lv = args.live === undefined ? null : cleanLive(args.live, (n) => { const t = mcpByName.get(n); return t && t.server ? { plugin: t.server, tool: t.tool, reads: t.readOnly === true } : null; });
+        const lv = args.live === undefined || args.live === null ? null : cleanLive(args.live, (n) => { const t = mcpByName.get(n); return t && t.server ? { plugin: t.server, tool: t.tool, reads: t.readOnly === true } : null; });
         if (lv && lv.error) { no("error: " + lv.error); continue; }
         const id = before ? before.id : "p" + Math.random().toString(36).slice(2, 12).padEnd(10, "0");
         const version = before ? (Number(before.version) || 1) + 1 : 1;
@@ -10602,7 +10610,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         continue;
       } else if (c.name === "skill" && typeof ownSkills === "function") {
         // (GLOOPY'S SKILLS, 2026-12-24, gloopy-agent.mjs: the recipe's words, nothing of it run.)
-        const got = ownSkills(c.args && c.args.skill, c.args && c.args.args, typeof text === "string" ? text : "");
+        // (Named by the owner themselves, in this message or the ones just before a card or a question of its own; never by another Mate, a
+        // note of the app or a call to its address. A card that named it, and their OK on it, is the same.)
+        const got = ownSkills(c.args && c.args.skill, c.args && c.args.args, c.okd ? String((c.args && c.args.skill) || "") : ownerWords(checkConvo || convo).join("\n"));
         emit({ type: "bash", id: c.id, tool: "skill", verb: "Read a skill", command: plain(String(got.name || (c.args && c.args.skill) || "")).slice(0, 80) });
         emit({ type: "result", id: c.id, code: got.error ? 1 : 0, output: got.error || "Loaded " + got.name, ...(got.error ? {} : { label: "Read the skill “" + got.name + "”" }) });
         reply(got.error || got.text);
@@ -11258,6 +11268,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           ranAt.set(c.id, now());
           // (fetchRun, above; one started at its group's start, coder-parallel.mjs: its result, for this same input.)
           const wfR = await raceNow(c.id, "web_fetch", (async () => (await early.take(c.id, "web_fetch\n" + JSON.stringify(args))) || await fetchRun(args))(), (x) => ({ text: x.out, usage: x.usage }));
+          if (wfR.stopped) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply); }
           if (wfR.detached) { emit({ type: "result", id: c.id, code: 0, output: DETACHED_SHOWN }); reply(detachedText("web_fetch", c.id)); continue; }
           const wf = wfR.value;
           if (wf.usage) usage.push(wf.usage);
@@ -12496,6 +12507,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           continue;
         }
         r = later.x;
+        if (offered && !helperRun && r && r.isError && r.text === INTERRUPTED && (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look before doing it again"); }
         // (Its content blocks for the PostToolUse hooks, Coder's own chats: mcpBlocks.)
         if (!offered) { const blocks = mcpBlocks(r, scrub); if (blocks) toolFacts.set(c.id, blocks); }
         // (The owner's Stop while it ran, in Coder's own runs: as for a page fetch. Round 5.)

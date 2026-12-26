@@ -16,7 +16,7 @@ export const CHATS = (now = Date.now()) => [
   { id: "c5", title: "Write tests for checkout", repo: "ana/my-shop", branch: "main", base: "main", status: "idle", turn: 1, at: now - 20 * D },
 ];
 /** A group of Mates: `api: { groups: GROUPS }`. */
-export const GROUPS = (now = Date.now()) => [{ id: "group-0123456789ab", name: "Miami trip", at: now - 2 * M, status: "idle", members: [{ id: "gloopy-rosa", name: "Rosa", look: { shape: "cat" } }, { id: "gloopy-travel", name: "Travel", look: { shape: "bunny" } }], working: "", needs: "", last: "Rosa: I found a hotel near the beach" }];
+export const GROUPS = (now = Date.now()) => [{ id: "group-0123456789ab", group: true, name: "Miami trip", at: now - 2 * M, status: "idle", members: [{ id: "gloopy-rosa", name: "Rosa", look: { shape: "cat" } }, { id: "gloopy-travel", name: "Travel", look: { shape: "bunny" } }], working: "", needs: "", last: "Rosa: I found a hotel near the beach" }];
 /** The stand-in's answers. `o.mates`, `o.chats`, `o.groups` (functions or lists); `state` keeps the Travel Mate's job and what was asked of its screen. */
 export function phoneApi(o = {}) {
   const st = { running: true, control: false, looks: [], picture: o.picture || SCREEN_JPEG, seq: 0, ...(o.state || {}) }, get = (x, f) => (typeof x === "function" ? x() : x || f());

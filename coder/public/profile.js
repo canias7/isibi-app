@@ -3,6 +3,7 @@
 // account's avatar or name read it from here, and repaint on the window event 'gf-profile'.
 //
 //   window.gfProfile.get()            → { name, photoUrl, letter, email }   (now; photoUrl is a data: URL or '')
+//   window.gfProfile.realName()       → the name they gave or signed in with, '' when there is only an email address
 //   window.gfProfile.load()           → Promise of get(), after asking the account (once; again with load(true))
 //   window.gfProfile.setName(s)       → Promise of { ok, error? }   ('' goes back to the sign-in name)
 //   window.gfProfile.setPhoto(file)   → Promise of { ok, error? }   (cropped and resized to 256×256 here first)
@@ -140,5 +141,5 @@
     if (box) { box.classList.remove('gf-pav-has'); box.textContent = box.dataset.gfLetter || get().letter; }
   }, true);
 
-  window.gfProfile = { get, load, setName, setPhoto, removePhoto, avatarHTML, paint };
+  window.gfProfile = { realName: () => me.name || signinName(), get, load, setName, setPhoto, removePhoto, avatarHTML, paint };
 })();

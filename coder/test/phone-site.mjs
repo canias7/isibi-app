@@ -74,8 +74,13 @@ export async function site(browser, { width = 390, height = 844, dark = false, u
   page.on("pageerror", (e) => { if (!/Service worker is disabled/.test(String(e))) errors.push(String(e)); });
   await page.goto(ORIGIN + start, { waitUntil: "domcontentloaded" });
   if (ready && !signedOut && start !== "/docs") await page.waitForSelector("#cdSideNew:not([disabled])", { state: "attached", timeout: 20000 });
-  // (A phone opens on its list, 2026-12-25; `list: false`: the chat under it, as when it is opened.)
-  if (ready && !signedOut && !list) await page.evaluate(() => { if (window.gfPhoneUI && window.gfPhoneUI.listOpen()) window.dispatchEvent(new CustomEvent("gf:side", { detail: false })); });
+  // (New chat works before the list of chats has come: the list is waited for, or a slow machine opened no chat at all. 2026-12-26.)
+  if (ready && !signedOut && !list && start === "/") await page.waitForFunction(() => document.querySelector("#gfRecents .gf-item[data-chat]") || (document.querySelector("#gfRecents .gf-none") && !document.querySelector("#gfRecents .gf-loading")) || !document.documentElement.classList.contains("ph"), null, { timeout: 5000 }).catch(() => {});
+  // (A phone opens on New chat, 2026-12-25: its newest chat is opened from the menu, as a person does; `list: true`: left as it opens.)
+  if (ready && !signedOut && !list && start === "/" && (await page.evaluate(() => !!(window.gfPhoneUI && window.gfPhoneUI.on()) && !!document.querySelector("#gfRecents .gf-item[data-chat]")))) {
+    await page.evaluate(() => { if (!window.gfPhoneUI.listOpen()) window.gfPhoneUI.toList(); document.querySelector("#gfRecents .gf-item[data-chat]").click(); });
+    await page.waitForFunction(() => !window.gfPhoneUI.listOpen());
+  }
   return { page, ctx, errors, posts };
 }
 

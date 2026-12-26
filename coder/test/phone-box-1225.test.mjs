@@ -13,7 +13,7 @@ test.after(async () => { if (B) await B.close(); });
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const SIZES = [[393, 852, true], [1280, 800, false]];
 async function open({ start = "/", w = 393, h = 852, touch = true, dark = false, init = "", answer } = {}) {
-  const { api, st } = phoneApi({ answer: (k, b, u, s) => (answer ? answer(k, b, u, s) : undefined) }), x = await site(await browser(), { width: w, height: h, touch, dark, start, api, ready: false, init, who: "u1" }), p = x.page;
+  const { api, st } = phoneApi({ answer: (k, b, u, s) => (answer ? answer(k, b, u, s) : undefined) }), x = await site(await browser(), { width: w, height: h, touch, dark, start, api, ready: false, init: (start === "/" ? "localStorage.gf_last_place || localStorage.setItem('gf_last_place', 'coder');" : "") + init, who: "u1" }), p = x.page;
   p.setDefaultTimeout(20000); await p.waitForSelector(start === "/" ? '.gf-item[data-chat="c3"]' : '[data-gl="gloopy-rosa"]', { state: "attached" });
   const here = () => p.evaluate(() => { if (window.gfPhoneUI && window.gfPhoneUI.listOpen()) window.dispatchEvent(new CustomEvent("gf:side", { detail: false })); });
   // (By the page's own buttons, from the list on a phone.)

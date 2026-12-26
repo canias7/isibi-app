@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mate's tools checked, first part: shopping, pictures, apps and skills
+
+About 30 problems found and fixed. The main ones:
+
+- **Paying:** a payment could be taken for "not paid" when the AI left a box empty. Items given in other shapes are now understood too.
+- **Finding offers:** the highest price is kept, or Mate says it could not be used. Missing or impossible dates, too many people or an unknown class are said plainly.
+- **Connected apps:** every tool of an app can be used. Before, only the first 40 of each app and 80 in all, with no word of it.
+- **Stop:** ends a page being read, a search or an app's action at once.
+- **Pictures and videos:** a shape that can't be kept, or a video that is too big, is said before it costs more. Names in Persian and Hindi and family emoji stay whole.
+- **Skills:** the words given with a skill reach the right place in it.
+- **A chat opened right after the app starts** shows its running tasks. Before, it could say "0 running tasks" for as long as it was open.
+
+Tests: `mate-tools-C-1226`, `mate-tools-C2-1226`, `features-aeb-page-1222` (BGP1b), `webfetch`. No real purchases, pictures or AI calls were made. The other tools are being checked now.
+
 ## 2026-12-26: Deploys back to about 5 minutes
 
 A deploy's tests had grown from 5 minutes to 15 to 19 minutes on its four machines.
@@ -26,6 +40,13 @@ A deploy's tests had grown from 5 minutes to 15 to 19 minutes on its four machin
 - The first Mate and Coder's sign stay black, as the logo. Buttons, bubbles and tabs stay black, white and grey.
 - It shows everywhere the figures do: the front page and its moving window, the sign-in and code screens, the list, the chats, groups and team messages, in light and dark. On the working branch, for the next update.
 - Still to come, with the New Mate screen: picking a Mate's color yourself.
+
+## 2026-12-25: Mate's opening screen and the side menu
+
+- Website, Mac, Windows, iPhone and Android now open on one calm screen: the Mate's figure, a short line and a slim round box to type in. The line changes each time it is opened: a greeting for the time of day, with the person's first name, or one of seven short questions. Once there is a message it is the same chat as before. The top of the side menu is one row: the places as icons without words, Mates first, and a round + for a new Mate or group; the website shows Screen control greyed out, for the desktop apps only. The search box over the Mates is gone from the computer's side menu. A phone opens ready to type, not on a list; its round button (two lines, only on phones) opens one menu with the pages, Settings, the account and the list with its search, and in a team # is in the middle at the bottom. A new account opens on Mates the first time, and after that wherever it was last. Drawing approved first.
+- Where a Mate runs is picked on that screen too: a small Cloud button under the box, with Cloud and Local. The website shows Local greyed out ("Only in the desktop apps"), an older desktop app says to update, phones have no button. Picking Local opens a second, empty Mate with the same name on this computer; the first one always lives in the cloud, so it is only hidden until it is picked again, and nothing is deleted. After the first message it is the plain label, on the website too.
+- In a chat with a Mate on a computer, the Mate's own figure stands left of each answer and the person's picture right of their messages, as in Coder's chat. A phone has no pictures, but a small name over each turn. In a group it is the Mate who speaks.
+- On phones the place icons stay at the bottom, also in a chat with a Mate and in a group, and are not in the menu. They give their room to the keyboard. A running Coder chat has none yet: New chat brings them back.
 
 ## 2026-12-25: The sign-in page's new design
 

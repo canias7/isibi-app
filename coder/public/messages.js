@@ -339,16 +339,19 @@
     if (!A.on || (!placed() && !shown())) { if (spot) spot.remove(); spot = null; return; }
     if (!spot) {
       spot = document.createElement('button'); spot.type = 'button'; spot.id = 'gfPlaceMessages'; spot.className = sq ? 'gf-place ms-spot' : 'gf-tab ms-spot'; if (sq) spot.dataset.place = 'messages'; else { spot.dataset.agent = 'messages'; const g = $('[data-agent="gloopy"]', rail); if (g) rail.prepend(g); }
-      spot.dataset.tip = 'Messages'; spot.onclick = (e) => { e.stopPropagation(); if (shown()) { if (document.body.classList.contains('cd-set-open') && window.CoderPage) window.CoderPage.back(); return; } show({ fromClick: true }); }; rail.append(spot);
+      spot.dataset.tip = 'Messages'; spot.onclick = (e) => { e.stopPropagation(); if (shown()) { if (document.body.classList.contains('cd-set-open') && window.CoderPage) window.CoderPage.back(); return; } show({ fromClick: true }); };
     }
+    seat();
     set(spot, svg(I.hash, sq ? 18 : 22) + (n ? '<i class="ms-dot" aria-hidden="true">' + (n > 9 ? '9+' : n) + '</i>' : '')); spot.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' unread' : '')); mark();
     if (A._n !== n) { A._n = n; window.dispatchEvent(new CustomEvent('gf:messages', { detail: { unread: n } })); }
   }
+  /** Last on a computer; in the middle of a phone's three tabs. */
+  function seat() { if (!spot) return; const rail = spot.parentNode || $('#gfPlaces') || $('.gf-rail'), c = phone() && $('.gf-tab[data-agent="coder"]', rail); if (c ? c.previousElementSibling !== spot : spot !== rail.lastElementChild) rail.insertBefore(spot, c || null); }
   /** Which place is lit: this one while it shows. */
   function mark() {
     if (!spot) return; const sq = spot.classList.contains('gf-place'), on = shown();
     if (sq) { if (on) spot.setAttribute('aria-current', 'page'); else spot.removeAttribute('aria-current'); $$('.gf-place', spot.parentNode).forEach((b) => { if (b === spot) return; if (on) b.removeAttribute('aria-current'); else if (b.dataset.place === (document.documentElement.dataset.place || 'coder')) b.setAttribute('aria-current', 'page'); }); }
-    else { spot.classList.toggle('on', on); $$('.gf-tab', spot.parentNode).forEach((b) => { if (b !== spot) b.classList.toggle('on', !on && b.dataset.agent === ($('#gfApp').hidden ? 'gloopy' : 'coder')); }); }
+    else $$('.gf-tab', spot.parentNode).forEach((b) => { const now = b === spot ? on : !on && b.dataset.agent === ($('#gfApp').hidden ? 'gloopy' : 'coder'); b.classList.toggle('on', now); if (now) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
 
   // ── NAMES WHILE WRITING @: the people of the chat, then your own Mates ──
@@ -481,7 +484,7 @@
 
   // ── WHAT IS PRESSED ──
   const ACT = {
-    bars: () => { const b = phone() && $('#phMenu'); if (b) b.click(); else window.dispatchEvent(new CustomEvent('gf:side')); }, list: () => { saveDraft(); A.open = ''; A.reply = A.edit = null; address(); here(); drawAll(); }, new: newChat, details, retry: () => { A.error = ''; draw(); start(); }, reload: () => load(A.open, { anew: true }), older: () => { const l = box(A.open); if (l && !l.busy) load(A.open, { before: l.low }); }, last: () => load(A.open, { anew: true }), archived: () => { A.archived = !A.archived; drawSide(); }, findmore: () => find(true),
+    bars: () => window.dispatchEvent(new CustomEvent('gf:side')), list: () => { saveDraft(); A.open = ''; A.reply = A.edit = null; address(); here(); drawAll(); }, new: newChat, details, retry: () => { A.error = ''; draw(); start(); }, reload: () => load(A.open, { anew: true }), older: () => { const l = box(A.open); if (l && !l.busy) load(A.open, { before: l.low }); }, last: () => load(A.open, { anew: true }), archived: () => { A.archived = !A.archived; drawSide(); }, findmore: () => find(true),
     unreply: () => { A.reply = null; drawBox(); saveDraft(); }, unedit: endEdit, plus: plusMenu,
   };
   function press(e) {
@@ -530,7 +533,7 @@
     root.addEventListener('scroll', (e) => { if (!e.target.classList || !e.target.classList.contains('ms-log')) return; hideBar(); if (menu && menu.on) shutMenu(); const l = box(A.open); if (e.target.scrollTop < 80 && l && l.loaded && l.more && !l.busy && e.target.scrollHeight > e.target.clientHeight) load(A.open, { before: l.low }); if (atEnd()) { const c = chatOf(A.open); if (c && c.unread) { read(); draw(); } } }, true);
     document.addEventListener('pointerdown', (e) => { if (menu && !menu.el.contains(e.target) && !root.contains(e.target) && !side.contains(e.target)) shutMenu(); }, true);
     // (Another place at the top, or a chat or page of Coder's in the side menu on a phone, leaves this one.)
-    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target) || e.target.closest('#phMenu')) return; const p = e.target.closest('.gf-place, .gf-tab'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
+    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target) || e.target.closest('.gf-sidetop')) return; const p = e.target.closest('.gf-place, .gf-tab'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox, #phNav, #gfTeamNav'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
     addEventListener('keydown', (e) => { if (shown() && e.key === 'Escape' && e.target === document.body && !document.body.classList.contains('cd-set-open')) { e.stopImmediatePropagation(); keys(e); } }, true);
     addEventListener('resize', () => { settle(); });
   }
@@ -559,9 +562,9 @@
       root.hidden = false; document.documentElement.classList.add('gf-msg'); store.set('place', 1); settle();
     }
     want = c || want; if (A.loaded) goTo(); // (Asked again before the list came: the chat asked for first still counts.)
-    address(location.pathname === '/messages'); if ($('.ms-main')._for !== A.open) drawAll(); /* (never over what is being written) */ toEnd(); read(); draw(); mark(); here(); if (phone()) phoneSide(); else window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
+    address(location.pathname === '/messages'); if ($('.ms-main')._for !== A.open) drawAll(); /* (never over what is being written) */ toEnd(); read(); draw(); mark(); here(); if (phone()) { phoneSide(); window.gfPhoneUI.place('messages'); } else window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
   }
-  function hide(leave) { if (!shown()) return; want = null; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history[phone() ? 'replaceState' : 'pushState'](null, '', '/'); if (phone()) { document.body.classList.remove('gf-side-open'); window.gfPhoneUI.toList(); } } mark(); here(); }
+  function hide(leave) { if (!shown()) return; want = null; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history[phone() ? 'replaceState' : 'pushState'](null, '', '/'); if (phone()) window.gfPhoneUI.left(); } if (phone()) window.gfPhoneUI.place($('#gfApp').hidden ? 'gloopy' : 'coder'); mark(); here(); }
   /** From coder.js: how to ask the server, and what else the page can do ({ open(chat), events(chat) }). */
   async function use(fn, h) {
     call = fn; hooks = h || {};
@@ -570,7 +573,7 @@
     addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; connect(); look(); flush(); }); addEventListener('offline', drawState);
     addEventListener('popstate', () => { if (location.pathname !== '/messages') return hide(); if (!shown()) return show(); setTimeout(() => { mark(); phoneSide(); }, 0); const c = new URLSearchParams(location.search).get('c') || ''; if (c === A.open) return; if (c && chatOf(c)) openChat(c, { replace: true }); else { saveDraft(); A.open = ''; drawAll(); } });
     // (The phone's own Back in a chat leads to the list, as in the other places.)
-    addEventListener('gf:list', (e) => { if (e.detail && shown() && phone() && A.open) { saveDraft(); A.open = ''; A.reply = A.edit = null; address(true); here(); drawAll(); } }); addEventListener('gf:ph', settle);
+    addEventListener('gf:list', (e) => { if (e.detail && shown() && phone() && A.open) { saveDraft(); A.open = ''; A.reply = A.edit = null; address(true); here(); drawAll(); } }); addEventListener('gf:ph', () => { settle(); seat(); });
     addEventListener('gf:route', (e) => { if (shown() && e.detail !== 'messages' && !(window.CoderPage && window.CoderPage.setKeys && window.CoderPage.setKeys[e.detail])) hide(); });
     const one = window.gofartherDesktop && window.gofartherDesktop.one; if (one && one.onPlace) { one.onPlace((id) => { if (id !== placeWas && id !== 'screen') hide(true); placeWas = id; }); }
     addEventListener('pagehide', saveDraft); if (location.pathname === '/messages' || (placed() && store.get('place', 0) && location.pathname === '/' && !location.search)) show();

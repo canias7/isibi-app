@@ -275,6 +275,7 @@ test("L11 browser (phone app): an App closed computer has 'Open the app on my co
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
     const p = await ctx.newPage();
     await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#gfApp #cdMenu", { timeout: 30000 }); await p.click("#gfApp #cdMenu"); // (a phone opens on New chat; its chats are in the menu)
     await p.waitForSelector(".gf-rc-open", { timeout: 30000 });
     assert.match(await p.textContent(".gf-rc-comp"), /ana-pc[\s\S]*App closed/);
     assert.equal(await p.textContent(".gf-rc-open"), "Open the app on my computer");

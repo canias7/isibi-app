@@ -875,7 +875,7 @@ test("CD29 the landing page's Download for Mac / Windows go to gofarther.dev's o
   assert.match(html, /Download for Windows/);
   assert.match(html, /<a class="dl-app" href="\/api\/desktop\/darwin\/universal\/dmg\/latest\/redirect"/);
   assert.match(html, /<a class="dl-app" href="\/api\/desktop\/win32\/x64\/setup\/latest\/redirect"/);
-  assert.doesNotMatch(html, /aria-disabled="true"/);
+  assert.doesNotMatch(html, /class="dl-app"[^>]*aria-disabled="true"/);
   assert.doesNotMatch(html, /github\.com[^"']*(releases|download)/i);
   assert.match(html, /id="gfAsk"/);
   assert.match(html, /id="gfSignin"/);
@@ -2139,7 +2139,7 @@ test("CD77 (owner 2026-11-06: desktop and phone apps) the site is installable: a
   const html = readFileSync(HERE("public/index.html"), "utf8");
   // Inside the desktop app or an installed phone app, the Download buttons are hidden.
   assert.match(readFileSync(HERE("public/app.js"), "utf8"), /const inApp = \/GoFartherDesktop\\\/\|GoFartherApp\\\/\/\.test\(navigator\.userAgent\) \|\| \(window\.matchMedia && window\.matchMedia\('\(display-mode: standalone\)'\)\.matches\);/);
-  assert.match(readFileSync(HERE("public/app.css"), "utf8"), /\.gf-inapp \.gf-dlrow \{ display: none; \}/);
+  assert.match(readFileSync(HERE("public/app.css"), "utf8"), /\.gf-inapp \.gf-dlrow, \.gf-inapp \.gf-top, \.gf-inapp \.gf-ask \{ display: none; \}/);
   for (const re of [/<link rel="manifest" href="\/manifest\.webmanifest" \/>/, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png" \/>/, /<meta name="apple-mobile-web-app-capable" content="yes" \/>/, /<meta name="theme-color" content="#fbfbfb" \/>/]) assert.match(html, re);
 });
 

@@ -119,8 +119,6 @@
   T.draw = draw;
   // (On a phone a page that opens closes the list by itself: phone-view.js.)
   const side = (on) => window.gfPhoneUI && window.gfPhoneUI.on() ? undefined : window.dispatchEvent(new CustomEvent('gf:side', { detail: on }));
-  /** For the phone's menu (phone-view.js): '' when there is nothing of teams, else the place they are in, and whether the Team line shows. */
-  T.where = () => { const m = mine(); return some() ? { words: m ? m.name + ' · ' + KIND(m) : here() ? 'Your team' : 'Personal', team: !!(m && !m.stop && m.kind !== 'standard'), asks: badge(m && m.asks), icon: ICON.team, updown: ICON.updown } : null; };
   /** `at`: where to put it instead of the person's line; `done` once something of it opens. */
   T.menu = (at, done) => {
     if (!some()) return false;
@@ -130,7 +128,7 @@
     box.innerHTML = row('', '<span class="tm-av" aria-hidden="true">' + esc(((here() ? Au().email() : me.name) || '?')[0].toUpperCase()) + '</span>', 'Personal', 'Only you', !here()) + l.teams.map((t) => row(t.id, sign(t.name), t.name, 'Team · ' + t.people + (t.people === 1 ? ' person' : ' people'), t.id === here(), t.asks)).join('') +
       (l.deleted || []).map((t) => act('undo:' + t.id, ICON.back, 'Bring back ' + t.name + ', until ' + day(t.until))).join('') + (m && !m.stop ? act('profile', ICON.me, 'Your profile in ' + m.name) + act('you', ICON.eye, 'You and this team') : '') + (l.make ? act('create', ICON.plus, 'Create a team') : '') + '<p class="tm-err" role="alert" hidden></p>';
     (at || document.querySelector('.gf-me')).append(box);
-    const items = [...box.querySelectorAll('button')], off = (e) => { if (e && e.type === 'mousedown' && (box.contains(e.target) || (e.target.closest && e.target.closest('#gfEmail,#gfMeAv,.ph-who')))) return; box.remove(); document.removeEventListener('mousedown', off); document.removeEventListener('keydown', key, true); };
+    const items = [...box.querySelectorAll('button')], off = (e) => { if (e && e.type === 'mousedown' && (box.contains(e.target) || (e.target.closest && e.target.closest('#gfEmail,#gfMeAv')))) return; box.remove(); document.removeEventListener('mousedown', off); document.removeEventListener('keydown', key, true); };
     const key = (e) => { if (!box.isConnected) return document.removeEventListener('keydown', key, true); const i = items.indexOf(document.activeElement); if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); off(); $('gfEmail').focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } };
     document.addEventListener('mousedown', off); document.addEventListener('keydown', key, true);
     box.onclick = async (e) => {

@@ -136,8 +136,13 @@ test("WF3 the tool as Grok sees it: Claude Code's short description and paramete
   assert.deepEqual(A.webFetchTools(list, { off: "CODER_DISABLE_WEB_FETCH" }).map((t) => t.function.name), ["read"]);
   assert.match(A.webFetchTools(list, { cacheTtlMs: 120000 })[1].function.description, /cached for 2 minutes per URL\.$/);
   const G = await import("../container/gloopy-agent.mjs");
-  assert.equal(G.GLOOPY_TOOLS.find((t) => t.function.name === "web_fetch").function, wf);
-  assert.equal(G.HELPER_TOOLS.find((t) => t.function.name === "web_fetch").function, wf);
+  // (Mate's says what Mate has for a page that needs a sign-in: its own browser or a connected app. All else is the same. 2026-12-26.)
+  const line = /- Fails on authenticated[^\n]*/, mate = G.GLOOPY_TOOLS.find((t) => t.function.name === "web_fetch").function;
+  assert.match(mate.description, /private URLs — use your browser, where the owner is signed in, or a connected app's tool/);
+  assert.deepEqual({ ...mate, description: mate.description.replace(line, "") }, { ...wf, description: wf.description.replace(line, "") });
+  const helper = G.HELPER_TOOLS.find((t) => t.function.name === "web_fetch").function;
+  assert.match(helper.description, /private URLs — use the browser for those, if you have it, or say you could not read them\./);
+  assert.deepEqual({ ...helper, description: helper.description.replace(line, "") }, { ...wf, description: wf.description.replace(line, "") });
 });
 
 test("WF4 Claude Code's pre-approved documentation sites (its 96; all of github.com/anthropics) and its rules' domains: `*` within a part of the name, a leading `*.` at any depth, a trailing dot dropped, any case, an exact rule before a wildcard one", () => {
