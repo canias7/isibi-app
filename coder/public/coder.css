@@ -3065,8 +3065,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-one .cx-tcol .cx-type { color: #6a6a6a; }
 #gfApp .cx-one .cx-scol .cx-as { font-size: 14px; margin-top: 0; color: #6c6c6c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #gfApp .cx-one .cx-lmnote { padding: 12px 6px; }
-#gfApp .cx-addwrap { position: relative; display: inline-flex; flex: none; }
-#gfApp .cx-addwrap .cx-addmenu { top: calc(100% + 6px); bottom: auto; right: 0; width: 320px; }
+#gfApp .cx-addwrap, #gfGloopyApp .cx-addwrap { position: relative; display: inline-flex; flex: none; }
+#gfApp .cx-addwrap .cx-addmenu, #gfGloopyApp .cx-addwrap .cx-addmenu { top: calc(100% + 6px); bottom: auto; right: 0; width: 320px; }
 #gfApp .cx-addmenu .cd-mdd-row { padding: 9px 10px; }
 #gfApp .cx-addmenu .cd-mdd-row b { font-weight: 500; font-size: 13.5px; }
 #gfApp .cx-addmenu .cd-mdd-row:focus-visible { outline: none; background: #f2f2f2; }

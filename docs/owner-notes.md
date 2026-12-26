@@ -19,6 +19,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **What you say in the chat comes first,** then the Mate's job, then the skill.
 - **On a person's own computer, a skill's script runs in a closed box:** it sees its own files and the chosen folders, has no internet and no saved passwords, and asks before anything else. Where a computer can't make that box, such as Windows, it asks every time.
 - Still to try: a real Mac and a real Windows computer.
+- **Fixed:** in Mates, the menu of Connectors' + Add button opened above the top of the screen; it opens under the button now.
 - **Connectors in Mates:** the line after "Turn off all connectors" is gone.
 - In the sidebar, the page that is open is now the one highlighted, in Mates and in Coder.
 - Uploading a skill to the Marketplace is not there yet; it waits for the admin site.

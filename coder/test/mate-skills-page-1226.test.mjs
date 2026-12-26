@@ -146,3 +146,10 @@ T("MS22 pressed fast: a file closed and the pencil at once, saved and Back at on
   await p.evaluate(async () => { const c = (s) => document.querySelector(s).click(); c('[data-id="f5"]'); c(".is-file [data-x]"); c('[data-mks="edit"]'); c('[data-mks="unedit"]'); c('[data-id="f5"]'); c(".is-file [data-x]"); c('[data-mks="edit"]'); }); await p.waitForTimeout(200); assert.equal(await p.isVisible("#mks-text"), true);
   await p.goBack(); await p.waitForSelector('[data-mks="edit"]'); await p.goBack(); await p.waitForSelector(".mks-row"); assert.equal(await p.evaluate(() => history.state), null); await p.goForward(); await p.waitForSelector(".mks-tx"); await fine(x);
 });
+T("MS23 Connectors, + Add: its menu opens under the button and is whole on the screen, on a computer and a phone", async () => {
+  for (const phone of [false, true]) {
+    const x = await open({ phone }), { p } = x; await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add"); await p.waitForSelector("#gfGloopyApp .cx-addmenu");
+    const m = await p.$eval("#gfGloopyApp .cx-addmenu", (e) => { const r = e.getBoundingClientRect(), b = document.querySelector("#gfGloopyApp .cx-add").getBoundingClientRect(); return [r.top >= b.bottom, r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight]; });
+    assert.deepEqual(m, [true, true, true, true], phone ? "phone" : "computer"); await fine(x);
+  }
+});
