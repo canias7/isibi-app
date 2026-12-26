@@ -10466,7 +10466,7 @@
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmimp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import from another app’s settings');
     box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Reading the connectors saved in another desktop app on ' + esc(p.computer || 'this computer') + '…</div>';
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); cxHost().append(wrap);
     // (Escape closes it, as every other connector box: 2026-12-22.)
     const esc1 = (e) => { if (!wrap.isConnected) return document.removeEventListener('keydown', esc1); if (e.key === 'Escape') { e.preventDefault(); end(); } };
     const end = () => { document.removeEventListener('keydown', esc1); wrap.remove(); };
