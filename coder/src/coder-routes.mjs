@@ -2831,7 +2831,12 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Not made: asked for again, it is made then.)
     if (cidKey && (made.fail || made.status !== 200) && typeof bucket.delete === "function") await bucket.delete(cidKey).catch(() => {});
     if (made.fail) throw made.fail;
-    return made;
+    // (ALL THAT IS TO KNOW OF THE NEW CHAT WITH THE ANSWER, 2026-12-26, for the page, which names the chats it asks for: it opened the
+    // chat it had just made by asking for it again before the first message could go.)
+    if (!cidKey || made.status !== 200) return made;
+    const d = await made.json(), m = d.project;
+    const [off, events, shellHistory, suggestCards] = await Promise.all([compactOffFor(env, bucket, uid, m), getJson(bucket, keyOf(uid, m.id, "events.json"), []), shellHistoryOf(bucket, uid, m.repo), readSuggestCards(bucket, uid, m.id)]);
+    return json({ ...d, first: { ok: true, project: off ? { ...m, compactOff: true } : m, events, queue: [], shellHistory, suggestCards } });
   }
 
   const id = parts[1];
