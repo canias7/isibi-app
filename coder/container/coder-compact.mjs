@@ -447,7 +447,7 @@ export function filesTouched(messages, max = REREAD_LIST_MAX) {
       let a = null;
       try { a = typeof f.arguments === "string" ? JSON.parse(f.arguments || "{}") : f.arguments; } catch { a = null; }
       if (!a || typeof a !== "object") continue;
-      if (["read", "edit", "write"].includes(f.name)) add(a.path);
+      if (["read", "edit", "write"].includes(f.name)) add(typeof a.path === "string" ? a.path : a.file_path); // (Both names work in a call.)
       else if (f.name === "bash" && typeof a.command === "string") add(viewedFile(a.command));
     }
   }
