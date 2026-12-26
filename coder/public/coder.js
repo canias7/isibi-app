@@ -5276,7 +5276,7 @@
     if (ghOwn) await Promise.resolve().then(() => DESKTOP_LOCAL.removeWorktree(id)).catch(() => null);
     if (rcIsOn(id)) rcToggle(id, false); // (Remote Control: a removed chat leaves the phone too.)
     S.projects = S.projects.filter((p) => p.id !== id);
-    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.attach = []; S.pastes = []; S.draftOf = null; return coderChats().length ? openProject(coderChats()[0].id) : showPicker('new'); }
+    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.attach = []; S.pastes = []; S.draftOf = null; const next = coderChats().find((x) => !x.archived && !x.empty && !x.removing); return next ? openProject(next.id) : showPicker('new'); } // (Never an archived one: 2026-12-26.)
     delete S.drafts[id]; if (S.draftOf === id) S.draftOf = null;
     draw();
   }
