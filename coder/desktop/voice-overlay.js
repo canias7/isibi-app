@@ -705,6 +705,8 @@
     A.ctx = null; A.stream = null; A.node = null; A.gain = null; A.an = null; A.vad.reset(); A.pre.take(); S.level = 0;
   }
   function setMuted(on) {
+    // (Muted in the middle of a sentence: a second of silence goes after it, so what was said is answered, as with a Mate.)
+    if (on && !S.muted && W.ready && !W.down && (S.inSpeech || A.vad.talking())) for (let i = 0; i < 10; i++) W.send({ type: "input_audio_buffer.append", audio: b64(new Uint8Array(L.SAMPLE_RATE / 5)) });
     S.muted = !!on;
     try { if (A.stream) A.stream.getAudioTracks().forEach((t) => { t.enabled = !S.muted; }); } catch (e) { /* gone */ }
     if (S.muted) { P.stop(); S.level = 0; A.vad.reset(); A.pre.take(); }
