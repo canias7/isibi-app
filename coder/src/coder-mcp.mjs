@@ -1283,6 +1283,8 @@ async function keptSession(bucket, uid, c, token, steps, opts, { fresh = false }
  * Adds (or re-checks) a connector: with a key, or none, its tools are read now; a server that asks to sign in gives
  * { signIn: address } for the page to open.
  */
+/** The most characters a connector's key may have. */
+export const KEY_MAX = 4000;
 export async function addConnector(env, bucket, uid, { name, url, key = "", id = "", nonce = "", later = false, clientId = "", clientSecret = "", scopes = "", fetchFn = fetch, now = Date.now() }) {
   const list = await readConnectors(bucket, uid);
   let c = id ? list.find((x) => x.id === id) : null;
@@ -1309,6 +1311,9 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     c.ownClient = await seal(env, { id: cid, secret: String(clientSecret || "").trim() });
   }
   const k = String(key || "").trim();
+  // (Refused, not cut: a key without its end never works, and the server's refusal doesn't say why. 2026-12-26.)
+  if (k.length > KEY_MAX) throw new Error("that key is " + k.length.toLocaleString("en-US") + " characters; a key can have at most " + KEY_MAX.toLocaleString("en-US"));
+  if (/[^\x20-\x7e\x80-\xff]/.test(k)) throw new Error("that key holds a line break or a character a key can't have: copy it again");
   // (Saved onto the list as it is then: a new one added, one checked again given what was found, unless it was removed meanwhile.)
   const save = () => changeConnectors(bucket, uid, (now2) => {
     const mine = now2.find((x) => x.id === c.id);
@@ -1319,7 +1324,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     now2.push(c);
     return undefined;
   });
-  if (k) { c.auth = "key"; c.box = await seal(env, { key: k.slice(0, 4000) }); }
+  if (k) { c.auth = "key"; c.box = await seal(env, { key: k }); }
   let token = "";
   try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch { token = ""; }
   try {
@@ -1572,13 +1577,13 @@ export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fe
   if (!typed && !said.length) return { text: t };
   const list = (await readConnectors(bucket, uid)).filter((c) => c.status === "ok");
   const find = (name) => list.find((c) => slug(c.name) === String(name).toLowerCase());
+  const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
+  const cmd = typed ? promptNamed(t, list.map((c) => slug(c.name)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
   const session = async (c, steps) => keptSession(bucket, uid, c, await tokenOf(env, bucket, uid, c, { fetchFn, now }), steps, { fetchFn });
   if (cmd) {
     const c = find(cmd.server), name = cmd.prompt;
     const p = c && (c.prompts || []).find((x) => x.name === name);
     if (p) {
-  const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
-  const cmd = typed ? promptNamed(t, list.map((c) => slug(c.name)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
       const words = String(cmd.args || "").trim().split(/\s+/).filter(Boolean);
       const args = {};
       p.arguments.forEach((a, i) => { if (i < words.length) args[a.name] = i === p.arguments.length - 1 ? words.slice(i).join(" ") : words[i]; });
