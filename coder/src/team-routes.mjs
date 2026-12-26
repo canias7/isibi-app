@@ -469,6 +469,8 @@ export async function leaveAll(env, bucket, user, now = Date.now()) {
   if (no || !teamsOn(env)) return no;
   const { ids, mine } = await memberOf(env, bucket, user, now);
   for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now); }
+  // (Their seats are off the teams' next bills, as when they leave by themselves.)
+  if (teamsSold(env)) for (const p of mine) await settleSeats(env, p.team).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
   for (const id of ids) { await team(env, id, "forget", { uid: user.id }, now); await tellRoom(env, id); }
   return null;
 }
