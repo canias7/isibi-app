@@ -672,17 +672,35 @@
       A.stream = stream;
       await A.ctx.audioWorklet.addModule("voice-worklet.js");
       if (stale()) return;
-      const src = A.ctx.createMediaStreamSource(A.stream);
-      A.node = new AudioWorkletNode(A.ctx, "voice-tap");
-      A.node.port.onmessage = (e) => onMic(e.data);
-      src.connect(A.node);
-      setMuted(S.muted);
+      tapMic();
       S.mic = "allowed"; // (for the Permissions tab)
     } catch (e) { if (!stale()) { S.mic = "blocked"; say("The microphone isn't available. Check that Go Farther may use it."); } }
   }
+  /** The microphone in use, listened to; unplugged, another one takes its place (2026-12-26: it went on listening to nothing). */
+  function tapMic() {
+    if (A.node) { A.node.port.onmessage = null; A.node.disconnect(); }
+    A.node = new AudioWorkletNode(A.ctx, "voice-tap");
+    A.node.port.onmessage = (e) => onMic(e.data);
+    A.ctx.createMediaStreamSource(A.stream).connect(A.node);
+    for (const t of A.stream.getAudioTracks()) t.onended = nextMic;
+    setMuted(S.muted);
+  }
+  const MIC_GONE = "The microphone was disconnected. Connect one to go on.";
+  const micLive = () => !!A.stream && A.stream.getAudioTracks().some((t) => t.readyState === "live");
+  async function nextMic() {
+    const ctx = A.ctx;
+    if (!S.open || !ctx || !A.stream || A.swapping || micLive()) return;
+    A.swapping = true; A.vad.reset(); S.level = 0;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      if (!S.open || A.ctx !== ctx) { stream.getTracks().forEach((t) => t.stop()); return; }
+      A.stream = stream; tapMic(); if (S.note === MIC_GONE) say("");
+    } catch (e) { if (S.open && A.ctx === ctx) say(MIC_GONE); } finally { A.swapping = false; }
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", nextMic);
   function stopAudio() {
     stopPlayback();
-    try { if (A.stream) A.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* gone */ }
+    try { if (A.stream) A.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); } catch (e) { /* gone */ }
     try { if (A.ctx) A.ctx.close(); } catch (e) { /* gone */ }
     A.ctx = null; A.stream = null; A.node = null; A.gain = null; A.an = null; A.vad.reset(); A.pre.take(); S.level = 0;
   }
