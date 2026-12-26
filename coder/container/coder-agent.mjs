@@ -3518,6 +3518,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     return STEP_KINDS.some(counts) || (OWN_STEPS.some(counts) && OWN_WORDS.test([t.label, t.description, JSON.stringify(args || {})].map((x) => String(x || "").slice(0, 2500)).join(" ")));
   };
   /** What a checked step comes to; one Mate takes, of a kind that matters, gets at least medium effort from here on. */
+  // (Words over what a card or the Vault holds are said, never cut: the person would have read, or kept, only the start of them. 2026-12-26.)
+  const overWords = (args, most) => { for (const [k, n] of Object.entries(most)) if (typeof args[k] === "string" && plain(args[k]).length > n) return "error: " + k + " is over " + n + " characters: say it shorter"; return ""; };
   const judged = (v) => { const d = decide(v, perms); if (own && d !== "deny") { own.kind(v.kind); effort = own.level(); } return d; };
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
   const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
@@ -10143,6 +10145,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
         const reason0 = plain(scrub(String(args.reason || ""))).slice(0, 300);
+        { const long = overWords(args, { reason: 300, username: 500 }); if (long) { no(long); continue; } }
         // The look at the page, and what the card and Gloopy are told of it.
         const looked = async (page, field) => {
           const v = await signinCheck({ send: deps.send, model, page, field, reason: reason0, convo, code: asCode });
@@ -10298,6 +10301,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "bash", id: c.id, tool: "vault", verb: "Changed", command: (what ? "the " + what + " of " : "") + "your " + (known ? known.label : "saved card") });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!deps.vault || typeof deps.vault.card !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it in Settings → Vault"); continue; }
+        { const long = overWords(args, { nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (!cid) { no("error: give card: the card's id, as SAVED CARDS lists it"); continue; }
         if (!what) { no("error: give nickname, hint, or both: only those change here (card numbers and security codes change only in the owner's Settings → Vault)"); continue; }
         const r = await deps.vault.card({ id: cid, ...(args.nickname !== undefined ? { nickname: plain(scrub(String(args.nickname))).slice(0, 60) } : {}), ...(args.hint !== undefined ? { hint: plain(scrub(String(args.hint))).slice(0, 200) } : {}) });
@@ -10317,6 +10321,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "bash", id: c.id, tool: "vault", verb: cid ? "Changed" : "Saved", command: "your contact info" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!deps.vault || typeof deps.vault.contact !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to add it in Settings → Vault"); continue; }
+        { const long = overWords(args, { name: 100, line1: 200, line2: 200, city: 100, region: 100, postal: 20, country: 60, phone: 40, email: 200, nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (perms.share === "deny") { no("not done: the owner's settings never allow sharing their details (" + permissionLabel("share") + "), so their contact info isn't kept or used by you."); continue; }
         if (!Object.keys(fields).length) { no("error: give the details to keep: name, line1, city, postal, country, phone or email (and nickname or hint)"); continue; }
         const r = await deps.vault.contact(cid ? { id: cid, change: fields } : { add: fields });
@@ -10335,6 +10340,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "bash", id: c.id, tool: "vault", verb: "Changed", command: (what ? "the " + what + " of " : "") + "your " + (site || "saved") + " login" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!deps.vault || typeof deps.vault.edit !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it in Settings → Vault"); continue; }
+        { const long = overWords(args, { nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (!site) { no("error: give site: the login's website, as SAVED LOGINS lists it"); continue; }
         if (!what) { no("error: give nickname, hint, or both: only those change here (passwords, usernames and websites change only in the owner's Settings → Vault)"); continue; }
         let r;
@@ -10406,6 +10412,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const total = plain(scrub(String(args.total || ""))).slice(0, 40), reason = plain(scrub(String(args.reason || ""))).slice(0, 300);
         // THE ORDER, WRITTEN DOWN FIRST (gloopy-buying.mjs): refused when it is over a limit, was already bought, or may already have
         // gone through; asked about when it is dearer than when the owner chose it. Then its card, or its button.
+        { const long = overWords(args, { total: 40, reason: 300, delivery: 200, cancellation: 200, ship_to: 300 }) || (Array.isArray(args.items) && args.items.length > 20 ? "error: items: at most 20. Put the small ones together in one line, so the owner sees everything they pay for" : ""); if (long) { no(long); continue; } }
         let written = null;
         const items0 = orderItems(args.items, (t) => plain(scrub(t)));
         if (buying) {
@@ -10536,6 +10543,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!act) { no("error: action is publish or list"); continue; }
         if (act === "list") { const out = mine.length ? mine.map((x) => "- " + x.id + " · " + plain(String(x.title || "")) + " · version " + (Number(x.version) || 1)).join("\n") : "no pages yet"; emit({ type: "result", id: c.id, code: 0, output: out }); reply(out); continue; }
         if (!title) { no("error: give title: the page's title, a few words"); continue; }
+        { const long = overWords(args, { title: 80, note: 200 }); if (long) { no(long); continue; } }
         if (typeof args.path !== "string" || !args.path.trim()) { no("error: give path: the page's .html file (write it first with your file tools)"); continue; }
         if (pageRequests.length >= PAGES_PER_TURN) { no("error: at most " + PAGES_PER_TURN + " pages in one message"); continue; }
         const before = args.id ? pageRequests.findLast((x) => x.id === String(args.id)) || mine.find((x) => x.id === String(args.id)) : null;
@@ -10814,6 +10822,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             if (timing) spec = checkSchedule({ ...when, name: words.name, task: words.task, time_zone: args.time_zone || it.tz }, now());
           } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
           if (!timing && words.name === it.name && words.task === it.task) { no("error: give what changes: name, task, or the whole when (as for add)"); continue; }
+          if (spec && Number.isFinite(spec.once) && spec.once - now() < WAKE_MIN_MINUTES * 60_000 - 1000) { no("error: come back at least " + WAKE_MIN_MINUTES + " minutes from now"); continue; }
           const once = spec ? Number.isFinite(spec.once) : it.once === true;
           const mode = once ? perms.wake : perms.schedule;
           if (mode === "deny") { no("not done: the owner's settings never allow " + (once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
@@ -10865,10 +10874,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const mode = Number.isFinite(spec.once) ? perms.wake : perms.schedule;
         if (mode === "deny") { no("not done: the owner's settings never allow " + (Number.isFinite(spec.once) ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
         { const same = mine.find((x) => !x.other && !x.paused && (x.spec || !x.once) && x.task === spec.task && x.when === whenWords(spec)); if (same) { no("error: you have that one already (" + same.id + ", “" + same.name + "”): nothing was added"); continue; } }
+        // (At least WAKE_MIN_MINUTES ahead with a card too, as its description says: a sooner one was over before the card was answered.)
+        const soon = Number.isFinite(spec.once) && first - now() < WAKE_MIN_MINUTES * 60_000 - 1000 ? "error: come back at least " + WAKE_MIN_MINUTES + " minutes from now" : "";
+        if (soon) { no(soon); continue; }
         if (Number.isFinite(spec.once) && mode === "allow") {
           // A WAKE-UP (owner, 2026-11-09: "just automatically wake up"; dots "can decide when to pause and wake up to
           // continue"): kept with no card, at least WAKE_MIN_MINUTES ahead, at most WAKEUPS_MAX waiting.
-          if (first - now() < WAKE_MIN_MINUTES * 60_000 - 1000) { no("error: come back at least " + WAKE_MIN_MINUTES + " minutes from now"); continue; }
           // (Its own ones: a one-time job the owner OKed, or another Mate's wake-up, is not one of them.)
           const waiting = mine.filter((x) => x.once === true && x.self === true && !x.other).length;
           if (waiting >= WAKEUPS_MAX) { no("error: you have " + WAKEUPS_MAX + " wake-ups waiting already: let one run first, or stop one (schedule list shows them)"); continue; }
@@ -10907,6 +10918,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
+        { const long = overWords(args, { task: 200, reason: 300 }); if (long) { no(long); continue; } }
         if (!task) { no("error: give task: what the owner should do in your browser, in a few words"); continue; }
         let where;
         try { where = await hub.describe(""); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }

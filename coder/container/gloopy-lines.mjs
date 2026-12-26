@@ -73,13 +73,14 @@ export function lineAsk(name, args) {
   if (lang === null) return { error: "language is a code like es or pt-BR" };
   if (kind === "meeting") {
     const l = meetingLink(a.link); if (l.error) return l;
+    if (line(a.title, 81).length > 80) return { error: "title is over 80 characters: say it shorter" };
     const at = a.at ? Date.parse(String(a.at)) : 0;
     if (a.at && (!Number.isFinite(at) || !/(Z|[+-]\d\d:?\d\d)$/i.test(String(a.at).trim()))) return { error: "at is a time with its offset, like 2026-12-28T10:00:00-05:00" };
     return { kind, op: "start", link: l.url, service: l.service, title: line(a.title, 80) || l.service + " meeting", at, lang };
   }
-  const goal = text(a.goal, GOAL_MAX), agree = text(a.may_agree, AGREE_MAX), facts = text(a.facts, FACTS_MAX), who = line(a.who, 60);
+  const goal = text(a.goal, GOAL_MAX), agree = text(a.may_agree, AGREE_MAX), facts = text(a.facts, FACTS_MAX), who = line(a.who, 61);
   if (!goal || !who) return { error: "give number, who and goal" };
-  for (const [k, v, n] of [["goal", goal, GOAL_MAX], ["may_agree", agree, AGREE_MAX], ["facts", facts, FACTS_MAX]]) if (v.length > n) return { error: k + " is over " + n + " characters: say it shorter" };
+  for (const [k, v, n] of [["goal", goal, GOAL_MAX], ["may_agree", agree, AGREE_MAX], ["facts", facts, FACTS_MAX], ["who", who, 60]]) if (v.length > n) return { error: k + " is over " + n + " characters: say it shorter" };
   if (hasCard(goal + "\n" + agree + "\n" + facts)) return { error: "a card number is never said on a call. Leave it out; the owner pays another way" };
   // (Any country here: which ones are open is the Worker's to say.)
   const n = String(a.number ?? "").trim(); if (!n) return { error: "give number, who and goal" };

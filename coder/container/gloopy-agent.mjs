@@ -3,6 +3,7 @@
 // engine (runCoder in coder-agent.mjs: Grok in a loop with tools, on its own machine), with its own instructions, its
 // own tools and its own notes about the owner. This first piece: Gloopy chats, remembers, searches the web, and works on
 // its own computer. Its browser you can watch, schedules and approvals come next.
+import { visible } from "./mate-core.mjs";
 import { LIVE_PARAM } from "./mate-live.mjs";
 import { OPTIONS_TOOL, PAY_MORE, accountsLine } from "./gloopy-buying.mjs";
 import { SHAPES } from "./gloopy-chats.mjs";
@@ -147,7 +148,7 @@ export const SCHEDULE_TOOL = Object.freeze({ type: "function", function: {
     name: { type: "string", description: "add, edit: a few words, like Morning news" },
     task: { type: "string", description: "add: what you will do each time, as instructions to yourself" },
     time_zone: { type: "string", description: "add, edit: the owner's time zone, like Europe/Lisbon" },
-    in_minutes: { type: "number", description: "add, once: in this many minutes (2 to 10080)" },
+    in_minutes: { type: "number", description: "add, once: in this many minutes (5 to 10080)" },
     at: { type: "string", description: "add, once: the owner's local date and time, like 2026-11-10 09:00" },
     every: { type: "string", enum: ["hours", "day", "weekday", "week", "month"], description: "add, repeating" },
     time: { type: "string", description: "add, repeating (not hours): the owner's local time, like 08:00" },
@@ -334,7 +335,7 @@ export const NEW_GLOOPY_TOOL = Object.freeze(gloopyFn("new_gloopy", "Make the ow
  */
 export function gloopySkills(list) {
   return (Array.isArray(list) ? list : []).filter((s) => s && typeof s.name === "string" && typeof s.body === "string" && s.body.trim() && s.command !== true).slice(0, 200)
-    .map((s) => ({ name: s.name, description: String(s.description || "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, 250), body: s.body, ...(Array.isArray(s.argNames) && s.argNames.length ? { argNames: s.argNames } : {}), ...(s.model === false ? { asked: true } : {}), ...(s.plugin ? { plugin: true } : {}) }));
+    .map((s) => ({ name: s.name, description: visible(s.description || "", " ").replace(/\s+/g, " ").trim().slice(0, 250), body: s.body, ...(Array.isArray(s.argNames) && s.argNames.length ? { argNames: s.argNames } : {}), ...(s.model === false ? { asked: true } : {}), ...(s.plugin ? { plugin: true } : {}) }));
 }
 const GLOOPY_SKILLS_CHARS = 12000;
 /** The skills as Gloopy is told of them: a line each, the names alone once the lines are too many. "" for none. */
