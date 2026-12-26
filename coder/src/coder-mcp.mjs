@@ -1032,7 +1032,7 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.authorization_endpoint))) throw new Error("this MCP server's sign-in page is not an https address, so Go Farther will not open it");
-  return { resource: prm && prm.resource ? String(prm.resource) : url, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true };
+  return { resource: prm && prm.resource ? String(prm.resource) : url, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true, ...(Array.isArray(as.token_endpoint_auth_methods_supported) && as.token_endpoint_auth_methods_supported.includes("client_secret_post") && !as.token_endpoint_auth_methods_supported.includes("client_secret_basic") ? { postOnly: true } : {}) };
 }
 
 /** RFC 9207: the sign-in's answer must name its issuer when it names one (and must name it when the server promised to). */
@@ -1075,7 +1075,7 @@ export async function register(where, redirect, { fetchFn = fetch, env = null } 
   catch { throw new Error("the sign-in server could not be reached"); }
   const j = r.ok ? await r.json().catch(() => null) : null;
   if (!j || !j.client_id) throw new Error("the sign-in server did not register Go Farther (" + r.status + ")");
-  return { id: String(j.client_id), secret: j.client_secret ? String(j.client_secret) : "" };
+  return { id: String(j.client_id), secret: j.client_secret ? String(j.client_secret) : "", ...(j.client_secret && /^client_secret_(post|basic)$/.test(j.token_endpoint_auth_method) ? { post: j.token_endpoint_auth_method === "client_secret_post" } : {}) };
 }
 
 export async function pkce() {
@@ -1096,6 +1096,7 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   let own = null;
   if (connector.ownClient) { try { own = await unseal(env, connector.ownClient); } catch { own = null; } }
   const client = own && own.id ? { id: String(own.id), secret: String(own.secret || "") } : await register(where, redirect, { fetchFn, env });
+  if (client.secret && where.postOnly && client.post === undefined) client.post = true;
   const { verifier, challenge } = await pkce();
   const state = rand(24);
   await putJson(bucket, pendingKey(state), { box: await seal(env, { uid, id: connector.id, verifier, client, where, redirect, nonce, until: now + PENDING_MS }) });
@@ -1113,8 +1114,10 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
 
 async function tokenCall(endpoint, form, client, fetchFn) {
   const headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
-  if (client.secret) headers.authorization = "Basic " + btoa(client.id + ":" + client.secret);
-  else form.client_id = client.id;
+  // (`post`: the sign-in server takes the secret in the form only; else Basic, its two parts form-encoded, RFC 6749 §2.3.1. 2026-12-26.)
+  const part = (x) => encodeURIComponent(x).replace(/%20/g, "+");
+  if (client.secret && !client.post) headers.authorization = "Basic " + btoa(part(client.id) + ":" + part(client.secret));
+  else { form.client_id = client.id; if (client.secret) form.client_secret = client.secret; }
   let r;
   if (!/^https:\/\//i.test(String(endpoint))) throw new Error("the sign-in server's token address is not https");
   // (No redirects on a token call: the code and secrets go only where the server's settings said.)
