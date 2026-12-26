@@ -5092,7 +5092,7 @@ making, joining, coming in with a company's sign-in and bringing a deleted team 
 **Premium (Admin), Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`; the code calls the admin `owner`. `mayRead` there is
 the one place that says who may look at whose work: the admin at everybody's; a Premium seat at Standard ones only while the admin's switch `premiumSees` is
 on (off at first); nobody at the admin's. Only cloud chats begun after their person said yes to those people (`teamRead` on the chat) and Messages from then on,
-never a chat on their computer; each opening is listed for that person. Switching `premiumSees` on asks the Standard seats anew first.
+never a chat on their computer, and nobody who has left; each opening is listed for that person. Every page asks through the same `entry`. Switching `premiumSees` on asks the Standard seats anew first.
 
 **Looking at a seat** (`src/team-view.mjs`, `public/seat-view.js`: `gfSeat.open(uid)`, `.leave()`, `.now()`). Every call from that view carries the header
 `x-coder-seat` with whose place it is. The header gives nothing: it takes away. `worker.js` refuses any call that has it (403, `place: "view"`) unless it is a

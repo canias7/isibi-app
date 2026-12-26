@@ -140,23 +140,20 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (what === "logo") return (await logoOut(bucket, id)) || json({ error: "No picture." }, 404);
       if (what === "photo") return (await photoOut(env, bucket, id, String(url.searchParams.get("uid") || ""))) || json({ error: "No picture." }, 404);
       if (what === "bills") return !owner ? refuse("role") : phone || !sold ? json({ ok: true, card: null, bills: [] }) : json({ ok: true, ...(await billsOut(id)) });
-      if (what === "person") {
-        const v = await team(env, id, "view", { by }, now), who = sees && [...v.people, ...(v.left || [])].find((p) => p.uid === url.searchParams.get("uid"));
-        if (!who) return refuse(sees ? "gone" : "role");
-        const show = { uid: who.uid, name: who.name, email: who.email, does: who.does || "", pic: who.pic || 0, kind: who.kind, role: who.role || "", removed: who.removed || 0 };
-        // (Their seat, opened read only: src/team-view.mjs.)
-        if (isSeatPass(request)) { const s = await team(env, id, "seat", { by, uid: who.uid }, now); return s.ok ? json({ ok: true, person: show, chats: await openChats(bucket, s.place, s.vers), talks: s.from > 0 && messagesOn(env) && (await offHere(bucket, me.place)).messages !== true }) : refuse(s.why); }
-        const open = (c) => who.open.includes(c.read) && !c.local;
-        // (Somebody on a Premium seat is shown what they can read, no more; a chat on a computer is nobody's to see but as work.)
-        const chats = (await Promise.all(who.chats.map((c) => chatLine(bucket, who.place, c)))).filter((c) => !c.gone && (boss || open(c)));
-        return json({ ok: true, person: show, reads: who.may, agreed: who.agreed !== false, chats: chats.map(({ read, ...c }) => ({ ...c, open: open({ ...c, read }) })) });
-      }
-      if (what === "read") {
-        const v = await team(env, id, "view", { by }, now), who = sees && [...v.people, ...(v.left || [])].find((p) => p.uid === url.searchParams.get("uid"));
-        // (Somebody who has gone: their chats stay with the team, on its own pages. Their seat is nobody's to open.)
-        if (!who || (isSeatPass(request) && who.removed)) return refuse(sees ? "gone" : "reader");
-        const r = await readChat(env, bucket, id, { by, uid: who.uid, place: who.place, id: String(url.searchParams.get("chat") || "") }, now);
-        return r.why ? refuse(r.why) : json({ ok: true, person: { uid: who.uid, name: who.name, pic: who.pic || 0 }, ...r });
+      // A TEAMMATE'S WORK, for the team's pages and for their seat opened read only (src/team-view.mjs) alike: one rule, asked of the team at
+      // every look (`entry` in team-ledger.mjs), and written down there.
+      if (what === "person" || what === "read") {
+        const v = await team(env, id, "view", { by }, now), who = sees && v.people.find((p) => p.uid === url.searchParams.get("uid"));
+        if (!who) return refuse(sees ? "gone" : what === "read" ? "reader" : "role");
+        if (what === "read") {
+          const r = await readChat(env, bucket, id, { by, uid: who.uid, place: who.place, id: String(url.searchParams.get("chat") || "") }, now);
+          return r.why ? refuse(r.why) : json({ ok: true, person: { uid: who.uid, name: who.name, pic: who.pic || 0 }, ...r });
+        }
+        const s = await team(env, id, "seat", { by, uid: who.uid }, now);
+        // (The team's page still says who somebody is whose work isn't for this reader; an opened seat is for looking at work alone.)
+        if (!s.ok && (isSeatPass(request) || s.why !== "reader")) return refuse(s.why);
+        return json({ ok: true, person: { uid: who.uid, name: who.name, email: who.email, does: who.does || "", pic: who.pic || 0, kind: who.kind, role: who.role || "" }, reads: s.ok, agreed: who.agreed !== false,
+          chats: s.ok ? (await openChats(bucket, s.place, s.vers)).map((c) => ({ ...c, open: true })) : [], talks: s.ok && s.from > 0 && messagesOn(env) && (await offHere(bucket, me.place)).messages !== true });
       }
       if (what === "talks" || what === "talk" || what === "talkfile") {
         const of = String(url.searchParams.get("uid") || ""), r = what === "talks" ? await talks(env, bucket, id, by, of, now) : what === "talk" ? await talk(env, bucket, id, by, of, { chat: url.searchParams.get("chat") || "", before: Number(url.searchParams.get("before")) || 0 }, now) : await talkFile(env, bucket, id, by, of, url.searchParams.get("file") || "", now);
@@ -385,13 +382,13 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     const row = async ({ place, chats, open, ...p }) => {
       if (!chats) return p;
       const last = chats[0] ? await chatLine(bucket, place, chats[0]) : null, here = last && !last.gone;
-      // (A chat's name is for the Owner and whoever may read it.)
-      if (last && !boss && p.uid !== by && !open.includes(last.read)) { last.title = ""; delete last.repo; }
+      // (A chat's name is for whoever may read it.)
+      if (last && p.uid !== by && !open.includes(last.read)) { last.title = ""; delete last.repo; }
       if (last) delete last.read;
       return { ...p, last: here ? last : null, now: !!here && (last.running || now - last.at < NOW_MS), done: chats.filter((c) => now - c.at < WEEK_MS && now - c.at >= NOW_MS).length };
     };
     const out = { ...v, people: await Promise.all(v.people.map(row)), sold };
-    if (boss) out.left = v.left.map(({ place, chats, open, ...p }) => ({ ...p, chats: chats.length }));
+    if (boss) out.left = v.left.map(({ place, chats, ...p }) => ({ ...p, chats: chats.length }));
     if (owner && !phone) {
       const B = v.bill, e = B.every;
       out.bill = { ...B, price: money(B.cents), nextPrice: money(B.nextCents), own: money(seatCents((v.people.find((p) => p.uid === by) || {}).kind || PRICE.owner, e)), yearly: money(teamCents(B.next, "year")) };

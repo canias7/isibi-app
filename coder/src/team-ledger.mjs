@@ -121,8 +121,8 @@ const askAgain = (p) => { p.ver = (p.ver || 0) + 1; };
 const down = (s, p) => { const y = yesOf(p, p.ver); if (s.premiumSees || (y && y.premium)) { askAgain(p); p.std = p.ver; } };
 const yesOf = (p, ver) => (p.yes && Object.hasOwn(p.yes, String(ver)) ? p.yes[ver] : null);
 const agreedNow = (p) => p.role === "owner" || !!yesOf(p, p.ver);
-/** May `me` open `p`'s seat at all? */
-const mayRead = (s, me, p) => me !== p && p.role !== "owner" && (me.role === "owner" || (s.premiumSees === true && reads(me) && isRead(p)));
+/** May `me` open `p`'s seat at all? (Not somebody's who has gone.) */
+const mayRead = (s, me, p) => on(p) && me !== p && p.role !== "owner" && (me.role === "owner" || (s.premiumSees === true && reads(me) && isRead(p)));
 /** …and what was begun under this yes? */
 const opensTo = (s, me, p, ver) => { const y = mayRead(s, me, p) && yesOf(p, ver); return !!y && (me.role === "owner" ? y.owner === me.uid : y.premium === true && ver >= (p.std || 1)); };
 const openVers = (s, me, p) => Object.keys(p.yes || {}).map(Number).filter((v) => opensTo(s, me, p, v));
@@ -355,17 +355,20 @@ function opened(s, me, p, chat, title, now) {
   if (before && now - (before.last || before.at) < SITTING_MS) before.last = now;
   else { note(s, now, me.uid, "opened", p.uid); s.log.at(-1).last = now; }
 }
+/** THE ONE WAY IN to a teammate's work, whatever of it is asked for and from whichever page: both of them in the team now, and `mayRead`. → { me, p } or the refusal. */
+function entry(s, by, uid) {
+  const me = who(s, by), p = who(s, uid);
+  return !me ? no("reader") : !p ? no("gone") : mayRead(s, me, p) ? { ok: true, me, p } : no("reader");
+}
 /**
  * SOMEBODY'S SEAT ABOUT TO BE OPENED, read only, by whoever may (`mayRead`): asked for every look at it, so somebody who has gone, on either side,
  * ends it there and then. Written down before anything is shown. → { place, vers: the yeses whose chats are open, from: since when Messages
  * are (0: not), hide: whose private chats with this person aren't for this reader }
  */
 export function openSeat(s, { by, uid, talk = false }, now) {
-  const me = who(s, by), p = who(s, uid);
-  if (!me) return no("reader");
-  if (!p) return no("gone");
-  if (!mayRead(s, me, p)) return no("reader");
-  const from = talkFrom(s, me, p);
+  const e = entry(s, by, uid);
+  if (!e.ok) return e;
+  const { me, p } = e, from = talkFrom(s, me, p);
   if (talk && !from) return no("before");
   opened(s, me, p, talk ? "#" : "", "Messages", now);
   return { ok: true, place: p.place, vers: openVers(s, me, p), from, hide: me.role === "owner" ? [] : Object.values(s.people).filter((x) => x !== me && x !== p && !mayRead(s, me, x)).map((x) => x.uid) };
@@ -375,10 +378,9 @@ export function openSeat(s, { by, uid, talk = false }, now) {
  * it is can see it. `chatVer`: the yes the chat was made under (put on the chat when it was made); a chat from before has none.
  */
 export function openChat(s, { by, uid, chat, chatVer, title }, now) {
-  const me = who(s, by), p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null;
-  if (!me) return no("reader");
-  if (!p) return no("gone");
-  if (!mayRead(s, me, p)) return no("reader");
+  const e = entry(s, by, uid);
+  if (!e.ok) return e;
+  const { me, p } = e;
   if (!(chatVer > 0) || !opensTo(s, me, p, chatVer)) return no("before");
   opened(s, me, p, chat, title, now);
   return { ok: true, place: p.place };
@@ -420,7 +422,7 @@ export function view(s, { by }, now) {
     opens: s.opens.filter((o) => boss || o.uid === me.uid || o.by === me.uid).slice(-OPENS_SHOWN).reverse().map((o) => ({ at: o.at, by: name(o.by), who: name(o.uid), mine: o.uid === me.uid, ...(o.by === me.uid || o.uid === me.uid ? { title: o.title } : {}) })),
     ...(boss ? {
       invites: waiting(s, now).map(inv), late: s.invites.filter((i) => !i.used && !i.cancelled && i.until <= now).map(inv),
-      left: Object.values(s.people).filter((x) => x.removed).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, email: x.email, removed: x.removed, place: x.place, kind: x.kind, may: mayRead(s, me, x), open: openVers(s, me, x), pagesOpen: x.pagesOpen === true, chats: x.chats })),
+      left: Object.values(s.people).filter((x) => x.removed).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, email: x.email, removed: x.removed, place: x.place, kind: x.kind, pagesOpen: x.pagesOpen === true, chats: x.chats })),
       log: s.log.slice(-LOG_SHOWN).reverse().map((x) => ({ ...x, by: name(x.by), ...(x.to ? { to: Object.hasOwn(s.people, x.to) ? name(x.to) : x.to } : {}) })),
       count: active(s).length + waiting(s, now).length, seats: taken(s), more: { ...s.more, spent: spent.all }, ...(s.paid ? { spare: Object.fromEntries(KINDS.map((k) => [k, Math.max(0, s.paid.n[k] - taken(s)[k])])) } : {}),
     } : {}),

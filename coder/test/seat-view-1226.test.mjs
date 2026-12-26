@@ -15,7 +15,7 @@ async function shop(w, o = {}) {
   const [ana, max, leo, mia] = ["ana", "max", "leo", "mia"].map((n) => w.as(n)), t = await w.team(ana), url = "/team/" + t.id;
   if (o.sees) await ana.post(url + "/set", { premiumSees: true });
   const agree = o.sees ? "premium" : "admin", maxAt = await w.join(t, ana, max, { kind: "premium" }), leoAt = await w.join(t, ana, leo, { agree }), miaAt = await w.join(t, ana, mia, { agree });
-  const look = (p, uid, what = "person", q = {}, over = pass(uid)) => p.get(url + "/" + what + "?" + new URLSearchParams({ uid, ...q }), over);
+  const look = (p, uid, what = "person", q = {}, over = pass(uid)) => p.get(url + "/" + what + "?" + new URLSearchParams({ uid, ...q }), over || undefined);
   return { t, url, ana, max, leo, mia, maxAt, leoAt, miaAt, look, A: w.at(ana, t), X: w.at(max, t), L: w.at(leo, t), I: w.at(mia, t) };
 }
 /** Everything stored and who has read what: the same before and after a look. */
@@ -104,6 +104,20 @@ run("stale: somebody who left or was removed can't be opened, an admin who hande
   assert.deepEqual((await look(max, mia.id)).d.chats, [], "the new admin: nothing from before they agreed to that"); assert.equal((await look(max, mia.id, "talks")).status, 403);
   await max.post(url + "/remove", { uid: ana.id }); assert.equal((await look(ana, mia.id)).status, 403); assert.equal((await look(ana, max.id)).status, 403);
   await max.post(url + "/delete", { confirm: "Sunny Shop" }); assert.equal((await look(max, mia.id)).status, 403);
+});
+run("THE TEAM'S OWN PAGE IS NO OTHER WAY IN: the same calls without the pass follow the same rule, and are written down", async (w) => {
+  const { t, url, ana, max, leo, mia, leoAt, miaAt, look } = await shop(w), did = (at, chat) => team(w.env, t.id, "did", { place: at.place, chat, kind: "coder", where: "cloud" }), opened = async () => (await ana.get(url)).d.log.filter((x) => x.what === "opened").length;
+  for (const [at, id, meta] of [[leoAt, "orders-1", { teamRead: 1 }], [leoAt, "before-1", {}], [leoAt, "at-home1", { where: "local", teamRead: 1 }], [miaAt, "orders-2", { teamRead: 1 }]]) { await chatIn(w, t, at.place, id, meta, [{ type: "user", text: "words" }]); await did(at, id); }
+  for (const over of [null, pass(leo.id)]) {
+    const p = await look(ana, leo.id, "person", {}, over); assert.equal(p.status, 200); assert.deepEqual(p.d.chats.map((c) => c.id), ["orders-1"]); assert.ok(!/before-1|at-home1/.test(JSON.stringify(p.d)));
+    assert.equal((await look(ana, leo.id, "read", { chat: "orders-1" }, over)).status, 200); for (const chat of ["before-1", "at-home1"]) assert.ok((await look(ana, leo.id, "read", { chat }, over)).status >= 403, chat);
+    const m = await look(max, leo.id, "person", {}, over); assert.ok(over ? m.status === 403 : m.d.reads === false && m.d.chats.length === 0); assert.equal((await look(max, leo.id, "read", { chat: "orders-1" }, over)).status, 403);
+  }
+  assert.equal(await opened(), 1); await look(ana, mia.id, "person", {}, null); assert.equal(await opened(), 2, "written down from the team's page too"); await look(max, leo.id, "person", {}, null); await look(ana, ana.id, "person", {}, null); assert.equal(await opened(), 2, "nothing was opened");
+  // (Who works on what: the name of a chat only when it may be read.)
+  await did(leoAt, "before-1"); const v = (await ana.get(url)).d.people; assert.equal(v.find((p) => p.uid === leo.id).last.title, ""); assert.equal(v.find((p) => p.uid === mia.id).last.title, "T orders-2");
+  await ana.post(url + "/remove", { uid: leo.id }); await mia.post(url + "/leave"); for (const p of [leo, mia]) for (const [what, q] of [["person", {}], ["read", { chat: p === leo ? "orders-1" : "orders-2" }]]) for (const over of [null, pass(p.id)]) assert.ok((await look(ana, p.id, what, q, over)).status >= 403, p.name + " has gone: " + what);
+  assert.equal(await opened(), 2); assert.equal((await ana.get(url)).d.left.length, 2, "that they were here is still said");
 });
 run("a file in a chat of theirs opens; one they put in the box and didn't send, or from a chat that isn't theirs, does not", async (w) => {
   const { t, ana, leo, mia, look, L, A, I } = await shop(w), all = await L.all(), f = (await L.file(all, "a.txt", "hello")).d.file, g = (await L.file(all, "b.txt", "draft")).d.file; await L.say(all, "see", { files: [f.id] });
