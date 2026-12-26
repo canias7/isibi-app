@@ -290,7 +290,9 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     else { cmd = c.runtimeExecutable; args = rewritePort(c.runtimeArgs, port); }
     const go = win ? winStart(cmd, args, (x) => (P.isAbsolute(x) ? (exists(x) ? x : "") : /[\\/]/.test(x) ? "" : onPath(x))) : { cmd, args, shell: false };
     const child = spawn(go.cmd, go.args, { cwd, env: { ...env, ...c.env, PORT: String(port) }, detached: !win, windowsHide: true, shell: go.shell, stdio: ["ignore", "pipe", "pipe"] });
-    const url = c.url ? c.url.replace(":" + c.port, ":" + port) : "http://localhost:" + port;
+    // (This computer's own address goes with the port, one that leaves out :80 or :443 too.)
+    const at = (u) => { const x = new URL(u); if (!LOCALHOST(x.hostname)) return u.replace(":" + c.port, ":" + port); x.port = String(port); return x.origin; };
+    const url = c.url ? at(c.url) : "http://localhost:" + port;
     // (`by`: whose it is, Coder's in one chat (or a helper of it), else the person's; `lines`: what it printed, line by line, for Coder.)
     const s = { child, port, url, log: "", ended: null, endedAt: 0, by, startedAt: Date.now(), lines: [], cut: false, open: { out: "", err: "" } };
     servers.set(k, s);
