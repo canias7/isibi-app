@@ -1415,8 +1415,9 @@ export function commandTimeoutS(args, tmo = null) {
  * A FOREGROUND TIMEOUT OVER THE MOST (600000 ms unless BASH_MAX_TIMEOUT_MS says otherwise) is cut to it, not refused, and
  * the command's result says so in a note, as Claude Code's does. "" when it was not cut.
  */
-export function timeoutCutNote(args, tmo = null) {
-  const max = tmo && tmo.maxMs > 0 ? Math.round(tmo.maxMs) : MAX_TIMEOUT_S * 1000;
+export function timeoutCutNote(args, tmo = null, { background = false } = {}) {
+  // (One in the background, in a cloud chat: 2 hours, or what Settings says.)
+  const max = background ? (tmo && tmo.bgMaxMs > 0 ? Math.round(tmo.bgMaxMs) : 7_200_000) : tmo && tmo.maxMs > 0 ? Math.round(tmo.maxMs) : MAX_TIMEOUT_S * 1000;
   const ms = asNumber(args && args.timeout);
   if (!Number.isFinite(ms) || ms <= max) return "";
   return "Note: timeout " + Math.round(ms) + " is over the maximum of " + max + " ms (" + Math.round(max / 60000) + " minutes), so it was cut to " + max + ".";
@@ -9505,7 +9506,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!bg && ghRateLimited(command, r && r.output)) text += "\n\n(Note from Coder's app: " + GH_RATE_HINT + ")";
         if (r && typeof r.netNote === "string" && r.netNote) text += "\n\n" + r.netNote;
         // (A foreground timeout over the most, cut to it and said: timeoutCutNote.)
-        if (!bg && !c.monitor) { const cut = timeoutCutNote(c.args, timeouts); if (cut) text += "\n\n" + cut; }
+        if (!c.monitor && (!bg || (inBg && !isLocal))) { const cut = timeoutCutNote(c.args, timeouts, { background: inBg }); if (cut) text += "\n\n" + cut; }
         // CONNECTIONS THAT FAILED WHILE IT RAN, for a reason other than a block (Bash docs pass 9; Claude Code adds its
         // agent proxy's note only to a command that failed, after a blank line: "[agent-proxy] While this command ran, …").
         if (isError && r && typeof r.failNote === "string" && r.failNote) text = text.trimEnd() + "\n\n" + r.failNote;

@@ -199,7 +199,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - A dev server, a watcher or a long build runs in the background. It keeps running after Coder answers, and Coder is told when it ends, even after its answer, so it can tell you how it went.
 
-- One may run 30 minutes, or up to 2 hours when Coder asks for longer. Settings can raise that.
+- One may run 30 minutes, or up to 2 hours when Coder asks for longer, in a cloud chat (Settings can raise that). On your computer it runs until it ends or is stopped.
 
 - One that sits waiting for a typed answer, such as (y/n), is noticed after 45 quiet seconds, and Coder is told.
 
