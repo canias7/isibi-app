@@ -20,7 +20,7 @@ async function open(o = {}) {
   await g.route(p); const s = await voice(p, g, { look: 150, cancel: 60, retry: 100, ...o.times });
   await p.evaluate(() => window.GloopyView.attention());
   if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
-  await p.waitForSelector("#gfGloopyApp.gls #cdForm"); await p.$eval('[data-gl="' + IN + '"]', (e) => e.click()); await p.waitForFunction(() => document.querySelector(".gls-me b, #gfGloopyApp .cd-head .ph-who b")?.textContent === "Inbox");
+  await p.waitForSelector("#gfGloopyApp.gls #cdForm"); await p.$eval('[data-gl="' + IN + '"]', (e) => e.click()); await p.waitForFunction((id) => sessionStorage.getItem("gf_gloopy_last") === id && (document.querySelector("#gfGloopyApp").classList.contains("gls-home") || document.querySelector(".gls-me b, #gfGloopyApp .cd-head .ph-who b")?.textContent === "Inbox"), IN); // (nothing said yet: the opening screen, without a name)
   if (o.before) await o.before(p, s);
   const v = (f, a) => p.evaluate(f, a), word = (w) => p.waitForFunction((t) => (document.querySelector(".mv-st") || {}).textContent === t, w), sent = (t) => v((k) => window.__v.sent.filter((m) => m.type === k), t);
   const talk = async () => { await p.click("#gfGloopyApp #cdVoiceMode"); await word("Listening"); }, until = async (f, what) => { for (let i = 0; i < 200; i++) { if (await f()) return; await p.waitForTimeout(50); } assert.fail(what); };

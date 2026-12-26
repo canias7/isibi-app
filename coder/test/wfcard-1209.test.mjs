@@ -4,6 +4,7 @@
 // run's detail; a dotted panel of phase cards joined by arrows, one square per agent. Light, dark and phone width.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { openChat as phoneChat } from "./fixtures/phone-open.mjs";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -62,6 +63,7 @@ async function openChat(browser, events, { width = 1100, dark = false } = {}) {
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
+  await phoneChat(page);
   await page.waitForSelector(".cd-wfc", { timeout: 15000 });
   // (Wait for the style sheet to apply: under load the card is drawn before coder.css is in, and an unstyled card is wide.)
   await page.waitForFunction(() => { const n = document.querySelector(".cd-wfc-cv"); return n && getComputedStyle(n).overflowX === "auto"; }, null, { timeout: 15000 });

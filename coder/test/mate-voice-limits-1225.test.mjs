@@ -20,7 +20,7 @@ async function open(o = {}) {
   await g.route(p); const s = await voice(p, g, { look: 150, cancel: 60, retry: 100, ...o.times });
   await p.evaluate(() => window.GloopyView.attention());
   if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
-  await p.waitForSelector("#gfGloopyApp.gls #cdForm"); await p.$eval('[data-gl="' + IN + '"]', (e) => e.click()); await p.waitForFunction(() => document.querySelector(".gls-me b, #gfGloopyApp .cd-head .ph-who b")?.textContent === "Inbox");
+  await p.waitForSelector("#gfGloopyApp.gls #cdForm"); await p.$eval('[data-gl="' + IN + '"]', (e) => e.click()); await p.waitForFunction((id) => sessionStorage.getItem("gf_gloopy_last") === id && (document.querySelector("#gfGloopyApp").classList.contains("gls-home") || document.querySelector(".gls-me b, #gfGloopyApp .cd-head .ph-who b")?.textContent === "Inbox"), IN); // (nothing said yet: the opening screen, without a name)
   if (o.before) await o.before(p, s);
   const v = (f, a) => p.evaluate(f, a), word = (w) => p.waitForFunction((t) => (document.querySelector(".mv-st") || {}).textContent === t, w), sent = (t) => v((k) => window.__v.sent.filter((m) => m.type === k), t);
   const talk = async () => { await p.click("#gfGloopyApp #cdVoiceMode"); await word("Listening"); }, until = async (f, what) => { for (let i = 0; i < 200; i++) { if (await f()) return; await p.waitForTimeout(50); } assert.fail(what); };
@@ -34,7 +34,7 @@ test("VL1 ended with no connection: its last words are kept and reach the chat o
   const { p, s, v, word, talk, until, end } = await open({ times: { later: 300 } }); let cut = true, tried = 0, where = ""; await answers(p, (_b, u) => { where = u; if (cut) { tried++; return "cut"; } return null; }); await talk();
   await v(() => { window.__v.say("Remember the blue door"); window.__v.reply("I will.", { ms: 200 }); }); await word("Talking"); await word("Listening"); await p.click('[data-mv="end"]'); await p.waitForSelector(".mv", { state: "detached" }); await until(() => tried >= 4, "tried"); assert.equal(s.lines.length, 0);
   // Another Mate is opened meanwhile.
-  await p.$eval('[data-gl="gloopy-chat-money0000001"]', (e) => e.click()); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Money"); cut = false; await until(() => s.lines.length === 2, "kept in the end");
+  await p.$eval('[data-gl="gloopy-chat-money0000001"]', (e) => e.click()); await p.waitForFunction(() => sessionStorage.getItem("gf_gloopy_last") === "gloopy-chat-money0000001" && (document.querySelector("#gfGloopyApp").classList.contains("gls-home") || document.querySelector(".gls-me b")?.textContent === "Money")); cut = false; await until(() => s.lines.length === 2, "kept in the end");
   assert.deepEqual(s.lines.map((l) => l.text), ["Remember the blue door", "I will."]); assert.ok(where.includes(IN), "in the chat it was said in"); await p.waitForTimeout(1000); assert.equal(s.lines.length, 2, "once");
   await end();
 });
