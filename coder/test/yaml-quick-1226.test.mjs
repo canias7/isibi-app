@@ -15,6 +15,7 @@ const LONG = {
   "a quote over many lines": 'description: "x' + many('\n  \\"'), "a single quote over many lines": "description: 'x" + many("\n  y"), "a list over many lines": "a: [x" + many("\n  y,"), "quotes in a list": "a: [x" + many("'a") + "]", "two quotes again and again": "'" + many("''"),
   "many blocks": lines(N / 8, () => "a: |\n  b"), "many blocks on dashes": many("\n", N / 4) + many("- a: |\n"),
   "many blocks on dashes, with words": many("- a: |\n    b\n\n"), "a list of lists over many lines": "a: [x" + many(",\n  [1, 2]") + "\n]", "lists left open again and again": many("a: [[b]\n]x: 1\n"),
+  "a map with many keys": "a: {x: 1" + many(", y: [2]") + "}", "many maps on dashes": many("- {a: 1}\n"), "a map of maps, keys as they are, over many lines": "a: {x: 1" + many(",\n  y: {z: 2}") + "\n}", "many notes after |": many("a: | # n\n  b\n"), "many lines that start with {": many("- {a}: b\n"),
   "many blocks with no key": many("- |\n  b\n"), "a block of # lines": "a: |\n  b" + many("\n  # c") + many("\n# d"), "a map of maps over many lines": 'a: {"x": 1' + many(',\n  "y": {"z": 2}') + "\n}",
 };
 test("a long line, or very many, is read in a moment, by each reader", { timeout: 60_000 }, async (t) => {
@@ -68,6 +69,30 @@ test("a block of text that is a list's item, with no key", () => {
 test("a map in { } over several lines may hold others, and lists", () => {
   for (const [x, want] of [
     ['a: {"x": {"q": 1},\n  "y": [1, {"z": 2}]\n}\nb: 1', { a: { x: { q: 1 }, y: [1, { z: 2 }] }, b: 1 }], ['a: {"x": "}", # }\n  "y": 1}', { a: { x: "}", y: 1 } }],
-    ['a: {"x": {"y": 1},\n  "z": 2', undefined], ['a: {"x": {"y": 1}\n  } z', undefined], ['a: {"x": {"y": 1}\nb: 1', { a: '{"x": {"y": 1}', b: 1 }], ["a: {b: {c: 1}, d: 2}", { a: "{b: {c: 1}, d: 2}" }],
+    ['a: {"x": {"y": 1},\n  "z": 2', undefined], ['a: {"x": {"y": 1}\n  } z', undefined], ['a: {"x": {"y": 1}\nb: 1', { a: '{"x": {"y": 1}', b: 1 }], ["a: {b: {c: 1}, d: 2}", { a: { b: { c: 1 }, d: 2 } }],
   ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+});
+test("a map or a list on a dash's own line, or on the line after its key, is one", () => {
+  for (const [x, want] of [
+    ['- {"a": 1}', [{ a: 1 }]], ['- [{"a": 1}]', [[{ a: 1 }]]], ['a:\n  - {"a": 1} # n\n  - {b: 2,\n     "c": 3}\n  - z', { a: [{ a: 1 }, { b: 2, c: 3 }, "z"] }], ['a:\n  {"Stop": []}\nb: 1', { a: { Stop: [] }, b: 1 }], ["a:\n  [x,\n   y]\nb: 1", { a: ["x", "y"], b: 1 }], ["{name: x, description: y}", { name: "x", description: "y" }],
+    // (A key that begins with a bracket is still a key, and one that never ends doesn't parse.)
+    ["- [x]: y", [{ "[x]": "y" }]], ["- {a}: b", [{ "{a}": "b" }]], ["- {{name}}: x", [{ "{{name}}": "x" }]], ["- {a: 1", undefined], ["- [a", undefined],
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+  const hook = { Stop: [{ hooks: [{ type: "command", command: "echo {a}, b" }] }] };
+  for (const x of ['hooks:\n  Stop:\n    - {"hooks": [{"type": "command", "command": "echo {a}, b"}]}', 'hooks:\n  Stop:\n    - hooks:\n        - {type: command, command: "echo {a}, b"}', 'hooks: {Stop: [{hooks: [{type: command, command: "echo {a}, b"}]}]}']) assert.deepEqual(frontmatterHooks("---\nname: x\n" + x + "\n---\nhi"), hook, x);
+});
+test("a map in { } with keys as people write them; what is no key: value is text", () => {
+  for (const [x, want] of [
+    ["a: {b: 1}", { a: { b: 1 } }], ["a: {b: \"x, y\", 'e f': [1, {g: h}], i: {}, j: , \"k\":true} # n", { a: { b: "x, y", "e f": [1, { g: "h" }], i: {}, j: null, k: true } }], ["a: {b: http://x/y, }", { a: { b: "http://x/y" } }], ['a: {b: "}"}', { a: { b: "}" } }], ["a: [{b: \"x]\"}, ['],', c]]", { a: [{ b: "x]" }, ["],", "c"]] }], ["a: {\n  b: 1\n}\nc: 2", { a: { b: 1 }, c: 2 }],
+    ...["{file}", "{{name}}", "{file}, {b: 1}", "{b:1}", "{{x}: 1}", "{a, b: 1}", "{b: {c: 1}"].map((t) => ["a: " + t, { a: t }]),
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+  const own = yamlParse("a: {__proto__: {x: 1}}\n__proto__:\n  y: 1"); assert.equal(own.y, undefined); assert.equal(own.a.x, undefined); assert.ok(Object.hasOwn(own, "__proto__") && Object.hasOwn(own.a, "__proto__"));
+  const deep = (k) => "a: " + "{b: ".repeat(k) + "x" + "}".repeat(k); assert.ok(yamlParse(deep(32))); assert.equal(yamlParse(deep(33)), undefined);
+});
+test("a block of text opened with a note, or with how far in it is", () => {
+  for (const [x, want] of [
+    ["a: | # note\n  one\n  two\nb: >-   # n # m\n  x\n  y", { a: "one\ntwo", b: "x y" }], ["- | # n\n  t\n- a: |- # n\n    t\n  b: 1", ["t", { a: "t", b: 1 }]], ["a: |2\n    one\n   two\nb: 1", { a: "  one\n two", b: 1 }], ["a: |-2 # n\n    x\nb: |2+\n   y", { a: "  x", b: " y" }],
+    ["a: | x", { a: "| x" }], ["a: |#x", { a: "|#x" }], ["a: |0", { a: "|0" }], ["a: |22", { a: "|22" }],
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+  assert.equal(skillFromText("---\nname: Trip\ndescription: | # when\n  When I travel,\n  or plan to\nmetadata: {author: me, v: 1}\n---\nGo.").when, "When I travel, or plan to");
 });

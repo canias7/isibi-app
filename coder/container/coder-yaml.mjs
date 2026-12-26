@@ -71,16 +71,30 @@ function noNote(t) {
   return t;
 }
 function flowParts(t) {
-  const out = []; let q = "", deep = 0, cur = "", begun = false;
+  const out = []; let q = "", deep = 0, cur = "", begun = false, was = "";
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
     if (q) { if (c === "\\" && q === '"') { cur += c + (t[++i] || ""); continue; } if (c === q) q = ""; }
-    else if ((c === '"' || c === "'") && !begun) q = c;
+    // (What is in quotes also counts after a key and in an inner list or map.)
+    else if ((c === '"' || c === "'") && (!begun || /[[{:,]/.test(was))) q = c;
     else if (c === "[" || c === "{") { if (++deep > FLOW_DEEP) throw TOO_DEEP; } else if (c === "]" || c === "}") deep--;
-    else if (c === "," && deep <= 0) { out.push(cur); cur = ""; begun = false; continue; }
-    cur += c; if (!begun && c.trim()) begun = true;
+    else if (c === "," && deep <= 0) { out.push(cur); cur = ""; begun = false; was = ""; continue; }
+    cur += c; if (c.trim()) { begun = true; was = c; }
   }
   return [...out, cur].map((x) => x.trim()).filter(Boolean);
+}
+/** Sets a key as the map's own, whatever it is called. */
+const put = (o, k, v) => { if (k === "__proto__") Object.defineProperty(o, k, { value: v, enumerable: true, configurable: true, writable: true }); else o[k] = v; };
+/** A { } map with keys as people write them, `{b: 1, "c": [2]}`; undefined when a part of it is no `key: value` ("{file}" is text). */
+function flowMap(t, deep) {
+  const out = {}, parts = flowParts(t); if (!parts.length) return out;
+  for (const p of parts) {
+    if (/^[[{]/.test(p)) return undefined;
+    // (After a key in quotes the value may follow the colon at once.)
+    const q = p[0] === '"' ? quoteEnd(p) : -1, m = q > 0 && /^\s*:\S/.test(p.slice(q + 1)) ? [p.slice(0, q + 1), p.slice(p.indexOf(":", q) + 1)] : keyLine(p); if (!m) return undefined;
+    put(out, keyOf(m[0]), m[1] === undefined ? null : scalar(m[1], deep + 1));
+  }
+  return out;
 }
 /** A YAML scalar as frontmatter writes one: quoted strings, true/false, null, numbers, [a, b] and JSON-style {…}; else the text. */
 function scalar(raw, deep = 0) {
@@ -93,7 +107,8 @@ function scalar(raw, deep = 0) {
     let got; try { got = JSON.parse(v); } catch { /* YAML flow style */ }
     if (got !== undefined) return levels(got, deep);
     if (v.startsWith("[") && v.endsWith("]")) return flowParts(v.slice(1, -1)).map((x) => scalar(x, deep + 1));
-    if (v === "{}") return {};
+    // (One whose brackets don't pair is text, as before.)
+    if (v.startsWith("{") && v.endsWith("}") && flowEnd()(v) === 0) { const m = flowMap(v.slice(1, -1), deep); if (m) return m; }
   }
   if (/^(true|True|TRUE)$/.test(v)) return true;
   if (/^(false|False|FALSE)$/.test(v)) return false;
@@ -106,8 +121,9 @@ function levels(v, deep) {
   if (v && typeof v === "object") { if (deep >= FLOW_DEEP) throw TOO_DEEP; for (const x of Object.values(v)) levels(x, deep + 1); }
   return v;
 }
-/** What opens a block of text: | or >. */
-const BLOCK = /^[|>][+-]?$/;
+/** What opens a block of text: | or >, how its end is kept, how far in its lines are when the first one can't tell, and a `# note`. */
+const BLOCK = /^[|>](?:[+-]?|[+-]?[1-9]|[1-9][+-])(?:\s+#.*)?$/;
+const farIn = (rest) => Number((/^[|>][+-]?([1-9])/.exec(rest) || [])[1]) || 0;
 const isDash = (t) => t === "-" || t.startsWith("- ");
 const keyOf = (k) => (k.startsWith('"') || k.startsWith("'") ? scalar(k) : k.trim());
 
@@ -132,9 +148,10 @@ function parse(text) {
   const rawAll = lines;
   if (!L.length) return null;
   let bad = false, deep = 0;
-  const blockText = (from, indent, fold) => {
+  const blockText = (from, indent, rest) => {
+    const fold = rest[0] === ">", said = farIn(rest);
     // (The lines of a | or > block: those indented past the key, kept from the raw text.)
-    const rows = [], out = []; let first = Infinity, cut = -1, over = false;
+    const rows = [], out = []; let first = Infinity, cut = said ? indent + said : -1, over = false;
     for (let j = L[from - 1].at + 1; j < rawAll.length; j++) {
       const r = rawAll[j];
       if (!r.blank) { if (r.indent <= indent) break; if (first === Infinity) first = r.indent; }
@@ -169,14 +186,16 @@ function parse(text) {
     } else while (n < L.length && L[n].indent > indent && !keyLine(L[n].text)) v += " " + L[n++].text;
     return [scalar(v), n];
   };
-  const parseAt = (i, indent) => (isDash(L[i].text) ? seq(i, indent) : map(i, indent));
+  /** Whether what starts with [ or { is a list or a map (whole, or going on in the next lines), not a key that begins so. */
+  const isFlow = (t) => /^[[{]/.test(t) && flowEnd()(noNote(t)) >= 0;
+  const parseAt = (i, indent) => (isDash(L[i].text) ? seq(i, indent) : isFlow(L[i].text) ? scalarAt(L[i].text, i, indent - 1) : map(i, indent));
   const valueAfter = (rest, i, indent) => {
     if (rest === undefined || rest === "") {
       if (i + 1 < L.length && L[i + 1].indent > indent) return parseAt(i + 1, L[i + 1].indent);
       if (i + 1 < L.length && L[i + 1].indent === indent && isDash(L[i + 1].text)) return seq(i + 1, indent);
       return [null, i + 1];
     }
-    if (BLOCK.test(rest)) { const b = blockText(i + 1, indent, rest[0] === ">"); return [b.value, b.next]; }
+    if (BLOCK.test(rest)) { const b = blockText(i + 1, indent, rest); return [b.value, b.next]; }
     return scalarAt(rest, i, indent);
   };
   function map(i, indent) {
@@ -185,7 +204,7 @@ function parse(text) {
       const m = keyLine(L[i].text);
       if (!m) { bad = true; return [obj, L.length]; }
       const [v, n] = valueAfter(m[1], i, indent);
-      obj[keyOf(m[0])] = v;
+      put(obj, keyOf(m[0]), v);
       i = n;
     }
     if (i < L.length && L[i].indent > indent) bad = true;
@@ -196,8 +215,8 @@ function parse(text) {
     while (i < L.length && L[i].indent === indent && isDash(L[i].text)) {
       const rest = L[i].text === "-" ? "" : L[i].text.slice(2).trim();
       if (!rest) { const [v, n] = valueAfter("", i, indent); arr.push(v); i = n; continue; }
-      if (BLOCK.test(rest)) { const b = blockText(i + 1, indent, rest[0] === ">"); arr.push(b.value); i = b.next; continue; }
-      if (keyLine(rest) && !/^["']/.test(rest.trim()) || /^["'][^"']*["']\s*:/.test(rest)) {
+      if (BLOCK.test(rest)) { const b = blockText(i + 1, indent, rest); arr.push(b.value); i = b.next; continue; }
+      if (!isFlow(rest) && keyLine(rest) && !/^["']/.test(rest.trim()) || /^["'][^"']*["']\s*:/.test(rest)) {
         // (`- key: value` opens a mapping whose keys line up after the dash.)
         const col = indent + (L[i].text.length - rest.length);
         L[i] = { indent: col, text: rest, raw: L[i].raw, at: L[i].at };
