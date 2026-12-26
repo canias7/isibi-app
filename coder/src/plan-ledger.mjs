@@ -315,7 +315,7 @@ const OPS = {
   buy: (s, a, now) => tryBuy(s, a, now),
   bought: (s, a) => tried(s, a),
   who: (s) => ({ ok: true, customer: s.customer, sub: s.sub }),
-  customer: (s, a) => { if (!s.customer) s.customer = String(a.id || ""); return { ok: true, customer: s.customer }; },
+  customer: (s, a) => { if (!s.customer || (a.was && a.was === s.customer)) s.customer = String(a.id || ""); return { ok: true, customer: s.customer }; },
   seq: (s) => ({ ok: true, seq: (s.seq += 1), customer: s.customer }),
   apply: (s, a, now) => apply(s, a, now),
   seat: (s, a, now) => seat(s, a, now),
