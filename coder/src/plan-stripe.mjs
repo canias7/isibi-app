@@ -77,7 +77,7 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const fight = new Map();
   await Promise.all(charges.filter((c) => c.disputed).map(async (c) => {
     const ds = await all(env, "/disputes", { charge: c.id }, o);
-    fight.set(c.id, ds.some((d) => d.status === "lost") ? "lost" : ds.some((d) => d.status === "needs_response" || d.status === "under_review") ? "open" : "");
+    fight.set(c.id, ds.some((d) => d.status === "lost") ? "lost" : ds.some((d) => /^(appeal_)?(needs_response|under_review)$/.test(d.status)) ? "open" : "");
   }));
   const back = (c) => (c.refunded === true && c.amount > 0) || fight.get(c.id) === "lost";
 
@@ -124,12 +124,14 @@ export async function reconcile(env, uid, { fetchFn = fetch } = {}) {
   return true;
 }
 
-/** The account's customer at Stripe, made once. */
+/** (Stripe deletes a customer who asks it to forget them, with their subscriptions; nothing can be sold to that one again.) */
+const customerGone = (env, id, o) => stripe(env, "GET", "/customers/" + id, null, o).then((c) => c.deleted === true, (e) => { if (e.status === 404) return true; throw e; });
+/** The account's customer at Stripe, made once (and once more when Stripe has deleted it). */
 async function customerFor(env, uid, email, o) {
   const had = (await account(env, uid, "who")).customer;
-  if (had) return had;
-  const c = await stripe(env, "POST", "/customers", { email: email || undefined, metadata: { uid } }, { ...o, once: "customer-" + uid });
-  return (await account(env, uid, "customer", { id: c.id })).customer;
+  if (had && !(await customerGone(env, had, o))) return had;
+  const c = await stripe(env, "POST", "/customers", { email: email || undefined, metadata: { uid } }, { ...o, once: "customer-" + uid + (had ? "-" + had : "") });
+  return (await account(env, uid, "customer", { id: c.id, was: had })).customer;
 }
 // (The price at Stripe must be the one the page shows, or nothing is sold. Checked once for each price, by each running copy.)
 const checked = new Set();
@@ -262,6 +264,7 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
 }
 /** The change waiting for the end of what is paid, taken back. */
 export async function stay(env, uid, { fetchFn = fetch } = {}) {
+  await reconcile(env, uid, { fetchFn });
   const { sub } = await account(env, uid, "who");
   if (!sub || !["active", "ending", "past_due"].includes(sub.status)) return { why: "none" };
   await unplan(env, { id: sub.id }, { fetchFn });
@@ -282,7 +285,8 @@ export async function endWithCredit(env, uid, { to = "", fetchFn = fetch } = {})
   if (open) { await endNow(env, { id: sub.id }, o, paid ? { prorate: true, invoice_now: true } : null); await reconcile(env, uid, o); }
   let moved = false;
   if (sub && customer && to && to !== customer) {
-    const c = await stripe(env, "GET", "/customers/" + customer, { expand: { 0: "invoice_credit_balance" } }, o), left = c.invoice_credit_balance || (c.currency ? { [c.currency]: c.balance } : {});
+    // (Added up from its entries, where less than nothing is credit: Stripe's own total for each currency is written the other way round.)
+    const left = {}; for (const x of await all(env, "/customers/" + customer + "/balance_transactions", {}, o)) left[x.currency] = (left[x.currency] || 0) + (Number(x.amount) || 0);
     // (Given first, then taken: cut off in between, the same two marks finish it the next time and give nothing twice.)
     for (const [currency, n] of Object.entries(left)) if (n < 0) {
       const mark = "credit-" + sub.id + "-" + currency;
@@ -307,6 +311,8 @@ export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {
 export const unpaidNow = async (env, id, o) => ["past_due", "unpaid"].includes((await stripe(env, "GET", "/subscriptions/" + id, null, o)).status);
 /** Not renewed (the plan runs to its paid end), or, `on: true`, renewed after all. */
 export async function renew(env, uid, on, { fetchFn = fetch } = {}) {
+  // (News may not have come yet: a plan that ended or wasn't paid meanwhile is another matter than a running one.)
+  await reconcile(env, uid, { fetchFn });
   const { sub } = await account(env, uid, "who");
   if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
   // (A plan whose payment failed has no paid days left: it ends now, so the card is not tried again. One the bank is looking into is
@@ -322,11 +328,11 @@ export async function closePlan(env, uid, { fetchFn = fetch } = {}) {
   if (!env || !env.PLAN_ACCOUNT) return;
   // (No payment account set up: an account that never paid is not held up by this.)
   const key = word(env, "STRIPE_SECRET_KEY"), who = await account(env, uid, "who").catch((e) => { if (key) throw e; return {}; });
-  if (who.customer && key) {
+  if (who.customer && key && !(await customerGone(env, who.customer, { fetchFn }))) {
     const open = await all(env, "/checkout/sessions", { customer: who.customer, status: "open" }, { fetchFn });
     for (const s of open) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, { fetchFn }).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; });
     for (const s of await all(env, "/subscriptions", { customer: who.customer }, { fetchFn })) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await endNow(env, s, { fetchFn });
-  } else if (who.customer) throw new StripeError(0, "no key");
+  } else if (who.customer && !key) throw new StripeError(0, "no key");
   await account(env, uid, "wipe").catch((e) => { if (key) throw e; });
 }
 
