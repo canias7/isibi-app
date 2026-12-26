@@ -1330,11 +1330,10 @@
   function placeWatch() { if (S.placeOn || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); setInterval(placeKeep, 1000); }
   async function showPicker(mode, own) {
     navMark(own);
-    renameLeave();
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
     // that chat's. openProject's `seq`, and send's "chat still loading" that went by S.opening.)
     S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.sendAfterOpen = null;
-    sureCloseAll(); S.lpr = null;
+    sureCloseAll(); S.lpr = null; renameLeave();
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
     stopPoll(); keepDraft(S, NEW_BOX); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; sideShut(own); draw();
@@ -5369,10 +5368,9 @@
   function renameLeave() { if (!S.renaming) return; const i = S.root && S.root.querySelector('#cdTitleIn'), id = S.project && S.project.id; S.renaming = false; if (i && id) saveChatTitle(id, i.value); }
   async function openProject(id, own) {
     navMark(own);
-    renameLeave();
     stopPoll();
     keepDraft(S, id);
-    sureCloseAll();
+    sureCloseAll(); renameLeave();
     // (SPLIT VIEW, 2026-12-15: a chat already showing in the other pane gets that pane's focus instead: splitElsewhere.)
     if (!GLOOPY && splitElsewhere(id)) return;
     // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
