@@ -4769,6 +4769,22 @@ export async function readMemory(file, uid = RUN_UID, max = MEMORY_MAX) {
   } catch { return null; } finally { if (fh) await fh.close().catch(() => {}); }
 }
 /**
+ * A MATE'S NOTES AS ITS JOB BEGAN, in a file of root's own while the job runs (`file`; gone at its end: notesDone). Still there as
+ * another begins: that one was cut off, and what it had written in its notes replaces the older copy sent (`body`), unless that
+ * was changed meanwhile (the owner's edit wins) or its notes are not to be kept (`keep`).
+ */
+export async function notesHeld(file, body, { project = "", memFile = "", ownFile = "", keep = true } = {}) {
+  let was = null;
+  try { was = JSON.parse(await readFile(file, "utf8")); } catch { was = null; }
+  if (was && keep) for (const [k, at] of [["memory", memFile], ["ownMemory", was.project === project ? ownFile : ""]]) {
+    if (!at || typeof body[k] !== "string" || body[k] !== was[k]) continue;
+    const now = await readMemory(at);
+    if (typeof now === "string" && now.trim()) body[k] = now;
+  }
+  await writeNew(file, JSON.stringify({ project, memory: body.memory, ownMemory: body.ownMemory })).catch(() => {});
+}
+export const notesDone = (file) => unlink(file).catch(() => {});
+/**
  * THE MEMORY'S TOPIC FILES (audit M-f-17; Claude Code: "a `MEMORY.md` index and one topic file per memory"): the Worker's
  * saved ones, written into the memory folder beside MEMORY.md before a job, each as a new plain file handed to the AI's
  * user; topic files there that the Worker no longer has are removed, so the folder is the repository's as saved. Only good
@@ -7721,6 +7737,10 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // (A LOCAL CHAT'S MEMORY IS THE DISK'S, live test 2026-12-03: its folder is shared by every chat in the project, as
       // Claude Code's ~/.claude/projects/<project>/memory/, so the page's copy never overwrites it, nor removes a topic file;
       // a new chat sent nothing and wiped the index. Only a missing MEMORY.md is made, empty.)
+      // (WHAT A MATE NOTED IN A JOB THAT WAS CUT OFF, its computer's service gone before the end: still on the disk, and kept when the
+      // copy sent now is the one that job began with. It was written over with the older copy. `notesHeld`: 2026-12-26.)
+      const heldFile = gloopy && !LOCAL ? join(memRoot, "gloopy-notes.held") : "";
+      if (heldFile && memOn) await notesHeld(heldFile, body, { project, memFile, ownFile, keep: cleanPermissions(body.permissions).t_memory === "allow" });
       if (memOn && !LOCAL) await writeMemory(memFile, typeof body.memory === "string" ? body.memory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       if (self) await writeMemory(ownFile, typeof body.ownMemory === "string" ? body.ownMemory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       if (memOn && LOCAL && !existsSync(memFile)) await writeMemory(memFile, "", null);
@@ -9518,6 +9538,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         .then(async (r) => { const memory = memOn && notesKept() ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
         // (Its own memory, among several Gloopys: 2026-12-24.)
         .then(async (r) => (self && notesKept() ? { ...r, ownMemory: await readMemory(ownFile) } : r))
+        .then(async (r) => { if (gloopy && !LOCAL) await notesDone(join(memRoot, "gloopy-notes.held")); return r; })
         .catch((e) => crashed(e, false))
         .then(async (result) => {
           let dirty = true;
