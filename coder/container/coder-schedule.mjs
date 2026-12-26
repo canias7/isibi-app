@@ -265,7 +265,7 @@ export const INITIATIONS = Object.freeze(["human_request", "human_schedule", "ow
 export function onceAt(b, now = Date.now(), tz = "UTC") {
   if (b.delay_minutes !== undefined && b.delay_minutes !== null) {
     const m = Number(b.delay_minutes);
-    if (!Number.isFinite(m) || m < 1 || m > 366 * 1440) throw new Error("body.delay_minutes: a number of minutes, 1 or more");
+    if (!Number.isFinite(m) || m < 1 || m > 366 * 1440) throw new Error("body.delay_minutes: a number of minutes, 1 to 527,040 (366 days)");
     return Math.floor((now + Math.round(m) * MIN) / MIN) * MIN;
   }
   const raw = String(b.run_once_at || "").trim();
