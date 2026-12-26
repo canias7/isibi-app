@@ -268,6 +268,9 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       if (!places.has(id)) {
         if (places.take(id)) continue; // (a free one, and nobody before it)
         joinLine(id); serveLine();
+      // (Its copy counts and its disk was on its way out, but that went wrong: finished first, or what is done now would go with it.)
+      if (rec && rec.leaving) { try { await places.leave(rec); } catch (e) { return { ok: false, why: "error", say: "its place could not be tidied yet: " + e.message }; } continue; }
+      const no = rec && rec.away && !rec.made && places.cantBring(rec); if (no) return no;
         if (!places.has(id)) { if (left > 0) await within(places.make().catch(() => {}), Math.min(left, 25_000), null); serveLine(); }
         if (!places.has(id)) return waits(id, "accounts");
         continue;
@@ -393,7 +396,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     // (One that was put away has its files only in that copy until this one is in place.)
     if (!rec.away) rec.made = true;
     save();
-    const r = await alone(id, async (m) => { const out = await fn(m); m.made = true; return out; }, { force: true, off: "kill" });
+    const r = await alone(id, async (m) => { const out = await fn(m); m.made = true; delete m.leaving; return out; }, { force: true, off: "kill" });
     if (r.ok) places.backWell(rec);
     return r;
   }

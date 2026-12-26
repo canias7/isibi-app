@@ -73,6 +73,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
   /** The disk goes, and the place is free. (Said again after a power cut: the copy is whole by then.) */
   async function leave(m) {
     await driver.remove(m);
+    if (!m.leaving) return; // (done by somebody else meanwhile)
     const slot = m.slot;
     m.slot = 0; m.made = false; delete m.leaving;
     // (Not written down, and the place would be somebody else's after a power cut: it stays this one's until it is.)
@@ -128,7 +129,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
         await driver.create(rec);
         await copyBack({ driver, rec, file: join(dir, rec.away.file), pass });
         if (rec.renewLater) { await driver.renew(rec, rec.renewLater); delete rec.renewLater; }
-        rec.made = true; delete rec.backFailed;
+        rec.made = true; delete rec.backFailed; delete rec.leaving; // (its place counts again: look() would take it away)
         store.save();
         log(rec.name + " is back in its place, after " + Math.round((now() - t0) / 1000) + " s");
       } catch (e) {
@@ -196,7 +197,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
   }
 
   return {
-    has, free, nextSlot, found, take, give, /** Its place is being given on: it waits like everybody. */ givingOn: (id) => turning === id && !!parking, make, cancel, bring, backWell, look, start, candidates,
+    has, free, nextSlot, found, take, give, /** Its place is being given on: it waits like everybody. */ givingOn: (id) => turning === id && !!parking, make, cancel, bring, cantBring, leave, backWell, look, start, candidates,
     holder: (name) => holders().find((h) => h.name === name) || null,
     /**
      * Every copy of that computer goes, whole or half written, up to `at`. False: `file` should be there and is not, on a disk of its own
