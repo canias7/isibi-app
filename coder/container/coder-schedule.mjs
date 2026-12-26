@@ -271,6 +271,9 @@ export function onceAt(b, now = Date.now(), tz = "UTC") {
   const raw = String(b.run_once_at || "").trim();
   const z = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\[([^\]]{1,64})\]$/.exec(raw);
   let t;
+  // (No 31 February and no 25:00: they rolled over to another day without a word.)
+  const day = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(raw);
+  if (day) { const q = day.slice(1).map((x) => Number(x || 0)), u = new Date(Date.UTC(q[0], q[1] - 1, q[2])); if (u.getUTCMonth() !== q[1] - 1 || u.getUTCDate() !== q[2] || q[3] > 23 || q[4] > 59 || q[5] > 59) throw new Error("body.run_once_at: there is no such day or time: " + day[0]); }
   if (z) { if (zoneOf(z[6]) !== z[6]) throw new Error("body.run_once_at: “" + z[6].slice(0, 40) + "” is not a time zone"); t = zoned(+z[1], +z[2], +z[3], +z[4], +z[5], z[6]); }
   else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(raw)) t = Date.parse(raw);
   else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(raw)) { const q = raw.split(/[-T:]/).map(Number); t = zoned(q[0], q[1], q[2], q[3], q[4], zoneOf(tz)); }
