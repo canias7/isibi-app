@@ -88,6 +88,9 @@
       if (seen(over) && over.getAttribute('class') === was) { const x = over.querySelector('[aria-label="Close"], [aria-label^="Close "]') || D.querySelector('[aria-expanded="true"][aria-haspopup]'); if (x) x.click(); }
       return 'over';
     }
+    // (The sign-in screen: the step before; from its first one the app is left.)
+    const S = D.getElementById('gfShell'), L = D.getElementById('lpBack');
+    if (S && S.hidden) { if (seen(L)) { L.click(); return 'step'; } quiet(run('App', 'minimizeApp')); return 'away'; }
     // (A cloud chat's Files: the open file, then the list, then the chat.)
     const F = D.getElementById('cfPane');
     if (seen(F)) { const b = [...F.querySelectorAll('[data-cf="back"], [data-cf="shut"]')].filter(seen); (b.find((e) => e.dataset.cf === 'back') || b[0] || F).click(); return 'files'; }
