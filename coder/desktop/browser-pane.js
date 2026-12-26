@@ -356,7 +356,7 @@ const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === 
   }
   if (t === 'select') {
     const wants = (Array.isArray(v) ? v : [v]).map((x) => String(x));
-    const norm = (x) => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
+    const norm = (x) => String(x).replace(/\\s+/g, ' ').trim().toLowerCase();
     const opts = [...el.options];
     const pick = (w) => opts.find((o) => o.value === w) || opts.find((o) => o.label === w || o.text === w) || opts.find((o) => norm(o.label || o.text) === norm(w));
     const found = wants.map(pick);
