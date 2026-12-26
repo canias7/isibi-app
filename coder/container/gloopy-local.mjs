@@ -13,7 +13,7 @@
 // WHAT A COMMAND COULD STILL GET ROUND, said plainly: on Windows there is no wall, so a program the command starts, or a script written
 // first and run after, that builds the path as it goes is not seen. On a Mac and on Linux the wall stops those too, but not a
 // password the system's own helper hands over when a program asks for it by name.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const slash = (p) => String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
@@ -72,6 +72,17 @@ function plainPath(p, win) {
   for (const x of s.split("/")) { if (x === "." || (x === "" && out.length)) continue; if (x === ".." && out.length > 1) out.pop(); else out.push(x); }
   return (out.length === 1 && out[0] === "" ? "/" : out.join("/")).toLowerCase();
 }
+/** A Mac's own second name for its disk, taken off a path. */
+export const macName = (p, platform) => (platform === "darwin" ? String(p).replace(/^\/System\/Volumes\/Data(?=\/|$)/i, "") || "/" : p);
+const placeName = (p, platform) => (platform === "darwin" ? macName(p, platform).toLowerCase() : platform === "win32" ? plainPath(p, true) : String(p)).replace(/(.)\/+$/, "$1");
+/** Whether two paths are one place by their names. */
+export const samePlace = (a, b, platform = process.platform) => placeName(a, platform) === placeName(b, platform);
+/** Whether a folder the person chose is still where it was then (it was kept by its real place): not a link now, nor in a folder that is one. */
+export const stillThere = (p, platform = process.platform) => { let r = ""; try { r = realpathSync(p); } catch { r = ""; } return !r || samePlace(r, p, platform); };
+/** What is said of the ones that are links now: to the Mate, and to the person. */
+const movedWhat = (dirs) => dirs.slice(0, 5).join(", ") + (dirs.length > 5 ? " and " + (dirs.length - 5) + " more" : "") + (dirs.length > 1 ? " are links" : " is a link") + " to another place now, not the folder" + (dirs.length > 1 ? "s" : "");
+export const movedSaid = (dirs) => movedWhat(dirs) + " the owner chose, so what is there is outside your folders. Tell the owner.";
+export const movedNote = (dirs) => movedWhat(dirs) + " you chose, so Mate does not use " + (dirs.length > 1 ? "them as its folders." : "it as one of its folders.");
 /** The place of `places` that `full` is, or is in: its path, or "". */
 export function neverPlaceOf(full, places, platform = process.platform) {
   const win = platform === "win32", at = plainPath(full, win);
@@ -265,7 +276,7 @@ export function folderToAllow(full, { home = "", platform = process.platform, pl
  * ITS INSTRUCTIONS HERE: Gloopy's own (gloopy-agent.mjs GLOOPY_SYSTEM), with what is about a computer in the cloud said as it is on this
  * one. `system` is given, so this file needs nothing of the agent's.
  */
-export function localGloopySystem(system, { folder = "", allowed = [], platform = process.platform, shell = "", browser = true } = {}) {
+export function localGloopySystem(system, { folder = "", allowed = [], moved = [], platform = process.platform, shell = "", browser = true } = {}) {
   const os = platform === "darwin" ? "Mac" : platform === "win32" ? "Windows computer" : "Linux computer";
   const drop = [/^- Requests your commands send to a site with one of the owner's saved keys[^\n]*\n/m, /^- When a job needs an API key or token[^\n]*\n/m, /^- To start work when something happens elsewhere[^\n]*\n/m, /^- A site that asks for a security key[^\n]*\n/m, /^ {2}Its card shows your browser live[^\n]*\n[^\n]*\n/m, /^- The owner can type \/schedules[^\n]*\n/m, /^- Your commands start in your work folder\.[^\n]*\n/m, /^- Files the owner attaches are put in files\/[^\n]*\n/m, /^- When a site needs the owner's account, use sign_in[^\n]*\n/m, /^- At a checkout the owner asked for, use pay[^\n]*\n/m, /^- When the owner wants proof of what you saw[^\n]*\n/m, /^- You only work when a message comes\.[^\n]*\n/m];
   let s = String(system || "").replace("with your own Linux computer in the cloud", "working on the owner's own " + os).replace(/Its card|on a private card and it goes straight into the page/g, (m) => (m === "Its card" ? m : "straight into the page themselves"));
@@ -275,7 +286,7 @@ export function localGloopySystem(system, { folder = "", allowed = [], platform 
 
 WHERE YOU ARE: THE OWNER'S OWN COMPUTER (a ${os})
 - Your folder is ${folder}. Your commands start there. Work and save there freely, and put what you make for the owner there, named so they can find it; say where it is. Your notes about the owner are kept apart, not in that folder.
-${allowed.length ? "- The owner also always allows these folders: " + allowed.join(", ") + ".\n" : ""}- Anything else on this computer is the owner's: YOUR PERMISSIONS say what holds there. Never copy, move or change more than the task needs, and never go looking around in their files.
+${allowed.length ? "- The owner also always allows these folders: " + allowed.join(", ") + ".\n" : ""}${moved.length ? "- " + movedSaid(moved) + "\n" : ""}- Anything else on this computer is the owner's: YOUR PERMISSIONS say what holds there. Never copy, move or change more than the task needs, and never go looking around in their files.
 - Never, whatever they answer: saved passwords and keys (browsers' profiles, password managers, keychains, ssh and cloud keys, this app's own sign-in), and commands that erase a disk or a home folder. Those are refused. Don't look for a way round: say it can't be done here.
 - You can't use the owner's mouse, keyboard, screen or own browser, and you don't try to with a command.
 ${browser ? "- Your browser is your own, apart from theirs, with its own sign-ins that stay from chat to chat. The owner sees it in the Browser pane beside this chat and can click and type in it at any time.\n- When a site needs the owner's account, use sign_in. A login they saved in their Vault is typed in by the app; otherwise the owner types it into the page in the Browser pane, and tells you when it is done. You never see it. For a code the site sent them, sign_in with code_ref. For an account they asked you to create, fill in its details, then sign_in with new_password_ref: the app makes the password and keeps it in their Vault. Never type a password or a code yourself, and never ask for one in the chat.\n- At a checkout the owner asked for, use pay: the app fills in a card they saved, or the owner types one into the page. Then check the page and place the order yourself, and after it use pay with result. Never type card numbers yourself.\n" : "- There is no browser of yours in this chat. For web pages use web_search and web_fetch.\n"}- What you make stays in your folder on this computer: there is nothing to send. Say where the file is.

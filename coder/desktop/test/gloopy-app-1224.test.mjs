@@ -94,6 +94,13 @@ test("GA7 the files its answer changed, by a skill's script and by its file tool
   assert.equal(o.error, undefined, o.error); assert.deepEqual(o.after, ["changed", null, "new", "noted"], JSON.stringify(o.results));
   assert.deepEqual(o.line, ["Created 2 files and changed 2 files Undo"]); assert.deepEqual(o.back, ["first a", "first b", null, null]); assert.deepEqual(o.said, ["4 files put back as they were."]); assert.deepEqual(o.later, []);
 });
+test("GA9 after Undo, the folders it leaves alone are named under the answer: git's and a program's packages", { skip, timeout: 300000 * SLOW }, (t) => {
+  if (WIN) return t.skip("the script needs Python, and is asked about there");
+  const o = start({ label: "GA9", env: { GLOOPY_FLOW: "undo", GLOOPY_SKILL_FILE: "import os\nopen('a.txt','w').write('changed')\nfor d in ['proj/.git','proj/node_modules']:\n  os.makedirs(d); open(d+'/x','w').write('x')\n" }, script: [
+    { call: ["run_skill_script", { skill: "weekly-report", file: "tidy.py", args: [] }] }, { text: "Tidied." }, { text: "Any time." }] });
+  assert.equal(o.error, undefined, o.error); assert.equal(o.after[0], "changed"); assert.equal(o.back[0], "first a"); assert.equal(o.said.length, 1);
+  assert.match(o.said[0], /^1 file put back as (?:it was|they were)\. Changes in (?:\.git, node_modules|node_modules, \.git) can’t be put back\.$/);
+});
 test("GA8 Stop while a skill's script runs: the same line with Undo under \"Stopped.\", for that turn's files alone; gone once the chat goes on", { skip, timeout: 300000 * SLOW }, (t) => {
   if (WIN) return t.skip("the script needs Python, and is asked about there");
   const step = { call: ["run_skill_script", { skill: "weekly-report", file: "tidy.py", args: [] }] };

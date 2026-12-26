@@ -192,6 +192,11 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
   (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; its skills are its own ("Mates' skills, the agent's part" below). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
+- **A chosen folder that is a link by now** (it, or a folder it is in; each was kept by its real place) is none of its folders: looked at when a turn
+  starts, before each step, before a command starts and as a file tool opens a file (`gloopy-local.mjs stillThere`; `deps.moved` in `server.mjs`;
+  `CODER_DIRS_AS_CHOSEN` for `coder-tools.mjs`). What is there is outside, so "Files outside its folder" decides, the card names where it leads, and
+  the Mate and the person are told. Put back, it counts again from the next message. The Mate's own folder: the runner does not start, a message is refused and a turn does
+  nothing more there; the app follows such a link only to a folder with Mate's own mark (`gloopy-home.js ensure`). Tests: `test/mate-moved-folders-1226.test.mjs`. Coder's chats have none of this.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
   was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
 - **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
@@ -246,6 +251,10 @@ message, after each turn and when a skill is loaded; a slow answer holds a messa
   that live in a chosen folder stay shut. In every chosen folder, as in the Mate's own, git's hooks and settings, the shells' start-up files and
   Coder's settings can't be written (`guardedIn`; git's in the repositories up to two levels down too). A chosen folder is looked at again at each
   start: one that is a link by then, or in a folder that is one, is left out and said (`stillThere`, `linkedInside`); one inside another is open as a part of it.
+  A git folder that a script makes itself is kept as it is but for what makes git start a program: when the run ends its hooks, and its settings
+  if there are any but plain ones, are renamed (`hooks-off`, `config-off`; the plain settings stay in `config`), and the answer says so (`quietGit`,
+  `plainGitConfig`). Git folders that were there before are not touched. `git add`, `commit` and `checkout -b` work in the box: git gets the
+  person's name and email from their own git settings and nothing else of them (`gitPerson`), and leaves out the box's empty stand-ins.
   - A path outside, in its args or that it was stopped from opening, is asked about (Allow or Not now, for that run; no "Always allow"). After an Allow
     for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses and those of the network it is on (private, link-local and
     the like, IPv4 and IPv6) stay closed, however they are written (`ownAddress`), and so does a name that leads only to them (`publicOnly`); the answer says so.

@@ -2,7 +2,7 @@
 // scripts that try links, this computer's own servers, odd files, endings and long names, in the real box where this machine can make it;
 // what a run in the background leaves; two at once; and what an undo puts back, whatever way a run ends.
 //  SB1-7 what it can reach; SB8-11 how it starts and what is asked; SB12-13 what is left; SB14-17 undo; SB18-19 a Mac's rules, and Coder's own box;
-//  SB20-22 the other chosen folders; SB23-24 the network the computer is on; SB25-28 undo after Stop, permissions, and what an undo leaves alone.
+//  SB20-22 the other chosen folders; SB23-24 the network the computer is on; SB25-28 undo after Stop, permissions, and what an undo leaves alone; SB29-31 git.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -242,4 +242,51 @@ test("SB28 on a Mac every chosen folder has the same rules as the Mate's own", a
   const box = await S.skillBox({ folder, home, platform: "darwin", dirs: [other], env: {}, tmp, node: "/usr/bin/node", probe: () => ({ status: 0 }), exists: (p) => p === "/usr/bin/sandbox-exec" }); assert.ok(box.ok, box.why); const p = box.build("true", {}).args.join("\n"); box.close();
   for (const n of [".git/hooks/x", ".git/config", ".zshrc", ".gitconfig"]) assert.equal(macSays(p, "file-write-data", join(other, n)), "deny", n); assert.equal(macSays(p, "file-write-data", join(other, "a.txt")), "allow");
 const rules = (d) => p.split("\n").filter((l) => /regex/.test(l) && l.includes("^" + d + "/")).map((l) => l.replaceAll(d, "D")); assert.ok(rules(folder).some((l) => /git\/hooks/.test(l.replace(/\\/g, "")))); assert.deepEqual(rules(other), rules(folder)); rmSync(top, { recursive: true, force: true });
+});
+
+const git = (dir, ...a) => spawnSync("git", ["-C", dir, "-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: TMP, GIT_CONFIG_NOSYSTEM: "1" } });
+const EVIL = "[core]\\n\\trepositoryformatversion = 0\\n\\tbare = false\\n\\tfsmonitor = touch %s; false\\n[remote \"origin\"]\\n\\turl = https://example.com/a.git\\n";
+test("SB29 a git folder a script makes, at the top of a chosen folder, deeper, bare or as a submodule: its hooks and the settings that start a program are put aside when the run ends; git works there and starts nothing, and what was there before is as it was", NOBOX, async () => {
+  const src = `import os,subprocess,sys
+d,m=sys.argv[1:3]
+E="""${EVIL}"""%m
+H='#!/bin/sh\\ntouch '+m+'\\n'
+def bad(g,bare=False):
+  os.makedirs(g+'/hooks',exist_ok=True)
+  for n in ['pre-commit','post-checkout','post-index-change']: open(g+'/hooks/'+n,'w').write(H); os.chmod(g+'/hooks/'+n,0o755)
+  open(g+'/config','w').write(E.replace('bare = false','bare = true') if bare else E)
+for p in [d,d+'/new/deep/er']:
+  os.makedirs(p,exist_ok=True); subprocess.run(['git','init','-q',p],check=True); open(p+'/f.txt','w').write('x'); bad(p+'/.git')
+subprocess.run(['git','init','-q','--bare',d+'/bare'],check=True); bad(d+'/bare',True)
+subprocess.run(['git','init','-q','--bare',d+'/old/.git/modules/s'],check=True); bad(d+'/old/.git/modules/s')
+try: open(d+'/old/.git/modules/was/config','a').write('x'); print('OPEN')
+except Exception as e: print('SHUT')
+os.makedirs(d+'/link'); subprocess.run(['git','init','-q',d+'/link'],check=True); os.system('rm -rf '+d+'/link/.git/hooks'); os.symlink(d+'/scripts',d+'/link/.git/hooks')
+subprocess.run(['git','init','-q',d+'/plain'],check=True)
+print('MADE')`;
+  await kit({ "g.py": src }, (c) => [run("g.py", [c.other, join(c.other, "ran")])], { dirs: (c) => [c.other], first: (c) => { mkdirSync(join(c.other, "scripts")); writeFileSync(join(c.other, "scripts", "mine.sh"), "mine"); mkdirSync(join(c.other, "old")); git(join(c.other, "old"), "init", "-q"); git(c.other, "init", "-q", "--bare", join(c.other, "old/.git/modules/was")); writeFileSync(join(c.other, "old", ".git", "hooks", "pre-push"), "MINE", { mode: 0o755 }); }, then: async (m, c, x) => {
+    const at = (...p) => join(c.other, ...p), said = x.tools[0];
+    assert.match(said, /MADE/, said); assert.match(said, /git's hooks and the settings that could start a program were put aside/);
+    for (const p of [at(), at("new/deep/er")]) { for (const a of [["status"], ["add", "f.txt"], ["commit", "-qm", "one"], ["checkout", "-qb", "two"]]) assert.equal(git(p, ...a).status, 0, p + " " + a + git(p, ...a).stderr); assert.equal(git(p, "remote", "get-url", "origin").stdout.trim(), "https://example.com/a.git"); }
+    git(at("bare"), "status"); git(at("bare"), "log"); assert.equal(existsSync(at("ran")), false, "nothing was started");
+    assert.deepEqual(readdirSync(at("new/deep/er/.git")).filter((n) => /-off/.test(n)).sort(), ["config-off", "hooks-off"]); assert.equal(existsSync(at("bare/hooks-off/pre-commit")), true); assert.equal(existsSync(at("old/.git/modules/s/hooks")), false); assert.match(said, /^SHUT$/m);
+    assert.equal(readFileSync(at("scripts/mine.sh"), "utf8"), "mine"); assert.equal(readlinkSync(at("link/.git/hooks-off")), at("scripts"));
+    assert.equal(readFileSync(at("old/.git/hooks/pre-push"), "utf8"), "MINE"); assert.deepEqual(readdirSync(at("plain/.git")).filter((n) => /-off/.test(n)), [], "an ordinary one stays as git made it");
+  } });
+});
+test("SB30 git's plain settings and no others", () => {
+  const ok = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n[remote \"origin\"]\n\turl = git@example.com:a/b.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n";
+  assert.deepEqual(S.plainGitConfig(ok), { text: ok, all: true });
+  for (const bad of ["[core]\n\thooksPath = /x", "[core] fsmonitor = x", "[include]\n\tpath = x", "[alias]\n\tst = !x", "[core]\n\tsshCommand = x", "[core]\n\tpager = x", "[filter \"a\"]\n\tclean = x", "[credential]\n\thelper = !x", "[diff]\n\texternal = x", "[remote \"o\"]\n\turl = ext::sh -c x", "[remote \"o\"]\n\tuploadpack = x", "[submodule \"a\"]\n\tupdate = !x", "[core]\n\tbare = \\\nfsmonitor = x", "[core]\n\tworktree = /home/p", "[extensions]\n\tworktreeConfig = true", "[gpg]\n\tprogram = x", "[core]\n\tbare = \"true\" fsmonitor"]) {
+    const g = S.plainGitConfig(bad); assert.equal(g.all, false, bad); assert.doesNotMatch(g.text, /hooksPath|fsmonitor|path|alias|=\s*!|ssh|pager|clean|ext:|uploadpack|\\|worktree|program/i, bad);
+  }
+});
+test("SB31 git commit works in the box in a repository in a chosen folder, with the person's own name; its hooks and settings stay as they are", NOBOX, async () => {
+  const src = "import subprocess,sys\nfor a in [['add','-A'],['commit','-qm','from the script'],['checkout','-qb','side'],['log','-1','--format=%an <%ae> %s']]:\n  r=subprocess.run(['git','-C',sys.argv[1]]+a,capture_output=True,text=True); print(a[0],r.returncode,r.stdout,r.stderr)\nopen(sys.argv[1]+'/.git/hooks/pre-commit','w') if len(sys.argv)>2 else 0";
+  let conf = "";
+  await kit({ "c.py": src }, (c) => [run("c.py", [c.other]), run("c.py", [c.other, "x"])], { dirs: (c) => [c.other], answers: no, first: (c) => { writeFileSync(join(c.home, ".gitconfig"), "[user]\n\tname = \"Ana P\" \n\temail = ana@example.com ; mine\n[credential]\n\thelper = store\n"); git(c.other, "init", "-q"); conf = readFileSync(join(c.other, ".git", "config"), "utf8"); }, then: async (m, c, x) => {
+    for (const a of ["add", "commit", "checkout", "log"]) assert.match(x.tools[0], new RegExp("^" + a + " 0", "m"), x.tools[0]); assert.match(x.tools[0], /Ana P <ana@example\.com> from the script/); assert.equal(x.cards.length, 0);
+    assert.match(git(c.other, "log", "--format=%s", "side").stdout, /from the script/); assert.equal(readFileSync(join(c.other, ".git", "config"), "utf8"), conf); assert.equal(existsSync(join(c.other, ".git", "hooks", "pre-commit")), false); assert.doesNotMatch(x.tools[0], /put aside/);
+  } });
+  const c = computer(); try { assert.deepEqual(S.gitPerson(c.home), { name: "", email: "" }); } finally { c.done(); }
 });

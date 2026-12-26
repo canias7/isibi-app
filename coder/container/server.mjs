@@ -80,7 +80,7 @@ import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { listWork, readWork, bytesOf, zipWork, madeWork } from "./coder-cloudfiles.mjs";
 import { placeOf, OWN_MEMORY_FILE, BROWSER_MOVED } from "./gloopy-chats.mjs";
-import { shieldBox, localGloopySystem } from "./gloopy-local.mjs";
+import { shieldBox, localGloopySystem, movedNote, movedSaid, samePlace, stillThere } from "./gloopy-local.mjs";
 import { cloudSkillFetcher, findSkill, makeSkillFiles, skillFilesText } from "./mate-skills.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
@@ -8188,7 +8188,14 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // edits changes files there without asking, a cd there carries over, the read block reads there).
     // (And the repository's own, once trusted: a path in its settings counts from the project's folder. Those only it adds stay
     // out of reach of the write block, as Claude Code's: "A directory that only repository settings add".)
-    const ownAdded = await extraDirsOf(body.rules && body.rules.dirs, home || DEV_HOME, { seen: t.seen });
+    // (A MATE'S CHOSEN FOLDER THAT IS A LINK BY NOW leads somewhere nobody chose: left out, and where it leads is never one of its folders.
+    // Looked at here, before each of its steps (deps.moved) and as a file is opened (coder-tools.mjs CODER_DIRS_AS_CHOSEN). 2026-12-26.)
+    const hereDirs = gHere ? (Array.isArray(body.rules && body.rules.dirs) ? body.rules.dirs : []).filter((d) => typeof d === "string") : null;
+    const hereMoved = new Set(), lookMoved = (list) => { for (const d of list) if (!stillThere(d, gHere.platform)) hereMoved.add(d); };
+    if (gHere) lookMoved(hereDirs);
+    const ownAdded = await extraDirsOf(gHere ? hereDirs.filter((d) => !hereMoved.has(d)) : body.rules && body.rules.dirs, home || DEV_HOME, { seen: t.seen });
+    if (gHere) { lookMoved(hereDirs); for (let k = ownAdded.length - 1; k >= 0; k--) if (!hereDirs.some((d) => !hereMoved.has(d) && samePlace(d, ownAdded[k], gHere.platform))) ownAdded.splice(k, 1); }
+    if (hereMoved.size) t.events.push({ at: Date.now(), type: "note", text: movedNote([...hereMoved]) });
     const repoAdded = await extraDirsOf(repoSet.dirs.map((x) => (x.startsWith("/") || x.startsWith("~") ? x : resolve(dir, x))), home || DEV_HOME, { seen: t.seen });
     addDirs.push(...[...new Set([...ownAdded, ...repoAdded])].filter((d) => !workRoots.includes(d)));
     repoOnlyDirs.push(...repoAdded.filter((d) => !ownAdded.includes(d)));
@@ -8209,6 +8216,14 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     else try { for (const l of (await readFile(join(home || DEV_HOME, ".coder", "hook-worktrees"), "utf8")).split("\n")) { const p = l.split("|")[0]; if (p && p.startsWith("/") && !workRoots.includes(p)) workRoots.push(await realpath(p).catch(() => p)); } } catch { /* none */ }
     // (The job's other working folders as one live list: a PermissionRequest hook's addDirectories changes it mid-job.)
     const otherRoots = workRoots.slice(1);
+    /** A Mate's chosen folders that are links by now: taken off its folders, and all of them so far given back. */
+    const movedNow = () => {
+      if (!gHere) return [];
+      lookMoved(addDirs.filter((d) => !repoOnlyDirs.includes(d))); let off = false;
+      for (const d of hereMoved) for (const l of [workRoots, otherRoots, addDirs]) { const j = l.indexOf(d); if (j >= 0) { l.splice(j, 1); off = true; } }
+      if (off) rootsToLm();
+      return [...hereMoved];
+    };
     // ONE THAT IS NOT THERE IS SAID, not left out without a word (round 5).
     t.dirsMissingSaid = new Set(ownAdded.missing);
     for (const said of [missingDirsSaid(ownAdded.missing, "your rules", !!t.box), missingDirsSaid(repoAdded.missing, "this repository's .coder/settings.json", !!t.box)]) if (said) t.events.push({ at: Date.now(), type: "note", text: said });
@@ -8985,6 +9000,11 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
             const was = t.cwdGoneFor; t.cwdGoneFor = "";
             return { code: 1, notStarted: true, output: cwdGoneSaid(was, home0) };
           }
+          // (A Mate's chosen folder that became a link since this command was looked at, while its card waited: not started.)
+          if (gHere && !tool && !hook && !own && !skillBox) {
+            const was = new Set(hereMoved), more = movedNow().filter((d) => !was.has(d));
+            if (more.length) { t.events.push({ at: Date.now(), type: "note", text: movedNote(more) }); return { code: 1, notStarted: true, output: movedSaid(more) + " The command was not started. Look at what it uses, and send it again if it is still wanted." }; }
+          }
           if (here && t.cwd !== home0) {
             const ok = await cwdInside(t.cwd, workRoots, { seen: t.seen });
             if (ok) t.cwd = ok; else if (hook) hookHome = true;
@@ -9130,7 +9150,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           // (GLOOPY'S COMMANDS ON THE PERSON'S OWN COMPUTER, 2026-12-24: behind a wall of the system's own that hides saved passwords and keys,
           // on a Mac and on Linux where it can: gloopy-local.mjs shieldBox. The optional sandbox has the same places from its rules.)
           if (!boxed && gHere && !WIN && !tool && !hook && !direct) { const sb = shieldBox({ platform: gHere.platform, places: gHere.places, scripts: skillScripts(), shell: t.shell || "bash" }); if (sb) { boxed = sb; psBoxed = !!ps; } }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(skillBox ? { prefix: "" } : {}), ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix || skillBox ? "" : t.shellPrefix || "", shell: skillBox ? "bash" : t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, ...(self || ownHere ? { CODER_OWN_MEMORY_FILE: self ? ownFile : ownHere } : {}), CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}), ...(hookOwn ? { [TASK_MARK]: hookOwn } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(skillBox ? { prefix: "" } : {}), ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix || skillBox ? "" : t.shellPrefix || "", shell: skillBox ? "bash" : t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, ...(self || ownHere ? { CODER_OWN_MEMORY_FILE: self ? ownFile : ownHere } : {}), CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}), ...(gHere ? { CODER_DIRS_AS_CHOSEN: "1" } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}), ...(hookOwn ? { [TASK_MARK]: hookOwn } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites
@@ -9250,10 +9270,12 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // WORKING FOLDERS A PERMISSIONREQUEST HOOK ADDS OR REMOVES (Claude Code's addDirectories / removeDirectories): checked
         // as the owner's extra folders are (extraDirsOf, where the commands see them), for this job only; the project folder and
         // the chat's other repositories are never removed.
-        addWorkdirs: async (paths) => {
+        ...(gHere ? { moved: movedNow } : {}),
+        addWorkdirs: async (paths0) => {
+          const paths = gHere ? paths0.filter((d) => stillThere(d, gHere.platform)) : paths0;
           const got = await extraDirsOf(paths, home || DEV_HOME, { seen: t.seen });
           const dirs = got.filter((d) => !workRoots.includes(d));
-          for (const d of dirs) { workRoots.push(d); addDirs.push(d); otherRoots.push(d); }
+          for (const d of dirs) { workRoots.push(d); addDirs.push(d); otherRoots.push(d); hereMoved.delete(d); }
           if (dirs.length) rootsToLm();
           return { dirs, missing: got.missing };
         },
@@ -9533,7 +9555,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // and whose Permissions page decides the rest. No screen, webhook, cloud file or page tool; its schedules are the app's own tasks.
       const hereOpts = gHere ? {
         ownEffort: {}, memoryFiles: [memFile, ownHere],
-        system: localGloopySystem(GLOOPY_SYSTEM, { folder: gHere.folder, allowed: gHere.dirs, platform: gHere.platform, shell: plan && !plan.tools.bash ? "powershell" : "bash", browser: hereBrowser }),
+        system: localGloopySystem(GLOOPY_SYSTEM, { folder: gHere.folder, allowed: hereDirs.filter((d) => !hereMoved.has(d)), moved: [...hereMoved], platform: gHere.platform, shell: plan && !plan.tools.bash ? "powershell" : "bash", browser: hereBrowser }),
         gloopyHere: { places: gHere.places, home: gHere.home, platform: gHere.platform }, zone: gHere.zone, browserRules: gHere.browserRules, sites: gHere.sites, monitor: false, granted: [], permissions: gHere.permissions,
         savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: gHere.permissions && gHere.permissions.share === "deny" ? [] : contactsOf(gHere),
         helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + join(gHere.folder, "helpers") + " (write makes the folder; give the file tools full paths)." },
