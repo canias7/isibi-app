@@ -48,6 +48,12 @@ const Auth = (() => {
   /** Go to a team ({ id, place }) or, with null, to Personal; then `to` opens. Throws what went wrong, in words; in the desktop app also
    *  with `jobs`, how many are working on this computer and would stop: nothing changed, and `stop` goes all the same. */
   async function goTo(team, to, stop) {
+    // (Something unsaved on the page: asked before anything changes. `stop` comes after that question, so not twice.)
+    const u = stop === true ? null : unsaved();
+    if (u) { if (window.gfAccount) window.gfAccount.close(); if (!(await u.ask())) throw new Error('You stayed where you were. What you typed is still here.'); }
+    going = true; try { await goNow(team, to, stop); } finally { going = false; }
+  }
+  async function goNow(team, to, stop) {
     if (DESK) {
       if (typeof DESK.setPlace !== 'function') throw new Error('Update Go Farther to use teams on this computer.');
       const r = await Promise.resolve(DESK.setPlace(team ? team.id : '', stop === true)).catch(() => null);
@@ -57,8 +63,27 @@ const Auth = (() => {
       place = team ? okPlace({ id: team.id, uid: team.place, person: session && session.user && session.user.id }) : null;
       try { const t = JSON.stringify(place); sessionStorage.setItem(PLACE_KEY, t); localStorage.setItem(PLACE_KEY, t); } catch (e) { throw new Error('This browser has to keep a little data to use a team.'); }
     }
-    location.href = to || '/';
+    letGo(); location.href = to || '/';
   }
+
+  // WHAT IS NOT SAVED ON THE PAGE (2026-12-26; mate-skills.js, through coder.js PAGE.unsaved): asked about before the page is left for a
+  // team, or because the account changed somewhere else. An account that changed can't be held back: until the person has let go of
+  // what they typed, this page asks the server for nothing, so nothing of theirs is saved for somebody else.
+  const unsaved = () => { const P = window.CoderPage; return (P && P.unsaved && P.unsaved()) || null; };
+  const letGo = () => { const u = unsaved(); if (u) u.drop(); };
+  let going = false, turned = null; // (`turned`: { go, was }: the page has to be left, `was` is whose it is)
+  function turn(go, was) {
+    if (going) letGo();
+    if (turned) { turned.go = go; return; }
+    const u = unsaved(); if (!u) return go();
+    const t = turned = { go, was };
+    u.ask((session ? 'Another account is signed in now.' : 'You are signed out now.') + ' What you typed here can’t be saved any more. Keep editing if you want to copy it first.').then((y) => {
+      if (turned !== t) return; if (y) { letGo(); return t.go(); }
+      const i = setInterval(() => { if (turned !== t) clearInterval(i); else if (!unsaved()) { clearInterval(i); t.go(); } }, 300);
+    });
+  }
+  /** The same person is signed in again: the page goes on, and what they typed can be saved. */
+  function turnedBack() { if (!turned || who() !== turned.was) return false; turned = null; ending = false; const u = unsaved(); if (u) u.hush(); return true; }
 
   const usable = (s) => (s && typeof s.access_token === 'string' && s.access_token && typeof s.proof === 'string' && s.proof ? s : null);
   let wasIn = false, leaving = false; // (signed in when this page opened, or since; signing out: see end() and signOut())
@@ -299,7 +324,7 @@ const Auth = (() => {
   let refreshing = null;
   function refresh(refused) {
     // (In the desktop app: the app renews, once for everyone; what it hands back is kept.)
-    if (DESK) return Promise.resolve().then(() => DESK.refresh(refused || '')).then((s) => { const had = !!session; session = usable(s); if (had && !session) location.reload(); return session; }, () => session);
+    if (DESK) return Promise.resolve().then(() => DESK.refresh(refused || '')).then((s) => { const had = who(); session = usable(s); if (had && !session) turn(() => location.reload(), had); return session; }, () => session);
     if (!session || !session.refresh_token) return Promise.resolve(null);
     if (refreshing) return refreshing;
     const run = async () => {
@@ -320,7 +345,7 @@ const Auth = (() => {
     return refreshing;
   }
   async function accessToken() {
-    if (!session) return null;
+    if (!session || turned) return null;
     if (!session.expires_at || Date.now() > session.expires_at - 60000) await refresh();
     return session ? session.access_token : null;
   }
@@ -349,10 +374,11 @@ const Auth = (() => {
   let ending = false;
   function end() {
     // (Signed out by the person: a call still on its way is refused then, and that is no news: no “Sign in again.”)
-    if (ending || (leaving && !session)) return;
+    if (ending || turned || (leaving && !session)) return;
     // (In the desktop app: the app checks with Coder's server; it signs out everywhere only when the session really ended.)
     if (DESK) { ending = true; refresh(session && session.access_token).finally(() => { ending = false; }); return; }
     ending = true;
+    const had = who();
     save(null);
     const kept = load();
     session = null;
@@ -361,7 +387,7 @@ const Auth = (() => {
     // call made there without a token would end it again, a loop (2026-12-10, about four reloads a second). No reload.
     if (!wasIn) { ending = false; return; }
     try { sessionStorage.setItem(AGAIN_KEY, '1'); } catch (e) {}
-    location.reload();
+    turn(() => location.reload(), had);
   }
   /** True once after `end()`: the sign-in card says "Sign in again." */
   function justEnded() {
@@ -376,7 +402,8 @@ const Auth = (() => {
     try { session = usable(e.newValue ? JSON.parse(e.newValue) : null); } catch (err) { session = null; }
     // (The two-factor code entered in another tab opens this one too. Asked for there, this one goes to the step at its next call.)
     if (session && !waited && session.mfa) stepLate = true;
-    if (had !== who() || (waited && session && !session.mfa)) location.reload();
+    if (turnedBack()) return;
+    if (had !== who() || (waited && session && !session.mfa)) turn(() => location.reload(), had);
   });
 
 
@@ -396,7 +423,7 @@ const Auth = (() => {
   if (DESK) {
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {} // (the page's own sign-in from before: the app's is used now)
     // (Signed out with the sign-in card here: at the page's start, not at the Settings or chat that was open.)
-    DESK.onChange((s) => { const had = who(); session = usable(s); if (had === who()) return; if (APP && !session) location.href = '/'; else location.reload(); });
+    DESK.onChange((s) => { const had = who(); session = usable(s); if (turnedBack() || had === who()) return; turn(() => { if (APP && !session) location.href = '/'; else location.reload(); }, had); });
   }
   if (session) wasIn = true;
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is

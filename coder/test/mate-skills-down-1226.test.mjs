@@ -6,6 +6,7 @@ import { shaky, person } from "./fixtures/mate-skill-kit.mjs";
 import { rig, say } from "./fixtures/mate-rig.mjs";
 import { computer, worker, skill, mate, call } from "./fixtures/mate-skill-rig.mjs";
 import { skillsForTurn } from "../src/mate-skills.mjs";
+import { accountMateSkills } from "../container/mate-skills.mjs";
 import { gloopySkillsLine, gloopyContext, gloopyContextPieces } from "../container/gloopy-agent.mjs";
 
 const LIST = /\/mate-skills\.json$/;
@@ -51,4 +52,8 @@ test("on the person's computer, not told: no skills, an older server, or because
     const c = computer(), w = worker([]), m = await mate(c, w); w.fail = f && ((b) => (b.mateSkills ? f() : null));
     try { const x = await m.turn([say("Hello.")], { body: { mateSkillsDown: true } }); assert.equal(x.st.result.status, "done"); assert.doesNotMatch(x.said, DOWN); } finally { await m.close(); c.done(); }
   }
+});
+test("on the person's computer: no answer yet is not taken for none", async () => {
+  const via = { url: "https://gofarther.dev/api/coder/model", headers: {} }; let go; const a = accountMateSkills(via, () => new Promise((r) => { go = r; })), l = a.look(); await new Promise((r) => setTimeout(r, 5));
+  assert.equal(a.down, true); go(Response.json({ ok: true, mateSkills: [] })); assert.equal((await l).fresh, true); assert.equal(a.down, false);
 });

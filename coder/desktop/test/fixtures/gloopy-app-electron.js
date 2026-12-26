@@ -244,6 +244,16 @@ async function shells() {
       await press("#gfGloopyApp [data-here-undo]"); await until(async () => /put back/.test((await line())[0] || ""), "put back"); out.back = files(); out.said = await line(); await shot("undo-done");
       await send("Thanks"); await idle("Any time"); await wait(400); out.later = await line(); return done(out);
     }
+    // (`GLOOPY_FLOW=undo-stop`: Stop while a skill's script runs; the same Undo under "Stopped.", for that turn's files alone.)
+    if (process.env.GLOOPY_FLOW === "undo-stop") {
+      const dir = path.join(HOME, "Documents", "Mate"), files = () => ["a.txt", "new.txt", "note.txt"].map((n) => (fs.existsSync(path.join(dir, n)) ? read(path.join(dir, n)) : null)), line = () => js("[...document.querySelectorAll('#gfGloopyApp .gls-undo')].map((x) => x.innerText.trim())");
+      const stop = async (n) => { await until(() => fs.existsSync(path.join(dir, n)), "the script's file"); await js("document.querySelector('#gfGloopyApp #cdStop').click(), true"); await until(() => js("!window.GloopyView._state.running"), "stopped"); await until(async () => (await line()).length, "its line").catch(() => {}); await wait(600); };
+      fs.writeFileSync(path.join(dir, "a.txt"), "first a");
+      await send("Tidy my folder"); await stop("new.txt"); out.after = files(); out.line = await line(); await shot("undo-stopped"); fs.unlinkSync(path.join(dir, "new.txt"));
+      await send("Tidy it again"); await stop("new.txt"); out.line2 = await line(); fs.writeFileSync(path.join(dir, "note.txt"), "mine");
+      await press("#gfGloopyApp [data-here-undo]"); await until(async () => /put back/.test((await line())[0] || ""), "put back"); out.back = files(); out.said = await line(); out.text = await js("document.querySelector('#gfGloopyApp').innerText"); await shot("undo-stopped-done");
+      await send("Thanks"); await idle("Any time"); await wait(400); out.later = await line(); return done(out);
+    }
     if (process.env.GLOOPY_FLOW === "shells") { await shells(); return done(out); }
     if (process.env.GLOOPY_FLOW === "busy") {
       const works = () => until(() => js("window.GloopyView._state.running && window.GloopyView._state.events.some((e) => e.type === 'bash' && !window.GloopyView._state.events.some((r) => r.type === 'result' && r.id === e.id))"), "it works");

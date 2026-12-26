@@ -222,8 +222,8 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
 
 A Mate has skills of its own, apart from Coder's: it gets none of Coder's saved skills and none of a plugin's, and Coder gets none of its. The
 Worker sends the ones that are on as `mateSkills: [{ id, name, when, text, by, reviewed, files: [{ id, name, size, sha256 }] }]`: in a cloud
-turn's body, and to the runner on the person's computer when it asks (`POST /api/coder/mcp { mateSkills: true }`; kept, and asked again after each
-turn and when a skill is loaded). An older Worker sends none, and then there are none, with no error; nothing kept is removed for it.
+turn's body, and to the runner on the person's computer when it asks (`POST /api/coder/mcp { mateSkills: true }`; kept, and asked again with each
+message, after each turn and when a skill is loaded; a slow answer holds a message 3 seconds at most). An older Worker sends none, and then there are none, with no error; nothing kept is removed for it.
 
 - **The code:** `container/mate-skills.mjs` (the list, names, files, the ways to the Worker), `container/mate-skill-run.mjs` (running a file of one on
   the person's own computer, and refusing an ordinary command that does; `coder-local.mjs` hands it to the service, so the cloud machine has none of it), `gloopy-agent.mjs gloopySkills` and `gloopySkillText` (what the Mate is told).
@@ -232,18 +232,23 @@ turn and when a skill is loaded). An older Worker sends none, and then there are
 - **The `skill` tool** answers the instructions and its files with their full paths. A file is fetched only then (`mateSkillFile: { skill, file }`, to
   `/api/coder/environment` with the job's pass in the cloud, to `/api/coder/mcp` with the sign-in on the person's computer), checked against its
   size and SHA-256, and kept read-only between turns: `~/.mate-skills/<id>/` in the cloud, `~/.coder/mate-skills/<id>/` on the person's computer.
-  A changed file is fetched again; a skill that is gone or off loses its folder. A download that fails is said, with the file's name.
+  A changed file is fetched again; a skill that is gone or off loses its folder. A download that fails is said, with the file's name; it has no time
+  limit while something arrives. Two chats may load the same skill at once, each in its own process. A helper of a Mate reads the files too.
+- **After a summary** of the conversation the skills it had loaded are given back (`skillsAgain`, up to 70,000 characters; past that, their names).
 - **A use:** the `skill` step and its result carry the skill's id (`mateSkill` on the step), which the Worker counts in the cloud; on the person's
-  computer the runner posts `{ mateSkillUsed: id }`.
+  computer the runner posts `{ mateSkillUsed: id }`, again later when it surely was not counted. A load that was stopped is no use.
 - **In the cloud** a script runs with the Mate's ordinary commands, under its ordinary permissions.
 - **On the person's computer** it runs only with `run_skill_script { skill, file, args[], internet, timeout }`, always in a closed box
   (`coder-local-sandbox.mjs`: bubblewrap on Linux and WSL 2, Seatbelt's `strict` profile on a Mac), whatever the Permissions page or `/sandbox` say. It can
   read its skill's folder, the system's programs and the chosen folders; it can change the chosen folders and a temporary folder of its own. No
   internet, no saved passwords, none of the person's environment variables but the ones programs need to start. What a hidden folder shows is
   read-only, so a file saved there fails instead of being lost. A link in a chosen folder opens nothing that is hidden, and saved passwords
-  that live in a chosen folder stay shut.
+  that live in a chosen folder stay shut. In every chosen folder, as in the Mate's own, git's hooks and settings, the shells' start-up files and
+  Coder's settings can't be written (`guardedIn`; git's in the repositories up to two levels down too). A chosen folder is looked at again at each
+  start: one that is a link by then, or in a folder that is one, is left out and said (`stillThere`, `linkedInside`); one inside another is open as a part of it.
   - A path outside, in its args or that it was stopped from opening, is asked about (Allow or Not now, for that run; no "Always allow"). After an Allow
-    for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses stay closed, however they are written (`ownAddress`).
+    for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses and those of the network it is on (private, link-local and
+    the like, IPv4 and IPv6) stay closed, however they are written (`ownAddress`), and so does a name that leads only to them (`publicOnly`); the answer says so.
     A card shows each place in full, and says how much of a long command it leaves out (`cardDetail`).
   - Where there is no box (Windows; Linux without bubblewrap) every run is asked about first, saying that it can open other files. No setting
     skips that card. "Commands" on Never refuses it everywhere, and on Ask adds a card only when no other was shown.
@@ -253,14 +258,16 @@ turn and when a skill is loaded). An older Worker sends none, and then there are
   - Before a run the chosen folders' files are copied aside (up to 3,000 files, 200 MB, 10 MB each; not `.git`, `node_modules` and the like), and what
     the script changed goes in the chat's checkpoint (`local-checkpoints.mjs keep`), so its undo puts it back, however the run ended (Stop and Not now included). A folder
     allowed while it ran is copied then. Over the limits, for a link or a file with a second name, or for a script that went on in the background,
-    the answer says it can't be undone.
+    the answer says it can't be undone. A change of a file's permissions alone is undone too; a folder's is only told. A change in `.git`,
+    `node_modules`, `.venv` or `venv` is told by the folder's name as one an undo leaves (`keepBefore apart`).
   - Under the last answer of a Mate on this computer, one line tells the files it changed (by a script or its file tools), with Undo
     (`coder.js hereUndoHTML`, `gloopy-here.js undo`): they go back to the checkpoint of the person's message.
+    A stopped turn has the same line under "Stopped.".
 - **An ordinary command that runs one of the files is refused** (`skillCommandWhy`): by its path in any spelling, after a `cd`, by a link, a variable, a
   pattern, or a copy with the same bytes. On a Mac and on Linux the wall Mate's commands run behind also leaves the scripts out. Looking at
-  the files and copying a document out are fine.
+  the files and copying a document out, into a new folder too, are fine.
 - **The engine's additions** are off unless asked for: `tmpDir`, and in a config `sealHidden`, `noKeychain` and `onlyDirs`.
-- Tests: `test/mate-skills-agent-1226.test.mjs`, `test/mate-skill-run-1226.test.mjs` and `test/mate-skill-box-1226.test.mjs` (the real box where bubblewrap runs; `test/fixtures/mate-skill-rig.mjs`).
+- Tests: `test/mate-skills-agent-1226.test.mjs`, `test/mate-skills-use-1226.test.mjs`, `test/mate-skill-run-1226.test.mjs` and `test/mate-skill-box-1226.test.mjs` (the real box where bubblewrap runs; `test/fixtures/mate-skill-rig.mjs`).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
 
@@ -1197,8 +1204,7 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
   old shape. A use is counted from a cloud turn's steps, or by `{ mateSkillUsed: id }`; a private chat's is not counted.
 - **When the skills can't be read** as a cloud turn starts, they are asked for twice more, a moment apart; then the turn goes on with
   `mateSkillsDown: true`, and the Mate is told they could not be loaded, so it can say so when one was needed. Its files stay on its computer.
-  A Mate on the person's own computer uses the list it got last; with none since the app started, they are asked for again before each turn,
-  and it is told the same.
+  A Mate on the person's own computer uses the list it got last, and is told the same when none has come since the app started.
 - **A team's skill** is read from the team each time (`team-<name>`), can be switched off for oneself, and is changed only by the team's admin.
 - **In a Mate's share link** (`src/mate-share.mjs`) a skill goes as words, without its files; an unchanged Marketplace one is added from there, files too.
 - **When an answer is lost:** a write of the list that fails is looked at again before its files are touched, so a skill never loses them. The same

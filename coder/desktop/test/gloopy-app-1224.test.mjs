@@ -94,3 +94,10 @@ test("GA7 the files its answer changed, by a skill's script and by its file tool
   assert.equal(o.error, undefined, o.error); assert.deepEqual(o.after, ["changed", null, "new", "noted"], JSON.stringify(o.results));
   assert.deepEqual(o.line, ["Created 2 files and changed 2 files Undo"]); assert.deepEqual(o.back, ["first a", "first b", null, null]); assert.deepEqual(o.said, ["4 files put back as they were."]); assert.deepEqual(o.later, []);
 });
+test("GA8 Stop while a skill's script runs: the same line with Undo under \"Stopped.\", for that turn's files alone; gone once the chat goes on", { skip, timeout: 300000 * SLOW }, (t) => {
+  if (WIN) return t.skip("the script needs Python, and is asked about there");
+  const step = { call: ["run_skill_script", { skill: "weekly-report", file: "tidy.py", args: [] }] };
+  const o = start({ label: "GA8", env: { GLOOPY_FLOW: "undo-stop", GLOOPY_SKILL_FILE: "import time\nwas=open('a.txt').read()\nopen('a.txt','w').write(was+'!')\nopen('new.txt','w').write('new')\ntime.sleep(120)\n" }, script: [step, step, { text: "Any time." }] });
+  assert.equal(o.error, undefined, o.error); assert.deepEqual(o.after, ["first a!", "new", null]); assert.deepEqual(o.line, ["Created 1 file and changed 1 file Undo"]); assert.deepEqual(o.line2, o.line);
+  assert.deepEqual(o.back, ["first a!", null, "mine"], "the turn before stays as it was"); assert.deepEqual(o.said, ["2 files put back as they were."]); assert.equal((o.text.match(/Stopped/g) || []).length, 2, o.text); assert.doesNotMatch(o.text, /error/); assert.deepEqual(o.later, []);
+});

@@ -5,7 +5,8 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { isAppPath } from "../../src/coder-page.mjs";
-const PUB = fileURLToPath(new URL("../../public/", import.meta.url));
+// (PAGE_PUBLIC: another copy of coder/public, to see a test fail on the page as it was.)
+const PUB = process.env.PAGE_PUBLIC || fileURLToPath(new URL("../../public/", import.meta.url));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const CID = "0123456789abcdef0123456789abcdef";
 const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";

@@ -81,7 +81,7 @@ import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { listWork, readWork, bytesOf, zipWork, madeWork } from "./coder-cloudfiles.mjs";
 import { placeOf, OWN_MEMORY_FILE, BROWSER_MOVED } from "./gloopy-chats.mjs";
 import { shieldBox, localGloopySystem } from "./gloopy-local.mjs";
-import { cloudSkillFetcher, makeSkillFiles, skillFilesText } from "./mate-skills.mjs";
+import { cloudSkillFetcher, findSkill, makeSkillFiles, skillFilesText } from "./mate-skills.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
 import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar, setHiddenValues, hidesValues, hideValues, hideForPage, mapStrings, HIDDEN_VALUES_NOTE } from "./coder-checks.mjs";
@@ -8473,9 +8473,10 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (got.error && list !== skillsOf && !gloopySkillText(skillsOf, name, args, asked).error) return { error: "error: the owner has just switched that skill off, renamed it or deleted it. Don't use it; go on without it." };
       if (got.error || !got.skill) return got;
       const files = skillStore ? await skillStore.load(got.skill, skillFetch || noFetch) : { files: [], failed: got.skill.files.map((f) => ({ name: f.name, why: "this version of the app can't keep a skill's files" })) };
-      if (gHere && mateSkillsHere && typeof mateSkillsHere.used === "function") mateSkillsHere.used(got.id);
-      return { id: got.id, name: got.name, text: got.text + skillFilesText(files, { here: !!gHere, bad: got.skill.bad }) };
+      // (`used`: told once the Mate has it, so a load that was stopped is no use.)
+      return { id: got.id, name: got.name, ...(gHere && mateSkillsHere && typeof mateSkillsHere.used === "function" ? { used: () => mateSkillsHere.used(got.id) } : {}), text: got.text + skillFilesText(files, { here: !!gHere, bad: got.skill.bad }) };
     };
+    loadSkill.isOn = (name) => !!findSkill(skillsOf.filter((s) => s.mate), name);
     // The files kept for Gloopy (2026-11-09): the owner's attachments and the ones it sent, newest first.
     const fileList = gloopy && Array.isArray(body.files) ? body.files.filter((x) => x && typeof x.id === "string").slice(0, 30) : [];
     let hookBase = "/api/coder/gloopy-hook/";
@@ -9592,7 +9593,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         Object.assign(hereOpts, { gloopyHere: { ...hereOpts.gloopyHere, skillsRoot: skillStore.root, skillWhy: (command, x) => skillRun.skillCommandWhy(command, { ...x, store: skillStore, platform: gHere.platform }) } });
         if (skillsOf.some((s) => s.mate && s.files.length)) Object.assign(hereOpts, { tools: [...hereOpts.tools, skillRun.RUN_SKILL_TOOL], runSkill: async (a, x) => {
           const now = mateSkillsHere && typeof mateSkillsHere.list === "function" ? await mateSkillsHere.list().catch(() => null) : null;
-          return skillRun.runSkillScript(a, { ...x, skills: Array.isArray(now) ? gloopySkills(now) : skillsOf, store: { load: (s) => skillStore.load(s, skillFetch || noFetch) }, folder: gHere.folder, here: { places: gHere.places, home: gHere.home, platform: gHere.platform }, env: { ...(localEnv || process.env) }, shell: t.shell || "",
+          return skillRun.runSkillScript(a, { ...x, skills: Array.isArray(now) ? gloopySkills(now) : skillsOf, store: { load: (s) => skillStore.load(s, skillFetch || noFetch) }, folder: gHere.folder, chosenAs: gHere.dirs, here: { places: gHere.places, home: gHere.home, platform: gHere.platform }, env: { ...(localEnv || process.env) }, shell: t.shell || "",
             keep: (p, before) => { const cp = typeof localCheckpoints === "function" ? localCheckpoints(project) : null; return !!cp && cp.keep(p, before); }, ...(mateSkillsHere && mateSkillsHere.boxOpts ? { boxOpts: mateSkillsHere.boxOpts } : {}) });
         } });
       }

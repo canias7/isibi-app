@@ -590,7 +590,7 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
 
   // EVERY CALL OF CODER'S SCREEN SENDS THE PROOF NEXT TO THE TOKEN (call() is its only fetch).
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.equal((ui.match(/\bfetch\(/g) || []).length, 1);
+  assert.equal((ui.match(/\bfetch\)?\(/g) || []).length, 1); // (one that sends a file and says how far it is takes its place: sendFile)
   const ok = runCall([[200, { ok: true }]]);
   assert.deepEqual(await ok.call("/projects"), { status: 200, data: { ok: true } });
   assert.deepEqual([ok.sent[0].url, ok.sent[0].headers.Authorization, ok.sent[0].headers["x-coder-proof"], ok.ends], ["/api/coder/projects", "Bearer A1", "P-A1", 0]);
