@@ -30,7 +30,10 @@
   const dataOf = (b) => new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result || '')); f.onerror = () => ok(''); f.readAsDataURL(b); });
   function pic(path) {
     const had = pics.get(path); if (typeof had === 'string') return had;
-    if (!had) pics.set(path, call(path, { file: 'picture' }).then(async (r) => { const s = r && r.blob && /^image\/(png|jpeg|webp|gif)$/.test(r.blob.type) ? await dataOf(r.blob) : ''; pics.set(path, s); if (pics.size > 300) pics.delete(pics.keys().next().value); $$('[data-pic]').forEach((el) => { if (el.dataset.pic !== path) return; if (s) put(el, s); else el.classList.add('is-none'); }); }).catch(() => pics.delete(path)));
+    if (!had) pics.set(path, call(path, { file: 'picture' }).then(async (r) => { const s = r && r.blob && /^image\/(png|jpeg|webp|gif)$/.test(r.blob.type) ? await dataOf(r.blob) : '';
+      // (No answer, or not now: asked again in a while. That it isn't there is an answer.)
+      if (!s && (!r || !r.status || r.status === 429 || r.status >= 500)) return void setTimeout(() => { pics.delete(path); $$('[data-pic]').forEach((el) => { if (el.dataset.pic === path) pic(path); }); }, 5000);
+      pics.set(path, s); if (pics.size > 300) pics.delete(pics.keys().next().value); $$('[data-pic]').forEach((el) => { if (el.dataset.pic !== path) return; if (s) put(el, s); else el.classList.add('is-none'); }); }).catch(() => pics.delete(path)));
     return '';
   }
   const put = (el, s) => { const stick = atEnd(); el.innerHTML = '<img alt="" src="' + s + '">'; el.removeAttribute('data-pic'); if (stick) toEnd(); };

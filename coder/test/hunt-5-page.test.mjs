@@ -71,3 +71,8 @@ run("an edit that is slow, and another chat opened meanwhile: what is written th
   await p.hover('[data-m="' + m.id + '"]'); await p.click('.ms-bar [data-b="more"]'); await p.click('[data-do="edit"]'); await p.fill("#msIn", "at ten"); await hold(p, "/edit"); await p.press("#msIn", "Enter"); await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); await p.fill("#msIn", "Half a"); await p.evaluate(() => { document.querySelector("#msIn").value = "Half a sentence"; }); await go(p, "/edit"); await p.waitForTimeout(400);
   assert.equal(await p.inputValue("#msIn"), "Half a sentence");
 });
+run("a picture that did not come the first time comes by itself later", shop, async (s) => {
+  const f = (await s.m.leo.file(s.g, "sign.png", png(60, 40, [20, 20, 20], [200, 200, 200]), "&w=60&h=40")).d.file; await s.m.leo.say(s.g, "", { files: [f.id] }); let n = 0;
+  const x = await s.page(s.ana, { at: link(s, s.dm) }), { p } = x; await x.see("Hello Ana", ".ms-log"); x.ctl.map = (u) => (u.endsWith("/files/" + f.id) && n++ < 1 ? { status: 503, body: { error: "later" } } : null);
+  await row(p, "Orders").click(); await until(() => n > 0, "asked"); await p.waitForSelector(".ms-pic img", { timeout: 12000 });
+});
