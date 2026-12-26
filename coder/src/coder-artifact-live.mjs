@@ -27,7 +27,6 @@ async function getJson(bucket, key, fallback) {
   if (!o) return fallback;
   try { return JSON.parse(await o.text()); } catch { return fallback; }
 }
-const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 const enc = new TextEncoder();
 const NOPE = "This page is private or does not exist.";
 const LEVEL = { owner: 4, editor: 3, commenter: 2, viewer: 1 };
@@ -48,12 +47,15 @@ export async function access(bucket, link, user) {
 }
 const err = (code, message, status = 400) => json({ ok: false, code, error: message }, status);
 
-/** A rate counter: -> true when there is room, counted. */
+/** A rate counter: -> true when there is room, counted. (Counted on the file as it is, 2026-12-26: calls sent in the same moment each read the same count, and all of them passed.) */
 async function room(bucket, key, max, now) {
-  const list = (await getJson(bucket, key, [])).filter((t) => Number(t) > now - 3600_000);
-  if (list.length >= max) return false;
-  await putJson(bucket, key, [...list, now]);
-  return true;
+  let ok = false;
+  await updateJson(bucket, key, (v) => {
+    const list = (Array.isArray(v) ? v : []).filter((t) => Number(t) > now - 3600_000);
+    ok = list.length < max;
+    return ok ? [...list, now] : undefined;
+  }, { fallback: [], tries: 12 });
+  return ok;
 }
 const base = (a, ...rest) => ["coder", a.f.uid, "artifacts", ...rest].join("/");
 
