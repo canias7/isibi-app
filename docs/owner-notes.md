@@ -19,6 +19,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **What you say in the chat comes first,** then the Mate's job, then the skill.
 - **On a person's own computer, a skill's script runs in a closed box:** it sees its own files and the chosen folders, has no internet and no saved passwords, and asks before anything else. Where a computer can't make that box, such as Windows, it asks every time.
 - Still to try: a real Mac and a real Windows computer.
+- **The server, tested harder:** a skill added while the storage had a hiccup no longer loses its files, and pressing Save again after a lost connection no longer says the skill already exists. Odd or broken skill files are answered at once. Instructions with nothing visible in them are refused, and file names some Windows computers can't save are changed.
 - **Fixed:** in Mates, the menu of Connectors' + Add button opened above the top of the screen; it opens under the button now.
 - **Connectors in Mates:** the line after "Turn off all connectors" is gone.
 - In the sidebar, the page that is open is now the one highlighted, in Mates and in Coder.
