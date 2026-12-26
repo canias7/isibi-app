@@ -71,7 +71,7 @@ const PIC = (() => { // (a plain 1600 by 1000 picture)
   const h = Buffer.alloc(13); h.writeUInt32BE(1600, 0); h.writeUInt32BE(1000, 4); h[8] = 8;
   return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", h), part("IDAT", deflateSync(Buffer.alloc(1601 * 1000, 120).map((x, k) => (k % 1601 ? x : 0)))), part("IEND", Buffer.alloc(0))]).toString("base64");
 })();
-test("GP4 the computer icon: closed until clicked; the whole screen at the right with Live, full screen, close and Take control; your click, double and right click, drag, keys and wheel land on it; handed back when closed", { skip }, async () => {
+test("GP4 the computer icon: closed until clicked; the whole screen at the right with Live, full screen and Take control; your click, double and right click, drag, keys and wheel land on it; handed back when closed", { skip }, async () => {
   for (const dark of [false, true]) {
     const g = gloopy(), posts = [], looks = []; let control = false;
     g.api["/gloopy"] = ((was) => (m, u) => ({ ...was(m, u), browser: true, screen: true }))(g.api["/gloopy"]);
@@ -86,10 +86,10 @@ test("GP4 the computer icon: closed until clicked; the whole screen at the right
     assert.equal(await p.locator("#cdScr").count(), 0, "closed by itself"); assert.equal(looks.length, 0, "and nothing is asked of the computer"); assert.equal(await p.locator("#cdWeb").count(), 0, "no round button beside it");
     const icon = await p.locator("#cdPc").boundingBox(); assert.ok(icon.x > 1440 - 70 && icon.y < 50, "at the top right"); assert.equal(icon.width, 42);
     await p.click("#cdPc"); await p.waitForSelector("#cdScr #cdWebImg"); await p.waitForFunction(() => document.getElementById("cdWebImg").naturalWidth === 1600);
-    assert.match(looks[0], /view=screen/); assert.match(await p.innerText("#cdScr"), /^Mate’s screen\s+Live[\s\S]*Take control$/);
+    assert.match(looks[0], /view=screen/); assert.match(await p.innerText("#cdScr"), /^Mate’s computer\s+Live[\s\S]*Take control$/);
     const panel = await p.locator("#cdScr").boundingBox(), pic = await p.locator(".cd-scr-pic").boundingBox(), take = await p.locator("#cdWebTake").boundingBox();
-    assert.deepEqual([panel.y, panel.height, Math.round(panel.x + panel.width), panel.width], [0, 900, 1440, 430]); assert.ok(Math.abs(pic.width / pic.height - 1.6) < 0.02);
-    assert.ok(Math.abs(pic.y + pic.height / 2 - 450) < 60, "in the middle"); assert.ok(take.y > pic.y + pic.height && Math.abs(take.x + take.width / 2 - (pic.x + pic.width / 2)) < 2, "Take control centred under it");
+    assert.deepEqual([panel.y, panel.height, Math.round(panel.x + panel.width), panel.width], [84, 796, 1420, 420]); assert.ok(Math.abs(pic.width / pic.height - 1.6) < 0.02);
+    assert.ok(pic.y - panel.y < 70, "right under its name"); assert.ok(take.y > pic.y + pic.height && Math.abs(take.x + take.width / 2 - (pic.x + pic.width / 2)) < 2, "Take control centred under it");
     const box = await p.locator("#gfGloopyApp #cdForm").boundingBox(); assert.ok(box.x + box.width <= panel.x, "the chat makes room");
     await p.mouse.click(pic.x + 50, pic.y + 50); await p.waitForTimeout(400); assert.deepEqual(posts, [], "watching sends nothing");
     await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive"); assert.equal(posts[0].take, true); posts.length = 0;
@@ -102,7 +102,7 @@ test("GP4 the computer icon: closed until clicked; the whole screen at the right
     await p.keyboard.type("hi"); i = await sent(5); assert.equal(i.text, "hi"); await p.keyboard.press("Meta+c"); i = await sent(6); assert.equal(i.key, "Control+C");
     await p.mouse.move(X(800), Y(500)); await p.mouse.wheel(0, 300); i = await sent(7); assert.ok(i.kind === "scroll" && i.dy === 300 && near(i.x, 800));
     await p.click("#cdScrFull"); assert.deepEqual(await p.locator("#cdScr").boundingBox(), { x: 0, y: 0, width: 1440, height: 900 }); await p.click("#cdScrFull");
-    await p.click("#cdWebClose"); assert.equal(await p.locator("#cdScr").count(), 0); await sent(8); assert.equal(posts[7].take, false, "closing hands it back");
+    assert.equal(await p.locator("#cdWebClose").count(), 0, "no ✕: the icon hides it"); await p.click("#cdPc"); assert.equal(await p.locator("#cdScr").count(), 0); await sent(8); assert.equal(posts[7].take, false, "closing hands it back");
     const n = looks.length; await p.waitForTimeout(1500); assert.ok(looks.length <= n + 1, "nothing is asked once closed"); assert.deepEqual(errors, []); await ctx.close();
   }
 });

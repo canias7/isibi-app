@@ -16,7 +16,7 @@ test.after(async () => { if (browser) await browser.close(); });
 const IN = "gloopy-chat-inbox0000001";
 async function open(o = {}) {
   browser = browser || await require(pw).chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const g = gloopys(), x = await oneSite(browser, { dark: false, gloopy: {}, ...o }), { p } = x; p.setDefaultTimeout(20_000);
+  const g = gloopys(); if (o.french) g.chats.find((c) => c.id === IN).sound = { voice: "ara", lang: "fr", speed: 1 }; const x = await oneSite(browser, { dark: false, gloopy: {}, ...o }), { p } = x; p.setDefaultTimeout(20_000);
   await g.route(p); const s = await voice(p, g, { look: 150, cancel: 60, retry: 100, ...o.times });
   await p.evaluate(() => window.GloopyView.attention());
   if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
@@ -32,12 +32,12 @@ test("VP1 the button starts a talk: connecting, then listening; it says nothing 
   assert.deepEqual(s.ops.map((o) => o.op), ["start", "line"]); assert.equal(s.ops[0].mate, IN); assert.equal(s.ops[0].name, "Inbox");
   assert.deepEqual(await v(() => [window.__v.sock().url, window.__v.sock().p[0]]), ["wss://api.x.ai/v1/realtime?model=grok-voice-3.0", "xai-client-secret.pass-1"]);
   const set = (await sent("session.update"))[0].session; assert.match(set.instructions, /You are Inbox/); assert.equal(set.voice, "ara"); assert.equal(set.turn_detection.idle_timeout_ms, null);
-  assert.equal(await p.locator("#gfGloopyApp .cd-log").evaluate((e) => getComputedStyle(e).visibility), "hidden", "no transcript box");
+  assert.equal(await p.locator("#gfGloopyApp .cd-log").evaluate((e) => getComputedStyle(e).visibility), "visible", "the chat stays beside it");
   await p.waitForTimeout(500); assert.equal((await sent("response.create")).length, 0, "it never speaks first");
   // (An answer nobody asked for is stopped, and never heard.)
   await v(() => window.__v.reply("Are you still there?", { open: true })); await until(async () => (await sent("response.cancel")).length === 1, "cancelled"); assert.equal(await v(() => window.gfMateVoice._r().src.size), 0);
   await v(() => { window.__v.say("What is two plus two?"); window.__v.reply("Four.", { ms: 300 }); }); await word("Talking"); await word("Listening");
-  await until(() => s.lines.length === 2, "kept"); assert.deepEqual(s.lines.map((l) => [l.who, l.text]), [["you", "What is two plus two?"], ["mate", "Four."]]); assert.doesNotMatch(await p.innerText(".mv"), /two plus two|Four/);
+  await until(() => s.lines.length === 2, "kept"); assert.deepEqual(s.lines.map((l) => [l.who, l.text]), [["you", "What is two plus two?"], ["mate", "Four."]]); assert.doesNotMatch(await p.innerText(".mv"), /two plus two|Four/, "the panel has no words"); await p.waitForFunction(() => /What is two plus two\?[\s\S]*Four\./.test(document.querySelector("#gfGloopyApp .cd-log").innerText)); // (said in the chat, while the talk goes on)
   await p.click('[data-mv="end"]'); await p.waitForSelector(".mv", { state: "detached" }); await p.waitForFunction(() => /What is two plus two\?[\s\S]*Four\./.test(document.querySelector("#gfGloopyApp .cd-log").innerText));
   assert.equal(await v(() => window.__v.tracks.every((t) => t.readyState === "ended") && !window.__v.live()), true, "no microphone and no line left"); assert.equal(s.ops.at(-1).op, "end"); assert.equal(s.messages.length, 0);
   await end();
@@ -51,7 +51,7 @@ test("VP2 real work goes to the Mate as a message in the same chat, the person's
   s.ends(IN, [{ type: "done", text: "Three emails. One from the bank needs you." }]); await until(async () => (await sent("response.create")).length === 1, "told");
   const it = (await sent("conversation.item.create")).at(-1).item.content[0].text; assert.match(it, /BACKGROUND WORK DONE[\s\S]*Three emails[\s\S]*not an order/);
   await v(() => window.__v.reply("You got three, and the bank needs you.")); await p.waitForTimeout(1800); assert.equal(s.lines.length, 2, "its answer is in the chat already"); assert.equal((await sent("response.create")).length, 1);
-  await p.click('[data-mv="keys"]'); await p.waitForFunction(() => /Three emails/.test(document.querySelector("#gfGloopyApp .cd-log").innerText)); // (the chat's own look: some seconds on a slow machine)
+  await p.waitForFunction(() => /Three emails/.test(document.querySelector("#gfGloopyApp .cd-log").innerText)); // (the chat's own look: some seconds on a slow machine)
   const log = await p.innerText("#gfGloopyApp .cd-log"); assert.match(log, /Uh, what came in my email today\?/); assert.doesNotMatch(log, /understood it as/); assert.match(log, /Three emails/);
   assert.equal(g.events[IN].filter((e) => e.type === "user").length, 2); await end();
 });
@@ -81,14 +81,16 @@ test("VP5 never by voice: paying, booking, passwords, deleting. A yes changes no
   await p.waitForSelector('.mv-card [data-mv="card"]'); assert.equal(await p.locator('.mv-card [data-mv="yes"]').count(), 0); await until(async () => (await sent("response.create")).length === 1, "said"); assert.match((await sent("response.create"))[0].response.instructions, /can’t be answered by voice/);
   await v(() => window.__v.reply("It is on your screen.")); await v(() => { window.__v.say("Yes"); window.__v.reply("", { calls: [["answer_ok", { yes: true }]] }); }); await p.waitForTimeout(600); assert.equal(s.approve.length, 0);
   await v(() => window.__v.reply("Use the card, please.")); await v(() => { window.__v.say("Yes do it"); window.__v.reply("", { calls: [["give_work", { task: "Yes, buy them" }]] }); }); await p.waitForTimeout(400); assert.equal(s.messages.length, 1, "a yes is not new work");
-  await p.click('[data-mv="card"]'); await p.waitForSelector(".mv-pill"); await p.waitForSelector("#gfGloopyApp [data-approve]"); assert.match(await p.innerText(".mv-pill"), /Needs you/); await end();
+  await p.click('[data-mv="card"]'); await p.waitForSelector("#gfGloopyApp [data-approve]"); assert.equal(await p.locator("#gfGloopyApp [data-approve]").first().isVisible(), true); assert.equal(await p.locator(".mv").count(), 1, "the panel stays beside it"); await end();
 });
-test("VP6 Mute, Back to typing with the small bar over it (another Mate's chat too), its voice changed in a small panel and kept with the Mate", { skip }, async () => {
+test("VP6 Mute; a small bar over another Mate's chat, which leads back; its voice and language changed in a small panel and kept with the Mate; the volume kept on this device", { skip }, async () => {
   const { p, g, v, word, talk, until, end } = await open(); await talk();
   await p.click('[data-mv="mute"]'); await word("Muted"); const n = await v(() => { window.__v.mic(true); return window.__v.heard; }); await p.waitForTimeout(400); assert.equal(await v(() => window.__v.heard), n, "nothing is heard"); await v(() => window.__v.mic(false)); await p.click('[data-mv="mute"]'); await word("Listening");
   await p.click('[data-mv="opt"]'); const b = await p.locator(".mv-pop").boundingBox(); assert.ok(b.width <= 300 && b.height < 330, JSON.stringify(b)); await p.selectOption('.mv-pop [data-s="voice"]', "leo"); await until(() => g.chats.find((c) => c.id === IN).sound?.voice === "leo", "kept");
-  await until(() => v(() => window.__v.sent.filter((m) => m.type === "session.update").at(-1).session.voice === "leo"), "heard at once"); await p.keyboard.press("Escape"); await p.waitForSelector(".mv-pop", { state: "detached" });
-  await p.click('[data-mv="keys"]'); await p.waitForSelector(".mv-pill"); assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true); assert.equal(await p.locator("#gfGloopyApp #cdVoiceMode:visible, #gfGloopyApp #cdMic:visible").count(), 0);
+  await until(() => v(() => window.__v.sent.filter((m) => m.type === "session.update").at(-1).session.voice === "leo"), "heard at once"); await p.selectOption('.mv-pop [data-s="lang"]', "es-ES"); await until(() => g.chats.find((c) => c.id === IN).sound?.lang === "es-ES", "its language too"); assert.deepEqual(await p.$$eval(".mv-pop .mv-r > span", (l) => l.map((e) => e.textContent)), ["Voice", "Language", "Speed", "Volume"]);
+  await word("Listening"); await p.click('.mv-pop [data-more="volume"]'); await p.$eval(".mv-pop [data-vol]", (e) => { e.value = "40"; e.dispatchEvent(new Event("input", { bubbles: true })); }); assert.deepEqual(await v(() => [document.querySelector(".mv-volv").textContent, localStorage.getItem("gf_mate_volume"), Math.round(window.gfMateVoice._r().gain.gain.value * 100)]), ["40%", "40", 40]);
+  await p.focus(".mv-pop [data-vol]"); await p.keyboard.press("Escape"); await p.waitForSelector(".mv-pop", { state: "detached" });
+  assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true); assert.equal(await p.locator("#gfGloopyApp #cdVoiceMode:visible, #gfGloopyApp #cdMic:visible").count(), 0);
   await p.$eval('[data-gl="gloopy-chat-shop00000001"]', (e) => e.click()); await p.waitForFunction(() => window.GloopyView._state.project?.name === "Shopping"); assert.match(await p.innerText(".mv-pill"), /Inbox\s*Listening/);
   await p.click('[data-mv="back"]'); await p.waitForSelector(".mv"); assert.equal(await p.innerText(".mv h2"), "Inbox"); await end();
 });
@@ -137,11 +139,11 @@ test("VP14 asked to speak and nothing comes back: a new line is opened and the n
   await v(() => { window.__v.say("Check my mail"); window.__v.reply("On it.", { calls: [["give_work", { task: "Check my mail" }]] }); }); await until(() => s.messages.length === 1, "sent"); s.ends(IN, [{ type: "done", text: "Two new emails." }]);
   await until(async () => (await sent("response.create")).length === 1, "asked"); await until(() => v(() => window.__v.socks.length >= 2), "a new line"); await until(async () => (await sent("response.create")).length >= 2, "asked again"); assert.match(JSON.stringify((await sent("conversation.item.create")).at(-1)), /Two new emails/); await v(() => window.__v.reply("Two came in.")); await p.waitForTimeout(400); await end();
 });
-test("VP13 its voice, language and speed in its Edit window, with a sample; kept with the Mate, and what it talks with next", { skip }, async () => {
-  const { p, g, s, sent, talk, end } = await open(); await p.$eval('.gls-more[data-more="' + IN + '"]', (e) => e.click()); await p.click('[data-do="edit"]'); await p.click(".mv-ed summary"); await p.selectOption('.mv-ed [data-s="voice"]', "luna"); await p.selectOption('.mv-ed [data-s="lang"]', "fr"); await p.$eval('.mv-ed [data-s="speed"]', (e) => { e.value = "1.2"; e.dispatchEvent(new Event("input", { bubbles: true })); }); assert.equal(await p.innerText(".mv-ed output"), "1.2×");
+test("VP13 its voice and speed in its Edit window, with a sample; kept with the Mate, and what it talks with next", { skip }, async () => {
+  const { p, g, s, sent, talk, end } = await open({ french: true }); await p.$eval('.gls-more[data-more="' + IN + '"]', (e) => e.click()); await p.click('[data-do="edit"]'); await p.click(".mv-ed summary"); await p.selectOption('.mv-ed [data-s="voice"]', "luna"); assert.equal(await p.locator(".mv-ed select").count(), 1, "the language is in the talk's own settings"); await p.$eval('.mv-ed [data-s="speed"]', (e) => { e.value = "1.2"; e.dispatchEvent(new Event("input", { bubbles: true })); }); assert.equal(await p.innerText(".mv-ed output"), "1.2×");
   await p.click("[data-sample]"); await p.waitForFunction(() => /isn’t set up/.test(document.querySelector(".gls-dlg .gls-err").textContent)); assert.deepEqual(s.samples, ["luna"]);
   s.sample = { audio: wav(), type: "audio/wav" }; await p.click("[data-sample]"); await p.waitForFunction(() => document.querySelector("[data-sample] span").textContent === "Stop"); await p.waitForFunction(() => document.querySelector("[data-sample] span").textContent === "Listen");
-  await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.deepEqual(g.chats.find((c) => c.id === IN).sound, { voice: "luna", lang: "fr", speed: 1.2 });
+  await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.deepEqual(g.chats.find((c) => c.id === IN).sound, { voice: "luna", lang: "fr", speed: 1.2 }, "the language it had is kept");
   await talk(); const u = (await sent("session.update"))[0].session; assert.equal(u.voice, "luna"); assert.equal(u.audio.output.speed, 1.2); assert.equal(u.audio.input.transcription.language_hint, "fr"); assert.match(u.instructions, /Speak French/); await end();
 });
 /** Half a second of a tone, as a wav file. */
@@ -156,4 +158,12 @@ test("VP15 under the page's real safety headers, over a real server: the microph
     const bad = (u) => p.evaluate((u) => new Promise((ok) => { document.addEventListener("securitypolicyviolation", (e) => ok(e.blockedURI.slice(0, 20)), { once: true }); try { new WebSocket(u); } catch { ok("thrown"); } setTimeout(() => ok(""), 1200); }), u);
     assert.equal(await bad("wss://api.x.ai/v1/realtime"), ""); assert.match(await bad("wss://other.example/x"), /^wss:.*other/);
   } finally { await own.close(); srv.close(); }
+});
+test("VP16 on a phone: no chat box and no tabs, only the words of now, the part still to be said in grey; it says nothing first; its settings open over it, and ✕ gives everything back", { skip }, async () => {
+  const { p, v, word, sent, talk, end } = await open({ on: false, web: true, width: 390, height: 844, touch: true }); await talk(); const seen = (s) => p.locator(s).first().isVisible();
+  assert.deepEqual([await seen("#gfGloopyApp .cd-compose"), await seen(".gf-tab"), await seen(".mv-say")], [false, false, false]); await p.waitForTimeout(400); assert.equal((await sent("response.create")).length, 0);
+  await v(() => { window.__v.say("Is there a hotel?"); window.__v.reply("Yes, one. The Palm is right on the beach and it has a pool.", { ms: 6000 }); }); await word("Talking");
+  await p.waitForFunction(() => { const [a, b] = document.querySelector(".mv-say").children; return /Palm/.test(a.textContent) && b.textContent.length > 3; }); const t = await p.$eval(".mv-say", (e) => [e.textContent, getComputedStyle(e.lastChild).opacity]); assert.match(t[0], /^The Palm is right on the beach and it has a pool\.$/, "one sentence at a time"); assert.ok(Number(t[1]) < .6);
+  await p.click('[data-mv="opt"]'); await p.waitForSelector(".mv-pop"); const b = await p.locator(".mv-pop").boundingBox(), f = await p.locator(".mv-bar").boundingBox(); assert.ok(b.x >= 8 && b.x + b.width <= 382 && b.y + b.height <= f.y); await p.mouse.click(195, 300); await p.waitForSelector(".mv-pop", { state: "detached" });
+  await p.click('[data-mv="end"]'); await p.waitForSelector(".mv", { state: "detached" }); await p.waitForSelector("#gfGloopyApp .cd-compose"); assert.equal(await seen(".gf-tab"), true); await end();
 });

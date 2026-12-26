@@ -2646,23 +2646,23 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec > textarea { flex: 1 0 100%; box-sizing: border-box; margin: 0; padding: 0 12px 6px; font-size: 17px; line-height: 1.45; }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec:not(.has-text) > textarea { position: absolute; left: 12px; top: 18px; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec > .cd-in-hl { display: none; }
-.cd-vghost { order: 2; flex: 1 0 100%; box-sizing: border-box; min-height: 25px; max-height: 40vh; overflow-y: auto; margin: 0 0 14px; padding: 0 12px; color: #151515; font: 17px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; white-space: pre-wrap; }
-.cd-vcar { display: inline-block; width: 2px; height: 20px; margin-left: 2px; vertical-align: -4px; background: #151515; }
-.cd-vrow { order: 3; flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 10px; }
+:is(#gfApp, #gfGloopyApp) .cd-vghost { order: 2; flex: 1 0 100%; box-sizing: border-box; min-height: 25px; max-height: 40vh; overflow-y: auto; margin: 0 0 14px; padding: 0 12px; color: #151515; font: 17px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; white-space: pre-wrap; }
+:is(#gfApp, #gfGloopyApp) .cd-vcar { display: inline-block; width: 2px; height: 20px; margin-left: 2px; vertical-align: -4px; background: #151515; }
+:is(#gfApp, #gfGloopyApp) .cd-vrow { order: 3; flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 10px; }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { position: static; box-sizing: border-box; flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: #efefef; color: #151515; }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button:hover { background: #e4e4e4; }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button.cd-vsend { background: #151515; color: #ffffff; }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button.cd-vsend:hover { background: #333333; }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button:focus-visible { outline: 2px solid #151515; outline-offset: 2px; }
-.cd-vwave { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; }
-.cd-vwave i { flex: none; width: 3px; height: 12%; border-radius: 2px; background: #151515; transition: height 70ms linear; }
-.cd-vtime { flex: none; font: 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6d6d6d; font-variant-numeric: tabular-nums; }
-html.ph .cd-vrow { gap: 8px; }
-html.ph .cd-vghost { font-size: 17.5px; }
+:is(#gfApp, #gfGloopyApp) .cd-vwave { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; }
+:is(#gfApp, #gfGloopyApp) .cd-vwave i { flex: none; width: 3px; height: 12%; border-radius: 2px; background: #151515; transition: height 70ms linear; }
+:is(#gfApp, #gfGloopyApp) .cd-vtime { flex: none; font: 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6d6d6d; font-variant-numeric: tabular-nums; }
+html.ph :is(#gfApp, #gfGloopyApp) .cd-vrow { gap: 8px; }
+html.ph :is(#gfApp, #gfGloopyApp) .cd-vghost { font-size: 17.5px; }
 html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec { padding-top: 16px; }
 html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { width: 40px; height: 40px; }
 @media (prefers-reduced-motion: no-preference) { .cd-vcar { animation: cdVcar 1.1s steps(1) infinite; } @keyframes cdVcar { 50% { opacity: 0; } } }
-@media (prefers-reduced-motion: reduce) { .cd-vwave i { height: 30% !important; transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(#gfApp, #gfGloopyApp) .cd-vwave i { height: 30% !important; transition: none; } }
 #gfApp .cd-voiceline { margin: 6px 8px 0; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; }
 #gfApp .cd-voiceline.is-rec { color: #b42318; font-weight: 600; }
 #gfApp .cd-voiceline.is-err { color: #b42318; }

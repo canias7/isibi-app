@@ -262,7 +262,9 @@
         const g = await call(path()); if (R !== r || r.ended || g.status !== 200 || !g.data) return;
         const p = { ...g.data.project, ...(here ? { here: true } : {}) }, all = g.data.events || [];
         if (p.status === 'running' || (g.data.queue || []).length) { r.running = p.status === 'running'; return; }
-        setCard(L.cardOf(p, all));
+        const c = r.card && r.card.id; setCard(L.cardOf(p, all));
+        // (The chat beside the talk shows what the work ended with, and its card.)
+        if (was || r.work || (r.card && r.card.id) !== c) X.reload(r.id);
         if (r.card || !r.work) return;
         const w = r.work; r.work = null; r.reports.push({ report: outcome(all, w) });
       } catch (e) { /* the next look */ } finally { r.looking = false; paint(); }

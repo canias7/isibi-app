@@ -1197,7 +1197,7 @@
     // (A talk's last lines stay in the chat while a job runs, which is read again only at its end.)
     keep: (id, l) => { if (l.length && S.project && S.project.id === id) { S.events = [...(S.events || []), ...l]; draw(); } },
     look: () => { if (S.root && !S.root.hidden) draw(); },
-    reload: (id) => { if (S.project && S.project.id === id && !S.running && !S.sending) reloadChat(id); },
+    reload: (id) => { if (!S.project || S.project.id !== id) return; if (S.running || S.sending) S.mvDue = id; else reloadChat(id); }, // (asked for while a job runs: loaded as it ends)
     open: (g) => { const r = document.getElementById('gfGloopyApp'), t = [...document.querySelectorAll('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"]')].find((x) => x.getClientRects().length); if (r && r.hidden && t) t.click(); if (window.CoderPage && window.CoderPage.cur) window.CoderPage.close(); if (!S.project || S.project.id !== g.id) GL.openOne(g.id); },
     pick: () => ({ ...(S.pick ? { model: S.pick.model, effort: S.pick.effort } : {}), tz: deviceZone() }),
     saveSound: async (g, sound) => { const m = mateNow(g.id) || g, here = g.where === 'local' || g.here, H = window.gfLocalGloopys, r = here && H ? await H.edit(g.id, { sound }).catch(() => null) : await call('/gloopy/chats/' + encodeURIComponent(g.id), { method: 'POST', body: JSON.stringify({ sound }) }); if (!r || r.error || (r.status && r.status !== 200)) return (r && (r.error || (r.data && r.data.error))) || 'That could not be saved.'; m.sound = sound; if (S.project && S.project.id === g.id) S.project.sound = sound; return true; },
@@ -5869,6 +5869,7 @@
       // job's end asks again.
       if (!GLOOPY && fresh.some(schedStep)) setTimeout(() => { if (S.project && S.project.id === id) loadChatSched(id); }, SCHED_LOOK_MS);
       if (justEnded) loadChatSched(id);
+      if (GLOOPY && !S.running && S.mvDue === id) { S.mvDue = ''; reloadChat(id); }
       // THE ANSWER IS SHOWN, THE TURN IS BEING SAVED (2026-11-15: the box was freed only ~4 s after the answer, once the commit,
       // push and checks were done): the box is free now (S.ending); a message sent meanwhile waits in line and goes out
       // right after the save, by itself (the Worker's queue). "Pushed to the branch" comes when a push is done.
@@ -7104,7 +7105,8 @@
     // A CARD YOU ANSWERED IS CLOSED (live test, 2026-11-12: its answer was taken, the message after it failed, and the card
     // looked open again): in Gloopy's chat, only the one Gloopy is waiting on is open.
     const waitedOn = (e) => !GLOOPY || !e.id || !S.project || (S.project.pending && S.project.pending.id === e.id);
-    const cardOpen = (i, e) => !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user') && !expiredOf(i, e) && waitedOn(e);
+    // (Words said in a voice talk do not answer a card.)
+    const cardOpen = (i, e) => !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user' && !x.voice) && !expiredOf(i, e) && waitedOn(e);
     // ONE ORDER'S EVENTS (live test, 2026-11-13: a later order's "Not paid" showed on an earlier, cancelled order's card, and
     // that card hid the later order's own line): an order runs from the card filled in for it (its pay event) to the next.
     const orderAfter = (i) => { const k = S.events.findIndex((x, j) => j > i && x.type === 'pay'); return S.events.slice(i + 1, k < 0 ? S.events.length : k); };
