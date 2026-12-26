@@ -154,6 +154,15 @@ const CASES = {
     if (/offline\.html/.test(url())) { await js(any(), "document.getElementById('again').click()"); await until(() => js(any(), "!!document.querySelector('.gf-item[data-chat=c1]')"), "the page from there"); o.again = true; }
   },
 
+  /** Reload in the menu on the app's own "can't reach" page (hunt-19-reload.test.mjs): Go Farther is tried again. */
+  async reload(o, h) {
+    const { js, until, wait, server, win } = h, any = () => win() && win().webContents, url = () => any().getURL(), { Menu } = require("electron");
+    const pick = () => { for (const m of Menu.getApplicationMenu().items) for (const i of (m.submenu ? m.submenu.items : [])) if (i.label === "Reload") i.click(); };
+    await until(() => /offline\.html/.test(url()) && win().isVisible(), "the page that says it", 15000);
+    pick(); await wait(1500); o.still = /offline\.html/.test(url());
+    server.mode = ""; pick(); o.back = !!(await until(() => js(any(), "!!document.querySelector('.gf-item[data-chat=c1]')"), "Coder", 12000).catch(() => null));
+  },
+
   /** The voice view crashes: nothing is left over the screen, and what it was doing stops. */
   async voicecrash(o, h) {
     const { js, until, wait, click, win, over } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", p = await ready(h);

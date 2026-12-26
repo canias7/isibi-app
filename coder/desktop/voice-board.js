@@ -44,7 +44,8 @@ function boardText(chats, opts) {
   return b.map(line).join("\n");
 }
 
-const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+// (Names in any language, an accent said or not: only the letters a to z were kept, so "Отчёт" matched nothing. 2026-12-26.)
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f’']/g, "").normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 const THIS = /^(this|this one|this chat|the open chat|the current chat|current|current chat|here|the one open|open chat)$/;
 /**
  * Which chat the person means. `q`: an id, "this chat", or a name as said. → { chat, title } | { ambiguous: [titles] } |

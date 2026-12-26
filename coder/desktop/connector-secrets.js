@@ -3,20 +3,14 @@
 // each time a connector on this computer starts (container/connector-secret-env.mjs hideSecretsOn, the same rule). Everything
 // else in the file is kept as it is.
 "use strict";
-const fs = require("fs");
 const path = require("path");
+const { readSettings, writeSettings } = require("./keep-file.js");
 
 const KEY = "hideSecretsFromConnectors";
 
 function makeConnectorSecrets({ home }) {
   const file = path.join(home, ".coder", "settings.json");
-  const read = () => {
-    if (!fs.existsSync(file)) return {};
-    let j = null;
-    try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { j = null; }
-    if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("~/.coder/settings.json could not be read as settings: fix it first, so nothing in it is lost.");
-    return j;
-  };
+  const read = () => readSettings(file);
   return {
     /** → { hide } */
     get() { try { return { hide: read()[KEY] !== false }; } catch (e) { return { hide: true, error: String(e.message || e) }; } },
@@ -26,8 +20,7 @@ function makeConnectorSecrets({ home }) {
       if (typeof c.hide !== "boolean") throw new Error("Say on or off.");
       const j = read();
       if (c.hide) delete j[KEY]; else j[KEY] = false;
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(j, null, 2) + "\n");
+      writeSettings(file, j);
       return { hide: j[KEY] !== false };
     },
   };

@@ -141,7 +141,7 @@ test("LD3 in the browser: /btw, /add-dir, /goal and /loop in a local chat", skip
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/turn"));
     const t1 = (await turns(p))[0];
     assert.equal(t1.text, "the cart tests pass");
-    assert.deepEqual(t1.goal, { condition: "the cart tests pass" });
+    assert.equal(t1.goal.condition, "the cart tests pass"); assert.ok(t1.goal.at > 0);
     assert.deepEqual(t1.rules.dirs, ["/Users/ana/shared"], "the working folder goes with the turn");
     await p.waitForSelector(".cd-goalbar");
     await shot(p, "2-goal");

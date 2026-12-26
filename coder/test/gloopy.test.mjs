@@ -2812,7 +2812,7 @@ test("GL61 (2026-11-09) files on Mate's machine, for real: the owner's attachmen
 test("GL62 (2026-11-09) on the page: in Mate's chat the clip attaches documents too (sent to the Worker at once, shown as chips until the message goes); a message shows its files; a file Mate made is a card with Download, saved as a file, never opened in the page", async () => {
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(ui, /accept="' \+ \(GLOOPY \? 'image\/png,image\/jpeg,image\/webp,image\/gif,\.pdf,\.doc,\.docx,\.xls,\.xlsx,\.ppt,\.pptx,/);
-  assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files', \{ method: 'PUT', raw: f \}\);/);
+  assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(chat\.id\) \+ '\/files', \{ method: 'PUT', raw: f \}\);/);
   assert.match(ui, /\.\.\.\(raw \? \{ 'content-type': raw\.type \|\| 'application\/octet-stream', 'x-file-name': encodeURIComponent\(raw\.name \|\| 'file'\) \}/);
   assert.match(ui, /if \(\(S\.attach \|\| \[\]\)\.some\(\(f\) => f\.up\)\) return note\('Wait for the file to finish attaching\.'\);/);
   assert.match(ui, /\.\.\.\(att\.length \? \{ files: att\.map\(\(f\) => f\.id\) \} : \{\}\)/);
@@ -4042,7 +4042,7 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
   // 20 files with one message, as the Worker takes (Grok Bot's 20).
   const F = await import("../src/gloopy-files.mjs");
   assert.equal(F.ATTACH_MAX, 20);
-  assert.match(ui, /if \(\(S\.attach \|\| \[\]\)\.length >= 20\) \{ note\('At most 20 files with one message\.'\); break; \}/);
+  assert.match(ui, /if \(has\(\)\.length >= 20\) \{ note_\('At most 20 files with one message\.'\); break; \}/);
   // The schedules card: each task; Edit starts the words in the box; Delete asks first; each run as it went.
   assert.match(ui, /\(x\.task \? '<span class="cd-sched-task">' \+ esc\(x\.task\) \+ '<\/span>' : ''\)/);
   assert.match(ui, /data-sched-edit="' \+ esc\(x\.name\) \+ '">Edit<\/button>/);

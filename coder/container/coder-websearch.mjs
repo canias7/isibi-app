@@ -439,11 +439,12 @@ export async function withTitles(facts, titles) {
   const t = (u) => (typeof got[u] === "string" && got[u].trim() ? got[u].replace(/\s+/g, " ").trim().slice(0, 500) : "");
   return { ...facts, results: facts.results.map((k) => (k && typeof k === "object" && Array.isArray(k.content) ? { ...k, content: k.content.map((l) => (l.title === l.url && t(l.url) ? { ...l, title: t(l.url) } : l)) } : k)) };
 }
-/** The <title> of a page's start (HTML entities for the common few decoded), or "". */
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "\u2013", mdash: "\u2014", lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201c", rdquo: "\u201d", hellip: "\u2026", middot: "\u00b7", bull: "\u2022", laquo: "\u00ab", raquo: "\u00bb", copy: "\u00a9", reg: "\u00ae", trade: "\u2122" };
+/** The <title> of a page's start (HTML entities for the common few decoded, each once), or "". */
 export function titleOf(html) {
   const m = /<title[^>]*>([\s\S]*?)<\/title\s*>/i.exec(String(html || ""));
   if (!m) return "";
-  return m[1].replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 31 && c < 0x110000 ? String.fromCodePoint(c) : " "; }).replace(/\s+/g, " ").trim().slice(0, 500);
+  return m[1].replace(/<[^>]*>/g, "").replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (all, n, x, name) => { if (name) return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : all; const c = n ? Number(n) : parseInt(x, 16); return c > 31 && c < 0x110000 ? String.fromCodePoint(c) : " "; }).replace(/\s+/g, " ").trim().slice(0, 500);
 }
 export async function runWebSearch(send, { model = "", effort = "", args = {}, now = () => Date.now(), titles = null } = {}) {
   const t0 = now();

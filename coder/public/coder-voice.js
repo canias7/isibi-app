@@ -121,20 +121,24 @@
    */
   function recorder(onLevel, o) {
     const opt = o || {};
-    let stream = null, rec = null, ctx = null, raf = 0, chunks = [], t0 = 0, peak = 0, meterOk = false, done = null, type = '', stopT = 0;
+    let stream = null, rec = null, ctx = null, raf = 0, chunks = [], t0 = 0, peak = 0, meterOk = false, done = null, type = '', stopT = 0, ended = null;
     const close = () => {
       if (raf) cancelAnimationFrame(raf); raf = 0;
       if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
       if (ctx) { try { ctx.close(); } catch (e) { /* closed */ } } ctx = null;
     };
+    // (Never more than the ten minutes it may be: a sleeping tab stops it late, and the whole of it was refused. 2026-12-26.)
+    const secs = () => Math.min(MAX_MS / 1000, Math.max(1, Math.ceil((Date.now() - t0) / 1000)));
     const mime = () => ((rec && rec.mimeType) || type || 'audio/webm').split(';')[0];
     const finish = () => {
       clearTimeout(stopT);
       const blob = new Blob(chunks, { type: mime() }); chunks = [];
       // HEARD (audit, 2026-12-12): the meter decides only when it really ran (a suspended AudioContext reads flat 0 and used to
       // throw real recordings away); otherwise the recording's size does.
-      const r = { blob, seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)), heard: meterOk ? peak > 0.008 : blob.size >= 1000 };
-      close(); const d = done; done = null; if (d) d(r);
+      const r = { blob, seconds: secs(), heard: meterOk ? peak > 0.008 : blob.size >= 1000 };
+      close(); const d = done; done = null; if (d) return d(r);
+      // (It stopped by itself: the microphone was unplugged. What it heard is kept for stop(). 2026-12-26.)
+      ended = r; if (opt.onEnded) opt.onEnded();
     };
     return {
       async start() {
@@ -160,6 +164,7 @@
       },
       stop() {
         return new Promise((res) => {
+          if (ended) { const r = ended; ended = null; return res(r); }
           if (!rec || rec.state === 'inactive') { close(); return res(null); }
           done = res;
           // (A recorder that never says it stopped: what was recorded is used after 3 seconds, so the box never sticks.)
@@ -167,8 +172,8 @@
           try { rec.stop(); } catch (e) { finish(); }
         });
       },
-      cancel() { done = null; clearTimeout(stopT); try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch (e) { /* stopped */ } chunks = []; close(); },
-      snapshot() { return chunks.length ? { blob: new Blob(chunks.slice(), { type: mime() }), seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)) } : null; },
+      cancel() { done = null; ended = null; clearTimeout(stopT); try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch (e) { /* stopped */ } chunks = []; close(); },
+      snapshot() { return chunks.length ? { blob: new Blob(chunks.slice(), { type: mime() }), seconds: secs() } : null; },
       get ms() { return t0 ? Date.now() - t0 : 0; },
     };
   }

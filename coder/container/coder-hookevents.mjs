@@ -119,10 +119,13 @@ export const gitRemoveScript = (path) => "git -C " + shq(path) + " rev-parse --g
  * context's "i:<file>" pieces that are instruction files (Coder's CODER.md, CLAUDE.md, CLAUDE.local.md and the rules folders),
  * each `{ file_path, memory_type, load_reason }`. `root`: the repository's folder, for the full path.
  */
-export function instructionFiles(pieces, root, reason = "session_start") {
+export function instructionFiles(pieces, root, reason = "session_start", home = "") {
   const out = [];
   for (const p of Array.isArray(pieces) ? pieces : []) {
     const name = String((p && p.key) || "").startsWith("i:") ? String(p.key).slice(2) : "";
+    // (The person's own, ~/.coder/CODER.md and ~/.coder/rules/, whose pieces are named otherwise: memory_type User.)
+    const own = home && !isInstructionFile(name) ? /^THE OWNER'S PERSONAL [^\n]*\(in ~\/(\.coder\/(?:CODER\.md|rules\/[^\n]+?\.md)) on this computer/.exec(String((p && p.text) || "").trim()) : null;
+    if (own) { const h = String(home).replace(/[\\/]+$/, ""), sep = h.includes("\\") ? "\\" : "/"; out.push({ file_path: h + sep + own[1].split("/").join(sep), memory_type: "User", load_reason: reason }); continue; }
     if (!isInstructionFile(name)) continue;
     out.push({ file_path: fullPath(name, root), memory_type: memoryType(name), load_reason: reason });
   }

@@ -64,7 +64,7 @@ export function checkScreenAsk(a) {
   if (["move", "click", "double_click", "right_click", "drag", "scroll"].includes(action)) out.at = point(x.x, x.y, AI_VIEW);
   if (action === "drag") out.to = point(x.to_x, x.to_y, AI_VIEW, "to_x and to_y");
   if (action === "scroll") { out.up = x.direction === "up"; out.n = Math.max(1, Math.min(20, Math.round(Number(x.amount) || 5))); }
-  if (action === "type") { if (typeof x.text !== "string" || !x.text) throw new Error("give text: what to type"); out.text = x.text.replace(/\r\n?/g, "\n").slice(0, 5000); }
+  if (action === "type") { if (typeof x.text !== "string" || !x.text) throw new Error("give text: what to type"); out.text = x.text.replace(/\r\n?/g, "\n"); if (out.text.length > 5000) throw new Error("the text is over 5,000 characters: nothing was typed. Type it in parts, or make it a file and open that"); }
   if (action === "key") { out.key = String(x.key || ""); out.x = xKey(out.key); if (!out.x) throw new Error("give key: one key like Enter, Escape, Tab, ArrowDown, or a shortcut like Control+S"); }
   if (action === "wait") out.ms = Math.round(1000 * Math.max(0.2, Math.min(15, Number(x.seconds) || 2)));
   if (action === "open") {

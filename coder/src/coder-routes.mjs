@@ -335,6 +335,7 @@ import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix, unwatchGone, dropWaitingFixes } from "./coder-mentions.mjs";
 import { pullRefOf } from "../container/coder-prref.mjs";
+import { mentionedPaths } from "../container/coder-text.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone } from "./coder-push.mjs";
@@ -362,7 +363,7 @@ import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, co
 import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, toolPermission, modeOf, permissionOn, permissionLabel } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
-import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
+import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl, sharedHtml } from "./coder-artifacts.mjs";
 import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
@@ -720,16 +721,10 @@ export async function readEnv(env, bucket, uid, repo) {
     return { script: String(v.script || ""), vars: v.vars && typeof v.vars === "object" ? v.vars : {}, secrets: (Array.isArray(v.secrets) ? v.secrets : []).map(normSecret).filter(Boolean), network: normNetwork(v.network) };
   } catch { return none; }
 }
-/** A path's end without the full stop, comma or unmatched bracket of the sentence around it (as tidyPath in container/coder-agent.mjs). */
-function tidyPath(p) {
-  p = String(p).replace(/[.,]+$/, "");
-  for (const [o, c] of [["(", ")"], ["[", "]"]]) while (p.endsWith(c) && p.split(c).length > p.split(o).length) p = p.slice(0, -1).replace(/[.,]+$/, "");
-  return p;
-}
 /** @path mentions in a message, as a note for Coder. */
 export function fileMentions(text) {
-  // The same paths Coder's machine reads into the message (mentionedPaths in container/coder-agent.mjs); "@src/" is a folder.
-  const paths = [...new Set([...String(text).matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1])).filter((p) => p && !p.split("/").includes("..")))].slice(0, 100);
+  // The same paths Coder's machine reads into the message (container/coder-text.mjs); "@src/" is a folder.
+  const paths = mentionedPaths(text);
   return paths.length ? "\n\n(The owner pointed at these files: " + paths.join(", ") + ".)" : "";
 }
 // SEVERAL CHATS AT ONCE (owner, 2026-11-05: "no limit"): each chat has its own
@@ -1980,6 +1975,11 @@ export function leftOutNote(left) {
     (list.some((x) => x.kind === "repo" || !what[x.kind]) ? "; to save a folder's files, remove its .git." : ".");
 }
 
+/** A GitHub login no longer points to this account; one that another account connected since stays that account's. */
+async function dropLogin(bucket, uid, login) {
+  const key = loginKey(login), rec = await getJson(bucket, key, null);
+  if (typeof bucket.delete === "function" && (!rec || rec.uid === uid)) await bucket.delete(key);
+}
 /** GitHub's code turned into the owner's saved connection; false when GitHub would not give a token. */
 async function finishGithub(env, bucket, uid, code, fetchFn) {
   try {
@@ -1988,7 +1988,7 @@ async function finishGithub(env, bucket, uid, code, fetchFn) {
       const login = me.ok && me.data ? String(me.data.login || "") : "";
       // A different GitHub account than before: the old login no longer points here (the audit).
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
-      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase() && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
+      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase()) await dropLogin(bucket, uid, before.login);
       await saveConnection(env, bucket, uid, tok, login);
       // (Who they are on GitHub, for the co-author line on Coder's commits: audit M-d-20.)
       if (me.ok && me.data && coAuthorOf({ id: me.data.id, login })) await putJson(bucket, "coder/" + uid + "/github-who.json", { id: Number(me.data.id), login, name: String(me.data.name || "") });
@@ -2050,7 +2050,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "artifact-files" && parts.length >= 4 && request.method === "GET") return serveArtifactFile(env, bucket, unescaped(parts[1]), parts[2], parts[3], parts.slice(4).join("/") + (url.pathname.endsWith("/") && parts.length > 4 ? "/" : ""), (u) => artifactsOf(bucket, u));
   if (parts[0] === "artifact-asset" && parts.length === 4 && request.method === "GET") return serveArtifactAsset(bucket, unescaped(parts[1]), parts[2], parts[3]);
   if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") { const u = unescaped(parts[1]), one = PAGE_ID_RE.test(parts[2]) && /^[\w-]{1,80}$/.test(u) ? (await artifactsOf(bucket, u)).find((x) => x.id === parts[2]) : null; if (one && one.public === true && (await servedWithFiles(bucket, u, one))) { const to = await filesAddress(env, u, one.id, { pub: true }); if (to && url.searchParams.get("k") === to.split("/k.")[1].split("/")[0]) return Response.redirect(to, 302); } }
-  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") return servePublicArtifact(env, bucket, unescaped(parts[1]), parts[2], url);
+  if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") return servePublicArtifact(env, bucket, unescaped(parts[1]), parts[2], url, async () => sharedHtml(bucket, unescaped(parts[1]), (await artifactsOf(bucket, unescaped(parts[1]))).find((x) => x.id === parts[2])));
   // ── WHAT A PAGE'S OWN LINK SHOWS (owner, 2026-11-30; gofarther.dev/page/<link>): a public page for anyone, a private one only
   // for its owner, signed in and in CODER_USERS (the same checks as below); anyone else gets the same plain "not there". ──
   if (parts[0] === "page-link" && parts.length === 2 && request.method === "GET") return pageLinkInfo(env, bucket, parts[1], async () => {
@@ -2313,7 +2313,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (what === "disconnect" && request.method === "POST") {
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
-      if (before && before.login && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
+      if (before && before.login) await dropLogin(bucket, uid, before.login);
       await forgetConnection(bucket, uid);
       return json({ ok: true });
     }
@@ -2571,6 +2571,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (kind === "dirs") {
       const d = String(body.add ?? body.remove ?? "").trim();
       if (body.add !== undefined && dirProblem(d, sc)) return json({ error: dirProblem(d, sc) }, 400);
+      // (Full: said, never the first one dropped for it.)
+      if (body.remove === undefined) { const was = (await rulesOf(bucket, uid, r)).dirs; if (was.length >= DIRS_MAX && !was.includes(d)) return json({ error: "You can add at most " + DIRS_MAX + " folders. Remove one first." }, 400); }
       const rules = await changeRules(bucket, uid, r, "dirs", [d], { remove: body.remove !== undefined });
       // (A folder added while Coder works counts from its next step, as Claude Code's /add-dir does: audit M-r2-40.)
       await tellRunning(r, rules);
@@ -2580,6 +2582,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (A rule Claude Code would skip as malformed is refused in its words; one it keeps but that never matches, a rule on
     // the command itself, Bash(command:…), or one naming no known tool, is saved with its warning, as Claude Code does.)
     if (ruleProblem(rule)) return json({ error: ruleProblem(rule) }, 400);
+    if (rule.length > 400) return json({ error: "A rule can have at most 400 characters. This one has " + rule.length.toLocaleString("en-US") + "." }, 400);
     if (!ruleSaved(rule)) return json({ error: "Coder knows rules like Bash(npm test *), Bash(git push *), Bash(run_in_background:true), Bash, WebFetch(domain:example.com), WebFetch, Read(./.env), Edit(src/**), Read, Edit, Write, Grep, Glob or Monitor" }, 400);
     // (A full list: said, and nothing changed; the rule stays where it was.)
     if (body.remove === undefined) { const was = await rulesOf(bucket, uid, r); if (was[kind].length >= RULES_MAX && !was[kind].includes(rule)) return json({ error: rulesFull(kind) }, 400); }
@@ -3358,7 +3361,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const blankText = att.files.length ? "(see the attached file" + (att.files.length > 1 ? "s" : "") + ")" : "(see the picture)";
       if (!text && !pics.images.length && !att.files.length && !wake && !takeUp) return json({ error: "write something first" }, 400);
       const maxText = body.fromGithub === true && body.long === true ? MAX_JOB_TEXT : MAX_TEXT;
-      if (text.length > maxText) return json({ error: "the message is over " + maxText + " characters" }, 413);
+      if (text.length > maxText) return json({ error: "The message is over " + maxText.toLocaleString("en-US") + " characters. Send it in parts, or attach it as a file." }, 413);
       if (shell && body.fromQueue !== true) await rememberShell(bucket, uid, meta.repo, shell).catch(() => {});
       // (The chat as it is now: another message may have started while this one was read.)
       meta = (await getJson(bucket, metaKey, null)) || meta;
@@ -3598,7 +3601,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (The first job after a /clear: its clear hooks run on the machine. Batch 6, MISS-61.)
       const clearOn = meta.sessionClear ? { cleared: true } : {};
       // (/goal: the chat's active goal, checked at the end of the job's turns: container/coder-goal.mjs.)
-      if (meta.goal && typeof meta.goal.condition === "string" && !review && body.fromGithub !== true) clearOn.goal = { condition: meta.goal.condition };
+      if (meta.goal && typeof meta.goal.condition === "string" && !review && body.fromGithub !== true) clearOn.goal = { condition: meta.goal.condition, at: Number(meta.goal.at) || 0 };
       // (A turn taken up again: the paused job's record and the owner's answer, and the messages that waited for its card.)
       // (Not one queued for later: it waits for the turn's end, M-d-12.)
       const takeUpOn = takeUp ? { resume: { ...takeUp.rec, answer: takeUp.ans }, queued: (await queuedP).filter((q) => q && !q.shell && !q.later && typeof q.text === "string").map((q) => ({ qid: q.qid, text: q.text, at: q.at })) } : {};
@@ -4828,6 +4831,7 @@ export async function handleCoder(request, env, ctx, deps) {
       let was = "";
       const { next, res } = await changeMeta(bucket, metaKey, (cur) => { was = cur.goal && typeof cur.goal.condition === "string" ? cur.goal.condition : ""; return { ...cur, goal: null }; });
       if (res) return res;
+      if (next.status === "running") await post("/rules", { project: id, goal: null }).catch(() => null);
       return json({ ok: true, cleared: was, project: next });
     }
     const g = parseGoalCmd("/goal " + String(body.condition || ""));
@@ -4835,6 +4839,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const goalAt = Date.now();
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, goal: { condition: g.condition, at: goalAt, turns: 0, tokens: 0, reason: "" } }));
     if (res) return res;
+    if (next.status === "running") await post("/rules", { project: id, goal: { condition: g.condition, at: goalAt } }).catch(() => null);
     return json({ ok: true, project: next });
   }
   // /autocompact (Claude Code's; applied to this chat from its next message on).
@@ -5113,7 +5118,7 @@ async function startGloopy(g) {
   if (attached.length !== asked.length) return json({ error: "One of those files is gone: attach it again." }, 400);
   if (!text && !pics.images.length && !attached.length && !woke) return json({ error: "write something first" }, 400);
   // (What a group's member is given holds what several of them said: mate-core.mjs keeps it to GROUP_WORDS_MAX and a few notes.)
-  if (text.length > (body.fromGroup ? GROUP_WORDS_MAX + MAX_TEXT : MAX_TEXT) && !lineRec) return json({ error: "the message is over " + MAX_TEXT + " characters" }, 413);
+  if (text.length > (body.fromGroup ? GROUP_WORDS_MAX + MAX_TEXT : MAX_TEXT) && !lineRec) return json({ error: "The message is over " + MAX_TEXT.toLocaleString("en-US") + " characters." }, 413);
   // THE SAME MESSAGE AGAIN (live test, 2026-11-12): answered as its first copy was, never started twice.
   const mid = cleanMid(body.mid);
   if (mid) { const same = await sameMessage(bucket, metaKey, meta, mid); if (same.done) return same.done; meta = same.meta; }
@@ -6411,11 +6416,11 @@ async function gloopyJobFile(request, env, bucket, put) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid) return json({ error: "not allowed" }, 403);
   if (put) {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > FILE_OUT_MAX) return json({ error: "That file is over " + FILE_OUT_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, FILE_OUT_MAX);
+    if (!bytes) return json({ error: "That file is over " + FILE_OUT_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes: new Uint8Array(await request.arrayBuffer()), dir: "out" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "out" });
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, id: r.id, name: r.name, size: r.size });
   }
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -6463,9 +6468,9 @@ async function gloopyJobBackup(request, env, bucket, put, part) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid || !["work", "browser"].includes(part)) return json({ error: "not allowed" }, 403);
   if (put) {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > (part === "work" ? WORK_MAX : BROWSER_MAX)) return json({ error: "too big to keep" }, 413);
-    const r = await keepBackup(env, bucket, uid, part, new Uint8Array(await request.arrayBuffer()));
+    const bytes = await bodyUpTo(request, part === "work" ? WORK_MAX : BROWSER_MAX);
+    if (!bytes) return json({ error: "too big to keep" }, 413);
+    const r = await keepBackup(env, bucket, uid, part, bytes);
     return r.error ? json({ error: r.error }, 400) : json(r);
   }
   const got = await readBackup(env, bucket, uid, part);
@@ -6619,11 +6624,11 @@ async function gloopyFiles(g) {
   const { request, bucket, uid, url } = g;
   const sub = url.pathname.split("/").filter(Boolean)[5] || "";
   if (request.method === "PUT") {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > FILE_IN_MAX) return json({ error: "That file is over " + FILE_IN_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, FILE_IN_MAX);
+    if (!bytes) return json({ error: "That file is over " + FILE_IN_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes: new Uint8Array(await request.arrayBuffer()), dir: "in" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "in" });
     return r.error ? json({ error: r.error }, r.error.includes("MB") ? 413 : 400) : json({ ok: true, file: { id: r.id, name: r.name, size: r.size, dir: r.dir } });
   }
   // A PREVIEW (the audit, 2026-11-10): the signed address that shows a PDF or a picture in the chat, for 10 minutes.
@@ -6862,8 +6867,10 @@ async function gloopyTakeOver(g) {
   // you have control: run on Gloopy's computer as its own commands are, and kept so Gloopy is told at its next message.
   if (typeof body.command === "string") {
     if (meta.status === "running") return json({ error: "Mate is working. Stop it first." }, 409);
-    const command = body.command.trim().slice(0, 2000);
+    const command = body.command.trim();
     if (!command) return json({ error: "Type a command." }, 400);
+    // (Said, never cut: half a command could do something else.)
+    if (command.length > 2000) return json({ error: "That command is too long: 2,000 characters at most." }, 400);
     let r = null;
     try { r = await post("/gloopy/run", { project: id, command }); } catch { r = null; }
     const out = r ? await r.json().catch(() => null) : null;

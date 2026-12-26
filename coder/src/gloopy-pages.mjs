@@ -53,6 +53,7 @@ export const ARTIFACT_CSP = [
 import { placeShut } from "./team-place.mjs";
 import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath, dbConfigProblem, rulesOf, dbRuleGate, readableDocs } from "./coder-artifact-db.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { bodyUpTo } from "./host-cloud.mjs";
 import { withLive } from "./mate-live.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
@@ -77,7 +78,7 @@ async function getJson(bucket, key, fallback) {
 export async function readPages(bucket, uid, ns = "gloopy") {
   return cleanPages(await getJson(bucket, listKey(uid, ns), []), ns);
 }
-const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
+const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(p.linkN ? { linkN: p.linkN } : {}), ...(nsOf(ns) === "gloopy" && Array.isArray(p.pastLinks) ? { pastLinks: p.pastLinks } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
 /** The list changed as it is at that moment (a page published, linked and deleted at once all hold. 2026-12-25). */
 const changePages = (bucket, uid, ns, fn) => updateJson(bucket, listKey(uid, ns), (l) => fn(cleanPages(l, ns)), { fallback: [], tries: 12 });
 
@@ -164,13 +165,14 @@ export async function servePageFile(env, bucket, uid, id, url, now = Date.now(),
 // ── A PUBLIC LINK (Coder's artifacts, 2026-11-23; Claude Code: "You can share it with a public link") ──────────────────
 
 /** The signed part of an artifact's public link: it works while the artifact is marked public, and never expires on its own. */
-export async function publicPass(env, uid, id) {
+// (`page`, its row: `linkN` counts the times it was made private, so each time it is public again the link is a new one. 2026-12-26.)
+export async function publicPass(env, uid, id, page = null) {
   const k = (await placeShut(env, uid, { shared: true })) ? null : await passKey(env);
-  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("public:artifacts:" + uid + ":" + id))) : "";
+  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("public:artifacts:" + uid + ":" + id + (page && page.linkN ? ":" + page.linkN : "")))) : "";
 }
 /** An artifact's public link (whole, with the site's address), or "" when Coder's key is not set. */
-export async function publicAddress(env, uid, id) {
-  const t = await publicPass(env, uid, id);
+export async function publicAddress(env, uid, id, page = null) {
+  const t = await publicPass(env, uid, id, page);
   const origin = String((env && (env.APP_ORIGIN || env.CODER_PUBLIC_URL)) || "https://gofarther.dev").replace(/\/+$/, "");
   return t ? origin + "/api/coder/artifact/" + encodeURIComponent(uid) + "/" + id + "?k=" + t : "";
 }
@@ -178,20 +180,21 @@ export async function publicAddress(env, uid, id) {
  * AN ARTIFACT, OPENED FROM ITS PUBLIC LINK (no sign-in): only while it is marked public (taking the link away turns it
  * off), with the artifacts' rules (ARTIFACT_CSP); anything wrong is a plain "not found".
  */
-export async function servePublicArtifact(env, bucket, uid, id, url) {
+export async function servePublicArtifact(env, bucket, uid, id, url, shared = null) {
   const nope = () => new Response("This page is not shared, or no longer exists.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const given = String(url.searchParams.get("k") || "");
   if (!PAGE_ID.test(id) || !uid || !/^[\w-]{1,80}$/.test(uid) || !given) return nope();
-  const want = await publicPass(env, uid, id);
+  const p = (await readPages(bucket, uid, "artifacts")).find((x) => x.id === id);
+  const want = await publicPass(env, uid, id, p);
   if (!want || want.length !== given.length) return nope();
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
   if (diff) return nope();
-  const p = (await readPages(bucket, uid, "artifacts")).find((x) => x.id === id);
   if (!p || p.public !== true) return nope();
   const o = await bucket.get(fileKey(uid, id, "artifacts"));
   if (!o) return nope();
-  const page = await withCapabilities(env, bucket, uid, id, await o.text());
+  // (`shared`: the HTML of the one version its owner shares, when that is not the newest.)
+  const page = await withCapabilities(env, bucket, uid, id, (shared && (await shared())) || (await o.text()));
   return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": page.csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store" } });
 }
 
@@ -223,29 +226,38 @@ export const DOWNLOAD_SCRIPT = "<script>(function(){function dl(n,d,m){return ne
   "window.claude=Object.assign(window.claude||{},{download:dl})})();</script>";
 /** What a page's database may hold. */
 export const DB_DOCS_MAX = 1000, DB_BYTES_MAX = 1024 * 1024, DB_DOC_MAX = 64 * 1024;
-const DB_NAME = /^[\w.-]{1,64}$/;
+const DB_NAME = /^(?!__proto__$)[\w.-]{1,64}$/;
 const dbKey = (uid, id) => ["coder", uid, "artifacts", "db", id + ".json"].join("/");
 const appOrigin = (env) => String((env && (env.APP_ORIGIN || env.CODER_PUBLIC_URL)) || "https://gofarther.dev").replace(/\/+$/, "");
+async function artifactRow(bucket, uid, id) { const l = await getJson(bucket, listKey(uid, "artifacts"), []); return (Array.isArray(l) && l.find((x) => x && x.id === id)) || null; }
 /** The artifact's stored capabilities ({} when none). */
-export async function artifactCapabilities(bucket, uid, id) {
-  const l = await getJson(bucket, listKey(uid, "artifacts"), []);
-  const p = Array.isArray(l) ? l.find((x) => x && x.id === id) : null;
+export async function artifactCapabilities(bucket, uid, id, p = undefined) {
+  if (p === undefined) p = await artifactRow(bucket, uid, id);
   return p && p.capabilities && typeof p.capabilities === "object" && !Array.isArray(p.capabilities) ? p.capabilities : {};
 }
 /** The signed part of a page's database address (it works while the page declares db). */
-export async function dbPass(env, uid, id) {
+// (`page`, its row: `linkN` and `goneN` count the times it was made private and somebody was taken off it, so the address they
+// were given stops. A page open on gofarther.dev calls through its viewer, not by this address. 2026-12-26.)
+export async function dbPass(env, uid, id, page = null) {
+  const n = page ? [page.linkN || 0, page.goneN || 0] : [0, 0];
   const k = (await placeShut(env, uid, { shared: true })) ? null : await passKey(env);
-  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("db:artifacts:" + uid + ":" + id))) : "";
+  return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("db:artifacts:" + uid + ":" + id + (n[0] || n[1] ? ":" + n.join(".") : "")))) : "";
+}
+/** A script put first in a page: in its head, or, with none written, after its html tag or doctype. (2026-12-26: "<header" was
+ * taken for the head, and with no head the script went before the doctype, which draws the page in the browser's old mode.) */
+export function intoHead(html, script) {
+  const at = /<head(?:\s[^>]*)?>/i.exec(html) || /<html(?:\s[^>]*)?>/i.exec(html) || /^\s*<!doctype[^>]*>/i.exec(html), n = at ? at.index + at[0].length : 0;
+  return html.slice(0, n) + script + html.slice(n);
 }
 /** The page with what its capabilities need: { html, csp } (always the artifacts' rules, ARTIFACT_CSP). */
 export async function withCapabilities(env, bucket, uid, id, html) {
-  const caps = await artifactCapabilities(bucket, uid, id);
-  const inject = (h, script) => (/<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, (m) => m + script) : script + h);
+  const row = await artifactRow(bucket, uid, id), caps = await artifactCapabilities(bucket, uid, id, row);
+  const inject = intoHead;
   let out = html, csp = ARTIFACT_CSP;
   if (caps.downloads) out = inject(out, DOWNLOAD_SCRIPT);
   // (db too, live test 2026-12-02: its data/users/ rows go through the signed-in wrapper's bridge, window.claude._cap.)
   if (caps.db || Object.keys(caps).some((k) => LIVE_CAPABILITIES[k])) out = inject(out, BRIDGE_SCRIPT);
-  const t = caps.db ? await dbPass(env, uid, id) : "";
+  const t = caps.db ? await dbPass(env, uid, id, row) : "";
   if (t) {
     const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
     // (Rules, 2026-12-07: every call goes through the signed-in wrapper when it answers, so the rules (and the default: only the
@@ -300,13 +312,13 @@ export async function dbChange(bucket, uid, id, change) {
   }, { fallback: {}, tries: 12 });
   return r;
 }
-async function dbStep(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all, if_version, pinned }) {
+async function dbStep(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all, if_version, pinned, whole }) {
   // (query and batch, 2026-11-30: src/coder-artifact-db.mjs. A batch applies all its writes or none, in one save.)
   if (op === "batch") {
     const bad = batchProblem(writes);
     if (bad) return { error: bad };
     const mem = { all: JSON.parse(JSON.stringify(arguments[3].mem.all)) };
-    for (const [i, w] of writes.entries()) { const r = await dbStep(null, uid, id, { ...w, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
+    for (const [i, w] of writes.entries()) { const r = await dbStep(null, uid, id, { ...w, whole, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
     arguments[3].mem.all = mem.all;
     return { ok: true, written: writes.length };
   }
@@ -347,7 +359,9 @@ async function dbStep(bucket, uid, id, { op, collection, doc, data, query, write
   if (op === "set" && Object.values(data).some(isDel)) return { error: "set does not take {\"__delete__\": true}; use update to remove a field" };
   let one = op === "update" && col[doc] && typeof col[doc] === "object" ? { ...col[doc], ...data } : { ...data };
   if (op === "update") one = Object.fromEntries(Object.entries(one).filter(([, v]) => !isDel(v)));
-  if (enc.encode(JSON.stringify(one)).length > DB_DOC_MAX) return { error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" };
+  // (`whole`: the collection a type keeps its whole document, sheet or board in, one entry each: held to the database's own
+  // limit. At 64 KB a long document could be published and then never saved again. 2026-12-26.)
+  if (collection !== whole && enc.encode(JSON.stringify(one)).length > DB_DOC_MAX) return { error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" };
   const before = verOf(all, collection, doc);
   col[doc] = one; all[collection] = col;
   const version = bump(all, collection, doc, before);
@@ -364,11 +378,11 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   if (request.method === "OPTIONS") return dbAnswer({ ok: true });
   const given = String(url.searchParams.get("k") || "");
   if (!PAGE_ID.test(id) || !/^[\w-]{1,80}$/.test(uid) || !given) return dbAnswer({ error: "not found" }, 404);
-  const want = await dbPass(env, uid, id);
+  const row = await artifactRow(bucket, uid, id), want = await dbPass(env, uid, id, row);
   if (!want || want.length !== given.length) return dbAnswer({ error: "not found" }, 404);
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
-  const caps = await artifactCapabilities(bucket, uid, id);
+  const caps = await artifactCapabilities(bucket, uid, id, row);
   if (diff || !caps.db) return dbAnswer({ error: "not found" }, 404);
   // (Rules, 2026-12-07: this address has no sign-in, so it acts at "view" with no viewer id (owner: shared pages only read by
   // default; a rule with write "view" still opens a path); writes come through the signed-in wrapper; src/coder-artifact-db.mjs.)
@@ -381,12 +395,15 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   if (request.method === "GET") r = gate({ op: doc ? "get" : "list", collection, doc }).empty ? { ok: true, doc: null } : await dbChange(bucket, uid, id, { op: doc ? "get" : "list", collection, doc });
   else if (request.method === "DELETE") { const g = gate({ op: "delete", collection, doc }); r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, { op: "delete", collection, doc }); }
   else if (request.method === "PUT") {
-    const raw = (await request.text()).slice(0, DB_DOC_MAX + 1);
-    let data = null; try { data = JSON.parse(raw); } catch { data = null; }
+    const raw = await bodyUpTo(request, DB_BYTES_MAX);
+    if (!raw) return dbAnswer({ error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" }, 400);
+    let data = null; try { data = JSON.parse(new TextDecoder().decode(raw)); } catch { data = null; }
     const g = gate({ op: "set", collection, doc });
     r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, { op: url.searchParams.get("merge") ? "update" : "set", collection, doc, data });
   } else if (request.method === "POST") {
-    let b = null; try { b = JSON.parse((await request.text()).slice(0, DB_BYTES_MAX + 1)); } catch { b = null; }
+    const raw = await bodyUpTo(request, DB_BYTES_MAX);
+    if (!raw) return dbAnswer({ error: "one call takes at most 1 MB" }, 413);
+    let b = null; try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { b = null; }
     if (!b || (b.op !== "query" && b.op !== "batch")) return dbAnswer({ error: "POST takes { op: query | batch }" }, 400);
     if (isPrivatePath(b.collection) || (Array.isArray(b.writes) && b.writes.some((w) => w && isPrivatePath(w.collection)))) return dbAnswer({ error: "not found" }, 404);
     readCol = b.collection;

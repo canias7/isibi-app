@@ -6,6 +6,8 @@ import { teamsOn } from "./plan-config.mjs";
 export const messagesOn = (env) => !!env && String(env.CODER_MESSAGES || "").trim() === "on" && !!env.TEAM_ROOM && teamsOn(env);
 
 export const M = Object.freeze({
+  /** The longest thing a Mate's chat is sent: a little under what it takes (MAX_TEXT, coder-routes.mjs). */
+  askMax: 19_500,
   textMax: 8000, nameMax: 60, filesPer: 10, chain: 20,
   /** One file, and everything a team keeps in Messages. */
   fileMax: 25 * 1024 * 1024, teamBytes: 20 * 1024 * 1024 * 1024,

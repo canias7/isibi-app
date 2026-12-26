@@ -109,7 +109,8 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
   }
   async function shut(m) {
     await inside(m, "/off").catch(() => {});
-    for (let i = 0; i < 40 && (await alive(m)); i++) await new Promise((ok) => setTimeout(ok, 250));
+    // (Up to 8 seconds for its programs to end, and then all it still has to write: cut off before, the last of it would be lost.)
+    for (let i = 0; i < 120 && (await alive(m)); i++) await new Promise((ok) => setTimeout(ok, 250));
     await ctl("stop", m.slot, { okCodes: [0, 5], timeoutMs: 20_000 });
   }
   const still = (m) => async () => alive(m);

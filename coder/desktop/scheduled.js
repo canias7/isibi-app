@@ -98,8 +98,9 @@ function field(s, lo, hi) {
 function parseCron(expr) {
   const f = String(expr || "").trim().split(/\s+/);
   if (f.length !== 5) return null;
-  const c = { min: field(f[0], 0, 59), hour: field(f[1], 0, 23), dom: field(f[2], 1, 31), mon: field(f[3], 1, 12), dow: field(f[4], 0, 6), domAll: f[2] === "*", dowAll: f[4] === "*" };
-  return c.min && c.hour && c.dom && c.mon && c.dow ? c : null;
+  const c = { min: field(f[0], 0, 59), hour: field(f[1], 0, 23), dom: field(f[2], 1, 31), mon: field(f[3], 1, 12), dow: field(f[4], 0, 6) };
+  // (A day field that names every day, "*", "*/1" or "1-31", limits nothing.)
+  return c.min && c.hour && c.dom && c.mon && c.dow ? { ...c, domAll: c.dom.size === 31, dowAll: c.dow.size === 7 } : null;
 }
 const dayOk = (c, d) => c.mon.has(d.getMonth() + 1) && (c.domAll || c.dowAll ? c.dom.has(d.getDate()) && c.dow.has(d.getDay()) : c.dom.has(d.getDate()) || c.dow.has(d.getDay()));
 /**
@@ -143,8 +144,10 @@ function cronTimes(expr, from, to, max = 20000) {
 }
 /** Whether a cron runs more often than once an hour (the forms refuse it). */
 function tooOften(expr, from = Date.now()) {
-  const ts = cronTimes(expr, from, from + 8 * DAY, 400);
-  for (let i = 1; i < ts.length; i++) if (ts[i] - ts[i - 1] < HOUR) return true;
+  const c = parseCron(expr), ts = cronTimes(expr, from, from + 8 * DAY, 400), d = ts.map((t) => new Date(t));
+  // (By the clock's own hours: the hour left out as daylight saving starts brings two runs closer once, and is no reason to refuse.)
+  const own = (x) => c.hour.has(x.getHours()) && c.min.has(x.getMinutes());
+  for (let i = 1; i < ts.length; i++) if (ts[i] - ts[i - 1] < HOUR && own(d[i]) && own(d[i - 1]) && d[i].getTimezoneOffset() === d[i - 1].getTimezoneOffset()) return true;
   return false;
 }
 /** A schedule's cron: Hourly at its minute, Daily, Weekdays (Monday to Friday) and Weekly at its local time and day. */
@@ -363,7 +366,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const description = String((o && o.description) || (old && old.description) || "").trim().slice(0, 300);
     const prompt = String((o && o.prompt) || "").trim();
     if (!prompt) return { error: "Write the instructions." };
-    if (prompt.length > 20000) return { error: "The instructions are too long." };
+    if (prompt.length > 20000) return { error: "The instructions are too long: " + prompt.length.toLocaleString("en-US") + " characters, and 20,000 is the most." };
     const folder = String((o && o.folder) || "");
     if (!folder) return { error: "Choose a folder." };
     if (!isTrusted(folder)) return { error: "Trust the folder first." };
@@ -420,7 +423,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     },
     /** Active or Paused. Resuming starts counting from now: what was missed while paused is not caught up. */
     // (A one-time task whose time is over has nothing left to run: it said "Active" with "No next run". 2026-12-22.)
-    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; if (on === true && !t.enabled && t.schedule.kind === "once" && (t.fired || t.schedule.at <= now())) return { error: "Its time has passed. Press Edit and give it a new time." }; t.enabled = on === true; if (t.enabled) t.lastFor = now(); save(); changed(); return { ok: true, task: view(t) }; },
+    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; if (on === true && !t.enabled && t.schedule.kind === "once" && (t.fired || t.schedule.at <= now())) return { error: "Its time has passed. Press Edit and give it a new time." }; if (on === true && !t.enabled) t.lastFor = now(); t.enabled = on === true; save(); changed(); return { ok: true, task: view(t) }; },
     /**
      * "ALWAYS ALLOWED" (2026-12-15; the reference app: "select 'always allow' for each one. Future runs skip most of those
      * prompts. You can review and revoke these approvals from the task's detail page"): a rule a run's card saved is kept with
@@ -577,12 +580,14 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       t.lastFor = latest;
       const late = n - (latest + j) > 2 * MIN;
       // (Older missed times are discarded, each noted once in the history: "discards anything older".)
-      for (const s of due.slice(0, -1).slice(-20)) log(t, { status: "skipped", why: SKIP_WHY.asleep, scheduledFor: s, via: "schedule" });
+      for (const s of due.slice(0, -1).slice(-20)) if (!(t.history || []).some((x) => x.status === "skipped" && x.scheduledFor === s)) log(t, { status: "skipped", why: SKIP_WHY.asleep, scheduledFor: s, via: "schedule" });
       // (A late one found by the ordinary check, not at a start or wake, is still the one catch-up run.)
       const waited = waiting.has(t.name), r = start(t, { via: "schedule", scheduledFor: latest, catchUp: !waited && (late || (wake && due.length > 1)) });
       // A MATE'S WAITS ITS TURN (2026-12-26): with others running it was left out until its next time, a day later. Tried again each
       // minute, noted once, until it runs or its next time comes.
       if (r && r.skipped === SKIP_WHY.full && t.gloopy) { t.lastFor = latest - 1; if (waited) t.history.shift(); waiting.add(t.name); } else waiting.delete(t.name);
+      // NOR WHEN THE WINDOW COULD NOT TAKE IT (on a Mac, the app open with its window closed): as a one-time task, tried again each minute, noted once.
+      if (r && r.skipped === SKIP_WHY.page) { t.lastFor = latest - 1; if (t.history.slice(1).some((x) => x.status === "skipped" && x.why === r.skipped && x.scheduledFor === latest)) t.history.shift(); }
     }
     save();
   }

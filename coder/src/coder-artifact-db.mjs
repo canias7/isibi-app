@@ -90,6 +90,7 @@ export const isPrivatePath = (c) => String(c || "").startsWith(USERS_PREFIX);
 /** A collection name the store keeps: a plain one, or one under data/users/<id>. */
 export function collectionOk(c) {
   const s = String(c || "");
+  if (s === "__proto__") return false; // (in a plain object that is no name of its own: every object's prototype. 2026-12-26)
   if (/^[\w.-]{1,64}$/.test(s)) return true;
   if (!isPrivatePath(s)) return false;
   const parts = s.split("/");
@@ -165,6 +166,14 @@ export function dbConfigProblem(cfg) {
 }
 /** The rules a page holds ([] when none). */
 export const rulesOf = (caps) => (caps && caps.db && Array.isArray(caps.db.rules) ? caps.db.rules : []);
+/** A document, a sheet and a whiteboard are changed on the page itself, by the owner and the people given edit access; the
+ * default (only the owner writes) left everyone else's edits unsaved. 2026-12-26. */
+const EDITED_IN_PLACE = { docs: "doc", sheets: "sheet", whiteboard: "board" };
+export const wholeOf = (page) => (page && EDITED_IN_PLACE[page.type]) || "";
+export function rulesOfPage(page) {
+  const own = rulesOf(page && page.capabilities), at = page && EDITED_IN_PLACE[page.type];
+  return own.length || !at ? own : [{ path: at, read: "view", write: "admin" }];
+}
 /** The level needed to read or write (`kind`) one target: a collection, or a collection and doc. */
 export function levelFor(rules, collection, doc, kind, me) {
   const target = String(collection || "").split("/").concat(doc === undefined || doc === null || doc === "" ? [] : [String(doc)]);

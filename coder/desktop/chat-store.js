@@ -65,6 +65,7 @@ function keptSteps(old, more, max = STEPS_KEPT) {
 /** container/coder-goal.mjs goalAfter. */
 function goalAfter(goal, out, now) {
   if (!goal || typeof goal.condition !== "string" || !out || typeof out !== "object") return {};
+  if (Number(out.at) > 0 && Number(out.at) !== Number(goal.at)) return {};
   const turns = (Number(goal.turns) || 0) + (Number(out.turns) || 0), tokens = (Number(goal.tokens) || 0) + (Number(out.tokens) || 0);
   const reason = typeof out.reason === "string" ? out.reason.slice(0, 1000) : goal.reason || "";
   if (out.state === "met" || out.state === "impossible") return { goal: null, goalDone: { condition: goal.condition, state: out.state, reason, turns, tokens, ms: Math.max(0, now - Number(goal.at || now)) } };

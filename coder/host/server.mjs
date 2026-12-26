@@ -42,7 +42,9 @@ function doorRoom() {
 }
 
 export function makeServer({ pool, secret, now = Date.now, started = Date.now(), log = () => {}, fetchFn = fetch, boxMs = 95_000 }) {
-  const seen = noncesSeen(), room = doorRoom();
+  const seen = noncesSeen(), room = doorRoom(), born = performance.now();
+  // (By a clock nobody sets: when this machine's own was ahead at the start and is put right, `started` would refuse everything for hours.)
+  const since = () => Math.min(started, now() - (performance.now() - born));
   return http.createServer(async (req, res) => {
     let nonce = "", mine = null;
     const plain = (status, obj) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
@@ -56,7 +58,7 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       if (!mine) { nonce = head.nonce; res.on("finish", () => req.destroy()); return await say(503, { waiting: true, why: "error", error: "too many requests at once" }, "waiting"); }
       const body = await readUpTo(req, BODY_MAX, mine.take);
       if (!body) { plain(413, { error: "too large" }); return req.destroy(); }
-      const c = await checkAsk(secret, TO_HOST, { method: req.method, path: req.url, headers: req.headers, body }, { now: now(), seen, notBefore: started });
+      const c = await checkAsk(secret, TO_HOST, { method: req.method, path: req.url, headers: req.headers, body }, { now: now(), seen, notBefore: since() });
       if (!c.ok) { log("refused a request (" + c.why + ")"); return plain(401, { error: "not allowed", why: c.why === "clock" ? "clock" : "signature", ...(c.why === "clock" ? { now: now() } : {}) }); }
       nonce = c.nonce;
       if (!c.account) return await say(400, { error: "no account" });
@@ -66,7 +68,7 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       if (!at || (at[2] === "box") !== !!at[3]) return await say(404, { error: "not found" });
       const id = at[1] === "gloopy" ? c.account : c.account + ":" + at[1];
       if (at[2] === "status" && req.method === "GET") return await say(200, { ok: true, ...pool.look(id) });
-      if (at[2] === "renew" && req.method === "POST") { const how = String((JSON.parse(body.toString() || "{}") || {}).do || ""); log(how + " asked for a computer"); const r = await pool.renew(id, how); return await say(r.ok ? 200 : 409, r); }
+      if (at[2] === "renew" && req.method === "POST") { let how = ""; try { how = String(JSON.parse(body.toString()).do || "").slice(0, 20); } catch { /* no such thing to do */ } log((how || "nothing") + " asked for a computer"); const r = await pool.renew(id, how); return await say(r.ok ? 200 : 409, r); }
       if (at[2] !== "box") return await say(404, { error: "not found" });
 
       const path = at[3], quiet = quietOf(req.method, path);
@@ -76,7 +78,7 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       try {
         const headers = { "x-coder-key": box.key };
         for (const k of ["content-type", "accept"]) if (req.headers[k]) headers[k] = req.headers[k];
-        const gone = new AbortController(); res.on("close", () => gone.abort());
+        const gone = new AbortController(); res.on("close", () => gone.abort()); if (res.destroyed) gone.abort(); // (gone while the computer woke: nothing is begun for nobody)
         let r;
         try { r = await fetchFn(box.url + path + u.search, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body, redirect: "manual", signal: AbortSignal.any([gone.signal, AbortSignal.timeout(boxMs)]) }); }
         catch (e) {
@@ -87,7 +89,7 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
         const type = r.headers.get("content-type") || "application/octet-stream";
         if (/^text\/event-stream/.test(type)) {
           res.writeHead(r.status, { "content-type": type, "cache-control": "no-cache, no-transform", "x-accel-buffering": "no", ...(await signAnswer(secret, TO_HOST, { nonce, status: r.status, state: "stream", body: null })) });
-          for await (const part of r.body) if (!res.write(part)) await new Promise((ok) => { res.once("drain", ok); res.once("close", ok); });
+          for await (const part of r.body) { if (res.destroyed) break; if (!res.write(part)) await new Promise((ok) => { res.once("drain", ok); res.once("close", ok); }); }
           return res.end();
         }
         const out = await readUpTo(r.body, BODY_MAX, mine.take);

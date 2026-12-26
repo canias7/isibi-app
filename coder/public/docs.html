@@ -151,10 +151,12 @@
       <a class="dc-sub" href="#kb-move">Without a mouse</a>
       <a class="dc-sub" href="#kb-reader">With a screen reader</a>
       <a class="dc-sub" href="#kb-see">Bigger text, contrast and motion</a>
+      <!-- (With the part on a team's security, below.)
       <a class="dc-sub" href="#sec-two">Two-step sign-in for everyone</a>
       <a class="dc-sub" href="#sec-company">Company sign-in</a>
       <a class="dc-sub" href="#sec-in">Signing in through your company</a>
       <a class="dc-sub" href="#sec-list">What happened</a>
+      -->
       <a href="#feedback">Sending feedback</a>
       <a href="#local-data">Your data on this computer</a>
       <a class="dc-sub" href="#ld-what">What is deleted</a>
@@ -182,7 +184,7 @@
           <li>PNG, JPEG, GIF and WebP, up to 128 MB. Coder sees the picture, and a small copy shows under the step in your chat. BMP and TIFF files are not opened as pictures: Coder converts them with a command first.</li>
           <li>A big picture is shown at up to <b>2,000 pixels</b>. Coder is told its real size, how to map a spot back onto it, and how to crop a part for fine detail.</li>
           <li>Pictures you paste or attach are saved in your project's <code>.coder-pictures</code> folder (never saved to your branch), so Coder can open them again later in the chat.</li>
-          <li>Other files you attach (any kind, up to 25 MB each, 20 with one message) are saved in your project's <code>.coder-files</code> folder, also never saved to your branch, and Coder is told where they are.</li>
+          <li>Other files you attach (any kind, up to 25 MB each, 20 with one message and 300 MB together) are saved in your project's <code>.coder-files</code> folder, also never saved to your branch, and Coder is told where they are.</li>
         </ul>
 
         <h3 id="read-pdfs">PDFs</h3>
@@ -206,7 +208,7 @@
 
         <h3 id="read-mentions">Files you mention with @</h3>
         <ul>
-          <li>Type <code>@</code> and a file's name in your message, and the file goes into the message, so Coder has it right away. Files whose name matches come first in the list.</li>
+          <li>Type <code>@</code> and a file's name in your message, and the file goes into the message, so Coder has it right away. Files whose name matches come first in the list. A name with a space goes in quotes, as the list writes it: <code>@"docs/cart design.md"</code>.</li>
           <li>A folder comes as its list of files, and a picture is shown. A file too big for one read is named, and Coder reads the part it needs.</li>
         </ul>
 
@@ -335,7 +337,7 @@
         <h3 id="bash-bg">Background commands</h3>
         <ul>
           <li>A dev server, a watcher or a long build runs in the background. It keeps running after Coder answers, and Coder is told when it ends, even after its answer, so it can tell you how it went.</li>
-          <li>One may run <b>30 minutes</b>, or up to <b>2 hours</b> when Coder asks for longer. Settings can raise that.</li>
+          <li>One may run <b>30 minutes</b>, or up to <b>2 hours</b> when Coder asks for longer, in a cloud chat (Settings can raise that). On your computer it runs until it ends or is stopped.</li>
           <li>One that sits waiting for a typed answer, such as <code>(y/n)</code>, is noticed after 45 quiet seconds, and Coder is told.</li>
           <li>One whose output passes <b>5 GB</b> is stopped.</li>
         </ul>
@@ -915,11 +917,11 @@
         <h3 id="cl-phone">The phone app</h3>
         <ul>
           <li>Go Farther for iPhone and Android has the same cloud chats as the website, for Coder and for Mate. What you start on one goes on on the other.</li>
-          <li>On a phone, in the app and on the website, you start ready to type. The tabs at the bottom are <b>Mates</b>, <b>Coder</b> and your profile, with <b>#</b> for your team’s messages between them when you are in a team. They stay in chats and on every page, and make room for the keyboard.</li>
+          <li>On a phone, in the app and on the website, you start ready to type. The tabs at the bottom are <b>Mates</b>, <b>Coder</b> and your profile<!-- (with teams:), with <b>#</b> for your team’s messages between them when you are in a team -->. They stay in chats and on every page, and make room for the keyboard.</li>
           <li>In a chat, the arrow at the top left goes back to the list; on Mates, the number beside it is how many other chats have something new. Your phone's own Back does the same. So does tapping the lit tab.</li>
           <li>The list of Mates has your first Mate beside the search, then your other Mates and groups; a black dot means there is something new. <b>+</b> makes a new Mate or group. The round button with two lines opens <b>Schedule</b>, <b>Plugins</b> and <b>Permissions</b>.</li>
           <li>Coder's list has a search and your chats. <b>+</b> starts a new chat, and the button with two lines opens <b>Pages</b>, <b>Schedule</b>, <b>Plugins</b>, <b>Memory</b> and <b>Permissions</b>.</li>
-          <li>The last tab is your profile: your photo and name with <b>Edit profile</b>, then <b>General</b>, <b>Mate settings</b>, <b>Help</b> and <b>Sign out</b>. If you are in a team, you also switch between the team and <b>Personal</b> there, and open <b>Team</b> and <b>You and this team</b>.</li>
+          <li>The last tab is your profile: your photo and name with <b>Edit profile</b>, then <b>General</b>, <b>Mate settings</b>, <b>Help</b> and <b>Sign out</b>.<!-- (with teams:) If you are in a team, you also switch between the team and <b>Personal</b> there, and open <b>Team</b> and <b>You and this team</b>. --></li>
           <li>In Coder, the three dots in a chat have the rest: rename, share, archive and delete. Hold a chat or a Mate in the list for the same, or for a Mate's name, icon, color and job.</li>
           <li>The laptop at the top right of a Mate's chat is its computer: black while that Mate uses it or you have control, crossed out when it's off. While the Mate uses it, a small live picture shows under the top bar. Tap it, or the laptop, to see the screen in a window. <b>_</b> hides the window and the Mate goes on. <b>✕</b> turns it off for that Mate and stops what it was doing there; it comes on again when the Mate next needs it. <b>Take control</b> gives you the whole screen.</li>
           <li>Signing in with Google, GitHub or Apple, <b>Connect GitHub</b> and a connector's sign-in open in a sheet on top of the app, and it closes by itself when you're done.</li>
@@ -1204,7 +1206,7 @@
         <h2>The app's three places, and the voice</h2>
         <p class="dc-lead">The icons in the bar at the top left of the desktop app switch between its places: Mates, Screen control (the arrow) and Coder. Mates opens on your latest chat. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.</p>
 
-        <h3 id="mate-more">What Mate can make and watch</h3>
+        <h3 id="mate-make">What Mate can make and watch</h3>
         <ul>
           <li><b>Pictures:</b> ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. <b>Videos:</b> 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with <b>Download</b>. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.</li>
           <li><b>Watching a page:</b> say “tell me when this is back in stock”, or press <b>New</b> on the Schedule page and choose <b>A web page changes</b>. Mate looks every 15 minutes or less often, at up to 5 pages. It works for pages anyone can open without signing in.</li>

@@ -83,6 +83,19 @@
     window.CoderTip = set;
     return set;
   })();
+  // ENTER, ESC, TAB AND THE ARROWS THAT PICK A WORD WHILE JAPANESE, CHINESE OR KOREAN IS TYPED are the keyboard's own (2026-12-26): a name was
+  // saved, a comment added and a search opened with the word half written. (Safari says so only with the key's number, 229.)
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', (e) => {
+    if ((e.isComposing || e.keyCode === 229) && /^(Enter|Escape|Tab|Arrow\w+)$/.test(e.key)) e.stopImmediatePropagation();
+  }, true);
+  // A FILE DROPPED BESIDE THE MESSAGE BOX (2026-12-26): the browser opened it in place of the page. It goes to the box on screen, or nowhere.
+  if (typeof window !== 'undefined' && window.addEventListener) for (const ev of ['dragover', 'drop']) window.addEventListener(ev, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files') || (e.target && e.target.matches && e.target.matches('input[type=file]'))) return;
+    e.preventDefault();
+    if (ev !== 'drop' || document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]')) return;
+    const box = [...document.querySelectorAll('#cdIn, #cdNlIn')].find((x) => x.offsetWidth > 0), form = box && box.closest('form');
+    if (form) form.dispatchEvent(new DragEvent('drop', { dataTransfer: e.dataTransfer, cancelable: true }));
+  });
   // (The system's "reduce motion": nothing glides.)
   const CALM = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   // A SHORTCUT'S LETTER (2026-12-22), the one the key types, whatever its place: on a French keyboard Ctrl+Z is where W is, and
@@ -398,7 +411,7 @@
     next: 0,
     running: false,
     sending: false,
-    draft: (() => { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); return a.slice(0, 4000); } catch (e) { return ''; } })(), // the landing page's ask, kept
+    draft: (() => { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); return a.slice(0, 1000000); } catch (e) { return ''; } })(), // the landing page's ask, or a message kept when the session ended (all of it, 2026-12-26: it was cut at 4,000 characters), kept
     unsent: '',       // a message on its way, kept if the session ends meanwhile
     drafts: {},       // each chat's own message box (text, pictures, line comments) while another chat is open
     open: {},         // which command outputs are opened
@@ -875,7 +888,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -1238,7 +1251,7 @@
   const mateNow = (id) => (S.gloopys || []).find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null);
   const MV = GL && window.makeMateVoice && window.MateVoiceLogic ? window.makeMateVoice({ S, call, esc, root: () => document.getElementById('gfGloopyApp'), name: (g) => GL.nameOf(mateNow(g.id) || g), fig: (h, g) => GL.fig(h, GL.shapeOf(mateNow(g.id) || g)), ask: (...a) => GL.ask(...a), fresh: (g) => mateNow(g.id) || g,
     // (One user of the microphone at a time: a dictation, here or in Coder's box, and Coder's own voice, end first.)
-    quiet: async () => { try { if (voiceActive()) await voiceStop({}); const d = window.gfDictation; if (d && d.active()) await d.stop(); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
+    quiet: async () => { const soon = (x) => Promise.race([x, new Promise((ok) => setTimeout(ok, 1500))]); /* (its words may come later) */ try { if (voiceActive()) await soon(voiceStop({})); const d = window.gfDictation; if (d && d.active()) await soon(d.stop()); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
     // (A talk's last lines stay in the chat while a job runs, which is read again only at its end.)
     keep: (id, l) => { if (l.length && S.project && S.project.id === id) { S.events = [...(S.events || []), ...l]; draw(); } },
     look: () => { if (S.root && !S.root.hidden) draw(); },
@@ -1350,7 +1363,7 @@
     if (PANE || !S.who || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
     const priv = (id) => !!id && (isPrivateId(id) || (id === NEW_BOX && !!S.nlPrivate)), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
     if (S.phase === 'chat' && (!at || priv(at))) return;
-    const box = (d) => (String(d.draft || '').trim() ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
+    const box = (d) => (String(d.draft || '').trim() || (d.pastes || []).length ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
     for (const [id, d] of Object.entries(S.drafts || {})) { const b = priv(id) || !d ? null : box(d); if (b) boxes[id] = b; }
     const here = (S.phase === 'pick' && S.nlPrivate) || priv(S.draftOf) ? null : box(S);
     const t = JSON.stringify({ who: S.who, at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes });
@@ -1372,7 +1385,7 @@
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
     // that chat's. openProject's `seq`, and send's "chat still loading" that went by S.opening.)
     S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.sendAfterOpen = null;
-    sureCloseAll(); S.lpr = null;
+    sureCloseAll(); S.lpr = null; renameLeave();
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
     stopPoll(); keepDraft(S, NEW_BOX); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; sideShut(own); draw();
@@ -1860,7 +1873,10 @@
             '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
           : !read ? '' : '<p class="cd-list-none" id="cdPgEmpty">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + '<p class="cd-list-none cd-pg-none" id="cdPgNone" hidden></p>' + sharedHtml());
       showFound();
-      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
+      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => {
+        const at = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)), some = (l) => Array.isArray(l) && l.length > 0;
+        if (window.GFShare) window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = at && all.find((x) => x.id === at.id); if (p && (!!p.public !== !!s.public || some(p.sharedWith) !== some(s.people))) { p.public = s.public; p.sharedWith = s.people; if (s.link) p.link = s.link; paint(); } } });
+      }));
       // (On the list itself: a card outlives a redraw, so its own listener would be added again at each.)
       body.onclick = (e) => {
         const c = e.target.closest('.cd-pgc');
@@ -2143,7 +2159,7 @@
       let r = { status: 200 };
       if (how.how === 'local') lcStop(id, how, true);
       else if (how.how === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: how.pageId, on: true }) }).catch(() => null);
-      else if (how.how === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }).catch(() => null); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+      else if (how.how === 'goal') { r = await goalAsk(id, { clear: true }).catch(() => null); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
       else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(how.how === 'wake' ? { stopWake: true } : { cancel: how.cronId }) }).catch(() => null);
       if (!r || r.status !== 200) ctErr = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'That could not be stopped.';
       ctAsk = ''; ctBusy = '';
@@ -5334,7 +5350,7 @@
     if (ghOwn) await Promise.resolve().then(() => DESKTOP_LOCAL.removeWorktree(id)).catch(() => null);
     if (rcIsOn(id)) rcToggle(id, false); // (Remote Control: a removed chat leaves the phone too.)
     S.projects = S.projects.filter((p) => p.id !== id);
-    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.attach = []; S.pastes = []; S.draftOf = null; return coderChats().length ? openProject(coderChats()[0].id) : showPicker('new'); }
+    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.attach = []; S.pastes = []; S.draftOf = null; const next = coderChats().find((x) => !x.archived && !x.empty && !x.removing); return next ? openProject(next.id) : showPicker('new'); } // (Never an archived one: 2026-12-26.)
     delete S.drafts[id]; if (S.draftOf === id) S.draftOf = null;
     draw();
   }
@@ -5361,6 +5377,8 @@
   }
 
   // A MESSAGE THAT COULD NOT GO OUT, in the reference app's words: "Connection lost" (nothing answered) or "Server error".
+  /** The comments on changes one message takes: the server reads no more (commentsText). */
+  const COMMENTS_MAX = 20;
   function sendFailText(r, back) {
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
@@ -5369,7 +5387,7 @@
     if (r.status === 507 && own) return own + tail;
     // (What the server said, when it is written for people: a code, a failure's own text or bare lower-case words are not.)
     if (r.status >= 500) return (/^[A-Z][^{}<>]*$/.test(own) && !/\b[45]\d\d\b|\w(?:Error|Exception)\b|HTTP/.test(own) ? own.replace(/([^.!?…])$/, '$1.') : 'Something went wrong on our side. Wait a moment, then send your message again.') + tail;
-    return (own || 'The message was not sent.') + tail;
+    return (own ? own[0].toUpperCase() + own.slice(1).replace(/([^.!?…])$/, '$1.') : 'The message was not sent.') + tail;
   }
 
   // THE MESSAGE BEING WORKED ON, AFTER A RELOAD (the frontend audit of 2026-11-24: reloading while Coder set up or worked lost
@@ -5421,11 +5439,13 @@
     if (last && last.text === text && Number(last.at || 0) >= at - 2000) return events;
     return events.concat([{ type: 'user', text, at, local: true, ...(a.text.length >= 4000 ? { cut: true } : {}), ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
+  /** A name being typed in the chat's bar when another chat or New chat is opened: saved, as with any click away. The box went along to the next chat. */
+  function renameLeave() { if (!S.renaming) return; const i = S.root && S.root.querySelector('#cdTitleIn'), id = S.project && S.project.id; S.renaming = false; if (i && id) saveChatTitle(id, i.value); }
   async function openProject(id, own) {
     navMark(own);
     stopPoll();
     keepDraft(S, id);
-    sureCloseAll();
+    sureCloseAll(); renameLeave();
     // (SPLIT VIEW, 2026-12-15: a chat already showing in the other pane gets that pane's focus instead: splitElsewhere.)
     if (!GLOOPY && splitElsewhere(id)) return;
     // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
@@ -5555,6 +5575,7 @@
     if (!GLOOPY && text) S.rewindAfter = false;
     if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); showSetTools(); return; }
     if (!GLOOPY && pageCmd(text)) return;
+    { const long = GLOOPY ? '' : cmdTooLong(text); if (long) { S.error = long; return draw(); } } // (kept in the box)
     // /rename [name], THE REFERENCE APP'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
     // is renamed at once (no AI call); alone, the name box opens in the top bar, as Rename in its menu does.
     if (!GLOOPY && /^\/rename(?:\s|$)/i.test(text)) { boxEmpty(); renameCmd(text.replace(/^\/rename\s*/i, '')); return; }
@@ -5618,7 +5639,7 @@
     // WHILE CODER'S JOB RUNS, A MESSAGE TYPED IN THE BOX IS QUEUED AND THE CARD STAYS (live bug, 2026-12-01: "thanks" + Enter
     // answered the card as "Denied: thanks"). the reference app: "Type a message and press Enter while the reference app is working. the reference app
     // queues the message instead of interrupting the turn" (interactive mode); the card is answered only on the card.
-    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
+    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w && text.length > 2000) { S.error = 'An answer to a card can be up to 2,000 characters. This one has ' + text.length.toLocaleString('en-US') + '.'; return draw(); } if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
     if (/^!\s*\S/.test(text)) rememberShell(text);
     // COMMENTS ON THE CHANGES go with the message; the server writes them in.
     const comments = S.comments.map((c) => ({ file: c.file, line: c.line, quote: c.quote, text: c.text }));
@@ -5682,6 +5703,7 @@
       return draw();
     }
     if (GLOOPY) desktopRouteKick();
+    const lines = S.comments;
     S.comments = []; S.pics = []; S.attach = []; S.mention = null;
     // Your message hands Gloopy's browser back to it (its machine does so as the turn starts).
     if (S.web && S.web.control) S.web.control = false;
@@ -5714,7 +5736,9 @@
     // box changes: a failed message goes back into its own chat's kept draft, with the error shown when that chat is opened.
     if (!S.project || S.project.id !== sent.id) {
       if (r.status !== 200) {
-        S.drafts[sent.id] = { draft: text, pics, comments };
+        // (Its files too, and what was typed there since stays, 2026-12-26: both were lost.)
+        const had = S.drafts[sent.id] || {}, since = String(had.draft || '');
+        S.drafts[sent.id] = { draft: since.trim() && since.trim() !== text ? text + '\n\n' + since : text, pics: [...pics, ...(had.pics || [])].slice(0, 4), comments: [...lines, ...(had.comments || [])], attach: [...att, ...(had.attach || [])], pastes: had.pastes || [] };
         S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true);
       } else if (r.data && r.data.project) {
         S.projects = (S.projects || []).map((p) => (p.id === sent.id ? { ...p, ...r.data.project, empty: false } : p));
@@ -5726,7 +5750,9 @@
     if (closed.length && S.project) S.project = { ...S.project, parked: null, waiting: null };
     if (r.status !== 200) {
       S.events = S.events.slice(0, base).concat(closed);
-      S.draft = text; S.pics = pics; S.attach = att; if (replyTo) S.replyTo = replyTo;
+      // (What was typed or added while it was on its way stays, and the comments on the changes come back too, 2026-12-26: they were lost.)
+      const since = String(S.draft || '');
+      S.draft = since.trim() && since.trim() !== text ? text + '\n\n' + since : text; S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; S.comments = [...lines, ...S.comments]; if (replyTo) S.replyTo = replyTo;
       S.error = lost(sendFailText(r, true));
       // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
@@ -6088,15 +6114,32 @@
     const keep = (html) => '\u0000' + (links.push(html) - 1) + '\u0000';
     // (2026-12-18: NUL marks where a link or `code` was set aside, so the text's own NULs are dropped and a bare address
     // stops at one: "https://example.com/api`v2`" keeps its `v2`.)
+    // (`code` FIRST, 2026-12-26: a link written inside `code` was drawn as a link, and `code` as a link's words kept its marks.)
+    // (A LINK'S ADDRESS, 2026-12-26: one with ( ) in it was cut at the first ), and a bare one took the quote mark, the > or the full stop
+    // of another alphabet after it along, so it opened the wrong page. `addr` gives such an ending back to the words.)
+    const bold = (t) => t.replace(/\*\*(?=[^\s*])((?:[^*\n]|\*(?!\*(?!\*)))+)\*\*(?!\*)/g, '<b>$1</b>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    const a = (u, words) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + words + '</a>');
+    const addr = (m) => {
+      const cut = m.search(/&(?:quot|lt|gt);|[。，、；！？）】」』》“”]/);
+      let n = cut < 0 ? m.length : cut, open = m.slice(0, n).split('(').length - m.slice(0, n).split(')').length;
+      for (;; n--) {
+        const c = m[n - 1];
+        if (c === ';' && m.startsWith('&#39;', n - 5)) n -= 4;
+        else if (c === ')' && open < 0) open++;
+        else if (!'.,:!?\''.includes(c) && (c !== ';' || m.startsWith('&amp;', n - 5))) break;
+      }
+      const u = m.slice(0, n);
+      return /:\/\/[^\s/]/.test(u) ? a(u, u) + m.slice(u.length) : m;
+    };
     let h = esc(String(s == null ? '' : s).replace(/\u0000/g, ''))
-      .replace(/\[\[(\d{1,2})\]\]\((https:\/\/[^\s)]+)\)/g, (_, n, u) => keep('<a class="cd-cite" href="' + u + '" target="_blank" rel="noopener">' + n + '</a>'))
-      .replace(/!?\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s)]*)?)\)/g, (_, txt, u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>'))
       .replace(/(``+) ?([^\n]*?[^`\n]) ?\1(?!`)/g, (_, q, c) => keep('<code>' + c + '</code>'))
       .replace(/`([^`\n]+)`/g, (_, c) => keep('<code>' + c + '</code>'))
-      .replace(/(https:\/\/[^\s<*\u0000]+[^\s<.,;:!?)*\u0000])/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
+      .replace(/\[\[(\d{1,2})\]\]\((https:\/\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])+)\)/g, (_, n, u) => keep('<a class="cd-cite" href="' + u + '" target="_blank" rel="noopener">' + n + '</a>'))
+      .replace(/!?\[([^\]\n]{1,200})\]\((https:\/\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])*)?)(?: +&quot;[^\n]*?&quot;)?\)/g, (_, txt, u) => a(u, bold(txt)))
+      .replace(/https:\/\/[^\s<*\u0000]+/g, addr)
       // (Your own computer's pages too, http://localhost:3000. 2026-12-22.)
-      .replace(/(http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s<*\u0000]*[^\s<.,;:!?)*\u0000]|\/)?)(?![\w-]|[.:]\w)/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
-      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?![\w-]|[.:]\w)(?:\/[^\s<*\u0000]*)?/g, addr);
+    h = bold(h)
       // (*italic*, _italic_ and ~~struck~~, 2026-12-22: they showed with their marks. Never inside a word or a sum, 2*3*4.)
       .replace(/(^|[^\w*])\*(?=\S)([^*\n]*[^*\s])\*(?![\w*])/g, '$1<i>$2</i>')
       .replace(/(^|[\s(])_(?=[^\s_])([^_\n]*[^_\s])_(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
@@ -6135,7 +6178,8 @@
     // is cut into words, table, words in one pass, with no call into itself (many tiny tables once overflowed the stack),
     // and a table shows at most 200 rows, then "… N more rows", as in the reference app.
     const pieces = [];
-    for (const block of String(text).trim().split(/\n{2,}/)) {
+    // (The first line keeps its step in, 2026-12-26: after a code block inside a list, the second item was drawn inside the first.)
+    for (const block of String(text).replace(/^(?:[^\S\n]*\n)+/, '').trimEnd().split(/\n{2,}/)) {
       const lines = block.split('\n');
       let from = 0, k = 0;
       while (k < lines.length) {
@@ -6187,7 +6231,7 @@
         subDone();
         if (!k) { items[items.length - 1] += '<br>' + inline(l.trim()); continue; }
         if (k !== kind) { if (items.length) list(kind, items, from); kind = k; items = []; from = k === 'ol' ? parseInt(num.exec(l)[1], 10) : 1; }
-        if (!items.length) base = inOf(l);
+        base = items.length ? Math.min(base, inOf(l)) : inOf(l);
         items.push(inline(todo(l.replace(k === 'ol' ? num : bullet, ''))));
       }
       subDone();
@@ -9429,11 +9473,14 @@
       const fr = new FileReader();
       img.onload = () => {
         const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        let type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        let url = c.toDataURL(type, 0.85);
-        if (url.length > 1_900_000) { type = 'image/jpeg'; url = c.toDataURL(type, 0.7); }
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+        // (What is see-through stays so. A JPEG has no see-through parts: they came out black, a dark logo with them, so white is put behind.)
+        const clear = () => { const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return true; return false; };
+        let type = file.type === 'image/png' || (/webp|gif/.test(file.type) && clear()) ? 'image/png' : 'image/jpeg';
+        const jpeg = (q) => { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+        let url = type === 'image/jpeg' ? jpeg(0.85) : c.toDataURL(type);
+        if (url.length > 1_900_000) { type = 'image/jpeg'; url = jpeg(0.7); }
         done(url.length > 1_990_000 ? { error: 'size' } : { type, url, data: url.split(',')[1] });
       };
       img.onerror = () => done({ error: 'decode' });
@@ -9449,30 +9496,36 @@
   const sizeWords = (n) => { n = Math.max(0, Number(n) || 0); return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n < 1024 ? n + ' B' : n < 10240 ? (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB' : Math.round(n / 1024) + ' KB'; };
   const readB64 = (f) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
   async function addFiles(files) {
+    // (THE CHAT THE FILES WERE ATTACHED IN, R3: with another chat opened while they are read, they all land in their own chat's
+    // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft. It was asked again for
+    // each file, so the second of several went to the chat opened meanwhile.)
+    const owner = S.draftOf || null, chat = S.project, here = () => (S.draftOf || null) === owner;
+    const kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+    const has = () => (here() ? S.attach : kept() && kept().attach) || [];
+    const box = (fn) => { if (here()) S.attach = fn(S.attach || []); else if (kept()) kept().attach = fn(kept().attach || []); };
+    const note_ = (t) => { if (here()) note(t); };
     for (const f of files) {
-      if ((S.attach || []).length >= 20) { note('At most 20 files with one message.'); break; }
-      if (f.size > 25 * 1048576) { note(f.name + ' is over 25 MB.'); continue; }
+      if (!here() && !kept()) break;
+      if (has().length >= 20) { note_('At most 20 files with one message.'); break; }
+      if (f.size > 25 * 1048576) { note_(f.name + ' is over 25 MB.'); continue; }
       // (Mate keeps 300 MB in all: more than that at once would push out the first ones before the message is sent.)
-      if (GLOOPY && S.project && S.project.where !== 'local' && (S.attach || []).reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note('Files with one message can be 300 MB together.'); break; }
+      // (And what goes to this computer's Coder travels in one piece: about 380 MB of files could not, and it said Coder had stopped.)
+      if ((GLOOPY || !chat || chat.where === 'local') && has().reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note_('Files with one message can be 300 MB together.'); break; }
       const chip = { name: f.name, size: f.size, up: true };
-      // (THE CHAT THE FILE WAS ATTACHED IN, R3: a file still being read when another chat is opened lands in its own chat's
-      // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft.)
-      const owner = S.draftOf || null;
-      const box = (fn) => { if ((S.draftOf || null) === owner) S.attach = fn(S.attach || []); else if (owner && S.drafts && S.drafts[owner]) S.drafts[owner].attach = fn(S.drafts[owner].attach || []); };
-      S.attach = [...(S.attach || []), chip]; draw();
+      box((a) => [...a, chip]); draw();
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
-      if (!S.project || S.project.where === 'local') {
+      if (!chat || chat.where === 'local') {
         const data = await readB64(f);
         box((a) => a.filter((x) => x !== chip));
-        if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
+        if (data === null) note_(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
         draw(); continue;
       }
       const peekData = f.size <= 10 * 1048576 ? await readB64(f) : null;
       const pages = peekData ? peekRemember(f, peekData, f.type) : 0;
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files', { method: 'PUT', raw: f });
+      const r = await call('/projects/' + encodeURIComponent(chat.id) + '/files', { method: 'PUT', raw: f });
       box((a) => a.filter((x) => x !== chip));
-      if (r.status !== 200 || !r.data || !r.data.file) note((r.data && r.data.error) || f.name + ' could not be attached.');
+      if (r.status !== 200 || !r.data || !r.data.file) note_((r.data && r.data.error) || f.name + ' could not be attached.');
       else { if (peekData) peekRemember(r.data.file, peekData, f.type); box((a) => [...a, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size, type: f.type, ...(pages ? { pages } : {}) }]); }
       draw();
     }
@@ -9638,10 +9691,11 @@
     // audit M-d-14. Only PNG, JPEG, WebP and GIF are shown to Coder as pictures.)
     // (The new-chat box takes files too, read here for the chat it starts: 2026-12-12.)
     if (S.project || !GLOOPY) { const docs = [...files].filter((f) => !/^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (docs.length) addFiles(docs); }
+    const owner = S.draftOf || null; // (once, for all of them: asked again for each, the second picture went to a chat opened meanwhile)
     for (const f of [...files].filter((f) => (GLOOPY ? /^image\//.test(f.type) : /^image\/(png|jpeg|webp|gif)$/.test(f.type)))) {
       // (THE CHAT THE PICTURE WAS PUT IN, 2026-12-22, as addFiles does for a file: one still being made smaller when another chat is
       // opened lands in its own chat's box. It went into the box on screen, to be sent to the wrong chat.)
-      const owner = S.draftOf || null, here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+      const here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
       const n = here() ? S.pics.length : kept() ? (kept().pics || []).length : 4;
       if (n >= 4) { if (here()) note('At most 4 pictures a message.'); break; }
       const p = await shrink(f);
@@ -10409,7 +10463,7 @@
   function mcpSplitCommand(line) {
     const m = /^\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))([\s\S]*)$/.exec(String(line || ''));
     if (!m) return { command: '', argsLine: '' };
-    return { command: m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2] !== undefined ? m[2] : m[3], argsLine: m[4].trim() };
+    return { command: m[1] !== undefined ? m[1].replace(/\\"/g, '"') : m[2] !== undefined ? m[2] : m[3], argsLine: m[4].trim() };
   }
   /** A local connector's name when none is typed: the address's host, or the command's package or program. Letters, digits, - and _. */
   function mcpGuessName(kind, value) {
@@ -11023,18 +11077,36 @@
     if (d && d.state === 'met') return 'No goal set. Achieved earlier: ' + d.condition + '\n' + goalAge(Number(d.ms) || 0) + ' · ' + (Number(d.turns) || 0) + ' turns · ' + (Number(d.tokens) || 0).toLocaleString('en-US') + ' tokens';
     return 'No goal set';
   }
+  // (Set, replaced or cleared while a local chat's turn runs: that turn is told too, so it checks the goal as it is now.)
+  async function goalAsk(id, body) {
+    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify(body) });
+    const g = r && r.status === 200 && r.data && r.data.project ? r.data.project.goal : undefined;
+    if (g !== undefined && /^local-/.test(id) && (LT.has(id) || (S.running && S.project && S.project.id === id))) await ltCall(id, 'POST', '/rules', { goal: g ? { condition: g.condition, at: g.at } : null }).catch(() => null);
+    return r;
+  }
+  /** A typed command whose words are over what it can take, said (they stay in the box), or ''. */
+  function cmdTooLong(t) {
+    const m = /^\/([\w-]+)\s+([\s\S]+)$/.exec(t), c = m ? m[1].toLowerCase() : '', n = m ? m[2].trim().length : 0;
+    if (ownShadows().has(c)) return '';
+    const max = c === 'goal' ? GOAL_MAX : c === 'loop' || c === 'proactive' ? 3000 : LOCAL_TURN_CMDS.test(t) ? 2000 : 0;
+    return max && n > max ? (c === 'goal' ? 'A goal condition' : 'What follows /' + c) + ' can be up to ' + max.toLocaleString('en-US') + ' characters (this one has ' + n.toLocaleString('en-US') + ').' : '';
+  }
   async function goalCmd(arg) {
     if (!S.project) return;
     const id = S.project.id, a = arg.trim();
     if (!a) return note(goalStatusText(S.project));
     if (GOAL_CLEAR.includes(a.toLowerCase())) {
-      const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) });
+      const r = await goalAsk(id, { clear: true });
       if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be cleared.');
       if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
       return note(r.data.cleared ? 'Goal cleared: ' + r.data.cleared : 'No goal set');
     }
+    // (A goal that was not taken is back in the box, 2026-12-26: a long one had to be written again.)
+    const back = () => { if (S.project && S.project.id === id && !String(S.draft || '').trim()) S.draft = '/goal ' + a; };
+    if (a.length > GOAL_MAX) back();
     if (a.length > GOAL_MAX) return note('A goal condition can be up to 4,000 characters (this one has ' + a.length.toLocaleString('en-US') + ').');
-    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ condition: a }) });
+    const r = await goalAsk(id, { condition: a });
+    if (r.status !== 200) back();
     if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be set.');
     if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
@@ -11259,6 +11331,8 @@
       : p.chat ? (i === 0 || !list[i - 1].chat ? '<div class="cd-mention-h" role="presentation">Chats on this computer</div>' : '') + '<button type="button" class="cd-mention-i cd-mention-ag cd-mention-chat' + (i === sel ? ' on' : '') + '" data-mchat="' + esc(p.chat) + '" role="option"><b>' + esc(p.title) + '</b><em>' + (p.busy ? 'busy' : 'idle') + '</em></button>'
       : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
+  /** A file's path as @ takes it: in quotes when it has a space or another character a bare one can't have, or no ending ("Makefile"). (mentionedPaths in container/coder-agent.mjs reads them.) */
+  const atPath = (p) => (/^(?:[\p{L}\p{M}\p{N}_.()[\]+~@,/-]+\.[\p{L}\p{M}\p{N}_]+|[\p{L}\p{M}\p{N}_()[\]+~@,-]+\/[\p{L}\p{M}\p{N}_.()[\]+~@,/-]*[\p{L}\p{M}\p{N}_)\]/])$/u.test(p) || p.includes('"') ? p : '"' + p + '"');
   function pickMention(path) {
     const input = S.root && S.root.querySelector('#cdIn');
     const at = S.mention ? S.mention.at : -1;
@@ -11267,6 +11341,7 @@
     const end = at + 1 + S.mention.q.length;
     // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
     if (path && typeof path === 'object') path = path.resource ? path.resource : path.chat ? '"' + path.title + ' (chat)"' : '"' + path.agent + ' (agent)"';
+    else path = atPath(path);
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -11411,7 +11486,7 @@
     if (row.local) { lcStop(id, row); return draw(); }
     let r;
     if (row.sched === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: row.pageId, on: true }) });
-    else if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+    else if (row.sched === 'goal') { r = await goalAsk(id, { clear: true }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
     else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(row.sched === 'wake' ? { stopWake: true } : { cancel: row.cronId }) });
     if (!r || r.status !== 200) note((r && r.data && r.data.error) || 'That could not be stopped.');
     await loadChatSched(id); draw();
@@ -12700,7 +12775,7 @@
     const planText = !plan ? '' : ans && typeof ans.plan === 'string' ? ans.plan : (sent === 'auto' || sent === 'acceptEdits') && S.planEdits && typeof S.planEdits[e.pid] === 'string' ? S.planEdits[e.pid] : String(e.plan || '');
     if (plan && e.withheld) body = '<p class="cd-perm-desc">' + esc(e.withheld) + '</p>';
     else if (plan && !planText.trim()) body = '<p class="cd-perm-desc">Coder wants to exit plan mode</p>';
-    else if (planEditing) body = '<textarea class="cd-perm-note cd-plan-text" data-plan-text="' + esc(e.pid) + '" rows="14" spellcheck="false" aria-label="Edit the plan">' + esc(S.planEdits[e.pid]) + '</textarea>';
+    else if (planEditing) body = '<textarea class="cd-perm-note cd-plan-text" data-plan-text="' + esc(e.pid) + '" rows="14" maxlength="200000" spellcheck="false" aria-label="Edit the plan">' + esc(S.planEdits[e.pid]) + '</textarea>';
     else if (plan) body = '<div class="cd-plan-body">' + prose(planText.replace(/^(#{1,4}[ \t]+.*)$/gm, '\n$1\n')) + '</div>' + (live && !sent ? '<button type="button" class="cd-plan-edit" data-plan-edit="' + esc(e.pid) + '">Edit plan</button>' : '');
     else if (e.tool === 'bash' || e.tool === 'powershell') {
       const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
@@ -13809,7 +13884,7 @@
     const rid = VOICE.recId();
     S.voice = { phase: 'rec', via, place: voicePlace(), err: '', kept: S.voice.kept, before: String(S.draft || ''), at, rid, live: '', line: via === 'tap' ? '● REC · tap to send' : via === 'hold' ? 'listening…' : '' };
     voiceLevel = 0; voiceBars = new Array(VBARS).fill(0);
-    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } } });
+    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } }, onEnded: () => { if (voiceRec === rec) voiceStop({ why: 'dictation stopped: the microphone was disconnected' }); } });
     voiceRec = rec; voicePaint();
     try { await rec.start(); } catch (e) { if (voiceRec === rec) voiceFail(String(e.message || e)); return; }
     if (voiceRec !== rec) { rec.cancel(); return; }
@@ -13899,8 +13974,10 @@
     if (e.key !== ' ') return;
     const h = voiceHold; voiceHold = null;
     if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); return; }
-    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); voiceStop({ submit: voiceSet().autoSubmit }); }
+    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({ submit: voiceSet().autoSubmit }); } // (let go before the microphone opened: nothing was said)
   }
+  /** Another window came to the front while Space was held: its release is never heard here, so the recording ends now, unsent. */
+  function voiceAway() { voiceHold = null; if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); } else if (S.voice.phase === 'rec' && S.voice.via === 'hold') { if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({}); } }
   /** Typing in the box while tap mode records: "dictation stopped: the prompt changed" (the words so far are kept, unsent). */
   function voiceOnInput() {
     if (S.voice.phase === 'rec' && S.voice.via === 'tap') { S.voice.before = String(S.draft || ''); S.voice.at = [S.voice.before.length, S.voice.before.length]; voiceStop({ why: 'dictation stopped: the prompt changed' }); return; }
@@ -13943,7 +14020,7 @@
     });
   }
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
-  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
+  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; window.addEventListener('blur', voiceAway); document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
 
   // ULTRATHINK IN THE BOX (2026-12-15; the reference's "the word shows in rainbow colors when it can raise the turn"): where
   // the word counts, it is drawn in a rainbow over the box's own letters; sent, that turn runs at Extra high
@@ -15125,6 +15202,7 @@
     // (Typed names for buttons and pages, 2026-12-06: pageCmd, then the chat's own. None of them starts a turn, except /plan
     // with a task, which switches to Plan and sends the task; and /fork, which is /subtask by its reference name.)
     if (pageCmd(t)) return;
+    { const long = cmdTooLong(t); if (long) { S.error = long; return draw(); } } // (kept in the box)
     if (/^\/diff$/i.test(t)) { boxEmpty(); diffCmd(); return; }
     if (/^\/copy(?:\s|$)/i.test(t)) { boxEmpty(); copyCmd(t.replace(/^\/copy\s*/i, '')); return; }
     if (/^\/fork(?:\s|$)/i.test(t)) t = t.replace(/^\/fork/i, '/subtask');
@@ -15801,11 +15879,13 @@
     }
     return out;
   }
+  // (Every day, however it is written: "*", "*/1", "1-31".)
+  const lcAll = (f, lo, hi) => { const s = new Set([...lcField(f, lo, hi === 6 ? 7 : hi)].map((d) => (hi === 6 ? d % 7 : d))); return s.size === hi - lo + 1; };
   function lcParse(expr) {
     const p = String(expr || '').trim().split(/\s+/);
     if (p.length !== 5) throw new Error('give 5 fields');
     const dow = lcField(p[4], 0, 7); if (dow.has(7)) dow.add(0);
-    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: p[2] === '*', dowAll: p[4] === '*' };
+    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: lcAll(p[2], 1, 31), dowAll: lcAll(p[4], 0, 6) };
   }
   // (The first local time the cron matches strictly after `after`, or null within a year and a day.)
   function lcNext(expr, after) {
@@ -15859,7 +15939,8 @@
     if (gone.length) x.crons = x.crons.filter((c) => !gone.includes(c.id));
     for (const raw of (Array.isArray(result.cronAdds) ? result.cronAdds : []).slice(0, LC_MAX)) {
       if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || x.crons.length >= LC_MAX || x.crons.some((c) => c.id === raw.id)) continue;
-      const next = lcNext(String(raw.cron || ''), now), prompt = String(raw.prompt || '').slice(0, 4000);
+      // (From when it was asked for: a time that passed while the turn still ran is due now, as one that comes while Coder works. A one-shot went a year on.)
+      const next = lcNext(String(raw.cron || ''), Math.min(now, Math.max(Number(raw.at) || now, now - 86400000))), prompt = String(raw.prompt || '').slice(0, 4000);
       if (next === null || !prompt.trim()) continue;
       const recurring = raw.recurring !== false;
       const c = { id: raw.id, cron: String(raw.cron).trim().split(/\s+/).join(' '), prompt, recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: now, next, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, now + LC_DAYS_MS) } : {}), ...(fromLoop ? { loop: String(label).trim().slice(0, 300) } : {}) };
@@ -16027,7 +16108,8 @@
         const was = { ...c };
         const nx = c.recurring && now < c.expires ? lcNext(c.cron, Math.max(c.next, now)) : null;
         if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
-        undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
+        // (A repeating one has its next time already: this run is put back in its place, unless it was stopped meanwhile.)
+        undo = () => { const fire = Date.now() + 60000; if (nx === null) x.crons.push({ ...was, fire }); else if (x.crons.includes(c)) { c.next = was.next; c.fire = fire; } };
       }
       if (ltOn(id)) { localSend(text, { auto: true, nobody: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
@@ -16649,7 +16731,7 @@
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
     // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
     const taskAllow = lscAllowedOf(schedTaskOf(p.id));
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...ghTurn(p, st), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition, at: Number(p.goal.at) || 0 } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...ghTurn(p, st), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -17734,7 +17816,7 @@
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
-    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) + (ans.length > 8000 ? '…' : '') : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(whole && ans.length > 8000 ? { cut: true } : {}), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
   // A PLAN APPROVED BY VOICE (2026-12-21, tool-by-tool O-PM1, option C): into the mode the person named ("approve in Auto":
   // approve_plan's `mode`, "auto" or "manual"); with none named, back to the mode the chat was in before planning (the one its
@@ -19329,7 +19411,7 @@
   function deskFiles(open, file) {
     const p = S.project; if (!deskOk(p)) return;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     F.open = open === undefined ? !F.open : !!open;
     if (F.open) {
       deskOnly('files');
@@ -19350,9 +19432,10 @@
     deskSidePaint();
     return list;
   }
-  async function deskFileShow(file) {
+  async function deskFileShow(file, drop) {
     const p = S.project, F = S.desk.fl; if (!F) return;
     if (F.ed && F.ed.timer) await feSave(); // (an edit waiting for Auto save is saved first)
+    if (!drop) feKeep(F);
     F.ed = null;
     F.file = file; F.view = null; F.menu = false; F.pic = null; F.asText = false; F.full = false;
     // (The file's folders open, so it shows in the tree.)
@@ -19363,7 +19446,7 @@
     if (F.file !== file || F.folder !== p.folder) return;
     F.view = got; picMake(F);
     // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
-    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
+    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { folder: p.folder, file, base: v.text, text: v.text, dirty: false, st: '', ...feKept(F, p.folder, file, v.text) } : null; deskSidePaint(); }
   }
   /** The file shown, read again after a turn (Coder may have changed it), unless you are in the middle of an edit. */
   async function deskFileAgain() {
@@ -19413,7 +19496,7 @@
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
-    const m = {};
+    const m = Object.create(null);
     if (!S.desk.chg || !S.desk.chg.data) return m;
     for (const f of deskChgFiles()) { let l = null; m[f.path] = { add: f.add, get lines() { return l || (l = new Set(f.rows.filter((r) => r[0] === 'add').map((r) => r[1]))); } }; }
     return m;
@@ -19430,8 +19513,8 @@
       return hits.length ? hits.map((f) => row(f, 1, false) .replace('</span>', '</span>' + (f.includes('/') ? '<span class="cd-ft-d">' + esc(f.slice(0, f.lastIndexOf('/'))) + '</span>' : ''))).join('') : '<p class="cd-sp-empty">No files match.</p>';
     }
     // (A tree: folders first, then files, each sorted; a folder opens and closes.)
-    const tree = { d: {}, f: [] };
-    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: {}, f: [] }; n.f.push(f); }
+    const tree = { d: Object.create(null), f: [] }; // (no prototype: a folder named "constructor" stopped the whole pane)
+    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: Object.create(null), f: [] }; n.f.push(f); }
     const out = [];
     const walk = (n, pre, depth) => {
       for (const k of Object.keys(n.d).sort()) { const path = pre ? pre + '/' + k : k, open = !!F.dirs[path]; out.push(row(path, depth, true, open)); if (open) walk(n.d[k], path, depth + 1); }
@@ -19497,7 +19580,7 @@
       if (a === 'fe-save') return feSave();
       if (a === 'fe-cancel') { if (F.ed) { F.ed.text = F.ed.base; F.ed.dirty = false; F.ed.st = ''; } return deskSidePaint(); }
       if (a === 'fe-over') return feSave(true);
-      if (a === 'fe-discard') return deskFileShow(F.file);
+      if (a === 'fe-discard') return deskFileShow(F.file, true);
       if (a === 'open-menu') { F.menu = !F.menu; deskSidePaint(); if (F.menu && !S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } deskSidePaint(); } return; }
       if (a === 'open-app') { F.menu = false; deskSidePaint(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.dkV, file: F.file }); } catch (x) { S.error = deskErr(x); draw(); } }
     });
@@ -19554,7 +19637,7 @@
   async function deskCodeFile(text) {
     const p = S.project; if (!deskOk(p)) return false;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     const list = F.list || await deskFilesLoad();
     const f = deskMatchFile(list, text);
     if (f) deskFiles(true, f);
@@ -19576,18 +19659,30 @@
     return '<div class="cd-fv-code cd-fe" style="min-height:' + (n * 24 + 14) + 'px"><div class="cd-fe-rows">' + feRowsHTML(E.text, ch) + '</div>' +
       '<textarea class="cd-fe-ta" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit ' + esc(nm) + '" style="height:' + (n * 24 + 14) + 'px">' + esc(E.text) + '</textarea></div>';
   }
-  async function feSave(force) {
-    const p = S.project, F = S.desk && S.desk.fl, E = F && F.ed; if (!E || !deskOk(p)) return;
+  // EDITS NOT SAVED YET ARE KEPT (this page's life) when another file or another chat's folder is shown: they were dropped without a
+  // word with Auto save off, or when the file had changed on disk. They are back in the editor when the file is opened again.
+  function feKeep(F) { const E = F.ed; if (E && E.dirty && !E.timer) (F.kept = F.kept || new Map()).set(E.folder + '\n' + E.file, { text: E.text, base: E.base }); }
+  function feKept(F, folder, file, now) {
+    const k = folder + '\n' + file, x = F.kept && F.kept.get(k); if (!x) return {};
+    F.kept.delete(k);
+    return x.text === now ? {} : { text: x.text, base: x.base, dirty: true, conflict: x.base !== now };
+  }
+  /** The Files pane goes to another chat's folder. (Its edit waiting for Auto save is still saved, in its own folder: feSave.) */
+  function feFolder(F, folder) { feKeep(F); Object.assign(F, { list: null, file: '', view: null, dirs: Object.create(null), q: '', ed: null }); F.folder = folder; }
+  // (`E`: the edit to save, in the folder its file was opened from. It was the open chat's folder, so an edit typed just before
+  // another chat was opened went to that chat's copy of the file, or nowhere.)
+  async function feSave(force, E = S.desk && S.desk.fl && S.desk.fl.ed) {
+    const F = S.desk && S.desk.fl; if (!E || !DESKTOP_DESK) return;
     clearTimeout(E.timer); E.timer = 0;
     if (!force && E.text === E.base) return;
     const text = E.text; E.st = 'Saving…'; feStatus();
     try {
-      const r = await DESKTOP_DESK.fileWrite({ folder: p.folder, file: E.file, text, expect: E.base, force: !!force });
-      if (r && r.changed) { E.conflict = true; E.st = ''; return deskSidePaint(); }
+      const r = await DESKTOP_DESK.fileWrite({ folder: E.folder, file: E.file, text, expect: E.base, force: !!force });
+      if (r && r.changed) { E.conflict = true; E.st = ''; if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); return deskSidePaint(); }
       E.base = text; E.conflict = false; E.st = 'Saved'; E.dirty = E.text !== E.base;
-      if (F.view && F.file === E.file) F.view = { ...F.view, text, lines: text.split('\n').length };
-      deskSidePaint(); deskChgLoad();
-    } catch (x) { E.st = deskErr(x); deskSidePaint(); }
+      if (F.view && F.ed === E) F.view = { ...F.view, text, lines: text.split('\n').length };
+      deskSidePaint(); if (deskOk(S.project)) deskChgLoad();
+    } catch (x) { E.st = deskErr(x); if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); deskSidePaint(); }
   }
   function feStatus() { const s = document.querySelector('#cdSidePane .cd-fe-st'); if (s && S.desk.fl && S.desk.fl.ed) s.textContent = S.desk.fl.ed.st || ''; }
   function feInput(ta) {
@@ -19599,7 +19694,7 @@
       const rows = ta.parentNode.querySelector('.cd-fe-rows'); if (rows) rows.innerHTML = feRowsHTML(E.text, deskChangedMap()[F.file]);
       ta.style.height = (n * 24 + 14) + 'px'; ta.parentNode.style.minHeight = (n * 24 + 14) + 'px';
     }
-    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(), 800); feStatus(); }
+    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(false, E), 800); feStatus(); }
     else if (was !== E.dirty) deskSidePaint();
   }
 
@@ -19636,7 +19731,7 @@
     try {
       if (how === 'attach') {
         const input = document.getElementById('cdIn'); if (!input) return;
-        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + rel + ' '; S.draft = input.value;
+        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + atPath(rel) + ' '; S.draft = input.value;
         input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
         S.mention = null; return;
       }
@@ -19655,7 +19750,7 @@
     const code = t.closest('code');
     if (code && !code.closest('pre, .cd-compose, textarea, .cd-sp')) {
       const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-      if (F.folder !== S.project.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = S.project.folder; }
+      if (F.folder !== S.project.folder) feFolder(F, S.project.folder);
       return deskMatchFile(F.list || await deskFilesLoad(), code.textContent);
     }
     return '';
@@ -20906,7 +21001,7 @@
     on('#cdStop', 'click', stop);
     on('.cd-file', 'toggle', (e) => { S.openFiles[e.currentTarget.dataset.path] = e.currentTarget.open; });
     on('.cd-dl', 'click', (e) => { const d = e.currentTarget.dataset; S.commenting = { file: d.file, line: Number(d.line) || 0, idx: Number(d.idx), quote: e.currentTarget.textContent.replace(/^[+ -]/, '').trim() }; draw(); const i = root.querySelector('#cdCommentIn'); if (i) i.focus(); });
-    const addComment = () => { const i = root.querySelector('#cdCommentIn'); const v = i && i.value.trim(); if (v && S.commenting) S.comments.push({ ...S.commenting, text: v }); S.commenting = null; draw(); };
+    const addComment = () => { const i = root.querySelector('#cdCommentIn'); const v = i && i.value.trim(); if (v && S.commenting && S.comments.length >= COMMENTS_MAX) { S.error = 'At most ' + COMMENTS_MAX + ' comments with one message. Send these first.'; return draw(); } if (v && S.commenting) S.comments.push({ ...S.commenting, text: v }); S.commenting = null; draw(); };
     on('#cdCommentAdd', 'click', addComment);
     on('#cdCommentIn', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addComment(); } if (e.key === 'Escape') { S.commenting = null; draw(); } });
     on('#cdCommentX', 'click', () => { S.commenting = null; draw(); });
@@ -21129,7 +21224,7 @@
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
-        const m = GLOOPY ? null : /(^|\s)@([\w./:-]*)$/.exec(before);
+        const m = GLOOPY ? null : /(^|\s)@([\p{L}\p{N}\p{M}_./:-]*)$/u.exec(before);
         // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
         // (WHAT IS ON SCREEN, not what the new text would draw: S.draft is already the new text here, so asking slashHTML()
@@ -21142,14 +21237,17 @@
         if (had || mentionMatches().length || slashHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       input.addEventListener('paste', (e) => {
-        const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); return; }
+        const files = [...(e.clipboardData && e.clipboardData.files || [])]; 
         const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        // (CELLS AND WORDS COPIED FROM AN OFFICE PROGRAM, 2026-12-26: they come with a picture of themselves, which went in instead of the text.)
+        const words = !!t.trim() && !!e.clipboardData.getData('text/html') && files.every((f) => /^image\//.test(f.type));
+        if (files.length && !words) { e.preventDefault(); addPics(files); return; }
         if (t && longPaste(t) && !/^[!/]/.test(input.value)) { e.preventDefault(); S.draft = input.value; S.pastes = [...(S.pastes || []), { text: t, lines: t.replace(/\n$/, '').split('\n').length }]; const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
         utBind(input, ut);
-        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
@@ -21618,7 +21716,7 @@
         return load();
       }
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
-      if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
+      if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 1000000); } catch (e) {} }
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
       if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { modesFromFile().then(draw); lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
       if (first) placeWatch();

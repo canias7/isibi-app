@@ -51,7 +51,7 @@
     let u; try { u = new URL(String(link || '')); } catch (e) { return false; }
     if (u.protocol !== 'gofarther:') return false;
     // (Android gives the link that opened the app again after each reload: each is used once.)
-    try { if (sessionStorage.getItem('gf_back') === u.href) return false; sessionStorage.setItem('gf_back', u.href); } catch (e) { /* none */ }
+    try { const l = String(sessionStorage.getItem('gf_back') || '').split('\n'); if (l.includes(u.href)) return false; sessionStorage.setItem('gf_back', [...l, u.href].slice(-20).join('\n')); } catch (e) { /* none */ }
     waiting = false; quiet(run('Browser', 'close'));
     const what = u.hostname || u.pathname.replace(/^\/+/, '').split('/')[0];
     if (what === 'signin') {
@@ -80,7 +80,7 @@
     const U = window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null;
     if (U && U.shut()) return 'panel';
     const x = D.getElementById('cdPhX') || D.getElementById('cdPcMin'); if (seen(x)) { x.click(); return 'live'; }
-    const over = [...D.querySelectorAll('[role="menu"], [role="listbox"]:not(.cd-mention), [role="dialog"], [role="alertdialog"], .cd-peek')].filter((e) => seen(e) && !e.closest('.cd-in-page') && !e.classList.contains('cd-perm')).pop();
+    const over = [...D.querySelectorAll('[role="menu"], [role="listbox"]:not(.cd-mention), [role="dialog"], [role="alertdialog"], .cd-peek')].filter((e) => seen(e) && !e.closest('.cd-in-page') && !e.matches('.cd-perm, .gf-pt')).pop();
     if (over) {
       const at = over.contains(D.activeElement) ? D.activeElement : over, was = over.getAttribute('class');
       at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -88,6 +88,9 @@
       if (seen(over) && over.getAttribute('class') === was) { const x = over.querySelector('[aria-label="Close"], [aria-label^="Close "]') || D.querySelector('[aria-expanded="true"][aria-haspopup]'); if (x) x.click(); }
       return 'over';
     }
+    // (The sign-in screen: the step before; from its first one the app is left.)
+    const S = D.getElementById('gfShell'), L = D.getElementById('lpBack');
+    if (S && S.hidden) { if (seen(L)) { L.click(); return 'step'; } quiet(run('App', 'minimizeApp')); return 'away'; }
     // (A cloud chat's Files: the open file, then the list, then the chat.)
     const F = D.getElementById('cfPane');
     if (seen(F)) { const b = [...F.querySelectorAll('[data-cf="back"], [data-cf="shut"]')].filter(seen); (b.find((e) => e.dataset.cf === 'back') || b[0] || F).click(); return 'files'; }
@@ -127,7 +130,8 @@
     const m = /^data:([^;,]*)((?:;[^;,]*)*),([\s\S]*)$/.exec(String(href)); if (!m) return null;
     try { return { type: m[1] || 'text/plain', data: /;base64$/i.test(m[2]) ? decodeURIComponent(m[3]).replace(/\s+/g, '') : b64(decodeURIComponent(m[3])) }; } catch (e) { return null; }
   }
-  const cleanName = (n) => String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '').slice(-120) || 'file';
+  // (Its end is kept, for the ending. Phones take at most 255 bytes, and one letter can be four.)
+  const cleanName = (n) => { const l = [...String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '')].slice(-120); while (new TextEncoder().encode(l.join('')).length > 240) l.shift(); return l.join('') || 'file'; };
   const FOLDER = 'shared';
   async function share(name, x) {
     const w = await run('Filesystem', 'writeFile', { path: FOLDER + '/' + name, data: x.data, directory: 'CACHE', recursive: true });

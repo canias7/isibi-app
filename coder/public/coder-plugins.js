@@ -516,7 +516,7 @@
       const id = p.id || p.name;
       if (p.notLoaded) out.push({ id, what: 'Not loaded: ' + p.notLoaded + '.', help: 'Remove one of the two plugins, or turn the other one off, then send a new message.' });
       if (p.hooksLeftOut) out.push({ id, what: 'Its hooks were not run: ' + p.hooksLeftOut + ' has the same name, and its hooks run instead.', help: 'Turn ' + p.hooksLeftOut + ' off, or remove it, to run this plugin’s hooks.' });
-      if (p.skipped && p.skipped.length) out.push({ id, what: 'Parts left out: ' + p.skipped.join(', ') + '.', help: 'Their paths point outside the plugin’s folder. Ask the plugin’s author to fix them, then choose Update.' });
+      if (p.skipped && p.skipped.length) out.push({ id, what: 'Parts left out: ' + p.skipped.join(', ') + '.', help: 'Their paths can’t be used, or they are more than Coder takes from one plugin. Ask the plugin’s author to change them, then choose Update.' });
       const need = Object.entries(p.userConfig || {}).filter(([, o]) => o && o.required && (o.sensitive ? !o.set : o.value === '' || o.value == null)).map(([k, o]) => o.title || k);
       if (need.length) out.push({ id, what: 'Needs settings: ' + need.join(', ') + '.', help: 'Open its Settings on the Installed tab and fill them in.' });
     }

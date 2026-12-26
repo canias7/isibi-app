@@ -548,7 +548,7 @@ test("PM17 the plan's card as the page draws it (its own functions): the plan wi
   assert.deepEqual(permOptions(card).map(([c, l]) => [c, l]), [["auto", "Yes, and use auto mode"], ["acceptEdits", "Yes, auto-accept edits"], ["no", "No, keep planning"]], "Coder's options, the Accept edits one in Claude Code's words (audit M-b-38)");
   S.planEdits = { p1abc: "## Context\nFix the cart <now>.\n" };
   h = permHTML(card);
-  assert.match(h, /<textarea class="cd-perm-note cd-plan-text" data-plan-text="p1abc" rows="14" spellcheck="false" aria-label="Edit the plan">## Context\nFix the cart &lt;now&gt;\.\n<\/textarea>/);
+  assert.match(h, /<textarea class="cd-perm-note cd-plan-text" data-plan-text="p1abc" rows="14" maxlength="200000" spellcheck="false" aria-label="Edit the plan">## Context\nFix the cart &lt;now&gt;\.\n<\/textarea>/);
   assert.ok(!h.includes("cd-plan-body"), "the text in place of the plan while it is edited");
   // Sent with a Yes: the edited plan shows until the answer comes; then the answer's plan.
   S.permSent = { p1abc: "acceptEdits" };

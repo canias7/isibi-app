@@ -97,7 +97,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const mine = await teamsOf(env, bucket, user, request);
       if (mine.filter((t) => t.role === "owner").length >= TEAM.ownMax || mine.length >= TEAM.inMax) return json({ error: "You are in as many teams as one account can be." }, 409);
       const list = Array.isArray(b.emails) ? b.emails.map(cleanEmail) : [], seat = String(b.kind || "standard");
-      if (list.length > 20 || list.some((e) => !e || e === cleanEmail(user.email))) return refuse("email");
+      if (list.length > 20) return json({ error: "Invite up to 20 people now. You can invite the others once the team is made.", why: "email" }, 400);
+      if (list.includes(cleanEmail(user.email))) return json({ error: "Take your own email out of the invites. You are in the team already.", why: "email" }, 400);
+      if (list.some((e) => !e)) return refuse("email");
       if (!seatBy(seat)) return refuse("kind");
       // (One draft for each person: stopped before paying and begun again, it is the same one.)
       const was = (await listOf(bucket, user.id)).draft, id = TEAM_ID.test(was) ? was : newTeamId();
@@ -118,7 +120,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (!r.ok) return refuse(r.why);
       await bucket.delete(TEAM_ERASE + id + ".json");
       if (sold && r.renews) await teamRenew(env, id, true, o).catch(() => {});
-      for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on) await bucket.delete(shutKey(p.place));
+      for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on || (await team(env, id, "open", { place: p.place, shared: true }, now)).open) await bucket.delete(shutKey(p.place)); // (and pages kept open for somebody who left)
       await pushSeats(env, id);
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
     }
@@ -168,7 +170,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return what === "leave" ? json({ ok: true, left: true }) : await seen();
       }
       case "seat": return await seat();
-      case "hand": { const no = await ask("hand", { uid }); if (!no) await pushSeats(env, id); return no || (await seen()); }
+      case "hand": { const no = await ask("hand", { uid }); if (!no) { await pushSeats(env, id); if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); } return no || (await seen()); }
       case "set": return (await ask("set", { ...(b.name !== undefined ? { name: b.name } : {}), ...(b.more ? { more: b.more } : {}) })) || (await seen());
       case "agree": return (await ask("agree", { uid: by, ver: b.ver })) || (await seen());
       case "clear": { const r = await clearProfile(env, bucket, id, { by, uid, what: String(b.what || "") }, now); return r.ok ? await seen() : refuse(r.why); }
@@ -267,7 +269,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         if (change) return { ...d, [list]: d[list].map((x) => (x.name.toLowerCase() === name ? { ...x, on: b.on } : x)) };
         const rest = d[list].filter((x) => x.name.toLowerCase() !== one.name.toLowerCase());
         full = rest.length >= SHARED_MAX;
-        return full ? d : { ...d, [list]: [...rest, { ...one, on: true, by: me.name }] };
+        // (A skill with new words stays as it was switched.)
+        const was = kind === "skill" && d[list].find((x) => x.name.toLowerCase() === one.name.toLowerCase());
+        return full ? d : { ...d, [list]: [...rest, { ...one, on: !(was && was.on === false), by: me.name }] };
       });
       if (!full) await team(env, id, "note", { by, what: b.remove === true ? "unshared" : change ? (b.on ? "shared on" : "shared off") : "shared", detail: one ? one.name : String(b.name || "") }, now);
       return full ? json({ error: "A team shares at most " + SHARED_MAX + " of these." }, 409) : json(await sharedOut(id, boss));
@@ -340,7 +344,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     await bucket.delete(shutKey(r.place));
     await pushSeats(env, id, user.id);
     if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
-    return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
+    // (They are in. What the team still asks of their sign-in is said with it, and asked when they open the team.)
+    const me = await memberNow(env, id, { uid: user.id }, { user, request }).catch((e) => { if (e instanceof PlaceStop && e.person) return { ...e.person, stop: e.why }; throw e; });
+    return json({ ok: true, team: shortOf(me) });
   }
   function pricesOut() {
     const x = (k) => both((e) => seatCents(k, e));
@@ -390,7 +396,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     const keys = [], prefix = "coder/" + place + "/"; let cursor;
     do { const page = await bucket.list({ prefix, cursor }); for (const x of page.objects || []) { const k = /^([a-z0-9][a-z0-9-]{2,40})\/meta\.json$/.exec(x.key.slice(prefix.length)); if (k) keys.push(k[1]); } cursor = page.truncated ? page.cursor : undefined; } while (cursor);
     keys.sort();
-    const i = at ? keys.indexOf(at) : 0, k = keys[i];
+    // (Deleted since it was named: the one after it.)
+    const i = at ? keys.findIndex((x) => x >= at) : 0, k = keys[i];
     if (!k) return json({ ok: true, chat: null, next: "", count: keys.length });
     const meta = (await getJson(bucket, prefix + k + "/meta.json", null)) || {}, ev = meta.where === "local" ? [] : await getJson(bucket, prefix + k + "/events.json", []);
     const words = (Array.isArray(ev) ? ev : []).filter((e) => e && typeof e.text === "string" && ["user", "text", "done"].includes(e.type) && e.quiet !== true).map((e) => ({ who: e.type === "user" ? "You" : /^gloopy/.test(k) ? "Mate" : "Coder", text: e.text }));
@@ -469,6 +476,8 @@ export async function leaveAll(env, bucket, user, now = Date.now()) {
   if (no || !teamsOn(env)) return no;
   const { ids, mine } = await memberOf(env, bucket, user, now);
   for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now); }
+  // (Their seats are off the teams' next bills, as when they leave by themselves.)
+  if (teamsSold(env)) for (const p of mine) await settleSeats(env, p.team).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
   for (const id of ids) { await team(env, id, "forget", { uid: user.id }, now); await tellRoom(env, id); }
   return null;
 }

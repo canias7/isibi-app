@@ -34,7 +34,7 @@
   T.load = (paid) => {
     if (loading && !paid) return loading;
     const p = call(paid ? '?paid=1' : '').then((r) => {
-      if (r.status === 200 && r.data && r.data.ok) { if (!Array.isArray(r.data.teams)) r.data = { on: false, teams: [] }; const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } } else T.err = why(r);
+      if (r.status === 200 && r.data && r.data.ok) { if (!Array.isArray(r.data.teams)) r.data = { on: false, teams: [] }; const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } showLinks(); } else T.err = why(r);
       return r;
     }).finally(() => { if (loading === p) loading = null; });
     return (loading = p);
@@ -187,7 +187,7 @@
     const q = new URLSearchParams(location.search), st = { busy: false, err: '', wait: q.get('paid') === '1' ? 'back' : '', until: Date.now() + 90000, team: null };
     if (q.has('paid')) try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* stays */ }
     const L = () => T.list, before = new Set(((L() && L().teams) || []).map((t) => t.id));
-    const done = async (team) => { st.team = team; p.draw(); const bad = await go(team); if (bad) { st.err = bad; p.draw(); } };
+    const done = async (team) => { keepLinks(team); st.team = team; p.draw(); const bad = await go(team); if (bad) { st.err = bad; p.draw(); } };
     async function look() {
       if (!p.on() || !st.wait || st.team) return;
       await T.load(true); const t = T.made || (L() && L().teams.find((x) => x.role === 'owner' && (!before.has(x.id) || (st.wait === 'back' && Date.now() > st.until - 80000)))); T.made = null;
@@ -224,6 +224,10 @@
     const none = () => { if (!p.on() || !T.list || T.list.on) return false; if (window.CoderPage) window.CoderPage.close(true); else p.close(); if (location.pathname !== '/') history.replaceState(null, '', '/'); return true; };
     if (st.wait) look(); if (!none() && !T.list) T.load().then(() => none() || (p.on() && p.draw()));
   }
+  // THE FIRST INVITES THAT COULD NOT BE EMAILED: their links, shown once when the new team opens, as with any other invite.
+  const LINKS = 'gf_team_links';
+  const keepLinks = (t) => { const l = (t.sent || []).filter((x) => !x.emailed); if (l.length) try { sessionStorage.setItem(LINKS, JSON.stringify({ id: t.id, l })); } catch (e) { /* they can be sent again from People */ } };
+  function showLinks() { let x = null; try { x = JSON.parse(sessionStorage.getItem(LINKS) || 'null'); } catch (e) { x = null; } if (!x || x.id !== here() || !T.pages) return; sessionStorage.removeItem(LINKS); T.pages.sent(x.l); }
   // AN INVITE'S LINK is /team-invite#<team>.<secret>: the part after # never reaches a server by itself. Kept in this tab over the sign-in.
   const INV = 'gf_team_invite', LINK = /^#([0-9a-f]{12})\.([\w-]{32})$/;
   if (location.pathname === '/team-invite') { const m = LINK.exec(location.hash); if (m) try { sessionStorage.setItem(INV, m[1] + '.' + m[2]); history.replaceState(null, '', '/team-invite'); } catch (e) { /* read from the address below */ } }

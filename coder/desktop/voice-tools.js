@@ -130,6 +130,22 @@ const placeAllows = (place, name) => !PLACE_TOOLS[place] || PLACE_TOOLS[place].i
 /** Every name the voice can be offered (its tool list with the screen on). */
 const voiceToolNames = () => voiceToolDefs("").map((t) => t.name || t.type);
 
+/** An answer as JSON the voice can read, OUT_MAX characters at most: its longest text or list is made shorter and `cut` says so
+ *  (it was cut in the middle, which is not JSON any more. 2026-12-26). */
+const OUT_MAX = 12000;
+function outText(v) {
+  let t = JSON.stringify(v);
+  if (t.length <= OUT_MAX || !v || typeof v !== "object") return t.slice(0, OUT_MAX);
+  const o = { ...v, cut: true };
+  for (let i = 0; i < 40 && (t = JSON.stringify(o)).length > OUT_MAX; i++) {
+    const k = Object.keys(o).sort((a, b) => (JSON.stringify(o[b]) || "").length - (JSON.stringify(o[a]) || "").length)[0], x = o[k];
+    if (typeof x === "string") o[k] = x.slice(0, Math.floor(x.length * 0.8)).replace(/\s+\S*$/, "") + "…";
+    else if (Array.isArray(x) && x.length > 1) o[k] = x.slice(0, Math.floor(x.length * 0.8));
+    else delete o[k];
+  }
+  return t.length <= OUT_MAX ? t : JSON.stringify({ error: "That answer is too long to read here.", cut: true });
+}
+
 /** start_chat's `where`: "a new scratch folder" only when the page made one (scratch: true), else "the folder <its last part>". */
 function whereWords(r) {
   if (r && r.scratch === true) return "a new scratch folder";
@@ -168,7 +184,7 @@ function makeVoiceTools({ page, match = null, screen = null, target = () => "", 
         const cur = String(target() || "");
         // (CODER'S WINDOW, 2026-12-20: open_chat and open_coder are one. Coder open and a chat picked: the page shows that chat
         //  and brings the window up, as open_chat did; otherwise the app opens (or brings up) Coder's window, as open_coder did.)
-        if (name === "open_coder" && cur && !coderOff()) { const r = await page("open", { chat: cur }); return JSON.stringify(r == null ? { error: "Go Farther's window didn't answer. Open the app and try again." } : r).slice(0, 12000); }
+        if (name === "open_coder" && cur && !coderOff()) { const r = await page("open", { chat: cur }); return outText(r == null ? { error: "Go Farther's window didn't answer. Open the app and try again." } : r); }
         if (name === "mute_chat" || (name === "read_chat2" && args.chat)) {
           // (WHICH CHAT, for a look or a mute: a name is matched on the titles; two matches are asked about.)
           if (typeof match === "function") {
@@ -179,7 +195,7 @@ function makeVoiceTools({ page, match = null, screen = null, target = () => "", 
             args.chat = m.chat;
           }
         }
-        if (APP_TOOLS.has(name)) return JSON.stringify(app ? (await app(name, args)) || { error: "That didn't work." } : { error: "That isn't available." }).slice(0, 12000);
+        if (APP_TOOLS.has(name)) return outText(app ? (await app(name, args)) || { error: "That didn't work." } : { error: "That isn't available." });
         if (PAGE_TOOLS.has(name)) {
           // (ONE CHAT AT A TIME: start_chat only in New chat; everything that acts goes to the picked chat, never another.)
           if (name === "start_chat" && cur) return JSON.stringify({ error: "You are talking in a chat already. Send the request with send_to_chat, or switch_chat to New chat first." });
@@ -206,7 +222,7 @@ function makeVoiceTools({ page, match = null, screen = null, target = () => "", 
           //  now", before Coder had typed anything. A request handed on is only sent: the result says so.)
           //  (Not in the tool's answer, live test 2026-12-18: a note there stayed in the talk, and after the line reconnected the
           //  voice repeated "Sent, I'll tell you" instead of retelling Coder's report. The rule lives in the instructions only.)
-          return JSON.stringify(r == null ? { error: "Go Farther's window didn't answer. Open the app and try again." } : r).slice(0, 12000);
+          return outText(r == null ? { error: "Go Farther's window didn't answer. Open the app and try again." } : r);
         }
       } catch (e) { return JSON.stringify({ error: String((e && e.message) || e).slice(0, 300) }); }
       return JSON.stringify({ error: "There is no tool named " + String(name).slice(0, 60) + "." });

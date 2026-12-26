@@ -81,9 +81,13 @@ export const goalAsk = (condition, convo) => "The goal's condition:\n" + String(
 /** The note Coder gets when the goal is not yet met. */
 export const goalNotMetNote = (condition, reason) => "(Note from Coder's app, not the owner: the goal set with /goal is not yet met" + (reason ? ": " + reason : ".") + " Keep working toward it. The goal: " + condition + ")";
 
+/** A turn's goal as the page or the Worker sends it: `{ condition, at }`, or null for none. */
+export const goalOf = (g) => (g && typeof g.condition === "string" && g.condition.trim() ? { condition: g.condition.slice(0, GOAL_MAX), at: Number(g.at) || 0 } : null);
+
 /** The chat's goal after a turn, from the turn's `goal` result: `{ goal, goalDone }` for the chat's record. */
 export function goalAfter(goal, out, now = Date.now()) {
   if (!goal || typeof goal.condition !== "string" || !out || typeof out !== "object") return {};
+  if (Number(out.at) > 0 && Number(out.at) !== Number(goal.at)) return {}; // (the turn checked a goal replaced since: its verdict is not this one's)
   const turns = (Number(goal.turns) || 0) + (Number(out.turns) || 0);
   const tokens = (Number(goal.tokens) || 0) + (Number(out.tokens) || 0);
   const reason = typeof out.reason === "string" ? out.reason.slice(0, 1000) : goal.reason || "";

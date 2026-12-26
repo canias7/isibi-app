@@ -129,7 +129,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (!token) return { ok: false };
     const r = await fetchFn(server + "/api/coder/desktop/register", { method: "POST", headers: { authorization: "Bearer " + token, "x-coder-proof": String(proof || ""), "x-coder-desktop-app": "1", "content-type": "application/json" }, body: JSON.stringify({ install, computer }) });
     const j = await r.json().catch(() => ({}));
-    credential = r.ok && typeof j.credential === "string" ? j.credential : "";
+    // (A server in trouble for a moment has not taken it away: emptied then, every open chat's next step was refused. 2026-12-26.)
+    if (!((r.status >= 500 || r.status === 429) && credential)) credential = r.ok && typeof j.credential === "string" ? j.credential : "";
     // (The page learns only whether it worked, never the credential.)
     return { ok: !!credential, computerId: install };
   }
@@ -212,6 +213,14 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}), ...toolsEnv(typeof tools === "function" ? tools() : tools) }, gitNow),
     });
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo, folder, readOnly, gloopy: gl };
+    // (Its hold on the computer and its answers about apps go with it: computer-run.js forget. Its helpers' browser tabs too: nobody is
+    // left to use them, browser-pane.js endHelpers. Once, when it is stopped or ends: one that ended late, after the chat was started
+    // again, closed the new one's tabs. 2026-12-26.)
+    r.putAway = () => {
+      if (r.away) return; r.away = true;
+      if (typeof onComputer === "function") Promise.resolve().then(() => onComputer({ chat, folder, op: "forget", args: {} })).catch(() => {});
+      if (typeof onBrowser === "function") Promise.resolve().then(() => onBrowser({ chat, folder, op: "endHelpers", args: {}, lane: 0 })).catch(() => {});
+    };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
     r.ready.catch(() => {}); // (Its failure is told to whoever waits on it: start, or a call.)
     // A RUNNER THAT NEVER SAYS IT IS READY (2026-12-13, the audit: nothing limited its start, so the chat's first message and
@@ -270,10 +279,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       letGo();
       // (A private chat's temporary folders go with its runner.)
       if (priv && !runners.has(chat)) dropPrivate(chat, { platform });
-      // (Its hold on the computer and its answers about apps go with it: computer-run.js forget.)
-      if (typeof onComputer === "function") Promise.resolve().then(() => onComputer({ chat, folder, op: "forget", args: {} })).catch(() => {});
-      // (Its helpers' browser tabs too: nobody is left to use them. browser-pane.js endHelpers.)
-      if (typeof onBrowser === "function") Promise.resolve().then(() => onBrowser({ chat, folder, op: "endHelpers", args: {}, lane: 0 })).catch(() => {});
+      if (!runners.has(chat)) r.putAway();
       r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
     child.on("error", (e) => { started(); const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });
@@ -328,7 +334,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // each start a small program from that folder): before a new turn, such a runner is ended and the page is told it is
     // not running, so the page starts it again, on the current version, and sends the turn again (it holds the conversation).
     if (String(p).split("?")[0] === "/turn" && method === "POST" && typeof r.script === "string" && !exists(r.script)) {
-      runners.delete(String(chat)); gone.delete(String(chat)); killTree(r.child, platform); r.letGo();
+      runners.delete(String(chat)); gone.delete(String(chat)); killTree(r.child, platform); r.letGo(); r.putAway();
       return { status: 404, body: { error: "not running", notRunning: true, updated: true } };
     }
     try { await r.ready; } catch (e) { return { status: 503, body: { error: String((e && e.message) || e), notRunning: true } }; }
@@ -409,7 +415,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const drop = () => { if (isPrivate(chat) && !runners.has(String(chat))) dropPrivate(String(chat), { platform }); };
     if (!r) { drop(); return { ok: true, stopped: false }; }
     runners.delete(String(chat)); gone.delete(String(chat));
-    clearTimeout(r.startTimer); killTree(r.child, platform, spawnSync, KILL_GRACE_MS + (r.endMs || 0)); r.letGo();
+    clearTimeout(r.startTimer); killTree(r.child, platform, spawnSync, KILL_GRACE_MS + (r.endMs || 0)); r.letGo(); r.putAway();
     if (isPrivate(chat)) { gone.delete(String(chat)); drop(); const t = setTimeout(drop, KILL_GRACE_MS + (r.endMs || 0) + 500); if (typeof t.unref === "function") t.unref(); }
     return { ok: true, stopped: true };
   }

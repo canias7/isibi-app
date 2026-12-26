@@ -78,7 +78,10 @@
     try { body = { result: a.act === 'photo.ask' ? await photo(a) : await act(a, fromCard) }; } catch (e) { body = { error: e && e.declined ? 'declined' : why(e) }; }
     if (body.result === null) return; // (taken back meanwhile)
     // (The answer is what tells Mate it is done, so a lost one is sent again.)
-    for (let i = 0; i < 4; i++) { const r = await post('answer', { ask: a.id, ...body }); if (r && r.status && r.status < 500 && r.status !== 429) { if (fromCard) A.toast(body.error ? 'That did not work.' : 'Done. Mate will go on.'); break; } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+    let told = false;
+    for (let i = 0; i < 4; i++) { const r = await post('answer', { ask: a.id, ...body }); if (r && r.status && r.status < 500 && r.status !== 429) { told = r.status === 200; break; } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+    if (fromCard) A.toast(body.error ? 'That did not work.' : told ? 'Done. Mate will go on.' : 'Done on this phone, but Mate did not hear of it.');
+    else if (!told && a.act === 'photo.ask' && !body.error) A.toast('That photo did not reach Mate.');
     if (body.error === 'denied') A.toast('This phone does not let Go Farther use that.', 'Open Settings', () => quiet(N.openSettings()));
     soon();
   }
@@ -107,6 +110,7 @@
   /** What waited while the phone was away: done only when the person says so. */
   async function wait(a) {
     const yes = await show({ title: 'Mate wanted to do this while your phone was away', text: words(a.words), yes: 'Do it now' });
+    if (yes === null) return; // (another card took its place: it comes back after that one)
     hidden.add(a.id); later = later.filter((x) => x.id !== a.id);
     if (yes) { had.add(a.id); await one(a, true); } else if (yes === false) await post('decline', { ask: a.id });
     if (!card && later.length) wait(later[0]);
@@ -123,15 +127,15 @@
     return got ? { photo: got } : null;
   }
   async function smaller(f) {
-    const url = URL.createObjectURL(f);
     try {
-      const im = new Image(); im.src = url; await im.decode();
+      // (As data: the page's own rules load no picture from a blob: address.)
+      const im = new Image(); im.src = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); await im.decode();
       for (const [side, q] of [[2000, .85], [1400, .75], [900, .6]]) {
         const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)), c = D.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
         const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
         const s = c.toDataURL('image/jpeg', q); if (/^data:image\/jpeg;base64,/.test(s) && s.length < 3900000) return s;
       }
-    } catch (e) { /* not a picture the phone can read */ } finally { URL.revokeObjectURL(url); }
+    } catch (e) { /* not a picture the phone can read */ }
     return '';
   }
 
@@ -145,7 +149,7 @@
       for (const x of l) await bring(x);
     } finally { taking = false; }
   }
-  const blobOf = (f) => { const s = atob(String(f.data || '')), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return new File([b], String(f.name || 'file').slice(0, 120), { type: String(f.type || 'application/octet-stream') }); };
+  const blobOf = (f) => { const s = atob(String(f.data || '')), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); const n = String(f.name || 'file'), end = (/\.\w{1,10}$/.exec(n) || [''])[0]; return new File([b], n.length > 120 ? n.slice(0, 120 - end.length) + end : n, { type: String(f.type || 'application/octet-stream') }); };
   async function bring(x) {
     const V = window.GloopyView, r = await api('/gloopy/chats').catch(() => null), mates = r && r.status === 200 && r.data && Array.isArray(r.data.chats) ? r.data.chats : [];
     if (!V || !V.give || !mates.length) { A.toast(r && r.status ? 'Mate is not on for this account yet.' : 'That did not reach Mate. Check your connection and share it again.'); return; }
@@ -157,7 +161,8 @@
     // (On a phone's width the list may be what shows: the chat comes in front of it.)
     window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
     const ok = await V.give(to.id, { text, files, send: x.kind === 'ask' && x.send === true && ANDROID === false && !!text });
-    if (!ok) A.toast('That did not reach Mate. Try again.'); else if (x.left > 0) A.toast(x.left === 1 ? 'One file was too large to bring over.' : x.left + ' files were too large to bring over.');
+    if (!ok) A.toast('That did not reach Mate. Try again.'); else if (x.left > 0) A.toast(files.length >= 10 ? 'Only 10 files come over at once. ' + x.left + ' stayed behind.' : x.left === 1 ? 'One file was too large to bring over.' : x.left + ' files were too large to bring over.');
+    else if (text.length >= 20000) A.toast('The text was very long: its first 20,000 characters came over.');
   }
   /** Which Mate, when there are several. */
   function pick(mates) {

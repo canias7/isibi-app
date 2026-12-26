@@ -43,7 +43,8 @@ install -d -m 755 -o root -g root /var/lib/gloopy/vm
 # (/dev/kvm for the kvm group: on WSL it is root's alone.)
 # (/run/gloopy is root's, and the host's group may add its socket there: systemd refuses to make root's folder inside another user's.)
 { echo "z /dev/kvm 0660 root kvm -"; echo "d /run/gloopy 1775 root gloopy -"; echo "d /run/gloopy/vm 0755 root root -"; } > /etc/tmpfiles.d/gloopy.conf
-for n in $(seq 1 "$slots"); do
+# (Also of those made before maxComputers was made smaller: somebody's computer may be in one.)
+for n in $({ seq 1 "$slots"; ls /var/lib/gloopy/vm; } | grep -E '^[0-9]{1,3}$' | sort -nu); do
   id "gloopy-vm$n" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "gloopy-vm$n"
   usermod -aG "gloopy-vm$n" gloopy
   install -d -m 2770 -o root -g "gloopy-vm$n" "/var/lib/gloopy/vm/$n"

@@ -10,6 +10,7 @@
 "use strict";
 
 const fs = require("fs");
+const { writeWhole } = require("./keep-file.js");
 
 /** The dictation languages, the same list and names as Coder's page (coder/public/coder-voice.js LANGS; a test checks). */
 const LANGS = [["cs", "Czech"], ["da", "Danish"], ["nl", "Dutch"], ["en", "English"], ["fr", "French"], ["de", "German"], ["el", "Greek"], ["hi", "Hindi"], ["id", "Indonesian"], ["it", "Italian"], ["ja", "Japanese"], ["ko", "Korean"], ["no", "Norwegian"], ["pl", "Polish"], ["pt", "Portuguese"], ["ru", "Russian"], ["es", "Spanish"], ["sv", "Swedish"], ["tr", "Turkish"], ["uk", "Ukrainian"]];
@@ -46,7 +47,7 @@ function makeLook({ file, ask = async () => null, push = () => false } = {}) {
   }
   function write(v) {
     kept = clean(v);
-    try { fs.writeFileSync(file, JSON.stringify(kept)); } catch { /* kept for this run only */ }
+    try { writeWhole(file, JSON.stringify(kept)); } catch { /* kept for this run only */ }
   }
   const view = (v) => ({ ...DEFAULTS, ...v, themes: THEMES.map(([id, name]) => ({ id, name })), langs: LANGS.map(([id, name]) => ({ id, name })) });
   async function get() {

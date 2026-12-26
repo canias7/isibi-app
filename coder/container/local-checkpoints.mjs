@@ -219,7 +219,8 @@ export function makeCheckpoints({ root, folder, chat, max = CHECKPOINTS_MAX, pla
         for (const [rel, s] of Object.entries(e.files)) {
           if (ownWhy(rel)) continue;
           const after = nextE && nextE.files[rel] ? nextE.files[rel] : null;
-          if (after) { if (!(s.absent && after.absent) && !(s.blob && after.blob === s.blob)) changed++; }
+          // (One with no copy, a link or a file too big, is told by its size and time: it was counted as changed in every turn.)
+          if (after) { if (!(s.absent && after.absent) && !(s.blob && after.blob === s.blob) && !(s.bad && after.bad && s.at && s.at === after.at)) changed++; }
           else if (!sameAs(s, rel)) changed++;
         }
         let code = false;

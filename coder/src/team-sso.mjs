@@ -23,7 +23,8 @@ import { cleanEmail } from "./coder-email.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { teamsOn, teamsSold } from "./team-config.mjs";
 import { newPlace, sidHash, PlaceStop } from "./team-place.mjs";
-import { paySeats, pushSeats } from "./team-stripe.mjs";
+import { paySeats, pushSeats, settleSeats } from "./team-stripe.mjs";
+import { shutKey } from "./team-shared.mjs";
 import { cleanDomain, teamOfDomain } from "./team-domains.mjs";
 import { team } from "./team-ledger.mjs";
 
@@ -123,7 +124,13 @@ async function letIn(env, id, args, fetchFn) {
     if (paid.why === "busy") await new Promise((ok) => setTimeout(ok, 700)); else if (paid.why) break;
     r = await team(env, id, "sso.in", args);
   }
-  if (r.ok) await pushSeats(env, id, r.uid).catch(() => {});
+  if (r.why === "seat") r = await team(env, id, "sso.in", { ...args, last: true }); // (refused for good: on the Owner's list)
+  if (r.ok) {
+    // (As when an invite is accepted, team-routes.mjs: their shared pages open again, and their seat is on the next bill.)
+    await env.CODER_BUCKET.delete(shutKey(r.place)).catch(() => {});
+    await pushSeats(env, id, r.uid).catch(() => {});
+    if (teamsSold(env)) await settleSeats(env, id, { fetchFn }).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
+  }
   return r;
 }
 
@@ -171,7 +178,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
       return back(t.why === "domain" ? "testdomain" : t.why === "old" ? "testold" : "test", t.ok);
     }
     if (await accountDeleted(env, me.uid)) return back("removed");
-    if (!openToEmail(env, me.email)) return back("invite");
+    if (me.email && !openToEmail(env, me.email)) return back("invite"); // (no address sent: the team says so, and lists it)
     const sid = f.link ? f.link.sid : await sidHash(sessionIdOf(s.access_token));
     const r = await letIn(env, f.team, { ...me, provider: f.provider, sid, link: f.link ? { uid: f.link.uid, email: f.link.email } : null, place: newPlace(f.team) }, fetchFn);
     if (!r.ok) return back(r.why);

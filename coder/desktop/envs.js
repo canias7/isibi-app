@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
+const { writeWhole } = require("./keep-file.js");
 const { chooseGit, coderGitEnv } = require("./git-path");
 
 const MAX_ENVS = 50;
@@ -169,8 +170,8 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
       return s;
     } catch { return { ...blank(), unread: true }; }
   };
-  // (Written beside the file and moved over it, so a crash mid-write never leaves half a file.)
-  const write = (s) => { if (s.unread) return false; try { fs.mkdirSync(paths.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); fs.renameSync(t, file); return true; } catch { return false; } };
+  // (keep-file.js: written beside the file and moved over it, so a crash mid-write never leaves half a file.)
+  const write = (s) => { if (s.unread) return false; try { writeWhole(file, JSON.stringify(s), { mode: 0o600 }); return true; } catch { return false; } };
   // (What the person asked for is never said done when it is not on the disk. 2026-12-22.)
   const mustWrite = (s, what) => { if (!write(s)) throw new Error("The environment could not be " + what + ": this computer could not write its file. Check the free space on its disk, then try again."); };
   /**
@@ -253,8 +254,9 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     setSettings(o) {
       const loc = String((o && o.worktreeLocation) || "").trim(), pre = String((o && o.branchPrefix) || "").trim();
       if (loc && !paths.isAbsolute(loc)) throw new Error("Choose a full folder path for worktrees, or leave it empty.");
-      if (pre && (!PREFIX.test(pre) || /\.\.|\/\/|\.lock$/.test(pre))) throw new Error("A branch prefix may use letters, digits and / . _ - only.");
-      const s = read(); s.settings = { worktreeLocation: loc.slice(0, 1000), branchPrefix: pre }; write(s); return this.settings();
+      if (pre && (!PREFIX.test(pre) || /\.\.|\/\/|\.lock$/.test(pre))) throw new Error("A branch prefix may use letters, digits and / . _ - only, and be 60 characters at most.");
+      if (loc.length > 1000) throw new Error("The worktree location is too long: 1,000 characters at most.");
+      const s = read(); s.settings = { worktreeLocation: loc, branchPrefix: pre }; write(s); return this.settings();
     },
     // The worktree a chat's runner made (its folder and the project it belongs to), and when the chat was last opened here.
     noteWorktree(chat, wt) { const s = read(), c = s.chats[chat]; if (!c || !wt || typeof wt.path !== "string") return; c.wt = { path: wt.path, root: String(wt.root || ""), branch: String(wt.branch || "") }; write(s); },

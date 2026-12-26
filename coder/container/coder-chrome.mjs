@@ -937,8 +937,11 @@ async function gifStep(args, { hub, st, ctx }, lane) {
   // export
   const coord = Array.isArray(args.coordinate) ? args.coordinate : null;
   if (!coord && args.download !== true) throw new Error("export needs download: true (save the GIF into the working directory) or coordinate (drop it on the page there)");
-  let fname = basename(String(args.filename || "").replace(/\\/g, "/")).replace(/[^\w.\- ]/g, "").trim().slice(0, 100) || "recording.gif";
-  if (!/\.gif$/i.test(fname)) fname += ".gif";
+  // (Letters of any alphabet; at most 200 bytes, as a file's name may hold 255.)
+  let stem = basename(String(args.filename || "").replace(/\\/g, "/")).replace(/[^\p{L}\p{M}\p{N}_.\- ]/gu, "").replace(/\.gif$/i, "").replace(/^[. ]+/, "").trim();
+  stem = [...stem].slice(0, 100); while (Buffer.byteLength(stem.join("")) > 200) stem.pop();
+  stem = stem.join("") || "recording";
+  let fname = stem + ".gif";
   const r = await cc("gifExport", { options: args.options && typeof args.options === "object" ? args.options : {} });
   const data = String(r.data || "");
   if (!data) throw new Error("the GIF could not be made");
@@ -960,10 +963,14 @@ async function gifStep(args, { hub, st, ctx }, lane) {
     return "Dropped the GIF (" + fname + ", " + facts + ") on the page at [" + coord.join(", ") + "]. " + GIF_REVIEW_NOTE + "\n\n" + (await landed(d, lane, { hub, st, ctx }) || await guardPage(String(d.text || ""), { hub, lane, ctx, st }));
   }
   const root = resolve(String(ctx.root || "/"));
-  const full = resolve(root, fname);
-  const rel = relative(root, full);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("filename must be inside the working directory");
-  writeFileSync(full, Buffer.from(data, "base64"));
+  // (A file already there is never written over: the next free name. 2026-12-26.)
+  let full = "";
+  for (let n = 1; ; n++) {
+    fname = stem + (n > 1 ? "-" + n : "") + ".gif"; full = resolve(root, fname);
+    const rel = relative(root, full);
+    if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("filename must be inside the working directory");
+    try { writeFileSync(full, Buffer.from(data, "base64"), { flag: "wx" }); break; } catch (e) { if (!e || e.code !== "EEXIST" || n >= 1000) throw e; }
+  }
   return "Saved the GIF to " + full + " (" + facts + "). It is shown in the chat. To give it to the owner, send it with send_user_file, or commit it. " + GIF_REVIEW_NOTE;
 }
 

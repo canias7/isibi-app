@@ -77,7 +77,9 @@ export const dashboard = {
       if (!f || typeof f !== "object") return null;
       const file = text(f.file, 80);
       if (!files[file]) return { error: what + ": `from` names the file " + JSON.stringify(file) + ", which is not in `files`" };
-      return { file, column: text(f.column, 80), op: OPS.includes(f.op) ? f.op : "sum", x: text(f.x, 80), y: arr(f.y, 8).map((c) => text(c, 80)) };
+      const none = [f.x, ...(Array.isArray(f.y) ? f.y : [f.y])].find((c) => c && parsed[file][0] && !(text(c, 80) in parsed[file][0]));
+      if (none) return { error: what + ": no column " + text(none, 80) + " in " + file };
+      return { file, column: text(f.column, 80), op: OPS.includes(f.op) ? f.op : "sum", x: text(f.x, 80), y: arr(typeof f.y === "string" && f.y ? [f.y] : f.y, 8).map((c) => text(c, 80)) };
     };
     const numbers = [];
     for (const [i, n] of arr(d.numbers, 24).entries()) {
@@ -100,7 +102,7 @@ export const dashboard = {
       let labels = arr(c.labels, 400).map((l) => text(l, 40)), series = arr(c.series, 8).map((s) => ({ name: text(s && s.name, 60), values: arr(s && s.values, 400).map((v) => num(v, 0)) }));
       if (f) {
         const rows = parsed[f.file], ys = f.y.length ? f.y : Object.keys(rows[0] || {}).filter((k) => k !== f.x).slice(0, 1);
-        labels = rows.map((r) => text(r[f.x], 40)).slice(0, 400);
+        labels = arr(rows, 400).map((r) => text(r[f.x], 40));
         series = ys.map((y) => ({ name: y, values: rows.slice(0, 400).map((r) => num(String(r[y] == null ? "" : r[y]).replace(/[$,%\s]/g, ""), 0)) }));
       } else if (!ids.has(text(c.source, 40))) return { error: "the chart “" + title + "” needs `source` (one of `sources`) or `from`" };
       if (!series.length || !series[0].values.length) return { error: "the chart “" + title + "” has no values" };
@@ -113,9 +115,9 @@ export const dashboard = {
       const f = from(t.from, "the table “" + title + "”");
       if (f && f.error) return f;
       let columns = arr(t.columns, 20).map((c) => text(c, 60)), rows = arr(t.rows, 500).map((r) => arr(r, 20).map((v) => text(v, 200)));
-      if (f) { const rs = parsed[f.file]; columns = Object.keys(rs[0] || {}).slice(0, 20); rows = rs.slice(0, 500).map((r) => columns.map((c) => text(r[c], 200))); }
+      if (f) { const rs = parsed[f.file]; columns = arr(Object.keys(rs[0] || {}), 20); rows = rs.slice(0, 500).map((r) => columns.map((c) => text(r[c], 200))); }
       else if (!ids.has(text(t.source, 40))) return { error: "the table “" + title + "” needs `source` (one of `sources`) or `from`" };
-      tables.push({ title, columns, rows, ...(f ? { how: "All of " + f.file + " (" + parsed[f.file].length + " rows)" } : { source: text(t.source, 40) }) });
+      tables.push({ title, columns, rows, ...(f ? { how: (parsed[f.file].length > rows.length ? "First " + rows.length + " of " + parsed[f.file].length + " rows of " + f.file : "All of " + f.file + " (" + parsed[f.file].length + " rows)") } : { source: text(t.source, 40) }) });
     }
     if (!numbers.length && !charts.length && !tables.length) return { error: "the dashboard needs at least one of `numbers`, `charts` or `tables`" };
     return { data: { title: text(d.title, 120) || "Dashboard", subtitle: text(d.subtitle, 300), sources, files, numbers, charts, tables } };
