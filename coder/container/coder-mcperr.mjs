@@ -120,3 +120,33 @@ export function askedScopes(listed, wwwAuth, had = "") {
   if (!named.length) return listed;
   return /error="?insufficient_scope/i.test(h) ? [...new Set([...listed, ...String(had || "").split(/\s+/).filter(Boolean), ...named])] : named;
 }
+
+/**
+ * A MESSAGE'S @server:uri, without the sentence's own punctuation after it ("see @docs:file://a.md, please"; "(@docs:file://a.md)"),
+ * unless a resource the server listed is called exactly that. `known`: the listed uris. 2026-12-26.
+ */
+export function mentionedUri(raw, known = []) {
+  let u = String(raw || "");
+  if (known.includes(u)) return u;
+  for (;;) {
+    const last = u.slice(-1);
+    if (/[.,;:!?'"”’»*]/.test(last) || (last === ")" && !u.includes("(")) || (last === "]" && !u.includes("[")) || (last === "}" && !u.includes("{")) || (last === ">" && !u.includes("<"))) { u = u.slice(0, -1); if (known.includes(u)) return u; } else return u;
+  }
+}
+/** Text put into a message, its end left out when it is over `max` characters, and said so. */
+export const cutNote = (text, max) => (text.length > max ? text.slice(0, max) + "\n…(cut: this is the first " + max.toLocaleString("en-US") + " of " + text.length.toLocaleString("en-US") + " characters)" : text);
+/** The most @server:uri mentions one message attaches; past them the message says so. */
+export const MENTIONS_MAX = 5;
+export const mentionsLeft = (n) => (n > MENTIONS_MAX ? "\n\n(Only the first " + MENTIONS_MAX + " of the message's " + n + " @ resources were attached.)" : "");
+/**
+ * Which server and prompt "/mcp__<server>__<prompt> …" or "/<server>:<prompt> …" names: { server, prompt, args } or null. A server's own
+ * name may hold "__", so the servers that are there decide where it ends. `has(key, prompt)`: whether that server has it. 2026-12-26.
+ */
+export function promptNamed(said, keys, has) {
+  const m = /^\/(?:mcp__([\w.-]+)|([a-z0-9_-]+):([\w.-]+))(?:\s+([\s\S]*))?$/i.exec(String(said || "").trim());
+  if (!m) return null;
+  const args = m[4] || "";
+  if (m[2]) return { server: m[2].toLowerCase(), prompt: m[3], args };
+  const low = m[1].toLowerCase(), fits = [...new Set(keys)].filter((k) => low.startsWith(k + "__")).sort((a, b) => b.length - a.length).map((k) => ({ server: k, prompt: m[1].slice(k.length + 2), args }));
+  return fits.find((x) => has(x.server, x.prompt)) || fits[0] || null;
+}
