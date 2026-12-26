@@ -17,6 +17,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Coder keeps Manual and Auto**, top right. Its row of buttons, its counts and its folded lines are gone.
 - **What can be chosen is the same as before.** A choice that can't be changed shows a small lock.
 - Fixed on the way: with the keyboard, a change now stays on the row it was made on.
+- On phones, what scrolls under the bottom icons fades out before it reaches them.
 
 ## 2026-12-26: The same + and tiles in Coder's chat box (not live yet)
 
