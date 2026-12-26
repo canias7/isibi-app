@@ -33,6 +33,7 @@ import { voiceLine, VOICE_LINE_PATH } from "./src/plan-voice.mjs";
 import { plansOn, teamsOn } from "./src/plan-config.mjs";
 import { handlePlan, PLAN_PATH, PLAN_DONE_PATH, donePage } from "./src/plan-routes.mjs";
 import { PlaceStop, stopAnswer } from "./src/team-place.mjs";
+import { isSeatPass, seatPassOk } from "./src/team-view.mjs";
 import { handleTeam, noted, TEAM_PATH } from "./src/team-routes.mjs";
 import { handleSso, isSsoPath, companyUser } from "./src/team-sso.mjs";
 import { handleSecure, isSecurePath } from "./src/team-secure-routes.mjs";
@@ -133,7 +134,10 @@ async function answer(request, env, ctx) {
     const cors = ownCors ? {} : corsHeaders(request, env);
     if (request.method === "OPTIONS" && !ownCors) return new Response(null, { status: 204, headers: cors });
     let res;
-    if (isOAuthPath(url.pathname)) {
+    if (isSeatPass(request) && !seatPassOk(request, url)) {
+      // A TEAMMATE'S SEAT IS OPEN IN THE PAGE THAT ASKS (2026-12-26, src/team-view.mjs): it can only look, and only at that.
+      throw new PlaceStop("view");
+    } else if (isOAuthPath(url.pathname)) {
       // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11): coder-oauth.mjs.
       res = await handleOAuth(request, env);
     } else if (isSsoPath(url.pathname)) {

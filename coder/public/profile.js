@@ -141,5 +141,5 @@
     if (box) { box.classList.remove('gf-pav-has'); box.textContent = box.dataset.gfLetter || get().letter; }
   }, true);
 
-  window.gfProfile = { realName: () => me.name || signinName(), get, load, setName, setPhoto, removePhoto, avatarHTML, paint };
+  window.gfProfile = { realName: () => me.name || signinName(), get, load, setName, setPhoto, /** A picture made small and square, as a data: address (a team's logo). */ square: async (f) => asDataUrl(await shrink(f)), removePhoto, avatarHTML, paint };
 })();

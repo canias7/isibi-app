@@ -18,14 +18,15 @@ const run = (name, set, f) => test(name, { skip, timeout: 170000 }, async () => 
 const until = async (f, what, n = 300) => { for (let i = 0; i < n; i++) { const v = await f(); if (v) return v; await sleep(100); } throw new Error("never: " + what); };
 const m = (n) => n + "@shop.example.com", ON = { plans: true, teams: true, messages: true };
 const answered = (a) => /function_call_output/.test(JSON.stringify(a.last));
-const agree = async (p, t) => { const r = await p.post("/team/" + t.id + "/agree", { ver: (await p.get("/team")).d.teams[0].askVer }); assert.equal(r.status, 200); };
+// (Who joined has said yes with it: messages-fakes.mjs. Asked again only when more people can look.)
+const agree = async (p, t) => { const m = (await p.get("/team")).d.teams[0]; if (m.agreed) return; const r = await p.post("/team/" + t.id + "/agree", { ver: m.askVer }); assert.equal(r.status, 200); };
 /** The page looks at the open chat again at once, as when its window is come back to (else every 20 seconds). */
 const look = async (p, sel) => { for (let i = 0; i < 60; i++) { await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); if (await p.locator(sel).first().isVisible()) return; await sleep(500); } throw new Error("the open chat never showed " + sel); };
 
 test("who reads whose chats, by seat and by the addresses themselves; what Mate gave Coder is read as its question, never a private message", async () => {
   const w = talk({}); try {
-    const P = {}, pl = {}; for (const n of ["ana", "tom", "pia", "mia", "leo"]) P[n] = w.as(n); const zoe = w.as("zoe"), t = await w.team(P.ana); pl.ana = t.place;
-    for (const [n, kind] of [["tom", "premium"], ["pia", "premium"], ["mia", "standard"], ["leo", "standard"]]) { pl[n] = (await w.join(t, P.ana, P[n], { kind })).place; if (n !== "leo") await agree(P[n], t); }
+    const P = {}, pl = {}; for (const n of ["ana", "tom", "pia", "mia", "leo"]) P[n] = w.as(n); const zoe = w.as("zoe"), t = await w.team(P.ana); pl.ana = t.place; await P.ana.post("/team/" + t.id + "/set", { premiumSees: true });
+    for (const [n, kind] of [["tom", "premium"], ["pia", "premium"], ["mia", "standard"], ["leo", "standard"]]) { pl[n] = (await w.join(t, P.ana, P[n], { kind, agree: "" })).place; if (n !== "leo") await agree(P[n], t); }
     const put = (k, v) => w.bucket.put(k, JSON.stringify(v)), ver = async (n) => { const x = (await P[n].get("/team")).d.teams[0]; return x.readable; }, V = await ver("mia"); assert.ok(V > 0);
     const chat = async (place, id, meta, events) => { await put("coder/" + place + "/" + id + "/meta.json", { id, title: "Chat", turn: 1, status: "idle", at: 5, ...meta }); await put("coder/" + place + "/" + id + "/events.json", events); };
     const SECRET = "The offer to Kim is 4,200 a month", talkOf = (n) => [{ type: "user", text: "words of " + n }, { type: "done", text: "Fine." }];
@@ -100,7 +101,7 @@ run("an account deleted, and a team: whoever is signed in goes on or is told, it
   await y.signIn(m("rosa")); await sleep(1500); let s = await y.text(); await p.goto("https://gofarther.test/gloopy"); await p.waitForSelector("#gfGloopyApp .gls-start"); await sleep(1000); s += await y.text(); assert.doesNotMatch(s, /bakery|Travel|Rosa Park|Sunny Shop/); assert.notEqual(J.person(m("rosa")).id, rosa.id);
   // The team, with Tom in it.
   const del = () => ana.post("/team/" + t.id + "/delete", { confirm: "Sunny Shop" }); assert.equal((await del()).status, 200); await x.see("You’re not in this team any more"); assert.equal(await x.p.locator("#msIn").count(), 0); assert.ok((await tom.get("/profile", T)).status >= 400);
-  const z = await J.open({ as: m("ana"), at: "/" }); await z.p.click("#gfEmail"); await z.p.getByText(/Bring back Sunny Shop/).click(); await z.see("Sunny Shop · Owner"); await x.p.goto("https://gofarther.test/messages"); await x.see("Hello from Rosa");
+  const z = await J.open({ as: m("ana"), at: "/" }); await z.p.click("#gfEmail"); await z.p.getByText(/Bring back Sunny Shop/).click(); await z.see("Sunny Shop · Premium (Admin)"); await x.p.goto("https://gofarther.test/messages"); await x.see("Hello from Rosa");
   await z.p.context().close(); await x.p.context().close(); assert.equal((await del()).status, 200); w.forward(15 * 864e5); for (let i = 0; i < 6; i++) await ana.get("/team"); assert.equal((await ana.post("/team/" + t.id + "/undo")).status, 404);
   assert.deepEqual(w.bucket.keys("coder/").filter((k) => [t.place, pl.tom.place, pl.rosa.place].some((q) => k.startsWith("coder/" + q + "/")) && !/\/team-shut\.json$/.test(k)), []); assert.ok(w.stripe.subs.every((q) => q.status === "canceled")); assert.doesNotMatch(JSON.stringify((await tom.get("/team")).d.teams), /Sunny/);
 });
