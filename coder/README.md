@@ -4476,6 +4476,8 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   and 3 in a row on one pull request until somebody writes in the chat. Each pull request of a chat with several repositories has its own.
 - **`@coder`** in a comment, a review or a new issue; **`@coder review`** and the repository's Code review switch: the review is a cloud chat,
   posted by the App as comments with a neutral check, never an approval or a block.
+- **A review that could not start** (GitHub or the machine away, too many this hour) is tried again after 5, 15, 30, 60 and 120 minutes
+  (`reviewsAgain`, `coder/github-reviews-again/`), and by the next news of the same commit.
 - **Cloud tasks** (`coder-schedules.mjs`): on a clock (cron, or once), on GitHub events, from a web address with a token, and Run now.
 - **On the page**: the Schedule page's cloud list and form (`showOldSchedule`; in the desktop app "Where it runs" picks This computer or Cloud),
   the two switches per repository under Connectors, GitHub, and one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,

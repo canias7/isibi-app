@@ -22,6 +22,7 @@
 //                                          (what local chats kept there before is left as it is)
 //   coder/gh-auto-repos/<owner__repo>.json { uids } which accounts want news of a repository (one read per webhook)
 //   coder/github-once/<key>.json           news already taken, kept ONCE_DAYS
+//   coder/github-reviews-again/<key>.json  a review that could not start, and when it is tried again
 import { fixOf, fixSet } from "./coder-prfix.mjs";
 import { profileKey, installationToken, appJwt, branchKey, startAutofix, startMention, readAutofix, readMention, queueStart, seenKeyOf, watchAutofix, fixEnded, reviewFix, commentFix, checkFix, WATCH_PREFIX, AUTOFIX_MAX, UNTRUSTED, accountForLogin } from "./coder-mentions.mjs";
 import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
@@ -36,6 +37,9 @@ export const INDEX_MAX = 50;
 export const ghAutoKey = (uid) => "coder/" + uid + "/gh-auto.json";
 export const repoIndexKey = (repo) => "coder/gh-auto-repos/" + String(repo).toLowerCase().replace("/", "__") + ".json";
 export const ONCE_PREFIX = "coder/github-once/", ONCE_DAYS = 7;
+const onceKey = (key) => ONCE_PREFIX + encodeURIComponent(key).slice(0, 300) + ".json";
+/** A review that could not start: when it is tried again, in minutes after each try. */
+export const AGAIN_PREFIX = "coder/github-reviews-again/", AGAIN_MIN = [5, 15, 30, 60, 120];
 const metaKey = (uid, id) => "coder/" + uid + "/" + id + "/meta.json";
 const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
@@ -116,7 +120,7 @@ export function eventTrusted(name, p, login = "") {
  * request). `f` runs only for the first; when it throws, the news may be taken again. → f's answer, or null (taken before)
  */
 export async function once(bucket, key, f, now = Date.now()) {
-  const k = ONCE_PREFIX + encodeURIComponent(key).slice(0, 300) + ".json";
+  const k = onceKey(key);
   if (!(await updateJson(bucket, k, (x) => (x ? undefined : { at: now }))).wrote) return null;
   try { return await f(); } catch (e) { await bucket.delete(k).catch(() => {}); throw e; }
 }
@@ -306,6 +310,7 @@ export function reviewAnswer(text) {
   }
   return null;
 }
+const AWAY = ["the App could not sign in", "GitHub did not give the pull request"];
 /** A pull request opened, pushed to or marked ready where review is on; Re-run on the check; "@coder review" by someone who can push. */
 async function reviewWanted(env, deps, rv, p, now) {
   const bucket = env.CODER_BUCKET, fetchFn = deps.fetchFn || fetch;
@@ -325,24 +330,54 @@ async function reviewWanted(env, deps, rv, p, now) {
     who = { uid: acct.uid, email: acct.email, login: rv.login };
   }
   token = token || (await tokenOf(env, deps, rv.installation));
-  if (!token) return { ok: false, why: "the App could not sign in" };
+  if (!token) return { ok: false, why: AWAY[0] };
   let sha = rv.sha, head = "";
   const pr = await gh(token, "/repos/" + rv.repo + "/pulls/" + rv.number, { fetchFn });
-  if (!pr.ok || !pr.data || !pr.data.head) return { ok: false, why: "GitHub did not give the pull request" };
+  if (!pr.ok || !pr.data || !pr.data.head) return { ok: false, why: AWAY[1] };
   if (pr.data.state !== "open") return { ok: false, why: "closed" };
   const inside = !!(pr.data.head.repo && pr.data.base && pr.data.base.repo && pr.data.head.repo.id === pr.data.base.repo.id);
   if (inside) head = String(pr.data.head.ref || "");
   // (Pushed to again meanwhile: the newest commit is the one reviewed, once.)
   sha = String(pr.data.head.sha || sha);
-  const key = "review " + rv.repo + "#" + rv.number + " " + (rv.kind === "pr" ? sha : rv.kind === "rerun" ? "again " + (deps.delivery || now) : "asked " + rv.commentId);
-  return once(bucket, key, () => startReview(env, deps, { who, token, repo: rv.repo, number: rv.number, sha, head, installation: rv.installation, checkId: rv.kind === "rerun" ? rv.checkId : null }, now), now);
+  const key = "review " + rv.repo + "#" + rv.number + " " + (rv.kind === "pr" ? sha : rv.kind === "rerun" ? "again " + (rv.delivery || deps.delivery || now) : "asked " + rv.commentId);
+  let done = false;
+  const out = await once(bucket, key, () => startReview(env, deps, { who, token, repo: rv.repo, number: rv.number, sha, head, installation: rv.installation, checkId: rv.kind === "rerun" ? rv.checkId : null }, now).then((x) => { done = true; return x; }), now).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
+  // NOT STARTED (GitHub or the machine away, too many this hour): not done, so its mark goes and it is tried again (reviewsAgain).
+  // (2026-12-26: the mark stayed, and that commit was never reviewed.)
+  if (out && out.ok === false) {
+    if (done) await bucket.delete(onceKey(key));
+    await againLater(bucket, key, { uid: who.uid, rv: { ...rv, delivery: rv.delivery || deps.delivery || String(now) }, author: (p.pull_request && p.pull_request.user && p.pull_request.user.login) || "" }, now);
+  }
+  return out;
+}
+async function againLater(bucket, key, x, now) {
+  const n = Number(x.rv.tries) || 0;
+  if (n < AGAIN_MIN.length) await putJson(bucket, AGAIN_PREFIX + encodeURIComponent(key).slice(0, 300) + ".json", { ...x, at: now, due: now + AGAIN_MIN[n] * 60_000, rv: { ...x.rv, tries: n + 1 } });
+}
+/** Once a minute: the reviews that could not start and are due are tried again, AGAIN_MIN minutes apart, then no more. */
+export async function reviewsAgain(env, deps, now = Date.now()) {
+  const bucket = env.CODER_BUCKET;
+  let tried = 0, cursor;
+  const keys = [];
+  do { const page = await bucket.list({ prefix: AGAIN_PREFIX, cursor }); keys.push(...(page.objects || []).map((o) => o.key)); cursor = page.truncated ? page.cursor : undefined; } while (cursor);
+  for (const k of keys) {
+    const x = await getJson(bucket, k, null);
+    if (x && Number(x.due) > now) continue;
+    await bucket.delete(k); // (this minute's; one that fails again is written down anew)
+    if (!x || !x.rv) continue;
+    tried++;
+    const r = await reviewWanted(env, deps, x.rv, { pull_request: { user: { login: x.author } } }, now).catch(() => ({ ok: false, why: AWAY[0] }));
+    // (GitHub away before the review was even looked at: this try counts, and there is another.)
+    if (r && AWAY.includes(r.why)) await againLater(bucket, decodeURIComponent(k.slice(AGAIN_PREFIX.length, -5)), x, now);
+  }
+  return { tried };
 }
 const checkUrl = (repo, id) => "/repos/" + repo + "/check-runs" + (id ? "/" + Number(id) : "");
 async function startReview(env, deps, r, now) {
   const bucket = env.CODER_BUCKET, fetchFn = deps.fetchFn || fetch;
-  if (!(await takeRoom(bucket, r.who.uid, r.repo, 0, now))) return { ok: false, why: "too many reviews this hour" };
   const d = await readPullRequestDiff(r.token, r.repo, r.number, fetchFn);
   if (d.error) return { ok: false, why: d.error };
+  if (!(await takeRoom(bucket, r.who.uid, r.repo, 0, now))) return { ok: false, why: "too many reviews this hour" };
   const run = asUser(deps, { id: r.who.uid, email: r.who.email });
   // (One chat for a pull request's reviews: the next one goes on in it.)
   const chatKey = "coder/" + r.who.uid + "/gh-reviews/" + r.repo.toLowerCase().replace("/", "__") + "__" + r.number + ".json";
