@@ -6023,7 +6023,7 @@ async function answerCard(g, action, body, meta, p) {
   }
   // A handoff done says where the browser is now, so the plainer "the owner used your browser" note is not needed too.
   // A step the owner said no to is not tried or asked about again until their own next message (the docs, 2026-11-10).
-  const saidNo = action === "approve" && !p.schedule && !p.edit && !p.webhook && body.decision !== "once" && body.decision !== "always";
+  const saidNo = action === "approve" && body.decision !== "once" && body.decision !== "always";
   const answered = (cur) => ({ ...cur, ...(cur.pending && cur.pending.id !== p.id ? {} : { pending: null, waiting: null }), note, grant, ...(action === "handoff" && body.skip !== true ? { used: false } : {}), ...(saidNo ? { denied: [...(Array.isArray(cur.denied) ? cur.denied : []), String(p.step || "")].filter(Boolean).slice(-20) } : {}), at: Date.now() });
   // (On the chat as it is now: a name or a setting changed while this went on stays.)
   const { next } = await changeMeta(bucket, g.metaKey, answered);
