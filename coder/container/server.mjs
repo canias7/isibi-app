@@ -4559,6 +4559,13 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
     return no("unknown worktree operation");
   } catch (e) { return no(String((e && e.message) || e).slice(0, 200)); } finally { go(); }
 }
+/** A job's commit undone by a new commit. A merge (2026-12-26: git refused to undo one) goes back to its first parent, the chat's own work before it. */
+export async function revertJob(dir, sha, o) {
+  const p = await gitIn(dir, ["rev-list", "--parents", "-n", "1", sha, "--"], o), merge = p.code === 0 && String(p.stdout ?? p.output).trim().split(/\s+/).length > 2;
+  const r = await gitIn(dir, ["revert", "--no-edit", ...(merge ? ["-m", "1"] : []), sha], o);
+  if (r.code !== 0) await gitIn(dir, ["revert", "--abort"], o);
+  return r;
+}
 /**
  * PUSHED NOW, IN THE MIDDLE OF A TURN (2026-11-16, like Claude Code's cloud session, whose git pushes through its GitHub
  * proxy whenever Claude runs it: a live test asked to push, open a draft pull request and read its comments in one turn).
@@ -10313,7 +10320,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // The revert writes the work tree: nested repositories are kept out first (the audit, 2026-11-06).
         const k = await keepOut(dir, o);
         if (!k.ok) return send(409, { ok: false, why: k.why });
-        const rv = await nestedAway(dir, o.gitDir, async () => { const r = await gitIn(dir, ["revert", "--no-edit", sha], o); if (r.code !== 0) await gitIn(dir, ["revert", "--abort"], o); return r; }, (why) => ({ code: -1, output: why }));
+        const rv = await nestedAway(dir, o.gitDir, () => revertJob(dir, sha, o), (why) => ({ code: -1, output: why }));
         if (rv.code !== 0) { return send(409, { ok: false, why: "it could not be undone cleanly (later changes touch the same lines): " + rv.output.slice(0, 200) }); }
         // (The revert's own commit carries the chat's link too.)
         const tr = trailerArgs(commitMarks(body.chatUrl, attributionOf(dir, body), body.coAuthor).trailer);

@@ -784,6 +784,6 @@ test("CD94b (the final check, 2026-11-06) while root's git works, no repository 
   // Every root step that writes or reads the work tree goes through the same step.
   const src = readFileSync(HERE("container/server.mjs"), "utf8");
   assert.match(src, /nestedAway\(dir, gitDir, \(\) => gitIn\(dir, \["checkout", \.\.\.args\], o\), no\)/, "branch switch");
-  assert.match(src, /nestedAway\(dir, o\.gitDir, async \(\) => \{ const r = await gitIn\(dir, \["revert", "--no-edit", sha\], o\);/, "undo");
+  assert.match(src, /nestedAway\(dir, o\.gitDir, \(\) => revertJob\(dir, sha, o\)/, "undo");
   assert.match(src, /nestedAway\(dir, o\.gitDir, \(\) => gitIn\(dir, \["status", "--porcelain", "--untracked-files=normal"/, "the setup-script step");
 });
