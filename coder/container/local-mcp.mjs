@@ -29,7 +29,8 @@ import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { connectInline, lostError, RESOURCES_LISTED, RESPONSE_MAX } from "./coder-agentmcp.mjs";
 import { negotiateOn, probeMsFor, taskEndLine } from "./coder-mcp-client.mjs";
-import { errText, secretsOf } from "./coder-mcperr.mjs";
+import { errText, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX } from "./coder-mcperr.mjs";
+import { programToStart } from "./coder-winprog.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, importableServers, importServers } from "./local-mcp-manage.mjs";
 import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
@@ -349,7 +350,14 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // (HIDE MY SECRET KEYS FROM CONNECTORS, 2026-12-19, connector-secret-env.mjs; on unless ~/.coder/settings.json says
   // hideSecretsFromConnectors: false, read at each start: a safe baseline (PATH with the connectors' tools, HOME, temp folders,
   // the Windows folders…) plus the connector's own `env`, instead of the person's whole environment.)
-  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...connectorProcessEnv(connectorEnvNow(), { hide: hideSecretsOn(home), configured: extra || {}, platform }), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  // (ON WINDOWS a program is started as it is, not by a shell that splits its path and arguments at each space:
+  // coder-winprog.mjs programToStart; one not found on the PATH is left to the shell, as before. 2026-12-26.)
+  const spawnFn = ({ config, env: extra }) => {
+    const command = String(config.command), args = strs(config.args), base = connectorEnvNow();
+    const go = platform === "win32" ? programToStart(command, args, base, { platform, ...(exists ? { exists } : {}) }) : { file: command, args, env: {} };
+    const asked = platform === "win32" && go.file === command && !/\.(exe|com)$/i.test(command);
+    return spawn(go.file, go.args, { cwd: folder, env: { ...connectorProcessEnv(base, { hide: hideSecretsOn(home), configured: extra || {}, platform }), ...go.env, CLAUDE_PROJECT_DIR: folder }, detached: false, shell: asked, windowsHide: true, ...(go.verbatim ? { windowsVerbatimArguments: true } : {}), stdio: ["pipe", "pipe", "pipe"] });
+  };
   const choices = () => readChoices(choicesFile);
   let trust = trusted === true;
   const helperKept = new Map(); // server key -> { at, cmd, headers }
@@ -931,7 +939,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       // A server the person adds to the shared .mcp.json themselves is approved for them here.
       if (a === "add") {
         const typed = typeof body.line === "string";
-        const p = typed ? parseMcpAdd(body.line) : { ...body, args: typeof body.argsLine === "string" ? words(body.argsLine) : body.args };
+        const p = typed ? parseMcpAdd(body.line, { platform }) : { ...body, args: typeof body.argsLine === "string" ? words(body.argsLine, platform) : body.args };
         if (p.error) return { ok: false, why: p.error };
         const ck = checkServer(p);
         if (ck.error) return { ok: false, why: ck.error };

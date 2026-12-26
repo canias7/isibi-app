@@ -118,11 +118,14 @@ export function removeServer({ home = "", folder = "", scope, name } = {}) {
 }
 
 /** Splits a typed line into words: spaces separate, "double" and 'single' quotes keep spaces, \ escapes outside single quotes. */
-export function words(line) {
+// (On Windows \ is a path's own: it stays, and escapes only a double quote. 2026-12-26.)
+export function words(line, platform = process.platform) {
+  const win = platform === "win32";
   const out = []; let cur = "", q = "", any = false;
   const s = String(line || "");
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
+    if (win && ch === "\\" && !(s[i + 1] === "\"" && q !== "'" && !(q && (i + 2 >= s.length || /\s/.test(s[i + 2]))))) { cur += ch; any = true; continue; }
     if (q) { if (ch === q) q = ""; else if (ch === "\\" && q === "\"" && i + 1 < s.length) cur += s[++i]; else cur += ch; continue; }
     if (ch === "\"" || ch === "'") { q = ch; any = true; continue; }
     if (ch === "\\" && i + 1 < s.length) { cur += s[++i]; any = true; continue; }
@@ -141,8 +144,9 @@ export function words(line) {
  * for it in a box, or MCP_CLIENT_SECRET is read (Claude Code's "CI / env var" way).
  * → { name, scope, kind, url?, command?, args?, keys, transport, clientId?, clientSecret?: true, callbackPort? } | { error }
  */
-export function parseMcpAdd(line) {
-  const w = words(line);
+// (Options after a web address count too, as Claude Code's own examples have them; after a command they are the command's. 2026-12-26.)
+export function parseMcpAdd(line, { platform = process.platform } = {}) {
+  const w = words(line, platform);
   const usage = "Use /mcp add <name> <web address or command>, e.g. /mcp add docs https://example.com/mcp or /mcp add files npx -y some-server.";
   let scope = "local", transport = "", clientId = "", clientSecret = false, callbackPort = "";
   const env = {}, headers = {};
@@ -150,7 +154,8 @@ export function parseMcpAdd(line) {
   let i = 0;
   for (; i < w.length; i++) {
     const a = w[i];
-    if (rest.length >= 1 && !a.startsWith("-")) break;
+    if (rest.length === 2) { if (!a.startsWith("-") || a === "--") return { error: "\"" + a.slice(0, 80) + "\" after the web address is not an option. " + usage }; }
+    else if (rest.length === 1 && !a.startsWith("-")) { if (/^https?:\/\//i.test(a) && transport !== "stdio") { rest.push(a); continue; } break; }
     if (a === "--") { i++; break; }
     const val = () => (i + 1 < w.length ? w[++i] : null);
     const eq = /^(--[a-z-]+)=(.*)$/.exec(a);
@@ -163,7 +168,7 @@ export function parseMcpAdd(line) {
     if (flag === "--client-secret") { if (v !== null) return { error: "--client-secret takes no value: type it in the box that opens, not in the chat." }; clientSecret = true; continue; }
     if (flag === "--callback-port") { callbackPort = String(v ?? val() ?? ""); if (!/^\d+$/.test(callbackPort)) return { error: PORT_WHY }; continue; }
     if (flag === "--header" || flag === "-H") { const kv = String(v ?? val() ?? ""); const m = /^([^:]+):\s*(.*)$/.exec(kv); if (!m) return { error: "-H takes \"Name: value\"." }; headers[m[1].trim()] = m[2]; continue; }
-    if (a.startsWith("-") && rest.length === 0) return { error: "Unknown option " + a + ". " + usage };
+    if (a.startsWith("-") && rest.length !== 1) return { error: "Unknown option " + a + ". " + usage };
     rest.push(a);
   }
   const tail = [...rest, ...w.slice(i)];
