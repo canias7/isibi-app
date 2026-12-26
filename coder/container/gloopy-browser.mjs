@@ -32,7 +32,7 @@ import { addFrame, buildGif, GIF_TICK_MS } from "./coder-gif.mjs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 // HOVER (owner, 2026-11-12: "yes do both"): the mouse over an element, for what shows only then (a menu, a tooltip, a
 // picture's caption), without clicking. Found live: with no hover step, Gloopy clicked pictures to read their hover names,
@@ -583,7 +583,14 @@ export async function serve(dir) {
   const renew = async (L) => { const old = L.page, np = await ctx.newPage(); watch(np); L.page = np; if (L.pages) L.pages.add(np); await within(old.close().catch(() => {}), 2000); };
   const NO_END = Symbol("no end");
   const PAGELESS = ["stage", "state", "signOut", "collect", "closeLanes", "hand", "keyAnswer"], OWN_TABS = ["tab", "closetab", "newtab"];
+  // THE OWNER'S STOP REACHES THE BROWSER TOO (2026-12-26): a page that was still loading had held up everything asked after it, so the chat
+  // said "working" for as long as the page took. The step is named by its asker (`step`): its page stops loading, and one that only looks or
+  // goes somewhere ends at once. One that presses or types ends by itself, so nothing of it is still to come once the browser goes on.
+  const halted = new Set(), halts = new Map(), HALTED = "stopped by the owner";
+  const halt = (step) => { if (halted.size > 200) halted.clear(); halted.add(step); const h = halts.get(step); if (h) h(); };
   const timed = async (L, x, fn) => {
+    const step = typeof x.step === "string" ? x.step : "";
+    if (step && halted.has(step)) throw new Error(HALTED);
     const own = x.action === "input" ? String(x.kind || "") : "", away = x.action === "open" || own === "open" || own === "reload" || (x.action === "cc" && x.op === "closeAll");
     if (PAGELESS.includes(x.action) || (x.action === "cc" && ["console", "network"].includes(x.op)) || OWN_TABS.includes(own)) { const r = await within(fn(), STEP_MS, NO_END); if (r === NO_END) throw new Error("that did not finish in time"); return r; }
     if (L.crashed) { L.crashed = false; if (!away) throw new Error(CRASHED); }
@@ -592,10 +599,12 @@ export async function serve(dir) {
       if (own === "reload") x = Object.assign(x, { kind: "open", url: L.page.url() });
       await renew(L);
     }
-    let r, over = false;
+    let r, over = false, stop = null; const mine = L.run = { off: false };
+    const ended = new Promise((_, no) => { stop = () => { mine.off = true; const p = L.page; ctx.newCDPSession(p).then((s) => s.send("Page.stopLoading").finally(() => s.detach().catch(() => {}))).catch(() => {}); if (["open", "back", "look", "screenshot", "scroll", "hover"].includes(x.action)) no(new Error(HALTED)); }; });
+    ended.catch(() => {}); if (step) halts.set(step, stop);
     // (Looked at while the step runs too: a page that has not answered for 10 seconds ends it, not the whole of its time.)
     const stuck = (async () => { for (;;) { await within(new Promise(() => {}), 2500); if (over) return NO_END; const p = L.page; if (!(await answers(p, 10_000)) && !over && p === L.page && !p.isClosed()) return NO_END; } })();
-    try { r = await within(away ? fn() : Promise.race([fn(), stuck]), STEP_MS, NO_END); } catch (e) { if (L.crashed) { L.crashed = false; throw new Error(CRASHED); } if (/Timeout \d+ms exceeded/.test(String((e && e.message) || e)) && !(await answers(L.page, 1500))) throw new Error(FROZEN); throw e; } finally { over = true; }
+    try { r = await within(Promise.race(away ? [fn(), ended] : [fn(), stuck, ended]), STEP_MS, NO_END); } catch (e) { if (L.crashed) { L.crashed = false; throw new Error(CRASHED); } if (/Timeout \d+ms exceeded/.test(String((e && e.message) || e)) && !(await answers(L.page, 1500))) throw new Error(FROZEN); throw e; } finally { over = true; halts.delete(step); }
     if (r !== NO_END) return r;
     throw new Error((await answers(L.page, 1500)) ? "that step did not finish in time. The page still answers: look at it before you do the step again." : FROZEN);
   };
@@ -956,9 +965,9 @@ export async function serve(dir) {
   const step = async (ask, el, file, L = L0) => {
     const page = L.page, target_ = (ref) => target(ref, L);
     if (ask.action === "open") {
-      const t0 = Date.now(), go = () => page.goto(ask.url, { waitUntil: "commit", timeout: 30000 });
+      const t0 = Date.now(), run_ = L.run || {}, go = () => page.goto(ask.url, { waitUntil: "commit", timeout: 30000 });
       // (After a page that did not load, the browser's own error page may still be on its way in, and stopped this one. 2026-12-26.)
-      const res = await go().catch(async (e) => { if (/is interrupted by another navigation to/.test(String((e && e.message) || e))) { await page.waitForTimeout(400); return go(); } throw e; });
+      const res = await go().catch(async (e) => { if (/is interrupted by another navigation to/.test(String((e && e.message) || e))) { await page.waitForTimeout(400); if (!run_.off) return go(); } throw e; });
       // (A part that never comes no longer hides the page that did: what is there is shown, and said to be still loading.)
       if (!(await page.waitForLoadState("domcontentloaded", { timeout: Math.max(1000, 20_000 - (Date.now() - t0)) }).then(() => true, () => false))) { L.slow = true; L.notes.push("The page is still loading: this is what has come so far."); }
       if (res && res.status() >= 400) L.notes.push("The site answered with an error: " + res.status() + (res.statusText() ? " " + String(res.statusText()).slice(0, 60) : "") + ".");
@@ -1644,6 +1653,7 @@ export async function serve(dir) {
       // A HELPER'S STEP (2026-11-10): in its own tab (lane), one at a time there, side by side with the other tabs'.
       let xl = 0;
       try { const x0 = JSON.parse(body || "{}"); xl = x0 && Number.isInteger(x0.lane) && x0.lane > 0 && x0.lane <= LANES_MAX ? x0.lane : 0; } catch { xl = 0; }
+      if (req.url === "/halt") { let x = {}; try { x = JSON.parse(body || "{}"); } catch { x = {}; } if (typeof x.step === "string" && x.step) halt(x.step); res.writeHead(200, { "content-type": "application/json" }); res.end("{\"ok\":true}"); return; }
       if (xl && req.url !== "/ping") {
         const L = lanes.get(xl) || laneOpen(xl);
         L.busy = L.busy.then(async () => {
@@ -1952,8 +1962,10 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
   return {
     // One of the AI's steps: the page in words and a screenshot; with a screenshot step, the picture as a file
     // (`picture`: { type, data }); downloads it finished (`downloads`: [{ name, size, data }]) and what became of others.
-    act: async (args, lane = 0) => {
-      const r = await call({ ...checkAsk(args), ...(Number.isInteger(lane) && lane > 0 ? { lane } : {}) });
+    // `signal`: the owner's Stop, which ends the step in the browser too.
+    act: async (args, lane = 0, { signal = null } = {}) => {
+      const step = signal ? randomUUID() : ""; if (signal) signal.addEventListener("abort", () => { ask(sock, "/halt", { step }, 2000).catch(() => {}); }, { once: true });
+      const r = await call({ ...checkAsk(args), ...(Number.isInteger(lane) && lane > 0 ? { lane } : {}), ...(step ? { step } : {}) });
       const shot = typeof r.shot === "string" ? r.shot : "";
       return { text: String(r.text || ""), shot, thumb: thumbOf(shot), ...handed(r), ...(r.picture && typeof r.picture.data === "string" ? { picture: { type: r.picture.type === "jpeg" ? "jpeg" : "png", data: r.picture.data } } : {}), ...(r.keyRequest && typeof r.keyRequest === "object" ? { keyRequest: r.keyRequest } : {}) };
     },

@@ -14,12 +14,14 @@ const PAGES = {
   "/opener": "<title>Opener</title><a href=/file target=_blank>Paper</a><button onclick=\"window.open('/pop')\">Open window</button>",
   "/pop": "<title>Pop</title><button onclick='window.close()'>Close me</button>",
   "/app": "<title>App</title><style>body{margin:0;overflow:hidden}nav{height:60px}main{height:700px;overflow:auto}</style><nav>Bar <button>Home</button></nav><main>" + "<p>line</p>".repeat(200) + "</main>",
+  "/away": "<title>Away</title><button onclick=\"location.href='/never'\">Go</button>",
   "/alerts": "<title>Alerts</title><button onclick='for (let i = 0; i < 30; i++) alert(\"n\" + i)'>Storm</button>",
 };
 export async function withBrowser(fn) {
   const srv = http.createServer((q, s) => {
     if (q.url === "/file") { s.writeHead(200, { "content-disposition": "attachment; filename=paper.pdf" }); return s.end("PDF"); }
     if (q.url === "/gone") { s.writeHead(404, { "content-type": "text/html" }); return s.end(""); }
+    if (q.url === "/never") return; // (no answer, ever)
     if (q.url === "/reset") return q.socket.destroy();
     s.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     if (q.url === "/half") return s.write("<title>Half</title><button>Already here</button>" + " ".repeat(2000)); // (and never the rest)
@@ -28,7 +30,7 @@ export async function withBrowser(fn) {
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = "http://127.0.0.1:" + srv.address().port, root = mkdtempSync(join(tmpdir(), "mtb-")), dir = join(root, "browser"), hub = makeBrowserHub({ dir });
   let last = "";
-  const act = async (a, lane = 0) => { const r = await hub.act(a, lane); last = r.text; return r; };
+  const act = async (a, lane = 0, o) => { const r = await hub.act(a, lane, o); last = r.text; return r; };
   const ref = (n) => { const m = new RegExp('"' + n + '"[^\\n]*\\[ref=([a-z0-9]+)\\]').exec(last); assert.ok(m, "no " + n + " in:\n" + last.slice(0, 800)); return m[1]; };
   try { await fn({ act, ref, hub, dir, open: (p, lane) => act({ action: "open", url: base + p }, lane) }); }
   finally { srv.closeAllConnections(); srv.close(); spawnSync("pkill", ["-9", "-f", dir]); try { rmSync(root, { recursive: true, force: true }); } catch { /* the browser is still closing: a temp folder */ } }

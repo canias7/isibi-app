@@ -28,6 +28,7 @@ function hub(o = {}) {
 test("MB10 yes, no and numbers written as text count, for the browser and a new password; a number where words are meant is its words", async () => {
   const b = hub(), r = await turn([call("browser", { action: "type", ref: "e1", text: 12345, submit: "true" }, "a"), call("browser", { action: "screenshot", full: "True" }, "b"), call("sign_in", { new_password_ref: "e4", username: "ana@x.example", length: "14", symbols: "false", reason: "account" }, "c"), end], { browser: b });
   assert.deepEqual([b.log[0].text, b.log[0].submit, b.log[1].full], ["12345", true, true], r.reply("a"));
+  const bad = await turn([call("browser", { action: "select", ref: "e1", option: "Spain" }, "a"), end], { browser: hub({ act: async () => { throw new Error("no such choice"); } }) }); assert.equal(bad.events.find((e) => e.type === "bash").command, "“Spain”", "a step that failed says what it was");
   assert.deepEqual([b.log[2].make.length, b.log[2].make.symbols], [14, false]);
 });
 

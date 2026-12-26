@@ -535,7 +535,7 @@ export const HELPERS_MAX = 4, HELPERS_PER_TURN = 8, HELPER_ROUNDS = 15, HELPER_M
 /** GLOOPY'S BROWSER STEP in the chat (2026-11-09): the verb from its action; once done the chat shows what it did ("Clicked “Go”"). */
 // While a step runs, never the element's number ("Typing into f2e23" in the live test, 2026-11-10), nor what it types
 // (a refused step keeps its row): "Typing", "Clicking"; once done, its own words replace this ("Typed “pizza” into “Search”").
-export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at", click: "Clicked", hover: "Hovered", type: "Typed", press: "Pressed", select: "Chose", scroll: "Scrolled", back: "Went back", screenshot: "Took a screenshot of", upload: "Uploaded" })[a.action] || "Used the browser", label: (a) => String(a.action === "open" ? a.url || "" : a.action === "look" || a.action === "screenshot" ? "the page" : a.action === "press" ? a.key || "" : a.action === "scroll" ? (a.direction === "up" ? "up" : "down") : a.action === "upload" ? String(a.path || "").split("/").pop() : "") };
+export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at", click: "Clicked", hover: "Hovered", type: "Typed", press: "Pressed", select: "Chose", scroll: "Scrolled", back: "Went back", screenshot: "Took a screenshot of", upload: "Uploaded" })[a.action] || "Used the browser", label: (a) => String(a.action === "open" ? a.url || "" : a.action === "look" || a.action === "screenshot" ? "the page" : a.action === "press" ? a.key || "" : a.action === "select" ? (a.option ? "“" + String(a.option) + "”" : "") : a.action === "scroll" ? (a.direction === "up" ? "up" : "down") : a.action === "upload" ? String(a.path || "").split("/").pop() : "") };
 
 /**
  * @-MENTIONED FILES GO INTO THE MESSAGE (the owner, 2026-11-08: "add all of that"), like Claude Code's @: it "includes
@@ -9983,8 +9983,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         let r;
         // (THE OWNER'S STOP ENDS A STEP THAT WAITS FOR ITS PAGE, 2026-12-26: it had waited for a slow page first, half a minute and more. Never the
         // press that places an order: how that went is always written down.)
-        try { r = await (placing ? hub.act(act) : orStopped(hub.act(act))); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700) + (placing ? buying.UNSURE : "")); continue; }
-        if (r === STOP_SEEN) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look at the page before doing it again"); }
+        const halt = new AbortController();
+        try { r = await (placing ? hub.act(act) : orStopped(hub.act(act, undefined, { signal: halt.signal }))); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700) + (placing ? buying.UNSURE : "")); continue; }
+        if (r === STOP_SEEN) { halt.abort(); emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look at the page before doing it again"); }
         // (IT LANDED ON A SITE SET TO NEVER (2026-12-25), by Back, a link that moved on or a page's own doing: nothing of it is shown to Mate.)
         const landed = sites.length ? siteFor(sites, hostOf(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "")) : null;
         if (landed && landed.mode === "deny") { no("this led to " + landed.host + ", which the owner's settings say never to use (Sites: Never), so what it shows is kept from you. Go on from there only with back, or open another site; don't look for a copy of the page."); continue; }
