@@ -301,7 +301,7 @@
       if (r.ready && r.silentAt && !r.cur && now - r.silentAt > T.heard) { if (!r.probeAt) { r.probeAt = now; const s = r.silentAt; send({ type: 'session.update', session: { turn_detection: { type: 'server_vad', idle_timeout_ms: null } } }); r.silentAt = s; } else if (now - r.probeAt > T.probe) { r.unanswered = true; lost(r.ws); } }
       // (Asked to speak and nothing came: the line is dead in some way. A new one, and what was to be said is said there.)
       if (r.ready && r.asks.length && !r.cur && now - r.askedOn > T.heard) lost(r.ws);
-      if (still && !r.toolsOn && now - r.last > 1200) save();
+      if (still && !r.toolsOn && now - r.last > 1200 && now >= (r.saveAt || 0)) save();
     }
     async function beat() { const r = R; if (!live()) return; const b = await post('/voice/mate', { op: 'beat', talk: r.talk }); if (R === r && b.status === 410) end(errOf(b, 'The voice chat ended.')); }
 
@@ -312,7 +312,8 @@
       if (!out.length) return; r.saving = true;
       const go = out.filter((l, i) => (n += L.pieces(l).length) <= 40 || !i), b = { lines: go.flatMap(L.pieces).slice(0, 40).map((l) => ({ lid: l.lid, who: l.who, text: l.text, at: l.at })) }, p = '/projects/' + encodeURIComponent(r.id) + '/voice'; // (this talk's own Mate: at its end the window is gone already, or another Mate's is open)
       let s = null; for (let i = 0; i < (last ? 4 : 1); i++) { if (i) await new Promise((ok) => setTimeout(ok, 1500 * i)); if (uid() !== r.by) { s = { status: 403 }; break; } /* (somebody else is signed in here since: never into their chat) */ s = await post(p, b, last === 'gone' ? { keepalive: true } : {}); if (s.status === 200 || NEVER.includes(s.status)) break; }
-      r.saving = false; if (s && s.status === 200) { out.slice(0, 40).forEach((l) => { l.sent = true; }); X.reload(r.id); if (last && out.length > 40) return save(last, r); }
+      r.saving = false; if (s && s.status === 200) { go.forEach((l) => { l.sent = true; }); X.reload(r.id); if (last && out.length > go.length) return save(last, r); }
+      else if (s) r.saveAt = NEVER.includes(s.status) ? Infinity : Date.now() + (T.again || 5000); // (kept trying four times a second otherwise)
       return s ? s.status : 0;
     }
     /** The connection was gone at its end: its last words are kept here and sent once it is back, while the page is open. */
