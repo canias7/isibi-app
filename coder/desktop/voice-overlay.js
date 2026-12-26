@@ -756,7 +756,7 @@
   /** The voice's tools that set Coder working on the picked chat. */
   const BUSY_TOOLS = new Set(["send_to_chat", "start_chat", "answer_approval", "approve_plan"]);
   // (down, tries, retryAt, retrying: the line dropped mid-call and the app is getting it back; goDown, the 200 ms tick.)
-  const W = { ws: null, ready: false, connecting: false, line: L.makeLine({ alwaysConnected: false }), down: false, tries: 0, retryAt: 0, retrying: false };
+  const W = { ws: null, ready: false, connecting: false, line: L.makeLine({ alwaysConnected: false }), down: false, tries: 0, retryAt: 0, retrying: false, fails: 0, holdUntil: 0 };
   W.send = (m) => { try { if (W.ws && W.ws.readyState === 1) W.ws.send(JSON.stringify(m)); } catch (e) { /* closed */ } };
   // (Our own response.create, counted, so an answer nobody asked for is known (NO NUDGES: such an answer is cancelled). The
   //  only ones: a tool's output after the person's turn, and Coder's or the screen helper's report to retell.)
@@ -785,7 +785,7 @@
     const t = app ? await app.token(S.history, resume).catch(() => null) : null;
     W.connecting = false;
     if (!S.open || S.openedAt !== opening) { W.line.dropped(); return; } // (closed, or closed and opened again, another place's voice maybe: this token's context isn't its)
-    if (!t || !t.token) { W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
+    if (!t || !t.token) { W.holdUntil = Date.now() + L.retryDelay(W.fails++); W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
     // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
     // (The server's limit for one connection, maxSeconds: the line closes within it. 2026-12-18.)
     W.line.setMax(Number(t.maxSeconds) > 0 ? Number(t.maxSeconds) * 1000 : 0);
@@ -794,6 +794,7 @@
     // (A line that never opens is given up, as a dropped one: with somebody talking on, it was waited for without end.)
     setTimeout(() => { if (W.ws === ws && !W.ready) lineLost(); }, OPEN_MS);
     ws.onopen = () => {
+      W.fails = 0; W.holdUntil = 0;
       W.heardBy = 0; W.probeBy = 0; W.wasTalking = false;
       // (Back after a drop: the app connected by itself, so the line's quiet time counts from now.)
       if (W.retrying) W.line.opened(Date.now());
@@ -1000,10 +1001,10 @@
   const needsLine = () => !!S.lostTurn || S.reports.length > 0 || S.force.length > 0 || (!!S.settings.alwaysConnected && !S.muted);
   function goDown() {
     if (S.pendingTurn) { S.lostTurn = S.pendingTurn; S.pendingTurn = null; }
-    W.line.lost();
     // (News cut off by it is told again on the next line, twice at most.)
     const n = S.telling; S.telling = null;
     if (n && (!n.chat || n.chat === S.target.chat) && (n.again || 0) < 2) S.reports.unshift({ ...n, again: (n.again || 0) + 1 });
+    W.line.lost();
     if (!W.down) { W.down = true; W.tries = 0; W.retryAt = Date.now() + L.retryDelay(0); }
     say(L.NET_LOST);
   }
@@ -1049,6 +1050,8 @@
     const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: busy, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open, quiet: L.quietFor(S.awaiting) });
     // (While the line is down, talking connects too, but only on the backoff's clock: never a token asked every tick.)
     if (act === "connect" && W.down) { if (!navigator.onLine || Date.now() < W.retryAt) W.line.lost(); else { W.tries++; W.retryAt = Date.now() + L.retryDelay(W.tries); connect(); } }
+    // (No pass was to be had: the next is asked for after a wait that grows, whether talking or news wants it. It was every tick.)
+    else if (act === "connect" && Date.now() < W.holdUntil) W.line.lost();
     else if (act === "connect") connect();
     // (Closed after the wait, it says nothing more; the question stays in the history for the next connection.)
     else if (act === "disconnect") { S.awaiting = false; hangUp(); }
@@ -1092,10 +1095,10 @@
    *  problem, the newest, is what is said then (it waits on the person). Live test 2026-12-18. */
   function newsOf(news) { const xs = news.filter((r) => r && r.kind === "answer"); return xs.length === news.length ? L.mergeReports(xs) : news[news.length - 1]; }
   function askRetell(r) {
+    S.telling = r || null;
     if (r && r.kind === "needs") S.awaiting = true; // (Coder's approval or plan, read out: the person is asked)
     S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
     // (NEVER READ OUR NOTES ALOUD, live test 2026-12-20: the report's facts alone as an item, what to do with them only in
-    S.telling = r || null;
     //  response.create's instructions, so the voice can't echo our guidance as if it were the result.)
     W.send(L.retellItem(r));
     W.ask({ type: "response.create", response: { instructions: L.retell(r) } });
