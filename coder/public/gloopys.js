@@ -699,7 +699,7 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     // WHO SAID IT (2026-12-25), as in Coder's chat: on a computer the Mate's own figure left of the first bubble of each answer and the
     // person's picture right of theirs; on a phone no pictures, a small name over the first bubble of each turn instead.
-    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|gls-dots)[ "]/;
+    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|cd-filecard|gls-dots)[ "]/;
     const myName = () => (window.gfHello && window.gfHello.first()) || 'You';
     function sides(out, me) {
       const ph = PHU(), res = []; let who = '';

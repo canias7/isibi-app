@@ -57,14 +57,14 @@ test("H15-4: on a phone whose clock is slow, a chat that was looked at is not ne
 });
 test("H15-5: a memory over the limit is refused with a word, never cut", { skip }, async () => {
   const { p, g, end } = await open(); g.answer = (m, path, b) => (path === "/gloopy/notes" && b.notes.length > 25000 ? { status: 400, body: { error: "That is more than Mate can remember. Take some lines off." } } : null);
-  await settings(p, "memory"); await p.waitForSelector("#gls-notes");
+  await settings(p, "Memory"); await p.waitForSelector("#gls-notes");
   await p.locator("#gls-notes").evaluate((t) => { t.focus(); t.select(); document.execCommand("insertText", false, "a".repeat(26000)); });
   assert.equal((await p.inputValue("#gls-notes")).length, 26000, "nothing is cut off a paste"); await p.click('form[data-kind="notes"] [type="submit"]');
   await p.waitForFunction(() => /more than Mate can remember/.test(document.querySelector('form[data-kind="notes"] [role="status"]').textContent)); assert.equal(g.notes, "Lives in Austin."); await end();
 });
 test("H15-6: files that can't be read say so, with no Loading left", { skip }, async () => {
   const { p, g, end } = await open(); g.answer = (m, path) => (path === "/projects/gloopy-main/files" ? { status: 500, body: { error: "Down for a moment." } } : null);
-  await settings(p, "files"); await p.waitForSelector(".gls-set .gls-err:not([hidden])"); assert.doesNotMatch(await p.innerText(".gls-set"), /Loading/); assert.match(await p.innerText(".gls-set"), /Down for a moment/); await end();
+  await settings(p, "Files"); await p.waitForSelector(".gls-set .gls-err:not([hidden])"); assert.doesNotMatch(await p.innerText(".gls-set"), /Loading/); assert.match(await p.innerText(".gls-set"), /Down for a moment/); await end();
 });
 test("H15-7: a group named after its Mates never ends in half an emoji", { skip }, async () => {
   const { p, end } = await open({ before: (g) => { g.chats[1].name = "a".repeat(34); g.chats[2].name = "😀".repeat(6); } }); await p.click("#glsNew"); await p.click('[data-new="group"]'); await p.click('.mg-pick label:has-text("aaaa")'); await p.click('.mg-pick label:has-text("😀")');
@@ -85,7 +85,39 @@ test("H15-9: files for a group: 25 MB and 4 of them are taken; one that is not i
   await pick(txt("3", "4", "5", "6")); await chips(4); assert.match(await p.innerText(".mg .gls-err"), /At most 4 files with one message/); await end();
 });
 test("H15-10: a memory brought from another assistant: a line that was shortened is said before anything is kept", { skip }, async () => {
-  const { p, g, end } = await open(); await settings(p, "memory"); await p.click("[data-bring]"); await p.fill("#msIn", "- " + "a".repeat(500) + "\n- Has a cat"); await p.click('.msh-dlg [type="submit"]');
+  const { p, g, end } = await open(); await settings(p, "Memory"); await p.click("[data-bring]"); await p.fill("#msIn", "- " + "a".repeat(500) + "\n- Has a cat"); await p.click('.msh-dlg [type="submit"]');
   await p.waitForSelector(".msh-facts"); assert.match(await p.innerText(".msh-dlg"), /1 line was shortened: each can be 400 characters\./); assert.equal(g.notes, "Lives in Austin."); await end();
 });
-async function settings(p, page) { await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b, .gls-head b")?.textContent === "Travel"); await p.click("#gfGear"); await p.click('[data-gs-page="' + page + '"]'); await p.waitForSelector(".gls-set"); }
+async function settings(p, page) { await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b, .gls-head b")?.textContent === "Travel"); await p.click("#gfGear"); await p.click('.ac-row[data-ac="mate-settings"]'); await p.click('.cd-gset-navb:has-text("' + page + '")'); await p.waitForSelector(".gls-set"); }
+// A Mate on this computer: the page's own code for it (gloopy-here.js) with its files kept in the page.
+const LOCAL = (files) => { const X = { folder: "/g", files, saved: [] }; window.__mem = X; const H = window.makeGloopyHere({ S: { projects: [] }, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: X.folder, allowed: [] }, esc: (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), LOCAL: { memory: async () => ({ ok: true, files: { ...X.files } }), memorySave: async (o) => { X.saved.push(o.name); X.files[o.name] = o.text; return { ok: true }; } } }); window.gfLocalGloopys = { create() {}, files() {}, memory: H.memory, notes: H.notes, notesSave: H.notesSave }; };
+async function localMemory(files) {
+  const x = await open({ g: { local: true }, before: (g) => { g.chats.find((c) => c.name === "Money").here = true; } }), { p } = x; await p.click('[data-gl="gloopy-chat-money0000001"]'); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Money"); await p.evaluate(LOCAL, files);
+  await p.click("#gfGear"); await p.click('.ac-row[data-ac="mate-settings"]'); await p.click('.cd-gset-navb:has-text("Memory")'); await p.waitForSelector(".gls-set [data-bring]"); return { ...x, mem: () => p.evaluate(() => window.__mem) };
+}
+test("H15-11: on this computer a memory over 25,000 bytes is refused with a word and nothing is written; exactly 25,000 is kept", { skip }, async () => {
+  const { p, mem, end } = await localMemory({ "MEMORY.md": "Lives in Austin." });
+  for (const i of [0, 1]) {
+    const f = p.locator('.gls-set form[data-i="' + i + '"]'), said = (re) => p.waitForFunction(([n, t]) => new RegExp(t).test(document.querySelector('.gls-set form[data-i="' + n + '"] [role="status"]').textContent), [i, re]), was = (await mem()).saved.length;
+    // (Fewer than 25,000 characters, more than 25,000 bytes; then plain letters.)
+    for (const t of ["é".repeat(12501), "a".repeat(25001)]) { await f.locator("textarea").fill(t); await f.locator("button").click(); await said("more than Mate can remember"); assert.equal((await f.locator("textarea").inputValue()).length, t.length, "what was written stays"); assert.equal(await f.locator("button").isDisabled(), false); assert.equal((await mem()).saved.length, was); await f.locator('[role="status"]').evaluate((e) => { e.textContent = ""; }); }
+    await f.locator("textarea").fill("é".repeat(12500)); await f.locator("button").click(); await said("^Saved$"); assert.equal((await mem()).saved.length, was + 1);
+  }
+  assert.deepEqual(Object.values((await mem()).files), ["é".repeat(12500), "é".repeat(12500)]); await end();
+});
+test("H15-12: a memory brought over to the Mates on this computer is measured in bytes: one that would not fit is refused, and what they know stays", { skip }, async () => {
+  const full = "é".repeat(12400), { p, mem, end } = await localMemory({ "MEMORY.md": full });
+  const bring = async (t) => { await p.click("[data-bring]"); await p.fill("#msIn", t); await p.click('.msh-dlg [type="submit"]'); await p.waitForSelector(".msh-facts"); await p.click('.msh-dlg [type="submit"]'); };
+  await bring("- " + "é".repeat(100)); await p.waitForFunction(() => /more than your Mates can remember/.test(document.querySelector(".msh-dlg [role=alert]").textContent)); assert.deepEqual([(await mem()).files["MEMORY.md"] === full, (await mem()).saved], [true, []]);
+  await p.keyboard.press("Escape"); await p.waitForSelector(".msh-dlg", { state: "detached" }); await bring("- Has a cat"); await p.waitForSelector(".msh-dlg", { state: "detached" }); assert.match((await mem()).files["MEMORY.md"], /\n- Has a cat\n$/); await end();
+});
+// Files in answers.
+const T0 = Date.now() - 6e4, FILE = (id, name) => ({ type: "file", id, name, size: 48200, at: T0 + 1 });
+const withFiles = (g) => { g.events[TR] = [{ type: "user", at: T0, text: "Make my itinerary" }, FILE("f1", "Itinerary.pdf"), { type: "done", at: T0 + 2, text: "Here is your trip, day by day." }, { type: "user", at: T0 + 3, text: "And the costs?" }, { type: "text", at: T0 + 4, text: "One moment." }, FILE("f2", "Costs.xlsx")]; g.chats.find((c) => c.id === TR).pending = null; };
+for (const [where, o] of [["desktop", {}], ["phone", PHONE], ["small phone", { ...PHONE, width: 320 }]]) for (const dark of [false, true]) test("H15-13 " + where + (dark ? ", dark" : "") + ": an answer that starts with a file has the Mate's " + (o.width ? "name" : "figure") + " above it, once; Preview has Download's shape and letters", { skip }, async () => {
+  const { p, side, end } = await open({ ...o, dark, before: withFiles, ...(process.env.H15_SHOTS ? { scale: 2 } : {}) }); await side(); await p.click('[data-gl="' + TR + '"]'); await p.waitForSelector(".cd-filecard"); await p.waitForTimeout(600);
+  if (process.env.H15_SHOTS) await p.screenshot({ path: process.env.H15_SHOTS + "/mates-" + where.replace(" ", "-") + (dark ? "-dark" : "-light") + ".png" });
+  assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-thread > *", (l) => l.map((e) => (e.matches(".gls-aav, .gls-nm:not(.is-you)") ? "who" : e.matches(".cd-user") ? "you" : e.matches(".cd-filecard") ? "file" : e.matches(".cd-ai") ? "words" : "")).filter(Boolean)), ["you", "who", "file", "words", "you", "who", "words", "file"]);
+  const looks = await p.$$eval("#gfGloopyApp .cd-filecard:has(.cd-filecard-view) button", (l) => l.map((b) => { const s = getComputedStyle(b); return [s.fontFamily, s.fontSize, s.fontWeight, s.borderRadius, s.padding, s.borderWidth, b.getBoundingClientRect().height]; })); assert.equal(looks.length, 2); assert.deepEqual(looks[0], looks[1]);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await end();
+});
