@@ -244,7 +244,7 @@ export function localUserEnv({ env = process.env, login = {}, settingsEnv = null
 
 /** A JSON file in the person's home, as it is (null when missing, not a plain file, over 1 MB, or not a JSON object). */
 function homeJson(file) {
-  try { const st = statSync(file); if (!st.isFile() || st.size > 1_000_000) return null; const j = JSON.parse(readFileSync(file, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; }
+  try { const st = statSync(file); if (!st.isFile() || st.size > 1_000_000) return null; const j = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; }
 }
 /** The person's user settings (Claude Code's "User settings are defined in ~/.claude/settings.json"), {} when there are none. */
 export function userSettings(home) { return (home && homeJson(join(home, ".coder", "settings.json"))) || {}; }
