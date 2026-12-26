@@ -93,13 +93,18 @@ async function alone(env, id, fn) {
 /** The bill made to renew for the seats needed then. Costs nothing, and gives nothing back. */
 export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
   const right = (w) => !w.sub || !RUNS.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats) || !covers(w.paid, w.here);
-  if (right(await team(env, id, "who"))) return;
-  await alone(env, id, async () => {
-    const w = await team(env, id, "who");
-    if (right(w)) return;
-    await setRows(env, w.sub, w.want, w.paid, { proration_behavior: "none" }, { fetchFn });
-    await reconcileTeam(env, id, { fetchFn });
-  });
+  // (Another change is being made just now: it may have looked before this one, so this waits for it and looks again.)
+  for (let i = 0; i < 10; i++) {
+    if (right(await team(env, id, "who"))) return;
+    const r = await alone(env, id, async () => {
+      const w = await team(env, id, "who");
+      if (right(w)) return;
+      await setRows(env, w.sub, w.want, w.paid, { proration_behavior: "none" }, { fetchFn });
+      await reconcileTeam(env, id, { fetchFn });
+    });
+    if (!r || r.why !== "busy") return;
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
 }
 /**
  * THE SEATS `asked(paid)` SAYS, paid now for the days left of the month or year: { ok } or { why }. The card refused: nothing changes.
