@@ -6867,8 +6867,10 @@ async function gloopyTakeOver(g) {
   // you have control: run on Gloopy's computer as its own commands are, and kept so Gloopy is told at its next message.
   if (typeof body.command === "string") {
     if (meta.status === "running") return json({ error: "Mate is working. Stop it first." }, 409);
-    const command = body.command.trim().slice(0, 2000);
+    const command = body.command.trim();
     if (!command) return json({ error: "Type a command." }, 400);
+    // (Said, never cut: half a command could do something else.)
+    if (command.length > 2000) return json({ error: "That command is too long: 2,000 characters at most." }, 400);
     let r = null;
     try { r = await post("/gloopy/run", { project: id, command }); } catch { r = null; }
     const out = r ? await r.json().catch(() => null) : null;
