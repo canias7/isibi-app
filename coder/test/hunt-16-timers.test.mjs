@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { bucketOf } from "./fixtures/cloud-rig.mjs";
 import { cronState, cronTool, cronResult } from "../container/coder-schedule.mjs";
 import { applyCronTurn, readCrons } from "../src/coder-schedules.mjs";
+import { addWakeups } from "../src/gloopy-schedules.mjs";
+import { checkSchedule } from "../container/gloopy-schedule.mjs";
 
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const MIN = 60_000, ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -41,4 +43,23 @@ test("HT1 a reminder whose minute passes while the turn that made it still runs 
   // A repeating one: its first time counts too, once, and a machine's wrong clock never makes it older than a day or later than now.
   const Q = page(now); Q.lcApply("local-1", turn({ cron: "0 9 * * *", prompt: "x" }, t0 - 30 * 24 * 60 * MIN), ""); assert.ok(Q.LCRON.get("local-1").crons[0].next > now - 24 * 60 * MIN);
   const R = page(t0); R.lcApply("local-1", { cronAdds: [{ ...turn({ cron: "0 12 * * *", prompt: "x" }, t0).cronAdds[0], at: t0 + 90 * 24 * 60 * MIN }] }, ""); assert.equal(R.LCRON.get("local-1").crons[0].next, new Date(2026, 11, 7, 12, 0).getTime());
+});
+
+test("HT2 a repeating prompt that could not start is tried again in a minute, not left out until its next time", async () => {
+  const t0 = new Date(2026, 11, 7, 8, 0).getTime(), P = page(t0);
+  P.lcApply("local-1", turn({ cron: "0 9 * * *", prompt: "read the news" }, t0), "");
+  const c = () => P.LCRON.get("local-1").crons[0], nine = c().next;
+  P.clock.t = c().fire + 1000; P.env.bgOk = false; P.lcTick(); await settle();
+  assert.equal(P.env.bg.length, 1); assert.equal(c().next, nine); assert.equal(c().fire, P.clock.t + MIN);
+  P.lcTick(); await settle(); assert.equal(P.env.bg.length, 1, "not at once");
+  P.clock.t += MIN + 1000; P.env.bgOk = true; P.lcTick(); await settle(); assert.equal(P.env.bg.length, 2);
+  assert.equal(new Date(c().next).getDate(), 8, "then its next time"); P.clock.t += MIN * 5; P.lcTick(); await settle(); assert.equal(P.env.bg.length, 2);
+  // Stopped while it was being started: it stays stopped.
+  P.clock.t = c().fire + 1000; P.env.bgOk = false; P.lcTick(); P.LCRON.get("local-1").crons = []; await settle(); assert.equal(P.LCRON.get("local-1").crons.length, 0);
+});
+
+test("HT3 a Mate's wake-up whose minute passes while the turn that set it still runs is kept for the next minute, not dropped", () => {
+  const now = Date.UTC(2026, 11, 7, 10, 5, 20), at = now - 4 * MIN, data = { items: [], day: "", runs: 0 };
+  const w = checkSchedule({ name: "Look again", task: "Look at the page.", time_zone: "Europe/Lisbon", in_minutes: 2 }, at);
+  assert.equal(addWakeups(data, [w], now), 1); assert.ok(data.items[0].next > now && data.items[0].next <= now + 2 * MIN); assert.equal(data.items[0].self, true);
 });

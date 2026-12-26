@@ -15970,7 +15970,8 @@
         const was = { ...c };
         const nx = c.recurring && now < c.expires ? lcNext(c.cron, Math.max(c.next, now)) : null;
         if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
-        undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
+        // (A repeating one has its next time already: this run is put back in its place, unless it was stopped meanwhile.)
+        undo = () => { const fire = Date.now() + 60000; if (nx === null) x.crons.push({ ...was, fire }); else if (x.crons.includes(c)) { c.next = was.next; c.fire = fire; } };
       }
       if (ltOn(id)) { localSend(text, { auto: true, nobody: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
