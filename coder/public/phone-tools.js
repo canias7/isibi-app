@@ -78,7 +78,10 @@
     try { body = { result: a.act === 'photo.ask' ? await photo(a) : await act(a, fromCard) }; } catch (e) { body = { error: e && e.declined ? 'declined' : why(e) }; }
     if (body.result === null) return; // (taken back meanwhile)
     // (The answer is what tells Mate it is done, so a lost one is sent again.)
-    for (let i = 0; i < 4; i++) { const r = await post('answer', { ask: a.id, ...body }); if (r && r.status && r.status < 500 && r.status !== 429) { if (fromCard) A.toast(body.error ? 'That did not work.' : 'Done. Mate will go on.'); break; } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+    let told = false;
+    for (let i = 0; i < 4; i++) { const r = await post('answer', { ask: a.id, ...body }); if (r && r.status && r.status < 500 && r.status !== 429) { told = r.status === 200; break; } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+    if (fromCard) A.toast(body.error ? 'That did not work.' : told ? 'Done. Mate will go on.' : 'Done on this phone, but Mate did not hear of it.');
+    else if (!told && a.act === 'photo.ask' && !body.error) A.toast('That photo did not reach Mate.');
     if (body.error === 'denied') A.toast('This phone does not let Go Farther use that.', 'Open Settings', () => quiet(N.openSettings()));
     soon();
   }
