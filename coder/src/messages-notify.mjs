@@ -1,6 +1,7 @@
 // WHO IS TOLD OF A MESSAGE, AND WHEN NOT (2026-12-25): the quiet hours, and the push to somebody's devices. Whoever has the page in front
 // of them needs none; the desktop app shows its own from the open line (public/messages.js), as a browser's push does for the rest.
 import { readPush, changePush, vapidKeys, sendPush } from "./coder-push.mjs";
+import { sendNative } from "./coder-push-native.mjs";
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Do not disturb: { on, from, to, tz }, the hours by that person's own clock. */
@@ -22,8 +23,15 @@ export async function pushTo(env, people, data, { fetchFn = fetch } = {}) {
   for (let i = 0; i < people.length; i += 10) await Promise.all(people.slice(i, i + 10).map(async (p) => {
     const done = new Set();
     for (const uid of [p.uid, p.place]) for (const s of (await readPush(env, bucket, uid)).subs) {
-      if (s.native || done.has(s.endpoint)) continue;
+      if (done.has(s.endpoint)) continue;
       done.add(s.endpoint);
+      // (The phone app has notifications of its own, through Apple or Google; they were left out here, so a message never reached it.)
+      if (s.native) {
+        const r = await sendNative(env, s, msg, { fetchFn, urgent: true }).catch(() => null);
+        if (r && r.ok) sent++;
+        else if (r && r.gone) await changePush(env, bucket, uid, (c) => ({ ...c, subs: c.subs.filter((y) => y.endpoint !== s.endpoint) }));
+        continue;
+      }
       vapid = vapid || (await vapidKeys(env, bucket));
       const r = await sendPush(s, msg, vapid, { fetchFn, urgency: "high" }).catch(() => null);
       if (r && r.ok) sent++;
