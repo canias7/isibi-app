@@ -255,7 +255,7 @@ test("TS10 connectors are deferred unless their server marks a tool alwaysLoad: 
   await job([say("", [call("mcp__linear__tool_1", { id: "1" }, "c1")]), say("done")], { deps: { mcp: async (n) => { ran2.push(n); return { text: "fine", isError: false }; } }, extra: { connectors: tools } });
   assert.deepEqual(ran2, ["mcp__linear__tool_1"]);
   // Gloopy (an agent with its own tools) is unchanged: connector_search past its threshold.
-  assert.match(read("container/coder-agent.mjs"), /const mcpDeferred = !!offered && !subagent && mcpTools\.length > 0 && deferConnectors\(mcpTools\);/);
+  assert.match(read("container/coder-agent.mjs"), /const mcpDeferred = !!offered && !subagent && mcpTools\.length > 0 && \(mcpTools\.length > GLOOPY_TOOLS_UPFRONT \|\| deferConnectors\(mcpTools\)\);/);
 });
 
 test("TS11 a deferred tool called before it was loaded, with an input its check refuses: the error, then Claude Code's note (its rWs) with the tool's schema; once loaded, the error alone; one with a good input runs without loading", async () => {
@@ -391,11 +391,9 @@ test("TS19 no cap on connector tools (Claude Code: \"doesn't impose a fixed per-
   assert.deepEqual([ct.tools[0].server, ct.tools[61].server, ct.tools[179].server], ["c0", "c1", "c2"]);
   const mine = A.connectorTools(ct.tools);
   assert.equal(mine.length, 180, "Coder's machine keeps them all");
-  // Gloopy as before: the first 40 of each connector, 80 in all.
+  // Mate's too (2026-12-26; it had the first 40 of each connector and 80 in all, and never said that some were missing).
   const g = A.gloopyConnectorTools(mine);
-  assert.equal(g.length, 80);
-  assert.deepEqual([g.filter((t) => t.server === "c0").length, g.filter((t) => t.server === "c1").length, g.filter((t) => t.server === "c2").length], [40, 40, 0]);
-  assert.deepEqual(A.gloopyConnectorTools(mine.map(({ server, ...t }) => t)).map((t) => t.name.split("__")[1]).filter((x, i, a) => a.indexOf(x) === i), ["a", "b"], "by the name's server without one");
+  assert.equal(g.length, 180);
   // xAI's limit: 350 tools a request.
   assert.equal(T.XAI_TOOLS_MAX, 350);
   assert.match(read("container/coder-toolsearch.mjs"), /"max 350 tools\n \* per request"/);

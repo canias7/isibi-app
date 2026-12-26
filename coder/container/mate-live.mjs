@@ -14,7 +14,7 @@ export function cleanLive(raw, toolOf) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "live is an object with values and buttons" };
   const seen = new Set(), out = { values: [], buttons: [] };
   for (const kind of ["values", "buttons"]) {
-    const l = raw[kind] === undefined ? [] : raw[kind], max = kind === "values" ? VALUES_MAX : BUTTONS_MAX;
+    const l = raw[kind] === undefined || raw[kind] === null ? [] : raw[kind], max = kind === "values" ? VALUES_MAX : BUTTONS_MAX;
     if (!Array.isArray(l) || l.length > max) return { error: "live." + kind + " is a list of at most " + max };
     for (const x of l) {
       const id = String((x && x.id) || ""), name = words(x && x.name, 60), at = "live." + kind + " " + (id || "?");

@@ -34,7 +34,7 @@ export const IMAGE_TOOL = fn("create_image", "Make a picture from words, or chan
 export const VIDEO_TOOL = fn("create_video", "Make a short video (MP4, with sound) from words, from a picture that starts it, from a first and a last picture, or following reference pictures. Only when the owner asks for a video or an animation. The videos look filmed: not for motion graphics or exact text. It takes up to a few minutes and costs money by the second, so make one, and keep it as short as it can be. The owner sees it in the chat with a player: don't send it again with files.", {
   prompt: { type: "string", description: "What happens in it: the scene, movement, camera, sound. Refer to reference pictures as <IMAGE_0>, <IMAGE_1> in their order." },
   seconds: { type: "integer", minimum: VIDEO_SECONDS.min, maximum: VIDEO_SECONDS.max, description: "How long, 1 to 15. Left out: 6." },
-  shape: { type: "string", enum: SHAPES, description: "Width to height. Left out: 16:9, or the first picture's own shape." },
+  shape: { type: "string", enum: SHAPES, description: "Width to height, 16:9 when left out. Not together with first: the video keeps that picture's own shape." },
   size: { type: "string", enum: VIDEO_SIZES, description: "480p unless the owner asks for better, then 720p." },
   first: { type: "string", description: "The picture it starts from: a path in your folder, or \"sent:1\"." },
   last: { type: "string", description: "The picture it ends on, only together with first." },
@@ -46,7 +46,8 @@ export const MEDIA_TOOLS = Object.freeze([IMAGE_TOOL, VIDEO_TOOL]);
 /** What Mate is told of them, added to its instructions. */
 export const MEDIA_LINE = "\n- When the owner asks for a picture or a video, make it with create_image or create_video, then say in a line what you made. Say plainly when one was refused or failed, and what they could change; never try a refused one again in other words. Don't use these for charts, tables or anything that needs exact text.";
 
-const text = (v, n) => String(v == null ? "" : v).replace(/[\p{Cf}\u0000]/gu, "").trim().slice(0, n);
+// (Marks nobody sees are taken out, but not the joiners inside a word or an emoji: they are part of it, in a file's name too.)
+const text = (v, n) => String(v == null ? "" : v).replace(/([\p{L}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F][\u200c\u200d])(?=[\p{L}\p{Extended_Pictographic}])|[\p{Cf}\u0000]/gu, (m, keep) => keep || "").trim().slice(0, n);
 export const mediaName = (v, d) => text(v, 80).toLowerCase().replace(/\.[a-z0-9]{2,4}$/, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 50) || d;
 
 /** What was asked, checked: { kind, prompt, shape, name, pictures … } or { error }. The pictures are still names here. */
@@ -55,7 +56,7 @@ export function mediaAsk(tool, args) {
   if (!prompt) return { error: "give prompt: what it shows" };
   if (prompt.length > PROMPT_MAX) return { error: "prompt is over " + PROMPT_MAX + " characters: say it shorter" };
   const list = (Array.isArray(a.pictures) ? a.pictures : a.pictures ? [a.pictures] : []).map((x) => text(x, 1000)).filter(Boolean);
-  if (a.shape !== undefined && a.shape !== "" && !SHAPES.includes(a.shape)) return { error: "shape is one of " + SHAPES.join(", ") };
+  if (a.shape !== undefined && a.shape !== null && a.shape !== "" && !SHAPES.includes(a.shape)) return { error: "shape is one of " + SHAPES.join(", ") };
   const shape = SHAPES.includes(a.shape) ? a.shape : "";
   if (tool === "create_image") {
     if (list.length > PICS_FOR_IMAGE) return { error: "at most " + PICS_FOR_IMAGE + " pictures" };
@@ -63,10 +64,12 @@ export function mediaAsk(tool, args) {
   }
   const seconds = a.seconds === undefined || a.seconds === null || a.seconds === "" ? VIDEO_SECONDS.start : Number(a.seconds);
   if (!Number.isInteger(seconds) || seconds < VIDEO_SECONDS.min || seconds > VIDEO_SECONDS.max) return { error: "seconds is a whole number from 1 to 15" };
-  const size = a.size === undefined || a.size === "" ? "480p" : String(a.size);
+  const size = a.size === undefined || a.size === null || a.size === "" ? "480p" : String(a.size);
   if (!VIDEO_SIZES.includes(size)) return { error: "size is 480p or 720p" };
   const first = text(a.first, 1000), last = text(a.last, 1000);
   if (last && !first) return { error: "last goes together with first" };
+  // (The AI leaves a shape out when a picture starts the video: said before it costs anything.)
+  if (first && shape) return { error: "a video that starts from a picture keeps that picture's shape: leave shape out, or first make the picture in that shape with create_image" };
   if (first && list.length) return { error: "give first, or reference pictures, not both" };
   if (list.length > PICS_FOR_VIDEO) return { error: "at most " + PICS_FOR_VIDEO + " reference pictures" };
   return { kind: "video", prompt, shape, seconds, size, first, last, pictures: list, name: mediaName(a.name, "video") };

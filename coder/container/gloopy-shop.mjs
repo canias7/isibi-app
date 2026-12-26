@@ -118,6 +118,8 @@ export const OPTION_KINDS = Object.freeze(["product", "hotel", "flight", "table"
 const line = (t, n) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const web = (u) => { try { const x = new URL(String(u || "").trim()); return x.protocol === "https:" && x.hostname.includes(".") && !x.username && !x.password && x.href.length <= 2000 ? x.href : ""; } catch { return ""; } };
 export const newOptionId = () => "o" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+/** A list, also when the AI gave the one thing itself. */
+export const listOf = (v) => (Array.isArray(v) ? v : v && typeof v === "object" ? [v] : []);
 /** One result, checked: { option } or { error } (which one, and what is missing). `at`: when it was read, said by the app. */
 export function cleanOption(raw, { currency = "", at = 0, n = 1 } = {}) {
   const x = raw && typeof raw === "object" ? raw : {}, who = "item " + n + (x.name ? " (" + line(x.name, 60) + ")" : ""), no = (m) => ({ error: who + ": " + m });
@@ -127,14 +129,20 @@ export function cleanOption(raw, { currency = "", at = 0, n = 1 } = {}) {
   const said = line(x.price, 60);
   const price = said ? parseMoney(said, currency) : null;
   if (said && !price) return no("“" + said + "” is not one price with its currency: give the amount as the page shows it, and currency (USD, EUR…) when the page only shows a number, or leave price out when it shows none");
-  const rating = Number(x.rating), out = Number(x.rating_of) || 5, reviews = Math.round(Number(x.reviews));
-  const facts = (Array.isArray(x.facts) ? x.facts : []).map((f) => ({ label: line(f && f.label, 30), value: line(f && f.value, 120) })).filter((f) => f.label && f.value).slice(0, 8);
+  // (Numbers an AI wrote as the page does: "4,5" of 5, "1,234" reviews.)
+  const dec = (v) => Number(String(v ?? "").trim().replace(",", ".")), rating = dec(x.rating), out = dec(x.rating_of) || 5, reviews = Math.round(Number(String(x.reviews ?? "").replace(/(\d)[.,\s\u00a0\u202f](?=\d{3}(?!\d))/g, "$1")));
+  const facts = listOf(x.facts).map((f) => ({ label: line(f && f.label, 30), value: line(f && f.value, 120) })).filter((f) => f.label && f.value).slice(0, 8);
   const picture = web(x.picture);
   return { option: { name, url, site: siteOf(url), price, ...(line(x.per, 20) ? { per: line(x.per, 20).replace(/^per /i, "") } : {}), ...(line(x.price_note, 80) ? { note: line(x.price_note, 80) } : {}),
-    ...(x.rating !== undefined && rating > 0 && rating <= out && out <= 100 ? { rating: Math.round(rating * 10) / 10, ...(out !== 5 ? { of: out } : {}) } : {}), ...(reviews > 0 ? { reviews } : {}),
-    ...(line(x.from, 60) ? { from: line(x.from, 60) } : {}), ...(picture ? { picture } : {}), ...(line(x.cancellation, 160) ? { cancel: line(x.cancellation, 160) } : {}), ...(facts.length ? { facts } : {}), ...(x.available === false ? { gone: true } : {}), at } };
+    ...(rating > 0 && rating <= out && out <= 100 ? { rating: Math.round(rating * 10) / 10, ...(out !== 5 ? { of: out } : {}) } : {}), ...(reviews > 0 ? { reviews } : {}),
+    ...(line(x.from, 60) ? { from: line(x.from, 60) } : {}), ...(picture ? { picture } : {}), ...(line(x.cancellation, 160) ? { cancel: line(x.cancellation, 160) } : {}), ...(facts.length ? { facts } : {}), ...(String(x.available).trim().toLowerCase() === "false" ? { gone: true } : {}), at } };
 }
 /** A result in one line, for Mate. */
 export const optionLine = (o) => "[" + o.id + "] " + o.name + " · " + (o.price ? moneyText(o.price) + (o.per ? " per " + o.per : "") : "no price shown") + " · " + o.site + (o.gone ? " · not available" : "");
+/** What is in an order, as `pay` was given it: [{ name, quantity, price }]. `clean`: words the owner may see. */
+export const orderItems = (v, clean = String) => listOf(v).filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim()).slice(0, 20).map((x) => {
+  const n = Number(x.quantity), price = ["string", "number"].includes(typeof x.price) ? clean(String(x.price)).trim().slice(0, 30) : "";
+  return { name: clean(x.name).slice(0, 120), ...(Number.isInteger(n) && n > 0 ? { quantity: Math.min(n, 9999) } : {}), ...(price ? { price } : {}) };
+});
 /** The results the person chose, by what they wrote (the Choose button writes the id), the newest first. */
 export const chosenIn = (texts) => [...new Set((Array.isArray(texts) ? texts : []).flatMap((t) => [...String(t || "").matchAll(/\(option (o[a-z0-9]{8})\)/g)].map((m) => m[1])).reverse())].slice(0, 8);

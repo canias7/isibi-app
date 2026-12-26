@@ -97,15 +97,17 @@ async function lookAtVideo(env, bucket, where, id, { fetchFn, now }) {
   if (status !== "done") { await over(costOf(r.j, 0)); return no(refusal(/unavailable|internal/.test(String(r.j.error && r.j.error.code)) ? 503 : 400, r.j.error) === "rules" ? "rules" : status === "failed" ? "failed" : "bad"); }
   const cost = costOf(r.j, Number(v.dollars) || 0), out = r.j.video || {};
   if (out.respect_moderation === false || !out.url) { await over(cost); return no("rules"); }
-  let bytes = null;
+  let bytes = null, big = false;
   try {
     const u = new URL(String(out.url)); if (u.protocol !== "https:") throw new Error("not https");
     const f = await fetchFn(u.href, { signal: AbortSignal.timeout(CALL_MS) });
-    if (f.ok && !(Number(f.headers.get("content-length")) > VIDEO_MAX)) bytes = new Uint8Array(await f.arrayBuffer());
+    big = f.ok && Number(f.headers.get("content-length")) > VIDEO_MAX;
+    if (big) await f.body?.cancel().catch(() => {}); else if (f.ok) bytes = new Uint8Array(await f.arrayBuffer());
   } catch { bytes = null; }
   // (Fetched again at the next look: the AI's own address for it lasts a while.)
-  if (!bytes) return { ok: true, waiting: true, id };
+  if (!bytes && !big) return { ok: true, waiting: true, id };
   if (!(await over(cost))) return no("failed");
-  if (bytes.length > VIDEO_MAX || String.fromCharCode(...bytes.subarray(4, 8)) !== "ftyp") return no("failed");
+  if (big || bytes.length > VIDEO_MAX) return no("keep");
+  if (String.fromCharCode(...bytes.subarray(4, 8)) !== "ftyp") return no("failed");
   return handed(bucket, where, { name: v.name + ".mp4", bytes, cost, max: VIDEO_MAX }, now);
 }
