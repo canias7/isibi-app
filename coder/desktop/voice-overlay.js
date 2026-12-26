@@ -856,7 +856,7 @@
     if (/^(conversation\.item\.(added|created|done)|response\.output_item\.(added|done))$/.test(t) && m.item && m.item.type === "force_message" && m.item.id) { S.forced.add(String(m.item.id)); return; }
     // (The person's turn, waiting for its answer: kept until a finished answer, so a drop before it can bring it back.)
     if (t === "input_audio_buffer.committed") { S.pendingTurn = { text: "", at: Date.now() }; return; }
-    if (t === "input_audio_buffer.speech_started") { S.lostTurn = null; S.awaiting = false; S.inSpeech = true; S.spokeSinceDone = true; S.idleHit = false; talkedOver(); return; } // (the person talks over the AI: it stops)
+    if (t === "input_audio_buffer.speech_started") { S.lostTurn = null; S.awaiting = false; S.inSpeech = true; S.spokeSinceDone = true; S.idleHit = false; S.telling = null; talkedOver(); return; } // (the person talks over the AI: it stops)
     // (NO NUDGES: xAI's idle timer is never turned on, but if its event comes anyway (live test 2026-12-18: it fired after
     //  "off"), the silent turn's answer is cancelled and the timer is said off again.)
     if (t === "input_audio_buffer.timeout_triggered") { S.idleHit = true; W.send(L.idleOff()); return; }
@@ -931,7 +931,7 @@
       if (S.pendingTurn && L.answered(rd, S.callsInResponse) && !S.forcedResp.has(String(rd.id || ""))) S.pendingTurn = null;
       if (S.respCard && rd.id === S.respCard.resp) { if (rd.status === "completed") S.heardCard = { chat: S.respCard.chat, pid: S.respCard.pid }; S.respCard = null; }
     }
-    if (t === "response.done") { S.aiBusy = false; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; if (S.loudCall) W.ask({ type: "response.create" }); } return; }
+    if (t === "response.done") { S.aiBusy = false; if (!m.response || m.response.status === "completed") S.telling = null; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; if (S.loudCall) W.ask({ type: "response.create" }); } return; }
     // (Cancelling an answer xAI had already finished or cancelled itself, or a cut it doesn't need, isn't a problem for the person.)
     if (t === "error" && /cancel|truncat|no active response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) return;
     // (A response.create xAI refused never starts: it isn't waited for.)
@@ -1001,6 +1001,9 @@
   function goDown() {
     if (S.pendingTurn) { S.lostTurn = S.pendingTurn; S.pendingTurn = null; }
     W.line.lost();
+    // (News cut off by it is told again on the next line, twice at most.)
+    const n = S.telling; S.telling = null;
+    if (n && (!n.chat || n.chat === S.target.chat) && (n.again || 0) < 2) S.reports.unshift({ ...n, again: (n.again || 0) + 1 });
     if (!W.down) { W.down = true; W.tries = 0; W.retryAt = Date.now() + L.retryDelay(0); }
     say(L.NET_LOST);
   }
@@ -1092,6 +1095,7 @@
     if (r && r.kind === "needs") S.awaiting = true; // (Coder's approval or plan, read out: the person is asked)
     S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
     // (NEVER READ OUR NOTES ALOUD, live test 2026-12-20: the report's facts alone as an item, what to do with them only in
+    S.telling = r || null;
     //  response.create's instructions, so the voice can't echo our guidance as if it were the result.)
     W.send(L.retellItem(r));
     W.ask({ type: "response.create", response: { instructions: L.retell(r) } });
@@ -1296,7 +1300,7 @@
     S.opening = false;
     S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.sub2 = ""; S.picker = false; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     if (S.place === "coder") S.muted = false; // (started by its own button)
-    S.pendingTurn = null; S.lostTurn = null;
+    S.pendingTurn = null; S.lostTurn = null; S.telling = null; W.fails = 0; W.holdUntil = 0;
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.idleHit = false; S.unasked = new Set(); clearTimeout(S.cancelTimer);
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
@@ -1317,7 +1321,7 @@
   function closing() {
     openSeq++; S.opening = false;
     S.open = false; S.menu = ""; clearTimeout(saveTimer); if (S.place) { S.pin = ""; S.hov = ""; S.sub = ""; S.hide = false; Panels.closed(); drawControls(); } hit = false; P.stop();
-    W.down = false; W.tries = 0; W.retryAt = 0; W.retrying = false; S.pendingTurn = null; S.lostTurn = null;
+    W.down = false; W.tries = 0; W.retryAt = 0; W.retrying = false; S.pendingTurn = null; S.lostTurn = null; S.telling = null; W.fails = 0; W.holdUntil = 0;
     document.body.classList.remove("on");
     hangUp(); stopAudio();
     W.line.step({ now: 0, open: false }); // (told at once: opened again before the next tick, another place's voice, talking has to connect anew)
