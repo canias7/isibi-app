@@ -182,7 +182,7 @@ export async function site(browser, c, D, { W = 1280, H = 820, dark = false, cha
 }
 
 /** Opens a chat: "shop" and "blog" are the two every test has. */
-export const openChat = async (p, id, text) => { if (id === "shop" || id === "blog") id = await p.evaluate((b) => (document.querySelector('.gf-item[data-chat^="local-' + b + '"]') || { dataset: {} }).dataset.chat, id); await p.click(`.gf-item[data-chat="${id}"]`); await p.waitForFunction((t) => document.querySelector("#cdIn") && document.querySelector("#cdLog") && document.querySelector("#cdLog").textContent.includes(t), text, { timeout: 15000 }); await sleep(250); };
+export const openChat = async (p, id, text) => { if (id === "shop" || id === "blog") await p.waitForSelector(`.gf-item[data-chat^="local-${id}"]`, { state: "attached", timeout: 20000 }); if (id === "shop" || id === "blog") id = await p.evaluate((b) => (document.querySelector('.gf-item[data-chat^="local-' + b + '"]') || { dataset: {} }).dataset.chat, id); await p.click(`.gf-item[data-chat="${id}"]`); await p.waitForFunction((t) => document.querySelector("#cdIn") && document.querySelector("#cdLog") && document.querySelector("#cdLog").textContent.includes(t), text, { timeout: 15000 }); await sleep(250); };
 export const send = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 export const running = (p) => p.waitForFunction(() => !!document.querySelector("#cdStop, .cd-stop"), null, { timeout: 20000 });
 export const idle = (p) => p.waitForFunction(() => !document.querySelector("#cdStop, .cd-stop"), null, { timeout: 30000 });

@@ -22,7 +22,7 @@ test("CR1 archive from the chat's own menu and from its row; the Archived list; 
   await p.waitForFunction(() => /Archived \(2\)/.test((document.querySelector("#cdSideArchived") || {}).textContent || ""));
   await p.click("#cdSideArchived"); await p.waitForSelector('.gf-item[data-chat="' + ids[1] + '"]'); await shot(o, "archive-3-list");
   // Read, not written to.
-  await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), ids[1]); await p.waitForSelector("#cdArchived"); await o.side(false);
+  await p.waitForSelector('.gf-item[data-chat="' + ids[1] + '"]', { state: "attached", timeout: 15000 }); await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), ids[1]); await p.waitForSelector("#cdArchived"); await o.side(false);
   assert.match(await o.text("#cdArchived"), /This chat is archived\. Unarchive it to send a message\./); assert.equal(await p.$("#cdIn"), null); assert.match(await o.text("#cdLog"), /Here it is/); assert.deepEqual(await o.outside(), []); await shot(o, "archive-4-open");
   await p.click("#cdArchived [data-unarchive]"); await p.waitForSelector("#cdIn"); assert.equal(r.meta(ids[1]).archived, undefined); await shot(o, "archive-5-back");
   await p.fill("#cdIn", "Go on"); await p.press("#cdIn", "Enter"); await p.waitForFunction(() => (document.querySelector("#cdLog").innerText.match(/Here it is|Done/g) || []).length > 1);

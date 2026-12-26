@@ -81,7 +81,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "", skew = 0 }
   ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-  if (W < 700) { await p.waitForSelector("#cdSideNew", { state: "attached", timeout: 15000 }); await p.evaluate(() => { const a = document.querySelector('.gf-item[data-chat="local-hk1"]'); if (a) a.click(); }); }
+  if (W < 700) { await p.waitForSelector("#cdSideNew", { state: "attached", timeout: 15000 }); await p.waitForSelector('.gf-item[data-chat="local-hk1"]', { state: "attached", timeout: 5000 }).catch(() => {}); await p.evaluate(() => { const a = document.querySelector('.gf-item[data-chat="local-hk1"]'); if (a) a.click(); }); }
   else { await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 }); await p.click('.gf-item[data-chat="local-hk1"]'); }
   await p.waitForSelector("#cdIn");
   await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));

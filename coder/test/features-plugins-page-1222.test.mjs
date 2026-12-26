@@ -232,7 +232,7 @@ test("FPP7 no plugins yet: one line and a button to browse; /plugin and a chat c
       await p.click(".cd-page-back"); await sample(x);
       await p.click('[data-cpx="manage"]'); await p.waitForSelector(PANE + ' [data-pp-row="code-review"]'); assert.equal(await p.inputValue(".cpx-q"), "code-review"); assert.equal(await p.locator(PANE + " .cpx-prow").count(), 1);
       await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector(PANE + ' [data-pp-row="ticket-sync@acme-team"]', { timeout: 20_000 });
-      await p.click(".cd-page-back"); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID); await p.waitForSelector("#cdIn");
+      await p.click(".cd-page-back"); await p.waitForSelector('.gf-item[data-chat="' + ID + '"]', { state: "attached", timeout: 15000 }); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID); await p.waitForSelector("#cdIn");
       await typed("/plugin install release-notes@acme-team"); await said(p, /already installed\. To get a newer version, use Update/); assert.equal(path_(p), "/plugins"); assert.equal(await p.locator(PANE + ' [data-pp="update"]').count(), 1);
       await p.click(".cd-page-back"); await typed("/plugin install code-review-x@acme-team"); await said(p, /has no plugin called code-review-x/);
       assert.deepEqual(x.errors, []); await x.done();

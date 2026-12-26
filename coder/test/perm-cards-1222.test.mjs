@@ -40,7 +40,7 @@ const model = (req) => {
 
 for (const [W, H, dark, one] of [[1280, 820, false, false], [390, 760, true, false], [1024, 640, true, true]]) test("PC1 long commands and names on the card, " + W + " wide, " + (dark ? "dark" : "light") + (one ? ", the new layout" : ""), skip, async () => {
   await withChat(model, async ({ p, SHOP, errors, c }) => {
-    if (W < 700) await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), SHOP); else await openChat(p, SHOP, "Fixed the cart total.");
+    if (W < 700) { await p.waitForSelector('.gf-item[data-chat="' + SHOP + '"]', { state: "attached", timeout: 15000 }); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), SHOP); } else await openChat(p, SHOP, "Fixed the cart total.");
     await p.waitForSelector("#cdIn");
     for (const what of ["LONGLINE", "MANYLINES", "LONGNAME"]) {
       await send(p, what); await card(p); await sleep(200);

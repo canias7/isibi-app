@@ -76,7 +76,7 @@ async function site(browser, { W = 1280, H = 800, dark = false } = {}) {
   const open = async () => {
     await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
-    if (W < 700) { const t = p.locator(".gf-item[data-chat=\"local-hk1\"]"); if (!(await t.isVisible())) await p.evaluate(() => document.querySelector('.gf-item[data-chat="local-hk1"]').click()); else await t.click(); }
+    if (W < 700) { const t = p.locator(".gf-item[data-chat=\"local-hk1\"]"); await t.waitFor({ state: "attached", timeout: 15000 }); if (!(await t.isVisible())) await p.evaluate(() => document.querySelector('.gf-item[data-chat="local-hk1"]').click()); else await t.click(); }
     else await p.click('.gf-item[data-chat="local-hk1"]');
     await p.locator(".cd-peer").first().waitFor({ timeout: 15000 });
   };

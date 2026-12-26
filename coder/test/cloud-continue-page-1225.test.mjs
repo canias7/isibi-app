@@ -48,7 +48,7 @@ test("the screen says what goes and what stays; nothing is sent until its button
   await p.locator('.cc-box [data-c="yes"]').click(); await o.see("Continued from a chat on your computer"); assert.match(await p.locator("#cdLog").innerText(), /Make a bread shop[\s\S]*The shop page is ready\./); await p.waitForFunction(() => document.querySelectorAll(".gf-item[data-chat]").length === 2, null, { timeout: 5000 }); await shot(o, "continue-cloud-chat-light");
   const sent = o.asked.filter(([m]) => m === "POST").map((x) => x[2]).join("\n"); assert.equal(/PRINTED|secret-plan/.test(sent), false, "nothing a command printed is sent");
   const id = JSON.parse([...R.bucket.m].find(([k]) => /^coder\/u1\/chat-[^/]+\/meta\.json$/.test(k))[1].text).id; await o.send("add cakes"); await o.see("3 files from your computer put in this chat's folder.", 40000);
-  await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), ID); await o.see("Continued in the cloud."); assert.equal((await o.store.run({ op: "read", id: ID })).messages.length, 2); await shot(o, "continue-local-link-light"); await p.locator(".cc-link").click(); await o.see("Continued from a chat on your computer"); assert.match(id, /^chat-/);
+  await p.waitForSelector('.gf-item[data-chat="' + ID + '"]', { state: "attached", timeout: 15000 }); await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), ID); await o.see("Continued in the cloud."); assert.equal((await o.store.run({ op: "read", id: ID })).messages.length, 2); await shot(o, "continue-local-link-light"); await p.locator(".cc-link").click(); await o.see("Continued from a chat on your computer"); assert.match(id, /^chat-/);
   assert.deepEqual(o.errors, []);
 });
 

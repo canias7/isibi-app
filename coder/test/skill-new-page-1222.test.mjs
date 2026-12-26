@@ -46,7 +46,7 @@ test("SNP1 New skill: the form in both looks, light and dark, from 360 px and wi
     assert.equal(await p.evaluate(() => sessionStorage.getItem("gf_skill_drafts")), null, "no draft left behind");
     assert.equal((await one(x, "weekly-report")).body, "Read the week's commits.\nGroup them.\n\nWrite a short report.\n".repeat(4).trim());
     // The chat that is open has no runner yet: "/" offers it all the same.
-    await p.evaluate(() => { history.pushState(null, "", "/"); }); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID);
+    await p.evaluate(() => { history.pushState(null, "", "/"); }); await p.waitForSelector('.gf-item[data-chat="' + ID + '"]', { state: "attached", timeout: 15000 }); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID);
     await p.waitForSelector("#cdIn", { state: "visible" }); if (zoom === 1) { await p.fill("#cdIn", "/weekly"); await till(p, ".cd-slash", /weekly-report/); }
     assert.deepEqual(x.errors, []); await x.done();
   }
@@ -91,7 +91,7 @@ test("SNP3 what is typed is never lost: a failed save, no connection, All skills
   assert.equal(await p.locator('.skf [data-skf-act="save"]:not([disabled])').count(), 1, "and can be tried again"); await shot(p, "form-offline");
   s.fail = ""; await p.click('[data-sk="form-back"]'); await p.waitForSelector(".cx-table"); assert.match(await text(p, ".sk-unsaved"), /haven’t saved yet: \/weekly-report/); await shot(p, "list-unsaved");
   await p.click('.sk-unsaved [data-sk="new"]'); await has("All skills and back");
-  await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID); await p.waitForSelector(".skf", { state: "detached" });
+  await p.waitForSelector('.gf-item[data-chat="' + ID + '"]', { state: "attached", timeout: 15000 }); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID); await p.waitForSelector(".skf", { state: "detached" });
   const back = async () => { await p.evaluate(() => { history.pushState(null, "", "/plugins/skills"); dispatchEvent(new PopStateEvent("popstate")); }); await p.waitForSelector(".skf"); };
   await back(); await has("another page and back");
   await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector(".skf", { timeout: 20_000 }).catch(back); await has("a reload"); assert.match(await text(p, ".skf-back"), /still here/);
@@ -100,7 +100,7 @@ test("SNP3 what is typed is never lost: a failed save, no connection, All skills
   // A slow save, pressed three times, and left meanwhile: saved once, and no draft comes back.
   s.slow = 400; s.calls.length = 0; await p.evaluate(() => { const q = document.querySelector('.skf [data-skf-act="save"]'); q.click(); q.click(); q.click(); });
   assert.equal(await text(p, '.skf [data-skf-act="save"]'), "Saving…"); assert.ok(await p.evaluate(() => document.querySelector(".skf textarea").readOnly));
-  await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID); await p.waitForTimeout(1500); s.slow = 0;
+  await p.waitForSelector('.gf-item[data-chat="' + ID + '"]', { state: "attached", timeout: 15000 }); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID); await p.waitForTimeout(1500); s.slow = 0;
   assert.equal(s.calls.filter((c) => c === "POST owner-skills").length, 1); assert.deepEqual(await mine(x), ["weekly-report"]);
   await x.skillsPage(); assert.equal(await p.locator(".sk-unsaved, .skf").count(), 0);
   // Cancel with nothing typed goes straight back; with something typed, Discard throws it away.
