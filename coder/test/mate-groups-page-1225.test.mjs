@@ -14,7 +14,7 @@ async function open(o = {}, g = gloopys(o.g)) {
   if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
   await p.waitForSelector("#gfGloopyApp.gls #cdForm");
   const side = async () => { if (o.on === false && !(await p.evaluate(() => window.gfPhoneUI.listOpen()))) await p.click((await p.locator(".mg").count()) ? ".mg-back" : "#gfGloopyApp #cdMenu"); }, see = (t) => p.waitForFunction((w) => document.querySelector(".mg") && document.querySelector(".mg").innerText.includes(w), t);
-  const make = async (...who) => { await side(); await p.click(o.on === false ? "#phAdd" : "#glsNew"); await p.click(o.on === false ? '.ph-sheet button:has-text("New group")' : '[data-new="group"]'); for (const n of who) await p.click('.mg-pick label:has-text("' + n + '")'); };
+  const make = async (...who) => { await side(); await p.click(o.on === false ? "#phAdd" : "#glsNew"); await p.click(o.on === false ? '[data-new="group"]' : '[data-new="group"]'); for (const n of who) await p.click('.mg-pick label:has-text("' + n + '")'); };
   return { ...x, g, side, see, make, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
 for (const [where, o] of [["desktop", {}], ["phone", PHONE]]) test("GP1 " + where + ": a group made from the +, a message, who answers, a hand-over, @, an OK pointed to, Stop, renamed and deleted", { skip }, async () => {

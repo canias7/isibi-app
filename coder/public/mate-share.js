@@ -36,6 +36,7 @@
         if (L && !change) body.innerHTML = top(m, 'Anyone with this link can add a copy of ' + it + '.') + '<div class="msh-link"><input readonly aria-label="The link" value="' + esc(L.url) + '"><button type="button" class="gls-pill is-main" data-copy>Copy</button></div>' + err +
           '<div class="msh-acts"><span role="status">' + esc(said || '') + '</span><button type="button" class="gls-link" data-change>Update link</button><button type="button" class="gls-del" data-del>Delete link</button></div>';
         else body.innerHTML = top(m, 'Whoever has the link gets a copy of ' + it + '. What they do with it doesn’t change yours.') +
+          (m.job ? '<ul class="msh-l"><li><div><b>Its job</b><small class="msh-jb">' + esc(m.job) + '</small></div></li></ul>' : '') + // (all a link holds is on screen before it is made)
           (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="msh-l">' + o.schedules.map((x, i) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : i < 10)).join('') + '</ul>' : '') +
           (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="msh-l">' + o.skills.map((x) => part('skills', x.name, x.name, x.description, x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER + err +
           '<button type="submit" class="gls-pill is-main is-wide">' + (L ? 'Update link' : 'Create link') + '</button>';

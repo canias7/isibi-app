@@ -43,7 +43,9 @@
     const front = (id) => { const v = pair(), g = v && id === MAIN && list().find((x) => x.id === MAIN); return g && unpicked(g) ? v.id : id; };
     // THE STARTING MATE (2026-12-26): every account has one from the start (MAIN, and the one here like it). It is listed, and opened, only
     // once something was said in it or it was given a name or a job; until then a person has no Mates, and the screen says how to make one.
-    const untouched = (g) => (g.id === MAIN || g.id === (pair() || {}).id) && !g.last && !(g.turn > 0) && !g.waiting && !g.pending && !g.asking && g.status !== 'running' && nameOf(g) === 'Mate' && !(g.job || '').trim();
+    // (A first message that still waits for a computer has no turn yet: seen in the open chat, or asked for as the page opens.)
+    const said = (g) => S.glSaid === g.id || !!(S.project && S.project.id === g.id && ((S.queue || []).length || (S.events || []).length) && (S.glSaid = g.id));
+    const untouched = (g) => (g.id === MAIN || g.id === (pair() || {}).id) && !g.last && !(g.turn > 0) && !g.waiting && !g.pending && !g.asking && g.status !== 'running' && nameOf(g) === 'Mate' && !(g.job || '').trim() && !said(g);
     /** The person's own Mates: what the list, a group and a schedule offer. */
     const mine = () => list().filter((g) => !unpicked(g) && !untouched(g));
     const listed = () => list().filter((g) => (!unpicked(g) && !untouched(g)) || (S.project && S.project.id === g.id && !(MG && MG.cur())));
@@ -226,6 +228,7 @@
       // (A group was open, or is the latest chat: it shows over a Mate's chat, once that is drawn; a phone on its list stays there.)
       if (MG) { const p = MG.load().then(() => X.drawSide()); if (!last) { await p; const l = latest(); if (MG.is(l)) last = l; } if (MG.is(last)) { const g = last; p.then(() => setTimeout(() => { if (MG.rows('').some((x) => x.id === g) && !(PHU() && PHU().listOpen())) MG.open(g); }, 0)); } }
       // (Nothing kept open, or what was is gone: the latest one. Under a group whose Mates are all deleted, the starting one.)
+      if (!want && !latest() && list().some((g) => g.id === MAIN)) { const q = await call('/projects/' + MAIN), v = (q && q.data) || {}; if ((v.queue || []).length || (v.events || []).length) S.glSaid = MAIN; }
       return want && list().some((g) => g.id === want) ? want : mine().some((g) => g.id === last) ? last : latest(true) || (MG && (MG.is(last) || latest()) ? front(MAIN) : '');
     }
     /** No Gloopy yet (this account has none in the cloud): the page offers the first one. */
@@ -334,7 +337,7 @@
     // THE LATEST CHAT is opened by the place's icon, pressed again while it shows (from another chat, or a page such as Schedule; 2026-12-26).
     document.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('.gf-place[data-place="assistant"][aria-current], .gf-tab.on[data-agent="gloopy"]');
-      if (b && S.many && !S.glOff && !PHU() && S.phase === 'chat') setTimeout(land, 0);
+      if (b && S.many && !PHU() && S.phase === 'chat') setTimeout(() => (S.glOff ? openOne(MAIN) : land()), 0);
     }, true);
     const hi = () => '<div class="gls-hi">' + fig(76, faceOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
     // (A Mate that has been talked to says its chat is loading: the greeting showed until its messages came. 2026-12-26.)
@@ -455,6 +458,7 @@
       if (!(await ask(main ? 'Clear this chat?' : 'Delete ' + nameOf(g) + '?', main ? 'Your messages with Mate and what it remembers from them go away for good.' : 'Its messages, what it remembers and its schedules go away for good. Files on the computer stay.', main ? 'Clear' : 'Delete'))) return '';
       const r = isLocal(g) && LOCAL() ? await Promise.resolve().then(() => LOCAL().remove(g.id)).catch(() => null) : await call('/projects/' + encodeURIComponent(g.id), { method: 'DELETE' });
       if (!r || r.error || (r.status && r.status !== 200)) return say(r, 'It could not be deleted. Try again.');
+      if (S.glSaid === g.id) S.glSaid = ''; if (S.project && S.project.id === g.id) Object.assign(S, { events: [], queue: [] }); // (its words are gone)
       if (gone) gone(); await refresh(true);
       if (!S.project || S.project.id === g.id) { if (PHU()) PHU().toList(); S.phStay = !!PHU(); try { land(); } finally { S.phStay = false; } }
       return '';

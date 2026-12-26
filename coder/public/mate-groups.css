@@ -121,6 +121,7 @@ html[data-theme="dark"] #gfGloopyApp.gls [data-mm].is-held { filter: brightness(
 .msh-job { margin: 6px 0 14px; padding: 13px 20px; border-radius: 24px; background: var(--gl-it); max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
 .msh-l { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; } .msh-l li { display: flex; align-items: center; gap: 12px; padding: 13px 16px 13px 20px; border-radius: 24px; background: var(--gl-it); } .msh-l li > div { flex: 1; min-width: 0; }
 .msh-l b, .msh-l small { display: block; overflow-wrap: anywhere; } .msh-l b { font-size: 15.5px; font-weight: 600; } .msh-l small { font-size: 13.5px; color: var(--gl-dm); }
+.msh-l .msh-jb { white-space: pre-line; max-height: 120px; overflow-y: auto; }
 .msh-l details { margin-top: 3px; font-size: 13.5px; } .msh-l summary { cursor: pointer; color: var(--gl-dm); text-decoration: underline; text-underline-offset: 2px; }
 .msh-l pre { margin: 6px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--gl-hm); font: 12.5px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; }
 :is(#gfApp, body) .msh-l input.cd-switch[type="checkbox"] { width: 44px; height: 26px; border-radius: 13px; } :is(#gfApp, body) .msh-l input.cd-switch[type="checkbox"]::after { top: 3px; left: 3px; width: 20px; height: 20px; } :is(#gfApp, body) .msh-l input.cd-switch[type="checkbox"]:checked::after { left: 21px; }

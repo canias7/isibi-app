@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { site, chromium, skip as noPw } from "./phone-site.mjs";
 import { phoneApi } from "./fixtures/phone-list.mjs";
+import { openFirst } from "./fixtures/mate-first.mjs";
 
 const skip = { ...noPw, timeout: 120000 }, SHOTS = process.env.STARTS_SHOTS || ""; if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
@@ -33,11 +34,11 @@ async function open(d, { width = 1280, height = 800, touch = false, dark = false
   } });
   const x = await site(await browser(), { ready: false, width, height, touch, dark, ...(ua ? { ua } : {}), start: "/gloopy", api: w.api, scale: SHOTS ? 2 : 1, who: "u1", init: d ? app(d) : "" }), { page: p } = x;
   // (The app's own page asks whether this account has Mates as it starts; here it is asked for, and its place pressed.)
-  const ready = async () => { await p.waitForFunction(() => window.GloopyView); await p.evaluate(() => window.GloopyView.attention()); if (d) await p.click('.gf-place[data-place="assistant"]'); await p.waitForSelector("#gfGloopyApp.gls #cdForm"); };
+  const ready = async (id) => { await p.waitForFunction(() => window.GloopyView); await p.evaluate(() => window.GloopyView.attention()); if (d) await p.click('.gf-place[data-place="assistant"]'); await openFirst(p, id); };
   await ready();
   const items = () => p.$$eval(".gls-places button", (l) => l.map((b) => [b.dataset.to, b.innerText.trim().split("\n").filter(Boolean).join(": "), b.getAttribute("aria-checked"), b.getAttribute("aria-disabled")]));
   const names = () => p.$$eval("[data-gl]:not([data-gl=''])", (l) => l.map((b) => b.dataset.gl)), now = () => p.evaluate(() => window.GloopyView._state.project && window.GloopyView._state.project.id);
-  return { ...x, p, st, ready, again: async () => { await p.reload(); await ready(); }, items, names, now, shot: async (n) => { if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: SHOTS + "/" + n + ".png" }); } }, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
+  return { ...x, p, st, ready, again: async (id) => { await p.reload(); await ready(id); }, items, names, now, shot: async (n) => { if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: SHOTS + "/" + n + ".png" }); } }, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
 const CLOUD = "Cloud: Keeps working with your computer off", LOCAL = "Local: Works on this computer and its files", at = (p, t) => p.waitForFunction((w) => { const b = document.querySelector(".gls-pick"); return b && b.innerText.includes(w); }, t);
 
@@ -49,7 +50,7 @@ test("MS1 Mac and Windows: Local and back, by mouse and by keys; what is typed g
     assert.deepEqual(await o.names(), ["local-n1"]); assert.equal(await p.inputValue("#gfGloopyApp #cdIn"), "Sort my photos"); assert.equal(await p.locator("#gfGloopyApp .gls-line").count(), 1, "still the empty screen");
     assert.deepEqual(await p.evaluate(() => window.__did.map((x) => [x[0], x[1].name, x[1].look.shape, x[1].quiet])), [["create", "Mate", "drip", true]]);
     await p.focus(".gls-pick"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-places"); await p.keyboard.press("Escape"); assert.equal(await p.locator(".gls-places").count(), 0); assert.equal(await p.evaluate(() => document.activeElement.className), "gls-pick");
-    await o.again(); await at(p, "Local"); assert.deepEqual(await o.names(), ["local-n1"], "after a reload too");
+    await o.again("local-n1"); await at(p, "Local"); assert.deepEqual(await o.names(), ["local-n1"], "after a reload too");
     await p.focus(".gls-pick"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-places"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("Enter"); await at(p, "Cloud"); await p.waitForFunction(() => window.GloopyView._state.project.id === "gloopy-main"); assert.deepEqual(await o.names(), ["gloopy-main"]);
     await p.click(".gls-pick"); await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project.id === "local-n1");
     assert.deepEqual(await p.evaluate(() => window.__did), [], "the same one again, not another"); assert.deepEqual(o.st.posts.filter(([k]) => /gloopy\/chats|DELETE/.test(k)), []);
@@ -58,8 +59,8 @@ test("MS1 Mac and Windows: Local and back, by mouse and by keys; what is typed g
 });
 test("MS2 the other one shows again once something is said in it; its changes go along with a pick", skip, async () => {
   const o = await open({}), { p } = o; await at(p, "Cloud"); await p.click(".gls-pick"); await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project.id === "local-n1");
-  o.st.last = "Your parcel is here"; await p.evaluate(() => window.GloopyView.heard ? window.GloopyView.heard() : 0); await o.again(); await p.waitForSelector('[data-gl="gloopy-main"]'); assert.deepEqual((await o.names()).sort(), ["gloopy-main", "local-n1"]);
-  o.st.last = ""; await p.evaluate(() => { const l = JSON.parse(localStorage.t_here); l[0].name = l[0].title = "Rosa"; localStorage.t_here = JSON.stringify(l); }); await o.again(); await at(p, "Local"); await p.click(".gls-pick"); await p.click('.gls-places [data-to="cloud"]'); await at(p, "Cloud");
+  o.st.last = "Your parcel is here"; await p.evaluate(() => window.GloopyView.heard ? window.GloopyView.heard() : 0); await o.again("local-n1"); await p.waitForSelector('[data-gl="gloopy-main"]'); assert.deepEqual((await o.names()).sort(), ["gloopy-main", "local-n1"]);
+  o.st.last = ""; await p.evaluate(() => { const l = JSON.parse(localStorage.t_here); l[0].name = l[0].title = "Rosa"; localStorage.t_here = JSON.stringify(l); }); await o.again("local-n1"); await at(p, "Local"); await p.click(".gls-pick"); await p.click('.gls-places [data-to="cloud"]'); await at(p, "Cloud");
   assert.deepEqual(o.st.posts.filter(([k]) => /gloopy\/chats/.test(k)).map(([k, b]) => [k, b.name]), [["POST /gloopy/chats/gloopy-main", "Rosa"]]); await o.end();
 });
 test("MS3 one that can't be made says why, and nothing changed; written to meanwhile, it stays where it is", skip, async () => {
