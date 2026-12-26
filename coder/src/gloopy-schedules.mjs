@@ -218,13 +218,15 @@ export function addSchedule(data, spec, now = Date.now(), chat = "") {
 
 /**
  * WAKE-UPS GLOOPY SET IN A TURN (owner, 2026-11-09: "just automatically wake up"), kept when the turn ends, with no card:
- * one-time only, in the future, at most WAKEUPS_MAX waiting and SCHEDULES_MAX in all. Answers how many were kept.
+ * one-time only, at most WAKEUPS_MAX waiting and SCHEDULES_MAX in all. Answers how many were kept.
  */
 export function addWakeups(data, specs, now = Date.now(), chat = "") {
   let kept = 0;
   for (const raw of Array.isArray(specs) ? specs.slice(0, WAKEUPS_MAX) : []) {
     const s = cleanSchedule(raw);
-    if (!s || !Number.isFinite(s.once) || !(s.once > now)) continue;
+    if (!s || !Number.isFinite(s.once) || !(s.once > now - 24 * 60 * 60 * 1000)) continue;
+    // (Its minute passed while the turn that set it still ran: the next minute, never dropped without a word.)
+    if (!(s.once > now)) s.once = Math.ceil((now + 1) / 60_000) * 60_000;
     if (ofMate(data, chat).filter((x) => x.self).length >= WAKEUPS_MAX || ofMate(data, chat).length >= SCHEDULES_MAX) break;
     try { addSchedule(data, s, now, chat).self = true; kept++; } catch { break; }
   }
