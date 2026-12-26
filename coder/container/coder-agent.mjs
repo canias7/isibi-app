@@ -6463,8 +6463,17 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const started = now();
   let rounds = 0;
   // (/goal: the chat's goal while it is active this job, its checks, tokens, the last verdict, and tool use since the last check.)
-  let goalOn = goal && typeof goal.condition === "string" && goal.condition.trim() && !github && who === "Coder" ? { condition: goal.condition.slice(0, GOAL_MAX) } : null;
-  let goalTurns = 0, goalIdle = 0, goalToolUse = false, goalState = null;
+  let goalOn = goal && typeof goal.condition === "string" && goal.condition.trim() && !github && who === "Coder" ? { condition: goal.condition.slice(0, GOAL_MAX), at: Number(goal.at) || 0 } : null;
+  let goalTurns = 0, goalIdle = 0, goalToolUse = false, goalState = null, goalAt = 0, goalSeen;
+  /** The goal set, replaced or cleared while this turn runs (deps.goalNow): true when it changed since last looked at. */
+  const goalChanged = () => {
+    if (typeof deps.goalNow !== "function" || github || who !== "Coder") return false;
+    const g = deps.goalNow();
+    if (g === undefined || g === goalSeen) return false;
+    goalSeen = g; goalOn = g ? { condition: g.condition, at: Number(g.at) || 0 } : null;
+    goalTurns = 0; goalIdle = 0; goalState = null;
+    return true;
+  };
   // (This job's first step still to come, for plan mode's reminder: planReminderDue, before each step.)
   let firstStep = true;
   // The mode Grok was last told of (a change while Coder works is said in the chat; the notes of the modes, in the conversation
@@ -7122,7 +7131,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   };
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
   // (A turn that ends stopped runs its Interrupt hooks: interruptNow. 2026-12-19.)
-  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, ...(goalAt ? { at: goalAt } : {}), turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -7881,14 +7890,27 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // against the conversation. Not yet met: Coder goes on with the reason. Met or impossible: the goal clears. Not checked
     // while a background command or agent still runs. GOAL_IDLE_MAX not-met answers in a row with no tool use stop the loop.
     if (calls.length) goalToolUse = true;
+    if (!calls.length && !subagent) goalChanged();
     if (!calls.length && goalOn && !subagent && typeof deps.send === "function" && ![...jobs.values()].some((j) => !j.done) && !agentBg.size) {
       let v = null, why = "";
-      try {
-        const r = await deps.send({ model, effort: "low", webSearch: false, tools: [], messages: [{ role: "system", content: GOAL_JUDGE }, { role: "user", content: goalAsk(goalOn.condition, convo) }] });
-        if (r && r.usage) usage.push(r.usage);
-        v = parseHookVerdict(r && r.message && r.message.content);
-        if (!v) why = "the evaluator's answer was not a verdict";
-      } catch (e) { why = "the evaluator could not be reached: " + String((e && e.message) || e).slice(0, 200); }
+      do { // (asked again when the goal was replaced meanwhile: that verdict was the old goal's)
+        v = null; why = "";
+        try {
+          const r = await sendOrStop({ model, effort: "low", webSearch: false, tools: [], messages: [{ role: "system", content: GOAL_JUDGE }, { role: "user", content: goalAsk(goalOn.condition, convo) }] });
+          if (r && r.usage) usage.push(r.usage);
+          v = parseHookVerdict(r && r.message && r.message.content);
+          if (!v) why = "the evaluator's answer was not a verdict";
+        } catch (e) { why = "the evaluator could not be reached: " + String((e && e.message) || e).slice(0, 200); }
+        // (Stop pressed while the goal was being checked: the turn stops at once, its answer kept, the goal still set.)
+        if (!(v && v.ok) && (await stopped())) {
+          if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); }
+          convo.push(interruptedNote(false));
+          emit({ type: "stopped" });
+          return end("stopped");
+        }
+      } while (goalChanged() && goalOn);
+      if (goalOn) {
+      goalAt = goalOn.at;
       goalTurns++;
       if (!v) {
         goalState = { state: "paused", reason: "Goal paused: " + why };
@@ -7909,6 +7931,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           convo.push({ role: "user", appNote: true, content: scrub(goalNotMetNote(goalOn.condition, v.reason || "")) });
           continue;
         }
+      }
       }
     }
     // (The hooks run every time; once they have kept the turn going stopCap times in a row, the next block is overridden and the

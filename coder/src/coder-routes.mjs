@@ -3598,7 +3598,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (The first job after a /clear: its clear hooks run on the machine. Batch 6, MISS-61.)
       const clearOn = meta.sessionClear ? { cleared: true } : {};
       // (/goal: the chat's active goal, checked at the end of the job's turns: container/coder-goal.mjs.)
-      if (meta.goal && typeof meta.goal.condition === "string" && !review && body.fromGithub !== true) clearOn.goal = { condition: meta.goal.condition };
+      if (meta.goal && typeof meta.goal.condition === "string" && !review && body.fromGithub !== true) clearOn.goal = { condition: meta.goal.condition, at: Number(meta.goal.at) || 0 };
       // (A turn taken up again: the paused job's record and the owner's answer, and the messages that waited for its card.)
       // (Not one queued for later: it waits for the turn's end, M-d-12.)
       const takeUpOn = takeUp ? { resume: { ...takeUp.rec, answer: takeUp.ans }, queued: (await queuedP).filter((q) => q && !q.shell && !q.later && typeof q.text === "string").map((q) => ({ qid: q.qid, text: q.text, at: q.at })) } : {};
@@ -4828,6 +4828,7 @@ export async function handleCoder(request, env, ctx, deps) {
       let was = "";
       const { next, res } = await changeMeta(bucket, metaKey, (cur) => { was = cur.goal && typeof cur.goal.condition === "string" ? cur.goal.condition : ""; return { ...cur, goal: null }; });
       if (res) return res;
+      if (next.status === "running") await post("/rules", { project: id, goal: null }).catch(() => null);
       return json({ ok: true, cleared: was, project: next });
     }
     const g = parseGoalCmd("/goal " + String(body.condition || ""));
@@ -4835,6 +4836,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const goalAt = Date.now();
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, goal: { condition: g.condition, at: goalAt, turns: 0, tokens: 0, reason: "" } }));
     if (res) return res;
+    if (next.status === "running") await post("/rules", { project: id, goal: { condition: g.condition, at: goalAt } }).catch(() => null);
     return json({ ok: true, project: next });
   }
   // /autocompact (Claude Code's; applied to this chat from its next message on).

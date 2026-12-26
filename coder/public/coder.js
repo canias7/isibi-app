@@ -2099,7 +2099,7 @@
       let r = { status: 200 };
       if (how.how === 'local') lcStop(id, how, true);
       else if (how.how === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: how.pageId, on: true }) }).catch(() => null);
-      else if (how.how === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }).catch(() => null); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+      else if (how.how === 'goal') { r = await goalAsk(id, { clear: true }).catch(() => null); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
       else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(how.how === 'wake' ? { stopWake: true } : { cancel: how.cronId }) }).catch(() => null);
       if (!r || r.status !== 200) ctErr = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'That could not be stopped.';
       ctAsk = ''; ctBusy = '';
@@ -10960,18 +10960,25 @@
     if (d && d.state === 'met') return 'No goal set. Achieved earlier: ' + d.condition + '\n' + goalAge(Number(d.ms) || 0) + ' · ' + (Number(d.turns) || 0) + ' turns · ' + (Number(d.tokens) || 0).toLocaleString('en-US') + ' tokens';
     return 'No goal set';
   }
+  // (Set, replaced or cleared while a local chat's turn runs: that turn is told too, so it checks the goal as it is now.)
+  async function goalAsk(id, body) {
+    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify(body) });
+    const g = r && r.status === 200 && r.data && r.data.project ? r.data.project.goal : undefined;
+    if (g !== undefined && /^local-/.test(id) && (LT.has(id) || (S.running && S.project && S.project.id === id))) await ltCall(id, 'POST', '/rules', { goal: g ? { condition: g.condition, at: g.at } : null }).catch(() => null);
+    return r;
+  }
   async function goalCmd(arg) {
     if (!S.project) return;
     const id = S.project.id, a = arg.trim();
     if (!a) return note(goalStatusText(S.project));
     if (GOAL_CLEAR.includes(a.toLowerCase())) {
-      const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) });
+      const r = await goalAsk(id, { clear: true });
       if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be cleared.');
       if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
       return note(r.data.cleared ? 'Goal cleared: ' + r.data.cleared : 'No goal set');
     }
     if (a.length > GOAL_MAX) return note('A goal condition can be up to 4,000 characters (this one has ' + a.length.toLocaleString('en-US') + ').');
-    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ condition: a }) });
+    const r = await goalAsk(id, { condition: a });
     if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be set.');
     if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
@@ -11348,7 +11355,7 @@
     if (row.local) { lcStop(id, row); return draw(); }
     let r;
     if (row.sched === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: row.pageId, on: true }) });
-    else if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+    else if (row.sched === 'goal') { r = await goalAsk(id, { clear: true }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
     else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(row.sched === 'wake' ? { stopWake: true } : { cancel: row.cronId }) });
     if (!r || r.status !== 200) note((r && r.data && r.data.error) || 'That could not be stopped.');
     await loadChatSched(id); draw();
@@ -16591,7 +16598,7 @@
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
     // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
     const taskAllow = lscAllowedOf(schedTaskOf(p.id));
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...ghTurn(p, st), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition, at: Number(p.goal.at) || 0 } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...ghTurn(p, st), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
