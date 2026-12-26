@@ -528,7 +528,12 @@ op("edit", async function (me, { id: mid, text: t, ver }) {
   const was = await this.read(m); if (was.bad) return no("broken");
   if (!text && !was.e.files && m.kind !== "share") return no("empty");
   if (Number(ver) !== m.ver) return no("ver", { m: await this.look(m, me.uid, s.since) });
-  if (text !== was.text) { const x = await this.sealed(m, text, was.e); this.whole(() => this.alter(m, { ...x, edited: Date.now() })); await this.out(m.id); }
+  if (text !== was.text) {
+    // (The bubbles that quote it have the new words too.)
+    const x = await this.sealed(m, text, was.e), quotes = this.rows("SELECT id FROM msgs WHERE chat = ? AND reply = ? AND deleted = 0", m.chat, m.id);
+    this.whole(() => { this.alter(m, { ...x, edited: Date.now() }); for (const q of quotes) this.sql.exec("UPDATE msgs SET rev = ? WHERE id = ?", this.up("rev"), q.id); });
+    for (const q of [m, ...quotes]) await this.out(q.id);
+  }
   return { ok: true, m: await this.look(this.msg(m.id), me.uid, s.since) };
 }, { writes: true, rate: "change" });
 /** Deleted for everybody: its words, files, reactions and shared copy go; that there was one stays. An ask that is not over stops. */

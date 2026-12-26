@@ -31,3 +31,9 @@ run("whoever made a group is taken out of the team: somebody in it can look afte
   await ana.post("/team/" + t.id + "/remove", { uid: leo.id }); assert.equal((await I.start()).chats.find((c) => c.id === g).by, mia.id);
   assert.equal((await I.post("/out", { chat: g, uid: tom.id })).status, 200);
 });
+run("a message edited: the ones that quote it say the new words, on an open page and for one that comes back", async (w) => {
+  const { A, L } = await shop(w), all = await A.all(), m = (await A.say(all, "at noon")).d.m, q = (await L.say(all, "ok", { reply: m.id })).d.m, l = await L.line(), rev = (await L.start()).rev;
+  await A.post("/edit", { id: m.id, text: "at two", ver: m.ver });
+  assert.equal((l.of("msg").filter((x) => x.m.id === q.id).at(-1) || { m: { reply: {} } }).m.reply.text, "at two");
+  const back = (await L.get("/changes?since=" + rev)).d.msgs.find((x) => x.id === q.id); assert.equal(back && back.reply.text, "at two"); assert.equal(back.edited, undefined);
+});
