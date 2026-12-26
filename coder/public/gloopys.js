@@ -181,7 +181,7 @@
     function options(g, at) {
       const again = shutMenu && shutMenu.id === g.id; if (shutMenu) shutMenu(); if (again) return;
       const m = document.createElement('div'); m.className = 'gls-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', nameOf(g));
-      m.innerHTML = '<button type="button" role="menuitem" data-do="edit">' + ic('pen', 16) + 'Edit</button><button type="button" role="menuitem" data-do="delete" class="is-bad">' + ic('bin', 16) + 'Delete</button>';
+      m.innerHTML = '<button type="button" role="menuitem" data-do="edit">' + ic('pen', 16) + 'Edit</button><button type="button" role="menuitem" data-do="delete" class="is-bad">' + ic('bin', 16) + (g.id === MAIN ? 'Clear chat' : 'Delete') + '</button>';
       document.body.append(m); at.setAttribute('aria-expanded', 'true');
       const r = at.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
       m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'; m.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
@@ -473,7 +473,7 @@
     /** Asks, then deletes it (the main one: clears its chat). Answers what went wrong, or ''. */
     async function removeOne(g, gone) {
       const main = g.id === MAIN;
-      if (!(await ask(main ? 'Clear this chat?' : 'Delete ' + nameOf(g) + '?', main ? 'Your messages with Mate and what it remembers from them go away for good.' : 'Its messages, what it remembers and its schedules go away for good. Files on the computer stay.', main ? 'Clear' : 'Delete'))) return '';
+      if (!(await ask(main ? 'Clear this chat?' : 'Delete ' + nameOf(g) + '?', main ? 'Your messages with ' + nameOf(g) + ' and what it remembers from them go away for good.' : 'Its messages, what it remembers and its schedules go away for good. Files on the computer stay.', main ? 'Clear' : 'Delete'))) return '';
       const r = isLocal(g) && LOCAL() ? await Promise.resolve().then(() => LOCAL().remove(g.id)).catch(() => null) : await call('/projects/' + encodeURIComponent(g.id), { method: 'DELETE' });
       if (!r || r.error || (r.status && r.status !== 200)) return say(r, 'It could not be deleted. Try again.');
       if (S.glSaid === g.id) S.glSaid = ''; if (S.project && S.project.id === g.id) Object.assign(S, { events: [], queue: [] }); // (its words are gone)
