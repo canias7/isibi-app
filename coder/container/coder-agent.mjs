@@ -3677,11 +3677,11 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // its model's request at once, keeps nothing of the answer it cut, and adds "[Request interrupted by user]" ("by the owner"
   // here, coder-parallel.mjs; its ki on an aborted stream). Coder's request goes with an abort signal, and its Stop is looked
   // for every STOP_POLL_MS meanwhile: STOP_SEEN when the Stop came first. In Coder's own runs, and Mate's since 2026-12-25 (its answer
-  // came all the same, however long after the Stop); a helper's as before.
+  // came all the same, however long after the Stop); a helper's too since 2026-12-26 (the chat waited for the helper's whole answer).
   const STOP_SEEN = Symbol("stopped while Grok answered"), STOP_POLL_MS = 200;
   const helperRun = !!offered && !localGloopy && !gloopyRun;
   const sendOrStop = (req) => {
-    if (helperRun || typeof deps.stopped !== "function") return deps.send(req);
+    if (typeof deps.stopped !== "function") return deps.send(req);
     const ctl = new AbortController();
     let timer = null, over = false;
     const seen = new Promise((ok) => {
@@ -6429,7 +6429,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     const whyOf = (e) => scrub(String((e && e.message) || e)).replace(/\s+/g, " ").slice(0, 220);
     while (true) {
       let r = null, err = null;
-      try { r = await deps.send({ model: sessionModel(), ...(effort ? { effort } : {}), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(msgs)), { role: "user", content: prompt }], tools: tools0, tool_choice: "auto" }); } catch (e) { err = e; }
+      try { r = await sendOrStop({ model: sessionModel(), ...(effort ? { effort } : {}), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(msgs)), { role: "user", content: prompt }], tools: tools0, tool_choice: "auto" }); } catch (e) { err = e; }
+      // (The owner's Stop while the summary is written: none is made, and the conversation stays as it was.)
+      if (r === STOP_SEEN) return { text: "", headCut, stopped: true };
       if (r && r.usage) usage.push(r.usage);
       const said = r && r.message ? r.message.content : "";
       const text = r ? summaryText(said) : "";
@@ -6448,7 +6450,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       break;
     }
     const req = summaryRequest(msgs, asks);
-    try { const r = await deps.send({ model, ...req, webSearch: false }); if (r && r.usage) usage.push(r.usage); const text = String((r && r.message && r.message.content) || "").trim(); return { text, headCut: headCut || req.headCut, ...(text ? {} : why ? { why } : {}) }; } catch (e) { if (!tooLongError(e)) why = whyOf(e); return { text: "", headCut, ...(why ? { why } : {}) }; }
+    try { const r = await sendOrStop({ model, ...req, webSearch: false }); if (r === STOP_SEEN) return { text: "", headCut, stopped: true }; if (r && r.usage) usage.push(r.usage); const text = String((r && r.message && r.message.content) || "").trim(); return { text, headCut: headCut || req.headCut, ...(text ? {} : why ? { why } : {}) }; } catch (e) { if (!tooLongError(e)) why = whyOf(e); return { text: "", headCut, ...(why ? { why } : {}) }; }
   };
   // RIGHT AFTER A SUMMARY MADE BETWEEN MESSAGES (/compact, a long chat summarized before a job, Rewind's summaries), the
   // files the summarized part worked on (the summary names them: `reread`) are read again, once, like Claude Code
@@ -7133,7 +7135,15 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   };
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
   // (A turn that ends stopped runs its Interrupt hooks: interruptNow. 2026-12-19.)
-  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, ...(goalAt ? { at: goalAt } : {}), turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  // (BACKGROUND HELPERS STILL OUT WHEN A TURN ENDS EARLY, on the AI's error, a No or a limit, go to the machine too, as at an
+  // answer below: they went on, but their reports reached no one.)
+  const handHelpersOver = () => {
+    if (!agentBg.size || typeof deps.helpersAfter !== "function" || isSubHere()) return;
+    const going = [...agentBg.entries()];
+    agentBg.clear();
+    try { deps.helpersAfter(going.map(([id, b]) => ({ id, b, note: () => takeBgAgents(new Map([[id, b]]))[0] || null }))); } catch { /* the machine could not keep them */ }
+  };
+  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? null : handHelpersOver()), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, ...(goalAt ? { at: goalAt } : {}), turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -7206,6 +7216,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     } else {
       const custom = [focus, preC && preC.context.length ? preC.context.map((x) => { const t = scrub(String(x)); return t.length > PRECOMPACT_OUTPUT_MAX ? t.slice(0, PRECOMPACT_OUTPUT_MAX) + "\n[\u2026]" : t; }).join("\n") : ""].filter(Boolean).join("\n\n");
       const made = await summarizeChat(history, custom, asks);
+      if (made.stopped) { emit({ type: "stopped" }); return end("stopped", { compact: { done: false } }); }
       sumText = made.text; sumCut = made.headCut; sumLong = !!made.tooLong;
     }
     if (!sumText) { emit({ type: "error", text: sumLong ? COMPACT_TOO_LONG : "The summary could not be made. Try again in a minute." }); return end("done", { compact: { done: false } }); }
@@ -7403,6 +7414,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     const part = convo.slice();
     // (Claude Code's compact request, the conversation itself: summarizeChat.)
     const made = await summarizeChat(part, asks, asks);
+    if (made.stopped) { convo.push(interruptedNote(false)); emit({ type: "stopped" }); return "stopped"; }
     const text = made.text;
     if (!text) { compactFailures++; compactWhy = made.tooLong ? "" : made.why || ""; if (made.tooLong && reactive) emit({ type: "error", text: COMPACT_TOO_LONG }); return "failed"; }
     compactFailures = 0; rapidRefills = refill; lastCompactRound = rounds; autoCompacted++; compactions++;
@@ -7500,6 +7512,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // thrashing, the job ends there with Claude Code's line.
     if (!offered) {
       const ac = await autoCompact();
+      if (ac === "stopped") return end("stopped");
       if (ac === "blocked" || ac === "thrashing") return end("done", { summary: lastSaid || (ac === "blocked" ? contextLimitShown({ compactOff: cset.off, autoOff: cset.autoOff }) : THRASHING) });
     }
     // A LONG JOB IS SUMMARIZED, NOT CUT (owner item 3, like Claude Code's auto-compact "when the context
@@ -7705,6 +7718,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         reactiveTried = true; compactWhy = "";
         const ac = await autoCompact({ reactive: true });
         if (ac === "compacted") { rounds--; continue; }
+        if (ac === "stopped") return end("stopped");
         if (ac === "blocked" || ac === "thrashing") return end("done", { summary: lastSaid || (ac === "blocked" ? contextLimitShown({ compactOff: cset.off, autoOff: cset.autoOff }) : THRASHING) });
         if (ac === "failed") failWhy = compactWhy;
       }
@@ -7727,6 +7741,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // (The owner's Stop while Grok answered, sendOrStop: its answer is not kept, cut by the Stop or come after the Stop's time,
     // as one Claude Code's Stop would have cut; then its mark of a model's answer cut short. Round 6.)
     // (The chat's record of what that request carried goes on the mark, as its answer is not kept: the cache fix.)
+    if (helperRun && answer === STOP_SEEN) { emit({ type: "stopped" }); return end("stopped"); }
     if (!helperRun && (answer === STOP_SEEN || ((await stopped()) && stopSaidAt() > 0 && stopSaidAt() < answeredAt))) { convo.push({ ...interruptedNote(false), ...(tsUpfrontNew ? { toolsDeclared: tsUpfrontNew } : {}), ...(tsLocksNew ? { toolLocks: tsLocksNew, toolLocksV: TOOLS_V } : {}) }); emit({ type: "stopped" }); return end("stopped"); }
     }
     // PICTURES STAY FOR THE WHOLE JOB (live test, 2026-11-05: sending them only
@@ -7811,9 +7826,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // the turn ends; their notification starts a later turn, as a background command's end does. One that had already
     // finished is told now, below, as before.
     if (!calls.length && agentBg.size && typeof deps.helpersAfter === "function" && !isSubHere() && ![...agentBg.values()].some((b) => b.done)) {
-      const going = [...agentBg.entries()];
-      for (const [id] of going) agentBg.delete(id);
-      try { deps.helpersAfter(going.map(([id, b]) => ({ id, b, note: () => takeBgAgents(new Map([[id, b]]))[0] || null }))); } catch { /* the machine could not keep them */ }
+      handHelpersOver();
     }
     if (!calls.length && agentBg.size) {
       // (An agent that had ALREADY finished while Grok wrote this answer: the answer was written without its notification,
