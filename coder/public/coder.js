@@ -1296,7 +1296,7 @@
   // A NAVIGATION THE PERSON MADE (2026-12-16): counted, so the chat the page opens by itself as it loads never replaces it (load).
   // (`own`: the page's or the voice's doing, not the person's. `navAt`: when they last went somewhere themself; nothing asked for
   // before then moves them. 2026-12-22.)
-  function navMark(own) { S.navSeq = (S.navSeq || 0) + 1; if (own !== true) S.navAt = Date.now(); }
+  function navMark(own) { if (!GLOOPY && S.nlPending && !S.nlPending.own) nlLeave(); S.navSeq = (S.navSeq || 0) + 1; if (own !== true) S.navAt = Date.now(); }
   // WHERE YOU ARE AND WHAT YOU TYPED, KEPT FOR A RELOAD OR A CRASH OF THIS PAGE (2026-12-22): it came back on the newest chat, with the
   // words typed in another chat gone or in that one's box. In this window only (sessionStorage), never a private chat.
   // (Mate too since 2026-12-25: each Mate's words are back in its box; which one opens is Mate's own, gf_gloopy_last.)
@@ -1308,7 +1308,8 @@
     if (S.phase === 'chat' && (!at || priv(at))) return;
     const box = (d) => (String(d.draft || '').trim() ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
     for (const [id, d] of Object.entries(S.drafts || {})) { const b = priv(id) || !d ? null : box(d); if (b) boxes[id] = b; }
-    const here = (S.phase === 'pick' && S.nlPrivate) || priv(S.draftOf) ? null : box(S);
+    const n = S.nlPending; // (its first message is on its way: a page loaded again before it went has it back in the box)
+    const here = (S.phase === 'pick' && S.nlPrivate) || (n && n.private) || priv(S.draftOf) ? null : box(n ? { draft: [n.text, ...n.queue.map((q) => q.text), S.draft].filter((x) => String(x || '').trim()).join('\n\n'), pastes: S.pastes } : S);
     const t = JSON.stringify({ who: S.who, at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes });
     if (t === placeWas || t.length > PLACE_MAX) return;
     try { sessionStorage.setItem(PLACE_KEY, t); placeWas = t; } catch (e) { /* not kept */ }
@@ -1327,7 +1328,7 @@
     navMark(own);
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
     // that chat's. openProject's `seq`, and send's "chat still loading" that went by S.opening.)
-    S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.sendAfterOpen = null;
+    S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; mateBack(); S.sendAfterOpen = null;
     sureCloseAll(); S.lpr = null;
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
@@ -5357,8 +5358,11 @@
     if (last && last.text === text && Number(last.at || 0) >= at - 2000) return events;
     return events.concat([{ type: 'user', text, at, local: true, ...(a.text.length >= 4000 ? { cut: true } : {}), ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
-  async function openProject(id, own) {
+  // (`known`: a chat just made, and what the server would answer of it: it is not asked for again. 2026-12-26.)
+  async function openProject(id, own, known) {
     navMark(own);
+    // (One held for another chat is not this one's: back in that chat's box.)
+    if (S.sendAfterOpen && S.sendAfterOpen.id !== id) { mateBack(); S.sendAfterOpen = null; }
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
@@ -5382,7 +5386,7 @@
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)
     if (!GLOOPY && splitPeer()) { await splitTake(id); if (seq !== S.openSeq) return; splitBoxTake(id); }
-    const r = await call('/projects/' + encodeURIComponent(id));
+    const r = known ? { status: 200, data: known } : await call('/projects/' + encodeURIComponent(id));
     // (Another chat was clicked meanwhile: this late answer is dropped, so a quick switch never shows the chat clicked before.
     // The frontend audit of 2026-11-24.)
     if (seq !== S.openSeq) return;
@@ -5390,8 +5394,7 @@
     S.chatSched = null; S.bgAsk = ''; loadChatSched(id); if (!GLOOPY) setTimeout(() => { if (S.project && S.project.id === id) bgFinishedNow(); }, 0);
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
-    if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
-    if (r.status !== 200 || !r.data || !r.data.project) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.openBefore = !!(r.data && r.data.before); S.error = S.openBefore ? '' : (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    if (r.status !== 200 || !r.data || !r.data.project) { mateBack(); S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.openBefore = !!(r.data && r.data.before); S.error = S.openBefore ? '' : (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
     // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
     if (DESKTOP_LOCAL && !GLOOPY && r.data && r.data.project && r.data.project.where === 'local') {
@@ -5411,7 +5414,7 @@
       if (REMOTE_SHOWN && IN_PHONE_APP && !localHere(S.project)) rcpAutoOpen(id).catch(() => {});
       // (Its title and saved conversation to its runner, when that is running: peerMetaGive.)
       if (localHere(S.project)) peerMetaGive(S.project, S.localMsgs);
-      localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
+      (known ? Promise.resolve() : localAttach(id)).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; afterSend(after); } });
       // (ITS "Sandboxed" MARK, from how the folder's sandbox is set now: sbxOpen.)
       if (!GLOOPY) sbxOpen(S.project, false).catch(() => {});
       // (Its skills as they are now, from its runner when it is running: refreshChatSkills.)
@@ -5422,7 +5425,32 @@
     draw(true);
     // A turn still running: its own steps come from the machine, after the saved ones.
     if (S.running) { S.next = 0; startPoll(); }
-    if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); }
+    if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; afterSend(after); }
+  }
+
+  /** The message held while its chat was read goes now, and those behind it wait for it as they do while it works. */
+  async function afterSend(a) {
+    if (!a.mate) return send(a.text, a.opts);
+    const id = a.id, box = { draft: S.draft, pastes: S.pastes, pics: S.pics };
+    Object.assign(S, { draft: '', pastes: [], pics: a.mate.pics });
+    const going = send(a.text, a.opts); Object.assign(S, box); draw();
+    for (const q of a.mate.queue) if (S.project && S.project.id === id) await send(q.text, { line: true });
+    return going;
+  }
+  /** A Mate's chat that could not be read, or was left before it was: what was sent to it is in its box again. */
+  function mateBack() {
+    const a = S.sendAfterOpen; if (!a || !a.mate) return;
+    const b = nlJoin(a.mate, S.draftOf === a.id ? nlBox() : { draft: '', pastes: [], pics: [], attach: [], ...(S.drafts[a.id] || {}) });
+    if (S.draftOf === a.id) Object.assign(S, b); else S.drafts[a.id] = { comments: [], ...b };
+  }
+  const mateShown = () => GLOOPY && S.phase === 'chat' && !S.project && !!(S.sendAfterOpen && S.sendAfterOpen.mate && S.opening === S.sendAfterOpen.id);
+  /** `f` with the page looking as that Mate's chat will once the message is on its way. */
+  function mateView(f) {
+    const { id, mate: m } = S.sendAfterOpen, look = { opening: '', sending: true, sendingFor: id, running: false, queue: m.queue.map((q, i) => ({ qid: 'w' + i, text: q.text })), project: { status: 'idle', ...((S.gloopys || []).find((g) => g.id === id) || {}), id },
+      events: [{ type: 'user', text: m.text, at: m.at, local: true, stay: true, ...(m.pics.length ? { images: m.pics.length, thumbs: m.pics.map((x) => x.url) } : {}) }] };
+    const was = {}; for (const k of Object.keys(look)) was[k] = S[k];
+    Object.assign(S, look);
+    try { return f(); } finally { Object.assign(S, was); }
   }
 
   // ── A MESSAGE, THEN FOLLOWING THE WORK ────────────────────────────────────
@@ -5461,6 +5489,7 @@
   async function send(text, opts) {
     if (S.glOff) return GL.offSay();
     text = String(text || '').trim();
+    if (nlShown()) return nlQueue(text);
     if (askLockPid()) return;
     bangHintGone();
     // (THE /agents VIEW CLOSES when the next message or command is sent: live test 2026-12-02, it stayed open over the chat.)
@@ -5564,6 +5593,15 @@
     // ENTER IN A CHAT STILL LOADING (live test, 2026-11-16: a new chat's first message, typed while the chat was being opened
     // just after its repository was picked, was dropped and stayed in the box): it goes out once the chat has loaded.
     if (!S.project && S.opening && text && !GLOOPY) { S.sendAfterOpen = { id: S.opening, text, opts }; S.draft = text; return; }
+    // (TO A MATE WHOSE CHAT IS STILL BEING READ, 2026-12-26: nothing happened at all. It shows at once with the working dots, and goes as the
+    // chat has come; the next ones wait behind it. mateView.)
+    if (GLOOPY && !S.project && S.opening && (text || pics.length)) {
+      const w = S.sendAfterOpen, m = { text: text || '(see the picture)', pics, attach: [] };
+      if (w && w.mate) { if (pics.length) { S.error = 'Mate is still working: send pictures once it is done.'; return draw(); } w.mate.queue.push(m); }
+      else S.sendAfterOpen = { id: S.opening, text, opts, mate: { ...m, at: Date.now(), queue: [] } };
+      boxEmpty(); S.pics = [];
+      return draw(true);
+    }
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (the reference app, 2026-12-02).
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
     if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
@@ -5592,7 +5630,7 @@
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
       S.queueSending = true; S.queueText = text; S.error = '';
       // (What is typed meanwhile stays: only the words that went are taken out of the box.)
-      const was = S.draft || '', sentOut = () => { if ((S.draft || '') === was) boxEmpty(); };
+      const line = !!(opts && opts.line), was = S.draft || '', sentOut = () => { if (!line && (S.draft || '') === was) boxEmpty(); }; // (`line`: it did not come from the box)
       const nextOne = () => { const x = S.sendNext; S.sendNext = null; if (x && S.project && S.project.id === x.id && S.draft === x.draft) send(x.text, x.opts); };
       const id = S.project.id;
       // (Its own id, so the same message is never started twice: 2026-11-15.)
@@ -5613,7 +5651,7 @@
       if (q.status === 200 && q.data && q.data.reload && q.data.project) { sentOut(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
       if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { sentOut(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
-      S.sendNext = null; if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
+      S.sendNext = null; if (line) S.draft = [text, S.draft].filter(Boolean).join('\n'); else if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
       S.error = lost(sendFailText(q, false));
       return draw();
     }
@@ -5631,7 +5669,7 @@
     // The owner's own command (shell mode) is shown as the machine will show it: "! " and the command.
     const shellText = /^!/.test(text) && !pics.length && !comments.length && text.replace(/^!\s*/, '') ? '! ' + text.replace(/^!\s*/, '') : '';
     S.replyTo = null;
-    S.events.push({ ...(replyTo ? { reply: { who: replyTo.who, text: replyTo.text } } : {}), type: 'user', text: shellText || text || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture)' : '(comments on the changes)'), ...(shellText ? { shell: true } : {}), at: Date.now(), local: true, ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: f.id, name: f.name, size: f.size })) } : {}) });
+    S.events.push({ ...(replyTo ? { reply: { who: replyTo.who, text: replyTo.text } } : {}), type: 'user', text: shellText || text || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture)' : '(comments on the changes)'), ...(shellText ? { shell: true } : {}), ...(!GLOOPY && S.nlPending ? { at: S.nlPending.at, stay: true } : { at: Date.now() }), local: true, ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: f.id, name: f.name, size: f.size })) } : {}) });
     draw(true);
     // A START THAT ENDS WHILE THE MESSAGE IS STILL BEING SENT (live test, 2026-11-15: a new chat's first message took the
     // machine's setup; the job was lost and freed with an error, but the page showed "…" until the chat was opened again):
@@ -5650,7 +5688,7 @@
     // box changes: a failed message goes back into its own chat's kept draft, with the error shown when that chat is opened.
     if (!S.project || S.project.id !== sent.id) {
       if (r.status !== 200) {
-        S.drafts[sent.id] = { draft: text, pics, comments };
+        S.drafts[sent.id] = { draft: text, pics, comments, attach: att };
         S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true);
       } else if (r.data && r.data.project) {
         S.projects = (S.projects || []).map((p) => (p.id === sent.id ? { ...p, ...r.data.project, empty: false } : p));
@@ -5662,7 +5700,9 @@
     if (closed.length && S.project) S.project = { ...S.project, parked: null, waiting: null };
     if (r.status !== 200) {
       S.events = S.events.slice(0, base).concat(closed);
-      S.draft = text; S.pics = pics; S.attach = att; if (replyTo) S.replyTo = replyTo;
+      // (Something typed since stays, under the message that came back.)
+      { const now = String(S.draft || ''); S.draft = now.trim() && now.trim() !== text ? text + '\n\n' + now : text; }
+      S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; if (replyTo) S.replyTo = replyTo;
       S.error = lost(sendFailText(r, true));
       // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
@@ -5957,6 +5997,7 @@
     draw();
   }
   async function stop() {
+    if (nlShown()) return nlStop();
     if (!S.project || S.stopping) return;
     if (!GLOOPY && S.project.where === 'local') { if (localHere(S.project) && S.running) return localStop(false, STOP_HERE); return; }
     S.rewindAfter = false;
@@ -8068,7 +8109,7 @@
     return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Mate' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
       // (A LOCAL CHAT'S OWN, 2026-12-22: every message, command and "!" command that waits, the same grey line. Before, only the
       // "!" commands showed: a message typed while Coder works left the box and was nowhere until Coder read it.)
-      (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
+      (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting(), ...nlWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
   }
   // EVERYTHING QUEUED GOES TO CODER NOW (Ctrl+Enter): its running command moves to the background, or the job stops and what
   // waits goes out next (the Worker's /queue {now}).
@@ -9399,7 +9440,9 @@
       S.attach = [...(S.attach || []), chip]; draw();
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
-      if (!S.project || S.project.where === 'local') {
+      // (NEW CHAT, 2026-12-26: the chat open before it is still known then; a file picked here went to that one, and the new chat was sent
+      // the name of a file it did not have. It is read here, and put in the new chat once that is made.)
+      if (S.phase === 'pick' || !S.project || S.project.where === 'local') {
         const data = await readB64(f);
         box((a) => a.filter((x) => x !== chip));
         if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
@@ -11019,6 +11062,7 @@
     if (c === '/compact' || c === '/subtask' || c === '/fork' || c === '/btw' || c === '/autocompact' || c === '/model' || c === '/effort') { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn, #cdNlIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     // (On the new-chat screen, the command goes as that screen's message: nlSend. 2026-12-06. On the website and the phone too:
     // it went to send(), with no chat to take it, and was lost. 2026-12-24.)
+    if (nlShown()) return nlQueue(c);
     if (S.phase === 'pick' && !GLOOPY) { S.draft = ''; return nlSend(c); }
     S.draft = ''; draw(); send(c);
   }
@@ -14250,8 +14294,8 @@
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
         // (Voice mode here too in the new layout: its start_chat begins a chat from this screen.)
-        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>', false)
-        : micHTML() + (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>'))) +
+        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>', false)
+        : micHTML() + (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>'))) +
       '</form>' + voiceLine() +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
@@ -14429,68 +14473,204 @@
     CL().menu = ''; S.nlMenu = ''; S.mddOpen = '';
     if (S.phase === 'pick') draw();
   });
-  /** The first message of a cloud chat: the chat is made, then the message goes, with its pictures and files. */
+  /** The first message of a cloud chat: it shows, the chat is made, then it goes, with its pictures and files. */
   async function clSend(text) {
     const c = CL();
-    if (S.nlPending) return;
+    if (nlShown()) return;
     if (!S.cloudOn) { S.clErr = 'Cloud chats are not on yet.'; return draw(); }
-    // (One name for this new chat until it is made: a request sent again never makes a second one.)
+    const mode = nlModeNow(), want = { ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}), ...(c.more.length ? { repos: c.more.map((x) => ({ repo: x.repo, ...(x.branch ? { base: x.branch } : {}) })) } : {}) } : { scratch: true }), ...(window.gfCloudEnv ? { envId: window.gfCloudEnv.now(c.repo) || undefined } : {}), mode, ...(S.nlPicked ? { modePicked: true } : {}) };
+    // (One name for this new chat until it is made: a request sent again never makes a second one. Another choice is another chat.)
+    const key = JSON.stringify(want); if (c.cidFor !== key) { c.cid = ''; c.cidFor = key; }
     c.cid = c.cid || 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
-    const carry = { pics: S.pics || [], attach: S.attach || [], pastes: (S.pastes || []).slice() }, typed0 = S.draft, draftOf0 = S.draftOf || NEW_BOX, nav0 = S.navSeq || 0;
-    const pend = S.nlPending = { text, at: Date.now(), pastes: carry.pastes.slice() };
-    S.clErr = ''; c.menu = ''; draw();
-    const back = (why) => {
-      S.nlPending = null; keepDraft(S, draftOf0); S.draft = userPastes(text).text; S.pastes = carry.pastes.slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
-      S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
-      S.clErr = String(why || 'The chat could not be started.').replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
-      draw();
-    };
-    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}), ...(c.more.length ? { repos: c.more.map((x) => ({ repo: x.repo, ...(x.branch ? { base: x.branch } : {}) })) } : {}) } : { scratch: true }), ...(window.gfCloudEnv ? { envId: window.gfCloudEnv.now(c.repo) || undefined } : {}), mode: nlModeNow(), ...(S.nlPicked ? { modePicked: true } : {}), cid: c.cid }) });
-    if (pend.stopped) return draw(); // (Stop: the message is back in the box already, nlStop)
+    S.clErr = ''; c.menu = '';
+    const n = nlBegin(text, { cloud: true, cid: c.cid, mode, look: { name: c.repo || 'Start from scratch', repo: c.repo || '', scratch: !c.repo, base: c.branch || '', branch: '' } });
+    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...want, cid: n.cid }) });
+    if (n.stopped) return; // (The message is back in the box already, nlStop.)
     const p = r.status === 200 && r.data ? r.data.project : null;
     if (!p || !p.id) {
       if (r.data && r.data.connect && S.github) S.github = { ...S.github, connected: false };
-      return back(r.status === 0 ? 'Coder could not be reached.' : r.data && r.data.error);
+      return nlBack(n, r.status === 0 ? 'Coder could not be reached.' : (r.data && r.data.error) || 'The chat could not be started.');
     }
-    c.cid = '';
     S.projects = [entryOf(p), ...(S.projects || []).filter((x) => x.id !== p.id)];
-    // (Files read on the new-chat screen go to the chat's own storage now that it has one.)
-    const putFiles = async () => {
-      const up = [];
-      for (const f of carry.attach) {
-        if (f.id) { up.push(f); continue; }
-        let blob = null; try { const b = atob(String(f.data || '')); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); blob = new File([a], f.name, { type: f.type || '' }); } catch (e) { blob = null; }
-        const u = blob ? await call('/projects/' + encodeURIComponent(p.id) + '/files', { method: 'PUT', raw: blob }) : null;
-        if (u && u.status === 200 && u.data && u.data.file) up.push({ id: u.data.file.id, name: u.data.file.name, size: u.data.file.size, type: f.type, ...(f.pages ? { pages: f.pages } : {}) });
-        else note((u && u.data && u.data.error) || f.name + ' could not be attached.');
-      }
-      return up;
+    return nlGo(n, p, r.data.first && r.data.first.project ? r.data.first : null);
+  }
+  /** The files read on the new-chat screen, put in the chat's own storage now that it has one. */
+  async function nlPutFiles(n, id) {
+    const up = await Promise.all(n.attach.map(async (f) => {
+      if (f.id) return f;
+      let blob = null; try { const b = atob(String(f.data || '')); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); blob = new File([a], f.name, { type: f.type || '' }); } catch (e) { blob = null; }
+      const u = blob ? await call('/projects/' + encodeURIComponent(id) + '/files', { method: 'PUT', raw: blob }) : null;
+      if (u && u.status === 200 && u.data && u.data.file) return { id: u.data.file.id, name: u.data.file.name, size: u.data.file.size, type: f.type, ...(f.pages ? { pages: f.pages } : {}) };
+      note((u && u.data && u.data.error) || f.name + ' could not be attached.');
+      return null;
+    }));
+    return up.filter(Boolean);
+  }
+  // ── A NEW CHAT'S FIRST MESSAGE, FROM THE PRESS OF SEND (2026-12-26) ─────────────────────────────────────────────────────
+  // It showed nothing until the chat was made and its program started, about three seconds. Now the chat is on screen in the
+  // next frame: the message with its pictures and files, the working line, an empty box. `S.nlPending` is that message while its
+  // chat is made; the page is drawn as the running chat it becomes (nlAs), so nothing moves when the chat is really there. It
+  // comes back to the box when a step fails or Stop is pressed; what is typed meanwhile waits in line (`queue`); another chat, or
+  // New chat, pressed meanwhile stays, and this one goes on by itself (`away`).
+  const nlShown = () => !GLOOPY && !!S.nlPending && !S.nlPending.go && (S.phase === 'pick' || (S.phase === 'chat' && !!S.nlPending.made && !S.events.some((e) => e && e.type === 'user')));
+  /** The messages typed since, as the chat shows them. (`nlQ`: a cloud chat's, until its first message has arrived.) */
+  const nlWaiting = () => (GLOOPY ? [] : S.nlPending ? S.nlPending.queue : S.nlQ && S.project && S.nlQ.id === S.project.id ? S.nlQ.items : []);
+  const nlEvent = (text, at, n) => { const bang = localBang(text), pl = bang ? [] : userPastes(text).pastes.map((x) => x.length); return { type: 'user', at, text: bang && n.cloud ? '! ' + bang : text, pending: true, stay: true, ...(pl.length ? { pastes: pl } : {}), ...(bang ? { shell: true } : {}), ...(n.pics.length ? { images: n.pics.length, thumbs: n.pics.map((x) => x.url) } : {}), ...(n.attach.length ? { files: n.attach.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }; };
+  /** `f` with the page looking as the chat will once this message runs. Nothing outside `f` sees it. */
+  function nlAs(f) {
+    const n = S.nlPending, real = S.project && S.project.id === n.made ? S.project : null, info = (S.local && S.local.info) || {};
+    const look = { phase: 'chat', opening: '', openFailed: '', events: [nlEvent(n.text, n.at, n)], queue: [], running: !n.cloud, sending: n.cloud, sendingFor: n.cloud ? n.made || '' : null, ending: false, turnStartAt: 0, drafting: null, localTurnFrom: 0,
+      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, sentView: null, chatSched: null, lpr: null, replyTo: null, rewinding: false, queueSending: false,
+      project: { ...(n.cloud ? {} : { where: 'local', computer: info.computer || '', computerId: hereCid() || info.computerId || '', folder: n.folder, name: String(n.folder || '').split(/[\\/]/).filter(Boolean).pop() || '', kind: 'folder', localModeSet: true }), turn: 0, status: 'idle', at: n.at, ...n.look, ...(real || {}), id: n.made || (n.private ? 'priv-0000000000000000' : ''), title: (real && real.title) || firstTitle(n.text), mode: n.mode } };
+    const was = {}; for (const k of Object.keys(look)) was[k] = S[k];
+    Object.assign(S, look);
+    try { return f(); } finally { Object.assign(S, was); }
+  }
+  function nlBegin(text, more) {
+    const at = document.activeElement, typing = !!at && at.id === 'cdNlIn';
+    const n = S.nlPending = { text, at: Date.now(), pics: S.pics || [], attach: S.attach || [], draftOf: S.draftOf || NEW_BOX, queue: [], picks: { pick: (S.local && S.local.pick) || '', nlEnvId: S.nlEnvId || '', nlPrivate: !!S.nlPrivate, nlPlan: !!S.nlPlan, nlPicked: !!S.nlPicked, nlMode: S.nlMode || '' }, ...more };
+    S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; S.slashSel = 0; S.mention = null; S.nlMenu = ''; S.mddOpen = ''; S.error = '';
+    // (What was chosen went with this message: the next new chat starts afresh. The chat open before is not this one.)
+    if (S.local) { S.local.pick = ''; S.local.error = ''; }
+    S.nlEnvId = ''; S.nlPrivate = false; S.nlPlan = false; S.nlPicked = false; S.nlMode = '';
+    S.project = null; S.events = []; S.running = false;
+    draw(true);
+    if (typing && !TOUCH_ONLY) { const i = S.root.querySelector('#cdIn'); if (i) i.focus({ preventScroll: true }); }
+    return n;
+  }
+  const nlBox = () => ({ draft: S.draft || '', pastes: S.pastes || [], pics: S.pics || [], attach: S.attach || [] });
+  /** This message, those that waited behind it and what was being typed, as one box: `b` the words typed since. */
+  function nlJoin(n, b) {
+    const all = [n, ...n.queue], ups = all.map((q) => userPastes(q.text)), chip = (t) => ({ text: t, lines: t.replace(/\n$/, '').split('\n').length });
+    return { draft: [...ups.map((u) => u.text), b.draft].filter((t) => String(t || '').trim()).join('\n\n'), pastes: [...ups.flatMap((u) => u.pastes.map(chip)), ...b.pastes], pics: [...all.flatMap((q) => q.pics || []), ...b.pics].slice(0, 4), attach: [...all.flatMap((q) => q.attach || []), ...b.attach] };
+  }
+  /** The chat could not be made, or Stop was pressed (`why` empty): the new-chat screen as it was, with the message in its box. */
+  function nlBack(n, why) {
+    const say = !why ? '' : why === NO_FOLDER_TEXT ? why : String(why).replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
+    if (say && n.cloud) S.clErr = say; else if (say) { S.local = S.local || {}; S.local.error = say; }
+    if (n.away) {
+      // (Another place is on screen: New chat's box has it, under what is typed there now.)
+      const here = S.phase === 'pick' && !S.nlPending && (S.draftOf || NEW_BOX) === NEW_BOX, had = here ? S : (S.drafts || {})[NEW_BOX] || {};
+      const box = nlJoin(n, { draft: [n.typed.draft, had.draft].filter((t) => String(t || '').trim()).join('\n\n'), pastes: [...n.typed.pastes, ...(had.pastes || [])], pics: [...n.typed.pics, ...(had.pics || [])], attach: [...n.typed.attach, ...(had.attach || [])] });
+      if (here) Object.assign(S, box); else { S.drafts = S.drafts || {}; S.drafts[NEW_BOX] = { ...box, comments: had.comments || [] }; }
+      return draw();
+    }
+    const box = nlJoin(n, nlBox());
+    S.nlPending = null; S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.openFailed = ''; S.error = ''; stopPoll();
+    S.project = null; S.events = []; S.running = false; S.pickMode = 'new'; S.phase = 'pick'; S.draftOf = n.draftOf; Object.assign(S, box);
+    const { pick, ...picks } = n.picks; Object.assign(S, picks); if (S.local && !n.cloud) S.local.pick = pick;
+    const typing = document.activeElement && document.activeElement.id === 'cdIn';
+    draw();
+    if (typing || (!TOUCH_ONLY && document.activeElement === document.body)) { const i = S.root.querySelector('#cdNlIn'); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); } }
+  }
+  /** Another chat, or New chat, pressed while this one is made: that stays on screen, and this one goes on without it. */
+  function nlLeave() {
+    const n = S.nlPending; n.away = true; n.typed = nlBox();
+    // (The next new chat is another one, with the same repository too.)
+    if (n.cloud && CL().cid === n.cid) CL().cid = '';
+    S.nlPending = null; S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; S.draftOf = NEW_BOX;
+  }
+  /** A message typed while the first one's chat is made: it waits in line behind it, as one typed while Coder works. */
+  function nlQueue(text) {
+    const n = S.nlPending, pics = (S.pics || []).slice(), attach = (S.attach || []).slice();
+    if (attach.some((f) => f.up)) return note('Wait for the file to finish attaching.');
+    if (!text && !n.cloud && (pics.length || attach.length)) text = filesOnly(pics, attach);
+    if (n.cloud && (pics.length || attach.length || /^\//.test(text))) { S.error = 'Coder is still starting: send ' + (attach.length ? 'files' : pics.length ? 'pictures' : 'commands') + ' once it has started.'; return draw(); }
+    if (!text) return;
+    n.queue.push({ lid: localLid(), text, pics, attach, ...(/^!/.test(text) ? { shell: true } : /^\//.test(text) ? { cmd: true } : {}) });
+    boxEmpty(); S.pics = []; S.attach = []; S.error = '';
+    draw(true);
+  }
+  /** ✕ on one of those: back in the box. */
+  function nlTakeBack(lid) {
+    const list = nlWaiting(), i = list.findIndex((q) => q.lid === lid);
+    if (i < 0) return;
+    const [q] = list.splice(i, 1); Object.assign(S, nlJoin({ ...q, queue: [] }, nlBox())); draw();
+  }
+  /** The chat is made (`p`; `known`: all that is to know of it): it takes the page over in place, and its message goes. */
+  async function nlGo(n, p, known) {
+    n.made = p.id;
+    if (n.away) return nlAway(n, p);
+    // (What is being typed stays in the box: it is this chat's box from now on.)
+    S.draftOf = p.id;
+    n.own = true; const opened = openProject(p.id, true, known); n.own = false; await opened;
+    if (n.stopped) return;
+    if (n.away) return nlAway(n, p);
+    if (!(S.project && S.project.id === p.id)) return nlBack(n, S.error || 'The chat could not be started.');
+    if (n.cloud) { n.attach = await nlPutFiles(n, p.id); if (n.stopped) return; if (n.away) return nlAway(n, p); if (CL().cid === n.cid) CL().cid = ''; }
+    joinRecents(S.project, n.text);
+    if (!n.cloud) {
+      setChatMode(n.mode);
+      // (A pick on the new-chat screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
+      if (n.picks.nlPicked) S.project = { ...S.project, localModeSet: true };
+    }
+    const box = nlBox(), i0 = document.activeElement && document.activeElement.id === 'cdIn' ? document.activeElement : null, sel = i0 ? [i0.selectionStart, i0.selectionEnd] : null;
+    const say = (q) => { S.draft = ''; S.pastes = []; S.pics = q.pics; S.attach = q.attach; return send(q.text); };
+    n.go = true;
+    const going = say(n);
+    S.nlPending = null;
+    if (!n.cloud) for (const q of n.queue) say(q); else if (n.queue.length) S.nlQ = { id: p.id, items: n.queue };
+    Object.assign(S, box); draw();
+    if (sel) { const i = S.root.querySelector('#cdIn'); if (i && i === document.activeElement) i.setSelectionRange(sel[0], sel[1]); }
+    await going;
+    if (n.cloud) return nlCloudQueue(p.id);
+  }
+  /** A cloud chat's messages that waited for the first one: sent one after the other, on screen or not. */
+  async function nlCloudQueue(id) {
+    const w = S.nlQ && S.nlQ.id === id ? S.nlQ.items : null, on = () => !!(S.project && S.project.id === id && S.phase === 'chat');
+    if (!w) return;
+    // (The first one came back to the box: so do these, under it.)
+    let why = (on() && !S.running) || (S.sendFailed && S.sendFailed[id]) ? 'first' : '';
+    while (w.length && !why) {
+      const q = w[0], r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid || (q.mid = newMid()) }) });
+      if (!w.includes(q)) continue;
+      if (r.status !== 200) { why = sendFailText(r, true); break; }
+      w.shift();
+      if (!on()) continue;
+      if (r.data && r.data.queued) { S.queue = r.data.queue || []; draw(true); } else if (r.data && r.data.project) { S.project = r.data.project; syncEntry(); reloadChat(id); }
+    }
+    if (S.nlQ && S.nlQ.items === w) S.nlQ = null;
+    if (!w.length) return;
+    if (on()) { const b = nlBox(), b1 = nlJoin({ ...w[0], queue: w.slice(1) }, why === 'first' ? { ...b, draft: '' } : b); if (why === 'first') b1.draft = [b.draft, b1.draft].filter((t) => t.trim()).join('\n\n'); Object.assign(S, b1); if (why !== 'first') S.error = why; return draw(); }
+    nlKeepIn(id, { ...w[0], queue: w.slice(1) }, why === 'first' ? '' : why);
+  }
+  /** A message for a chat that is not on screen could not go: it waits in that chat's box, with why, for when it is opened. */
+  function nlKeepIn(id, n, why, typed) {
+    const had = (S.drafts = S.drafts || {})[id] || {}, t = typed || { draft: '', pastes: [], pics: [], attach: [] };
+    S.drafts[id] = { comments: [], ...nlJoin(n, { draft: [t.draft, had.draft].filter((x) => String(x || '').trim()).join('\n\n'), pastes: [...t.pastes, ...(had.pastes || [])], pics: [...t.pics, ...(had.pics || [])], attach: [...t.attach, ...(had.attach || [])] }) };
+    if (why) { S.sendFailed = S.sendFailed || {}; S.sendFailed[id] = why; }
+  }
+  /** The chat is made and the person is elsewhere: it shows in Recents, and its first message runs in it all the same. */
+  async function nlAway(n, p) {
+    const id = p.id, T = n.typed, on = () => !!(S.project && S.project.id === id && S.phase === 'chat'), typed = T.draft.trim() || T.pics.length || T.attach.length;
+    joinRecents(p, n.text); draw();
+    const failed = (why) => {
+      const say = String(why || 'The message was not sent.').replace(/\s*Your message is (back|still) in the box\.$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
+      if (on()) { Object.assign(S, nlJoin(n, nlBox())); S.error = say; } else nlKeepIn(id, n, say);
+      draw();
     };
-    // (Another chat opened while this one was being made: it stays, and the message waits in the new chat's box.)
-    const aside = async () => {
-      if (S.nlPending === pend) S.nlPending = null;
-      S.drafts = S.drafts || {}; S.drafts[p.id] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: [], pastes: carry.pastes.slice() };
-      if (S.phase === 'pick' && S.draft === typed0) { S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; }
-      else if (S.draftOf !== draftOf0 && S.drafts[draftOf0] && S.drafts[draftOf0].draft === typed0) delete S.drafts[draftOf0]; // (it is that chat's now, not New chat's)
-      joinRecents(p, text); draw();
-      const up = await putFiles(); if (!up.length) return;
-      if (S.draftOf === p.id) { S.attach = [...up, ...(S.attach || [])]; draw(); } else if (S.drafts[p.id]) S.drafts[p.id].attach = [...up, ...(S.drafts[p.id].attach || [])];
-    };
-    if ((S.navSeq || 0) !== nav0) return aside();
-    await openProject(p.id, true);
-    if (pend.stopped) return draw();
-    const here = () => !!(S.project && S.project.id === p.id);
-    if (!here()) return S.openFailed === p.id || S.phase === 'pick' ? back(S.error) : aside();
-    if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
-    const up = await putFiles();
-    if (pend.stopped) return draw();
-    if (!here()) return aside();
-    joinRecents(S.project, text);
-    S.pics = carry.pics; S.attach = up; S.nlPlan = false; S.nlPicked = false; S.nlMode = ''; S.draft = ''; S.pastes = [];
-    // (The chat shows the message itself from here on. Kept until the send's answer, it stayed under a message that waits or came
-    // back to the box, a second time, until something else drew the page. 2026-12-24.)
-    const going = send(text); if (S.nlPending === pend) S.nlPending = null;
-    return going;
+    if (typed) { if (on()) Object.assign(S, nlJoin({ text: '', queue: [], pics: T.pics, attach: T.attach }, { ...nlBox(), draft: [T.draft, S.draft].filter((x) => String(x || '').trim()).join('\n\n') })); else nlKeepIn(id, { text: '', queue: [] }, '', T); }
+    if (n.cloud) {
+      if (CL().cid === n.cid) CL().cid = '';
+      n.attach = await nlPutFiles(n, id);
+      const mid = newMid(), r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ mid, text: n.text, comments: [], images: n.pics.map((x) => ({ type: x.type, data: x.data })), ...(n.attach.length ? { files: n.attach.map((f) => f.id) } : {}), model: S.pick.model, effort: S.pick.effort, ...(S.modelVia ? { modelVia: S.modelVia } : {}), mode: n.mode, tz: deviceZone() }) });
+      if (r.status !== 200) return failed(sendFailText(r, true));
+      S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, ...((r.data && r.data.project && entryOf(r.data.project)) || {}), title: x.title, empty: false } : x));
+      if (on()) reloadChat(id); else draw();
+      if (n.queue.length) { S.nlQ = { id, items: n.queue }; return nlCloudQueue(id); }
+      return;
+    }
+    if (n.mode === 'plan') keepChatPlan(id, true, n.picks.nlMode); else if (n.mode !== closedLocalMode(p)) devSet(folderModeKey(p), n.mode);
+    const item = (q) => ({ id, qid: '', lid: q.lid || localLid(), text: q.text, ...(localBang(q.text) ? { shell: true } : /^\//.test(q.text) ? { cmd: true } : {}), ...((q.pics || []).length || (q.attach || []).length ? { pics: q.pics, att: q.attach } : {}) });
+    const first = item(n), o = { text: n.text, typed: true, items: [first], mode: n.mode };
+    LQ_OUT.set(id, [first]); S.localQ = [...(S.localQ || []), ...n.queue.map(item)];
+    const ok = await (first.cmd ? localCmdBg(id, n.text) : ltBgTurn(id, o)).catch(() => false);
+    LQ_OUT.delete(id);
+    if (ok) return on() ? draw() : undefined;
+    // (Opened meanwhile: it goes out there, as any message that waited.)
+    if (ltOn(id)) { S.localQ = [first, ...(S.localQ || [])]; return localQueueGo(id); }
+    S.localQ = (S.localQ || []).filter((q) => q.id !== id);
+    failed(o.why || 'Coder could not start on this computer.');
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend(typed) {
@@ -14499,7 +14679,7 @@
     S.local = S.local || {};
     if ((S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && ((S.attach || []).length || (S.pics || []).length)) text = (S.attach || []).length ? '(see the attached file' + (S.attach.length > 1 ? 's' : '') + ')' : '(see the picture' + (S.pics.length > 1 ? 's' : '') + ')';
-    if (!text || S.localStarting || S.nlFolderNow) return;
+    if (!text || nlShown()) return;
     voiceOnSend();
     // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
@@ -14513,81 +14693,27 @@
     }
     S.draft = text;
     if (runsCloud()) return clSend(text);
-    const env = nlEnvNow(), pickWas = S.local.pick || '';
+    const env = nlEnvNow();
     if (env) {
       const f = env.folders[0];
       if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
-      S.local.pick = f.path;
     }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
-    // (ENTER TWICE FAST, 2026-12-22: the second one ran again while this folder was still being made, and said "The chat could not be
-    // started" over the chat the first was starting.)
-    if (!S.local.pick) { S.nlFolderNow = true; let sf = null; try { sf = await scratchFolder(); } finally { S.nlFolderNow = false; } if (S.phase !== 'pick') return; if (sf) S.local.pick = sf.path; }
-    if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
-    const plan = !!S.nlPlan, picked = !!S.nlPicked, nlMode = nlModeNow();
-    // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
-    // made. Your message and the working line show now; the chat's own events take over once it is sent.)
-    S.nlPending = { text, at: (S.nlPending && S.nlPending.at) || Date.now(), pastes: (S.nlPending && S.nlPending.pastes) || (S.pastes || []).slice() }; draw();
-    const pend2 = S.nlPending;
-    // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
-    const carry = { pics: S.pics || [], attach: S.attach || [] }, typed0 = S.draft, nav1 = S.navSeq || 0;
-    const pick0 = { pick: S.local.pick }, draftOf0 = S.draftOf || NEW_BOX;
-    // (THE CHAT JUST MADE AND NO OTHER, 2026-12-22: when it could not be made, the chat that was open before was still the page's, and
-    // the new chat's first message went there, to another folder's Coder.)
-    const madeP = await startLocalChat({ env: env ? env.id : '', private: !!S.nlPrivate }), made = (madeP && madeP.id) || '';
-    const opened = () => !!(made && S.project && S.project.id === made && S.project.where === 'local');
-    // (Another chat clicked while this one was being made: it stays open, and the message waits in the new chat's box.)
-    const left = made && !opened() && S.phase === 'pick' && (S.navSeq || 0) !== nav1; // (New chat pressed again)
-    if (left && S.draft === typed0) { S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; }
-    if (left || made && !opened() && S.phase === 'chat' && (S.opening || (S.project && S.project.id)) && S.openFailed !== made && S.opening !== made) {
-      const pnd = S.nlPending; S.nlPending = null; S.nlPrivate = false;
-      if (!pend2.stopped) { S.drafts = S.drafts || {}; S.drafts[made] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: carry.attach, pastes: ((pnd && pnd.pastes) || pend2.pastes || []).slice() };
-        joinRecents(madeP, text); }
-      if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0] && S.drafts[draftOf0].draft === typed0) delete S.drafts[draftOf0]; // (it is no draft of the chat open before)
-      return draw();
-    }
-    // (The Private switch is off again for the next new chat: it is chosen for each chat.)
-    if (opened()) S.nlPrivate = false;
-    if (opened()) { S.pics = carry.pics; S.attach = carry.attach; }
-    // (The message was typed on the new-chat screen: opening the new chat filed it as the draft of the chat that was open
-    // before, where it then waited in the box. It is this new chat's first message, and nobody's draft.)
-    if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
-    // THE CHAT COULD NOT BE MADE OR OPENED (owner, 2026-12-13, from the real app with the network cut right after Enter: the
-    // message vanished, the box was empty, and the old cloud welcome showed under "Coder could not be reached"). The new-chat
-    // screen comes back as it was: your message in the box with its pasted texts, pictures and files, the folder still
-    // picked, and the reason in a line under it. Nothing is shown as sent.
-    if (!opened()) {
-      const pnd = S.nlPending; S.nlPending = null;
-      if (pend2.stopped) return draw();
-      const why = S.local.error || S.error || 'The chat could not be started.';
-      keepDraft(S, draftOf0); S.draft = userPastes(text).text; S.pastes = ((pnd && pnd.pastes) || pend2.pastes || []).slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
-      if (!S.local.pick) S.local.pick = pick0.pick;
-      // (An environment's folder is not a pick of yours: it stayed as one once "This computer" was chosen again. 2026-12-22.)
-      if (env) S.local.pick = pickWas === pick0.pick ? '' : pickWas;
-      S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
-      S.local.error = String(why).replace(/\s+$/, '') + ' Your message is back in the box.';
-      return draw();
-    }
-    // (IN RECENTS FROM THE SEND ON, live test 2026-12-12: it showed for a moment, then left until the turn ended.)
-    joinRecents(S.project, text);
-    if (pend2.stopped) { S.nlPending = null; return draw(); }
-    S.nlPlan = false; S.nlPicked = false; S.nlMode = '';
-    // (The mode picked on this screen, 2026-12-07: Plan, Auto, or Manual even where the folder last used Auto.)
-    await setChatMode(plan ? 'plan' : nlMode);
-    // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
-    if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
-    S.draft = ''; S.pastes = [];
-    try { return await send(text); } finally { S.nlPending = null; if (!S.events.some((e) => e && e.type === 'user')) draw(); }
+    const n = nlBegin(text, { env: env ? env.id : '', private: !!S.nlPrivate, mode: nlModeNow(), folder: env ? env.folders[0].path : S.local.pick || '' });
+    const p = await startLocalChat(n);
+    // (The chat could not be made: the message is back in the box, with the reason under it. Stopped: it is back already.)
+    if (n.stopped) return;
+    if (!p) return nlBack(n, n.why || 'The chat could not be started.');
+    return nlGo(n, p, { ok: true, project: p, events: [], messages: [], queue: [] });
   }
   /** Stop pressed while the first message's chat is still being made: nothing more is done, and the message goes back in the box. */
   function nlStop() {
-    const pnd = S.nlPending; if (!pnd) return;
-    pnd.stopped = true; S.nlPending = null;
+    const n = S.nlPending; if (!n) return;
+    n.stopped = true;
     // (Stopped while "Trust this folder?" is up: the question goes too, answered no.)
     if (S.local && S.local.trustAsk && typeof S.local.trustAsk.done === 'function') { const d = S.local.trustAsk.done; S.local.trustAsk = null; d(false); }
-    S.draft = userPastes(pnd.text).text; S.pastes = (pnd.pastes || []).slice();
-    draw();
+    nlBack(n, '');
   }
   // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
   // first time a folder is used, with its path. Cancel leaves it untrusted.
@@ -14870,44 +14996,50 @@
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : '';
     return { token: token || '', proof: window.Auth && typeof window.Auth.proof === 'function' ? window.Auth.proof() || '' : '' };
   }
-  async function startLocalChat(how) {
-    const L = S.local || {};
-    const at = (how && how.folder) || L.pick;
-    if (!DESKTOP_LOCAL || !at || !L.info || S.localStarting) return;
-    S.localStarting = true; L.error = ''; draw();
-    const nav0 = S.navSeq || 0;
-    try {
-      const a = await authPair();
-      const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
-      if (!si || !si.ok) { L.error = 'The desktop app could not be signed in for Local. Sign in again and retry.'; return; }
-      // (A PRIVATE CHAT, 2026-12-19: its record is made here and kept in this page's memory only; nothing is sent to the server.)
-      const priv = !!(how && how.private);
-      if (priv) { const meta = privateChatMeta({ folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: 'folder', env: how && how.env }); PRIV.set(meta.id, { meta, events: [], messages: [], saves: new Set() }); }
-      const r = priv ? { status: 200, data: { ok: true, project: [...PRIV.values()].pop().meta } } : await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: at, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
-      if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
-      L.info.computerId = L.info.computerId || si.computerId;
-      if (!(how && how.folder)) S.local.pick = '';
-      // (Its environment goes with the runner's first start; the desktop app remembers it for the chat. `worktree: false`, said
-      // outright: the app would otherwise take a saved environment's old Worktree default. 2026-12-05.)
-      S.localStartHow = { chat: r.data.project.id, env: (how && how.env) || '', worktree: false };
-      S.nlEnvId = '';
-      // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
-      // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
-      S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
-      if (!priv) refreshProjects().catch(() => {});
-      // (ANOTHER CHAT, OR NEW CHAT, PRESSED WHILE THIS ONE WAS BEING MADE STAYS, 2026-12-22: this one opened over it.)
-      if ((S.navSeq || 0) === nav0) await openProject(r.data.project.id);
-      return r.data.project;
-    } finally { S.localStarting = false; draw(); }
+  // THE DESKTOP APP SIGNED IN FOR LOCAL, ONCE (2026-12-26): asked for as the new-chat screen opens, so a first message does not
+  // wait for it, and not asked again for ten minutes while it holds. One that failed is asked for again by the message itself
+  // (`early`: by the screen only, at most once a minute then).
+  const LSIGN_MS = 600000;
+  let lsign = null, lsignBad = 0;
+  function localSignin(early) {
+    const who = S.who || '';
+    if (early === true && Date.now() - lsignBad < 60000) return null;
+    if (lsign && lsign.who === who && Date.now() - lsign.at < LSIGN_MS) return lsign.p;
+    const me = lsign = { who, at: Date.now(), p: authPair().then((a) => DESKTOP_LOCAL.signin(a)).catch(() => null).then((si) => { if (!(si && si.ok) && lsign === me) { lsign = null; lsignBad = Date.now(); } return si; }) };
+    return me.p;
+  }
+  /** The new chat of a first message (`n`, nlBegin): its folder, its record -> the chat, or null with `n.why`. Nothing runs in the folder yet. */
+  async function startLocalChat(n) {
+    if (!DESKTOP_LOCAL) return null;
+    const L = S.local = S.local || {}, no = (why) => { n.why = why; return null; };
+    // (What needs nothing of the others is asked for together. The app's own answer about itself may still be on its way, right after it opened.)
+    const [si, sf, info] = await Promise.all([localSignin(), n.folder ? null : scratchFolder(), L.info || Promise.resolve().then(() => DESKTOP_LOCAL.info()).catch(() => null)]);
+    if (n.stopped) return null;
+    if (!n.folder) { if (!sf) return no(NO_FOLDER_TEXT); n.folder = sf.path; }
+    if (!si || !si.ok || !info) return no('The desktop app could not be signed in for Local. Sign in again and retry.');
+    const at = { folder: n.folder, computer: info.computer || '', computerId: si.computerId || info.computerId || '', kind: 'folder', ...(n.env ? { env: n.env } : {}) };
+    let p = null;
+    // (A PRIVATE CHAT, 2026-12-19: its record is made here and kept in this page's memory only; nothing is sent to the server.)
+    if (n.private) { p = privateChatMeta(at); PRIV.set(p.id, { meta: p, events: [], messages: [], saves: new Set() }); }
+    else { const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', ...at }) }); p = r.status === 200 && r.data && r.data.project; if (!p) return no((r.data && r.data.error) || 'The chat could not be made.'); }
+    if (n.stopped) return null;
+    info.computerId = info.computerId || si.computerId;
+    // (Its environment goes with the runner's first start; the desktop app remembers it for the chat. `worktree: false`, said
+    // outright: the app would otherwise take a saved environment's old Worktree default. 2026-12-05.)
+    (S.localStartHow = S.localStartHow || new Map()).set(p.id, { env: n.env || '', worktree: false });
+    // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
+    // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
+    S.projects = [entryOf(p), ...(S.projects || []).filter((x) => x.id !== p.id)];
+    return p;
   }
   // The runner for this chat, started once (in its folder) before its first message here.
   async function localRunner(p) {
     const a = await authPair();
-    if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
-    const how = S.localStartHow && S.localStartHow.chat === p.id ? S.localStartHow : null;
+    if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await localSignin(); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
+    const how = (S.localStartHow && S.localStartHow.get(p.id)) || null;
     // (`archived`: a chat opened from the Archived list stays out of the other chats' reach: OC2 of 2026-12-21, desktop/local.js.)
     const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, archived: !!p.archived, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
-    if (how) S.localStartHow = null;
+    if (how) S.localStartHow.delete(p.id);
     if (st && st.worktree && st.worktree.path) { S.localWt = { ...(S.localWt || {}), [p.id]: st.worktree }; draw(); }
     if (!(st && st.again)) peerMetaGive(p, S.project && S.project.id === p.id ? S.localMsgs : null);
     return a;
@@ -16213,6 +16345,13 @@
     // goes back to wait for the turn that runs now.)
     if (text && S.running && waited && p) return requeue();
     if (!text || S.running) return;
+    // (IT SHOWS WHILE THE CHAT IS STILL LOOKED AT, 2026-12-26: a first message to a chat just opened was nowhere until its program had
+    // answered whether a turn runs there.)
+    let shown0 = null;
+    if (own && fromBox && p && (LT_LOOKING.has(p.id) || LT_ENDING.has(p.id) || lsMap().has(p.id) || (LT.get(p.id) || {}).answered)) {
+      shown0 = nlEvent(text, Date.now(), { pics, attach: att });
+      boxEmpty(); S.pics = []; S.attach = []; S.error = ''; S.sending = true; S.sendingFor = p.id; S.events = S.events.concat([shown0]); draw(true);
+    }
     // (A turn whose answer showed but whose record is still ending, ltPoll's `answered`, 2026-12-12: this message waits for
     // that end, so it goes with the conversation as that turn left it and the turn's end never touches this one.)
     if (p && LT.get(p.id) && LT.get(p.id).answered) { S.sending = true; draw(); for (let k = 0; k < 600 && LT.get(p.id) && LT.get(p.id).answered; k++) await new Promise((ok) => setTimeout(ok, 100)); S.sending = false; }
@@ -16220,14 +16359,20 @@
     if (p && LT_ENDING.has(p.id)) await LT_ENDING.get(p.id);
     // (A last answer of this chat that is not saved yet is saved first, so the saved chat keeps its order. 2026-12-13.)
     if (p && lsMap().has(p.id)) await lsRetry(p.id);
+    if (shown0) {
+      if (S.sendingFor === p.id) { S.sending = false; S.sendingFor = null; }
+      if (ltOn(p.id)) S.events = S.events.filter((e) => e !== shown0);
+      // (A turn was found running, or another chat is open by now: it waits in line there.)
+      if (S.running || !ltOn(p.id)) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', lid: localLid(), text, ...(localBang(text) ? { shell: true } : {}), ...(pics.length || att.length ? { pics, att } : {}) }]; if (ltOn(p.id)) draw(true); return localQueueGo(p.id); }
+    }
     if (S.running || !S.project || !p || S.project.id !== p.id) { if (waited && p) { requeue(); localQueueGo(p.id); } return; }
     // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. SHOWN AS TYPED,
     // 2026-12-05: "!echo x" showed as "! echo x", a space added. The runner is given what was typed as `shown`, beside the
     // command, and shows that.)
     const bang = opts && opts.typed === true && !pics.length && !att.length ? localBang(text) || '' : '';
     if (bang) { text = String(text).trim(); rememberShell(bang); }
-    if (fromBox) boxEmpty();
-    if (fromBox && (pics.length || att.length)) { S.pics = []; S.attach = []; }
+    if (fromBox && !shown0) boxEmpty();
+    if (fromBox && !shown0 && (pics.length || att.length)) { S.pics = []; S.attach = []; }
     if (S.lqHold === p.id) S.lqHold = '';
     S.localThumbs = pics.length ? { id: p.id, urls: pics.map((x) => x.url) } : null;
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
@@ -16253,7 +16398,7 @@
     // (ONE TIMER FROM THE SEND, live test 2026-12-12: the first message of a chat made on send counted from its clone's start
     // to 4s, then started again at 0s here. The message keeps the time it was sent at, nlSend's.)
     const nlp = S.nlPending && Number(S.nlPending.at) > 0 && Number(S.nlPending.at) <= Date.now() ? S.nlPending : null;
-    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: nlp ? Number(nlp.at) : Date.now(), text, bang: !!bang, sum: cmp !== null, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), parts, loop: (opts && opts.loop) || null };
+    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: nlp ? Number(nlp.at) : shown0 ? shown0.at : Date.now(), text, bang: !!bang, sum: cmp !== null, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), parts, loop: (opts && opts.loop) || null };
     LT_SENDING.set(p.id, me);
     // THE SEND BELONGS TO THE CHAT IT BEGAN IN (2026-12-13, the audit's "message to the wrong chat"). What follows waits for
     // the runner, Coder's server and the connectors, seconds in a new chat, and the person may open another chat meanwhile.
@@ -16273,16 +16418,18 @@
     // answer, half a second or more; and several that waited came back as one message. Each keeps its own bubble, in its place, and does not fade in again, `stay`.)
     const asTyped = String((opts && opts.cmdq) || (cmp !== null && !part ? text : me.shown));
     if (parts) S.events = S.events.concat(parts.map((x, k) => { const pl = userPastes(x).pastes.map((y) => y.length); return { at: me.at, type: 'user', text: x, pending: true, stay: true, ...(k ? { queued: true } : {}), ...(pl.length ? { pastes: pl } : {}) }; }));
-    else if (own || waited || fromBox) { S.events = S.events.concat([{ at: me.at, type: 'user', text: asTyped, pending: true, ...(nlp || waited ? { stay: true } : {}), ...(pasteLens.length ? { pastes: pasteLens } : {}), ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }]); S.nlPending = null; }
+    else if (own || waited || fromBox) { S.events = S.events.concat([{ at: me.at, type: 'user', text: asTyped, pending: true, ...(nlp || waited || shown0 ? { stay: true } : {}), ...(pasteLens.length ? { pastes: pasteLens } : {}), ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }]); S.nlPending = null; }
     me.stand = S.events.filter((e) => e && e.pending && e.type === 'user');
     draw(true);
     try {
       // (A message stopped just before this one is saved first: the saved chat keeps the order they were sent in.)
       if (LT_STOPSAVE.has(p.id)) await LT_STOPSAVE.get(p.id);
+      // (THE RUNNER AND THE CHAT'S SETUP AT THE SAME TIME, 2026-12-26: neither needs the other, and one waited for the other.)
+      const mq = !bang && !(opts && opts.slash) ? mentionQuery(text) : '';
+      const asked = localSetup(p.id, opts && opts.slash ? '?slash=' + encodeURIComponent(text) : mq ? '?mention=' + encodeURIComponent(mq) : '', () => me.stop);
       await localRunner(p);
       if (me.stop) return localSendStopped(me);
-      const mq = !bang && !(opts && opts.slash) ? mentionQuery(text) : '';
-      const setup = await localSetup(p.id, opts && opts.slash ? '?slash=' + encodeURIComponent(text) : mq ? '?mention=' + encodeURIComponent(mq) : '', () => me.stop);
+      const setup = await asked;
       if (me.stop) return localSendStopped(me);
       // NO SETUP, NO TURN (the reliability audit, 2026-12-13, R5): the setup carries your permission rules, the Permissions
       // page's choices, your hooks and your instructions. Before, a failed call counted as "none of them" and the turn ran
@@ -19751,32 +19898,22 @@
   }
   function pickHTML() {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
-    // (ONE VIEW FROM THE SEND, live test 2026-12-12: the chat's own look, its head, your message where it stays, the steps line
-    // and the composer with Stop, while the repository clones and the chat is made; the chat then takes over in place.)
-    if (!GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML() + trustHTML();
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     // (THE WEBSITE AND THE PHONE, 2026-12-24: cloud chats only. On, the same new-chat screen, for a cloud chat; not on yet, it says
     // so before anything is typed.)
     if (S.cloudOn) return newLocalHTML();
     return cloudOffHTML();
   }
-  /** The first message of a chat still being made (nlSend), as its bubble will look. */
-  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(userPastes(S.nlPending.text).text) + '</div><div class="cd-meta cd-meta-u"><span class="cd-meta-t">✓ Just now</span></div>' + meAvatarHTML() + '</div>' : '';
-  // The composer while the first message's chat is made: the box (it waits), the turn's timer and Stop.
-  const nlPendComposerHTML = () => '<div class="cd-composewrap cd-nl-pendwrap">' +
-    '<form class="cd-compose" id="cdNlPendForm"><textarea class="cd-nl-pendin" rows="1" disabled placeholder="Queue another message…" aria-label="Message"></textarea>' +
-    '<button type="button" class="cd-attach" disabled aria-hidden="true" tabindex="-1">' + ICON.plus + '</button><button type="button" class="cd-send cd-stop" id="cdNlStop" aria-label="Stop">' + ICON.stop + '</button></form><div class="cd-picks cd-nl-pendpicks" aria-hidden="true"></div></div>';
   function chatHTML() {
     // chat
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
     // it asks "What should we work on?" (the owner, 2026-11-15: "fix"; it said "What should we work on in ?").
-    const pend = !GLOOPY && S.nlPending && !S.events.some((e) => e && e.type === 'user') ? nlPendingHTML() : '';
     // (A CHAT THAT COULD NOT BE OPENED, `openFail`, 2026-12-13: no chat is open, so the empty chat's welcome is not drawn.)
-    const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !pend && !(!!S.opening && !S.error && !S.nlPending);
-    const empty = !S.events.length && !S.running && !pend && !openFail && !keptAway(S.project);
+    const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !(!!S.opening && !S.error);
+    const empty = !S.events.length && !S.running && !openFail && !keptAway(S.project);
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
-    const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error && !S.nlPending;
+    const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error;
     return headHTML() +
       // (Reached with Tab, so the arrow keys and Page Up and Down scroll it. 2026-12-22.)
       '<div class="cd-log" id="cdLog" tabindex="0" role="region" aria-label="Conversation">' +
@@ -19791,10 +19928,10 @@
         openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and ' + (S.project && S.project.readOnly ? 'keeps its work there: you can only read this repository. Download it from See changes.</p>' : 'saves its work to its own branch. Ask it for a pull request when you’re ready.</p>')) +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
+        '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' +
       '</div>' +
       planOrErrorHTML() + lsNoticeHTML() +
-      (pend && !S.running ? nlPendComposerHTML() : composerHTML()) + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
+      composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : '') + (S.nlPending ? trustHTML() : '')); // ("Trust this folder?" shows over a first message too)
   }
 
   // A PRESS THAT A REDRAW CUT IN TWO (live test, 2026-11-16: while Coder works the page redraws every 300 ms to 1 s, and a
@@ -19941,6 +20078,14 @@
   function draw(scroll) {
     const root = S.root;
     if (!root || !root.isConnected) return;
+    if (mateShown()) return mateView(() => draw0(root, scroll));
+    if (!nlShown()) return draw0(root, scroll);
+    // (A new chat's first message whose chat is still being made: drawn as that chat, running. Its name, its place and its mode are
+    // only shown until there is a chat to change. nlAs.)
+    nlAs(() => draw0(root, scroll));
+    for (const x of root.querySelectorAll('.cd > .cd-head > :not(#cdMenu), .cd-picks')) x.inert = true;
+  }
+  function draw0(root, scroll) {
     // (The terminal and Browser panes follow the chat that is drawn: desk panes, 2026-12-03.)
     if (DESKTOP_DESK && S.desk) setTimeout(deskAfterDraw, 0); if (PANE && !GLOOPY) splitNotify();
     menuClosers();
@@ -20001,8 +20146,8 @@
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
-    for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
-    if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
+    for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
+    if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); if (PHU() || (S.web && S.web.mini)) setTimeout(phMini, 0); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
@@ -20165,7 +20310,6 @@
     on('#cdNlRepoQ', 'keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); const x = String(S.nlRepoQ || '').trim() && nlRepoList()[0]; if (x) clPick(x.repo); });
     on('#cdNlPickFolder', 'click', () => { S.nlMenu = ''; chooseFolder(); });
     on('#cdNlFolderX', 'click', (e) => { e.preventDefault(); e.stopPropagation(); nlClearPick(); });
-    on('#cdNlStop', 'click', nlStop);
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
     // (The mode dropdown, 2026-12-11: the button opens the menu; a row picks Plan or Auto.)
@@ -20193,6 +20337,8 @@
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); }
     });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
+    // (The desktop app is signed in while the message is typed, not after it: localSignin.)
+    if (DESKTOP_LOCAL && S.root.querySelector('#cdNlIn') && !runsCloud()) setTimeout(() => localSignin(true), 0);
     { const i = S.root.querySelector('#cdNlIn'); if (i) utBind(i, i.parentNode.querySelector('.cd-in-ut')); }
     // (A picture or a long paste in the new-chat box, as in a chat's: a picture chip, or a "Pasted text" chip. 2026-12-12.)
     on('#cdNlIn', 'paste', (e) => {
@@ -20307,7 +20453,7 @@
     on('[data-bg-show]', 'click', (e) => { bgShowSet(e.currentTarget.dataset.bgShow); S.bgMenu = false; draw(); bgFocus('[data-bg-showmenu]'); });
     on('[data-unqueue-local]', 'click', (e) => {
       const lid = e.currentTarget.dataset.unqueueLocal, w = localWaiting(), it = w.find((q) => q.lid === lid);
-      if (!it) return;
+      if (!it) return nlTakeBack(lid);
       if (it.shell && (String(S.draft || '').trim() || w.length > 1)) { S.error = SHELL_TAKEBACK; return draw(); }
       localTakeBack([it]);
     });
@@ -21126,6 +21272,7 @@
         // (AN OPEN SIDE QUESTION CLOSES FIRST, 2026-12-22, as the reference's: Esc dismisses its answer. With the keys in the message box Esc
         // stopped Coder instead and the panel stayed.)
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.btw && S.project && S.btw.id === S.project.id && !liveCardEl()) { e.preventDefault(); e.stopPropagation(); S.escAt = 0; S.btw = null; return draw(); }
+        if (e.key === 'Escape' && !e.isComposing && nlShown()) { e.preventDefault(); return nlStop(); }
         // (Esc stops a running turn, as the reference app's.)
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && S.running && !S.ending && !liveCardEl() && !S.mention) { e.preventDefault(); stop(); return; }
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && !liveCardEl()) {

@@ -96,7 +96,7 @@ test("SF3 source: a chat on this computer clones nothing, and a folder's questio
   assert.match(fn("askTrustOf"), /DESKTOP_LOCAL\.inspect\(f\.path\)/, "what its settings would run is listed");
   assert.match(fn("trustFolder"), /if \(typeof f\.done === 'function'\) \{\s+let ok = false;\s+if \(yes\) \{ try \{ ok = await DESKTOP_LOCAL\.trust\(f\.path\); \}/);
   // (The question shows over the first message too.)
-  assert.match(JS, /nlPendingHTML\(\) \+ '<\/div><\/div>' \+ nlPendComposerHTML\(\) \+ trustHTML\(\);/);
+  assert.match(JS, /\(S\.nlPending \? trustHTML\(\) : ''\)/);
 });
 
 // (SF4, the same in a browser, left on 2026-12-24 with the repository list on this computer's new-chat screen; a folder's own
