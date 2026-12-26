@@ -9,6 +9,7 @@
 import { modelPass } from "./coder-model-gate.mjs";
 import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt, gh, ghTrouble, prFiles, GH_BODY_MAX, GITHUB_UNREACHED } from "./coder-github.mjs";
 import { chatLinkFor, madeWith, prStillOpen, noPrNote } from "./coder-routes.mjs";
+import { skillFile } from "./mate-skills.mjs";
 import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
 import { commentsNow } from "./coder-artifact-live.mjs";
@@ -111,6 +112,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   if ((body.action === "mcp_resources" || body.action === "mcp_wait") && (meta.jobFromGithub === true || meta.kind === "gloopy")) return answer({ error: "error: connectors are not used in a job started from GitHub" }, 403);
   if (body.action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
   if (body.action === "mcp_wait") return answer(await connectorWait(env, bucket, uid, id, turn, meta, body));
+  // (A FILE OF A MATE'S SKILL, 2026-12-26: its bytes, for the machine to put beside the skill's words.)
+  if (body.mateSkillFile && meta.kind === "gloopy" && meta.jobFromGithub !== true) return skillFile(bucket, uid, body.mateSkillFile);
   // (Never in a job started from GitHub, whose text strangers can write: the tools are not offered there either.)
   if (meta.jobFromGithub === true || meta.kind === "gloopy") return answer({ error: "error: that is not available in a job started from GitHub" }, 403);
   // (AN INSTALLED PLUGIN'S FILES, 2026-11-28: the zip Coder kept when it was installed, so the machine can unpack the whole

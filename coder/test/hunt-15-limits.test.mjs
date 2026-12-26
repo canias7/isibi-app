@@ -21,9 +21,9 @@ test("HL2: the same on this computer, by the shared rules", () => {
 });
 test("HL3: a shared Mate's skills with no room for them are told apart from those the person already has", { timeout: 60_000 }, async () => {
   const r = await rig(), u = "u2"; try {
-    const [chat] = await pair(r); for (const n of ["one", "two"]) await P(r, "owner-skills", { name: n, description: "d", body: "From Rosa." });
+    const [chat] = await pair(r); for (const n of ["one", "two"]) await P(r, "mate-skills", { name: n, when: "d", text: "From Rosa." });
     const link = (await P(r, "gloopy/share", { chat, skills: ["one", "two"] })).link; await r.json("gloopy", { user: u });
-    await P(r, "owner-skills", { name: "one", description: "mine", body: "My own." }, u); for (let i = 0; i < 49; i++) assert.equal((await P(r, "owner-skills", { name: "s" + i, description: "d", body: "b" }, u)).status, 200);
+    await P(r, "mate-skills", { name: "one", when: "mine", text: "My own." }, u); for (let i = 0; i < 99; i++) assert.equal((await P(r, "mate-skills", { name: "s" + i, when: "d", text: "b" }, u)).status, 200);
     const a = await P(r, "gloopy/share/" + link.id + "/add", { tz: "UTC" }, u); assert.equal(a.status, 200); assert.deepEqual(a.kept, ["one"]); assert.deepEqual(a.full, ["two"]);
   } finally { r.stop(); }
 });

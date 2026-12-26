@@ -1,0 +1,306 @@
+// MATES' SKILLS (2026-12-26): the skills a person's Mates have, apart from Coder's own saved skills and plugins (src/coder-plugins.mjs).
+// One skill is a name, when to use it, instructions, and files. The same ones work in a Mate's cloud chats and on the person's computer.
+//
+//   coder/<uid>/mate-skills.json             { skills: [{ id, name, when, text, files: [{ id, name, size, sha256 }], from?, by?, edited, on, at,
+//                                              editedAt, rev }], teamOff: [team skills off for oneself], counted: [added from the Marketplace once] }
+//   coder/<uid>/mate-skills-used.json        { <skill id>: { at, n } }   apart, so a use never stands in an edit's way
+//   coder/<uid>/mate-skill-files/<file>      a file's bytes, never changed: another version is another file
+//   coder/<uid>/mate-skill-staged/<file>.json   a file uploaded and in no skill yet; gone after a day (its id begins with when it was made)
+//   coder-shared/mate-market/adds-<0…7>.json    how many times each Marketplace skill was added, and on which day; nobody's name
+//
+// `uid` is the place's (src/team-place.mjs), so a seat in a team has skills of its own; all of it is in the account's own folder, which
+// goes with the account or the seat. A skill a team shares with everybody (src/team-shared.mjs) is not copied: it is read from the team.
+//
+// THE PAGE'S: handleMateSkills, every /api/coder/mate-skills address. THE MATE'S: skillsForMate (with each cloud turn, and asked for by the
+// app on the person's computer), skillFile (a file, once its skill was loaded) and countUses.
+import { getJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
+import { bodyUpTo } from "./host-cloud.mjs";
+import { sharedFor } from "./team-shared.mjs";
+import { meKey } from "./coder-profile.mjs";
+import { cleanFields, cleanFileName, fileKey, kindOf, nameKey, mb, readSkill, typeOf, FILES_MAX, FILE_MAX, SKILLS_MAX, SKILL_BYTES_MAX, ZIP_MAX } from "./mate-skill-read.mjs";
+import { MARKET, MAKER, marketSkill } from "./mate-market.mjs";
+
+export const skillsKey = (uid) => "coder/" + uid + "/mate-skills.json";
+export const usedKey = (uid) => "coder/" + uid + "/mate-skills-used.json";
+export const fileKeyOf = (uid, id) => "coder/" + uid + "/mate-skill-files/" + id;
+const stagedPrefix = (uid) => "coder/" + uid + "/mate-skill-staged/";
+const stagedKey = (uid, id) => stagedPrefix(uid) + id + ".json";
+export const addsKey = (n) => "coder-shared/mate-market/adds-" + n + ".json";
+export const SHARDS = 8;
+const DAY = 86_400_000;
+/** A staged file can go into a skill for a day, and is cleaned an hour later: never while somebody is saving it. */
+export const STAGED_MS = DAY, STAGED_GONE_MS = DAY + 3_600_000, STAGED_MAX = 100;
+const FILE_ID = /^f([0-9a-z]{9})-[0-9a-f]{16}$/, SKILL_ID = /^sk-[0-9a-f]{16}$/, TEAM_PRE = "team-";
+
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const random = () => hex(crypto.getRandomValues(new Uint8Array(8)));
+const newFileId = (now) => "f" + Math.max(0, now).toString(36).padStart(9, "0") + "-" + random();
+const madeAt = (id) => { const m = FILE_ID.exec(id); return m ? parseInt(m[1], 36) : 0; };
+const sha = async (b) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", b)));
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const fail = (error, status = 400, more = {}) => ({ error, status, ...more });
+/** A storage step of bytes, its trouble said as coder-store.mjs says a record's. */
+const io = async (code, key, p) => { try { return await p; } catch (e) { throw e instanceof StoreError ? e : new StoreError(code, key, e); } };
+
+// ── THE LIST ──
+const list = (v) => (Array.isArray(v) ? v : []);
+const docOf = (v) => { const d = v && typeof v === "object" && !Array.isArray(v) ? v : {}; return { ...d, skills: list(d.skills).filter((s) => s && typeof s.id === "string" && typeof s.name === "string").map((s) => ({ ...s, files: list(s.files) })), teamOff: list(d.teamOff), counted: list(d.counted) }; };
+const readDoc = async (bucket, uid) => docOf(await getJson(bucket, skillsKey(uid), null));
+const changeDoc = (bucket, uid, fn) => updateJson(bucket, skillsKey(uid), (v) => fn(docOf(v)), { fallback: null, tries: 12 });
+const readUsed = async (bucket, uid) => { const v = await getJson(bucket, usedKey(uid), null); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+const teamId = (name) => TEAM_PRE + String(name).toLowerCase();
+/** The skills the team shares with everybody in it: [{ id, name, when, text }]. */
+async function teamSkills(bucket, uid) {
+  const s = await sharedFor(bucket, uid);
+  return s ? s.skills.filter((x) => x && x.on !== false && typeof x.name === "string" && typeof x.body === "string").map((x) => ({ id: teamId(x.name), name: x.name, when: String(x.description || ""), text: x.body, files: [] })) : [];
+}
+/** Whose names go beside "By": the person's own and the team's. `user`: who is signed in, when known. */
+async function names(bucket, uid, user) {
+  const me = await getJson(bucket, meKey(uid), null).catch(() => null), place = (user && user.place) || null;
+  return { me: String((me && me.name) || (place && place.name) || (user && user.name) || "").trim() || "you", team: String((place && place.teamName) || "").trim() || "your team" };
+}
+const fileOut = (f) => ({ id: f.id, name: f.name, size: f.size, kind: kindOf(f.name), type: typeOf(f.name).split(";")[0] });
+function skillOut(s, used, who) {
+  const u = (Object.hasOwn(used, s.id) && used[s.id]) || {}, more = s.from ? { from: s.from } : {};
+  return { id: s.id, name: s.name, when: s.when, by: s.by || who.me, mine: !s.from, ...more, reviewed: !!s.from && s.edited !== true, edited: s.edited === true, on: s.on !== false, at: s.at || 0, editedAt: s.editedAt || 0, usedAt: Number(u.at) || 0, uses: Number(u.n) || 0, files: s.files.length, rev: s.rev || 1 };
+}
+const teamOut = (s, off, used, who) => ({ ...skillOut({ ...s, by: who.team, on: !off.includes(s.id) }, used, who), mine: false, team: true });
+
+// ── FILES WAITING FOR THEIR SKILL ──
+async function stagedIds(bucket, uid) {
+  const out = []; let cursor;
+  do { const p = await io("read", stagedPrefix(uid), bucket.list({ prefix: stagedPrefix(uid), ...(cursor ? { cursor } : {}) })); for (const o of p.objects || []) { const id = o.key.slice(stagedPrefix(uid).length, -5); if (FILE_ID.test(id)) out.push(id); } cursor = p.truncated ? p.cursor : undefined; } while (cursor);
+  return out;
+}
+/** Bytes no skill holds any more. One that can't be deleted now is marked, and goes with the next cleaning. */
+async function dropFiles(bucket, uid, files, now = Date.now()) {
+  for (const f of files) { try { await bucket.delete(fileKeyOf(uid, f.id)); await bucket.delete(stagedKey(uid, f.id)).catch(() => {}); } catch { await bucket.put(stagedKey(uid, f.id), JSON.stringify({ id: f.id, name: f.name, size: f.size, at: now })).catch(() => {}); } }
+}
+/** The files uploaded over a day ago that no skill took. Never in the way of what it was called from. */
+export async function sweepStaged(bucket, uid, now = Date.now()) {
+  try {
+    const old = (await stagedIds(bucket, uid)).filter((id) => now - madeAt(id) > STAGED_GONE_MS); if (!old.length) return 0;
+    const kept = new Set((await readDoc(bucket, uid)).skills.flatMap((s) => s.files.map((f) => f.id)));
+    for (const id of old) { if (!kept.has(id)) await bucket.delete(fileKeyOf(uid, id)); await bucket.delete(stagedKey(uid, id)); }
+    return old.length;
+  } catch { return 0; }
+}
+/** Files kept until their skill is saved: their records, or { error }. All of them or none. */
+async function stage(bucket, uid, files, now) {
+  if (files.length) { await sweepStaged(bucket, uid, now); if ((await stagedIds(bucket, uid)).length + files.length > STAGED_MAX) return fail("Too many files are waiting to be saved in a skill (" + STAGED_MAX + " at most). Save the ones you need, or try again tomorrow.", 413); }
+  const out = [];
+  try {
+    for (const { name, bytes } of files) {
+      const f = { id: newFileId(now), name, size: bytes.length, sha256: await sha(bytes) }; out.push(f);
+      // (Its mark first: bytes with no mark would never be cleaned.)
+      await io("write", stagedKey(uid, f.id), bucket.put(stagedKey(uid, f.id), JSON.stringify({ ...f, at: now }), { httpMetadata: { contentType: "application/json" } }));
+      await io("write", fileKeyOf(uid, f.id), bucket.put(fileKeyOf(uid, f.id), bytes, { httpMetadata: { contentType: "application/octet-stream" } }));
+    }
+  } catch (e) { await dropFiles(bucket, uid, out, now); throw e; }
+  return { files: out };
+}
+
+// ── CHANGES ──
+const GONE = "That skill isn’t there any more.", FULL = "You have " + SKILLS_MAX + " skills, the most there can be. Delete one first.", TEAMS = "Your team’s admin looks after this skill.", FILE_GONE = "One of the files isn’t there any more. Add it again.";
+const sameName = (doc, name, but = "") => doc.skills.find((s) => s.id !== but && nameKey(s.name) === nameKey(name));
+const taken = (s) => fail("You already have a skill called " + s.name + ". Pick another name.", 409, { field: "name", exists: true });
+
+/** A new skill (`id` "") or a changed one, whole: { skill } or { error, status }. Nothing is saved unless all of it can be. */
+export async function saveSkill(bucket, uid, id, b, now = Date.now()) {
+  const f = cleanFields(b); if (f.error) return f;
+  if (b.files !== undefined && b.files !== null && (!Array.isArray(b.files) || b.files.some((x) => typeof x !== "string"))) return fail("The files must be a list.", 400, { field: "files" });
+  const rev = Number(b.rev); if (id && !(Number.isInteger(rev) && rev > 0)) return fail("Open the skill again, then change it.");
+  const wanted = Array.isArray(b.files) ? [...new Set(b.files)] : null;
+  if (wanted && wanted.length > FILES_MAX) return fail("A skill can have " + FILES_MAX + " files at most. This one has " + wanted.length.toLocaleString("en-US") + ".", 413, { field: "files" });
+  // (Read before the change, which may run more than once.)
+  const waiting = new Map(), before = await readDoc(bucket, uid), held = new Set(before.skills.flatMap((s) => s.files.map((x) => x.id)));
+  for (const x of (wanted || []).filter((x) => FILE_ID.test(x) && !held.has(x) && now - madeAt(x) <= STAGED_MS)) { const r = await getJson(bucket, stagedKey(uid, x), null); if (r && r.id === x && r.sha256) waiting.set(x, { id: x, name: r.name, size: r.size, sha256: r.sha256 }); }
+  let out = null, gone = [];
+  await changeDoc(bucket, uid, (doc) => {
+    gone = []; const stop = (r) => { out = r; return undefined; };
+    const was = id ? doc.skills.find((s) => s.id === id) : null; if (id && !was) return stop(fail(GONE, 404));
+    const mine = new Map((was ? was.files : []).map((x) => [x.id, x])), elsewhere = new Set(doc.skills.filter((s) => s !== was).flatMap((s) => s.files.map((x) => x.id)));
+    const files = wanted ? wanted.map((x) => mine.get(x) || (elsewhere.has(x) ? null : waiting.get(x))) : [...mine.values()];
+    const same = was && was.name === f.name && was.when === f.when && was.text === f.text && !files.includes(undefined) && files.length === was.files.length && files.every((x, i) => x && x.id === was.files[i].id);
+    // (Pressed again because the first answer was lost: it is saved as asked.)
+    if (same && (rev === was.rev || rev + 1 === was.rev)) return stop({ skill: was });
+    if (was && rev !== was.rev) return stop(fail("This skill was changed somewhere else since you opened it.", 409, { changed: true }));
+    if (files.some((x) => !x)) return stop(fail(FILE_GONE, 400, { field: "files" }));
+    const other = sameName(doc, f.name, id); if (other) return stop(taken(other));
+    if (!was && doc.skills.length >= SKILLS_MAX) return stop(fail(FULL, 409));
+    const seen = new Set(); for (const x of files) { if (seen.has(fileKey(x.name))) return stop(fail("Two files are called “" + x.name + "”. Take one off, or give it another name.", 400, { field: "files" })); seen.add(fileKey(x.name)); }
+    const total = files.reduce((n, x) => n + x.size, 0); if (total > SKILL_BYTES_MAX) return stop(fail("These files are " + mb(total) + " together. A skill’s files can be 25 MB at most.", 413, { field: "files" }));
+    const next = was ? { ...was, ...f, files, ...(was.from ? { edited: true } : {}), editedAt: now, rev: was.rev + 1 } : { id: "sk-" + random(), ...f, files, on: true, at: now, editedAt: 0, rev: 1 };
+    gone = was ? was.files.filter((x) => !files.some((y) => y.id === x.id)) : []; out = { skill: next };
+    return { ...doc, skills: was ? doc.skills.map((s) => (s === was ? next : s)) : [...doc.skills, next] };
+  });
+  if (out.skill) { for (const x of waiting.keys()) await bucket.delete(stagedKey(uid, x)).catch(() => {}); await dropFiles(bucket, uid, gone, now); }
+  return out;
+}
+/** On or off, for the person themselves; a team's skill too. → the new state, or null when there is no such skill. */
+export async function setOn(bucket, uid, id, on) {
+  if (id.startsWith(TEAM_PRE)) { if (!(await teamSkills(bucket, uid)).some((s) => s.id === id)) return null; await changeDoc(bucket, uid, (d) => (d.teamOff.includes(id) === !on ? undefined : { ...d, teamOff: on ? d.teamOff.filter((x) => x !== id) : [...d.teamOff, id].slice(-200) })); return on; }
+  let found = false;
+  await changeDoc(bucket, uid, (d) => { const s = d.skills.find((x) => x.id === id); found = !!s; return !s || (s.on !== false) === on ? undefined : { ...d, skills: d.skills.map((x) => (x === s ? { ...x, on } : x)) }; });
+  return found ? on : null;
+}
+export async function removeSkill(bucket, uid, id) {
+  let files = null;
+  await changeDoc(bucket, uid, (d) => { const s = d.skills.find((x) => x.id === id); files = s ? s.files : null; return s ? { ...d, skills: d.skills.filter((x) => x !== s) } : undefined; });
+  if (!files) return false;
+  await dropFiles(bucket, uid, files);
+  await updateJson(bucket, usedKey(uid), (u) => { if (!u || !Object.hasOwn(u, id)) return undefined; const { [id]: _g, ...rest } = u; return rest; }).catch(() => {});
+  return true;
+}
+
+// ── THE MARKETPLACE ──
+const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
+const record = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+/** One more add. In one of several records, another when that one is busy, so many people adding at once are each counted. */
+async function countAdd(bucket, id, now) {
+  const start = Math.floor(Math.random() * SHARDS), day = dayOf(now), old = dayOf(now - 8 * DAY);
+  const more = (v) => { const d = record(v), adds = record(d.adds), days = Object.fromEntries(Object.entries(record(d.days)).filter(([k]) => k >= old)), t = record(days[day]); return { adds: { ...adds, [id]: (Number(adds[id]) || 0) + 1 }, days: { ...days, [day]: { ...t, [id]: (Number(t[id]) || 0) + 1 } } }; };
+  for (let i = 0; i < SHARDS * 3; i++) { try { await updateJson(bucket, addsKey((start + i) % SHARDS), more, { fallback: {}, tries: 2 }); return true; } catch (e) { if (!(e instanceof StoreError) || !["busy", "bad"].includes(e.code)) break; } }
+  console.log("mate market: an add of " + id + " was not counted"); return false;
+}
+/** { <skill>: { adds, week } }: added ever, and in these seven days. */
+export async function readAdds(bucket, now = Date.now()) {
+  const from = dayOf(now - 6 * DAY), out = {}, at = (id) => (out[id] ||= { adds: 0, week: 0 });
+  // (A record that is damaged is left out; one that can't be read now is trouble, never a smaller number.)
+  for (const v of await Promise.all(Array.from({ length: SHARDS }, (_, n) => getJson(bucket, addsKey(n), {}).catch((e) => { if (e.code === "bad") return {}; throw e; })))) {
+    for (const [id, n] of Object.entries(record(record(v).adds))) at(id).adds += Number(n) || 0;
+    for (const [d, m] of Object.entries(record(record(v).days))) if (d >= from) for (const [id, n] of Object.entries(record(m))) at(id).week += Number(n) || 0;
+  }
+  return out;
+}
+const marketOut = (m, adds, doc) => ({ id: m.id, name: m.name, by: MAKER, adds: (adds[m.id] || {}).adds || 0, week: (adds[m.id] || {}).week || 0, at: m.at, updatedAt: m.updatedAt, added: doc.skills.some((s) => s.from === m.id) });
+/** A copy of a Marketplace skill in the person's own list. */
+export async function addFromMarket(bucket, uid, id, now = Date.now()) {
+  const m = marketSkill(id); if (!m) return fail("That skill isn’t in the Marketplace.", 404);
+  const had = (await readDoc(bucket, uid)).skills.find((s) => s.from === id); if (had) return { skill: had, already: true };
+  const enc = new TextEncoder(), put = await stage(bucket, uid, m.files.map((f) => ({ name: f.name, bytes: enc.encode(f.text) })), now); if (put.error) return put;
+  let out = null, first = false;
+  try {
+    await changeDoc(bucket, uid, (doc) => {
+      first = false; const there = doc.skills.find((s) => s.from === id), other = sameName(doc, m.name);
+      if (there) { out = { skill: there, already: true }; return undefined; }
+      if (other) { out = fail("You already have a skill called " + other.name + ". Rename or delete it, then add this one.", 409, { exists: true }); return undefined; }
+      if (doc.skills.length >= SKILLS_MAX) { out = fail(FULL, 409); return undefined; }
+      const s = { id: "sk-" + random(), name: m.name, when: m.when, text: m.text, files: put.files, from: id, by: MAKER, edited: false, on: true, at: now, editedAt: 0, rev: 1 };
+      out = { skill: s }; first = !doc.counted.includes(id);
+      return { ...doc, skills: [...doc.skills, s], ...(first ? { counted: [...doc.counted, id].slice(-1000) } : {}) };
+    });
+  } catch (e) { await dropFiles(bucket, uid, put.files, now); throw e; }
+  if (!out.skill || out.already) await dropFiles(bucket, uid, put.files, now); else for (const f of put.files) await bucket.delete(stagedKey(uid, f.id)).catch(() => {});
+  // (One person counts once, however often they take it off and add it again.)
+  if (first) await countAdd(bucket, id, now);
+  return out;
+}
+
+// ── THE MATE'S ──
+/**
+ * What a Mate is told of: only the skills that are on, [{ id, name, when, text, by, reviewed, files: [{ id, name, size, sha256 }] }]. `old`: for an
+ * app from before, { name, description, body }. The person's own comes before a team's of the same name.
+ */
+export async function skillsForMate(bucket, uid, { user = null, old = false } = {}) {
+  const doc = await readDoc(bucket, uid), who = await names(bucket, uid, user), own = doc.skills.filter((s) => s.on !== false).reverse(), have = new Set(own.map((s) => nameKey(s.name)));
+  const all = [...own.map((s) => ({ ...s, by: s.by || who.me, reviewed: !!s.from && s.edited !== true })), ...(await teamSkills(bucket, uid)).filter((s) => !doc.teamOff.includes(s.id) && !have.has(nameKey(s.name))).map((s) => ({ ...s, by: who.team, reviewed: false }))];
+  return all.map((s) => (old ? { name: s.name, description: s.when, body: s.text } : { id: s.id, name: s.name, when: s.when, text: s.text, by: s.by, reviewed: s.reviewed, files: s.files.map(({ id, name, size, sha256 }) => ({ id, name, size, sha256 })) }));
+}
+/** One file's bytes for a Mate that loaded its skill: only a file of a skill of this account's that is on. */
+export async function skillFile(bucket, uid, ask) {
+  const a = ask && typeof ask === "object" ? ask : {};
+  try {
+    const s = (await readDoc(bucket, uid)).skills.find((x) => x.id === a.skill && x.on !== false), f = s && s.files.find((x) => x.id === a.file);
+    if (!f) return json({ error: "error: that file is not in one of the owner's skills that are on" }, 404);
+    const o = await io("read", fileKeyOf(uid, f.id), bucket.get(fileKeyOf(uid, f.id)));
+    if (!o) return json({ error: "error: that file is gone; the owner can add it to the skill again" }, 404);
+    return new Response(await io("read", f.id, o.arrayBuffer()), { status: 200, headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  } catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
+}
+/** A skill was loaded: { <id>: how many times }. An id that is not one of the account's is left out. → how many counted. */
+export async function countUses(bucket, uid, times, now = Date.now()) {
+  const asked = Object.entries(times).filter(([, n]) => n > 0); if (!asked.length) return 0;
+  const known = new Set([...(await readDoc(bucket, uid)).skills, ...(await teamSkills(bucket, uid))].map((s) => s.id)), real = asked.filter(([id]) => known.has(id)); if (!real.length) return 0;
+  await updateJson(bucket, usedKey(uid), (v) => { const u = { ...record(v) }; for (const [id, n] of real) u[id] = { at: now, n: (Number((record(u[id])).n) || 0) + n }; return u; }, { fallback: {}, tries: 12 });
+  return real.length;
+}
+/** The same from a finished turn's steps: each `skill` step that loaded one, by the id it carries (`mateSkill`) or the name it shows. */
+export async function countTurn(bucket, uid, events, now = Date.now()) {
+  const steps = list(events).filter((e) => e && e.type === "bash" && e.tool === "skill"); if (!steps.length) return 0;
+  const good = new Map(list(events).filter((e) => e && e.type === "result" && e.code === 0).map((e) => [e.id, e])), times = Object.create(null); let byName = null;
+  for (const e of steps) {
+    const done = good.get(e.id); if (!done) continue;
+    let id = typeof done.mateSkill === "string" ? done.mateSkill : typeof e.mateSkill === "string" ? e.mateSkill : "";
+    if (!id) { byName ||= new Map((await skillsForMate(bucket, uid)).reverse().map((s) => [nameKey(s.name), s.id])); id = byName.get(nameKey(e.command)) || ""; }
+    if (id) times[id] = (times[id] || 0) + 1;
+  }
+  return countUses(bucket, uid, times, now);
+}
+/** The person's own skills, as a Mate's share link picks from them (src/mate-share.mjs), and one put in the list from such a link. */
+export const ownSkills = async (bucket, uid) => (await readDoc(bucket, uid)).skills;
+
+// ── THE PAGE'S ──
+/** A file for the person to look at or keep: never a page that can run here. */
+function sendFile(name, type, body) {
+  const plain = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
+  return new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "content-disposition": 'attachment; filename="' + plain + "\"; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase()) } });
+}
+/** Every /mate-skills address, signed in; null when the path is not one. */
+export async function handleMateSkills(request, bucket, user, parts, { now = Date.now() } = {}) {
+  if (parts[0] !== "mate-skills") return null;
+  if (!bucket) return json({ error: "storage is not available" }, 503);
+  try { return await routes(request, bucket, user, parts, now); }
+  catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
+}
+async function routes(request, bucket, user, parts, now) {
+  const m = request.method, uid = user.id, id = parts[1] || "", what = parts[2] || "", none = () => json({ error: "not found" }, 404), method = () => json({ error: "method" }, 405);
+  const say = (r, more = {}) => { const { status = 400, ...rest } = r; return r.error ? json(rest, status) : json({ ok: true, ...more }); };
+  const body = async () => { const b = await bodyUpTo(request, 1_000_000); if (!b) return fail("That is too much for one skill. Shorten the instructions.", 413); try { const v = JSON.parse(new TextDecoder().decode(b)); if (v && typeof v === "object" && !Array.isArray(v)) return { v }; } catch { /* said below */ } return fail("That could not be read. Try again."); };
+  const one = async (s) => skillOut(s, await readUsed(bucket, uid), await names(bucket, uid, user));
+
+  if (id === "upload" || id === "read") {
+    if (parts.length !== 2) return none(); if (m !== "POST") return method();
+    const name = cleanFileName(new URL(request.url).searchParams.get("name") ?? undefined); if (name.error) return json({ error: name.error, field: "files" }, 400);
+    const zip = id === "read" && /\.(?:zip|skill)$/i.test(name.name), bytes = await bodyUpTo(request, zip ? ZIP_MAX : FILE_MAX);
+    if (!bytes) return json({ error: zip ? "This file is too big. A skill’s files can be 25 MB together at most." : "“" + name.name + "” is over 10 MB, the most a file can be.", field: "files" }, 413);
+    if (id === "upload") { const r = await stage(bucket, uid, [{ name: name.name, bytes }], now); return say(r, r.error ? {} : { file: fileOut(r.files[0]) }); }
+    const s = await readSkill(bytes, name.name); if (s.error) return say(s); if (s.notSkill) return json({ ok: true, notSkill: true });
+    const r = await stage(bucket, uid, s.files, now); return say(r, r.error ? {} : { name: s.name, when: s.when, text: s.text, files: r.files.map(fileOut) });
+  }
+  if (id === "market") {
+    const k = marketSkill(what); if (!k) return none();
+    if (parts.length === 4 && parts[3] === "add") { if (m !== "POST") return method(); const r = await addFromMarket(bucket, uid, what, now); return say(r, r.error ? {} : { skill: await one(r.skill), ...(r.already ? { already: true } : {}) }); }
+    const enc = new TextEncoder(), files = k.files.map((f, i) => ({ id: k.id + "-" + (i + 1), name: f.name, bytes: enc.encode(f.text) }));
+    if (parts.length === 5 && parts[3] === "files") { if (m !== "GET") return method(); const f = files.find((x) => x.id === parts[4]); return f ? sendFile(f.name, typeOf(f.name), f.bytes) : none(); }
+    if (parts.length !== 3) return none(); if (m !== "GET") return method();
+    return json({ ok: true, skill: { ...marketOut(k, await readAdds(bucket, now), await readDoc(bucket, uid)), when: k.when, text: k.text, files: files.map((f) => fileOut({ ...f, size: f.bytes.length })) } });
+  }
+  if (!id) {
+    if (m === "POST") { const b = await body(); if (b.error) return say(b); const r = await saveSkill(bucket, uid, "", b.v, now); return say(r, r.error ? {} : { skill: await one(r.skill) }); }
+    if (m !== "GET") return method();
+    await sweepStaged(bucket, uid, now);
+    const [doc, used, who, team, adds] = await Promise.all([readDoc(bucket, uid), readUsed(bucket, uid), names(bucket, uid, user), teamSkills(bucket, uid), readAdds(bucket, now)]);
+    return json({ ok: true, upload: false, skills: [...doc.skills.map((s) => skillOut(s, used, who)).reverse(), ...team.map((s) => teamOut(s, doc.teamOff, used, who))], market: MARKET.map((x) => marketOut(x, adds, doc)) });
+  }
+  const team = id.startsWith(TEAM_PRE); if (!team && !SKILL_ID.test(id)) return json({ error: GONE }, 404);
+  if (parts.length === 3 && what === "on") {
+    if (m !== "POST") return method(); const b = await body(); if (b.error) return say(b); if (typeof b.v.on !== "boolean") return json({ error: "Say on or off." }, 400);
+    const on = await setOn(bucket, uid, id, b.v.on); return on === null ? json({ error: GONE }, 404) : json({ ok: true, on });
+  }
+  if (parts.length === 4 && what === "files") {
+    if (m !== "GET") return method();
+    const s = (await readDoc(bucket, uid)).skills.find((x) => x.id === id), f = s && s.files.find((x) => x.id === parts[3]), o = f ? await io("read", fileKeyOf(uid, f.id), bucket.get(fileKeyOf(uid, f.id))) : null;
+    return o ? sendFile(f.name, typeOf(f.name), await io("read", f.id, o.arrayBuffer())) : json({ error: "That file isn’t there any more." }, 404);
+  }
+  if (parts.length !== 2) return none();
+  if (m === "GET") {
+    const doc = await readDoc(bucket, uid), s = team ? (await teamSkills(bucket, uid)).find((x) => x.id === id) : doc.skills.find((x) => x.id === id); if (!s) return json({ error: GONE }, 404);
+    const used = await readUsed(bucket, uid), who = await names(bucket, uid, user);
+    return json({ ok: true, skill: { ...(team ? teamOut(s, doc.teamOff, used, who) : skillOut(s, used, who)), text: s.text, files: s.files.map(fileOut) } });
+  }
+  if (m !== "PUT" && m !== "DELETE") return method();
+  if (team) return json({ error: TEAMS }, 409);
+  if (m === "DELETE") return (await removeSkill(bucket, uid, id)) ? json({ ok: true }) : json({ error: GONE }, 404);
+  const b = await body(); if (b.error) return say(b); const r = await saveSkill(bucket, uid, id, b.v, now); return say(r, r.error ? {} : { skill: await one(r.skill) });
+}
