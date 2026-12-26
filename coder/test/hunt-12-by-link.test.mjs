@@ -56,10 +56,11 @@ on("BL3 a page made from a type is updated by its link, by its owner and by an e
   assert.equal((await (await s.person("ana")).api("/pages")).data.pages.length, 1);
 });
 
-on("BL4 someone else's page by its link: an editor adds a file and reads its files; pinning it stays its owner's", async (s) => {
+on("BL4 someone else's page by its link: an editor reads its files; pinning it and uploading to it stay its owner's", async (s) => {
   const files = { "a.html": html("one"), "s.css": "body{}", "n.txt": "note" }, t = tool(s, "ana", files), url = t.urlOf(await t.call({ file_path: "a.html", icon: "doc", files: { "s.css": "s.css" } }));
   await (await s.person("ana")).api("/page-share/" + url.split("/page/")[1], { who: "bo@example.com", role: "editor" });
   const b = tool(s, "bo", files);
-  for (const a of [{ action: "read", url, path: "s.css" }, { action: "read", url, ver: 1 }, { action: "list", scope: "files", url }, { file_path: "n.txt", url, asset: true }]) { const r = await b.call(a); assert.equal(r.code, 0, JSON.stringify(a) + " " + r.output); }
+  for (const a of [{ action: "read", url, path: "s.css" }, { action: "read", url, ver: 1 }, { action: "list", scope: "files", url }]) { const r = await b.call(a); assert.equal(r.code, 0, JSON.stringify(a) + " " + r.output); }
   const r = await b.call({ action: "pin", url }); assert.equal(r.code, 1); assert.match(r.output, /only the page's owner/);
+  const u = await b.call({ file_path: "n.txt", url, asset: true }); assert.equal(u.code, 1); assert.match(u.output, /only the page's owner can change the files/);
 });

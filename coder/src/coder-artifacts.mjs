@@ -338,7 +338,7 @@ export const titleQuery = (q) => (typeof q === "string" ? q.trim().slice(0, 200)
 /** Whether a page's title holds the search (any page, for none). */
 export const titleHas = (p, q) => !q || String((p && p.title) || "").toLowerCase().includes(q);
 /** What someone else's page takes by its link: with any role, and with the editor role. */
-const LINK_READS = ["get", "read", "file", "files", "assets", "versions", "profiles"], LINK_EDITS = ["publish", "restore", "asset_upload", "asset_copy", "asset_delete"];
+const LINK_READS = ["get", "read", "file", "files", "assets", "versions", "profiles"], LINK_EDITS = ["publish", "restore"];
 export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null, cloudPaused = false } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
@@ -363,6 +363,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (f.uid === uid) return artifactNow(env, bucket, uid, meta, rest, { now, chat, actor, cloudPaused });
     if (op === "delete" || op === "db") return { error: "error: only the page's owner can " + (op === "delete" ? "delete it" : "change its database") };
     // (Every call by its role, 2026-12-26: only delete, db and publish were looked at here.)
+    if (["asset_upload", "asset_copy", "asset_delete"].includes(op)) return { error: "error: only the page's owner can change the files uploaded to it" };
     if (!LINK_READS.includes(op) && !LINK_EDITS.includes(op)) return { error: "error: only the page's owner can do that" };
     if (op !== "publish" && LINK_EDITS.includes(op) && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be changed" };
     if (op === "publish" && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be updated: publish a separate artifact instead" };
@@ -377,7 +378,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (!r.ok) return r;
     if (sv) { if (r.version) r.version = sv; if (r.newest) r.newest = sv; if (Array.isArray(r.versions)) r.versions = r.versions.filter((v) => Number(v.version) === sv); }
     const prof = await getJson(bucket, "coder/" + f.uid + "/profile.json");
-    const out = { ...r, url: pageLinkUrl(env, body.link), path: pageLinkUrl(env, body.link), shared: true, role, owner: nameOf(prof && prof.email), text: String(r.text || "").replace("It is private to the owner, who opens it from its card in the chat.", "It is " + nameOf(prof && prof.email) + "'s page, shared with this account as " + role + ".") };
+    const out = { ...r, url: pageLinkUrl(env, f.page.link), path: pageLinkUrl(env, f.page.link), shared: true, role, owner: nameOf(prof && prof.email), text: String(r.text || "").replace("It is private to the owner, who opens it from its card in the chat.", "It is " + nameOf(prof && prof.email) + "'s page, shared with this account as " + role + ".") };
     delete out.link;
     if (!roleAtLeast(role, "editor")) { delete out.capabilities; delete out.dbRules; }
     return out;

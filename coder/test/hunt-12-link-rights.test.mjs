@@ -8,7 +8,7 @@ const b64 = (t) => Buffer.from(t).toString("base64");
 const on = (name, fn) => test(name, { timeout: 60_000 }, async () => { const s = await site(); try { await fn(s); } finally { await s.close(); } });
 const as = (s, who, body) => artifactNow(s.env, s.bucket, s.people[who].id, { kind: "coder" }, body, { chat: "chat-" + who });
 
-on("LR1 a viewer's and a commenter's chat only read the page; an editor's chat changes it; only the owner pins it", async (s) => {
+on("LR1 a viewer's and a commenter's chat only read the page; an editor's chat changes it; only the owner pins it or changes the files uploaded to it", async (s) => {
   const p = await s.publish("ana", "Plan", html("one"));
   await s.publish("ana", "Plan", html("two"), { id: p.id });
   const up = await as(s, "ana", { op: "asset_upload", id: p.id, name: "a.txt", data: b64("a") });
@@ -22,7 +22,7 @@ on("LR1 a viewer's and a commenter's chat only read the page; an editor's chat c
   }
   await ana.api("/page-share/" + link, { who: "bo@example.com", role: "editor" });
   for (const op of ["pin", "unpin"]) assert.ok((await as(s, "bo", { op, link })).error, "editor " + op);
-  for (const [k, b] of Object.entries(change)) assert.equal((await as(s, "bo", { ...b, link })).ok, true, "editor " + k);
+  for (const [k, b] of Object.entries(change)) { const r = await as(s, "bo", { ...b, link }); if (k === "restore") assert.equal(r.ok, true); else assert.match(r.error || "", /only the page's owner can change the files uploaded/, "editor " + k); }
   const rows = (await ana.api("/pages")).data.pages;
   assert.equal(rows[0].version, 3); assert.ok(!rows[0].pinned);
 });
