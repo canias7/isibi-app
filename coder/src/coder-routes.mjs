@@ -359,7 +359,7 @@ import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile,
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, countCall, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText } from "./gloopy-webhooks.mjs";
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
-import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, toolPermission, modeOf, permissionOn } from "../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, toolPermission, modeOf, permissionOn, permissionLabel } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
@@ -5775,7 +5775,14 @@ async function answerCard(g, action, body, meta, p) {
   const { env, bucket, uid, id, post } = g;
   const site = String(p.site || "the site");
   let note = "", said = "", grant = "", madeRoom = "", filled = null;
-  if (action === "approve" && p.webhook) {
+  // (SET TO NEVER WHILE ITS CARD WAITED, 2026-12-26: an OK pressed after that does not set it up, as for a plugin's tool.)
+  const kept = action === "approve" && ["once", "always"].includes(body.decision) && (p.webhook || p.edit || p.schedule) ? await readPermissions(bucket, uid) : null;
+  const spec = p.schedule || (p.edit && p.edit.spec), was = kept && p.edit && !spec ? (await readSchedules(bucket, uid)).items.find((x) => x.id === p.edit.id) : null;
+  const never = kept ? [...(p.edit ? ["t_resched"] : []), p.webhook ? "events" : Number.isFinite((spec || was || {}).once) ? "wake" : "schedule"].find((k) => kept[k] === "deny") : "";
+  if (never) {
+    note = "(Note from Mate's app, not the owner: the owner allowed: " + p.step + ", but “" + permissionLabel(never) + "” is set to Never on their Permissions page since, so it was not done. Don't do it another way: tell them so.)";
+    said = "Allowed: " + p.step;
+  } else if (action === "approve" && p.webhook) {
     // A NEW WEBHOOK (2026-11-09): kept here when the owner allows it; its card (address, and the key on request) goes in
     // the chat; nothing to do on Gloopy's computer.
     const w = p.webhook;
@@ -6339,7 +6346,7 @@ async function gloopyPages(g) {
   }
   // (A live page, 2026-12-25: { refresh: id } or { run: id, button }; src/mate-live.mjs.)
   if (typeof body.refresh === "string" || typeof body.run === "string") {
-    const perms = cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), null)), row = toolPermission("page", { live: { values: [1] } });
+    const perms = await readPermissions(bucket, uid), row = toolPermission("page", { live: { values: [1] } });
     const r = await livePress({ env, bucket, uid, body, on: modeOf(row, perms).mode !== "deny", fetchFn: g.fetchFn || fetch, schedules: () => readSchedules(bucket, uid), runJob: (id) => g.other(GLOOPY_ID + "/schedules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ run: id }) }) });
     return json(r.body, r.status);
   }
@@ -6473,7 +6480,7 @@ async function phoneRoute(request, bucket, uid, path, ask) {
   let body = {};
   if (request.method === "POST") { const raw = await bodyUpTo(request, PHONE_BODY_MAX); if (!raw) return json({ error: "that is too large" }, 413); try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { body = {}; } }
   const works = (m) => m.status === "running" || !!startingOf(m);
-  const r = await phonePage({ bucket, uid, method: request.method, path, body, busy: async () => (await gloopyChats(bucket, uid)).some(works), tell: async (a, { text, photo }) => {
+  const r = await phonePage({ bucket, uid, method: request.method, path, body, perms: () => readPermissions(bucket, uid), busy: async () => (await gloopyChats(bucket, uid)).some(works), tell: async (a, { text, photo }) => {
     const m = await getJson(bucket, keyOf(uid, a.chat, "meta.json"), null);
     // (Its Mate was deleted: nobody to tell. Busy, or waiting for the person's answer: later.)
     if (!isGloopy(m)) return true;

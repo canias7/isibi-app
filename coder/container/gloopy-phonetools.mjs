@@ -84,7 +84,7 @@ export function phoneAsk(name, raw) {
         if (o === "add" && (!out.title || !out.start)) return no("give title and start");
         if (out.start && out.end && (out.start.length !== out.end.length || num(out.end) < num(out.start))) return no("end is after start, and both have a time or both are only a date");
         if (o === "change" && (!!out.start !== !!out.end) && (out.start || out.end).length === 10) return no("to change to an all-day event give start and end");
-        if (a.alert !== undefined && a.alert !== null) { const n = Math.round(Number(a.alert)); if (!(n >= 0 && n <= 40320)) return no("alert is minutes before, up to 4 weeks"); out.alert = n; }
+        if (a.alert !== undefined && a.alert !== null && a.alert !== "") { const n = Math.round(Number(a.alert)); if (!(n >= 0 && n <= 40320)) return no("alert is minutes before, up to 4 weeks"); out.alert = n; }
         if (o === "change") { delete out.calendar; if (Object.keys(out).length < 2) return no("say what to change"); if (out.title === "") return no("title can't be empty"); }
       }
     }

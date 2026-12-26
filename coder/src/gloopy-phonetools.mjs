@@ -40,6 +40,8 @@ const thingOf = (act) => act.split(".")[0];
 const reach = (p, now) => now - Number(p.seen) < REACH_MS;
 /** Whether a phone could do it at all (its own switch and the phone's settings aside). */
 const can = (p, act) => { const s = (p.things || {})[thingOf(act)]; return !!s && s !== "no" && !(p.platform === "android" && (act === "alarm.list" || act === "alarm.cancel")); };
+/** Whether the Permissions page never allows it: looked at when it is asked, and again before the phone does it. */
+const never = (act, args, perms) => { const row = toolPermission("phone_" + thingOf(act), { ...args, op: act.split(".")[1] }); return !!row && modeOf(row, perms).mode === "deny"; };
 const live = (a, now) => ["waiting", "taken"].includes(a.state) && now < Number(a.until);
 
 /** What Mate's computer is told of the phones at the start of a job, or null when there is none: { things, platforms }. */
@@ -62,8 +64,7 @@ export async function phoneJob({ bucket, job, body, perms = {}, push = async () 
     const a = PHONE_TOOL_NAMES.includes(b.tool) ? phoneAsk(b.tool, { ...(b.args || {}), op: String(b.act || "").split(".")[1], ...(b.args && Number(b.args.seconds) ? { minutes: Number(b.args.seconds) / 60 } : {}) }) : { error: "no such thing on a phone" };
     if (a.error) return { error: "", says: a.error };
     // (The Permissions page's Never, looked at here too: Mate's computer is not taken at its word.)
-    const row = toolPermission(b.tool, { ...a.args, op: a.act.split(".")[1] });
-    if (row && modeOf(row, perms).mode === "deny") return { error: "never" };
+    if (never(a.act, a.args, perms)) return { error: "never" };
     const t = now(), all = await readPhones(bucket, uid, t);
     if (!all.length) return { error: "none" };
     const able = all.filter((p) => can(p, a.act)); if (!able.length) return { error: "no" };
@@ -129,9 +130,10 @@ const given = (a) => ({ id: a.id, act: a.act, args: a.args, chat: a.chat, words:
  *   POST beat                a phone that has the app open: how it is, and what it is asked → { asks, later, busy }
  *   POST take|more|answer|decline    { ask }: takes one (once), says a person is answering, answers it, or says Not now
  *   POST leave, DELETE <id>  this phone signs out; or one is taken off the list, from anywhere
- * `tell(ask, r)`: a message in Mate's chat → whether it took it. `busy()`: whether a Mate works now.
+ * `tell(ask, r)`: a message in Mate's chat → whether it took it. `busy()`: whether a Mate works now. `perms()`: the Permissions page as it
+ * is now, asked for only when something waits: what was set to Never since is not done any more, nor shown as a card (2026-12-26).
  */
-export async function phonePage({ bucket, uid, method, path, body, tell = async () => false, busy = async () => false, now = Date.now }) {
+export async function phonePage({ bucket, uid, method, path, body, perms = async () => ({}), tell = async () => false, busy = async () => false, now = Date.now }) {
   const t = now(), b = body && typeof body === "object" ? body : {};
   if (method === "GET" && !path.length) return yes({ phones: (await readPhones(bucket, uid, t)).sort((x, y) => y.seen - x.seen).map((p) => shown(p, t)) });
   const forget = (id) => updateJson(bucket, phonesKey(uid), (d) => (phonesOf(d).some((p) => p.id === id) ? { phones: phonesOf(d).filter((p) => p.id !== id) } : undefined));
@@ -141,13 +143,20 @@ export async function phonePage({ bucket, uid, method, path, body, tell = async 
   if (!/^[a-f0-9]{16}$/.test(id) || !/^[a-f0-9]{64}$/.test(key)) return no("not a phone");
   const hash = await hashOf(key), known = phonesOf(await getJson(bucket, phonesKey(uid), null)).find((p) => p.id === id);
   if (known && !same(known.hash, hash)) return no("not this phone", 403);
+  /** The requests, those set to Never since taken back. */
+  const allowed = async (l) => {
+    const open = l.filter((a) => ["waiting", "later"].includes(a.state) && t < Number(a.until)); if (!open.length) return l;
+    const p = await perms(), off = open.filter((a) => never(a.act, a.args, p)).map((a) => a.id);
+    for (const x of off) await change(bucket, uid, x, (a) => (a.state === "waiting" ? { state: "done", error: "never" } : a.state === "later" ? { state: "dropped" } : null));
+    return off.length ? l.filter((a) => !off.includes(a.id)) : l;
+  };
   if (path[0] === "beat") {
     if (!["ios", "android"].includes(b.platform)) return no("not a phone");
     const next = { id, hash, platform: b.platform, name: line(b.name, 60) || (b.platform === "ios" ? "iPhone" : "Android phone"), app: line(b.app, 20), things: cleanThings(b.things), chat: /^gloopy-[\w-]{1,40}$/.test(String(b.chat || "")) ? b.chat : "" };
     // (Written only when something changed or it was a while ago: this comes every few seconds.)
     const mineNow = known && JSON.stringify({ ...known, seen: 0, at: 0 }) === JSON.stringify({ ...known, ...next, seen: 0, at: 0 });
     if (!mineNow || t - Number(known.seen) >= SEEN_EVERY) await updateJson(bucket, phonesKey(uid), (d) => { const l = phonesOf(d), was = l.find((p) => p.id === id); if (was && !same(was.hash, hash)) return undefined; return { phones: [...l.filter((p) => p.id !== id), { ...next, seen: t, at: (was && was.at) || t }].sort((x, y) => x.seen - y.seen).slice(-PHONES_MAX) }; }, { tries: 8 });
-    const all = await readAsks(bucket, uid), fits = (a) => can(next, a.act) && next.things[thingOf(a.act)] !== "off";
+    const all = await allowed(await readAsks(bucket, uid)), fits = (a) => can(next, a.act) && next.things[thingOf(a.act)] !== "off";
     // (An answer that came late, while Mate was busy: tried again.)
     for (const a of all.filter((x) => x.state === "told" && t < Number(x.until))) await pass(bucket, uid, a, tell);
     // (What nobody will read any more is not kept.)
@@ -166,6 +175,7 @@ export async function phonePage({ bucket, uid, method, path, body, tell = async 
   const askId = String(b.ask || ""), gone = () => no("that request is over", 409);
   if (!/^ph[0-9a-f]{20}$/.test(askId)) return no("which request");
   if (path[0] === "take") {
+    if (!(await allowed((await readAsks(bucket, uid)).filter((a) => a.id === askId))).length) return gone();
     const a = await change(bucket, uid, askId, (x) => (t < Number(x.until) && can(known, x.act) && ((x.state === "waiting" && (!x.to || x.to === id)) || (x.state === "later" && b.later === true)) ? { state: x.state === "later" ? "overdue" : "taken", by: id, until: x.state === "later" ? t + PERSON_MS : Math.max(Number(x.until), t + 30_000) } : null));
     return a ? yes({ ask: given(a) }) : gone();
   }

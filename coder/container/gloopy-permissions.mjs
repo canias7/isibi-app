@@ -118,6 +118,8 @@ export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
  * writes one of Mate's own notes files.
  */
 export function toolPermission(name, args = null, { memory = false } = {}) {
+  // (A change with no words to replace makes the file: Create files, 2026-12-26.)
+  if (name === "edit" && !memory && args && typeof args === "object" && args.old_string === "") name = "write";
   const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name));
   if (args && typeof args === "object" && mine.some((p) => p.free && p.free(args, name))) return null;
   return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] && !(args && mine[0].when) ? mine[0] : null);
