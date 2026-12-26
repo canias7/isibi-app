@@ -1980,6 +1980,11 @@ export function leftOutNote(left) {
     (list.some((x) => x.kind === "repo" || !what[x.kind]) ? "; to save a folder's files, remove its .git." : ".");
 }
 
+/** A GitHub login no longer points to this account; one that another account connected since stays that account's. */
+async function dropLogin(bucket, uid, login) {
+  const key = loginKey(login), rec = await getJson(bucket, key, null);
+  if (typeof bucket.delete === "function" && (!rec || rec.uid === uid)) await bucket.delete(key);
+}
 /** GitHub's code turned into the owner's saved connection; false when GitHub would not give a token. */
 async function finishGithub(env, bucket, uid, code, fetchFn) {
   try {
@@ -1988,7 +1993,7 @@ async function finishGithub(env, bucket, uid, code, fetchFn) {
       const login = me.ok && me.data ? String(me.data.login || "") : "";
       // A different GitHub account than before: the old login no longer points here (the audit).
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
-      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase() && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
+      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase()) await dropLogin(bucket, uid, before.login);
       await saveConnection(env, bucket, uid, tok, login);
       // (Who they are on GitHub, for the co-author line on Coder's commits: audit M-d-20.)
       if (me.ok && me.data && coAuthorOf({ id: me.data.id, login })) await putJson(bucket, "coder/" + uid + "/github-who.json", { id: Number(me.data.id), login, name: String(me.data.name || "") });
@@ -2313,7 +2318,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (what === "disconnect" && request.method === "POST") {
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
-      if (before && before.login && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
+      if (before && before.login) await dropLogin(bucket, uid, before.login);
       await forgetConnection(bucket, uid);
       return json({ ok: true });
     }
