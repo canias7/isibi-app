@@ -284,7 +284,7 @@
       const cur = { wrap, page, hash, where, body, set: true, extra: [], close: close || (() => wrap.remove()) };
       cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) { if (hash === 'report') P.up(); else P.back(); } });
       cur.obs.observe(body, { childList: true });
-      P.cur = cur; P.under(where, true); relist();
+      P.cur = cur; P.under(where, true); relist(); if (PH()) PH().lit(); // (the profile's tab, also at a reload)
       page.querySelector('.cd-set-back').onclick = () => (PH() ? P.up() : P.back());
       const u = page.querySelector('.cd-set-up'); if (u) u.onclick = () => P.up();
       page.querySelector('.cd-set-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-set], #cdSetOut'); if (!b) return; if (b.id === 'cdSetOut') { b.disabled = true; b.lastChild.textContent = 'Signing out…'; if (window.gfSignOut) window.gfSignOut(); } else if (b.dataset.set !== hash) P.open(b.dataset.set); });
@@ -4599,7 +4599,8 @@
   // (`into`: only its Permissions part, at the foot of the Permissions page of several Mates: watching each run, and your own rules.)
   async function showGloopySettings(into) {
     const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
-    if (!S.project && !H && !into) return;
+    // (With no Mate made yet the account's own settings are still there: asked for as the first one's. 2026-12-26.)
+    if (!S.project && !H && !into && !(typeof GLS === 'function' && GLS())) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
     const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
     // (THIS COMPUTER, 2026-12-24: the folders of the Gloopys here, and going on with the window closed. With one of them open, the pages about the cloud's
@@ -4610,7 +4611,7 @@
     if (!into && window.CoderPage && window.CoderPage.hash() !== 'mate-settings') return;
     // (Its Permissions are the sidebar's, once there are several Mates.)
     if (!into && typeof GLS === 'function' && GLS() && !S.glOff) PAGES.splice(0, PAGES.length, ...PAGES.filter(([k]) => k !== 'perms'));
-    if (!PAGES.length) { note(((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.'); return; }
+    if (!PAGES.length) { const w = ((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.', f = !into && window.CoderPage && window.CoderPage.cur && window.CoderPage.cur.wait ? document.querySelector('.cd-set-body .cd-set-fact, .cd-sure .cd-set-fact') : null; if (f) f.textContent = w; else note(w); return; }
     const st = {
       perms: (acct && pr.data.permissions) || {}, permList: (acct && pr.data.list) || [], permModes: (acct && pr.data.modes) || ['ask', 'allow', 'deny'],
       ...(({ data: r = {} }, { data: s = {} }, { data: o = {} }) => ({ rules: r.rules || [], ruleModes: r.modes || [], ruleWords: r.words || {}, ruleMax: r.max || 20, sites: s.sites || [], siteModes: s.modes || [], siteWords: s.words || {}, siteMax: s.max || 50, options: o.options || { monitor: true } }))(...(acct ? [rr, sr, or] : [{}, {}, {}])),

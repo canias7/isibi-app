@@ -70,7 +70,7 @@ walk("MTP4 files with one message are 300 MB together: exactly that goes, more i
 walk("MTP2b phone: after a reload the two-lines button leads to Schedule, Plugins and Permissions, and the profile to Settings, with Mates listed and with none", PHONE, async (x) => {
   const { p } = x;
   for (const mates of [false, true]) {
-    if (mates) await x.make("Alba", "Books");
+    if (mates) { await p.waitForSelector("[data-ph-two]"); await p.evaluate(() => window.gfPhoneUI.toList()); await x.make("Alba", "Books"); }
     for (const [name, see] of [["schedule", "/gloopy/schedule"], ["skills", "/gloopy/"], ["permissions", "/gloopy/permissions"]]) {
       await x.reload(); if (!(await x.listed()) && !(await p.locator("[data-ph-two]").isVisible())) await p.click("#gfGloopyApp #cdMenu");
       await p.click(x.two); await p.click('.ph-pop [data-go="' + name + '"]'); await p.waitForFunction((w) => location.pathname.startsWith(w) && document.querySelector("#gfGloopyApp .cd-page").checkVisibility(), see);

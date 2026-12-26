@@ -74,6 +74,11 @@ run("as it is live (no plans, teams or Messages): nothing of them shows; a failu
   for (const at of ["/plan", "/team", "/messages"]) { const n = J.asked.length; await p.reload(); await p.waitForSelector("#cdNlIn, #gfGloopyApp :is(#cdIn, .gls-start)", { state: "attached" }); await sleep(1500); assert.ok(J.asked.slice(n).filter((a) => a.at.replace("/api/coder", "").startsWith(at)).length <= 1, at + ": one line for a feature that is off"); }
 });
 
+run("Mate settings open from Settings also before the first Mate is made", {}, async (J) => {
+  const x = await J.open({ as: "rosa.park@example.com" }), { p } = x; await p.waitForSelector("#gfGloopyApp .gls-start"); await p.click("#gfGear"); await p.click('.ac-row[data-ac="mate-settings"]'); await p.waitForSelector(".cd-gset .cd-gset-card"); assert.doesNotMatch(await p.innerText(".cd-set-page"), /Loading/);
+  await p.click(".cd-set-up"); await p.waitForSelector('.ac-row[data-ac="mate-settings"]');
+});
+
 run("everything on: @ one's Mate in the team chat, its card allowed in its own chat, and the answer comes back; the Owner switches Messages off while it is used", { plans: true, teams: true, messages: true }, async (J) => {
   const w = J.w, m = (n) => n + "@shop.example.com", ana = J.person(m("ana")), mia = J.person(m("mia")); for (const [p, n] of [[ana, "Ana Reyes"], [mia, "Mia Torres"]]) await p.post("/profile", { name: n });
   const t = await w.team(ana), tm = await w.join(t, ana, mia, {}), v = (await mia.get("/team")).d.teams[0].askVer; await mia.post("/team/" + t.id + "/agree", { ver: v }); J.rooms.push(t); const T = { team: t.id };

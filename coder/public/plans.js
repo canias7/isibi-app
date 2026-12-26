@@ -91,7 +91,7 @@
   const useHTML = (title, more) => (v.month ? '<section class="pl-box">' + window.gfAccount.meter(title) + (more || '') + '</section>' : '');
   const rows = (l) => window.gfAccount.group(l);
   const seatHTML = () => {
-    const t = seat(), said = T() && T().asked ? T().answer(T().asked) : '', own = t.role === 'owner', tv = own ? window.gfAccount.team() : null, B = tv && tv.bill, buy = !v.phone;
+    const t = seat(), said = T() && T().asked ? T().answer(T().asked) : '', own = t.role === 'owner', tv = own ? window.gfAccount.team() : null, B = tv && tv.bill, buy = !inApp();
     const count = (std) => tv.people.filter((p) => (p.kind === 'standard') === std).length, some = (n, w) => (n ? n + ' ' + w + (n === 1 ? ' seat' : ' seats') : '');
     const info = v.state === 'free' ? 'This team is free to use, and has no limit.' : !own ? 'In ' + t.name + '. Your team pays for it.' : tv ? [some(count(false), 'Premium'), some(count(true), 'Standard')].filter(Boolean).join(', ') : '';
     const words = own && B && B.end && v.state !== 'free' ? (tv.state === 'active' ? 'Renews on ' : tv.state === 'ending' ? 'Cancelled. It runs until ' : 'Paid until ') + day(B.end) : '';
@@ -100,6 +100,8 @@
       (own ? rows([['team-usage', 'team', 'Usage by person', '', PL], ...(buy && v.state !== 'free' ? [v.month ? ['askmore', 'plus', 'Buy more usage', '', PL] : null, ['team-billing', 'card', 'Payment method', '', PL], ['team-billing', 'doc', 'Invoices', '', PL]] : [])]) : '');
   };
   const PL = { attr: 'data-pl' };
+  // (In the phone app nothing leads to paying: as the server says it, or the app itself for a seat's answer. 2026-12-26.)
+  const inApp = () => !!((v && v.phone) || (T() && T().phone));
 
   function plansHTML() {
     if (!v) return waiting();
@@ -108,7 +110,7 @@
     if (/^(wait|back)-/.test(st.paid)) return blank('<h2>' + (st.paid.startsWith('wait') ? 'Finish paying in your browser' : 'Checking your payment…') + '</h2><p>' + (st.paid.startsWith('wait') ? 'The payment page is open in your browser. This page changes by itself when the payment is in.' : 'This takes a few seconds.') + '</p>' + (st.paid.startsWith('wait') ? btn('unwait', 'Back to plans') : ''));
     if (/^late-/.test(st.paid)) return blank('<h2>No payment yet</h2><p>If you paid, it can take a few minutes to show here. If you closed the payment page, nothing was charged.</p>' + btn('late', 'Look again') + btn('unwait', 'Back to plans'));
     if (/^in-/.test(st.paid)) return blank('<h2>You’re in</h2><p>' + (st.paid === 'in-pack' ? 'Your pack is added. It’s used after your plan’s own amount, and doesn’t run out with the month.' : 'Your ' + esc(name()) + ' plan is on. It renews on ' + esc(day(v.end)) + '. Coder and your Mates are ready.') + '</p>' + btn('start', 'Start', { main: 1 }) + btn('usage', 'Plan and usage'));
-    if (v.phone) return v.state === 'free' || running() ? blank('<h2>' + (v.state === 'free' ? 'This account is free to use' : 'You have the ' + esc(name()) + ' plan') + '</h2>' + btn('usage', 'Plan and usage')) : blank('<h2>No plan on this account</h2><p>Nothing new can be started. Your chats, files and settings are all here to read.</p><p>Plans can’t be bought in this app.</p>');
+    if (inApp()) return v.state === 'free' || running() ? blank('<h2>' + (v.state === 'free' ? 'This account is free to use' : 'You have the ' + esc(name()) + ' plan') + '</h2>' + btn('usage', 'Plan and usage')) : blank('<h2>No plan on this account</h2><p>Nothing new can be started. Your chats, files and settings are all here to read.</p><p>Plans can’t be bought in this app.</p>');
     if (st.form) return salesHTML();
     const S = v.state, mine = running(), every = st.every || (v.plan && v.plan.every) || 'month', team = st.side === 'business';
     const said = S === 'none' ? '' : S === 'free' ? 'This account is free to use. It doesn’t need a plan.' : S === 'ending' ? 'Your ' + name() + ' plan is cancelled and runs until ' + day(v.end) + '. Keep it to change it.' : v.next ? 'You have ' + name() + ' until ' + day(v.next.at) + '. Then you go to ' + v.next.name + ', ' + v.next.price + ' ' + per(v.next.every) + '.' : S === 'past_due' || S === 'unpaid' || S === 'disputed' ? 'Your last payment needs a look first.' : mine ? '' : 'Your plan is not running. Your chats and files are all still here.';
@@ -148,9 +150,9 @@
     if (!v.on) return blank('<p>Go Farther is free for now, with no limit.</p>');
     if (seat()) return seatHTML();
     if (v.state === 'free') return '<section class="pl-box"><h2>Free account</h2><p>This account doesn’t need a plan, and has no limit.</p>' + (v.pays && v.plan ? '<p class="pl-warn">You still pay for ' + esc(name()) + '. It renews until you cancel it.</p>' + err() + '<div class="pl-row">' + (st.sure ? btn('keep', 'Keep paying') + btn('cancel', 'Cancel plan', { bad: 1 }) : btn('sure', 'Cancel plan')) + '</div>' : '') + '</section>';
-    const S = v.state, buy = !v.phone;
+    const S = v.state, buy = !inApp();
     const words = {
-      none: 'This account has no plan.', active: v.next ? 'You go to ' + v.next.name + (v.next.price ? ', ' + v.next.price + ' ' + per(v.next.every) + ',' : '') + ' on ' + day(v.next.at) + '.' : 'Renews on ' + day(v.end) + '.', ending: 'Cancelled. It runs until ' + day(v.end) + ' and won’t renew.',
+      none: 'This account has no plan.', active: v.next ? 'You go to ' + v.next.name + (v.next.price ? ', ' + v.next.price + ' ' + per(v.next.every) + ',' : '') + ' on ' + day(v.next.at) + '.' : 'Renews on ' + day(v.end), ending: 'Cancelled. It runs until ' + day(v.end) + ' and won’t renew.',
       past_due: 'Your last payment didn’t go through. ' + (v.graceUntil ? 'Your plan keeps running, with less use, until ' + day(v.graceUntil) + '. ' : '') + (buy ? 'Check your card before then.' : ''),
       unpaid: 'Your last payment didn’t go through, so your plan is paused.', disputed: 'Your plan is paused while a payment is being looked into with your bank.' + (v.stops ? ' It’s cancelled and won’t renew.' : ''), refunded: 'Your plan was refunded and has ended.', ended: 'Your plan has ended.',
     }[S] || '';
@@ -235,8 +237,8 @@
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
       if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(v.stopped.words) + said, w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
-      const can = !v.phone && w === 'month' && (v.state === 'active' || v.state === 'ending');
-      return line(v.stopped.words, v.phone ? small('usage', 'Plan and usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('usage', 'Buy more') : small('usage', 'Plan and usage'));
+      const can = !inApp() && w === 'month' && (v.state === 'active' || v.state === 'ending');
+      return line(v.stopped.words, inApp() ? small('usage', 'Plan and usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('usage', 'Buy more') : small('usage', 'Plan and usage'));
     }
     const n = near(); return n && get(LATER) !== n.key ? line(n.words, small('usage', 'Plan and usage'), true) : '';
   }

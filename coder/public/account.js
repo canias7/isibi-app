@@ -133,6 +133,8 @@
   }
   const arrows = (e, o) => { const l = [...o.box.querySelectorAll('[data-tab]')], i = l.indexOf(D.activeElement); if (i < 0 || !/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); l[1 - i].click(); };
 
+  /** The tab open is a place one is not in now: the use shown is this place's, so not under that one. */
+  const elsewhere = () => { const t = T(), at = t && t.here(), L = list(); return !!t && (tab === 'own' ? !!at : tab === 'team' ? !at && !!(L && L.teams.length) : false); };
   // ── THE CARD, on a computer ── over the name at the bottom left; a click beside it or Escape closes it.
   let open = null;
   function card(from) {
@@ -141,7 +143,7 @@
     const o = { box, close() { if (open !== o) return; open = null; box.remove(); D.removeEventListener('mousedown', off, true); D.removeEventListener('keydown', key, true); if (foot) foot.classList.remove('is-open'); if (from) { from.setAttribute('aria-expanded', 'false'); if (box.contains(D.activeElement) || D.activeElement === D.body) from.focus({ preventScroll: true }); } },
       draw() {
         const P = me(), m = T() && T().mine(), sw = switchHTML(), f = D.activeElement, k = f && box.contains(f) ? f.dataset.sw || f.dataset.tab || f.dataset.ac : '', y = (box.querySelector('.ac-body') || {}).scrollTop || 0;
-        const h = '<div class="ac-top">' + (window.gfProfile ? window.gfProfile.avatarHTML('ac-pic') : plain(P.name)) + '<span class="ac-two"><b>' + esc(P.name) + '</b><small>' + esc(P.email) + '</small></span><button type="button" class="ac-edit" data-ac="' + (m && !m.stop ? 'mine' : 'profile') + '">Edit profile</button></div>' + sw + (now() ? '<div class="ac-foot">' + meter(null) + '</div>' : '');
+        const h = '<div class="ac-top">' + (window.gfProfile ? window.gfProfile.avatarHTML('ac-pic') : plain(P.name)) + '<span class="ac-two"><b>' + esc(P.name) + '</b><small>' + esc(P.email) + '</small></span><button type="button" class="ac-edit" data-ac="' + (m && !m.stop ? 'mine' : 'profile') + '">Edit profile</button></div>' + sw + (now() && !elsewhere() ? '<div class="ac-foot">' + meter(null) + '</div>' : '');
         if (box._h === h) return; box._h = h; box.innerHTML = h; const b = box.querySelector('.ac-body'); if (b) b.scrollTop = y; if (T()) T().faces(box); if (k) { const x = [...box.querySelectorAll('button')].find((z) => (z.dataset.sw || z.dataset.tab || z.dataset.ac) === k); if (x) x.focus({ preventScroll: true }); }
       } };
     const off = (e) => { if (!box.contains(e.target) && !(e.target.closest && e.target.closest('#gfEmail, #gfMeAv, .tm-over'))) o.close(); };
