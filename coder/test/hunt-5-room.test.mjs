@@ -16,3 +16,12 @@ run("two people open the same new chat before either writes: it stays open for b
   for (const x of [A, L]) assert.ok((await x.start()).chats.some((c) => c.id === d));
   assert.equal(await A.dm(leo), d); assert.ok((await L.start()).chats.some((c) => c.id === d)); assert.ok(!(await I.start()).chats.some((c) => c.id === d));
 });
+run("a Mate at work for somebody who leaves the group, or is taken out of the team: it never says “working” for good", async (w) => {
+  const { t, al, A, L, ana, leo } = await shop(w), g = await A.group("Orders", leo), all = await A.all(); await w.ai.mate(al.place, ROSA, "Rosa");
+  await L.say(g, "@Rosa look"); await w.pass(t, 1000); assert.equal((await ai(A, g)).ai.state, "working");
+  assert.equal((await L.post("/out", { chat: g, uid: leo.id })).status, 200); await w.pass(t, 6000);
+  assert.equal((await ai(A, g)).ai.state, "failed"); await w.ai.turn(al.place, ROSA, "done", "x");
+  await L.say(all, "@Rosa again"); await w.pass(t, 1000); assert.equal((await ai(A, all)).ai.state, "working");
+  assert.equal((await ana.post("/team/" + t.id + "/remove", { uid: leo.id })).status, 200); await w.pass(t, 6000);
+  assert.equal((await ai(A, all)).ai.state, "failed"); assert.equal(w.room(t).it.rows("SELECT * FROM jobs").length, 0);
+});
