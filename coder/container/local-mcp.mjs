@@ -465,7 +465,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     // (One that failed is tried again by /mcp's Reconnect, or when its configuration changes; not before every message.)
     if (had && had.sig === sig) return had.connecting || null;
     if (had && had.session) { try { await had.session.close(); } catch { /* gone */ } }
-    const rec = { sig, session: null, row, error: "", tools: [], at: Date.now() };
+    const rec = { sig, session: null, row, base, error: "", tools: [], at: Date.now() };
     live.set(row.key, rec);
     rec.connecting = (async () => {
       let s;
@@ -553,6 +553,15 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     let out = await once(sess);
     const refused = authRefused(r, out);
     if (refused) return refused;
+    // (REFUSED WITH A headersHelper, 2026-12-26; Claude Code: "re-runs the helper, reconnects with the fresh headers, and retries
+    // the call once", and the server needs authentication "only if that retry also fails".)
+    if (out && out.isError && r.row.config.headersHelper && (out.httpStatus === 401 || out.httpStatus === 403)) {
+      const s = await reconnect(r, sess, { soon: true });
+      if (!s) return out;
+      const again = await once(s);
+      if (again && again.isError && (again.httpStatus === 401 || again.httpStatus === 403)) { r.auth = true; r.error = "the server refused the headers its headersHelper gave"; }
+      return again;
+    }
     if (!out || !out.lost) return out;
     const lostWhy = String(out.text || "").replace(/^error: /, "");
     if (r.row.type === "stdio") { await ended(r, sess, lostWhy); return out.unsent ? out : { text: "error: MCP server \"" + r.row.name + "\" connection closed before the tool call was answered (" + lostWhy + "). The tool may have run: check whether it did before running it again.", isError: true }; }
@@ -567,7 +576,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
    * A LOST REMOTE SERVER, CONNECTED AGAIN (up to LOST_TRIES tries, 1, 2, 4… seconds apart), once for everyone who waits on it: a
    * call, a resource read, or the connection's own end (`ended`). Its tools stay listed meanwhile. → its session, or null.
    */
-  function reconnect(r, lost = r.session) {
+  function reconnect(r, lost = r.session, { soon = false } = {}) {
     if (r.reconnecting) return r.reconnecting;
     if (r.session && r.session !== lost) return Promise.resolve(r.session); // (Made again meanwhile.)
     if (live.get(r.row.key) !== r) return Promise.resolve(null);
@@ -576,13 +585,17 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       if (lost) { try { await lost.close(); } catch { /* gone */ } }
       r.session = null; r.pending = true; r.hadResources = hadResources;
       for (let i = 0; i < LOST_TRIES; i++) {
-        await wait(BACKOFF_MS * 2 ** i);
+        if (!soon || i) await wait(BACKOFF_MS * 2 ** i);
         if (live.get(r.row.key) !== r) return null;
-        let s; try { s = await connectInline(r.row.name, r.row.config, { fetchFn: fetchFor(r.row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+        // (Its headersHelper runs again for each new connection. 2026-12-26.)
+        const help = await helperFor(r.base, { fresh: true });
+        if (help && help.headers) r.row = withHelper(r.base, help);
+        let s; if (help && help.error) s = { error: "The connector was not reached: " + help.error }; else try { s = await connectInline(r.row.name, r.row.config, { fetchFn: fetchFor(r.row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (live.get(r.row.key) !== r) { if (s && s.close) await s.close().catch(() => {}); return null; }
-        if (!s.error) { r.session = s; r.pending = false; r.error = ""; watch(r, s); return s; }
+        if (!s.error) { r.session = s; r.pending = false; r.auth = false; r.error = ""; watch(r, s); return s; }
         r.error = s.error;
-        if (authError(s.error) && !hasAuthHeader(r.row.config)) { r.auth = true; break; }
+        if (help && help.error) break;
+        if (authError(s.error) && (help || !hasAuthHeader(r.row.config))) { r.auth = true; break; }
       }
       r.pending = false; r.tools = []; if (!r.error) r.error = "the server could not be reached again";
       return null;
