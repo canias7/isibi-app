@@ -5627,6 +5627,7 @@
       return draw();
     }
     if (GLOOPY) desktopRouteKick();
+    const lines = S.comments;
     S.comments = []; S.pics = []; S.attach = []; S.mention = null;
     // Your message hands Gloopy's browser back to it (its machine does so as the turn starts).
     if (S.web && S.web.control) S.web.control = false;
@@ -5659,7 +5660,9 @@
     // box changes: a failed message goes back into its own chat's kept draft, with the error shown when that chat is opened.
     if (!S.project || S.project.id !== sent.id) {
       if (r.status !== 200) {
-        S.drafts[sent.id] = { draft: text, pics, comments };
+        // (Its files too, and what was typed there since stays, 2026-12-26: both were lost.)
+        const had = S.drafts[sent.id] || {}, since = String(had.draft || '');
+        S.drafts[sent.id] = { draft: since.trim() && since.trim() !== text ? text + '\n\n' + since : text, pics: [...pics, ...(had.pics || [])].slice(0, 4), comments: [...lines, ...(had.comments || [])], attach: [...att, ...(had.attach || [])], pastes: had.pastes || [] };
         S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true);
       } else if (r.data && r.data.project) {
         S.projects = (S.projects || []).map((p) => (p.id === sent.id ? { ...p, ...r.data.project, empty: false } : p));
@@ -5671,7 +5674,9 @@
     if (closed.length && S.project) S.project = { ...S.project, parked: null, waiting: null };
     if (r.status !== 200) {
       S.events = S.events.slice(0, base).concat(closed);
-      S.draft = text; S.pics = pics; S.attach = att; if (replyTo) S.replyTo = replyTo;
+      // (What was typed or added while it was on its way stays, and the comments on the changes come back too, 2026-12-26: they were lost.)
+      const since = String(S.draft || '');
+      S.draft = since.trim() && since.trim() !== text ? text + '\n\n' + since : text; S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; S.comments = [...lines, ...S.comments]; if (replyTo) S.replyTo = replyTo;
       S.error = lost(sendFailText(r, true));
       // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
