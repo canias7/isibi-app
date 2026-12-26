@@ -39,7 +39,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 
 /* PHONES: the list of sections above the text, in a row that scrolls sideways. */
 @media (max-width: 760px) {
-  .dc-top { padding: 10px 16px; }
+  .dc-top { padding: 10px 16px; flex-wrap: wrap; }
   .dc-wrap { display: block; padding: 0 16px; }
   .dc-nav { position: static; width: auto; max-height: none; display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 4px; border-bottom: 1px solid #ececec; }
   .dc-navhead { display: none; }
