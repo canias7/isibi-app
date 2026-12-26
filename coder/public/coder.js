@@ -9366,11 +9366,13 @@
       const fr = new FileReader();
       img.onload = () => {
         const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
         let type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        let url = c.toDataURL(type, 0.85);
-        if (url.length > 1_900_000) { type = 'image/jpeg'; url = c.toDataURL(type, 0.7); }
+        // (A JPEG has no see-through parts: they came out black, a dark logo with them. White is put behind the picture.)
+        const jpeg = (q) => { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+        let url = type === 'image/jpeg' ? jpeg(0.85) : c.toDataURL(type);
+        if (url.length > 1_900_000) { type = 'image/jpeg'; url = jpeg(0.7); }
         done(url.length > 1_990_000 ? { error: 'size' } : { type, url, data: url.split(',')[1] });
       };
       img.onerror = () => done({ error: 'decode' });
@@ -9386,30 +9388,36 @@
   const sizeWords = (n) => { n = Math.max(0, Number(n) || 0); return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n < 1024 ? n + ' B' : n < 10240 ? (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB' : Math.round(n / 1024) + ' KB'; };
   const readB64 = (f) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
   async function addFiles(files) {
+    // (THE CHAT THE FILES WERE ATTACHED IN, R3: with another chat opened while they are read, they all land in their own chat's
+    // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft. It was asked again for
+    // each file, so the second of several went to the chat opened meanwhile.)
+    const owner = S.draftOf || null, chat = S.project, here = () => (S.draftOf || null) === owner;
+    const kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+    const has = () => (here() ? S.attach : kept() && kept().attach) || [];
+    const box = (fn) => { if (here()) S.attach = fn(S.attach || []); else if (kept()) kept().attach = fn(kept().attach || []); };
+    const note_ = (t) => { if (here()) note(t); };
     for (const f of files) {
-      if ((S.attach || []).length >= 20) { note('At most 20 files with one message.'); break; }
-      if (f.size > 25 * 1048576) { note(f.name + ' is over 25 MB.'); continue; }
+      if (!here() && !kept()) break;
+      if (has().length >= 20) { note_('At most 20 files with one message.'); break; }
+      if (f.size > 25 * 1048576) { note_(f.name + ' is over 25 MB.'); continue; }
       // (Mate keeps 300 MB in all: more than that at once would push out the first ones before the message is sent.)
-      if (GLOOPY && S.project && S.project.where !== 'local' && (S.attach || []).reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note('Files with one message can be 300 MB together.'); break; }
+      // (And what goes to this computer's Coder travels in one piece: about 380 MB of files could not, and it said Coder had stopped.)
+      if ((GLOOPY || !chat || chat.where === 'local') && has().reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note_('Files with one message can be 300 MB together.'); break; }
       const chip = { name: f.name, size: f.size, up: true };
-      // (THE CHAT THE FILE WAS ATTACHED IN, R3: a file still being read when another chat is opened lands in its own chat's
-      // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft.)
-      const owner = S.draftOf || null;
-      const box = (fn) => { if ((S.draftOf || null) === owner) S.attach = fn(S.attach || []); else if (owner && S.drafts && S.drafts[owner]) S.drafts[owner].attach = fn(S.drafts[owner].attach || []); };
-      S.attach = [...(S.attach || []), chip]; draw();
+      box((a) => [...a, chip]); draw();
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
-      if (!S.project || S.project.where === 'local') {
+      if (!chat || chat.where === 'local') {
         const data = await readB64(f);
         box((a) => a.filter((x) => x !== chip));
-        if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
+        if (data === null) note_(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
         draw(); continue;
       }
       const peekData = f.size <= 10 * 1048576 ? await readB64(f) : null;
       const pages = peekData ? peekRemember(f, peekData, f.type) : 0;
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files', { method: 'PUT', raw: f });
+      const r = await call('/projects/' + encodeURIComponent(chat.id) + '/files', { method: 'PUT', raw: f });
       box((a) => a.filter((x) => x !== chip));
-      if (r.status !== 200 || !r.data || !r.data.file) note((r.data && r.data.error) || f.name + ' could not be attached.');
+      if (r.status !== 200 || !r.data || !r.data.file) note_((r.data && r.data.error) || f.name + ' could not be attached.');
       else { if (peekData) peekRemember(r.data.file, peekData, f.type); box((a) => [...a, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size, type: f.type, ...(pages ? { pages } : {}) }]); }
       draw();
     }
@@ -9575,10 +9583,11 @@
     // audit M-d-14. Only PNG, JPEG, WebP and GIF are shown to Coder as pictures.)
     // (The new-chat box takes files too, read here for the chat it starts: 2026-12-12.)
     if (S.project || !GLOOPY) { const docs = [...files].filter((f) => !/^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (docs.length) addFiles(docs); }
+    const owner = S.draftOf || null; // (once, for all of them: asked again for each, the second picture went to a chat opened meanwhile)
     for (const f of [...files].filter((f) => (GLOOPY ? /^image\//.test(f.type) : /^image\/(png|jpeg|webp|gif)$/.test(f.type)))) {
       // (THE CHAT THE PICTURE WAS PUT IN, 2026-12-22, as addFiles does for a file: one still being made smaller when another chat is
       // opened lands in its own chat's box. It went into the box on screen, to be sent to the wrong chat.)
-      const owner = S.draftOf || null, here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+      const here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
       const n = here() ? S.pics.length : kept() ? (kept().pics || []).length : 4;
       if (n >= 4) { if (here()) note('At most 4 pictures a message.'); break; }
       const p = await shrink(f);
@@ -11196,6 +11205,8 @@
       : p.chat ? (i === 0 || !list[i - 1].chat ? '<div class="cd-mention-h" role="presentation">Chats on this computer</div>' : '') + '<button type="button" class="cd-mention-i cd-mention-ag cd-mention-chat' + (i === sel ? ' on' : '') + '" data-mchat="' + esc(p.chat) + '" role="option"><b>' + esc(p.title) + '</b><em>' + (p.busy ? 'busy' : 'idle') + '</em></button>'
       : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
+  /** A file's path as @ takes it: in quotes when it has a space or another character a bare one can't have, or no ending ("Makefile"). (mentionedPaths in container/coder-agent.mjs reads them.) */
+  const atPath = (p) => (/^(?:[\w.()[\]+~@,/-]+\.\w+|[\w()[\]+~@,-]+\/[\w.()[\]+~@,/-]*[\w)\]/])$/.test(p) || p.includes('"') ? p : '"' + p + '"');
   function pickMention(path) {
     const input = S.root && S.root.querySelector('#cdIn');
     const at = S.mention ? S.mention.at : -1;
@@ -11204,6 +11215,7 @@
     const end = at + 1 + S.mention.q.length;
     // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
     if (path && typeof path === 'object') path = path.resource ? path.resource : path.chat ? '"' + path.title + ' (chat)"' : '"' + path.agent + ' (agent)"';
+    else path = atPath(path);
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -19271,7 +19283,7 @@
   function deskFiles(open, file) {
     const p = S.project; if (!deskOk(p)) return;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     F.open = open === undefined ? !F.open : !!open;
     if (F.open) {
       deskOnly('files');
@@ -19292,9 +19304,10 @@
     deskSidePaint();
     return list;
   }
-  async function deskFileShow(file) {
+  async function deskFileShow(file, drop) {
     const p = S.project, F = S.desk.fl; if (!F) return;
     if (F.ed && F.ed.timer) await feSave(); // (an edit waiting for Auto save is saved first)
+    if (!drop) feKeep(F);
     F.ed = null;
     F.file = file; F.view = null; F.menu = false; F.pic = null; F.asText = false; F.full = false;
     // (The file's folders open, so it shows in the tree.)
@@ -19305,7 +19318,7 @@
     if (F.file !== file || F.folder !== p.folder) return;
     F.view = got; picMake(F);
     // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
-    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
+    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { folder: p.folder, file, base: v.text, text: v.text, dirty: false, st: '', ...feKept(F, p.folder, file, v.text) } : null; deskSidePaint(); }
   }
   /** The file shown, read again after a turn (Coder may have changed it), unless you are in the middle of an edit. */
   async function deskFileAgain() {
@@ -19355,7 +19368,7 @@
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
-    const m = {};
+    const m = Object.create(null);
     if (!S.desk.chg || !S.desk.chg.data) return m;
     for (const f of deskChgFiles()) { let l = null; m[f.path] = { add: f.add, get lines() { return l || (l = new Set(f.rows.filter((r) => r[0] === 'add').map((r) => r[1]))); } }; }
     return m;
@@ -19372,8 +19385,8 @@
       return hits.length ? hits.map((f) => row(f, 1, false) .replace('</span>', '</span>' + (f.includes('/') ? '<span class="cd-ft-d">' + esc(f.slice(0, f.lastIndexOf('/'))) + '</span>' : ''))).join('') : '<p class="cd-sp-empty">No files match.</p>';
     }
     // (A tree: folders first, then files, each sorted; a folder opens and closes.)
-    const tree = { d: {}, f: [] };
-    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: {}, f: [] }; n.f.push(f); }
+    const tree = { d: Object.create(null), f: [] }; // (no prototype: a folder named "constructor" stopped the whole pane)
+    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: Object.create(null), f: [] }; n.f.push(f); }
     const out = [];
     const walk = (n, pre, depth) => {
       for (const k of Object.keys(n.d).sort()) { const path = pre ? pre + '/' + k : k, open = !!F.dirs[path]; out.push(row(path, depth, true, open)); if (open) walk(n.d[k], path, depth + 1); }
@@ -19439,7 +19452,7 @@
       if (a === 'fe-save') return feSave();
       if (a === 'fe-cancel') { if (F.ed) { F.ed.text = F.ed.base; F.ed.dirty = false; F.ed.st = ''; } return deskSidePaint(); }
       if (a === 'fe-over') return feSave(true);
-      if (a === 'fe-discard') return deskFileShow(F.file);
+      if (a === 'fe-discard') return deskFileShow(F.file, true);
       if (a === 'open-menu') { F.menu = !F.menu; deskSidePaint(); if (F.menu && !S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } deskSidePaint(); } return; }
       if (a === 'open-app') { F.menu = false; deskSidePaint(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.dkV, file: F.file }); } catch (x) { S.error = deskErr(x); draw(); } }
     });
@@ -19496,7 +19509,7 @@
   async function deskCodeFile(text) {
     const p = S.project; if (!deskOk(p)) return false;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     const list = F.list || await deskFilesLoad();
     const f = deskMatchFile(list, text);
     if (f) deskFiles(true, f);
@@ -19518,18 +19531,30 @@
     return '<div class="cd-fv-code cd-fe" style="min-height:' + (n * 24 + 14) + 'px"><div class="cd-fe-rows">' + feRowsHTML(E.text, ch) + '</div>' +
       '<textarea class="cd-fe-ta" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit ' + esc(nm) + '" style="height:' + (n * 24 + 14) + 'px">' + esc(E.text) + '</textarea></div>';
   }
-  async function feSave(force) {
-    const p = S.project, F = S.desk && S.desk.fl, E = F && F.ed; if (!E || !deskOk(p)) return;
+  // EDITS NOT SAVED YET ARE KEPT (this page's life) when another file or another chat's folder is shown: they were dropped without a
+  // word with Auto save off, or when the file had changed on disk. They are back in the editor when the file is opened again.
+  function feKeep(F) { const E = F.ed; if (E && E.dirty && !E.timer) (F.kept = F.kept || new Map()).set(E.folder + '\n' + E.file, { text: E.text, base: E.base }); }
+  function feKept(F, folder, file, now) {
+    const k = folder + '\n' + file, x = F.kept && F.kept.get(k); if (!x) return {};
+    F.kept.delete(k);
+    return x.text === now ? {} : { text: x.text, base: x.base, dirty: true, conflict: x.base !== now };
+  }
+  /** The Files pane goes to another chat's folder. (Its edit waiting for Auto save is still saved, in its own folder: feSave.) */
+  function feFolder(F, folder) { feKeep(F); Object.assign(F, { list: null, file: '', view: null, dirs: Object.create(null), q: '', ed: null }); F.folder = folder; }
+  // (`E`: the edit to save, in the folder its file was opened from. It was the open chat's folder, so an edit typed just before
+  // another chat was opened went to that chat's copy of the file, or nowhere.)
+  async function feSave(force, E = S.desk && S.desk.fl && S.desk.fl.ed) {
+    const F = S.desk && S.desk.fl; if (!E || !DESKTOP_DESK) return;
     clearTimeout(E.timer); E.timer = 0;
     if (!force && E.text === E.base) return;
     const text = E.text; E.st = 'Saving…'; feStatus();
     try {
-      const r = await DESKTOP_DESK.fileWrite({ folder: p.folder, file: E.file, text, expect: E.base, force: !!force });
-      if (r && r.changed) { E.conflict = true; E.st = ''; return deskSidePaint(); }
+      const r = await DESKTOP_DESK.fileWrite({ folder: E.folder, file: E.file, text, expect: E.base, force: !!force });
+      if (r && r.changed) { E.conflict = true; E.st = ''; if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); return deskSidePaint(); }
       E.base = text; E.conflict = false; E.st = 'Saved'; E.dirty = E.text !== E.base;
-      if (F.view && F.file === E.file) F.view = { ...F.view, text, lines: text.split('\n').length };
-      deskSidePaint(); deskChgLoad();
-    } catch (x) { E.st = deskErr(x); deskSidePaint(); }
+      if (F.view && F.ed === E) F.view = { ...F.view, text, lines: text.split('\n').length };
+      deskSidePaint(); if (deskOk(S.project)) deskChgLoad();
+    } catch (x) { E.st = deskErr(x); if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); deskSidePaint(); }
   }
   function feStatus() { const s = document.querySelector('#cdSidePane .cd-fe-st'); if (s && S.desk.fl && S.desk.fl.ed) s.textContent = S.desk.fl.ed.st || ''; }
   function feInput(ta) {
@@ -19541,7 +19566,7 @@
       const rows = ta.parentNode.querySelector('.cd-fe-rows'); if (rows) rows.innerHTML = feRowsHTML(E.text, deskChangedMap()[F.file]);
       ta.style.height = (n * 24 + 14) + 'px'; ta.parentNode.style.minHeight = (n * 24 + 14) + 'px';
     }
-    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(), 800); feStatus(); }
+    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(false, E), 800); feStatus(); }
     else if (was !== E.dirty) deskSidePaint();
   }
 
@@ -19578,7 +19603,7 @@
     try {
       if (how === 'attach') {
         const input = document.getElementById('cdIn'); if (!input) return;
-        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + rel + ' '; S.draft = input.value;
+        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + atPath(rel) + ' '; S.draft = input.value;
         input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
         S.mention = null; return;
       }
@@ -19597,7 +19622,7 @@
     const code = t.closest('code');
     if (code && !code.closest('pre, .cd-compose, textarea, .cd-sp')) {
       const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-      if (F.folder !== S.project.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = S.project.folder; }
+      if (F.folder !== S.project.folder) feFolder(F, S.project.folder);
       return deskMatchFile(F.list || await deskFilesLoad(), code.textContent);
     }
     return '';
@@ -21071,7 +21096,7 @@
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
-        const m = GLOOPY ? null : /(^|\s)@([\w./:-]*)$/.exec(before);
+        const m = GLOOPY ? null : /(^|\s)@([\p{L}\p{N}\p{M}_./:-]*)$/u.exec(before);
         // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
         // (WHAT IS ON SCREEN, not what the new text would draw: S.draft is already the new text here, so asking slashHTML()
@@ -21091,7 +21116,7 @@
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
         utBind(input, ut);
-        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));

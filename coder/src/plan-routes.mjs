@@ -119,8 +119,10 @@ const kindsOf = (both) => TEAM.seats.map((x) => { const p = PLANS.find((y) => y.
 const picked = (b) => !!planBy(b.plan) && EVERY.includes(b.every);
 /** A Custom plan asked for: kept and emailed as a feedback report is, with area "Sales". */
 async function contact(request, env, ctx, user, b) {
-  const t = (v, n) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
-  const name = t(b.name, 100), company = t(b.company, 120), people = t(b.people, 40), email = t(b.email, 200) || user.email, message = String(b.message || "").trim().slice(0, 4000);
+  const t = (v) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim();
+  const name = t(b.name), company = t(b.company), people = t(b.people), email = t(b.email) || user.email, message = String(b.message || "").trim();
+  // (Said, not cut: what was left off would never be seen.)
+  for (const [what, v, most] of [["Your name", name, 100], ["The company", company, 120], ["How many people", people, 40], ["The email address", email, 200], ["What you need", message, 4000]]) if (v.length > most) return json({ error: what + " can be at most " + most.toLocaleString("en-US") + " characters. This is " + v.length.toLocaleString("en-US") + "." }, 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Give an email address we can answer." }, 400);
   if (!message) return json({ error: "Say in a few words what you need." }, 400);
   const r = await submitReport(env.CODER_BUCKET, user.id, { title: "Contact sales" + (company ? ": " + company : ""), area: "Sales", details: "Name: " + (name || "(not given)") + "\nAnswer to: " + email + "\nCompany: " + (company || "(not given)") + "\nPeople: " + (people || "(not given)") + "\n\n" + message }, { ua: request.headers.get("user-agent") || "" });

@@ -335,6 +335,7 @@ import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix, unwatchGone, dropWaitingFixes } from "./coder-mentions.mjs";
 import { pullRefOf } from "../container/coder-prref.mjs";
+import { mentionedPaths } from "../container/coder-text.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone } from "./coder-push.mjs";
@@ -720,16 +721,10 @@ export async function readEnv(env, bucket, uid, repo) {
     return { script: String(v.script || ""), vars: v.vars && typeof v.vars === "object" ? v.vars : {}, secrets: (Array.isArray(v.secrets) ? v.secrets : []).map(normSecret).filter(Boolean), network: normNetwork(v.network) };
   } catch { return none; }
 }
-/** A path's end without the full stop, comma or unmatched bracket of the sentence around it (as tidyPath in container/coder-agent.mjs). */
-function tidyPath(p) {
-  p = String(p).replace(/[.,]+$/, "");
-  for (const [o, c] of [["(", ")"], ["[", "]"]]) while (p.endsWith(c) && p.split(c).length > p.split(o).length) p = p.slice(0, -1).replace(/[.,]+$/, "");
-  return p;
-}
 /** @path mentions in a message, as a note for Coder. */
 export function fileMentions(text) {
-  // The same paths Coder's machine reads into the message (mentionedPaths in container/coder-agent.mjs); "@src/" is a folder.
-  const paths = [...new Set([...String(text).matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1])).filter((p) => p && !p.split("/").includes("..")))].slice(0, 100);
+  // The same paths Coder's machine reads into the message (container/coder-text.mjs); "@src/" is a folder.
+  const paths = mentionedPaths(text);
   return paths.length ? "\n\n(The owner pointed at these files: " + paths.join(", ") + ".)" : "";
 }
 // SEVERAL CHATS AT ONCE (owner, 2026-11-05: "no limit"): each chat has its own
@@ -1980,6 +1975,11 @@ export function leftOutNote(left) {
     (list.some((x) => x.kind === "repo" || !what[x.kind]) ? "; to save a folder's files, remove its .git." : ".");
 }
 
+/** A GitHub login no longer points to this account; one that another account connected since stays that account's. */
+async function dropLogin(bucket, uid, login) {
+  const key = loginKey(login), rec = await getJson(bucket, key, null);
+  if (typeof bucket.delete === "function" && (!rec || rec.uid === uid)) await bucket.delete(key);
+}
 /** GitHub's code turned into the owner's saved connection; false when GitHub would not give a token. */
 async function finishGithub(env, bucket, uid, code, fetchFn) {
   try {
@@ -1988,7 +1988,7 @@ async function finishGithub(env, bucket, uid, code, fetchFn) {
       const login = me.ok && me.data ? String(me.data.login || "") : "";
       // A different GitHub account than before: the old login no longer points here (the audit).
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
-      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase() && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
+      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase()) await dropLogin(bucket, uid, before.login);
       await saveConnection(env, bucket, uid, tok, login);
       // (Who they are on GitHub, for the co-author line on Coder's commits: audit M-d-20.)
       if (me.ok && me.data && coAuthorOf({ id: me.data.id, login })) await putJson(bucket, "coder/" + uid + "/github-who.json", { id: Number(me.data.id), login, name: String(me.data.name || "") });
@@ -2313,7 +2313,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (what === "disconnect" && request.method === "POST") {
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
-      if (before && before.login && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
+      if (before && before.login) await dropLogin(bucket, uid, before.login);
       await forgetConnection(bucket, uid);
       return json({ ok: true });
     }
@@ -2571,6 +2571,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (kind === "dirs") {
       const d = String(body.add ?? body.remove ?? "").trim();
       if (body.add !== undefined && dirProblem(d, sc)) return json({ error: dirProblem(d, sc) }, 400);
+      // (Full: said, never the first one dropped for it.)
+      if (body.remove === undefined) { const was = (await rulesOf(bucket, uid, r)).dirs; if (was.length >= DIRS_MAX && !was.includes(d)) return json({ error: "You can add at most " + DIRS_MAX + " folders. Remove one first." }, 400); }
       const rules = await changeRules(bucket, uid, r, "dirs", [d], { remove: body.remove !== undefined });
       // (A folder added while Coder works counts from its next step, as Claude Code's /add-dir does: audit M-r2-40.)
       await tellRunning(r, rules);
@@ -2580,6 +2582,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (A rule Claude Code would skip as malformed is refused in its words; one it keeps but that never matches, a rule on
     // the command itself, Bash(command:…), or one naming no known tool, is saved with its warning, as Claude Code does.)
     if (ruleProblem(rule)) return json({ error: ruleProblem(rule) }, 400);
+    if (rule.length > 400) return json({ error: "A rule can have at most 400 characters. This one has " + rule.length.toLocaleString("en-US") + "." }, 400);
     if (!ruleSaved(rule)) return json({ error: "Coder knows rules like Bash(npm test *), Bash(git push *), Bash(run_in_background:true), Bash, WebFetch(domain:example.com), WebFetch, Read(./.env), Edit(src/**), Read, Edit, Write, Grep, Glob or Monitor" }, 400);
     // (A full list: said, and nothing changed; the rule stays where it was.)
     if (body.remove === undefined) { const was = await rulesOf(bucket, uid, r); if (was[kind].length >= RULES_MAX && !was[kind].includes(rule)) return json({ error: rulesFull(kind) }, 400); }
@@ -6411,11 +6414,11 @@ async function gloopyJobFile(request, env, bucket, put) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid) return json({ error: "not allowed" }, 403);
   if (put) {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > FILE_OUT_MAX) return json({ error: "That file is over " + FILE_OUT_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, FILE_OUT_MAX);
+    if (!bytes) return json({ error: "That file is over " + FILE_OUT_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes: new Uint8Array(await request.arrayBuffer()), dir: "out" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "out" });
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, id: r.id, name: r.name, size: r.size });
   }
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -6463,9 +6466,9 @@ async function gloopyJobBackup(request, env, bucket, put, part) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid || !["work", "browser"].includes(part)) return json({ error: "not allowed" }, 403);
   if (put) {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > (part === "work" ? WORK_MAX : BROWSER_MAX)) return json({ error: "too big to keep" }, 413);
-    const r = await keepBackup(env, bucket, uid, part, new Uint8Array(await request.arrayBuffer()));
+    const bytes = await bodyUpTo(request, part === "work" ? WORK_MAX : BROWSER_MAX);
+    if (!bytes) return json({ error: "too big to keep" }, 413);
+    const r = await keepBackup(env, bucket, uid, part, bytes);
     return r.error ? json({ error: r.error }, 400) : json(r);
   }
   const got = await readBackup(env, bucket, uid, part);
@@ -6619,11 +6622,11 @@ async function gloopyFiles(g) {
   const { request, bucket, uid, url } = g;
   const sub = url.pathname.split("/").filter(Boolean)[5] || "";
   if (request.method === "PUT") {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > FILE_IN_MAX) return json({ error: "That file is over " + FILE_IN_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, FILE_IN_MAX);
+    if (!bytes) return json({ error: "That file is over " + FILE_IN_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes: new Uint8Array(await request.arrayBuffer()), dir: "in" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "in" });
     return r.error ? json({ error: r.error }, r.error.includes("MB") ? 413 : 400) : json({ ok: true, file: { id: r.id, name: r.name, size: r.size, dir: r.dir } });
   }
   // A PREVIEW (the audit, 2026-11-10): the signed address that shows a PDF or a picture in the chat, for 10 minutes.
@@ -6862,8 +6865,10 @@ async function gloopyTakeOver(g) {
   // you have control: run on Gloopy's computer as its own commands are, and kept so Gloopy is told at its next message.
   if (typeof body.command === "string") {
     if (meta.status === "running") return json({ error: "Mate is working. Stop it first." }, 409);
-    const command = body.command.trim().slice(0, 2000);
+    const command = body.command.trim();
     if (!command) return json({ error: "Type a command." }, 400);
+    // (Said, never cut: half a command could do something else.)
+    if (command.length > 2000) return json({ error: "That command is too long: 2,000 characters at most." }, 400);
     let r = null;
     try { r = await post("/gloopy/run", { project: id, command }); } catch { r = null; }
     const out = r ? await r.json().catch(() => null) : null;

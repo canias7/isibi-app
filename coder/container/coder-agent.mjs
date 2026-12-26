@@ -115,7 +115,7 @@ import { commandRows } from "./mate-commands.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems } from "./gloopy-shop.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
-import { asText, asNumber, checklistFrom } from "./coder-text.mjs";
+import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
@@ -222,7 +222,7 @@ export function toolsCall(req, max = REQUEST_ARG_MAX) {
 export function readTokensChars(v) { const x = String(v ?? "").trim(); return /^\d{1,9}$/.test(x) && Number(x) > 0 ? Math.min(Number(x) * 4, READ_LARGE_CHARS) : 0; }
 export const CWD_MARK = "\u001eCODER-CWD-";
 export const CWD_WORDS = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir)(?=$|[\s;&|)])/m;
-export const noCwdMarks = (s) => String(s).replace(/\n\u001eCODER-CWD-[0-9a-f]{16}:[^\n]*\n/g, "");
+export const noCwdMarks = (s) => String(s).replace(/(?:^|\n)\u001eCODER-CWD-[0-9a-f]{16}:[^\n]*(?:\n|$)/g, "");
 /**
  * A PATH IN A NOTE FROM CODER'S APP (the @-mentioned files, the files read again after a summary, the files a command
  * changed, the owner's saved pictures): those name files from the project's folder; while Grok's commands are in another
@@ -544,19 +544,9 @@ export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at",
  * instructions. A file that is not there (a package name like @types/node, say) is left alone. At most MENTIONS_MAX
  * files a message, and MENTIONS_CHARS of them in all (one read's worth).
  */
-export const MENTIONS_MAX = 100, MENTIONS_CHARS = READ_CHARS;
-/** The paths a message @-mentions: the Worker's fileMentions finds the same ones (and names them in a note). */
-export function mentionedPaths(text) {
-  // Letters, digits and . _ - / plus the ( ) [ ] + ~ @ , that real paths have (Next.js's app/(auth)/page.tsx, pages/[id].tsx).
-  const found = [...String(text || "").matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1]));
-  return [...new Set(found.filter((p) => p && !p.split("/").includes("..")))].slice(0, MENTIONS_MAX);
-}
-/** A path's end without the full stop, comma or unmatched bracket of the sentence around it ("(and @lib/)"). */
-export function tidyPath(p) {
-  p = String(p).replace(/[.,]+$/, "");
-  for (const [o, c] of [["(", ")"], ["[", "]"]]) while (p.endsWith(c) && p.split(c).length > p.split(o).length) p = p.slice(0, -1).replace(/[.,]+$/, "");
-  return p;
-}
+export { MENTIONS_MAX } from "./coder-text.mjs";
+export const MENTIONS_CHARS = READ_CHARS;
+export { mentionedPaths, tidyPath } from "./coder-text.mjs";
 /** AFTER A SUMMARY, the files the job was working on are read again, like Claude Code ("up to five", "the most recently
  * modified first"; a file over 5,000 tokens comes back as its path, a "Referenced file"). */
 export const REREAD_FILES = 5, REREAD_ONE = 20_000;
@@ -1415,8 +1405,9 @@ export function commandTimeoutS(args, tmo = null) {
  * A FOREGROUND TIMEOUT OVER THE MOST (600000 ms unless BASH_MAX_TIMEOUT_MS says otherwise) is cut to it, not refused, and
  * the command's result says so in a note, as Claude Code's does. "" when it was not cut.
  */
-export function timeoutCutNote(args, tmo = null) {
-  const max = tmo && tmo.maxMs > 0 ? Math.round(tmo.maxMs) : MAX_TIMEOUT_S * 1000;
+export function timeoutCutNote(args, tmo = null, { background = false } = {}) {
+  // (One in the background, in a cloud chat: 2 hours, or what Settings says.)
+  const max = background ? (tmo && tmo.bgMaxMs > 0 ? Math.round(tmo.bgMaxMs) : 7_200_000) : tmo && tmo.maxMs > 0 ? Math.round(tmo.maxMs) : MAX_TIMEOUT_S * 1000;
   const ms = asNumber(args && args.timeout);
   if (!Number.isFinite(ms) || ms <= max) return "";
   return "Note: timeout " + Math.round(ms) + " is over the maximum of " + max + " ms (" + Math.round(max / 60000) + " minutes), so it was cut to " + max + ".";
@@ -9505,7 +9496,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!bg && ghRateLimited(command, r && r.output)) text += "\n\n(Note from Coder's app: " + GH_RATE_HINT + ")";
         if (r && typeof r.netNote === "string" && r.netNote) text += "\n\n" + r.netNote;
         // (A foreground timeout over the most, cut to it and said: timeoutCutNote.)
-        if (!bg && !c.monitor) { const cut = timeoutCutNote(c.args, timeouts); if (cut) text += "\n\n" + cut; }
+        if (!c.monitor && (!bg || (inBg && !isLocal))) { const cut = timeoutCutNote(c.args, timeouts, { background: inBg }); if (cut) text += "\n\n" + cut; }
         // CONNECTIONS THAT FAILED WHILE IT RAN, for a reason other than a block (Bash docs pass 9; Claude Code adds its
         // agent proxy's note only to a command that failed, after a blank line: "[agent-proxy] While this command ran, …").
         if (isError && r && typeof r.failNote === "string" && r.failNote) text = text.trimEnd() + "\n\n" + r.failNote;

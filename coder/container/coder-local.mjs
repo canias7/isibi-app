@@ -36,6 +36,7 @@ import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
 import { setReadOnlyChat } from "./coder-readonly.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
+import { fitName } from "./coder-text.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
 import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
@@ -627,7 +628,8 @@ const B64 = /^[A-Za-z0-9+/]*=*$/;
 const sizeSaid = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 /** An attached file's name as it is kept: its last part, nothing unseen, never a dot name or a reserved one. */
 export function attachName(name) {
-  let n = String(name || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "_").trim().slice(-120).replace(/^\.+/, "").replace(/[. ]+$/, "");
+  // (fitName: a disk takes 255 bytes for a name, and a letter of Chinese or Japanese is three, so a long name in them could not be saved at all.)
+  let n = fitName(String(name || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "_").replace(/\p{Cf}/gu, "").trim().replace(/^\.+/, "")).replace(/[. ]+$/, "");
   if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) n = "_" + n;
   return n || "file";
 }
@@ -1047,6 +1049,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     wakeTimer = setInterval(() => { try { S.checkJobs(); S.wakeIdle(fetchWake); } catch { /* next time */ } }, Math.max(50, Number(wakeMs) || LOCAL_WAKE_MS));
     if (typeof wakeTimer.unref === "function") wakeTimer.unref();
   }
+  // (A running monitor's lines, every 200 ms, as on the cloud machine: read only at each look or step, a busy one's lines came
+  // as one event cut at 3,000 characters, and one that printed without end was never stopped.)
+  const monitorTimer = setInterval(() => { try { S.readMonitors(); } catch { /* next time */ } }, S.MONITOR_BATCH_MS);
+  if (typeof monitorTimer.unref === "function") monitorTimer.unref();
   // (The optional sandbox for the AI's shell commands, off unless the person's settings turn it on: coder-local-sandbox.mjs.)
   // (The chat's own added folders are writable inside it: "any directories you've added with `--add-dir`, `/add-dir`". 2026-12-05.)
   // (A SAVED ENVIRONMENT'S NETWORK ACCESS, 2026-12-14: Limited or None turns the sandbox on for this chat with only its sites,
@@ -1071,7 +1077,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
-    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
+    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; clearInterval(monitorTimer); box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
     endCommands() { try { return S.endAllCommands("SIGKILL"); } catch { return 0; } },

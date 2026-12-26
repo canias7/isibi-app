@@ -33,7 +33,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
   const fight = new Map();
   await Promise.all(charges.filter((c) => c.disputed).map(async (c) => {
     const ds = await all(env, "/disputes", { charge: c.id }, o);
-    fight.set(c.id, ds.some((d) => d.status === "lost") ? "lost" : ds.some((d) => d.status === "needs_response" || d.status === "under_review") ? "open" : "");
+    fight.set(c.id, ds.some((d) => d.status === "lost") ? "lost" : ds.some((d) => /^(appeal_)?(needs_response|under_review)$/.test(d.status)) ? "open" : "");
   }));
   const back = (c) => (c.refunded === true && c.amount > 0) || fight.get(c.id) === "lost";
   const packs = [], packPays = new Set();

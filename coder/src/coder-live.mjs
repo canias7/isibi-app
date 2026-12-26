@@ -17,6 +17,7 @@
 // The steps are kept in parts of 200 (one stored object each), so a job never
 // needs more than a few dozen objects, read or deleted at once.
 
+import { bodyUpTo } from "./host-cloud.mjs";
 import { chatShut } from "./team-place.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { pushesFor, notifyOwner, keepNews, closeNews } from "./coder-push.mjs";
@@ -128,9 +129,8 @@ export async function handleLivePic(request, env) {
     if (!o) return text("no such picture", 404);
     return new Response(o.body || (await o.text()), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
-  if (Number(request.headers.get("content-length")) > PIC_MAX) return text("too large", 413);
-  const b = new Uint8Array(await request.arrayBuffer());
-  if (b.length > PIC_MAX) return text("too large", 413);
+  const b = await bodyUpTo(request, PIC_MAX);
+  if (!b) return text("too large", 413);
   if (!picBytesOk(b)) return text("not a picture");
   const sha = await picSha(b);
   await job.bucket.put(picKey(job.uid, job.id, sha), b, { httpMetadata: { contentType: "text/plain" } });

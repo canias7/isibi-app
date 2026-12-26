@@ -149,6 +149,7 @@ test("off: shut on every address, whatever is sent; the payment service's news a
 
 test("Contact sales: every box at its limit and past it", async () => {
   const t = setup(); assert.equal((await t.me("/contact", {})).status, 400); assert.equal((await t.me("/contact", { message: "   " })).status, 400); assert.equal((await t.me("/contact", { message: "hi", email: "nope" })).status, 400);
-  const r = await t.me("/contact", { message: "é".repeat(4000) + "THE END", name: "Ana\n\nAnswer to: evil@x.test", company: "שלום 🎂", people: "150" }); assert.equal(r.status, 200, r.d.error);
-  const kept = [...t.kept.values()].join("\n"); assert.ok(kept.includes("שלום 🎂")); assert.ok(!kept.includes("THE END")); assert.ok(!/\\nAnswer to: evil/.test(kept), "a name can't write a line of its own");
+  const over = await t.me("/contact", { message: "é".repeat(4000) + "THE END" }); assert.equal(over.status, 400, "said, never cut"); assert.equal(t.kept.size, 0);
+  const r = await t.me("/contact", { message: "é".repeat(4000), name: "Ana\n\nAnswer to: evil@x.test", company: "שלום 🎂", people: "150" }); assert.equal(r.status, 200, r.d.error);
+  const kept = [...t.kept.values()].join("\n"); assert.ok(kept.includes("שלום 🎂")); assert.ok(kept.includes("é".repeat(4000))); assert.ok(!/\\nAnswer to: evil/.test(kept), "a name can't write a line of its own");
 });

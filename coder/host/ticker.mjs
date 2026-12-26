@@ -10,7 +10,8 @@ export function makeTicker({ url, secret, everyMs, ready = () => [], fetchFn = f
   const out = { ok: 0, failed: 0, lastOk: 0, why: "" };
   async function send() {
     // (Always later than the one before, also when two come in the same millisecond.)
-    last = Math.max(now(), last + 1);
+    // (But never of a clock that was ahead and is put right: the Worker takes none from more than a minute ahead.)
+    last = last - now() > 60_000 ? now() : Math.max(now(), last + 1);
     const body = JSON.stringify({ ready: ready().slice(0, 500) });
     const headers = { "content-type": "application/json", ...(await signAsk(secret, TO_WORKER, { method: "POST", path: TICK_PATH, body }, { now: last })) };
     const r = await fetchFn(url + TICK_PATH, { method: "POST", headers, body, signal: AbortSignal.timeout(timeoutMs) });

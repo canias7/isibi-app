@@ -126,6 +126,7 @@ async function letIn(env, id, args, fetchFn) {
     if (paid.why === "busy") await new Promise((ok) => setTimeout(ok, 700)); else if (paid.why) break;
     r = await team(env, id, "sso.in", args);
   }
+  if (r.why === "seat") r = await team(env, id, "sso.in", { ...args, last: true }); // (refused for good: on the Owner's list)
   if (r.ok) await pushSeats(env, id, r.uid).catch(() => {});
   return r;
 }
@@ -174,7 +175,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
       return back(t.why === "domain" ? "testdomain" : t.why === "old" ? "testold" : "test", t.ok);
     }
     if (await accountDeleted(env, me.uid)) return back("removed");
-    if (!openToEmail(env, me.email)) return back("invite");
+    if (me.email && !openToEmail(env, me.email)) return back("invite"); // (no address sent: the team says so, and lists it)
     const sid = f.link ? f.link.sid : await sidHash(sessionIdOf(s.access_token));
     // (One team for each person: somebody new here who is in another one leaves that first. src/team-one.mjs)
     const person = { uid: f.link ? f.link.uid : me.uid, email: me.email }, there = (await team(env, f.team, "has", person, now)).has;

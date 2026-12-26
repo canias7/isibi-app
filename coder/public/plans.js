@@ -38,10 +38,15 @@
     }
     failed = why(r); if (page) draw(); return false;
   }
-  function load(fresh) { if (loading && !fresh) return loading; const p = call(fresh ? '?fresh=1' : '').then(take).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
+  // (An answer asked for before the one shown was, and slower than it, is out of date.)
+  let asked = 0, shown = 0;
+  function load(fresh) { if (loading && !fresh) return loading; const n = ++asked, p = call(fresh ? '?fresh=1' : '').then((r) => { if (n < shown) return; shown = n; return take(r); }).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
   /** Asked again now and then, while the page is used: every minute, or every ten while plans are off. */
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
   window.addEventListener('focus', () => { if (st.until > Date.now()) check(); else if (v && v.on) stale(); });
+
+  // (Back from the payment page, a browser may show this page as it was left: its buttons work again.)
+  window.addEventListener('pageshow', (e) => { if (e.persisted && st.busy) { st.busy = ''; draw(); load(true); } });
 
   // ── BUYING ── On the website the payment page takes this tab's place and comes back to /plans?paid=…; from the desktop app it opens
   // in the computer's browser, and this looks for the plan until it is there.
@@ -55,7 +60,7 @@
       if (D) { window.open(r.data.url, '_blank', 'noopener'); if (what === 'pack' || (body && body.plan)) wait(what, body.plan ? body.plan + '-' + body.every : ''); draw(); return; }
       st.busy = what; draw(); location.assign(r.data.url); return;
     }
-    st.sure = false; st.move = null; if (r.data.sent) st.sent = true; else take(r); draw();
+    st.sure = false; st.move = null; if (r.data.sent) st.sent = true; else { shown = ++asked; take(r); } draw();
   }
   const packs = () => (v && v.packs && v.packs.count) || 0;
   function wait(kind, want) { st.paid = kind === 'pack' ? 'wait-pack' : 'wait-plan'; st.want = want || ''; st.had = packs(); st.until = Date.now() + 30 * 60000; clearTimeout(st.timer); st.timer = setTimeout(check, 4000); }
@@ -119,7 +124,7 @@
     const f = st.form, box = (k, label, extra) => '<label class="pl-l" for="pl_' + k + '">' + label + '</label><input class="pl-in" id="pl_' + k + '" data-plf="' + k + '" value="' + esc(f[k] || '') + '" ' + (extra || '') + '>';
     if (st.sent) return blank('<h2>Sent</h2><p>Thanks. We’ll answer by email.</p>' + btn('unsales', 'Back to plans'));
     return '<form class="pl-form" id="plSales"><h2>Contact sales</h2><p class="pl-for">Tell us what you need and we’ll answer by email.</p>' + box('name', 'Your name', 'maxlength="100" autocomplete="name"') + box('email', 'Email to answer to', 'type="email" maxlength="200" autocomplete="email" placeholder="' + esc((window.Auth && window.Auth.email && window.Auth.email()) || '') + '"') + box('company', 'Company <small>(optional)</small>', 'maxlength="120" autocomplete="organization"') + box('people', 'How many people? <small>(optional)</small>', 'maxlength="40"') +
-      '<label class="pl-l" for="pl_message">What do you need?</label><textarea class="pl-in" id="pl_message" data-plf="message" rows="5" maxlength="4000">' + esc(f.message || '') + '</textarea>' + err() + '<div class="pl-row">' + btn('unsales', 'Cancel') + btn('send', 'Send', { main: 1 }) + '</div></form>';
+      '<label class="pl-l" for="pl_message">What do you need?</label><textarea class="pl-in" id="pl_message" data-plf="message" rows="5">' + esc(f.message || '') + '</textarea>' + err() + '<div class="pl-row">' + btn('unsales', 'Cancel') + btn('send', 'Send', { main: 1 }) + '</div></form>';
   }
   const bar = (name, x) => '<div class="pl-use"><div class="pl-uset"><b>' + name + '</b><span>' + x.used + '% used</span></div><div class="pl-bar" role="progressbar" aria-label="' + name + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + x.used + '"><i style="width:' + Math.min(100, x.used) + '%"' + (x.used >= 100 ? ' class="is-full"' : x.used >= v.notice ? ' class="is-near"' : '') + '></i></div><small>Starts again ' + esc(when(x.resetsAt)) + '</small></div>';
   /** Whose it was: each one's part of the month's limit. Together they are the number above. */

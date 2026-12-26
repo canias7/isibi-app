@@ -1735,24 +1735,30 @@ export function readMonitors(now = Date.now()) {
 }
 export const monitorSuppressed = (n) => "[" + n + " events suppressed \u2014 output rate too high. Consider using stop_job to restart this monitor with a more selective filter.]";
 export const monitorFlooded = (n, sec) => "[Monitor stopped \u2014 too much output (" + n + " events suppressed over " + sec + "s). Restart with a more selective source.]";
+/** The first `n` characters, an emoji at the cut never halved. */
+const wholeCut = (s, n) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
 /** Reads what a monitor printed since the last look into its `pending` events (the end line the log gets is never one). */
 export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {}) {
   if (!j || !j.monitor || typeof j.log !== "string" || !j.log) return 0;
-  let fd = null, got = "";
+  let fd = null, got = "", more = false;
   try {
     fd = openSync(j.log, constants.O_RDONLY | constants.O_NOFOLLOW);
     const size = fstatSync(fd).size;
     if (size > (j.readAt || 0)) {
-      const n = Math.min(MONITOR_READ, size - (j.readAt || 0));
+      // (One that ended is read to its end now: its last notice goes out with this look.)
+      const n = Math.min(j.end ? 32 * MONITOR_READ : MONITOR_READ, size - (j.readAt || 0));
       const buf = Buffer.alloc(n);
-      const r = readSync(fd, buf, 0, n, j.readAt || 0);
+      let r = readSync(fd, buf, 0, n, j.readAt || 0);
+      // (A letter of several bytes not all there yet is read whole at the next look.)
+      if (!j.end || (j.readAt || 0) + r < size) r -= utf8Partial(buf.subarray(0, r));
       j.readAt = (j.readAt || 0) + r;
+      more = j.readAt < size;
       got = buf.subarray(0, r).toString("utf8");
     }
   } catch { return 0; } finally { if (fd !== null) { try { closeSync(fd); } catch { /* gone */ } } }
   const all = (j.part || "") + got;
   const lines = all.split("\n");
-  j.part = j.end ? "" : lines.pop();
+  j.part = j.end && !more ? "" : lines.pop();
   if (j.part.length > MONITOR_PART_MAX) j.part = j.part.slice(-MONITOR_PART_MAX);
   // (The exit code the log's last line gives, for a monitor whose end was found by its group being gone, with no code: its
   // notice says Claude Code's "ended without producing output (exit 0)" with the real code. Live test, 2026-11-24.)
@@ -1774,8 +1780,8 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
   j.pending = Array.isArray(j.pending) ? j.pending : [];
   // THE EVENTS: a command's lines read together are one, each line cut at 500 characters; a WebSocket's messages one each, as
   // they came (Claude Code: "Each text frame is an event"); each cut at 3,000.
-  const cut = (ev) => (ev.length > MONITOR_EVENT_MAX ? ev.slice(0, MONITOR_EVENT_MAX) + "\n...(truncated)" : ev);
-  const evs = j.ws ? fresh.map(cut) : [cut(fresh.map((l) => { const t = l.trim(); return t.length > MONITOR_LINE_MAX ? t.slice(0, MONITOR_LINE_MAX) + "...(truncated)" : t; }).join("\n"))];
+  const cut = (ev) => (ev.length > MONITOR_EVENT_MAX ? wholeCut(ev, MONITOR_EVENT_MAX) + "\n...(truncated)" : ev);
+  const evs = j.ws ? fresh.map(cut) : [cut(fresh.map((l) => { const t = l.trim(); return t.length > MONITOR_LINE_MAX ? wholeCut(t, MONITOR_LINE_MAX) + "...(truncated)" : t; }).join("\n"))];
   // THE BUCKET: 10 at once, one more every 2 seconds.
   const b = j.bucket || (j.bucket = { tokens: MONITOR_BUCKET, at: now });
   const refill = Math.floor((now - b.at) / MONITOR_REFILL_MS);
@@ -3003,17 +3009,21 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     const toBackground = async (byUser) => {
       if (answered || moving) return false;
       moving = true;
+      // (Its folder made first: what the command printed while it was being made, with nobody reading, was lost.)
+      if (!spill) await mkdir(bgDir, { recursive: true }).catch(() => {});
+      if (answered) return false;
       let log = spill && spillPath && spillPath !== "-" ? spillPath : join(bgDir, "bg-" + (++bgCount) + ".log");
       try {
         BG_PROCS.delete(p.pid); BG_PROCS.set(p.pid, proc); if (BG_PROCS.size > 500) for (const [k, x] of BG_PROCS) if (x.closed) { BG_PROCS.delete(k); break; }
         p.stdout.removeAllListeners("data"); p.stderr.removeAllListeners("data");
         let w = spill;
         if (!w) {
-          await mkdir(bgDir, { recursive: true });
           // A new plain file, never through a link someone left there.
           const fd = openSync(log, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
           w = createWriteStream(null, { fd });
-          w.write(spillDir ? Buffer.concat(early) : Buffer.concat([Buffer.from(out), leftover()]));
+          const first = spillDir ? Buffer.concat(early) : Buffer.concat([Buffer.from(out), leftover()]);
+          // (The folder line, too, of one whose shell has ended while what it left with `&` runs on.)
+          w.write(nonce ? Buffer.from(first.toString("latin1").replace(new RegExp("\\x1eCODER-CWD-" + nonce + ":[^\\n]*\\n"), ""), "latin1") : first);
         }
         // (Coder's own folder line, which the command's shell prints as it exits, `nonce`'s: kept out of the output file of a
         // command moved to the background, which Coder reads with read. Live test of bash, 2026-12-21: the file ended with

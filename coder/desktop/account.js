@@ -114,15 +114,28 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     const c = SI.digitsOf(code);
     if (c.length !== SI.CODE_LEN) return { error: "Enter the 6-digit code from your authenticator app." };
     const d = trust ? device() : null;
-    const s = session;
+    let s = null;
+    const ask = async () => { s = session; return post("/api/auth/mfa/verify", { code: c, ...(d ? { trust: { key: d.pub } } : {}) }, { token: s.access_token, proof: s.proof }); };
     try {
-      const r = await post("/api/auth/mfa/verify", { code: c, ...(d ? { trust: { key: d.pub } } : {}) }, { token: s.access_token, proof: s.proof });
+      // (The step may have waited for hours: its token is renewed first, and once more when it is refused.)
+      await refresh();
+      if (!session) return { error: "Sign in again.", restart: true };
+      let r;
+      try { r = await ask(); }
+      catch (err) {
+        if (!err || err.status !== 401) throw err;
+        await refresh(s.access_token);
+        if (!session) return { error: "Sign in again.", restart: true };
+        if (session === s) return { error: "Sign-in could not be checked. Try again in a minute." };
+        r = await ask();
+      }
       const n = fromWorker(r, s.name);
       if (!n) return { error: "Sign-in didn't finish. Try again." };
       if (d && typeof r.trust === "string" && r.trust) { d.trust[n.user.id] = r.trust; saveDevice(d); }
       set(n, "in");
       return { ok: true };
     } catch (err) {
+      if (err && err.status === 409 && session) { set({ ...session, mfa: false }, "in"); return { ok: true }; } // (turned off elsewhere meanwhile: no code is needed)
       if (err && err.status === 401) set(null, "out"); // (the session itself ended: sign in again)
       return fail(err);
     }

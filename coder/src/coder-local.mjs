@@ -11,6 +11,7 @@
 //    and only xAI's answer goes back.
 // 3. A LOCAL CHAT'S RECORD: made marked where: "local", with the computer's id and name and the folder; its steps saved by the
 //    page after each turn (local-save), the same events and messages files as a cloud chat's.
+import { bodyUpTo } from "./host-cloud.mjs";
 import { localWork } from "./team-chats.mjs";
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { cacheKeyFor, MODEL_BODY_MAX, modelCallBody } from "./coder-model-gate.mjs";
@@ -192,8 +193,8 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   // (THE CALL AS ITS BYTES, 2026-12-18, as Coder's machine's route has done since 2026-11-14 (coder-model-gate.mjs
   //  modelCallBody): never made a string nor parsed whole, and only the fields the runner sends go on to xAI. Checked before
   //  the day's count, so a call that is refused is not counted.)
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > MODEL_BODY_MAX) return err("that AI call is too large", 413);
+  const body = await bodyUpTo(request, MODEL_BODY_MAX);
+  if (!body) return err("that AI call is too large", 413);
   const models = new Set([...CODER_MODELS.map((m) => m.id), coderModel(env)]);
   const made = modelCallBody(body, { models, cacheKey: await cacheKeyFor(uid + "/" + chat) });
   if (made.error) return err(made.error, made.status);

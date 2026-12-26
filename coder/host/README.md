@@ -124,7 +124,7 @@ sudo ./install.sh               # users, folders and services; starts nothing
 
 Sizes are kept by kind of computer: `{ "machines": { "gloopy": { "memoryMb": 6144 }, "coder": { "memoryMb": 12288 } } }`. A kind
 that is `false` is not made here: `{ "machines": { "coder": false } }`. A total smaller than one computer of a kind also means none. After changing a size or
-`maxComputers`, run `sudo gloopy-host install`.
+`maxComputers`, run `sudo gloopy-host install`. After making `maxComputers` smaller, computers that were made already keep their place.
 
 Two secrets go into `/etc/gloopy/secrets.env` (`sudo nano /etc/gloopy/secrets.env`). Make each with
 `openssl rand -hex 32`. Never send them to anybody, in a chat either.
@@ -237,7 +237,8 @@ Everything goes on by itself once there is room.
 
 **Backups on another disk.** Put `"backupDir": "/mnt/d/gloopy-backups"` and `"backupHour": 4` in `host.json` for a copy each
 night (seven are kept). Then let the program write there: `sudo systemctl edit gloopy-host`, and add `[Service]` and
-`ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks. The copies of computers that are put
+`ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks. It is made only while
+twice `diskHardFloorGb` stays free, so that it never fills the disk the computers are on. The copies of computers that are put
 away (`/var/lib/gloopy/away`) are their only ones on this machine; the nightly backup copies them too.
 When the disk is not connected, no copy is made (never into its empty folder), and `health` says so.
 

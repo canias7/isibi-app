@@ -7,6 +7,7 @@
 //   paid / failed / cancelled
 // The choices and limits are looked at HERE, at each step, by what is written down: nothing the AI says can skip them. A saved card
 // goes to Mate's computer only for a record that is `ready` (gloopy-desktop.mjs vaultAnswer).
+import { bodyUpTo } from "./host-cloud.mjs";
 import { readJson, getJson, putJson, updateJson } from "./coder-store.mjs";
 import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
 
@@ -208,8 +209,8 @@ export async function servePic(env, sig, enc, { fetchFn = fetch } = {}) {
       const r = await fetchFn(url, { redirect: "manual", headers: { accept: "image/avif,image/webp,image/png,image/jpeg,image/gif" }, signal: AbortSignal.timeout(10_000) });
       if (r.status >= 300 && r.status < 400) { url = new URL(r.headers.get("location") || "", url).href; continue; }
       const type = String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-      if (!r.ok || !PIC_TYPES.test(type) || Number(r.headers.get("content-length") || 0) > PIC_MAX) return nope();
-      const b = await r.arrayBuffer(); if (!b.byteLength || b.byteLength > PIC_MAX) return nope();
+      if (!r.ok || !PIC_TYPES.test(type)) return nope();
+      const b = await bodyUpTo(r, PIC_MAX); if (!b || !b.length) return nope();
       return new Response(b, { status: 200, headers: { "content-type": type, "cache-control": "public, max-age=604800, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "cross-origin-resource-policy": "same-origin" } });
     }
   } catch { /* no picture */ }

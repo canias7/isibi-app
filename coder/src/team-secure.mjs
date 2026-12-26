@@ -246,7 +246,7 @@ function ssoDrop(s, { by }, now) {
  * all read from the sign-in service by the server. `sid`: the session that gets the pass. `link`: the { uid, email } already signed in
  * that asked for it, or null for a sign-in of its own.
  */
-function ssoIn(s, { provider, uid, sub, email, sid, link, place, name }, now) {
+function ssoIn(s, { provider, uid, sub, email, sid, link, place, name, last }, now) {
   const c = read(s), S = c.sso, mail = cleanEmail(email);
   if (!s.id || s.deleted) return no("gone");
   if (!S.on || S.provider !== provider) return no("ssooff");
@@ -269,13 +269,13 @@ function ssoIn(s, { provider, uid, sub, email, sid, link, place, name }, now) {
     const before = Object.values(s.people).filter((x) => x.removed && (x.was === sub || (x.email && x.email === mail)));
     if (!inv && before.length) return refuse("removed");
     if (!inv && !S.join) return refuse("invite");
-    if (!WORKS.has(teamState(s, now))) return no("unpaid");
+    if (!WORKS.has(teamState(s, now))) return refuse("unpaid");
     roll(s, now);
     if (active(s).length + waiting(s, now).length + (inv ? 0 : 1) > TEAM.max) return refuse("full");
     // (Their seat, as when an invite is accepted: a free one, or one paid for first, which the Owner said yes to with the invite or
     // with "join by themselves". `need`: what to pay for.)
     const kind = inv ? inv.kind : JOIN_KIND, seats = s.free ? 0 : s.paid.n[kind] || 0;
-    if (!s.free && taken(s)[kind] >= seats) return { ...no("seat"), need: { ...s.paid.n, [kind]: seats + 1 } };
+    if (!s.free && taken(s)[kind] >= seats) return { ...(last ? refuse("seat") : no("seat")), need: { ...s.paid.n, [kind]: seats + 1 } };
     // (Asked back by an invite and the same person by the company's own id: their place is as they left it.)
     const old = before.find((x) => x.was === sub);
     // (Another person at the same company account before: their record and place stay apart, under a name of their own.)

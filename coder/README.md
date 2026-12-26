@@ -5066,7 +5066,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
 Pro, Max, Ultra and Ultra Max, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
 tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
-`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
+`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
 `pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, ultramax_month=…, ultramax_year=…, pack=price_…`; a team adds `team_standard_month`,
 `team_standard_year`, `team_premium_month`, `team_premium_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
@@ -5176,7 +5176,7 @@ of 1 MB, so any stretch can be asked for (`Range`).
 - **A search** opens messages one by one, at most 10,000 (or 8 MB) for one question; the page asks on from `next`.
 
 **@ calls the writer's own Mates only**, by the names they gave them; `@Coder` is only text. The Mate gets the message and those before it in its chain
-of replies (at most 20), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
+of replies (at most 20, and at most `askMax` characters: the start is left out and that is said; at most three Mates for one message), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
 chat. In that Mate chat, a Premium reader sees "Part of a private conversation" in place of the others' lines (`withoutLines`).
 
 | File | What it does |
@@ -5189,7 +5189,7 @@ chat. In that Mate chat, a Premium reader sees "Part of a private conversation" 
 | `src/messages-notify.mjs` | who is told of what; do not disturb |
 | `public/messages.js`, `public/messages.css` | the place, its list, the chat |
 
-Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs` (scripted answers, no AI call). The guide's part is in
+Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs`, `test/hunt-5-*.test.mjs` (every limit, and what was found on 2026-12-26; scripted answers, no AI call). The guide's part is in
 `docs.html` in a comment, to be shown when it is turned on.
 
 **What it costs in a month**, by Cloudflare's price pages read on 2026-12-25

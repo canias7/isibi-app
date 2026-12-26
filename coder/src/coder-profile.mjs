@@ -9,6 +9,9 @@
 //   POST   /api/coder/profile/photo    the photo's bytes (image/jpeg, image/png or image/webp, 200 KB at most)
 //   DELETE /api/coder/profile/photo    removes it (the letter shows again)
 
+import { bodyUpTo } from "./host-cloud.mjs";
+import { updateJson } from "./coder-store.mjs";
+
 export const PROFILE_NAME_MAX = 40;
 export const PHOTO_MAX = 200 * 1024;
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -42,7 +45,8 @@ async function readMe(bucket, uid) {
   if (!o) return {};
   try { const v = JSON.parse(await o.text()); return v && typeof v === "object" ? v : {}; } catch { return {}; }
 }
-const writeMe = (bucket, uid, me) => bucket.put(meKey(uid), JSON.stringify(me), { httpMetadata: { contentType: "application/json" } });
+/** Changed as it is at that moment, in one conditional write: a name and a photo saved at once are both kept. */
+const changeMe = async (bucket, uid, fn) => (await updateJson(bucket, meKey(uid), (cur) => { const me = cur && typeof cur === "object" ? { ...cur } : {}; fn(me); return me; })).value;
 const shown = (me) => ({ ok: true, name: typeof me.name === "string" ? me.name : "", photo: !!me.photoAt, photoAt: Number(me.photoAt) || 0 });
 
 export async function profileRoute(request, bucket, uid, parts) {
@@ -53,9 +57,7 @@ export async function profileRoute(request, bucket, uid, parts) {
     let body; try { body = await request.json(); } catch { return json({ error: "Send the name as JSON." }, 400); }
     const c = checkName(body && body.name);
     if (c.error) return json({ error: c.error }, 400);
-    const me = await readMe(bucket, uid);
-    if (c.name) me.name = c.name; else delete me.name;
-    await writeMe(bucket, uid, me);
+    const me = await changeMe(bucket, uid, (x) => { if (c.name) x.name = c.name; else delete x.name; });
     return json(shown(me));
   }
   if (parts.length !== 2 || parts[1] !== "photo") return json({ error: "not found" }, 404);
@@ -70,23 +72,17 @@ export async function profileRoute(request, bucket, uid, parts) {
   }
   if (m === "DELETE") {
     await bucket.delete(photoKey(uid));
-    const me = await readMe(bucket, uid);
-    delete me.photoAt;
-    await writeMe(bucket, uid, me);
+    const me = await changeMe(bucket, uid, (x) => { delete x.photoAt; });
     return json(shown(me));
   }
   if (m !== "POST") return json({ error: "method" }, 405);
   const said = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!PHOTO_TYPES.includes(said)) return json({ error: "The photo must be a JPEG, PNG or WebP picture." }, 415);
-  const len = Number(request.headers.get("content-length"));
-  if (len > PHOTO_MAX) return json({ error: "The photo is too big: 200 KB at most." }, 413);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await bodyUpTo(request, PHOTO_MAX);
+  if (!bytes) return json({ error: "The photo is too big: 200 KB at most." }, 413);
   if (!bytes.length) return json({ error: "The photo is empty." }, 400);
-  if (bytes.length > PHOTO_MAX) return json({ error: "The photo is too big: 200 KB at most." }, 413);
   if (sniffImage(bytes) !== said) return json({ error: "That file isn't the picture it says it is." }, 415);
   await bucket.put(photoKey(uid), bytes, { httpMetadata: { contentType: said } });
-  const me = await readMe(bucket, uid);
-  me.photoAt = Date.now();
-  await writeMe(bucket, uid, me);
+  const me = await changeMe(bucket, uid, (x) => { x.photoAt = Date.now(); });
   return json(shown(me));
 }
