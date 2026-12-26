@@ -9366,11 +9366,13 @@
       const fr = new FileReader();
       img.onload = () => {
         const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
         let type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        let url = c.toDataURL(type, 0.85);
-        if (url.length > 1_900_000) { type = 'image/jpeg'; url = c.toDataURL(type, 0.7); }
+        // (A JPEG has no see-through parts: they came out black, a dark logo with them. White is put behind the picture.)
+        const jpeg = (q) => { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+        let url = type === 'image/jpeg' ? jpeg(0.85) : c.toDataURL(type);
+        if (url.length > 1_900_000) { type = 'image/jpeg'; url = jpeg(0.7); }
         done(url.length > 1_990_000 ? { error: 'size' } : { type, url, data: url.split(',')[1] });
       };
       img.onerror = () => done({ error: 'decode' });
