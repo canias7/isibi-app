@@ -28,7 +28,7 @@ const plain = (s) => String(s || "").replace(/\[\[/g, "[ [").replace(/\]\]/g, "]
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), low = (s) => String(s || "").toLowerCase();
 /** @name in a text, as a whole name. */
 export const atName = (n, flags = "giu") => new RegExp("(^|[^\\p{L}\\p{N}@])@" + esc(n) + "(?![\\p{L}\\p{N}])", flags);
-const noCode = (t) => String(t || "").replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
+export const noCode = (t) => String(t || "").replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
 /**
  * WHICH OF THEIR MATES A MESSAGE CALLS. `own`: the writer's Mates ({ id, name, shape, local }); `picked`: those they chose from the
  * list; `people`: the names in the chat; `others`: teammates' Mates that have answered in it ({ name, uid }). → { call: [Mate],

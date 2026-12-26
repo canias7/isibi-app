@@ -54,3 +54,7 @@ run("five of one’s Mates in a message: three are asked, and the writer is told
   const r = await L.say(all, n.map((x) => "@" + x).join(" ") + " look"), asked = r.d.ais.map((x) => x.ai.name); assert.equal(asked.length, 3);
   assert.deepEqual((r.d.quiet || []).map((q) => [q.why, q.name]).sort(), n.filter((x) => !asked.includes(x)).map((x) => ["many", x]).sort());
 });
+run("everyone’s name in code, or as the start of a longer word, tells nobody", async (w) => {
+  const { A, L } = await shop(w), all = await A.all(), l = await L.line({ vis: false }), told = () => l.of("msg").at(-1).tell === true;
+  for (const [x, is] of [["use `@everyone` there", false], ["```\n@everyone\n```", false], ["@allé", false], ["@everyone hi", true], ["(@all)", true]]) { await A.say(all, x); assert.equal(told(), is, x); }
+});

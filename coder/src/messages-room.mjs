@@ -15,7 +15,7 @@
 import { team } from "./team-ledger.mjs";
 import { memberNow, mayWrite, PlaceStop, PLACE_WORDS, TEAM_ID } from "./team-place.mjs";
 import { M, RATES, cleanText, cleanGroup, fileKey, picKey, shareKey, roomDir } from "./messages-config.mjs";
-import { called, askText, sendAsk, lookAsk, stopAsk } from "./messages-ai.mjs";
+import { called, askText, noCode, sendAsk, lookAsk, stopAsk } from "./messages-ai.mjs";
 import { quietNow, cleanQuiet, pushTo } from "./messages-notify.mjs";
 import { attachName } from "./coder-attach.mjs";
 import { sealer, SealStop, MARK, AT, openFile } from "./messages-seal.mjs";
@@ -322,8 +322,8 @@ export class MessagesRoom {
   namedIn(text, seats, mates = []) {
     const out = new Set();
     if (!text.includes("@")) return out;
-    if (/(^|[^\w@])@(everyone|channel|all)(?!\w)/i.test(text)) for (const s of seats) out.add(s.uid);
-    let left = text;
+    if (/(^|[^\p{L}\p{N}_@])@(everyone|channel|all)(?![\p{L}\p{N}_])/iu.test(noCode(text))) for (const s of seats) out.add(s.uid);
+    let left = noCode(text);
     const not = new Set(mates.map((m) => m.name.toLowerCase())), l = seats.map((s) => ({ uid: s.uid, name: this.named(s.uid).toLowerCase() })).filter((x) => x.name && !not.has(x.name));
     for (const n of [...new Set(l.map((x) => x.name))].sort((a, b) => b.length - a.length)) { const re = new RegExp("(^|[^\\p{L}\\p{N}@])@" + esc(n) + "(?![\\p{L}\\p{N}])", "giu"), was = left; left = left.replace(re, "$1 "); if (left !== was) for (const x of l) if (x.name === n) out.add(x.uid); }
     return out;
