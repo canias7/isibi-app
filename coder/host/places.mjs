@@ -108,7 +108,7 @@ export function makePlaces({ config, driver, store, data, lives, alone, record, 
     for (const m of candidates(ms)) if (await park(m)) return true;
     if (ms === undefined) for (const m of turns()) { turning = m.id; try { if (await park(m)) return true; } finally { turning = ""; } }
     // (Work that was never saved keeps a computer's place. The one unused for longest is woken once a day, so that the website can save it.)
-    const t = now(), m = canCopy() && all().filter((x) => x.slot > 0 && x.made && !x.leaving && x.quiet !== "yes" && !lives.has(x.id) && t - usedAt(x) >= config.awayAfterMinutes * 60_000 && !(t - (x.nudgedAt || 0) < DAY)).sort((a, b) => usedAt(a) - usedAt(b))[0];
+    const t = now(), m = canCopy() && all().filter((x) => x.slot > 0 && x.made && !x.leaving && sizeOf(x.id) && x.quiet !== "yes" && !lives.has(x.id) && t - usedAt(x) >= config.awayAfterMinutes * 60_000 && !(t - (x.nudgedAt || 0) < DAY)).sort((a, b) => usedAt(a) - usedAt(b))[0];
     if (m && nudge(m.id)) { m.nudgedAt = t; log(m.name + " is woken to see that its work is saved: its place is wanted"); save(); }
     return false;
   })().finally(() => { making = null; }));
