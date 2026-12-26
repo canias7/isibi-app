@@ -5,7 +5,7 @@ import { fakeBucket, pageOf, ANA, BO } from "./hunt-2-fake.mjs";
 import { commentChange, COMMENT_MAX, THREADS_MAX, REPLIES_MAX } from "../src/coder-artifact-comments.mjs";
 import { STATE_KEYS_MAX, STATE_VALUE_MAX, STATE_BYTES_MAX, SAMPLE_INPUT_MAX, MCP_PER_HOUR } from "../src/coder-artifact-live.mjs";
 import { makeInvite, readInvites, setPerson, readShare, rememberPerson, INVITES_MAX, SHARE_MAX } from "../src/coder-artifact-share.mjs";
-import { dbChange, DB_DOC_MAX, DB_DOCS_MAX, DB_BYTES_MAX } from "../src/gloopy-pages.mjs";
+import { dbChange, dbPass, serveArtifactDb, DB_DOC_MAX, DB_DOCS_MAX, DB_BYTES_MAX } from "../src/gloopy-pages.mjs";
 import { BATCH_MAX } from "../src/coder-artifact-db.mjs";
 
 test("comments: their length, how many, and the replies under one", async () => {
@@ -67,4 +67,13 @@ test("a question to Coder, and a viewer's connectors, in an hour", async () => {
   const mcp = (op) => fx.call(BO, "page-cap/LINK", { cap: "mcp", op, args: { server: "Linear", tool: "list_issues" } }, deps); await mcp("approve");
   let ok = 0, r; for (let i = 0; i < MCP_PER_HOUR + 1; i++) { r = await mcp("call"); if (r.status === 200) ok++; }
   assert.equal(ok, MCP_PER_HOUR); assert.equal(r.status, 429); assert.match(r.data.error, /120 times/);
+});
+
+test("the database by its signed address: too much sent at once is said to be too much, and exactly at the limit is taken", async () => {
+  const fx = await pageOf({ db: { rules: [{ path: "rows", read: "view", write: "view" }] } }), k = await dbPass(fx.env, "u1", fx.id);
+  const send = async (method, q, body) => { const url = new URL("https://gofarther.dev/api/coder/artifact-db/u1/" + fx.id + "?k=" + k + q), r = await serveArtifactDb(new Request(url, { method, body }), fx.env, fx.bucket, "u1", fx.id, url); return { status: r.status, ...(await r.json()) }; };
+  const row = (n) => JSON.stringify({ t: "x".repeat(n - 8) }), put = (n) => send("PUT", "&collection=rows&doc=a", row(n));
+  assert.equal((await put(DB_DOC_MAX)).status, 200);
+  for (const n of [DB_DOC_MAX + 1, DB_DOC_MAX + 2, DB_BYTES_MAX * 3]) { const r = await put(n); assert.equal(r.status, 400); assert.match(r.error, /at most 64 KB/, n + " bytes"); }
+  const r = await send("POST", "", JSON.stringify({ op: "batch", writes: [{ op: "set", collection: "rows", doc: "b", data: { t: "x".repeat(DB_BYTES_MAX) } }] })); assert.equal(r.status, 413); assert.match(r.error, /at most 1 MB/);
 });

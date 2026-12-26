@@ -53,6 +53,7 @@ export const ARTIFACT_CSP = [
 import { placeShut } from "./team-place.mjs";
 import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath, dbConfigProblem, rulesOf, dbRuleGate, readableDocs } from "./coder-artifact-db.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { bodyUpTo } from "./host-cloud.mjs";
 import { withLive } from "./mate-live.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
@@ -381,12 +382,15 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   if (request.method === "GET") r = gate({ op: doc ? "get" : "list", collection, doc }).empty ? { ok: true, doc: null } : await dbChange(bucket, uid, id, { op: doc ? "get" : "list", collection, doc });
   else if (request.method === "DELETE") { const g = gate({ op: "delete", collection, doc }); r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, { op: "delete", collection, doc }); }
   else if (request.method === "PUT") {
-    const raw = (await request.text()).slice(0, DB_DOC_MAX + 1);
-    let data = null; try { data = JSON.parse(raw); } catch { data = null; }
+    const raw = await bodyUpTo(request, DB_BYTES_MAX);
+    if (!raw) return dbAnswer({ error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" }, 400);
+    let data = null; try { data = JSON.parse(new TextDecoder().decode(raw)); } catch { data = null; }
     const g = gate({ op: "set", collection, doc });
     r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, { op: url.searchParams.get("merge") ? "update" : "set", collection, doc, data });
   } else if (request.method === "POST") {
-    let b = null; try { b = JSON.parse((await request.text()).slice(0, DB_BYTES_MAX + 1)); } catch { b = null; }
+    const raw = await bodyUpTo(request, DB_BYTES_MAX);
+    if (!raw) return dbAnswer({ error: "one call takes at most 1 MB" }, 413);
+    let b = null; try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { b = null; }
     if (!b || (b.op !== "query" && b.op !== "batch")) return dbAnswer({ error: "POST takes { op: query | batch }" }, 400);
     if (isPrivatePath(b.collection) || (Array.isArray(b.writes) && b.writes.some((w) => w && isPrivatePath(w.collection)))) return dbAnswer({ error: "not found" }, 404);
     readCol = b.collection;
