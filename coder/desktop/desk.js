@@ -43,9 +43,9 @@ function parseJsonc(text) {
     if (c === '"') { let j = i + 1; while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1; out += s.slice(i, j + 1); i = j + 1; }
     else if (c === "/" && s[i + 1] === "/") { while (i < s.length && s[i] !== "\n") i++; }
     else if (c === "/" && s[i + 1] === "*") { const e = s.indexOf("*/", i + 2); i = e < 0 ? s.length : e + 2; }
-    else { out += c; i++; }
+    else { if (c === "}" || c === "]") out = out.replace(/,\s*$/, ""); out += c; i++; } // (a trailing comma, never one inside a string)
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+  return JSON.parse(out);
 }
 
 const LOCALHOST = (h) => h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "[::1]" || h === "::1";
