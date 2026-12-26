@@ -124,5 +124,5 @@ test("HS9 a phone opens ready to type, not on the list; its arrow shows the list
 });
 test("HS10 the phone app's own Back: the empty screen leads to the list, the list leaves the app", skip, async () => {
   const x = await at({ ...PHONE, ua: ANDROID_UA, start: "/gloopy", init: shell() }), { p } = x, back = async () => { await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); await p.waitForTimeout(200); }, left = () => p.evaluate(() => window.__native.of("App.minimizeApp").length);
-  await p.waitForSelector(HOME); await back(); assert.deepEqual([await p.evaluate(() => window.gfPhoneUI.listOpen()), await left()], [true, 0]); await back(); assert.equal(await left(), 1); await x.end();
+  await home(p); await back(); assert.deepEqual([await p.evaluate(() => window.gfPhoneUI.listOpen()), await left()], [true, 0]); await back(); assert.equal(await left(), 1); await x.end();
 });
