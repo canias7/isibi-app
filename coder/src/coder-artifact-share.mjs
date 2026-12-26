@@ -88,7 +88,9 @@ export async function roleOf(bucket, owner, id, uid) {
 /** Invite, change or remove someone (role "" removes): -> { ok, people } | { error }. */
 export async function setPerson(env, bucket, owner, id, who, role, now = Date.now()) {
   if (role && !ROLES.includes(role)) return { error: "A role is viewer, commenter or editor." };
-  const p = await findPerson(env, bucket, who);
+  // (Someone already on the page is found there, 2026-12-26: they stayed on it for good once they could not be invited any more.)
+  const w = String(who || "").trim().toLowerCase().replace(/^@/, ""), here = (await readShare(bucket, owner, id)).filter((x) => x.email === w || (!w.includes("@") && String(x.name || "").toLowerCase() === w));
+  const p = here.length === 1 ? here[0] : await findPerson(env, bucket, who);
   if (p.error) return p;
   if (p.uid === owner) return { error: "That is you: you own this page." };
   let next = [], full = false;
