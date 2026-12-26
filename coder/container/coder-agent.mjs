@@ -8497,6 +8497,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       // (Mate's own tools: a list or an object where words are meant would be shown and used as "[object Object]". 2026-12-25.)
       if (offered && offered.has(c.name)) {
         const own2 = tools.find((t) => t && t.function && t.function.name === c.name), props = (own2 && own2.function.parameters && own2.function.parameters.properties) || {};
+        // (A value it may leave out, given as null, is one it left out: it had been refused, or taken for the word "null". 2026-12-26.)
+        const must = (own2 && own2.function.parameters && own2.function.parameters.required) || [];
+        if (c.args && typeof c.args === "object" && Object.keys(c.args).some((k) => c.args[k] === null && props[k] && !must.includes(k))) c.args = Object.fromEntries(Object.entries(c.args).filter(([k, v]) => v !== null || !props[k] || must.includes(k)));
         const wrong = Object.keys(props).find((k) => props[k] && props[k].type === "string" && c.args[k] !== null && typeof c.args[k] === "object");
         if (wrong) { reply("error: " + wrong + " must be text"); continue; }
       }

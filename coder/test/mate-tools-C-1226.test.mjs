@@ -167,3 +167,11 @@ test("TC12 every tool of every connected app can be used, also with many: found 
   const said = t.asked[0].tools.find((x) => x.function.name === "connector_search").function.description, names = (said.match(/mcp__\w+/g) || []).length; assert.equal(names, 180);
   assert.match(searchTool(Array.from({ length: 900 }, (_, i) => ({ name: "mcp__a__tool_" + i, label: "A: tool_" + i }))).function.description, /\(and \d+ more: look for them by words\)/);
 });
+
+test("TC13 a value left out as null is left out for every tool of Mate's, one it must give is still asked for; web_fetch names what a Mate has", async () => {
+  const find = async () => say("FOUND"), go = (name, args) => job([use(name, args), say("ok")], { send: find, vault: { edit: async (x) => ({ ok: true, login: { site: x.site, username: "ana", nickname: x.nickname || "", hint: x.hint || "" }, x }) } }, { tools: [...GLOOPY_TOOLS] });
+  let t = await go("web_search", { query: "lamps", allowed_domains: null, blocked_domains: null }); assert.match(t.reply(), /^Web search results for query: "lamps"/);
+  t = await go("web_fetch", { url: "https://a.example/", prompt: null }); assert.match(t.reply(), /`prompt`/);
+  t = await go("web_search", { query: "lamps", allowed_domains: "a.example" }); assert.match(t.reply(), /expected as `array`/);
+  const f = GLOOPY_TOOLS.find((x) => x.function.name === "web_fetch").function.description; assert.match(f, /use your browser, where the owner is signed in/); assert.doesNotMatch(f, /`gh`/);
+});
