@@ -19280,7 +19280,7 @@
   function deskFiles(open, file) {
     const p = S.project; if (!deskOk(p)) return;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     F.open = open === undefined ? !F.open : !!open;
     if (F.open) {
       deskOnly('files');
@@ -19301,9 +19301,10 @@
     deskSidePaint();
     return list;
   }
-  async function deskFileShow(file) {
+  async function deskFileShow(file, drop) {
     const p = S.project, F = S.desk.fl; if (!F) return;
     if (F.ed && F.ed.timer) await feSave(); // (an edit waiting for Auto save is saved first)
+    if (!drop) feKeep(F);
     F.ed = null;
     F.file = file; F.view = null; F.menu = false; F.pic = null; F.asText = false; F.full = false;
     // (The file's folders open, so it shows in the tree.)
@@ -19314,7 +19315,7 @@
     if (F.file !== file || F.folder !== p.folder) return;
     F.view = got; picMake(F);
     // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
-    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
+    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { folder: p.folder, file, base: v.text, text: v.text, dirty: false, st: '', ...feKept(F, p.folder, file, v.text) } : null; deskSidePaint(); }
   }
   /** The file shown, read again after a turn (Coder may have changed it), unless you are in the middle of an edit. */
   async function deskFileAgain() {
@@ -19448,7 +19449,7 @@
       if (a === 'fe-save') return feSave();
       if (a === 'fe-cancel') { if (F.ed) { F.ed.text = F.ed.base; F.ed.dirty = false; F.ed.st = ''; } return deskSidePaint(); }
       if (a === 'fe-over') return feSave(true);
-      if (a === 'fe-discard') return deskFileShow(F.file);
+      if (a === 'fe-discard') return deskFileShow(F.file, true);
       if (a === 'open-menu') { F.menu = !F.menu; deskSidePaint(); if (F.menu && !S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } deskSidePaint(); } return; }
       if (a === 'open-app') { F.menu = false; deskSidePaint(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.dkV, file: F.file }); } catch (x) { S.error = deskErr(x); draw(); } }
     });
@@ -19505,7 +19506,7 @@
   async function deskCodeFile(text) {
     const p = S.project; if (!deskOk(p)) return false;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     const list = F.list || await deskFilesLoad();
     const f = deskMatchFile(list, text);
     if (f) deskFiles(true, f);
@@ -19527,18 +19528,30 @@
     return '<div class="cd-fv-code cd-fe" style="min-height:' + (n * 24 + 14) + 'px"><div class="cd-fe-rows">' + feRowsHTML(E.text, ch) + '</div>' +
       '<textarea class="cd-fe-ta" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit ' + esc(nm) + '" style="height:' + (n * 24 + 14) + 'px">' + esc(E.text) + '</textarea></div>';
   }
-  async function feSave(force) {
-    const p = S.project, F = S.desk && S.desk.fl, E = F && F.ed; if (!E || !deskOk(p)) return;
+  // EDITS NOT SAVED YET ARE KEPT (this page's life) when another file or another chat's folder is shown: they were dropped without a
+  // word with Auto save off, or when the file had changed on disk. They are back in the editor when the file is opened again.
+  function feKeep(F) { const E = F.ed; if (E && E.dirty && !E.timer) (F.kept = F.kept || new Map()).set(E.folder + '\n' + E.file, { text: E.text, base: E.base }); }
+  function feKept(F, folder, file, now) {
+    const k = folder + '\n' + file, x = F.kept && F.kept.get(k); if (!x) return {};
+    F.kept.delete(k);
+    return x.text === now ? {} : { text: x.text, base: x.base, dirty: true, conflict: x.base !== now };
+  }
+  /** The Files pane goes to another chat's folder. (Its edit waiting for Auto save is still saved, in its own folder: feSave.) */
+  function feFolder(F, folder) { feKeep(F); Object.assign(F, { list: null, file: '', view: null, dirs: Object.create(null), q: '', ed: null }); F.folder = folder; }
+  // (`E`: the edit to save, in the folder its file was opened from. It was the open chat's folder, so an edit typed just before
+  // another chat was opened went to that chat's copy of the file, or nowhere.)
+  async function feSave(force, E = S.desk && S.desk.fl && S.desk.fl.ed) {
+    const F = S.desk && S.desk.fl; if (!E || !DESKTOP_DESK) return;
     clearTimeout(E.timer); E.timer = 0;
     if (!force && E.text === E.base) return;
     const text = E.text; E.st = 'Saving…'; feStatus();
     try {
-      const r = await DESKTOP_DESK.fileWrite({ folder: p.folder, file: E.file, text, expect: E.base, force: !!force });
-      if (r && r.changed) { E.conflict = true; E.st = ''; return deskSidePaint(); }
+      const r = await DESKTOP_DESK.fileWrite({ folder: E.folder, file: E.file, text, expect: E.base, force: !!force });
+      if (r && r.changed) { E.conflict = true; E.st = ''; if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); return deskSidePaint(); }
       E.base = text; E.conflict = false; E.st = 'Saved'; E.dirty = E.text !== E.base;
-      if (F.view && F.file === E.file) F.view = { ...F.view, text, lines: text.split('\n').length };
-      deskSidePaint(); deskChgLoad();
-    } catch (x) { E.st = deskErr(x); deskSidePaint(); }
+      if (F.view && F.ed === E) F.view = { ...F.view, text, lines: text.split('\n').length };
+      deskSidePaint(); if (deskOk(S.project)) deskChgLoad();
+    } catch (x) { E.st = deskErr(x); if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); deskSidePaint(); }
   }
   function feStatus() { const s = document.querySelector('#cdSidePane .cd-fe-st'); if (s && S.desk.fl && S.desk.fl.ed) s.textContent = S.desk.fl.ed.st || ''; }
   function feInput(ta) {
@@ -19550,7 +19563,7 @@
       const rows = ta.parentNode.querySelector('.cd-fe-rows'); if (rows) rows.innerHTML = feRowsHTML(E.text, deskChangedMap()[F.file]);
       ta.style.height = (n * 24 + 14) + 'px'; ta.parentNode.style.minHeight = (n * 24 + 14) + 'px';
     }
-    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(), 800); feStatus(); }
+    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(false, E), 800); feStatus(); }
     else if (was !== E.dirty) deskSidePaint();
   }
 
@@ -19606,7 +19619,7 @@
     const code = t.closest('code');
     if (code && !code.closest('pre, .cd-compose, textarea, .cd-sp')) {
       const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-      if (F.folder !== S.project.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = S.project.folder; }
+      if (F.folder !== S.project.folder) feFolder(F, S.project.folder);
       return deskMatchFile(F.list || await deskFilesLoad(), code.textContent);
     }
     return '';
