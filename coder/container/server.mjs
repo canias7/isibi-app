@@ -9593,7 +9593,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         Object.assign(hereOpts, { gloopyHere: { ...hereOpts.gloopyHere, skillsRoot: skillStore.root, skillWhy: (command, x) => skillRun.skillCommandWhy(command, { ...x, store: skillStore, platform: gHere.platform }) } });
         if (skillsOf.some((s) => s.mate && s.files.length)) Object.assign(hereOpts, { tools: [...hereOpts.tools, skillRun.RUN_SKILL_TOOL], runSkill: async (a, x) => {
           const now = mateSkillsHere && typeof mateSkillsHere.list === "function" ? await mateSkillsHere.list().catch(() => null) : null;
-          return skillRun.runSkillScript(a, { ...x, skills: Array.isArray(now) ? gloopySkills(now) : skillsOf, store: { load: (s) => skillStore.load(s, skillFetch || noFetch) }, folder: gHere.folder, here: { places: gHere.places, home: gHere.home, platform: gHere.platform }, env: { ...(localEnv || process.env) }, shell: t.shell || "",
+          return skillRun.runSkillScript(a, { ...x, skills: Array.isArray(now) ? gloopySkills(now) : skillsOf, store: { load: (s) => skillStore.load(s, skillFetch || noFetch) }, folder: gHere.folder, chosenAs: gHere.dirs, here: { places: gHere.places, home: gHere.home, platform: gHere.platform }, env: { ...(localEnv || process.env) }, shell: t.shell || "",
             keep: (p, before) => { const cp = typeof localCheckpoints === "function" ? localCheckpoints(project) : null; return !!cp && cp.keep(p, before); }, ...(mateSkillsHere && mateSkillsHere.boxOpts ? { boxOpts: mateSkillsHere.boxOpts } : {}) });
         } });
       }

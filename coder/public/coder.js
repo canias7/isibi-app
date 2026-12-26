@@ -6713,6 +6713,8 @@
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
       // (Set to Never on Mate's Permissions page, 2026-12-25: not done, as the person chose; no error.)
       : GLOOPY && state === 'bad' && r && /^not done: /.test(String(r.output || '')) ? '<span class="cd-st cd-st-notrun">not done</span>'
+      // (The person's own Stop, in a Mate's chat: no error of the step's.)
+      : GLOOPY && state === 'bad' && r && /\(stopped by the owner while it ran\)$/.test(String(r.output || '')) ? '<span class="cd-st cd-st-stopped">stopped</span>'
       : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" data-tip="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
       : state === 'bad' ? '<span class="cd-st cd-st-bad"' + (r.ran === false && notRunWhy(r) ? ' data-tip="' + esc(notRunWhy(r)) + '"' : '') + '>✕ ' + (r.timedOut ? 'timed out' : autoBlockOf(r) ? 'blocked' : hookBlockOf(r) ? 'blocked by hook' : r.hookDenied === true ? 'denied by hook' : r.denied === true ? 'refused' : r.ran === false ? 'not run' : e.tool ? 'error' : 'exit ' + esc(r.code)) + '</span>' + (r.ran === false && !r.timedOut && !autoBlockOf(r) && !hookBlockOf(r) && r.hookDenied !== true && r.denied !== true ? notRunLine(r) : '')
       : state === 'bg' ? '<span class="cd-st cd-st-bg"><i></i>running</span>'
@@ -7862,7 +7864,7 @@
       // STOPPED, AND GOING ON FROM THERE (the docs, 2026-11-10; dots' Pause stops the current task, Resume continues it):
       // on Gloopy's last stop, while nothing came after it, a Resume button.
       else if (e.type === 'interrupted') { if (!GLOOPY) { closeTurn(); flush(); out.push(intrHTML(S.events, i)); } }
-      else if (e.type === 'stopped') out.push('<div class="cd-note">Stopped.' + (GLOOPY && !S.running && !S.sending && i === S.events.length - 1 ? ' <button type="button" class="cd-card-no cd-resume" data-resume="1">Resume</button>' : '') + '</div>');
+      else if (e.type === 'stopped') out.push('<div class="cd-note">Stopped.' + (GLOOPY && !S.running && !S.sending && i === S.events.length - 1 ? ' <button type="button" class="cd-card-no cd-resume" data-resume="1">Resume</button>' : '') + '</div>' + (GLOOPY ? hereUndoHTML(i) : ''));
       // (A hook's line: its warning when it ended the turn, `warn`; its statusMessage while it ran, `hookStatus`.)
       // (CODE MODE: the code behind the tool calls, a collapsed Code row, as the reference app's transcript view shows it.)
       else if (e.type === 'note' && typeof e.replCode === 'string') { flush(); out.push(replCodeHTML(e, S.events)); }
@@ -7877,7 +7879,7 @@
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
       else if (e.type === 'note' && e.wait === true) { if (waitLineHTML() && i > lastUser) out.push('<div class="cd-localnote wl-note">' + esc(e.text) + '</div>'); }
-      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
+      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>' + (GLOOPY && turnStopped(e) ? hereUndoHTML(i) : ''));
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
       else if (e.type === 'startup') return;
@@ -7978,11 +7980,13 @@
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' +
       (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" data-tip="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
+  /** The line a stopped turn ends with: the agent's own, or the page's when it ended the turn itself. */
+  const turnStopped = (e) => !!e && (e.type === 'stopped' || (e.type === 'note' && e.text === 'Stopped.'));
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
     // (ONLY THIS TURN'S FILES, owner bug 2026-12-12: a turn with no message of yours, such as one told a background job ended,
     // walked back past the turn before and showed its files again. A turn starts after your message or the last answer.)
-    while (from > 0 && events[from - 1].type !== 'user' && events[from - 1].type !== 'done') from--;
+    while (from > 0 && events[from - 1].type !== 'user' && events[from - 1].type !== 'done' && !(GLOOPY && turnStopped(events[from - 1]))) from--;
     const results = {};
     for (const e of events) if (e && e.type === 'result' && e.id) results[e.id] = e;
     const map = new Map(), n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
@@ -8039,7 +8043,7 @@
    */
   const hereUndoKey = (i) => S.project.id + ':' + Number(S.events[i].at || i);
   function hereUndoHTML(i) {
-    if (!S.project || !S.project.here || S.running || S.events.slice(i + 1).some((x) => x.type === 'user' || x.type === 'done')) return '';
+    if (!S.project || !S.project.here || S.running || S.events.slice(i + 1).some((x) => x.type === 'user' || x.type === 'done' || turnStopped(x))) return '';
     const files = turnFiles(S.events, i); if (!files.length) return '';
     const said = (S.hereUndone || {})[hereUndoKey(i)];
     return '<p class="gls-undo" role="status">' + (said ? esc(said) : esc(filesCardWords(files)) + ' <button type="button" data-here-undo="' + i + '"' + (S.hereUndoing ? ' disabled' : '') + ' data-tip="' + (files.length > 1 ? 'Put the files back as they were' : 'Put the file back as it was') + ' before this message">Undo</button>') + '</p>';
@@ -8047,14 +8051,16 @@
   async function hereUndo(i) {
     const p = S.project; if (!p || !p.here || S.running || S.hereUndoing) return;
     // (The turn's own message: the first since the answer before, not one that came while it worked.)
-    let u = i; while (u > 0 && S.events[u - 1].type !== 'done') u--;
+    let u = i; while (u > 0 && S.events[u - 1].type !== 'done' && !turnStopped(S.events[u - 1])) u--;
     const m = S.events.slice(u, i).find((e) => e.type === 'user');
     // (What the turn changed that no copy was kept of: a link, a file too big.)
     const key = hereUndoKey(i), missed = S.events.slice(u, i).reduce((n, e) => n + (e.type === 'result' && e.files && Number(e.files.missed) || 0), 0);
+    // (And the folders an undo leaves alone, git's or a program's packages.)
+    const apart = [...new Set(S.events.slice(u, i).flatMap((e) => (e.type === 'result' && e.files && Array.isArray(e.files.apart) ? e.files.apart : [])).filter((x) => typeof x === 'string'))].slice(0, 5);
     S.hereUndoing = true; draw();
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/undo', { method: 'POST', body: JSON.stringify({ since: Number(m && m.at) || 0 }) }).catch(() => null), b = (r && r.data) || {};
     S.hereUndoing = false;
-    const said = r && r.status === 200 ? (b.none ? 'Nothing to put back: the files are as they were.' : restoredText(b).replace(/^Restored the code: /, '')) + (missed ? ' ' + missed + (missed === 1 ? ' other changed file' : ' other changed files') + ' can’t be put back.' : '') : '';
+    const said = r && r.status === 200 ? (b.none ? 'Nothing to put back: the files are as they were.' : restoredText(b).replace(/^Restored the code: /, '')) + (missed ? ' ' + missed + (missed === 1 ? ' other changed file' : ' other changed files') + ' can’t be put back.' : '') + (apart.length ? ' Changes in ' + apart.join(', ') + ' can’t be put back.' : '') : '';
     if (said) S.hereUndone = { ...(S.hereUndone || {}), [key]: said };
     else if (S.project && S.project.id === p.id) S.error = b.error || 'The files could not be put back. Try again.';
     draw();
@@ -15103,6 +15109,8 @@
       for (let i = 0; i < LSTOP_TRIES; i++) {
         const st = await get('/state?since=' + run.next), b = st && st.status === 200 ? st.body : null;
         if (!b) break;
+        // (What it told once it was stopped, a script's changed files among it: the Undo line under "Stopped.")
+        if (Array.isArray(b.events) && b.events.length) { run.evs.push(...b.events.filter((e) => e && e.type !== 'stopped' && !(run.keys && evKey(e) && run.keys.has(evKey(e))))); run.next = Math.max(run.next, Number(b.next) || 0); }
         if (b.result && Array.isArray(b.result.messages) && b.result.messages.length) { run.stopMsgs = b.result.messages; break; }
         if (b.result || b.notRunning || b.running === false) break;
         await new Promise((ok) => setTimeout(ok, LSTOP_WAIT_MS));
