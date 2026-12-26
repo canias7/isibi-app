@@ -773,6 +773,8 @@
     if (S.unasked.size > 50) S.unasked.delete(S.unasked.values().next().value);
     W.send({ type: "response.cancel", response_id: rid });
   }
+  /** How long a line has to open. */
+  const OPEN_MS = 10_000;
   async function connect() {
     if (W.ws || W.connecting) return;
     // (Offline: no token and no line asked for; it says so and waits for the computer to be online. 2026-12-20.)
@@ -789,6 +791,8 @@
     W.line.setMax(Number(t.maxSeconds) > 0 ? Number(t.maxSeconds) * 1000 : 0);
     const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
+    // (A line that never opens is given up, as a dropped one: with somebody talking on, it was waited for without end.)
+    setTimeout(() => { if (W.ws === ws && !W.ready) lineLost(); }, OPEN_MS);
     ws.onopen = () => {
       W.heardBy = 0; W.probeBy = 0; W.wasTalking = false;
       // (Back after a drop: the app connected by itself, so the line's quiet time counts from now.)
