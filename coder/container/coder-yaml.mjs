@@ -1,11 +1,49 @@
 // FRONTMATTER YAML (the block subset skill and agent files use), with no imports, so the tools script can load it
 // (coder-skills.mjs). coder-fmhooks.mjs uses it for frontmatter hooks. 2026-11-27.
-/** A value that opens a quote, a [ or a { and never closes it: YAML that doesn't parse (PS21, 2026-12-22: `name: [x` became the name "[x"). */
-function unclosed(raw) {
-  const v = String(raw).trim();
-  if (v.startsWith('"')) return !/^"(?:[^"\\]|\\.)*"/.test(v);
-  if (v.startsWith("'")) return !/^'(?:[^']|'')*'/.test(v);
-  return (v.startsWith("[") && !v.includes("]")) || (v.startsWith("{") && !v.includes("}"));
+// (EVERY STEP HERE READS A LINE ONCE, 2026-12-26: a long line, or many of them, takes as long as it is long. No pattern that can go back
+// over what it read, and nothing read again for each line that is added to a value.)
+/** Levels inside each other at most, in lines and in [ ]: a file with more doesn't parse. Real ones have a few. */
+const LINES_DEEP = 100, FLOW_DEEP = 32;
+const TOO_DEEP = Symbol("too deep");
+const LINE_END = /[\n\r\u2028\u2029]/;
+/** Where the "quoted" text that starts at `t`'s first letter closes, or -1. */
+function quoteEnd(t) {
+  for (let i = 1; i < t.length; i++) { if (t[i] === '"') return i; if (t[i] === "\\" && (++i >= t.length || LINE_END.test(t[i]))) return -1; }
+  return -1;
+}
+/**
+ * Told a value piece by piece, says after each whether its quote, [ or { is closed by now (one with none of them is). A value that never
+ * closes is YAML that doesn't parse (PS21, 2026-12-22: `name: [x` became the name "[x").
+ */
+function closing(first) {
+  if (first === "[" || first === "{") { const end = first === "[" ? "]" : "}"; let done = false; return (piece) => (done = done || piece.includes(end)); }
+  if (first === "'") { let done = false, start = 1; return (piece) => { done = done || piece.indexOf("'", start) >= 0; start = 0; return done; }; }
+  if (first !== '"') return () => true;
+  let done = false, never = false, slash = false, start = 1;
+  return (piece) => {
+    for (let i = start; i < piece.length && !done && !never; i++) { const c = piece[i]; if (slash) { slash = false; never = LINE_END.test(c); } else if (c === "\\") slash = true; else if (c === '"') done = true; }
+    start = 0; return done;
+  };
+}
+/** A line that is `key: value` or `key:`: [the key as written, its value or undefined], else null. */
+function keyLine(t) {
+  let at;
+  if (t[0] === '"') { at = quoteEnd(t) + 1; if (!at) return null; }
+  // (Two ' in a row are one inside it; the one that closes it has none beside it.)
+  else if (t[0] === "'") { for (at = 1; ; at += 2) { at = t.indexOf("'", at); if (at < 0) return null; if (t[at + 1] !== "'") break; } at++; }
+  else { if (!t || /[\s:#]/.test(t[0]) || (t[0] === "-" && (t.length < 2 || /[\s:]/.test(t[1])))) return null; at = t.indexOf(":"); if (at < 0) return null; }
+  const quoted = t[0] === '"' || t[0] === "'", colon = quoted ? at + t.slice(at).search(/\S/) : at;
+  if (t[colon] !== ":" || (quoted && colon < at)) return null;
+  const key = quoted ? t.slice(0, at) : t.slice(0, at).trimEnd(), rest = t.slice(colon + 1);
+  if (!rest.trim()) return [key, undefined];
+  if (!/^\s/.test(rest)) return null;
+  const value = rest.trimStart(); return LINE_END.test(value) ? null : [key, value];
+}
+/** A plain value without its `# note`: from the first # that has a space before it. */
+function plainPart(v) {
+  let from = 0; for (let i = v.length - 1; i >= 0; i--) if (LINE_END.test(v[i])) { from = i + 1; break; }
+  for (let i = v.indexOf("#", from); i >= 0; i = v.indexOf("#", i + 1)) if (i && /\s/.test(v[i - 1])) return v.slice(0, i).trimEnd();
+  return v;
 }
 /** A line without its `# note` (one after a space, outside quotes), and a [ ] list's parts, cut at the commas outside quotes, brackets and braces. */
 function noNote(t) {
@@ -14,26 +52,28 @@ function noNote(t) {
   return t;
 }
 function flowParts(t) {
-  const out = []; let q = "", deep = 0, cur = "";
+  const out = []; let q = "", deep = 0, cur = "", begun = false;
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
     if (q) { if (c === "\\" && q === '"') { cur += c + (t[++i] || ""); continue; } if (c === q) q = ""; }
-    else if ((c === '"' || c === "'") && !cur.trim()) q = c;
-    else if (/[[{]/.test(c)) deep++; else if (/[\]}]/.test(c)) deep--;
-    else if (c === "," && deep <= 0) { out.push(cur); cur = ""; continue; }
-    cur += c;
+    else if ((c === '"' || c === "'") && !begun) q = c;
+    else if (c === "[" || c === "{") { if (++deep > FLOW_DEEP) throw TOO_DEEP; } else if (c === "]" || c === "}") deep--;
+    else if (c === "," && deep <= 0) { out.push(cur); cur = ""; begun = false; continue; }
+    cur += c; if (!begun && c.trim()) begun = true;
   }
   return [...out, cur].map((x) => x.trim()).filter(Boolean);
 }
 /** A YAML scalar as frontmatter writes one: quoted strings, true/false, null, numbers, [a, b] and JSON-style {…}; else the text. */
-function scalar(raw) {
+function scalar(raw, deep = 0) {
   let v = String(raw).trim();
   if (v.startsWith('"')) { try { return JSON.parse(v); } catch { const e = v.lastIndexOf('"'); return e > 0 ? v.slice(1, e) : v.slice(1); } }
   if (v.startsWith("'")) { const e = v.lastIndexOf("'"); return (e > 0 ? v.slice(1, e) : v.slice(1)).replace(/''/g, "'"); }
-  v = /^[[{]/.test(v) ? noNote(v) : v.replace(/\s+#.*$/, "");
+  v = /^[[{]/.test(v) ? noNote(v) : plainPart(v);
   if (v.startsWith("[") || v.startsWith("{")) {
-    try { return JSON.parse(v); } catch { /* YAML flow style */ }
-    if (v.startsWith("[") && v.endsWith("]")) return flowParts(v.slice(1, -1)).map(scalar);
+    if (deep >= FLOW_DEEP) throw TOO_DEEP;
+    let got; try { got = JSON.parse(v); } catch { /* YAML flow style */ }
+    if (got !== undefined) return levels(got, deep);
+    if (v.startsWith("[") && v.endsWith("]")) return flowParts(v.slice(1, -1)).map((x) => scalar(x, deep + 1));
     if (v === "{}") return {};
   }
   if (/^(true|True|TRUE)$/.test(v)) return true;
@@ -42,7 +82,11 @@ function scalar(raw) {
   if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
   return v;
 }
-const KEY_RE = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s:"'#-][^:]*?|-[^\s:][^:]*?)\s*:(?:\s+(.*)|\s*)$/;
+/** The value, when it isn't too many levels deep. */
+function levels(v, deep) {
+  if (v && typeof v === "object") { if (deep >= FLOW_DEEP) throw TOO_DEEP; for (const x of Object.values(v)) levels(x, deep + 1); }
+  return v;
+}
 const isDash = (t) => t === "-" || t.startsWith("- ");
 const keyOf = (k) => (k.startsWith('"') || k.startsWith("'") ? scalar(k) : k.trim());
 
@@ -51,23 +95,27 @@ const keyOf = (k) => (k.startsWith('"') || k.startsWith("'") ? scalar(k) : k.tri
  * blocks): the value, or undefined when it doesn't parse.
  */
 export function yamlParse(text) {
+  try { return parse(text); } catch (e) { if (e === TOO_DEEP) return undefined; throw e; }
+}
+function parse(text) {
   const lines = [];
   for (const raw of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
     if (!raw.trim() || /^\s*#/.test(raw)) { lines.push({ blank: true, raw }); continue; }
     if (/^\t/.test(raw)) return undefined;
     const indent = raw.length - raw.trimStart().length;
-    lines.push({ indent, text: raw.trim(), raw });
+    lines.push({ indent, text: raw.trim(), raw, at: lines.length });
   }
   const L = lines.filter((l) => !l.blank);
   const rawAll = lines;
   if (!L.length) return null;
-  let bad = false;
+  let bad = false, deep = 0;
   const blockText = (from, indent, fold) => {
     // (The lines of a | or > block: those indented past the key, kept from the raw text.)
-    const start = rawAll.indexOf(L[from - 1]) + 1;
+    const start = L[from - 1].at + 1;
     const out = [];
     let j = start, cut = -1;
-    for (; j < rawAll.length; j++) {
+    // (A block opened on a dash's own line, `- key: |`, is read as empty.)
+    if (start > 0) for (; j < rawAll.length; j++) {
       const r = rawAll[j];
       if (r.blank) { out.push(""); continue; }
       if (r.indent <= indent) break;
@@ -85,9 +133,11 @@ export function yamlParse(text) {
   const scalarAt = (rest, i, indent) => {
     let v = rest, n = i + 1;
     // (A `# note` at the end of a list's line is that line's, not the rest of the list's.)
-    if (/^["'[{]/.test(rest)) { const flow = /^[[{]/.test(rest); if (flow) v = noNote(rest); while (unclosed(v) && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) v += " " + (flow ? noNote(L[n++].text) : L[n++].text); }
-    else while (n < L.length && L[n].indent > indent && !KEY_RE.test(L[n].text)) v += " " + L[n++].text;
-    if (unclosed(v)) bad = true;
+    if (/^["'[{]/.test(rest)) {
+      const flow = /^[[{]/.test(rest), closed = closing(rest[0]); if (flow) v = noNote(rest);
+      let done = closed(v); while (!done && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) { const piece = " " + (flow ? noNote(L[n++].text) : L[n++].text); v += piece; done = closed(piece); }
+      if (!done) bad = true;
+    } else while (n < L.length && L[n].indent > indent && !keyLine(L[n].text)) v += " " + L[n++].text;
     return [scalar(v), n];
   };
   const parseAt = (i, indent) => (isDash(L[i].text) ? seq(i, indent) : map(i, indent));
@@ -101,33 +151,33 @@ export function yamlParse(text) {
     return scalarAt(rest, i, indent);
   };
   function map(i, indent) {
-    const obj = {};
+    const obj = {}; if (++deep > LINES_DEEP) throw TOO_DEEP;
     while (i < L.length && L[i].indent === indent && !isDash(L[i].text)) {
-      const m = KEY_RE.exec(L[i].text);
+      const m = keyLine(L[i].text);
       if (!m) { bad = true; return [obj, L.length]; }
-      const [v, n] = valueAfter(m[2], i, indent);
-      obj[keyOf(m[1])] = v;
+      const [v, n] = valueAfter(m[1], i, indent);
+      obj[keyOf(m[0])] = v;
       i = n;
     }
     if (i < L.length && L[i].indent > indent) bad = true;
-    return [obj, i];
+    deep--; return [obj, i];
   }
   function seq(i, indent) {
-    const arr = [];
+    const arr = []; if (++deep > LINES_DEEP) throw TOO_DEEP;
     while (i < L.length && L[i].indent === indent && isDash(L[i].text)) {
       const rest = L[i].text === "-" ? "" : L[i].text.slice(2).trim();
       if (!rest) { const [v, n] = valueAfter("", i, indent); arr.push(v); i = n; continue; }
-      if (KEY_RE.test(rest) && !/^["']/.test(rest.trim()) || /^["'][^"']*["']\s*:/.test(rest)) {
+      if (keyLine(rest) && !/^["']/.test(rest.trim()) || /^["'][^"']*["']\s*:/.test(rest)) {
         // (`- key: value` opens a mapping whose keys line up after the dash.)
         const col = indent + (L[i].text.length - rest.length);
-        L[i] = { indent: col, text: rest, raw: L[i].raw };
+        L[i] = { indent: col, text: rest, raw: L[i].raw, at: -1 };
         const [v, n] = map(i, col);
         arr.push(v); i = n; continue;
       }
       const [v, n] = scalarAt(rest, i, indent);
       arr.push(v); i = n;
     }
-    return [arr, i];
+    deep--; return [arr, i];
   }
   const [v, n] = parseAt(0, L[0].indent);
   if (bad || n < L.length) return undefined;

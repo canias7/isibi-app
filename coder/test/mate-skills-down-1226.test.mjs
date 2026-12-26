@@ -1,0 +1,33 @@
+// A CLOUD MATE'S TURN WHOSE SKILLS CAN'T BE READ (2026-12-26; src/mate-skills.mjs skillsForTurn, container/gloopy-agent.mjs): asked again for a
+// moment, then the turn goes on and the Mate is told, so it can say so. No network, no AI call.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { shaky, person } from "./fixtures/mate-skill-kit.mjs";
+import { rig, say } from "./fixtures/mate-rig.mjs";
+import { skillsForTurn } from "../src/mate-skills.mjs";
+import { gloopySkillsLine, gloopyContext, gloopyContextPieces } from "../container/gloopy-agent.mjs";
+
+const LIST = /\/mate-skills\.json$/;
+test("asked again twice, a moment apart; then said; a damaged list is not asked for again", async () => {
+  const { b, s } = shaky(), p = person(b), k = (await p.make({ name: "Mine" })).skill, waits = [1, 1]; let asked = 0, times = 0;
+  s.fail = (w, key) => w === "get" && LIST.test(key) && ++asked <= times;
+  for (times of [0, 1, 2]) { asked = 0; assert.deepEqual((await skillsForTurn(b, "u1", { waits })).mateSkills.map((x) => x.id), [k.id], String(times)); assert.equal(asked, times + 1); }
+  times = 3; asked = 0; assert.deepEqual(await skillsForTurn(b, "u1", { waits }), { mateSkillsDown: true }); assert.equal(asked, 3);
+  times = 0; assert.deepEqual(await skillsForTurn(b, "nobody"), { mateSkills: [] }, "none is none, not trouble");
+  await b.put("coder/u1/mate-skills.json", "{oops"); asked = 0; assert.deepEqual(await skillsForTurn(b, "u1", { waits }), { mateSkillsDown: true }); assert.equal(asked, 1);
+});
+test("what the Mate is told, and only then", () => {
+  assert.equal(gloopySkillsLine([]), ""); assert.match(gloopySkillsLine([], true), /could not be loaded[^]*never say they have none/);
+  const piece = (o) => gloopyContextPieces(o).find((x) => x.key === "s:THE OWNER'S SKILLS"); assert.match(piece({ skills: [], skillsDown: true }).text, /could not be loaded/); assert.equal(piece({ skills: [] }), undefined); assert.match(gloopyContext({ skillsDown: true }), /couldn't be loaded just now/); assert.doesNotMatch(gloopyContext({}), /couldn't be loaded/);
+});
+test("the whole way: one failed read is made up for; storage that stays down is told to the Mate, the turn is done, and the next has its skills", { timeout: 90_000 }, async () => {
+  const r = await rig(), get = r.bucket.get; let fail = 0; r.bucket.get = async (k, ...a) => { if (LIST.test(k) && fail > 0) { fail--; throw new Error("storage is down"); } return get.call(r.bucket, k, ...a); };
+  try {
+    await r.json("gloopy"); await r.json("mate-skills", { method: "POST", body: { name: "My Way", when: "Trips", text: "Mine." } });
+    const turn = async (text, n) => { const from = r.seen.length; fail = n; await r.send("gloopy-main", text); const s = await r.until("gloopy-main"); fail = 0; const q = r.seen.slice(from).find((x) => (x.tools || []).length); assert.ok(q, JSON.stringify(s).slice(0, 300)); assert.ok(!s.events.some((e) => e.type === "error")); const m = q.messages; return { tools: q.tools.map((x) => x.function.name), said: JSON.stringify(m.slice(m.findLastIndex((x) => x.role === "assistant") + 1)) }; };
+    r.answer = (q) => ((q.tools || []).length ? say("Hello.") : say("{}"));
+    let x = await turn("one", 1); assert.match(x.said, /- My Way: Trips/); assert.ok(x.tools.includes("skill")); assert.doesNotMatch(x.said, /could not be loaded/);
+    x = await turn("two", 99); assert.match(x.said, /THE OWNER'S SKILLS could not be loaded/); assert.ok(!x.tools.includes("skill"));
+    x = await turn("three", 0); assert.match(x.said, /- My Way: Trips/); assert.ok(x.tools.includes("skill"));
+  } finally { r.stop(); }
+});

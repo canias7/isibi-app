@@ -222,6 +222,19 @@ export async function skillsForMate(bucket, uid, { user = null, old = false } = 
   const all = [...own.map((s) => ({ ...s, by: s.by || who.me, reviewed: !!s.from && s.edited !== true })), ...(await teamSkills(bucket, uid)).filter((s) => !doc.teamOff.includes(s.id) && !have.has(nameKey(s.name))).map((s) => ({ ...s, by: who.team, reviewed: false }))];
   return all.map((s) => (old ? { name: s.name, description: s.when, body: s.text } : { id: s.id, name: s.name, when: s.when, text: s.text, by: s.by, reviewed: s.reviewed, files: s.files.map(({ id, name, size, sha256 }) => ({ id, name, size, sha256 })) }));
 }
+/**
+ * The same for a cloud turn as it starts: { mateSkills }. Storage that fails is asked again twice, a moment apart; when it still fails the turn
+ * goes on with { mateSkillsDown: true }, and the Mate is told that its skills could not be loaded.
+ */
+export async function skillsForTurn(bucket, uid, { user = null, waits = [150, 500] } = {}) {
+  for (let i = 0; ; i++) {
+    try { return { mateSkills: await skillsForMate(bucket, uid, { user }) }; } catch (e) {
+      // (A list that is damaged reads the same each time.)
+      if (i >= waits.length || (e instanceof StoreError && e.code === "bad")) { console.log("mate skills: not loaded for a turn (" + ((e && e.code) || "error") + ")"); return { mateSkillsDown: true }; }
+      await new Promise((ok) => setTimeout(ok, waits[i]));
+    }
+  }
+}
 /** One file's bytes for a Mate that loaded its skill: only a file of a skill of this account's that is on. */
 export async function skillFile(bucket, uid, ask) {
   const a = ask && typeof ask === "object" ? ask : {};
