@@ -58,10 +58,17 @@
   const MEANT = '\n\n(Said in a voice chat, which understood it as: ';
   const plain = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   function taskText(heard, task) {
-    const h = String(heard || '').trim().slice(0, 4000), t = String(task || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+    const h = String(heard || '').trim().slice(0, 40000), t = String(task || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
     return !h ? t : !t || plain(h) === plain(t) ? h : h + MEANT + t + ')';
   }
   const shownText = (text) => { const s = String(text || ''), i = s.indexOf(MEANT); return i > 0 && s.endsWith(')') ? s.slice(0, i) : s; };
+  /** A line as the server takes it, 4,000 characters at most each: longer words go in pieces, cut between words. */
+  const PIECE = 4000;
+  function pieces(l) {
+    const out = []; let t = String(l.text || '');
+    for (let i = 0; t; i++) { const sp = t.length > PIECE ? t.lastIndexOf(' ', PIECE) : -1, n = t.length <= PIECE ? t.length : sp > PIECE / 2 ? sp : PIECE; out.push({ ...l, lid: i ? (l.lid + 'p' + i).slice(-40) : l.lid, text: t.slice(0, n) }); t = t.slice(n).replace(/^ /, ''); }
+    return out;
+  }
 
   // ── WHAT THE VOICE IS TOLD ──
   const cut = (t, n) => { const s = String(t == null ? '' : t).trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -132,5 +139,5 @@
   /** The voice's words as text: no marks of formatting, and nothing of a leaked note. */
   const said = (t) => String(t || '').replace(/<\s*\/?\s*(?:system|developer|instruction|reminder|tool_call|function_call)[\w-]*[\s>][\s\S]*$/i, '').replace(/<\s*[a-z_][\w-]*\s*\/>/gi, '').replace(/\[(?:BACKGROUND WORK|A CARD|END\.)[\s\S]*$/, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/`+/g, '').replace(/[ \t]{2,}/g, ' ').trim();
 
-  return { VOICES, LANGS, SPEED, soundOf, langName, T, retryDelay, lineUrl, BY_HAND, mayVoice, cardOf, cardWords, yesNo, MEANT, taskText, shownText, instructions, TOOLS, sessionUpdate, item, respond, reportMessages, cardMessages, toPcm, fromPcm, rms, makeVad, makePlayhead, heardWords, said };
+  return { VOICES, LANGS, SPEED, soundOf, langName, T, retryDelay, lineUrl, BY_HAND, mayVoice, cardOf, cardWords, yesNo, MEANT, taskText, pieces, shownText, instructions, TOOLS, sessionUpdate, item, respond, reportMessages, cardMessages, toPcm, fromPcm, rms, makeVad, makePlayhead, heardWords, said };
 });

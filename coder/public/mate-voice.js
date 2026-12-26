@@ -310,12 +310,13 @@
       if (!r) return; if (r.saving) { if (!last) return; if (last !== 'gone') for (let i = 0; i < 50 && r.saving; i++) await new Promise((ok) => setTimeout(ok, 100)); } const now = Date.now(), out = [];
       for (const l of r.lines) { if (l.sent || l.drop || l.given || l.ack) continue; if (!l.done) { if (!last && now - l.at < 5000) break; if (!l.text) { l.drop = true; continue; } } if (!last && ((r.used.includes(l) && r.cur) || (r.users.includes(l) && now - l.at < 15000))) break; out.push(l); }
       if (!out.length) return; r.saving = true;
-      const b = { lines: out.slice(0, 40).map((l) => ({ lid: l.lid, who: l.who, text: l.text, at: l.at })) }, p = '/projects/' + encodeURIComponent(r.id) + '/voice'; // (this talk's own Mate: at its end the window is gone already, or another Mate's is open)
+      const go = out.filter((l, i) => (n += L.pieces(l).length) <= 40 || !i), b = { lines: go.flatMap(L.pieces).slice(0, 40).map((l) => ({ lid: l.lid, who: l.who, text: l.text, at: l.at })) }, p = '/projects/' + encodeURIComponent(r.id) + '/voice'; // (this talk's own Mate: at its end the window is gone already, or another Mate's is open)
       let s = null; for (let i = 0; i < (last ? 4 : 1); i++) { if (i) await new Promise((ok) => setTimeout(ok, 1500 * i)); if (uid() !== r.by) { s = { status: 403 }; break; } /* (somebody else is signed in here since: never into their chat) */ s = await post(p, b, last === 'gone' ? { keepalive: true } : {}); if (s.status === 200 || NEVER.includes(s.status)) break; }
       r.saving = false; if (s && s.status === 200) { out.slice(0, 40).forEach((l) => { l.sent = true; }); X.reload(r.id); if (last && out.length > 40) return save(last, r); }
       return s ? s.status : 0;
     }
     /** The connection was gone at its end: its last words are kept here and sent once it is back, while the page is open. */
+      let n = 0; // (the pieces so far: one request takes 40)
     const NEVER = [400, 403, 404]; // (answers that stay the same, however often it is asked: a deleted Mate's)
     async function sendLater(r) {
       const left = () => r.lines.some((l) => l.text && !l.sent && !l.drop && !l.given && !l.ack);
