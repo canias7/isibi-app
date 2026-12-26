@@ -217,12 +217,10 @@ export function spentOnPacks(s, now) {
   return paid + s.tries.filter((t) => t.kind === "pack" && t.until > now && !s.packs.some((p) => p.session && p.session === t.session)).length * PLAN.packCents;
 }
 export function setMore(s, { on, cap } = {}) {
+  const c = Number(cap);
+  if (cap !== undefined && (!Number.isInteger(c) || c < PLAN.packCents || c > PLAN.packCapMax)) return { ok: false, why: "cap" };
   if (typeof on === "boolean") s.more.on = on;
-  if (cap !== undefined) {
-    const c = Number(cap);
-    if (!Number.isInteger(c) || c < PLAN.packCents || c > PLAN.packCapMax) return { ok: false, why: "cap" };
-    s.more.cap = c;
-  }
+  if (cap !== undefined) s.more.cap = c;
   return { ok: true };
 }
 /**
