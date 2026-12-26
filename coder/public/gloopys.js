@@ -90,7 +90,9 @@
     const seenAll = () => { try { const v = JSON.parse(localStorage.getItem(SEEN) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } };
     const seenPut = (v) => { try { localStorage.setItem(SEEN, JSON.stringify(v)); } catch (e) { /* none */ } };
     const onNow = (own) => (MG && MG.cur() ? MG.cur() : own); // (a group over the Mate's chat is the one looked at)
-    const seenNow = (id) => { if (id) seenPut({ ...(seenAll() || {}), [id]: Date.now() }); };
+    // (By the later of this clock and the chat's own time: with a slow clock here, what was just read stayed new. 2026-12-26.)
+    const timeOf = (id) => Math.max(0, ...[...((MG && window.gfMateGroups && window.gfMateGroups.list()) || []), ...list(), S.project].filter((g) => g && g.id === id).map((g) => Number(g.at) || 0));
+    const seenNow = (id) => { if (id) seenPut({ ...(seenAll() || {}), [id]: Math.max(Date.now(), timeOf(id)) }); };
     /** Looked at until now: the chat being left, or the one on screen as the page goes. */
     window.addEventListener('gf:list', (e) => { if (!S.root || S.root.hidden || !S.many) return; seenNow(onNow(S.project && S.project.id)); if (e.detail) { refresh(); X.drawSide(); } });
     document.addEventListener('visibilitychange', () => { if (document.hidden && X.shown && X.shown()) seenNow(onNow(X.shown())); });
