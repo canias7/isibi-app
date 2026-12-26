@@ -107,6 +107,7 @@
   /** What waited while the phone was away: done only when the person says so. */
   async function wait(a) {
     const yes = await show({ title: 'Mate wanted to do this while your phone was away', text: words(a.words), yes: 'Do it now' });
+    if (yes === null) return; // (another card took its place: it comes back after that one)
     hidden.add(a.id); later = later.filter((x) => x.id !== a.id);
     if (yes) { had.add(a.id); await one(a, true); } else if (yes === false) await post('decline', { ask: a.id });
     if (!card && later.length) wait(later[0]);
