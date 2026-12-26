@@ -88,4 +88,15 @@ test("H15-10: a memory brought from another assistant: a line that was shortened
   const { p, g, end } = await open(); await settings(p, "memory"); await p.click("[data-bring]"); await p.fill("#msIn", "- " + "a".repeat(500) + "\n- Has a cat"); await p.click('.msh-dlg [type="submit"]');
   await p.waitForSelector(".msh-facts"); assert.match(await p.innerText(".msh-dlg"), /1 line was shortened: each can be 400 characters\./); assert.equal(g.notes, "Lives in Austin."); await end();
 });
-async function settings(p, page) { await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b, .gls-head b")?.textContent === "Travel"); await p.click("#gfGear"); await p.click('[data-gs-page="' + page + '"]'); await p.waitForSelector(".gls-set"); }
+async function settings(p, page) { await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b, .gls-head b")?.textContent === "Travel"); await p.click("#gfGear"); await p.click('.ac-row[data-ac="mate-settings"]'); await p.click('[data-gs-page="' + page + '"]'); await p.waitForSelector(".gls-set"); }
+
+for (const pick of [IN, TR]) test("H15-11 " + pick + ": a Mate opened while the page is still finding out where you were stays open; the latest one doesn't take its place", { skip }, async () => {
+  browser = browser || await pw.chromium.launch(); const g = gloopys(), x = await oneSite(browser, { dark: false, gloopy: {} }), { p } = x; p.setDefaultTimeout(10_000);
+  await g.route(p); let go, asked; const gate = new Promise((r) => { go = r; }), waits = new Promise((r) => { asked = r; });
+  await p.route(/\/gloopy\/groups$/, async (r) => { asked(); await gate; await r.fallback(); });
+  await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]'); await waits;
+  const now = () => p.evaluate(() => (window.GloopyView._state.project || {}).id);
+  await p.evaluate((id) => window.GloopyView.show(id), pick); await p.waitForFunction((id) => (window.GloopyView._state.project || {}).id === id, pick);
+  go(); await p.waitForTimeout(1200); assert.equal(await now(), pick); await p.waitForSelector("#gfGloopyApp #cdForm");
+  assert.deepEqual(x.errors, []); await x.ctx.close();
+});

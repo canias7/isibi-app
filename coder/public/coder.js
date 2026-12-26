@@ -1302,15 +1302,18 @@
     if (GL && (mine === true || (g.data && g.data.screen === true)) && !GSET_PAGES.some(([k]) => k === 'files')) GSET_PAGES.push(['files', 'Files', GSET_ICON('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')], ['memory', 'Memory', GSET_ICON('<path d="M6 3h12v18l-6-4-6 4z"/>')]);
     // (Not on in the cloud for this account, but on this computer: its page, with the ones here. 2026-12-24.)
     // (The server not reached, or in trouble: the ones on this computer still open, with their words. The cloud's join the list once it answers.)
+    // (One pressed in the list while the rest was still being read stays open: the latest one took its place. 2026-12-26.)
+    const picked = (n) => (S.openSeq || 0) !== n && !!(S.opening || S.project);
     const away = !off && mine && (!g.status || g.status >= 500);
-    if ((off || away) && mine && GL) { S.many = true; S.cards = []; S.logins = []; const id = await GL.load({}); return id ? openProject(id, true) : GL.none(); }
+    if ((off || away) && mine && GL) { S.many = true; S.cards = []; S.logins = []; const n = S.openSeq || 0, id = await GL.load({}); if (picked(n)) return; return id ? openProject(id, true) : GL.none(); }
     if (off) { S.phase = 'error'; S.error = g.data.error || 'Mate is not on yet.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Mate is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Mate could not be reached.'; return draw(); }
     S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true; S.many = !!GL && (S.screenOK || mine === true);
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
-    const to = S.many ? await GL.load(g.data) : g.data.gloopy.id, opened = to ? openProject(to, true) : Promise.resolve(GL.none()); // (none yet: how to make the first one)
+    const n = S.openSeq || 0, to = S.many ? await GL.load(g.data) : g.data.gloopy.id; if (picked(n)) return desktopRouteSync();
+    const opened = to ? openProject(to, true) : Promise.resolve(GL.none()); // (none yet: how to make the first one)
     opened.then(() => desktopRouteSync()).catch(() => {});
     return opened;
   }

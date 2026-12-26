@@ -299,7 +299,7 @@ test("CD297 (docs check: Claude Code's shell mode, \"history-based autocomplete:
 
 test("CD298 (found while taking the screenshots) while Coder works the page redraws every 1.5 seconds, and a message can be typed then (the queue): the box keeps its cursor and selection through a redraw, and only text changed for it puts the cursor at the end", () => {
   const ui = page();
-  const a = ui.indexOf("  function draw(scroll) {"), b = ui.indexOf("\n  }\n", a);
+  const a = ui.indexOf("  function draw0(root, scroll) {"), b = ui.indexOf("\n  }\n", a);
   const draw = ui.slice(a, b);
   assert.match(draw, /const was = focus \? \{ v: document\.activeElement\.value, a: document\.activeElement\.selectionStart, b: document\.activeElement\.selectionEnd, d: document\.activeElement\.selectionDirection, top: document\.activeElement\.scrollTop \} : null;/);
   assert.match(draw, /if \(was && i\.value === was\.v\) \{ i\.setSelectionRange\(was\.a, was\.b, was\.d \|\| 'none'\); i\.scrollTop = was\.top; \} else i\.setSelectionRange\(i\.value\.length, i\.value\.length\);/);

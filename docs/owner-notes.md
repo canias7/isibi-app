@@ -24,6 +24,8 @@ Helpers also went through the platform one area at a time, with odd values and a
 - **Plugins and connectors:** signing in is more reliable, a moment offline no longer removes connectors, and a failed update puts the old version back.
 - **Pages:** long documents can be saved again, a failed save keeps the change, and going back to an old version brings its data back. When something is too big, the page says what was left out.
 - **Schedule:** nothing is lost when its minute passes while something is running or the window is closed. Clock changes and dates that don't exist are handled.
+- **Mates' page:** a group message that fails keeps its words and files, a long answer in a group is whole or says where the rest is, and a Mate you open while the page is still loading stays open.
+- **Coder and GitHub:** a cloud chat can push more than 1 MB (it always failed before) and picks up commits pushed from elsewhere. The Changes pane shows the right files and lines for any name, all of a repository's branches can be picked, and code review keeps its findings.
 - **Mates' tools:** too long is said, never cut in silence. Coming back later is always at least 5 minutes ahead. Work handed from one Mate to another waits when there is no room.
 - **Voice and dictation:** words are kept when the microphone is unplugged or the internet drops, and an answer that was cut off is told again.
 - **Sign-in:** a session ended on another device always goes back to sign-in, and the two-step screen can stay open for hours.
