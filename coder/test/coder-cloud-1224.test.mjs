@@ -33,6 +33,8 @@ test("from scratch: no GitHub, a chat of its own with its files kept between mes
   try {
     const [a, b] = [await r.json("projects", { method: "POST", body: { scratch: true, cid: "new-chat-0001" } }), await r.json("projects", { method: "POST", body: { scratch: true, cid: "new-chat-0001" } })];
     assert.equal(a.project.id, b.project.id); assert.equal(a.project.name, SCRATCH_NAME); assert.ok(!a.project.where); const id = a.project.id;
+    // (The page opens the new chat from this answer, 2026-12-26: it says what asking for the chat would.)
+    const got = await r.json("projects/" + id); for (const k of ["project", "events", "queue", "shellHistory", "suggestCards"]) assert.deepEqual(a.first[k], got[k], k); assert.equal(b.first, undefined, "one that was there already is asked for");
     await put(r, "coder/u1/rules/" + chatScope(a.project) + ".json", { allow: ["Bash", "Edit"] });
     r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Made it.") : run("echo one > a.txt; ls"));
     assert.equal((await r.send(id, "make a file")).status, 200); const s = await r.until(id); assert.equal(s.project.turn, 1); assert.match(JSON.stringify(r.events(id)), /Made it/);

@@ -104,26 +104,26 @@ test("SG7b a private chat that couldn't be made is still private when tried agai
     const was = state.onApi; state.onApi = async (m, u, b) => (/\/projects\/priv-[a-z0-9]+\/local-setup$/.test(u.pathname) && m === "GET" ? { body: { ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" } } : was ? was(m, u, b) : null);
     await p.click('.gf-item[data-chat="' + SHOP + '"]'); await seesText(p, "Fixed the cart total.");
     await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); await p.click("#cdNlPrivate");
-    await p.evaluate(() => { const L = window.gofartherDesktop.local; window.__signin = L.signin; L.signin = async () => ({ ok: false }); });
+    await p.evaluate(() => { const L = window.gofartherDesktop.local; window.__scratch = L.scratch; L.scratch = async () => null; }); // (its folder; the sign-in is done before Send since 2026-12-26)
     await ask(p, "Make a page"); await p.waitForSelector("#cdNlErr");
     assert.equal(await p.isChecked("#cdNlPrivate"), true, "still private"); assert.equal(D.turns.length, 0);
-    await p.evaluate(() => { window.gofartherDesktop.local.signin = window.__signin; });
+    await p.evaluate(() => { window.gofartherDesktop.local.scratch = window.__scratch; });
     await p.press("#cdNlIn", "Enter"); await seesText(p, "Done."); await p.waitForSelector("#cdPrivChip");
     assert.deepEqual([state.made || 0, D.turns.length, D.turns[0].chat === SHOP], [0, 1, false], "nothing of it on the server");
   });
 });
 
-test("SG8 another chat clicked while the new one is being opened: it stays open, and the message waits in the new chat's box", skip, async () => {
+test("SG8 another chat clicked while the new one is being made: it stays open, and the message runs in the new chat", skip, async () => {
   const o = origin();
   await withGithub(o, async ({ p, state, D, SHOP }) => {
     let let_; const held = new Promise((ok) => { let_ = ok; }), was = state.onApi; let waits = false;
-    state.onApi = async (m, u, b) => { if (m === "GET" && /\/projects\/local-run1$/.test(u.pathname) && !waits) { waits = true; await held; } return was(m, u, b); };
+    state.onApi = async (m, u, b) => { if (m === "POST" && u.pathname === "/api/coder/projects" && !waits) { waits = true; await held; } return was(m, u, b); };
     await ask(p, "Make a page"); await waitFor(() => waits, 8000);
     await p.click('.gf-item[data-chat="' + SHOP + '"]'); await seesText(p, "Fixed the cart total.");
-    let_(); await sleep(500);
-    assert.match(await chatText(p), /Fixed the cart total\./); assert.equal(D.turns.length, 0);
+    let_(); assert.ok(await waitFor(() => D.turns.length === 1)); await sleep(500);
+    assert.match(await chatText(p), /Fixed the cart total\./); assert.deepEqual([D.turns[0].chat, D.turns[0].text], ["local-run1", "Make a page"]);
     await p.click('.gf-item[data-chat="local-run1"]');
-    await p.waitForFunction(() => document.querySelector("#cdIn") && document.querySelector("#cdIn").value === "Make a page");
+    await seesText(p, "Make a page"); assert.equal(await p.inputValue("#cdIn"), "");
   });
 });
 
