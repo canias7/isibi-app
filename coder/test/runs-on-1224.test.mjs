@@ -293,7 +293,7 @@ test("RO9 several Mates: New Mate asks where it runs. The app remembers it and l
     await p.evaluate(() => document.querySelector("#glsNew").click()); await newMate(p); await p.waitForSelector(".gls-dlg");
     assert.equal(await p.locator(".gls-seg").count(), where === "phone" ? 0 : 1);
     if (where === "phone") { assert.equal(await p.locator('.gls-dlg [data-ro="gloopy"]').count(), 0); await shot(p, "phone-gloopy-new-" + (dark ? "dark" : "light")); } else {
-      assert.equal(await p.isDisabled('[name="glsWhere"][value="local"]'), true); assert.equal(await p.isChecked('[name="glsWhere"][value="cloud"]'), true); assert.match(await p.innerText(".gls-seg"), /Local: only in the desktop apps\./); await shot(p, "website-gloopy-new-" + (dark ? "dark" : "light"));
+      assert.equal(await p.isDisabled('[name="glsWhere"][value="local"]'), true); assert.equal(await p.isChecked('[name="glsWhere"][value="cloud"]'), true); assert.match(await p.innerText(".gls-seg"), /Local is only in the desktop apps/); await shot(p, "website-gloopy-new-" + (dark ? "dark" : "light"));
     }
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
