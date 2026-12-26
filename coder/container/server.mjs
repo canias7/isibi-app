@@ -18,6 +18,7 @@
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
 import { goalOf } from "./coder-goal.mjs";
+import { isBranch, branchWord } from "./coder-branch.mjs";
 import { driveMsys, gitBashPath, isFullPath, relInside } from "./coder-winpath.mjs";
 import { Transform } from "node:stream";
 import { codeModeOn } from "./coder-codemode.mjs";
@@ -3684,10 +3685,10 @@ export async function submoduleHead(dir, rel, len = 40) {
     p = Buffer.concat([p, SLASH, Buffer.from(part, "utf8")]);
     if (!(await isDir(p))) return "";
   }
-  const head = String(await readPlain(Buffer.concat([p, Buffer.from("/HEAD")]), 512) ?? "").trim();
+  const head = String(await readPlain(Buffer.concat([p, Buffer.from("/HEAD")]), 1024) ?? "").trim();
   if (ok(head)) return head;
-  const m = /^ref: (refs\/heads\/[A-Za-z0-9._/-]{1,200})$/.exec(head);
-  if (!m) return "";
+  const m = /^ref: (refs\/heads\/(.+))$/.exec(head);
+  if (!m || !isBranch(m[2])) return "";
   const parts = m[1].split("/");
   if (parts.some((c) => !c || c.startsWith(".") || c.endsWith(".lock"))) return "";
   let q = p, real = true;
@@ -4519,7 +4520,7 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
         if (!resolve(w).startsWith(base + "/")) return false;
         const gone = !(await lstat(w).then(() => true, () => false));
         if ((await gitIn(top, gone ? ["worktree", "prune"] : ["worktree", "remove", "--force", w], o)).code !== 0) return false;
-        if (br && /^[A-Za-z0-9._/-]{1,200}$/.test(br)) await gitIn(top, ["branch", "-D", br], o);
+        if (isBranch(br)) await gitIn(top, ["branch", "-D", br], o);
         return true;
       };
       return { ok: true, removed: await sweepStaleWorktrees({ main: top, git, age, remove, days, live }) };
@@ -4547,7 +4548,7 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
       const gone = !(await lstat(p).then(() => true, () => false));
       const r = gone ? await gitIn(top, ["worktree", "prune"], o) : await gitIn(top, ["worktree", "remove", "--force", "--force", p], o);
       if (r.code !== 0) return no("git could not remove the worktree: " + String(r.output || "").trim().slice(0, 200));
-      if (branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch)) await gitIn(top, ["branch", "-D", branch], o);
+      if (isBranch(branch)) await gitIn(top, ["branch", "-D", branch], o);
       return { ok: true };
     }
     return no("unknown worktree operation");
@@ -4587,7 +4588,7 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
  */
 export async function pullMidTurn({ body, project, root, gitRoot, gitVia, remote, branch = "", quiet = quietly }) {
   const want = String(branch || "").trim(), base = String(body.base || "main"), own = String(body.branch || "coder/" + project), repo = String(body.repo || ""), no = (why) => ({ ok: false, why: "error: " + why });
-  if (want && !okBranchName(want)) return no("branch must be a branch name");
+  if (want && !isBranch(want)) return no("branch must be a branch name");
   if (!repo) return no("this chat has no repository");
   const go = await quiet({ midTurn: true });
   if (!go) return no(NOT_STOPPED);
@@ -6175,8 +6176,8 @@ export function lastJobOf(body) {
  *  has another name). Like the git status Claude Code is given at the start. */
 /** The chat's other repositories from the Worker: [{ repo, base, branch }], at most 3, plain names only. */
 export function extraRepos(body) {
-  const ok = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, br = /^[A-Za-z0-9._/-]{1,100}$/;
-  return (Array.isArray(body && body.extra) ? body.extra : []).filter((x) => x && ok.test(String(x.repo)) && br.test(String(x.base || "main")) && br.test(String(x.branch || "")) && !String(x.branch).includes("..")).slice(0, 3)
+  const ok = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+  return (Array.isArray(body && body.extra) ? body.extra : []).filter((x) => x && ok.test(String(x.repo)) && isBranch(String(x.base || "main")) && isBranch(x.branch)).slice(0, 3)
     .map((x) => ({ repo: String(x.repo), base: String(x.base || "main"), branch: String(x.branch), ...(Number.isInteger(x.slot) && x.slot >= 1 && x.slot <= 99 ? { slot: x.slot } : {}), ...(x.readOnly === true ? { readOnly: true } : {}) }));
 }
 /** The folder of one of the chat's other repositories: its own `slot`, which it keeps when another is taken out, else its place `i`. */
@@ -6221,7 +6222,6 @@ export async function repoLinks(root, repos) {
 // and takes it away as a patch file from here.
 /** The most of a diff or patch handed back. */
 export const LOCAL_DIFF_MAX = 10 * 1024 * 1024;
-const okBranchName = (b) => typeof b === "string" && /^[A-Za-z0-9._/-]{1,100}$/.test(b) && !b.includes("..") && !b.startsWith("-") && !b.startsWith("/");
 
 /** git's diff, one entry per file, as GitHub's compare gives them: its path, the lines added and taken away, and the changes. */
 export function splitDiff(text, max = 100) {
@@ -6249,7 +6249,7 @@ export function splitDiff(text, max = 100) {
  * is committed when it ends). `{ ok, files }`, or `{ ok: false, why }`.
  */
 export async function localChanges({ dir, repo, against, token = "", headers = [], remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, root = PROJECT_ROOT }) {
-  if (!okBranchName(against)) return { ok: false, why: "that is not a branch name" };
+  if (!isBranch(against)) return { ok: false, why: "that is not a branch name" };
   const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
   if ((await gitIn(dir, ["rev-parse", "--verify", "-q", "HEAD"], o)).code !== 0) return { ok: true, files: [] };
   // (A new clone's history still coming in the background: the comparison needs it. 2026-11-16.)
@@ -6269,7 +6269,7 @@ export async function localChanges({ dir, repo, against, token = "", headers = [
 
 /** THE CHAT'S COMMITS SINCE ITS MAIN BRANCH, as one patch file (git am applies it). `{ ok, patch }`. */
 export async function localPatch({ dir, base, gitRoot = GIT_ROOT, root = PROJECT_ROOT, remote = DEFAULT_REMOTE }) {
-  if (!okBranchName(base)) return { ok: false, why: "that is not a branch name" };
+  if (!isBranch(base)) return { ok: false, why: "that is not a branch name" };
   const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
   if ((await gitIn(dir, ["rev-parse", "--verify", "-q", "HEAD"], o)).code !== 0) return { ok: true, patch: "" };
   const ref = "refs/remotes/origin/" + base;
@@ -6373,9 +6373,8 @@ export function localCredit(chatUrl, attr = null, model = "") {
   return { commit, pr };
 }
 export function gitNote(body) {
-  const ok = (b) => typeof b === "string" && /^[\w./-]{1,200}$/.test(b) && !b.startsWith("-") && !b.includes("..");
-  if (!body || !body.repo || !ok(body.base)) return "";
-  return "\n\nGIT: the repo's main branch is " + body.base + " (fetched as origin/" + body.base + ")" + (ok(body.branch) ? "; you work on this chat's branch " + body.branch : "") + ". This chat's changes so far: git diff origin/" + body.base + "...HEAD";
+  if (!body || !body.repo || !isBranch(body.base)) return "";
+  return "\n\nGIT: the repo's main branch is " + body.base + " (fetched as origin/" + body.base + ")" + (isBranch(body.branch) ? "; you work on this chat's branch " + body.branch : "") + ". This chat's changes so far: git diff " + branchWord("origin/" + body.base + "...HEAD");
 }
 
 // ── YOUR GITHUB LOGIN NEVER ENTERS THIS MACHINE (owner, 2026-11-07: "Do 1 and 3", like Claude Code) ──

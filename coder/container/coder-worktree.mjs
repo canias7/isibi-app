@@ -1,3 +1,4 @@
+import { isBranch } from "./coder-branch.mjs";
 import { readFileSync, writeFileSync, renameSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, basename, join } from "node:path";
 import { driveMsys, winShown } from "./coder-winpath.mjs";
@@ -221,7 +222,7 @@ export const dropLinked = (top) => "while IFS= read -r __l; do case \"$__l\" in 
 /** Whether a new worktree branches from the remote's default branch (Claude Code's default) rather than the local HEAD. */
 export const freshBase = (cfg) => !(cfg && cfg.baseRef === "head");
 /** The refs a "fresh" worktree tries, in order: origin/HEAD, then origin/<the chat's base branch>, origin/main, origin/master; else HEAD. */
-export const freshRefs = (defaultBranch = "") => [...new Set(["refs/remotes/origin/HEAD", ...(/^[A-Za-z0-9._/-]{1,200}$/.test(defaultBranch) && !defaultBranch.includes("..") ? ["refs/remotes/origin/" + defaultBranch] : []), "refs/remotes/origin/main", "refs/remotes/origin/master"])];
+export const freshRefs = (defaultBranch = "") => [...new Set(["refs/remotes/origin/HEAD", ...(isBranch(defaultBranch) ? ["refs/remotes/origin/" + defaultBranch] : []), "refs/remotes/origin/main", "refs/remotes/origin/master"])];
 
 export function checkEnterWorktree(args) {
   const a = args && typeof args === "object" ? args : {};
@@ -637,7 +638,7 @@ export const isPartialCloneFailure = (out) => /promisor|partial clone|lazy fetch
 export const FRESH_FETCH_HOURS = 24;
 export function freshFetchScript(defaultBranch = "", opts = {}) { return viaSh(freshFetchBody(defaultBranch, opts)); }
 function freshFetchBody(defaultBranch = "", { maxAgeH = FRESH_FETCH_HOURS } = {}) {
-  const named = /^[A-Za-z0-9._/-]{1,200}$/.test(defaultBranch) && !defaultBranch.includes("..") && !defaultBranch.startsWith("-") ? defaultBranch : "";
+  const named = isBranch(defaultBranch) ? defaultBranch : "";
   const mins = Math.max(1, Math.round((Number(maxAgeH) > 0 ? Number(maxAgeH) : FRESH_FETCH_HOURS) * 60));
   return "(\n" + FACTS + [
     "git -C \"$__main\" remote get-url origin >/dev/null 2>&1 || { echo \"" + MARK + " SKIP no-remote\"; exit 0; }",

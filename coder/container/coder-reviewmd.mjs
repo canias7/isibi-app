@@ -9,6 +9,7 @@
 // Now a local /code-review (or /review) turn reads, with git and nothing else, the default branch's REVIEW.md files and gives
 // them to Coder with the review's ask. Nothing is fetched: what git has of origin now ("as of your last fetch"). The name
 // stays REVIEW.md, as in the reference.
+import { isBranch } from "./coder-branch.mjs";
 
 /** Folder names (any depth, any case) whose REVIEW.md, or any below them, is skipped. */
 export const REVIEW_MD_SKIP = new Set(["test", "tests", "__tests__", "testdata", "fixtures", "__fixtures__", "golden", "corpus", "snapshots", "__snapshots__",
@@ -105,7 +106,7 @@ export async function reviewMdFor(exec, scope) {
   let r;
   try { r = await exec({ command: reviewMdListScript(sub), timeoutS: 30, tool: true }); } catch { return ""; }
   const list = parseReviewMdList(r && r.output);
-  if (!list.ref || !/^[\w./-]{1,200}$/.test(list.ref)) return "";
+  if (!list.ref || !isBranch(String(list.ref).replace(/^origin\//, ""))) return "";
   const picks = reviewMdPicks(list, sub).slice(0, 50);
   if (!picks.length) return "";
   try { r = await exec({ command: reviewMdShowScript(list.ref, picks), timeoutS: 30, tool: true }); } catch { return ""; }

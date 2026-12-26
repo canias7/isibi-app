@@ -13,6 +13,7 @@
  *
  * No Node modules here.
  */
+import { isBranch } from "./coder-branch.mjs";
 export const REMOTE_SERVER = "claude-code-remote";
 export const REMOTE_TOOL_NAMES = Object.freeze({ request_secret: "mcp__" + REMOTE_SERVER + "__request_credential" });
 /**
@@ -34,7 +35,7 @@ export const REMOTE_SOURCE = "dynamic";
 export const WHOLE_ANSWER = new Set(["artifact", "mcp_resources", "mcp_wait", "plugins_list", "plugins_search", "skills_owner", "skills_catalog", "connectors_fit", "guide_share", "projects", "mate_media", "mate_watch"]);
 // (pull_request's base and head, kept: live, 2026-11-26, they were dropped here, so the card under the answer and the step's
 // detail named the chat's branch for a pull request opened from the branch the owner named.)
-const branchOk = (v) => (typeof v === "string" && /^[A-Za-z0-9._\/-]{1,250}$/.test(v) ? v : "");
+const branchOk = (v) => (isBranch(v) ? v : "");
 export const prBranches = (j) => ({ ...(branchOk(j && j.base) ? { base: j.base } : {}), ...(branchOk(j && j.head) ? { head: j.head } : {}) });
 /** Bodies at least this big go gzipped, marked with BODY_HEADER (a header of Coder's own, so nothing on the way unpacks it). */
 export const PACK_MIN = 256 * 1024, BODY_HEADER = "x-coder-body";

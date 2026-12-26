@@ -16,6 +16,7 @@
  * False alarms left out: values that are plainly made up (EXAMPLE, xxxx, a run of one character, 12345678 / abcdefgh, very
  * few different characters) and, in example, sample, template, test and fixture files, a line that says it is fake.
  */
+import { isBranch } from "./coder-branch.mjs";
 import { GIT_NAME_SRC, GIT_OPTS_SRC } from "./coder-gitforms.mjs";
 import { SECRET_RULES, secretLabel, privateKeyIn, hiddenChar } from "./coder-secretscan.mjs";
 
@@ -55,7 +56,7 @@ export function gitActionOf(command) {
     if (/(^|\s)(--delete|-d)(\s|$)/.test(rest)) del = true;
     const words = rest.replace(/("[^"]*"|'[^']*')/g, (w) => w.slice(1, -1)).trim().split(/\s+/).filter((w) => w && !w.startsWith("-"));
     if (words[0]) remote = words[0];
-    if (words[1]) { const src = words[1].replace(/^\+/, "").split(":")[0]; if (/^[A-Za-z0-9._\/-]{1,200}$/.test(src) && !/\.\./.test(src)) ref = src; }
+    if (words[1]) { const src = words[1].replace(/^\+/, "").split(":")[0]; if (isBranch(src) && !/[$`"'(){}<>!]/.test(src)) ref = src; } // (what the shell would fill in is not a name)
   }
   if (!commit && !push) return null;
   return { commit, push, all, adds, dir, ref: ref || "HEAD", remote, del };

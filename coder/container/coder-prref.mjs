@@ -4,6 +4,7 @@
  * did before: "#10" or "banana" became this chat's, and a comment meant for #10 was posted there.
  * No Node module: Coder's Worker loads this file too.
  */
+import { branchNameOk, branchWord } from "./coder-branch.mjs";
 const N = "([1-9]\\d{0,8})";
 const NUMBER = new RegExp("^#?" + N + "$");
 const NAMED = new RegExp("^([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})#" + N + "$");
@@ -74,11 +75,11 @@ export function ghPost(name, args) {
  * also pushes. Fixed words only: none of the call's own text is read as a command.
  */
 export function ghCommands(name, args, { branch = "" } = {}) {
-  const a = args || {}, r = pullRefOf(a.pr), n = r.n || 1, b = /^[A-Za-z0-9._/-]{1,200}$/.test(String(branch)) ? String(branch) : "HEAD";
+  const a = args || {}, r = pullRefOf(a.pr), n = r.n || 1, b = branchWord(branchNameOk(branch) || "HEAD");
   const push = ["git push", "git push origin " + b, "git push -u origin " + b];
   if (name === "push_branch") return push;
   if (name === "pull_request") return ["gh pr create", "gh pr create --draft --title x --body x", ...push];
-  if (name === "pull") return ["git pull", "git pull origin " + (/^[A-Za-z0-9._/-]{1,200}$/.test(String(a.branch || "").trim()) ? a.branch.trim() : b)];
+  if (name === "pull") return ["git pull", "git pull origin " + (branchNameOk(a.branch) ? branchWord(branchNameOk(a.branch)) : b)];
   if (name === "pr_read") return ["gh pr view " + n, "gh pr view " + n + " --comments"];
   if (name === "review") return r.n ? ["gh pr diff " + n] : [];
   if (name === "pr_comments") return ["gh pr review " + n + " --comment --body x", "gh api repos/o/r/pulls/" + n + "/reviews -X POST"];

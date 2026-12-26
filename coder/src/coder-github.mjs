@@ -12,6 +12,8 @@
 // CODER_PUBLIC_URL as plain settings; GITHUB_APP_CLIENT_SECRET and
 // CODER_TOKEN_KEY (32 random bytes, base64) as secrets.
 
+import { branchNameOk } from "../container/coder-branch.mjs";
+export { branchNameOk };
 import { reviewHead } from "../container/coder-prref.mjs";
 
 export const GITHUB_API = "https://api.github.com";
@@ -331,12 +333,6 @@ export async function repoAccess(token, repo, { fetchFn = fetch, say = false } =
   return { ok: true, data: r.data, readOnly: !(r.data.permissions && r.data.permissions.push === true) };
 }
 
-/** A branch name GitHub would take ("main", "feature/x"), or "" (2026-11-25: pull_request's base and branch inputs). Git's own rules
- * since 2026-12-22 (the same as desktop/folders.js branchName): one with #, @, + or an accent was "not a branch name". */
-export function branchNameOk(name) {
-  const b = typeof name === "string" ? name.trim() : "";
-  return b && b !== "@" && b.length <= 244 && !/[\u0000-\u0020\u007f~^:?*[\\]|\.\.|@\{|\/\/|^[-/]|[./]$/.test(b) && !b.split("/").some((x) => x.startsWith(".") || x.endsWith(".lock")) ? b : "";
-}
 /**
  * THE REPOSITORY'S DEFAULT BRANCH (live, 2026-11-25: a pull request "into main" was opened into another coder/* branch, the
  * chat's starting branch): what GitHub names, or `fallback` when it cannot say.
@@ -531,8 +527,6 @@ export async function updatePullRequest(token, repo, number, { op, commentId = 0
 
 /** A repository's name, as GitHub writes it: owner/name. */
 export const REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
-/** A branch name we may use. */
-export const BRANCH = /^[A-Za-z0-9._/-]{1,100}$/;
 
 /**
  * READING A PULL REQUEST'S COMMENTS (2026-11-16; like Claude Code's GitHub tool pull_request_read: its reviews, its review
