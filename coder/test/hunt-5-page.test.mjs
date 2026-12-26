@@ -61,3 +61,13 @@ run("read, then another chat at once: it stays read", shop, async (s) => {
   await s.m.leo.say(s.g, "Newest"); await p.evaluate(() => new Promise((ok) => { const t = setInterval(() => { if (!document.querySelector(".ms-log").innerText.includes("Newest")) return; clearInterval(t); [...document.querySelectorAll("#gfMsgSide .ms-row")].find((e) => e.querySelector("b").textContent === "Leo").click(); ok(); }, 5); }));
   await s.m.leo.say(s.dm, "And you?"); await x.see("And you?", ".ms-log"); await until(async () => !(await unread(s.m.ana, s.dm)), "the second is read"); assert.equal(await unread(s.m.ana, s.g), 0);
 });
+run("Enter twice on an edit, with a slow connection: edited once, and the box is ready for the next message", shop, async (s) => {
+  const m = (await s.m.ana.say(s.g, "at nine")).d.m, x = await s.page(s.ana, { at: link(s, s.g), before: net }), { p } = x; await x.see("at nine", ".ms-log");
+  await p.hover('[data-m="' + m.id + '"]'); await p.click('.ms-bar [data-b="more"]'); await p.click('[data-do="edit"]'); await p.fill("#msIn", "at ten"); await hold(p, "/edit"); await p.press("#msIn", "Enter"); await p.press("#msIn", "Enter"); await p.waitForTimeout(500); await go(p, "/edit"); await x.see("at ten", ".ms-log"); await p.waitForTimeout(400);
+  assert.equal(await p.inputValue("#msIn"), ""); assert.equal(await p.locator(".ms-rep").count(), 0); assert.equal(await p.locator(".ms-toast").count(), 0);
+});
+run("an edit that is slow, and another chat opened meanwhile: what is written there stays", shop, async (s) => {
+  const m = (await s.m.ana.say(s.g, "at nine")).d.m, x = await s.page(s.ana, { at: link(s, s.g), before: net }), { p } = x; await x.see("at nine", ".ms-log");
+  await p.hover('[data-m="' + m.id + '"]'); await p.click('.ms-bar [data-b="more"]'); await p.click('[data-do="edit"]'); await p.fill("#msIn", "at ten"); await hold(p, "/edit"); await p.press("#msIn", "Enter"); await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); await p.fill("#msIn", "Half a"); await p.evaluate(() => { document.querySelector("#msIn").value = "Half a sentence"; }); await go(p, "/edit"); await p.waitForTimeout(400);
+  assert.equal(await p.inputValue("#msIn"), "Half a sentence");
+});

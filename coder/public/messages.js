@@ -194,8 +194,10 @@
   async function submit() {
     const t = $('#msIn'), c = chatOf(A.open); if (!t || !c) return; const text = t.value.trim();
     if (A.edit) {
-      const m = A.edit; if (!text && !(m.files || []).length) return; const r = await post('/edit', { id: m.id, text, ver: m.ver }).catch(() => null);
+      const m = A.edit; if (m.saving || (!text && !(m.files || []).length)) return; m.saving = true; const r = await post('/edit', { id: m.id, text, ver: m.ver }).catch(() => null); m.saving = false;
       if (r && r.data && r.data.m) take(r.data.m);
+      // (Another chat was opened meanwhile: what is written there stays.)
+      if (A.edit !== m) { if (!r || r.status !== 200) toast(why(r)); return draw(); }
       if (!r || r.status !== 200) { if (r && r.status === 409 && r.data.m) { A.edit = r.data.m; t.value = r.data.m.text; grow(); } toast(why(r)); return draw(); }
       return endEdit();
     }
