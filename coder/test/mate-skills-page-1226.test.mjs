@@ -155,7 +155,9 @@ T("MS23 Connectors, + Add: its menu opens under the button and is whole on the s
 });
 T("MS24 Connectors, + Add, Custom connector: its window opens over Mates, whole on the screen, speaks of Mates, and Cancel closes it", async () => {
   for (const phone of [false, true]) {
-    const x = await open({ phone }), { p } = x; await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp [data-act=addweb]");
+    const x = await open({ phone }), { p } = x; await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add");
+    assert.deepEqual(await p.$$eval("#gfGloopyApp .cx-addmenu [data-act]", (l) => l.map((e) => e.dataset.act)), ["addweb", "addlocal"], "no Import in Mates");
+    await p.click("#gfGloopyApp [data-act=addweb]");
     await p.waitForSelector("#gfGloopyApp .cx-addweb", { state: "visible" });
     const m = await p.$eval("#gfGloopyApp .cx-addweb", (e) => { const r = e.getBoundingClientRect(); return [r.top >= 0, r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight, /your Mates/.test(e.textContent), /Coder/.test(e.textContent), parseFloat(getComputedStyle(e.querySelector(".cx-trust")).fontSize)]; });
     assert.deepEqual(m, [true, true, true, true, true, false, 12.5], phone ? "phone" : "computer");

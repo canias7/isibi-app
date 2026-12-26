@@ -4145,7 +4145,8 @@
       const why = localWhy();
       const item = (act, b, small) => '<button type="button" role="menuitem" class="cd-mdd-row" data-act="' + act + '"' + (why && act !== 'addweb' ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + esc(why && act !== 'addweb' ? why : small) + '</small></span></button>';
       return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('addweb', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('addlocal', 'Local connector', 'A program or address on this computer') +
-        '<div class="cd-mdd-sep" role="separator"></div>' + item('limport', 'Import from another app', 'Copy connectors from another app’s settings') + '</div>';
+        // (Not in Mates: the owner's decision, 2026-12-26. Coder keeps it.)
+        (hub && hub.gloopy ? '' : '<div class="cd-mdd-sep" role="separator"></div>' + item('limport', 'Import from another app', 'Copy connectors from another app’s settings')) + '</div>';
     };
     const menuShut = (focusAdd) => { if (!st.menu) return; st.menu = false; paint(); if (focusAdd) { const a = page.querySelector('.cx-add'); if (a) a.focus(); } };
     const outside = (e) => { if (!page.isConnected) return document.removeEventListener('mousedown', outside, true); if (st.menu && !e.target.closest('.cx-addwrap')) menuShut(false); };
