@@ -90,9 +90,9 @@ async function site({ W = 1400, H = 820, extra = "", desktop = true, scale = 1 }
   ctx.on("page", (pg) => pg.on("pageerror", (e) => errors.push(String(e))));
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-  // (The website at a phone's width opens on the list, with + for a new chat. A wait that fails closes the browser: left open, it kept
+  // (The website at a phone's width opens on New chat, its round button for the menu. A wait that fails closes the browser: left open, it kept
   // this file from ending until its time limit.)
-  try { await p.waitForSelector(!desktop && W <= 760 ? "#phAdd" : "#cdSideNew:not([disabled])", { timeout: 15000 }); } catch (e) { await browser.close(); throw e; }
+  try { await p.waitForSelector(!desktop && W <= 760 ? "#cdMenu" : "#cdSideNew:not([disabled])", { timeout: 15000 }); } catch (e) { await browser.close(); throw e; }
   if (!desktop) { await p.waitForTimeout(400); return { browser, p, errors }; }
   await p.waitForFunction(() => { const S = window.CoderView._state; return S.phase === "chat" && S.project && S.project.id === "local-a"; }, null, { timeout: 15000 });
   await p.waitForSelector("#cdIn");
@@ -139,13 +139,13 @@ test("MW1 in the desktop app's Coder window, 768 to 1440 px wide: the full-size 
       const at = W + ": " + JSON.stringify(L);
       assert.ok(L.desktop, "the desktop app's flag is on");
       assert.ok(L.scrollW <= W && L.bodyScrollW <= W, "no sideways scroll at " + at);
-      assert.equal(L.side, 300, "the full-size sidebar at " + at);
+      assert.equal(L.side, 276, "the full-size sidebar at " + at);
       assert.equal(L.menuBtn, false, "no ☰ at " + W);
       assert.equal(L.headMin, false, "no phone bar at " + W);
       assert.ok(L.headOneRow && L.headOver <= 0, "the bar is one line, nothing runs past it at " + at);
       assert.deepEqual(L.outside, [], "every item of the bar inside the window at " + at);
       assert.ok(L.openIn && L.openIn.r <= W && L.openIn.cut <= 0, "Open in ▾ whole at " + at);
-      assert.ok(L.compose && L.compose.l >= 300 && L.compose.r <= W, "the box in the chat column at " + at);
+      assert.ok(L.compose && L.compose.l >= 276 && L.compose.r <= W, "the box in the chat column at " + at);
       assert.equal(L.titleEll, "ellipsis");
       if (W < 1013) assert.ok(L.titleCut, "the long name gives way first (…) at " + W);
       seen[W] = L.items;
@@ -163,39 +163,40 @@ test("MW2 the new-chat screen in the desktop app at 768: the sidebar, no ☰, no
     await p.waitForFunction(() => window.CoderView._state.phase !== "chat");
     await p.waitForTimeout(200);
     const L = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, W: innerWidth, side: document.getElementById("gfSideWrap").getBoundingClientRect().width, sideX: document.getElementById("gfSideWrap").getBoundingClientRect().left,
-      menu: [...document.querySelectorAll("#gfApp .cd-menu")].some((m) => getComputedStyle(m).display !== "none" && m.getBoundingClientRect().width > 0) }));
+      menu: [...document.querySelectorAll("#gfApp :is(.cd-menu, #cdMenu)")].some((m) => getComputedStyle(m).display !== "none" && m.getBoundingClientRect().width > 0) }));
     assert.ok(L.sw <= L.W, JSON.stringify(L));
-    assert.equal(L.side, 300); assert.equal(L.sideX, 0); assert.equal(L.menu, false);
+    assert.equal(L.side, 276); assert.equal(L.sideX, 0); assert.equal(L.menu, false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("MW3 the website in a normal browser keeps its own layouts: the phone's at 375 (the list fills it, a chat covers the list and its arrow leads back), the narrow one at 768 (the icon strip beside the list)", skip, async () => {
+test("MW3 the website in a normal browser keeps its own layouts: the phone's at 375 (ready to type; the menu fills it, a chat covers the menu and its button leads back), the same left side as on a wide one at 768", skip, async () => {
   for (const W of [375, 768, 900]) {
     const { browser, p } = await site({ W, H: 760, desktop: false });
     try {
       const look = () => p.evaluate(() => { const s = document.getElementById("gfSideWrap"), cs = getComputedStyle(s), r = s.getBoundingClientRect();
         return { shown: cs.visibility === "visible" && r.right > 0, desktop: document.documentElement.classList.contains("gf-desktop"), pos: cs.position, dir: cs.flexDirection, right: r.right, w: Math.round(r.width), sw: document.documentElement.scrollWidth,
-          menu: [...document.querySelectorAll("#gfApp .cd-menu")].some((m) => getComputedStyle(m).display !== "none" && m.getBoundingClientRect().width > 0) }; });
+          menu: [...document.querySelectorAll("#gfApp :is(.cd-menu, #cdMenu)")].some((m) => getComputedStyle(m).display !== "none" && m.getBoundingClientRect().width > 0) }; });
       let L = await look();
       const at = W + ": " + JSON.stringify(L);
       assert.equal(L.desktop, false);
       if (W === 375) {
-        assert.equal(L.pos, "fixed", at); assert.ok(L.shown && L.w === 375 && L.sw <= 375, "the list fills the screen, " + at);
+        assert.equal(L.pos, "fixed", at); assert.ok(!L.shown && L.menu && L.sw <= 375, "ready to type, " + at);
+        await p.click("#gfApp #cdMenu"); await p.waitForTimeout(500); L = await look(); assert.ok(L.shown && L.w === 375 && L.sw <= 375, "the list fills the screen, " + JSON.stringify(L));
         await p.click("#phAdd"); await p.waitForTimeout(500); L = await look();
-        assert.ok(!L.shown && L.menu && L.sw <= 375, "a chat covers it, with its arrow, " + JSON.stringify(L));
+        assert.ok(!L.shown && L.menu && L.sw <= 375, "a chat covers it, with its button, " + JSON.stringify(L));
         await p.click("#gfApp #cdMenu"); await p.waitForTimeout(500); L = await look();
-        assert.ok(L.shown && L.w === 375, "the arrow leads back, " + JSON.stringify(L));
+        assert.ok(L.shown && L.w === 375, "its button leads back, " + JSON.stringify(L));
       }
-      else if (W === 768) { assert.notEqual(L.pos, "fixed"); assert.equal(L.dir, "row", "the icon strip beside the list, " + at); assert.equal(L.menu, false); }
-      else { assert.equal(L.dir, "column"); assert.equal(L.w, 300); assert.equal(L.menu, false); }
+      else if (W === 768) { assert.notEqual(L.pos, "fixed"); assert.equal(L.dir, "column", "one left side, " + at); assert.equal(L.w, 276); assert.equal(L.menu, false); }
+      else { assert.equal(L.dir, "column"); assert.equal(L.w, 276); assert.equal(L.menu, false); }
     } finally { await browser.close(); }
   }
 });
 
 test("MW4 the rules: only the desktop app's window keeps the desktop arrangement; never a split-view pane", () => {
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), app = readFileSync(new URL("../public/app.css", import.meta.url), "utf8");
-  assert.match(app, /@media \(min-width: 761px\) \{\n  \.gf-desktop:not\(\.gf-pane\) \.gf-sidewrap \{ flex-direction: column; width: 300px; \}/);
+  assert.match(app, /^\.gf-sidewrap \{[^}]*flex-direction: column;[^}]*width: 276px;/m, "one left side, the same in every window (2026-12-25)");
   // (From 761 px only: narrower is the person's own zoom, Ctrl +, and keeps the phone's layout as before.)
   for (const m of css.match(/@media[^{]*\{\n  \.gf-desktop/g) || []) assert.match(m, /@media \(min-width: 761px\)/, m);
   for (const m of css.replace(/\/\*[\s\S]*?\*\//g, "").match(/\.gf-desktop[^{,]*/g) || []) assert.match(m, /^\.gf-desktop:not\(\.gf-pane\) /, m);

@@ -82,9 +82,8 @@ test("TW1 (2026-11-14) Coder's tab on the left shows the typewriter, not the ðŸ’
   const html = read("public/index.html"), app = read("public/app.js"), css = read("public/app.css");
   assert.doesNotMatch(html, /&#x1F4BB;|ðŸ’»/, "no laptop emoji");
   assert.match(html, /<button type="button" class="gf-tab" data-agent="coder" data-tip="Coder" aria-label="Coder"><span class="gf-av gf-av-coder" id="gfTabCoder" aria-hidden="true"><\/span><\/button>/);
-  assert.match(app, /\$\('gfTabGloopy'\)\.innerHTML = window\.gloopyHTML\(34\);\n[^\n]*\n\s+if \(window\.coderLogoHTML\) \$\('gfTabCoder'\)\.innerHTML = window\.coderLogoHTML\(34\);/);
-  assert.match(css, /\.gf-av-coder \{ border-radius: 0; overflow: visible; \}/);
-  assert.doesNotMatch(css, /\.gf-av-coder \{[^}]*background/, "no circle behind it");
+  assert.match(app, /\$\('gfTabGloopy'\)\.innerHTML = window\.gloopyHTML\(25\);\n[^\n]*\n\s+if \(window\.coderLogoHTML\) \$\('gfTabCoder'\)\.innerHTML = window\.gloopyHTML\(25, 'coder'\);/);
+  assert.doesNotMatch(css, /\.gf-av(?:-coder)? \{[^}]*(?:background|border-radius)/, "no circle behind it");
   assert.equal(html.split('<link rel="stylesheet" href="/coder-logo.css" />').length, 2, "its style, once");
   // (Deferred scripts run in their order, so window.coderLogoHTML is there when coder.js and app.js draw.)
   const at = (f) => html.indexOf('<script src="' + f + '" defer></script>');
