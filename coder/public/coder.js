@@ -13836,8 +13836,10 @@
     if (e.key !== ' ') return;
     const h = voiceHold; voiceHold = null;
     if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); return; }
-    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); voiceStop({ submit: voiceSet().autoSubmit }); }
+    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({ submit: voiceSet().autoSubmit }); } // (let go before the microphone opened: nothing was said)
   }
+  /** Another window came to the front while Space was held: its release is never heard here, so the recording ends now, unsent. */
+  function voiceAway() { voiceHold = null; if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); } else if (S.voice.phase === 'rec' && S.voice.via === 'hold') { if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({}); } }
   /** Typing in the box while tap mode records: "dictation stopped: the prompt changed" (the words so far are kept, unsent). */
   function voiceOnInput() {
     if (S.voice.phase === 'rec' && S.voice.via === 'tap') { S.voice.before = String(S.draft || ''); S.voice.at = [S.voice.before.length, S.voice.before.length]; voiceStop({ why: 'dictation stopped: the prompt changed' }); return; }
@@ -13880,7 +13882,7 @@
     });
   }
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
-  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
+  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; window.addEventListener('blur', voiceAway); document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
 
   // ULTRATHINK IN THE BOX (2026-12-15; the reference's "the word shows in rainbow colors when it can raise the turn"): where
   // the word counts, it is drawn in a rainbow over the box's own letters; sent, that turn runs at Extra high
