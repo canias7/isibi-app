@@ -303,7 +303,7 @@ html[data-theme="dark"] .gls-tints label[data-tint="black"] span { background: #
 /* (Its settings: share, its look and the trash, in one row under the figure.) */
 .gls-acts { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 14px 0 6px; } #glsLook[hidden] { display: none; } .gls-acts + #glsLook { margin-top: 14px; }
 .gls-act { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 21px; background: var(--gl-it); color: var(--gl-tx); font: 500 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
-.gls-act.is-look { width: auto; padding: 0 18px; } .gls-act.is-bad { color: var(--gl-bad); } .gls-act:hover, .gls-act[aria-expanded="true"] { background: var(--gl-on); } .gls-act:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; }
+.gls-act.is-look { width: auto; padding: 0 18px; } .gls-act.is-trash { color: var(--gl-bad); } .gls-act:hover, .gls-act[aria-expanded="true"] { background: var(--gl-on); } .gls-act:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; }
 .is-mate .gls-l { margin: 12px 4px 6px; font-size: 13.5px; }
 .is-mate .gls-in { padding: 10px 17px; border-color: var(--gl-rl); border-radius: 23px; background: var(--gl-hm); font-size: 16px; line-height: 1.4; }
 html[data-theme="dark"] .is-mate .gls-in { background: none; }
