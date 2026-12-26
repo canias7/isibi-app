@@ -1330,6 +1330,7 @@
   function placeWatch() { if (S.placeOn || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); setInterval(placeKeep, 1000); }
   async function showPicker(mode, own) {
     navMark(own);
+    renameLeave();
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
     // that chat's. openProject's `seq`, and send's "chat still loading" that went by S.opening.)
     S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.sendAfterOpen = null;
@@ -5362,8 +5363,11 @@
     if (last && last.text === text && Number(last.at || 0) >= at - 2000) return events;
     return events.concat([{ type: 'user', text, at, local: true, ...(a.text.length >= 4000 ? { cut: true } : {}), ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
+  /** A name being typed in the chat's bar when another chat or New chat is opened: saved, as with any click away. The box went along to the next chat. */
+  function renameLeave() { if (!S.renaming) return; const i = S.root && S.root.querySelector('#cdTitleIn'), id = S.project && S.project.id; S.renaming = false; if (i && id) saveChatTitle(id, i.value); }
   async function openProject(id, own) {
     navMark(own);
+    renameLeave();
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
