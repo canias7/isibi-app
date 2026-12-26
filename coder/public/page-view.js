@@ -192,7 +192,7 @@
     if (d.gfCap && typeof d.gfCap.id === 'number') {
       var id = d.gfCap.id, w = frame.contentWindow;
       capCallCached(String(d.gfCap.cap || ''), String(d.gfCap.op || ''), d.gfCap.args, function (v) { w.postMessage({ gfCapFresh: { id: id, value: v } }, '*'); }).then(function (v) { w.postMessage({ gfCapReply: { id: id, ok: true, value: v } }, '*'); },
-        function (x) { w.postMessage({ gfCapReply: { id: id, ok: false, code: (x && x.code) || 'error', message: (x && x.message) || String(x) } }, '*'); });
+        function (x) { w.postMessage({ gfCapReply: { id: id, ok: false, code: (x && x.code) || 'error', message: (x && x.message) || String(x), value: x && x.value } }, '*'); });
     }
   });
   // ── COMMENTS ──
