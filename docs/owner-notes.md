@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Photos and files in a Mate's chat box line up (not live yet)
+
+The + in a Mate's chat box was tried on the website, the Mac and Windows apps and the phone apps. A photo and a file added together used to touch and sit at different heights. They are now in one row, the same height, with a gap. Three automatic tests that failed because of how they were written were put right.
+
 ## 2026-12-26: A deep check of the whole platform (built and tested, not live yet)
 
 The first message of a new chat now shows the moment you press Send, with "Thinking" under it. Before, the screen waited one to nine seconds. It works in Coder's local and cloud chats and with Mates. If the chat can't be made, or you press Stop first, your message is back in the box. You can type the next one or open another chat meanwhile. A file added to a new cloud chat no longer ends up in the chat that was open before.

@@ -34,7 +34,7 @@ test("GF2 the AI's push and pull request ask: aiPushWhy, wired before the checke
   // (One thing: the secret card, answered yes, was about this same push, 2026-12-19. Nothing else.)
   const between = AGENT.slice(wire, checker);
   assert.equal(between.split(" ask = null;").length, 2);
-  assert.match(between, /if \(!g\.go\) \{[^\n]*continue; \}\n\s+if \(ask && ask\.kind === "push"\) ask = null;/);
+  assert.match(between, /if \(!g\.go\) \{[^\n]*continue; \}\n[^\n]*\n\s+if \(g\.note\) c\.keyNote = g\.note;\n\s+else \{\n\s+if \(ask && ask\.kind === "push"\) ask = null;/);
   assert.match(AGENT, /import \{ aiPushWhy[^}]*\} from "\.\/local-git\.mjs";/);
   // (An ask goes to the card in every mode, and its card has no "don't ask again": `once` holds for every ask.)
   assert.match(AGENT, /const once = !!\(rmWhy \|\| ask \|\|/);

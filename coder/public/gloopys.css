@@ -163,6 +163,11 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls .cd-compose:focus-within { border-color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-compose > * { order: 2; }
 #gfGloopyApp.gls .cd-compose > .cd-boxatt { order: 0; flex: 1 0 100%; }
+/* (Pictures and files in one line, the same height, as in Coder's box. 2026-12-26.) */
+#gfGloopyApp.gls .cd-boxatt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 6px 10px; }
+#gfGloopyApp.gls .cd-boxatt :is(.cd-pics, .cd-attach-list) { display: contents; }
+#gfGloopyApp.gls .cd-boxatt .cd-pic, #gfGloopyApp.gls .cd-boxatt .cd-pic img { width: 56px; height: 56px; border-radius: 14px; }
+#gfGloopyApp.gls .cd-boxatt .cd-file-chip { height: 56px; box-sizing: border-box; max-width: min(300px, 100%); padding: 0 14px; border-radius: 14px; }
 #gfGloopyApp.gls .cd-compose > .cd-attach { order: 1; position: static; width: 32px; height: 32px; padding: 0; margin: 0; display: grid; place-items: center; border: 0; background: none; color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-compose > textarea { order: 2; flex: 1 1 0; min-width: 0; width: auto; margin: 0; padding: 4px 6px; font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; background: none; color: var(--gl-tx); }
 #gfGloopyApp.gls .cd-compose > textarea::placeholder { color: var(--gl-dm); opacity: 1; }

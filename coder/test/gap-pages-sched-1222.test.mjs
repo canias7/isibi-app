@@ -100,7 +100,8 @@ const KEEP = (jobs) => `(() => { if (window.top !== window) return; const L = wi
   L.cronsSave = async (o) => { window.__saves = (window.__saves || []).concat([o.chat]); if (o.jobs.length) window.__kept[o.chat] = JSON.parse(JSON.stringify(o.jobs)); else delete window.__kept[o.chat]; return { ok: true }; };
 })();`;
 const turns = (p, c) => p.evaluate((x) => window.__calls.filter((q) => q[1] === "/turn" && q[2] === x).length, c);
-const ONCE = "(now) => ({ 'local-b': [{ id: 'aaaaaaa1', cron: '7 3 1 1 *', prompt: 'the kept prompt', recurring: false, durable: false, at: now, next: now + MS }] })";
+// (An id whose jitter is nothing: a one-time task set for :00, :15, :30 or :45 runs a little early, so with another id its time had passed in those minutes.)
+const ONCE = "(now) => ({ 'local-b': [{ id: '00000001', cron: '7 3 1 1 *', prompt: 'the kept prompt', recurring: false, durable: false, at: now, next: now + MS }] })";
 
 
 const turnOf = (p, c) => p.evaluate((x) => { const real = window.__bodies || []; return real.filter((b) => b.chat === x).map((b) => b.body); }, c);

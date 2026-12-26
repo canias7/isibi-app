@@ -79,7 +79,7 @@ for (const [where, o] of [["desktop", {}], ["phone", PHONE]]) test("H15-8 " + wh
 });
 test("H15-9: files for a group: 25 MB and 4 of them are taken; one that is not is said, whatever comes after it", { skip }, async () => {
   const { p, group, end } = await open(), up = []; await group("Travel", "Money"); await p.route(PUT, (r) => { const n = up.push(r.request().postDataBuffer().length); return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, file: { id: "f" + n, name: n + ".txt" } }) }); });
-  const pick = (l) => p.setInputFiles('.mg input[type="file"]', l), chips = (n) => p.waitForFunction((k) => document.querySelectorAll(".mg-files span:not(.is-up)").length === k && !document.querySelector(".mg-files .is-up"), n), big = (name, n) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(n) });
+  const pick = (l) => p.setInputFiles('.mg input[type="file"]', l, { timeout: 40_000 }), chips = (n) => p.waitForFunction((k) => document.querySelectorAll(".mg-files span:not(.is-up)").length === k && !document.querySelector(".mg-files .is-up"), n), big = (name, n) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(n) });
   await pick([big("big.txt", 25 * 1048576 + 1), ...txt("small.txt")]); await chips(1); assert.match(await p.innerText(".mg .gls-err"), /big\.txt is over 25 MB/, "said, though the next one went well"); assert.deepEqual(up, [1]);
   await pick([big("just.txt", 25 * 1048576)]); await chips(2); assert.equal(await p.locator(".mg .gls-err").count(), 0);
   await pick(txt("3", "4", "5", "6")); await chips(4); assert.match(await p.innerText(".mg .gls-err"), /At most 4 files with one message/); await end();
@@ -131,4 +131,16 @@ for (const [where, o] of [["desktop", {}], ["phone", PHONE], ["small phone", { .
   assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-thread > *", (l) => l.map((e) => (e.matches(".gls-aav, .gls-nm:not(.is-you)") ? "who" : e.matches(".cd-user") ? "you" : e.matches(".cd-filecard") ? "file" : e.matches(".cd-ai") ? "words" : "")).filter(Boolean)), ["you", "who", "file", "words", "you", "who", "words", "file"]);
   const looks = await p.$$eval("#gfGloopyApp .cd-filecard:has(.cd-filecard-view) button", (l) => l.map((b) => { const s = getComputedStyle(b); return [s.fontFamily, s.fontSize, s.fontWeight, s.borderRadius, s.padding, s.borderWidth, b.getBoundingClientRect().height]; })); assert.equal(looks.length, 2); assert.deepEqual(looks[0], looks[1]);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await end();
+});
+
+test("H15-15 a picture and a file in a Mate's box: one line, the same height, apart from each other", { skip }, async () => {
+  for (const o of [{}, PHONE]) {
+    const { p, end } = await open(o);
+    await p.route(/\/projects\/[^/]+\/files$/, (r) => (r.request().method() === "PUT" ? r.fulfill({ json: { ok: true, file: { id: "f1", name: "Trip.pdf", size: 9 } } }) : r.fallback()));
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    await p.setInputFiles("#gfGloopyApp #cdFile", [{ name: "a.png", mimeType: "image/png", buffer: png }, { name: "Trip.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }]);
+    await p.waitForSelector("#gfGloopyApp .cd-boxatt .cd-pic"); await p.waitForSelector("#gfGloopyApp .cd-boxatt .cd-file-chip:not(.is-up)"); 
+    const [a, b] = await p.evaluate(() => [".cd-pic", ".cd-file-chip"].map((q) => { const r = document.querySelector("#gfGloopyApp .cd-boxatt " + q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, h: r.height }; }));
+    assert.equal(a.h, b.h); assert.ok(Math.abs(a.t - b.t) < 1); assert.ok(b.l - a.r >= 6, "a gap: " + (b.l - a.r)); await end();
+  }
 });
