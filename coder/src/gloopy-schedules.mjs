@@ -16,7 +16,7 @@
 // meanwhile is skipped and said once when it goes again); a schedule's words or times can be changed; and the last
 // LOG_MAX runs of each (ran, skipped and why, tried) are kept.
 
-import { cleanSchedule, nextRun, whenWords, whenLocal, SCHEDULES_MAX, SCHEDULES_SHOWN, RUNS_PER_HOUR, RUNS_PER_DAY, WAKEUPS_MAX } from "../container/gloopy-schedule.mjs";
+import { cleanSchedule, shownSchedule, nextRun, whenWords, whenLocal, SCHEDULES_MAX, SCHEDULES_SHOWN, RUNS_PER_HOUR, RUNS_PER_DAY, WAKEUPS_MAX } from "../container/gloopy-schedule.mjs";
 export { LOG_MAX } from "../container/gloopy-schedule.mjs";
 import { updateJson, readJson } from "./coder-store.mjs";
 import { visible } from "../container/mate-core.mjs";
@@ -105,8 +105,8 @@ const ofMate = (data, chat) => own(data).filter((x) => chatOf(x) === chatOf({ ch
 /** `chat`: the Mate they are told to. Its own come first and all of them; other Mates' are marked, as many as fit in SCHEDULES_SHOWN. */
 export function schedulesForTurn(data, chat = "") {
   const mine = chat ? ofMate(data, chat) : own(data), rest = chat ? own(data).filter((x) => !mine.includes(x)).slice(0, Math.max(0, SCHEDULES_SHOWN - mine.length)) : [];
-  // With the parts of when it runs (live test, 2026-11-10): a change that names only a new time keeps the rest.
-  return [...mine, ...rest].map((s) => ({ id: s.id, name: s.name, when: whenWords(s), nextLocal: s.next ? whenLocal(s.next, s.tz) : "", task: s.task.slice(0, 600), tz: s.tz, ...(rest.includes(s) ? { other: true } : {}), ...(Number.isFinite(s.once) ? { once: true } : {}), ...(s.self ? { self: true } : {}), ...(s.paused ? { paused: true } : {}), ...(s.every ? { every: s.every } : {}), ...(s.time ? { time: s.time } : {}), ...(Array.isArray(s.days) ? { days: s.days } : {}), ...(Number.isInteger(s.day) ? { day: s.day } : {}), ...(Number.isInteger(s.hours) ? { hours: s.hours } : {}) }));
+  // (Its own with their whole task, so it can change a part of one; of another Mate's, the start.)
+  return [...mine, ...rest].map((s) => ({ ...shownSchedule(s), ...(rest.includes(s) ? { other: true, task: s.task.length > 600 ? s.task.slice(0, 600) + "…" : s.task } : {}) }));
 }
 
 /** What a run is, for the history: a schedule, a wake-up Gloopy set itself, or a webhook's call. */
@@ -189,7 +189,7 @@ export function pauseAll(data, paused, now = Date.now()) {
 export function editSchedule(data, id, { name = "", task = "", spec = null } = {}, now = Date.now()) {
   const it = own(data).find((x) => x.id === id);
   if (!it) throw new Error("No schedule has that id.");
-  const merged = cleanSchedule({ ...(spec && typeof spec === "object" ? spec : it), ...(name ? { name } : {}), ...(task ? { task } : {}) });
+  const merged = cleanSchedule({ ...(spec && typeof spec === "object" ? spec : it), name: name || it.name, task: task || it.task });
   if (!merged) throw new Error("that schedule could not be read");
   const next = nextRun(merged, now);
   if (next === null) throw new Error("that schedule's time has passed");
@@ -337,7 +337,8 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   if (now - time > WEEK_MS && back && !due.held) return skip("Mate's computer was off for more than a week.");
   // (One that waits for the plan to start again is never too late: it runs once when it can.)
   const free = data.began.length >= RUNS_PER_HOUR ? data.began[0] + 60 * 60 * 1000 : 0; // (when that hour had room again)
-  const late = !due.held && now - Math.max(time, back, free) > LATE_MS;
+  // (Nor is one late for those before it: many at the same minute each get their turn, 2026-12-26.)
+  const late = !due.held && now - Math.max(time, back, free, data.began.at(-1) || 0) > LATE_MS;
   const meta = await metaOf(chat);
   if (meta && meta.status === "running") return late ? skip("Mate was busy with another message for 30 minutes.") : "waiting";
   // A CARD STILL WAITING FOR THE OWNER (the audit, 2026-11-10): the run waits for their answer, up to 30 minutes from the

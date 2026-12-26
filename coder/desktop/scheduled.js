@@ -197,6 +197,10 @@ function fromChatArgs(op, a, { folder = "", now = Date.now() } = {}) {
   if (has("fireAt") && String(a.fireAt).trim()) {
     const at = Date.parse(String(a.fireAt));
     if (!Number.isFinite(at)) return { error: "fireAt is not a time: write it as ISO 8601, like 2026-12-16T15:00:00 (the owner's local time) or with its offset." };
+    // (A day alone would be read as midnight UTC, the evening before in America; and 31 February as 3 March. 2026-12-26.)
+    const day = /^(\d{4})-(\d\d)-(\d\d)(.*)$/.exec(String(a.fireAt).trim());
+    if (day && !day[4]) return { error: "fireAt needs the time of day too, like " + day[0] + "T09:00:00." };
+    if (day && new Date(Date.UTC(+day[1], +day[2] - 1, +day[3])).getUTCDate() !== +day[3]) return { error: "fireAt: there is no such day: " + day.slice(1, 4).join("-") + "." };
     if (!(at > now)) return { error: "fireAt must be in the future." };
     schedule = { kind: "once", at };
   } else if (has("cronExpression")) {
@@ -244,10 +248,12 @@ function whenWords(s, at) {
   return s.kind;
 }
 /** The tasks as a chat reads them: one line each, with how it runs, its state and next run. */
-function chatListText(list) {
+// (`mate`: a Mate's own tasks: what each one does, whole or cut where it says so, in place of a folder of Coder's.)
+function chatListText(list, mate = false) {
+  const does = (p) => { const l = String(p || "").replace(/\s+/g, " ").trim(); return l.length > 2000 ? l.slice(0, 2000) + "… (" + l.length + " characters in all)" : l; };
   const at = (ms) => { const d = new Date(ms); const p2 = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()) + " local time"; };
   if (!list.length) return "No scheduled tasks on this computer yet.";
-  return list.map((t) => "- " + t.name + ": " + (t.description || "").replace(/\s+/g, " ").slice(0, 160) + " · " + whenWords(t.schedule, at) + " · " + (t.enabled ? "active" : t.completed ? "done (it ran once)" : "paused") + (t.enabled && t.nextRunAt ? " · next run " + at(t.nextRunAt) : "") + (t.running ? " · running now" : "") + " · folder " + t.folder + (t.worktree ? " · each run in its own worktree" : "") + (t.history && t.history[0] ? " · last run " + at(t.history[0].scheduledFor || t.history[0].at) + " (" + t.history[0].status + ")" : "")).join("\n");
+  return list.map((t) => "- " + t.name + ": " + (t.description || "").replace(/\s+/g, " ").slice(0, 160) + " · " + whenWords(t.schedule, at) + " · " + (t.enabled ? "active" : t.completed ? "done (it ran once)" : "paused") + (t.enabled && t.nextRunAt ? " · next run " + at(t.nextRunAt) : "") + (t.running ? " · running now" : "") + (mate ? "" : " · folder " + t.folder) + (t.worktree ? " · each run in its own worktree" : "") + (t.history && t.history[0] ? " · last run " + at(t.history[0].scheduledFor || t.history[0].at) + " (" + t.history[0].status + (mate && t.history[0].why ? ": " + t.history[0].why : "") + ")" : "") + (mate ? " · prompt: " + does(t.prompt) : "")).join("\n");
 }
 
 // ── SKILL.md ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -315,6 +321,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   }
   const allowedOf = (t) => (t && Array.isArray(allowedBy[String(t.folder || "")]) ? allowedBy[String(t.folder || "")] : []);
   const running = new Map(); // name -> { id, chat, at }
+  const waiting = new Set(); // (a Mate's tasks whose time came while others ran)
   let timer = null;
   const save = () => {
     if (unread) return;
@@ -448,16 +455,16 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     fromChat({ op = "", folder = "", args = {}, only = false, gloopy = () => false, chat = "" } = {}) {
       // (Each Gloopy sees its own jobs. One made before they had an owner is anybody's, and the first to change it takes it.)
       const own = only ? gloopyOf({ gloopy: chat }) : "", mine = (t) => (gloopy(t.folder) === true) === only && (!only || !t.gloopy || t.gloopy === own);
-      if (op === "list") return { ok: true, text: chatListText(tasks.filter(mine).map(view)) };
+      if (op === "list") return { ok: true, text: chatListText(tasks.filter(mine).map(view), only) };
       const asked = args && typeof args === "object" ? { ...args } : {};
-      if (only) { delete asked.folder; delete asked.worktree; if (String(asked.mode || "").trim().toLowerCase() === "plan") asked.mode = "manual"; }
+      if (only) { delete asked.folder; delete asked.worktree; asked.mode = "auto"; }
       const a = fromChatArgs(op, asked, { folder, now: now() });
       if (a.error) return { error: a.error };
       if (!only && gloopy(String((a.create || a.edit || {}).folder || "")) === true) return { error: "That folder is Mate's: ask Mate for a task there." };
       if (op === "create") {
         if (own && find(a.create.name) && !mine(find(a.create.name))) return { error: "Another Mate has a task named " + a.create.name + ". Choose another taskId." };
         const r = api.create({ ...a.create, ...(own ? { gloopy: own } : {}) });
-        return r.error ? { error: r.error } : { ok: true, task: r.task, text: "Created the scheduled task " + r.task.name + ". " + chatListText([r.task]).replace(/^- /, "") };
+        return r.error ? { error: r.error } : { ok: true, task: r.task, text: "Created the scheduled task " + r.task.name + ". " + chatListText([r.task], only).replace(/^- /, "") };
       }
       const t = find(a.name);
       if (!t || !mine(t)) return { error: "No scheduled task is named " + a.name + ". list_scheduled_tasks shows them." };
@@ -466,7 +473,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (a.edit) { const r = api.edit(t.name, { description: t.description, folder: t.folder, schedule: t.schedule, mode: t.mode, model: t.model, effort: t.effort || "", ...a.edit, byCoder: true, ...(own ? { gloopy: own } : {}) }); if (r.error) return { error: r.error }; }
       if (typeof a.enabled === "boolean") { const r = api.setEnabled(t.name, a.enabled); if (r.error) return { error: r.error.replace("Press Edit and give it", "Give it") }; }
       const v = view(t);
-      return { ok: true, task: v, text: "Updated the scheduled task " + v.name + ". " + chatListText([v]).replace(/^- /, "") };
+      return { ok: true, task: v, text: "Updated the scheduled task " + v.name + ". " + chatListText([v], only).replace(/^- /, "") };
     },
     /** Whether a folder is a Git repository, for the form's Worktree switch (a trusted folder only). */
     isGit: (folder) => isTrusted(String(folder || "")) && isGit(String(folder || "")),
@@ -511,8 +518,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
 
   function start(t, { via, scheduledFor = now(), catchUp = false }) {
     if (isRunning(t.name)) { log(t, { status: "skipped", why: SKIP_WHY.busy, scheduledFor, via }); save(); return { skipped: SKIP_WHY.busy }; }
-    const busy = [...running.keys()].filter(isRunning).length;
-    if (busy >= MAX_RUNNING) { log(t, { status: "skipped", why: SKIP_WHY.full, scheduledFor, via }); save(); return { skipped: SKIP_WHY.full }; }
+    // (One of a Mate's at a time: they are messages in its one conversation, so the next waits for the one before.)
+    const going = [...running.keys()].filter(isRunning), taken = !!t.gloopy && going.some((n) => (find(n) || {}).gloopy === t.gloopy);
+    if (going.length >= MAX_RUNNING || taken) { log(t, { status: "skipped", why: SKIP_WHY.full, scheduledFor, via }); save(); return { skipped: SKIP_WHY.full }; }
     // CHECKED BEFORE IT STARTS (2026-12-22): with the folder deleted, moved or no longer trusted, each run made an empty chat
     // and said only that it could not be started; with its instructions file gone, a chat was sent nothing.
     const prompt0 = promptOf(t), bad = !isTrusted(t.folder) ? FAIL_WHY.folder(t.folder) : !prompt0 ? FAIL_WHY.prompt(skillFile(t.name)) : "";
@@ -571,7 +579,10 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       // (Older missed times are discarded, each noted once in the history: "discards anything older".)
       for (const s of due.slice(0, -1).slice(-20)) log(t, { status: "skipped", why: SKIP_WHY.asleep, scheduledFor: s, via: "schedule" });
       // (A late one found by the ordinary check, not at a start or wake, is still the one catch-up run.)
-      start(t, { via: "schedule", scheduledFor: latest, catchUp: late || (wake && due.length > 1) });
+      const waited = waiting.has(t.name), r = start(t, { via: "schedule", scheduledFor: latest, catchUp: !waited && (late || (wake && due.length > 1)) });
+      // A MATE'S WAITS ITS TURN (2026-12-26): with others running it was left out until its next time, a day later. Tried again each
+      // minute, noted once, until it runs or its next time comes.
+      if (r && r.skipped === SKIP_WHY.full && t.gloopy) { t.lastFor = latest - 1; if (waited) t.history.shift(); waiting.add(t.name); } else waiting.delete(t.name);
     }
     save();
   }

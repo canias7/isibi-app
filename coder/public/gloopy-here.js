@@ -187,7 +187,7 @@
       }
       const o = { text, items: [{ text, ...(pics.length || att.length ? { pics, att } : {}) }] };
       if (!(await X.turn(id, o))) return bad(503, mateWords(o.why || 'Your message could not be sent to Mate on this computer. Try again.'));
-      for (const k of Array.isArray(b.files) ? b.files : []) files.delete(k);
+      if (!b.passed) for (const k of Array.isArray(b.files) ? b.files : []) files.delete(k); // (a group's file goes to each of its Mates)
       shown.set(id, LT.get(id) || null);
       return ok({ project: { ...project(p), status: 'running' } });
     }

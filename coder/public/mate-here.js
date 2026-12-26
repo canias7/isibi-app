@@ -65,6 +65,8 @@
     if (!turns.has(id)) turns.set(id, { own: true });
     return text + extra;
   }
+  /** A schedule or a watch of the person's starts a turn of one of them: its hand-overs are counted anew, as after a message of theirs. */
+  const person = (id) => { if (M) change((d) => { const r = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); d.root[id] = r; d.hands = Object.fromEntries(Object.entries(d.hands).slice(-50)); d.hands[r] = 0; }); };
   /** A turn of one of them ended (coder.js, once its steps are saved). */
   async function ended(p, result, { events = [], stopped = false, why = '' } = {}) {
     await ready; if (!M || !H) return; const t = turns.get(p.id), r = result || {}, name = p.gloopy.name; turns.delete(p.id);
@@ -141,5 +143,5 @@
   }
   /** One of them was removed. */
   function gone(id, name) { turns.delete(id); if (M) change((d) => { d.groups = d.groups.map((g) => (g.members.includes(id) ? M.changeGroup(g, { members: g.members.filter((x) => x !== id) }, () => name || 'A Mate') : g)); delete d.reacts[id]; delete d.root[id]; delete d.told[id]; if (d.open && d.open.chat === id) d.open = null; }); }
-  window.gfLocalGroups = { call, selfOf, words: going_, ended, dress, react, gone, on: (h) => { H = h; }, get ready() { return ready; } };
+  window.gfLocalGroups = { call, selfOf, person, words: going_, ended, dress, react, gone, on: (h) => { H = h; }, get ready() { return ready; } };
 })();

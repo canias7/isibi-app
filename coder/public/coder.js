@@ -14777,7 +14777,7 @@
     try {
       await planHeld(run);
       await ghLoad(); if (!GH.on || !ghHere()) throw new Error('Mate is turned off on this computer.');
-      await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id); if (window.gfMateLines) window.gfMateLines.person(id);
+      await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id); if (window.gfLocalGroups) window.gfLocalGroups.person(id); if (window.gfMateLines) window.gfMateLines.person(id);
       const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in. Sign in again and retry.');
       if ((await storeAsk({ op: 'state', id })).state !== 'kept') throw new Error('That Mate was deleted.');
       const till = Date.now() + 12 * 60000, busy = () => LT.has(id) || LT_ENDING.has(id) || LQ_OUT.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
@@ -14793,7 +14793,7 @@
   async function ghEvent(e) {
     const id = e.chat;
     if (!GH.on || !ghHere() || (await storeAsk({ op: 'state', id })).state !== 'kept' || LT.has(id) || LT_ENDING.has(id) || LQ_OUT.has(id) || (S.ltBusy && S.ltBusy.has(id))) return false; // (busy: given again in two minutes)
-    await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id);
+    await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id); if (window.gfLocalGroups) window.gfLocalGroups.person(id);
     const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) return false;
     if (!(await ltBgTurn(id, { text: e.text, nobody: true, sched: String(e.name || '').slice(0, 80) || 'something it watches' }))) return false;
     ghPage.told(id); return true;

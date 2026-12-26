@@ -18,6 +18,8 @@ export const placeOf = (project) => (GLOOPY_CHAT_ID.test(String(project)) ? GLOO
 /** The file, beside the shared notes, that holds the working Gloopy's own memory during its job (each job writes its own). */
 export const OWN_MEMORY_FILE = "MINE.md";
 const line = (v) => (typeof v === "string" ? visible(v, " ").replace(/\s+/g, " ").trim() : "");
+/** How many an account can have in the cloud. */
+export const GLOOPY_CHATS_MAX = 50;
 export const NAME_MAX = 40, JOB_MAX = 2000;
 /** Its face: two short words the page draws by (which shapes and colours there are is the page's to say). */
 export const DEFAULT_LOOK = Object.freeze({ shape: "drip", color: "blue" });

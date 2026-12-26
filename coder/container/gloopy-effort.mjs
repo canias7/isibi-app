@@ -37,7 +37,7 @@ export function mateEffort({ start = "", mode = MATE_EFFORT } = {}) {
   return {
     auto,
     level: () => now,
-    set(l) { if (!auto || at(l) < 0) return "error: level is low, medium or high"; now = l; bad = 0; return "ok: " + l + " from your next step."; },
+    set(v) { const l = String(v ?? "").trim().toLowerCase(); if (!auto || at(l) < 0) return "error: level is low, medium or high"; now = l; bad = 0; return "ok: " + l + " from your next step."; },
     kind(k) { if (EFFORT_KINDS.includes(k)) up("medium"); },
     steps(list) {
       for (const s of list) {
