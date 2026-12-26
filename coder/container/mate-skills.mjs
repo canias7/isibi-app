@@ -8,11 +8,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const MATE_SKILL_LIMITS = Object.freeze({ name: 60, when: 250, text: 20_000, skills: 100, files: 20, fileBytes: 10 * 1024 * 1024, skillBytes: 25 * 1024 * 1024, fileName: 120 });
+export const MATE_SKILL_LIMITS = Object.freeze({ name: 60, when: 250, text: 20_000, skills: 100, team: 50, files: 20, fileBytes: 10 * 1024 * 1024, skillBytes: 25 * 1024 * 1024, fileName: 120 });
 const L = MATE_SKILL_LIMITS;
 /** Control characters, line breaks and characters nobody can see: never in a name (a joiner between two letters or two emoji is part of them). */
 const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]|[\u{e0000}-\u{e007f}]/u;
 const chars = (s) => [...s].length;
+/** The first `n` characters of it, none of them cut in two (an emoji is two of a string's units). */
+const firstOf = (s, n) => (s.length <= n ? s : [...s].slice(0, n).join(""));
+/** A skill the team's admin shared (src/mate-skills.mjs): beside the person's own, so it isn't one of their hundred. */
+const isTeams = (id) => id.startsWith("team-");
 const str = (x) => (typeof x === "string" ? x : "");
 /** One name whatever its case and its accents' spelling. */
 export const sameName = (s) => str(s).normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").trim().replace(/\s+/g, " ").toUpperCase().toLowerCase();
@@ -27,10 +31,10 @@ export const fileNameOk = (n) => typeof n === "string" && !!n.trim() && chars(n)
  * said. Not a list (an older Worker): none.
  */
 export function cleanMateSkills(list) {
-  const out = [], names = new Set(), ids = new Set();
+  const out = [], names = new Set(), ids = new Set(), count = { own: 0, team: 0 };
   for (const s of Array.isArray(list) ? list : []) {
-    if (out.length >= L.skills) break;
     if (!s || typeof s !== "object") continue;
+    const whose = isTeams(str(s.id)) ? "team" : "own"; if (count[whose] >= (whose === "team" ? L.team : L.skills)) continue;
     const id = str(s.id), name = str(s.name).normalize("NFC").trim(), text = str(s.text);
     if (!id || id.length > 200 || UNSEEN.test(id) || ids.has(id) || !name || chars(name) > L.name || UNSEEN.test(name) || names.has(sameName(name)) || !text.trim() || chars(text) > L.text) continue;
     const files = [], bad = [], seen = new Set(), fids = new Set(); let total = 0;
@@ -42,8 +46,8 @@ export function cleanMateSkills(list) {
       total += size; seen.add(key); fids.add(f.id);
       files.push({ id: f.id, name: n, size, sha256: sha });
     }
-    ids.add(id); names.add(sameName(name));
-    out.push({ id, name, description: str(s.when).replace(/\s+/g, " ").trim().slice(0, L.when), body: text, by: str(s.by).replace(/\s+/g, " ").trim().slice(0, 100), reviewed: s.reviewed === true, files, bad, mate: true });
+    ids.add(id); names.add(sameName(name)); count[whose]++;
+    out.push({ id, name, description: firstOf(str(s.when).replace(/\s+/g, " ").trim(), L.when), body: text, by: str(s.by).replace(/\s+/g, " ").trim().slice(0, 100), reviewed: s.reviewed === true, files, bad, mate: true });
   }
   return out;
 }
@@ -66,6 +70,7 @@ export function diskName(name, i, platform = process.platform) {
   return "file-" + (i + 1) + ext;
 }
 const isWin = process.platform === "win32";
+const NOT_IT = "what arrived is not the file that was saved with the skill";
 const lstat = (p) => { try { return lstatSync(p); } catch { return null; } };
 const mode = (p, m) => { try { chmodSync(p, m); } catch { /* a disk with no modes */ } };
 const noRead = (e) => { const c = String((e && e.code) || ""); return c === "ENOSPC" || c === "EDQUOT" ? "the disk is full" : c === "EACCES" || c === "EPERM" || c === "EROFS" ? "this computer did not let it be saved" : "it could not be saved" + (c ? " (" + c + ")" : ""); };
@@ -108,28 +113,51 @@ export function makeSkillFiles({ root, fetchFile = null, platform = process.plat
       const st = lstat(dir); if (st && !st.isDirectory()) unlinkSync(dir);
       mkdirSync(dir, { recursive: true, mode: 0o755 });
     } catch (e) { return { dir: "", files: [], failed: files.map((f) => ({ name: f.name, why: noRead(e) })) }; }
-    const taken = new Set(), want = files.map((f, i) => { let n = diskName(f.name, i, platform); if (taken.has(sameFile(n))) n = "file-" + (i + 1) + "-" + n.slice(-40); taken.add(sameFile(n)); return { ...f, disk: n, path: join(dir, n) }; });
-    const missing = want.filter((f) => !fileIs(f.path, f.size, f.sha256));
-    const old = readdirSync(dir).filter((n) => !want.some((f) => f.disk.normalize("NFC") === n.normalize("NFC")));
-    if (missing.length || old.length) mode(dir, 0o755);
-    for (const n of old) try { removeTree(join(dir, n)); } catch { /* left */ }
+    const taken = new Set(), want = files.map((f, i) => { let n = diskName(f.name, i, platform); for (let k = 1; taken.has(sameFile(n)); k++) n = "file-" + (i + 1) + "-" + k + (/\.[A-Za-z0-9]{1,10}$/.exec(n) || [""])[0]; taken.add(sameFile(n)); return { ...f, disk: n, path: join(dir, n) }; });
+    const good = (f) => fileIs(f.path, f.size, f.sha256), missing = want.filter((f) => !good(f));
+    try {
+      const old = readdirSync(dir).filter((n) => !want.some((f) => f.disk.normalize("NFC") === n.normalize("NFC")));
+      for (const n of old) { mode(dir, 0o755); try { removeTree(join(dir, n)); } catch { /* left */ } }
+    } catch { /* another chat's look took the folder away: made again below */ }
+    /**
+     * A file put in its place, whole at once. ANOTHER CHAT MAY BE LOADING THE SAME SKILL, in another process (each chat on this computer has
+     * its own): it closes the folder when it is done, or has this very file there first. Then: opened again, and once more.
+     */
+    const put = async (f, tmp) => {
+      for (let k = 0; ; k++) {
+        if (good(f)) { unlinkSync(tmp); return; }
+        try {
+          mode(dir, 0o755);
+          const st = lstat(f.path); if (st && st.isDirectory()) removeTree(f.path); else if (st && isWin) { mode(f.path, 0o600); unlinkSync(f.path); }
+          renameSync(tmp, f.path); if (isWin) mode(f.path, 0o444);
+          return;
+        } catch (e) {
+          if (k >= 40 || !/^(?:EACCES|EPERM|EBUSY|ENOENT|ENOTEMPTY|EEXIST)$/.test(String(e && e.code)) || !lstat(tmp)) throw e;
+          if (e.code === "ENOENT") mkdirSync(dir, { recursive: true, mode: 0o755 });
+          await new Promise((ok) => setTimeout(ok, 5 + Math.random() * 20));
+        }
+      }
+    };
+    let slow = "";
     const one = async (f) => {
       let bytes;
-      try { bytes = await fetchOne(skill.id, f.id, f.size); } catch (e) { failed.push({ name: f.name, why: String((e && e.message) || e).slice(0, 200) }); return; }
+      if (slow) { failed.push({ name: f.name, why: slow }); return; }
+      try { bytes = await fetchOne(skill.id, f.id, f.size); } catch (e) { const why = String((e && e.message) || e).slice(0, 200); if (e && e.slow) slow = why; failed.push({ name: f.name, why }); return; }
       if (!Buffer.isBuffer(bytes)) bytes = Buffer.from(bytes || []);
-      if (bytes.length !== f.size || createHash("sha256").update(bytes).digest("hex") !== f.sha256) { failed.push({ name: f.name, why: "what arrived is not the file that was saved with the skill" }); return; }
+      if (bytes.length !== f.size || createHash("sha256").update(bytes).digest("hex") !== f.sha256) { failed.push({ name: f.name, why: NOT_IT }); return; }
       const tmp = join(root, "." + randomBytes(8).toString("hex") + ".tmp");
-      try {
-        writeFileSync(tmp, bytes, { mode: 0o600, flag: "wx" });
-        const st = lstat(f.path); if (st) { if (st.isDirectory()) removeTree(f.path); else { mode(f.path, 0o600); unlinkSync(f.path); } }
-        try { renameSync(tmp, f.path); } catch (e) { if (!/^(?:EACCES|EPERM)$/.test(String(e && e.code))) throw e; mode(dir, 0o755); renameSync(tmp, f.path); } // (another chat's load of it had just closed the folder)
-        mode(f.path, 0o444);
-      } catch (e) { try { unlinkSync(tmp); } catch { /* none */ } failed.push({ name: f.name, why: noRead(e) }); }
+      try { writeFileSync(tmp, bytes, { mode: 0o600, flag: "wx" }); if (!isWin) mode(tmp, 0o444); await put(f, tmp); }
+      catch (e) { try { unlinkSync(tmp); } catch { /* none */ } failed.push({ name: f.name, why: noRead(e) }); }
     };
     const line = [...missing];
     await Promise.all([1, 2, 3, 4].map(async () => { while (line.length) await one(line.shift()); }));
-    // (A file that failed is not left as it was before: the skill says what this version of it is.)
-    for (const f of want) { if (failed.some((x) => x.name === f.name)) { try { if (lstat(f.path)) { mode(f.path, 0o600); unlinkSync(f.path); } } catch { /* left */ } } else got.push({ name: f.name, path: f.path, size: f.size, sha256: f.sha256 }); }
+    // (A file that failed is not left as it was before: the skill says what this version of it is. One another chat has put there since is good.)
+    for (const f of want) {
+      const at = failed.findIndex((x) => x.name === f.name);
+      if (at >= 0 && !good(f)) { try { if (lstat(f.path)) { mode(dir, 0o755); removeTree(f.path); } } catch { /* left */ } continue; }
+      if (at >= 0) failed.splice(at, 1);
+      got.push({ name: f.name, path: f.path, size: f.size, sha256: f.sha256 });
+    }
     mode(dir, 0o555);
     return { dir, files: got, failed };
   };
@@ -166,42 +194,73 @@ export function makeSkillFiles({ root, fetchFile = null, platform = process.plat
 export const NOTE_FILE = ".note";
 
 // ── ASKING THE WORKER ──────────────────────────────────────────────────────────────────────────────────────────────────────
-const bytesOf = async (r, size) => {
-  if (!r || !r.ok) throw new Error(r && r.status === 404 ? "it is not there any more" : "Go Farther's server did not send it" + (r ? " (" + r.status + ")" : ""));
-  const told = Number(r.headers && r.headers.get("content-length"));
-  if (told > size) { try { if (r.body && r.body.cancel) await r.body.cancel(); } catch { /* closed */ } throw new Error("what arrived is not the file that was saved with the skill"); }
-  return Buffer.from(await r.arrayBuffer());
-};
-const post = async (fetchFn, url, via, body, ms) => { try { return await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) }); } catch { throw new Error("Go Farther's server could not be reached"); } };
+const NO_ANSWER = "Go Farther's server could not be reached", BROKE = "it stopped arriving partway";
+/** (`slow`: it took all its time, so the skill's other files are not each waited for as long.) */
+const gone = (m, slow) => Object.assign(new Error(m), slow ? { slow: true } : {});
+/**
+ * One question to the Worker, and its whole answer as bytes: `ms` for it to begin, then no limit but `idle` with nothing arriving (a big
+ * file on a slow line comes in its own time) and `most` in all. `max`: more than that is not read. → { ok, status, bytes }
+ */
+async function ask(fetchFn, url, via, body, { ms, idle = 30_000, most = 900_000, max = Infinity }) {
+  const stop = new AbortController(), end = Date.now() + most; let late = false, r = null;
+  const wait = (p, n, else_) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => { late = true; stop.abort(); no(gone(else_, true)); }, Math.max(1, Math.min(n, end - Date.now()))); })]).finally(() => clearTimeout(t)); };
+  try { r = await wait(fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify(body), signal: stop.signal }), ms, NO_ANSWER); }
+  catch { throw gone(NO_ANSWER, late); }
+  if (!r) throw gone(NO_ANSWER);
+  const over = Number(r.headers && r.headers.get("content-length")) > max, reader = r.body && typeof r.body.getReader === "function" ? r.body.getReader() : null, parts = []; let n = 0;
+  if (!r.ok || over || !reader) { if (reader) reader.cancel().catch(() => null); if (r.ok && over) throw gone(NOT_IT); return { ok: r.ok, status: r.status, bytes: Buffer.alloc(0) }; }
+  try {
+    for (;;) {
+      const x = await wait(reader.read(), idle, BROKE); if (x.done) break;
+      n += x.value.length; if (n > max) { reader.cancel().catch(() => null); throw gone(NOT_IT); }
+      parts.push(Buffer.from(x.value));
+    }
+  } catch (e) { throw e && e.message === NOT_IT ? e : gone(BROKE, late); }
+  return { ok: true, status: r.status, bytes: Buffer.concat(parts, n) };
+}
+const FILE_WAIT = { ms: 60_000 };
+const fileOf = async (r) => { if (!r.ok) throw new Error(r.status === 404 ? "it is not there any more" : "Go Farther's server did not send it (" + r.status + ")"); return r.bytes; };
 /** One file's bytes, on a Mate's cloud computer: the way a plugin's zip comes (coder-pluginfiles.mjs zipFetcher), with the job's pass. */
-export function cloudSkillFetcher(via, fetchFn = fetch) {
+export function cloudSkillFetcher(via, fetchFn = fetch, wait = FILE_WAIT) {
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/environment");
-  return async (skill, file, size) => bytesOf(await post(fetchFn, url, via, { action: "mate_skill_file", mateSkillFile: { skill, file } }, 120_000), size);
+  return async (skill, file, size) => fileOf(await ask(fetchFn, url, via, { action: "mate_skill_file", mateSkillFile: { skill, file } }, { ...wait, max: size }));
 }
 /**
- * THE ACCOUNT'S MATE SKILLS FOR THE RUNNER ON THE PERSON'S COMPUTER, with its sign-in: `get()` the list, or the last one it got when the
- * Worker can't be reached (null before any, and `fresh` false); `file` one file's bytes; `used(id)` one use told. An older Worker, which
- * has no such list, gives none.
+ * THE ACCOUNT'S MATE SKILLS FOR THE RUNNER ON THE PERSON'S COMPUTER, with its sign-in: `look()` → { list, fresh }: the list, or the last one
+ * it got when the Worker can't be reached (null before any). `fresh`: this look got the newest answer; only then is a skill that is not in it
+ * known to be gone. `file` one file's bytes; `used(id)` one use told, or kept until the Worker answers again when it surely was not counted.
+ * An older Worker, which has no such list, gives none.
  */
-export function accountMateSkills(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
+export function accountMateSkills(via, fetchFn = fetch, { timeoutMs = 5000, wait = FILE_WAIT } = {}) {
   if (!via || !via.url) return null;
-  const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
-  let last = null, fresh = false;
+  const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp"), owed = [];
+  let last = null, asked = 0, newest = 0;
+  const tell = async (id) => {
+    let r = null;
+    try { r = await ask(fetchFn, url, via, { mateSkillUsed: id }, { ms: timeoutMs, idle: timeoutMs }); }
+    // (No answer in time: it may have been counted, and a use is never counted twice.)
+    catch (e) { if (!(e && e.slow) && owed.length < 200) owed.push(id); return false; }
+    if (!r.ok && (r.status >= 500 || r.status === 401 || r.status === 429) && owed.length < 200) owed.push(id);
+    return r.ok;
+  };
+  const look = async () => {
+    const n = ++asked;
+    try {
+      const r = await ask(fetchFn, url, via, { mateSkills: true }, { ms: timeoutMs, idle: timeoutMs, most: 30_000 }), j = r.ok ? JSON.parse(r.bytes.toString("utf8")) : null;
+      // (An answer that comes after a newer one is the older list.)
+      if (j && Array.isArray(j.mateSkills) && n > newest) {
+        newest = n; last = j.mateSkills;
+        if (owed.length) (async () => { for (const id of owed.splice(0)) await tell(id); })().catch(() => null);
+        return { list: last, fresh: true };
+      }
+    } catch { /* the last one */ }
+    return { list: last, fresh: false };
+  };
   return {
-    async get() {
-      fresh = false;
-      try {
-        const r = await post(fetchFn, url, via, { mateSkills: true }, timeoutMs);
-        const j = r.ok ? await r.json().catch(() => null) : null;
-        if (j && Array.isArray(j.mateSkills)) { last = j.mateSkills; fresh = true; }
-      } catch { /* the last one */ }
-      return last;
-    },
+    look,
     get kept() { return last; },
-    /** Whether the last look got an answer: only then is a skill that is not in it known to be gone. */
-    get fresh() { return fresh; },
-    file: async (skill, file, size) => bytesOf(await post(fetchFn, url, via, { mateSkillFile: { skill, file } }, 120_000), size),
-    async used(id) { try { const r = await post(fetchFn, url, via, { mateSkillUsed: id }, timeoutMs); return !!r.ok; } catch { return false; } },
+    file: async (skill, file, size) => fileOf(await ask(fetchFn, url, via, { mateSkillFile: { skill, file } }, { ...wait, max: size })),
+    used: tell,
   };
 }
 
@@ -218,4 +277,34 @@ export function skillFilesText(got, { here = false, bad = [] } = {}) {
   const no = [...got.failed.map((f) => "- " + f.name + ": " + f.why), ...bad.map((n) => "- " + n + ": it can't be used as it was saved")];
   if (no.length) out.push("THESE OF ITS FILES ARE NOT HERE:\n" + no.join("\n") + "\nTell the owner which one is missing if the job needs it. Never make up what is in it. Loading the skill again tries again.");
   return out.length ? "\n\n" + out.join("\n\n") : "";
+}
+/** How a loaded skill's instructions begin (gloopy-agent.mjs gloopySkillText), and its name read back from there. */
+export const SKILL_HEAD = ["The skill “", "”, for this job. Follow it with your own tools."];
+/** How much of them goes on past a summary: three at their longest. */
+export const AGAIN_MOST = 70_000;
+/**
+ * THE SKILLS A MATE HAD LOADED, AFTER A SUMMARY took their words out of its conversation: as notes for right after it, the newest last. `part`: the
+ * messages summarized; `rest`: those that stay, where one may be loaded already; `isOn(name)`: whether the Mate still has it. Only what the
+ * skill tool answered counts, never the same words from a page or a file.
+ */
+export function skillsAgain(part, { rest = [], isOn = () => true, most = AGAIN_MOST } = {}) {
+  const loadedIn = (messages) => {
+    const calls = new Set(), out = new Map();
+    for (const m of Array.isArray(messages) ? messages : []) {
+      if (!m) continue;
+      for (const c of (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls) || []) if (c && c.function && c.function.name === "skill") calls.add(c.id);
+      let name = "", text = "";
+      if (m.appNote === true && typeof m.skillLoad === "string") { name = m.skillLoad; text = str(m.content).slice(str(m.content).indexOf("\n") + 1); }
+      else if (m.role === "tool" && calls.has(m.tool_call_id) && str(m.content).startsWith(SKILL_HEAD[0])) { const at = m.content.indexOf(SKILL_HEAD[1]); if (at > 0) { name = m.content.slice(SKILL_HEAD[0].length, at); text = m.content; } }
+      if (name && text) { out.delete(sameName(name)); out.set(sameName(name), { name, text }); }
+    }
+    return out;
+  };
+  const there = loadedIn(rest), out = []; let left = most;
+  for (const [k, s] of [...loadedIn(part)].reverse()) {
+    if (there.has(k) || !isOn(s.name)) continue;
+    const whole = s.text.length <= left; if (whole) left -= s.text.length;
+    out.unshift({ role: "user", appNote: true, ...(whole ? { skillLoad: s.name } : {}), content: "(Note from the app, not the owner: you loaded the skill “" + s.name + "” earlier in this conversation, before the summary. " + (whole ? "This is what it said. Go on following it if that job is not done; don't start the job again.)\n" + s.text : "Load it again if that job is not done.)") });
+  }
+  return out;
 }

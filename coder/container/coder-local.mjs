@@ -1018,7 +1018,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // in ~/.coder/mate-skills. An older Worker has none.)
   const mateSkills = gl && via && !readOnly ? accountMateSkills(via, fetchFn) : null;
   const mateStore = mateSkills ? makeSkillFiles({ root: join(realHome, ".coder", "mate-skills") }) : null;
-  const mateSkillsNow = async () => { const list = await mateSkills.get(); if (mateSkills.fresh) try { mateStore.clean(cleanMateSkills(list)); } catch { /* the next look's */ } return list; };
+  const mateSkillsNow = async () => { const { list, fresh } = await mateSkills.look(); if (fresh) try { mateStore.clean(cleanMateSkills(list)); } catch { /* the next look's */ } return list; };
   if (gl) try { skillRunner.sweepSkillTemp(); } catch { /* best effort */ }
   let skillsKept = null;
   const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()), syncedRead, realHome));
@@ -1222,6 +1222,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       let b = body;
       if (p === "/turn" && body && typeof body === "object") {
         const now = userSettings(realHome), mine = userInstructions(realHome);
+        // (A MATE'S SKILLS, LOOKED AT AGAIN FOR EACH MESSAGE: one made, changed or switched off on the Skills page a moment ago counts for this one,
+        // from any device. It is one small question, asked beside the rest; one that is slow doesn't hold the message.)
+        const mateLook = mateSkills && acctLoaded ? mateSkillsNow().catch(() => null) : null;
         // (The person's plugins and MCP servers, as they are now: their tools, notes and failures go with the turn.)
         // (The account's part as loaded and kept, not fetched again before the turn: accountForTurn.)
         readPlugins();
@@ -1262,6 +1265,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // never open is refused by Coder's own rules, whatever the settings. Whatever the page said about any of it is dropped.)
         delete b.gloopyHere;
         delete b.mateSkills;
+        if (mateLook) await withinMs(mateLook, RELOAD_WAIT_MS);
         if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept;
         if (gl) Object.assign(b, gloopyTurn(b, { ...gl, places: glPlaces, home: realHome, platform, folder: real }));
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
