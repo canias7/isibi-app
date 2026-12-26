@@ -4915,7 +4915,7 @@ export function largeInstructionNotes(notes, sizes = {}) {
  */
 export const INSTRUCTION_TOTAL_WARN_CHARS = 100_000;
 export const combinedInstructionChars = (list) => (Array.isArray(list) ? list : []).reduce((a, x) => a + (Number(x && x.chars) > 0 ? Number(x.chars) : 0), 0);
-export const combinedInstructionNote = (total, count) => "Instruction files are long together: the " + count + " files loaded come to " + Number(total).toLocaleString("en-US") + " characters (over " + INSTRUCTION_TOTAL_WARN_CHARS.toLocaleString("en-US") + " in all). That much takes a big share of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules that load only for matching files.";
+export const combinedInstructionNote = (total, count) => (Number(count) === 1 ? "The instruction file loaded is long: it comes to " : "Instruction files are long together: the " + count + " files loaded come to ") + Number(total).toLocaleString("en-US") + " characters (over " + INSTRUCTION_TOTAL_WARN_CHARS.toLocaleString("en-US") + " in all). That much takes a big share of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules that load only for matching files.";
 /**
  * THE PROJECT FILES /memory LISTS BEFORE THEY EXIST (2026-12-01; memory.md: "The list includes user and project CLAUDE.md
  * entries for files that don't exist yet"; the user one is the account's personal instructions): the project's CLAUDE.md.
