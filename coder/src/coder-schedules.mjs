@@ -665,6 +665,8 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     // (routines.md: "you turn it back on after reconnecting GitHub": it starts its 72 hours afresh.)
     if (b.enabled && it.ended === "github_disconnected") { it.ended = undefined; delete it.ghOff; }
     if (b.enabled && it.ended) return reply({ error: "“" + it.name + "” already ran its one run; give it a new time first." }, 409);
+    // (A one-time task paused until its time had passed ran at once; as on a computer, it asks for a new time.)
+    if (b.enabled && !it.enabled && Number.isFinite(it.once) && it.once <= now) return reply({ error: "“" + it.name + "”: its time has passed; give it a new time first." }, 409);
     it.enabled = b.enabled; it.next = triggerNext(it, now);
   }
   await writeTriggers(bucket, uid, email, t);

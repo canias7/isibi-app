@@ -320,6 +320,7 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   if (asked !== undefined && asked !== null && asked !== "" && zoneOf(asked) !== asked) throw new Error("body.timezone: “" + String(asked).slice(0, 40) + "” is not a time zone");
   let zone = zoneOf(asked || o.tz || tz);
   const once = askedCron || noSchedule ? null : askedOnce ? onceAt(b, now, zone) : Number.isFinite(b.once) ? Number(b.once) : Number.isFinite(o.once) ? Number(o.once) : null;
+  if (b.enabled === true && o.enabled === false && !askedOnce && !o.ended && once !== null && once <= now) throw new Error("“" + name + "”: its time has passed; give it a new time first.");
   let cron = "";
   if (once === null && !noSchedule) {
     cron = String(b.cron_expression ?? b.cron ?? o.cron ?? "").trim().split(/\s+/).join(" ");
