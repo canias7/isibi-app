@@ -201,10 +201,31 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
   }
 
   // From an opening "(" (already read), the text up to its matching ")", minding quotes and nesting.
-  function readUntilClose(open, close) {
+  // (`code`: what is between them is commands. A here-document's lines in there are text, whatever quotes and brackets they
+  // hold: `git commit -m "$(cat <<'EOF' … don't … EOF)"` could not be read. So are a `# comment`, and `${x%)}`. In `(( … ))`
+  // a `<<` is a sum's, so that is passed over whole.)
+  const notSums = new Set(); // (where a `((` was found to be two brackets, so it is read through once)
+  function readUntilClose(open, close, code = false) {
     let level = 1, start = i;
+    const docs = [], cases = [];
     while (i < s.length) {
       const ch = s[i];
+      if (code) {
+        if (ch === "\n" && docs.length) { const at = i; if (docs.splice(0).every(skipHeredoc)) continue; i = at + 1; continue; }
+        const m = ch === "$" ? /^\$(?:\{[^{}'"`$\\\n]*\}|\[[^\][\n'"`$]*\]|'(?:[^'\\]|\\[^])*')/.exec(s.slice(i)) : null;
+        if (m) { i += m[0].length; continue; }
+        if (ch === "(" && s[i + 1] === "(") { const save = i, was = ok; if (notSums.size < 20 && !notSums.has(i)) { notSums.add(i); i += 2; readUntilClose("(", ")"); if (ok && s[i] === ")") { notSums.delete(save); i++; continue; } ok = was; i = save; } }
+        if (ch === "#" && (i === start || (/[ \t\n;&|(]/.test(s[i - 1]) && s[i - 2] !== "\\"))) { const e = s.indexOf("\n", i), line = s.slice(i, e < 0 ? s.length : e); if (e >= 0 && !/[()]/.test(line)) { i = e; continue; } }
+        // (`$(case $x in a) … ;; esac)`: a pattern's `)` closes nothing.)
+        if (ch === "c" && /(?:^|[;&|(\n]|\b(?:do|then|else))[ \t]*$/.test(s.slice(Math.max(start, i - 40), i)) && /^case[ \t][^\n]*?[ \t]in\s/.test(s.slice(i, i + 400))) { cases.push(level); i += 4; continue; }
+        if (cases.length && ch === "e" && /^esac(?![\w-])/.test(s.slice(i, i + 5)) && /[\s;]/.test(s[i - 1])) { cases.pop(); i += 4; continue; }
+        if (cases.length && ch === close && cases[cases.length - 1] === level) { i++; continue; }
+        if (ch === "<" && s[i + 1] === "<") {
+          if (s[i + 2] === "<") { i += 3; continue; }
+          const strip = s[i + 2] === "-", d = /^[ \t]*((?:'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n]|[^\s'"\\;&|()<>$`])+)/.exec(s.slice(i + (strip ? 3 : 2), i + 300));
+          if (d) { docs.push({ delim: d[1].replace(/'([^']*)'|"([^"]*)"|\\(.)/g, (_, a, b, c) => a ?? b ?? c), strip }); i += (strip ? 3 : 2) + d[0].length; continue; }
+        }
+      }
       if (ch === "\\") { i += 2; continue; }
       if (ch === "'") { const e = s.indexOf("'", i + 1); if (e < 0) { fail(); i = s.length; return s.slice(start); } i = e + 1; continue; }
       if (ch === "\"") { i = skipDouble(i + 1); continue; }
@@ -216,12 +237,21 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
     fail();
     return s.slice(start);
   }
+  // Past a here-document's lines, from the end of its first line: i at the end of the line that closes it.
+  function skipHeredoc(d) {
+    for (let at = i; at >= 0 && at < s.length;) {
+      const e = s.indexOf("\n", at + 1), end = e < 0 ? s.length : e, line = s.slice(at + 1, end);
+      if ((d.strip ? line.replace(/^\t+/, "") : line) === d.delim) { i = end; return true; }
+      at = e;
+    }
+    return false;
+  }
   function skipDouble(j) {
     while (j < s.length) {
       const ch = s[j];
       if (ch === "\\") { j += 2; continue; }
       if (ch === "\"") return j + 1;
-      if (ch === "$" && s[j + 1] === "(") { const save = i; i = j + 2; readUntilClose("(", ")"); j = i; i = save; continue; }
+      if (ch === "$" && s[j + 1] === "(") { const save = i; i = j + 2; readUntilClose("(", ")", true); j = i; i = save; continue; }
       if (ch === "`") { const e = findBacktick(j + 1); if (e < 0) { fail(); return s.length; } j = e + 1; continue; }
       j++;
     }
@@ -294,7 +324,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
     // 2026-11-11. One with a variable or a command in it is too complex, as before.)
     if (ch === "(" && s[i + 1] === "(") { i += 2; const inner = readUntilClose("(", ")"); if (s[i] === ")") i++; const expr = inner.replace(/\)$/, ""); const held = arith(expr, depth); return { raw: s.slice(start, i), subst: held, variable: false, literal: !held && !arithNonLiteral(expr) }; }
     if (ch === "[") { i++; const inner = readUntilClose("[", "]"); return { raw: s.slice(start, i), subst: arith(inner, depth), variable: false }; }
-    if (ch === "(") { i++; const text = readUntilClose("(", ")"); nested(text, depth + 1, false, true); return { raw: s.slice(start, i), subst: true, variable: false }; }
+    if (ch === "(") { i++; const text = readUntilClose("(", ")", true); nested(text, depth + 1, false, true); return { raw: s.slice(start, i), subst: true, variable: false }; }
     if (ch === "{") { const e = s.indexOf("}", i); if (e < 0) { fail(); i = s.length; return { raw: s.slice(start), subst: false, variable: true }; } const inner = s.slice(i + 1, e); i = e + 1; if (/\$\(|`/.test(inner)) { nested(inner.replace(/^[^$`]*/, ""), depth + 1, false, true); } return { raw: s.slice(start, i), subst: false, variable: true, inner }; }
     if (/[A-Za-z_]/.test(ch || "")) { while (i < s.length && /[A-Za-z0-9_]/.test(s[i])) i++; return { raw: s.slice(start, i), subst: false, variable: true }; }
     if (/[0-9@*#?$!-]/.test(ch || "")) { i++; return { raw: s.slice(start, i), subst: false, variable: true }; }
@@ -330,13 +360,26 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
         const end = s.indexOf("\n", i);
         const line = s.slice(i, end < 0 ? s.length : end);
         const cmp = h.strip ? line.replace(/^\t+/, "") : line;
-        if (cmp === h.delim) { h.redirect.body = s.slice(from, i); i = end < 0 ? s.length : end; found = true; break; }
-        if (!h.quoted && /\$\(|`/.test(line)) { const r = nest >= NEST_MAX ? { ok: false, commands: [], hidden: [] } : parseShell(line.replace(/^[^$`]*/, "").replace(/^([^$`]|\$[^(])+/, ""), { scriptDepth, nest: nest + 1, fold }); if (!r.ok) fail(); hidden.push(...r.hidden); for (const c of r.commands) out.push({ ...c, depth: depth + 1, top: -1 }); }
+        if (cmp === h.delim) { h.redirect.body = s.slice(from, i); const to = i; if (!h.quoted) readBody(from, to, depth); i = end < 0 ? s.length : end; found = true; break; }
         if (end < 0) { i = s.length; break; }
         i = end + 1;
       }
       if (!found) fail();
     }
+  }
+
+  // THE COMMANDS IN AN UNQUOTED HERE-DOCUMENT'S LINES: its $( … ) and `…`. The rest is text, quotes too ("it's $(date), isn't it").
+  function readBody(from, to, depth) {
+    const kept = [complex.length, flow, background, dangling, loopVars.length];
+    for (i = from; i < to;) {
+      if (s[i] === "\\") i += 2;
+      else if (s[i] === "$") readDollar(depth);
+      else if (s[i] === "`") { const e = findBacktick(i + 1); if (e < 0 || e >= to) { fail(); break; } nested(s.slice(i + 1, e), depth + 1, false, true); i = e + 1; }
+      else i++;
+    }
+    if (i > to) fail();
+    // (What makes a command too complex to check is looked for in the command itself, not in this text.)
+    complex.length = kept[0]; [, flow, background, dangling] = kept; loopVars.length = kept[4];
   }
 
   // ONE SIMPLE COMMAND (or a compound's opening word), from i, until a separator or a closing bracket.
@@ -349,7 +392,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
       skipBlanks();
       if (i >= s.length) break;
       const ch = s[i];
-      if (ch === "#" && (i === 0 || /[ \t\n]/.test(s[i - 1]))) { skipComment(); continue; }
+      if (ch === "#" && (i === 0 || /[ \t\n;&|]/.test(s[i - 1]))) { skipComment(); continue; }
       if (closer && ch === closer) break;
       if (SEPARATORS.some((sep) => startsWith(sep))) {
         // `&>` and `>&` are redirections, not separators.
@@ -362,7 +405,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
         if (s[i + 1] === "(") { noteComplex(GROUP_BRACES); i += 2; const inner = readUntilClose("(", ")"); if (s[i] === ")") i++; arith(inner.replace(/\)$/, ""), depth); continue; } // (( arithmetic ))
         subshellFirst = true;
         // (With a `;` of its own inside, Claude Code says it can't check it: `(ls; pwd)`; tried 2026-11-11.)
-        i++; const text = readUntilClose("(", ")"); if (ownSemicolon(text)) noteComplex(CANT_CHECK); nested(text, depth + 1); continue;
+        i++; const text = readUntilClose("(", ")", true); if (ownSemicolon(text)) noteComplex(CANT_CHECK); nested(text, depth + 1); continue;
       }
       if (ch === "(" && words.length === 1 && s[i + 1] === "(" && (words[0].text === "for") && !words[0].quoted) {
         noteComplex(COUNTING_FOR);
@@ -375,7 +418,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
         if (words.length === 1 && !words[0].quoted && words[0].text === "time") noteComplex(GROUP_PARENS);
         else if (words.length === 1 && !words[0].quoted && RESERVED_LEAD.has(words[0].text)) operators = true;
         // process substitution would have been <( or >(: anything else is a word bash would refuse
-        i++; const text = readUntilClose("(", ")"); if (words.length === 1 && !words[0].quoted && RESERVED_LEAD.has(words[0].text) && ownSemicolon(text)) noteComplex(CANT_CHECK); nested(text, depth + 1); continue;
+        i++; const text = readUntilClose("(", ")", true); if (words.length === 1 && !words[0].quoted && RESERVED_LEAD.has(words[0].text) && ownSemicolon(text)) noteComplex(CANT_CHECK); nested(text, depth + 1); continue;
       }
       if (ch === ")") { fail(); i++; continue; }
       // [[ … ]]: a test, not a command; its words are not run.
@@ -391,8 +434,10 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
         const forced = forcedLen ? forcedMark : "";
         i += forcedLen || op.length;
         // <( … ) and >( … ): process substitution, a command of its own.
-        if ((op === "<" || op === ">") && s[i] === "(") { i++; const text = readUntilClose("(", ")"); nested(text, depth + 1, false, true); continue; }
+        if ((op === "<" || op === ">") && s[i] === "(") { i++; const text = readUntilClose("(", ")", true); nested(text, depth + 1, false, true); continue; }
         skipBlanks();
+        // (`done < <(ls)`, `make > >(tee log)`: what it reads or writes is that command.)
+        if ((s[i] === "<" || s[i] === ">") && s[i + 1] === "(" && !op.startsWith("<<")) { i += 2; const text = readUntilClose("(", ")", true); nested(text, depth + 1, false, true); continue; }
         if (op === "<<" || op === "<<-") {
           const w = readWord(depth);
           const redirect = { op, fd, heredoc: true };
@@ -518,9 +563,15 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
         k = e;
       }
     } else if (prog === "xargs") {
+      // (Letters written together take the next word when the one with a value ends them: `xargs -0I {} rm {}`. GNU's -i, -l, -e and
+      // --replace only take a value written on: `xargs -i rm {}` runs rm.)
       let k = 1;
-      const withValue = new Set(["-a", "-d", "-E", "-I", "-i", "-L", "-l", "-n", "-P", "-s", "--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars", "--replace"]);
-      while (k < w.length && w[k].text.startsWith("-")) { if (withValue.has(w[k].text)) k++; k++; }
+      const withValue = new Set(["--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"]);
+      while (k < w.length && w[k].text.startsWith("-")) {
+        const t = w[k++].text;
+        if (t === "--") break;
+        if (withValue.has(t) || (/^-[^-]/.test(t) && t.slice(1).search(/[adEILnPsJRSile]/) === t.length - 2 && !/[ile]$/.test(t))) k++;
+      }
       if (k > 1 && k < w.length) out.push({ words: w.slice(k), redirects: [], depth: c.depth + 1, inScript: c.inScript, top: -1, ranBy: "xargs" });
     }
   }
