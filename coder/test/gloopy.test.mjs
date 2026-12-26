@@ -2804,7 +2804,7 @@ test("GL61 (2026-11-09) files on Mate's machine, for real: the owner's attachmen
     assert.ok(st.events.some((e) => e.type === "file" && e.name === "Trip budget.csv"));
     // Outside its folder, or through a link out of it: refused, nothing sent.
     assert.match(msg("s2"), /^error: that path is outside your work folder/);
-    assert.match(msg("s3"), /^error: (that path leads outside the project|out\/link\.txt is not a file)/);
+    assert.match(msg("s3"), /^error: (that path leads outside your work folder|out\/link\.txt is not a file)/);
     assert.equal(got.length, 1);
   } finally { srv.close(); worker.close(); }
 });
