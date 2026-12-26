@@ -9388,30 +9388,36 @@
   const sizeWords = (n) => { n = Math.max(0, Number(n) || 0); return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n < 1024 ? n + ' B' : n < 10240 ? (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB' : Math.round(n / 1024) + ' KB'; };
   const readB64 = (f) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
   async function addFiles(files) {
+    // (THE CHAT THE FILES WERE ATTACHED IN, R3: with another chat opened while they are read, they all land in their own chat's
+    // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft. It was asked again for
+    // each file, so the second of several went to the chat opened meanwhile.)
+    const owner = S.draftOf || null, chat = S.project, here = () => (S.draftOf || null) === owner;
+    const kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+    const has = () => (here() ? S.attach : kept() && kept().attach) || [];
+    const box = (fn) => { if (here()) S.attach = fn(S.attach || []); else if (kept()) kept().attach = fn(kept().attach || []); };
+    const note_ = (t) => { if (here()) note(t); };
     for (const f of files) {
-      if ((S.attach || []).length >= 20) { note('At most 20 files with one message.'); break; }
-      if (f.size > 25 * 1048576) { note(f.name + ' is over 25 MB.'); continue; }
+      if (!here() && !kept()) break;
+      if (has().length >= 20) { note_('At most 20 files with one message.'); break; }
+      if (f.size > 25 * 1048576) { note_(f.name + ' is over 25 MB.'); continue; }
       // (Mate keeps 300 MB in all: more than that at once would push out the first ones before the message is sent.)
-      if (GLOOPY && S.project && S.project.where !== 'local' && (S.attach || []).reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note('Files with one message can be 300 MB together.'); break; }
+      // (And what goes to this computer's Coder travels in one piece: about 380 MB of files could not, and it said Coder had stopped.)
+      if ((GLOOPY || !chat || chat.where === 'local') && has().reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note_('Files with one message can be 300 MB together.'); break; }
       const chip = { name: f.name, size: f.size, up: true };
-      // (THE CHAT THE FILE WAS ATTACHED IN, R3: a file still being read when another chat is opened lands in its own chat's
-      // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft.)
-      const owner = S.draftOf || null;
-      const box = (fn) => { if ((S.draftOf || null) === owner) S.attach = fn(S.attach || []); else if (owner && S.drafts && S.drafts[owner]) S.drafts[owner].attach = fn(S.drafts[owner].attach || []); };
-      S.attach = [...(S.attach || []), chip]; draw();
+      box((a) => [...a, chip]); draw();
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
-      if (!S.project || S.project.where === 'local') {
+      if (!chat || chat.where === 'local') {
         const data = await readB64(f);
         box((a) => a.filter((x) => x !== chip));
-        if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
+        if (data === null) note_(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
         draw(); continue;
       }
       const peekData = f.size <= 10 * 1048576 ? await readB64(f) : null;
       const pages = peekData ? peekRemember(f, peekData, f.type) : 0;
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files', { method: 'PUT', raw: f });
+      const r = await call('/projects/' + encodeURIComponent(chat.id) + '/files', { method: 'PUT', raw: f });
       box((a) => a.filter((x) => x !== chip));
-      if (r.status !== 200 || !r.data || !r.data.file) note((r.data && r.data.error) || f.name + ' could not be attached.');
+      if (r.status !== 200 || !r.data || !r.data.file) note_((r.data && r.data.error) || f.name + ' could not be attached.');
       else { if (peekData) peekRemember(r.data.file, peekData, f.type); box((a) => [...a, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size, type: f.type, ...(pages ? { pages } : {}) }]); }
       draw();
     }
@@ -9577,10 +9583,11 @@
     // audit M-d-14. Only PNG, JPEG, WebP and GIF are shown to Coder as pictures.)
     // (The new-chat box takes files too, read here for the chat it starts: 2026-12-12.)
     if (S.project || !GLOOPY) { const docs = [...files].filter((f) => !/^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (docs.length) addFiles(docs); }
+    const owner = S.draftOf || null; // (once, for all of them: asked again for each, the second picture went to a chat opened meanwhile)
     for (const f of [...files].filter((f) => (GLOOPY ? /^image\//.test(f.type) : /^image\/(png|jpeg|webp|gif)$/.test(f.type)))) {
       // (THE CHAT THE PICTURE WAS PUT IN, 2026-12-22, as addFiles does for a file: one still being made smaller when another chat is
       // opened lands in its own chat's box. It went into the box on screen, to be sent to the wrong chat.)
-      const owner = S.draftOf || null, here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+      const here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
       const n = here() ? S.pics.length : kept() ? (kept().pics || []).length : 4;
       if (n >= 4) { if (here()) note('At most 4 pictures a message.'); break; }
       const p = await shrink(f);
