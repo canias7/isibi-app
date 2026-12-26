@@ -265,7 +265,9 @@ export function readPlugin(home, id, root, { dataDir = "", options = null } = {}
     for (const [k, v] of Object.entries(ev)) if (Array.isArray(v)) p.hooks[k] = [...(p.hooks[k] || []), ...v];
   }
   // (MCP servers: .mcp.json, then the manifest's: inline, or a path or paths to more .mcp.json-shaped files.)
-  const servers = { ...obj((readJson(join(root, ".mcp.json")) || {}).mcpServers) };
+  // (The file with or without the "mcpServers" wrapper, as the manifest's files and the account's plugins are read. 2026-12-26.)
+  const root0 = obj(readJson(join(root, ".mcp.json")));
+  const servers = Object.fromEntries(Object.entries(obj(root0.mcpServers || root0)).filter(([, v]) => v && typeof v === "object" && !Array.isArray(v)));
   if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
   else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
   p.servers = withServerOptions(servers, pluginOptionValues(home, id, manifest, { raw: true, given: options }));
