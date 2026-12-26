@@ -17,6 +17,7 @@ import https from "node:https";
 import tls from "node:tls";
 import { gateStream } from "./coder-gatestream.mjs";
 import zlib from "node:zlib";
+import { Transform } from "node:stream";
 import { isIP } from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -1065,9 +1066,10 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
       const enc = String(res.headers["content-encoding"] || "").trim().toLowerCase();
       let stream = res;
       try {
-        if (enc === "gzip" || enc === "x-gzip") stream = res.pipe(zlib.createGunzip());
-        else if (enc === "deflate") stream = res.pipe(zlib.createInflate());
-        else if (enc === "br") stream = res.pipe(zlib.createBrotliDecompress());
+        if (enc === "gzip" || enc === "x-gzip") stream = res.pipe(zlib.createGunzip({ finishFlush: zlib.constants.Z_SYNC_FLUSH }));
+        // (Some servers send deflate without its header: one is put in front, and the missing checksum let pass. 2026-12-26.)
+        else if (enc === "deflate") { let first = true; stream = res.pipe(new Transform({ transform(c, _e, cb) { if (first && c.length) { first = false; if ((c[0] & 15) !== 8) this.push(Buffer.from([0x78, 0x9c])); } cb(null, c); } })).pipe(zlib.createInflate({ finishFlush: zlib.constants.Z_SYNC_FLUSH })); }
+        else if (enc === "br") stream = res.pipe(zlib.createBrotliDecompress({ finishFlush: zlib.constants.BROTLI_OPERATION_FLUSH }));
       } catch { stream = res; }
       const chunks = [];
       let size = 0;
