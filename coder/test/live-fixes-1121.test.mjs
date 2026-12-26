@@ -139,7 +139,7 @@ test("LF-D1 sending empties the box on the page as well as the draft, before the
   assert.ok(a > 0 && b > a, "emptied before the call");
   assert.match(send, /q\.data\.queued\) \{\s*S\.queue = q\.data\.queue \|\| \[\]; sentOut\(\);/);
   // (Words typed while it was on its way stay in the box: 2026-12-25.)
-  assert.match(send, /sentOut = \(\) => \{ if \(\(S\.draft \|\| ''\) === was\) boxEmpty\(\); \};/);
+  assert.match(send, /sentOut = \(\) => \{ if \(!line && \(S\.draft \|\| ''\) === was\) boxEmpty\(\); \};/);
 });
 
 // ── E ─────────────────────────────────────────────────────────────────────────

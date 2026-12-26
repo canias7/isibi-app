@@ -201,9 +201,9 @@ run("RA1 the network is down when a message is sent in a chat: nothing is handed
 run("RA1b a NEW chat whose first message meets a dead network right after Enter: the new-chat screen comes back with the message in its box and the reason under it; the old cloud welcome never shows", async (H) => {
   await H.p.evaluate(() => { window.gofartherDesktop.local.scratch = async () => ({ path: "/w/scratch" }); });
   const NEW = "local-c3";
-  // (The chat is made; then the network goes, so it cannot be opened.)
-  await H.p.route(/\/api\/coder\/projects$/, (route) => (route.request().method() === "POST" ? route.fulfill({ contentType: "application/json", body: JSON.stringify({ project: { id: NEW, name: NEW, repo: "", title: "", where: "local", computer: "vm", computerId: "0123456789abcdef0123456789abcdef", folder: "/w/scratch", mode: "default", turn: 0, at: Date.now(), status: "idle" } }) }) : route.fallback()));
-  await H.p.route(new RegExp("/api/coder/projects/" + NEW + "$"), (route) => route.abort("internetdisconnected"));
+  // (The network is gone, so the chat cannot be made. Once made it is not asked for again, 2026-12-26: it was, and that could fail.)
+  let dead = true;
+  await H.p.route(/\/api\/coder\/projects$/, (route) => (route.request().method() === "POST" && dead ? route.abort("internetdisconnected") : route.request().method() === "POST" ? route.fulfill({ contentType: "application/json", body: JSON.stringify({ project: { id: NEW, name: NEW, repo: "", title: "", where: "local", computer: "vm", computerId: "0123456789abcdef0123456789abcdef", folder: "/w/scratch", mode: "default", turn: 0, at: Date.now(), status: "idle" } }) }) : route.fallback()));
   await H.p.click("#cdSideNew");
   await H.p.waitForSelector("#cdNlIn", { timeout: 15000 });
   await H.p.fill("#cdNlIn", "build me a landing page");
@@ -217,7 +217,7 @@ run("RA1b a NEW chat whose first message meets a dead network right after Enter:
   assert.equal(await H.p.locator("#cdLog .cd-user").count(), 0, "nothing is shown as sent");
   await shot(H, "new-chat-failed-text-back");
   // (Sent again once the network is back: the chat opens and the message goes out, once.)
-  await H.p.unroute(new RegExp("/api/coder/projects/" + NEW + "$"));
+  dead = false;
   await H.p.route(new RegExp("/api/coder/projects/" + NEW + "(/local-setup|/local-save)?$"), (route) => { const u = route.request().url(); return route.fulfill({ contentType: "application/json", body: JSON.stringify(/local-setup$/.test(u) ? { ok: true, toolsPage: {}, rules: { allow: [] } } : /local-save$/.test(u) ? { ok: true } : { project: { id: NEW, name: NEW, repo: "", title: "", where: "local", computer: "vm", computerId: "0123456789abcdef0123456789abcdef", folder: "/w/scratch", mode: "default", turn: 0, at: Date.now(), status: "idle" }, events: [], messages: [], queue: [] }) }); });
   const turns = [];
   await H.p.exposeFunction("__newTurn", (b) => { turns.push(JSON.parse(b)); });

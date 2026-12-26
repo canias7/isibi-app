@@ -171,15 +171,15 @@ test("RO3 a chat that could not be made: the message is back in the box with the
   bad = false; await p.press("#cdNlIn", "Enter");
   await p.waitForFunction(() => /All set\./.test(document.querySelector("#gfApp").innerText), null, { timeout: 20000 });
   assert.equal(o.posts()[0][2].cid, o.posts()[1][2].cid);
-  // Another chat opened while the new one was being made: it stays, and the message waits in the new chat's box.
+  // Another chat opened while the new one was being made: it stays, and the first message runs in the new chat all the same (2026-12-26; it waited in its box).
   let go; o.state.wait = new Promise((r) => { go = r; });
   await o.newChat(); await p.fill("#cdNlIn", "And another game"); await p.press("#cdNlIn", "Enter");
   await p.click('.gf-item[data-chat="shop-aaaa1"]'); await p.waitForFunction(() => /gift card/.test((document.querySelector("#cdLog") || {}).innerText || ""));
   go(); await p.waitForFunction(() => [...document.querySelectorAll(".gf-item")].some((x) => /And another game/.test(x.textContent)));
   assert.match(await p.innerText("#cdLog"), /gift card/);
-  assert.equal(o.posts().filter(([, u, b2]) => /message/.test(u) && b2.text === "And another game").length, 0);
+  assert.equal(o.posts().filter(([, u, b2]) => /message/.test(u) && b2.text === "And another game").length, 1);
   await p.evaluate(() => [...document.querySelectorAll(".gf-item")].find((x) => /And another game/.test(x.textContent)).click());
-  await p.waitForFunction(() => (document.querySelector("#cdIn") || {}).value === "And another game");
+  await p.waitForFunction(() => /And another game[\s\S]*All set\./.test((document.querySelector("#cdLog") || {}).innerText || "")); assert.equal(await p.inputValue("#cdIn"), "");
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 

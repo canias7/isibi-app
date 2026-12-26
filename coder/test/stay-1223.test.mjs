@@ -151,15 +151,15 @@ test("ST2 an app from before, which doesn't say when it asked: a chat just opene
   } finally { await browser.close(); }
 });
 
-for (const [what, press, there] of [["another chat", row("local-b"), "local-b"], ["New chat", "#cdSideNew", "pick"]]) test("ST3 " + what + " pressed while a new chat is being made stays, and the message waits in the new chat's box", skip, async () => {
+for (const [what, press, there] of [["another chat", row("local-b"), "local-b"], ["New chat", "#cdSideNew", "pick"]]) test("ST3 " + what + " pressed while a new chat is being made stays, and the message runs in the new chat", skip, async () => {
   const { browser, p, errors } = await site({ slowMake: 1500 });
   try {
     await at(p, "local-a"); await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); await p.click("#cdNlOpenFolder"); await p.waitForSelector("#cdNlOpenFolder.is-on");
     await p.fill("#cdNlIn", "Build the thing"); await p.press("#cdNlIn", "Enter"); await p.waitForTimeout(500);
     await p.click(press); await p.waitForSelector(row("local-n"), { timeout: 10000 }); await p.waitForTimeout(1200);
-    assert.equal(await shows(p), there); assert.deepEqual(await turns(p), []);
+    assert.equal(await shows(p), there); assert.deepEqual(await turns(p), ["local-n"]);
     if (there === "pick") assert.equal(await p.inputValue("#cdNlIn"), ""); else assert.equal(await box(p), "");
-    await p.click(row("local-n")); await at(p, "local-n"); assert.equal(await box(p), "Build the thing");
+    await p.click(row("local-n")); await at(p, "local-n"); await p.waitForFunction(() => document.querySelector("#cdLog").textContent.includes("Answer in local-n")); assert.equal(await p.locator("#cdLog .cd-user").count(), 1); assert.equal(await box(p), "");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
