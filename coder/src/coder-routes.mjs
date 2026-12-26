@@ -335,6 +335,7 @@ import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix, unwatchGone, dropWaitingFixes } from "./coder-mentions.mjs";
 import { pullRefOf } from "../container/coder-prref.mjs";
+import { mentionedPaths } from "../container/coder-text.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone } from "./coder-push.mjs";
@@ -720,16 +721,10 @@ export async function readEnv(env, bucket, uid, repo) {
     return { script: String(v.script || ""), vars: v.vars && typeof v.vars === "object" ? v.vars : {}, secrets: (Array.isArray(v.secrets) ? v.secrets : []).map(normSecret).filter(Boolean), network: normNetwork(v.network) };
   } catch { return none; }
 }
-/** A path's end without the full stop, comma or unmatched bracket of the sentence around it (as tidyPath in container/coder-agent.mjs). */
-function tidyPath(p) {
-  p = String(p).replace(/[.,]+$/, "");
-  for (const [o, c] of [["(", ")"], ["[", "]"]]) while (p.endsWith(c) && p.split(c).length > p.split(o).length) p = p.slice(0, -1).replace(/[.,]+$/, "");
-  return p;
-}
 /** @path mentions in a message, as a note for Coder. */
 export function fileMentions(text) {
-  // The same paths Coder's machine reads into the message (mentionedPaths in container/coder-agent.mjs); "@src/" is a folder.
-  const paths = [...new Set([...String(text).matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1])).filter((p) => p && !p.split("/").includes("..")))].slice(0, 100);
+  // The same paths Coder's machine reads into the message (container/coder-text.mjs); "@src/" is a folder.
+  const paths = mentionedPaths(text);
   return paths.length ? "\n\n(The owner pointed at these files: " + paths.join(", ") + ".)" : "";
 }
 // SEVERAL CHATS AT ONCE (owner, 2026-11-05: "no limit"): each chat has its own

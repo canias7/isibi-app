@@ -11205,6 +11205,8 @@
       : p.chat ? (i === 0 || !list[i - 1].chat ? '<div class="cd-mention-h" role="presentation">Chats on this computer</div>' : '') + '<button type="button" class="cd-mention-i cd-mention-ag cd-mention-chat' + (i === sel ? ' on' : '') + '" data-mchat="' + esc(p.chat) + '" role="option"><b>' + esc(p.title) + '</b><em>' + (p.busy ? 'busy' : 'idle') + '</em></button>'
       : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
+  /** A file's path as @ takes it: in quotes when it has a space or another character a bare one can't have, or no ending ("Makefile"). (mentionedPaths in container/coder-agent.mjs reads them.) */
+  const atPath = (p) => (/^(?:[\w.()[\]+~@,/-]+\.\w+|[\w()[\]+~@,-]+\/[\w.()[\]+~@,/-]*[\w)\]/])$/.test(p) || p.includes('"') ? p : '"' + p + '"');
   function pickMention(path) {
     const input = S.root && S.root.querySelector('#cdIn');
     const at = S.mention ? S.mention.at : -1;
@@ -11213,6 +11215,7 @@
     const end = at + 1 + S.mention.q.length;
     // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
     if (path && typeof path === 'object') path = path.resource ? path.resource : path.chat ? '"' + path.title + ' (chat)"' : '"' + path.agent + ' (agent)"';
+    else path = atPath(path);
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -19600,7 +19603,7 @@
     try {
       if (how === 'attach') {
         const input = document.getElementById('cdIn'); if (!input) return;
-        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + rel + ' '; S.draft = input.value;
+        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + atPath(rel) + ' '; S.draft = input.value;
         input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
         S.mention = null; return;
       }
@@ -21093,7 +21096,7 @@
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
-        const m = GLOOPY ? null : /(^|\s)@([\w./:-]*)$/.exec(before);
+        const m = GLOOPY ? null : /(^|\s)@([\p{L}\p{N}\p{M}_./:-]*)$/u.exec(before);
         // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
         // (WHAT IS ON SCREEN, not what the new text would draw: S.draft is already the new text here, so asking slashHTML()
@@ -21113,7 +21116,7 @@
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
         utBind(input, ut);
-        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
