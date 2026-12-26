@@ -114,7 +114,8 @@ async function sendHands(bucket, coder, who, now = Date.now()) {
     if (works(m) || needOf(m)) continue;
     const r = await ask(coder, who, h.to + "/message", { text: M.mateWords(h.name, h.ask), mid: "hand-" + h.id, fromMate: { id: h.from, name: h.name, root: h.root } });
     if (r.status === 200) { await take(h.id); break; } // (One computer: the others wait for it.)
-    if (!(r.waiting === true || LATER.includes(r.status))) await take(h.id);
+    // (The plan's limit, 402, ends by itself: it waits its day like the others, never lost unsaid.)
+    if (!(r.waiting === true || r.status === 402 || LATER.includes(r.status))) await take(h.id);
   }
 }
 /** Everything of this account's that waits goes on; → whether something still does. */
