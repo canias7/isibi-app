@@ -57,3 +57,10 @@ test("H13-13 the paths a message names, on the computer and in the Worker: the s
   }
   const t0 = Date.now(); mentionedPaths('@"' + "a".repeat(200000)); mentionedPaths("@" + "日".repeat(100000)); mentionedPaths('@"'.repeat(50000)); assert.ok(Date.now() - t0 < 3000, "a long one is quick: " + (Date.now() - t0));
 });
+
+test("H13 the @ list's way of writing a path: a folder goes in bare, and whatever it writes is read back as that path", () => {
+  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), line = /const atPath = (\(p\) => .*);\n/.exec(src);
+  const atPath = new Function("return " + line[1])();
+  for (const p of ["src/", "src/parts/", "日本/", "a.js", "src/a b.js", "Makefile", "app/(auth)/page.tsx", "my dir/", ".github/", ".env", "docs/fin.", "pages/[id].tsx"]) assert.deepEqual(mentionedPaths("see @" + atPath(p) + " now"), [p], p);
+  for (const p of ["src/", "src/parts/", "日本/", "a.js"]) assert.equal(atPath(p), p);
+});
