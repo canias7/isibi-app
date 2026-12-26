@@ -201,5 +201,5 @@
   }
   if (mq.addEventListener) mq.addEventListener('change', sized);
   R.classList.toggle('ph', on());
-  window.gfPhoneUI = { on, listOpen, home, toList, left, close, back, arm, side, start, popped, place, pageOpens, pageClosed, sheet, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
+  window.gfPhoneUI = { on, listOpen, home, toList, left, close, back, arm, side, start, popped, place, pageOpens, pageClosed, sheet, who, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
 })();

@@ -7,13 +7,13 @@ html[data-theme="dark"] { --ph-top: #1b1b1b; --ph-rl: #444444; --ph-tab: #353535
 .ph-new { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ph-tx); }
 
 /* ── The menu: the left side. Beside the page, which slides away over it; Messages' own list is the whole screen ── */
-html.ph { --ph-w: min(87vw, 440px); }
+html.ph { --ph-w: min(87%, 440px); }
 html.ph .gf-sidewrap { right: 0; width: auto; border: 0; box-shadow: none; background: var(--ph-bg); visibility: hidden; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
 html.ph body.gf-side-open .gf-sidewrap { visibility: visible; box-shadow: none; }
 html.ph body .gf-scrim, html.ph #gfTopRight { display: none; }
 html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) { background: var(--ph-top); overflow: hidden; }
 html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) .gf-shell { overflow-x: clip; } /* (or the phone zooms out to show what slid away) */
-html.ph:not(.gf-msg) .gf-sidewrap { z-index: 0; transform: none; transition: none; box-sizing: border-box; padding-right: calc(100vw - var(--ph-w)); background: var(--ph-top); }
+html.ph:not(.gf-msg) .gf-sidewrap { z-index: 0; transform: none; transition: none; box-sizing: border-box; padding-right: calc(100% - var(--ph-w)); background: var(--ph-top); }
 html.ph:not(.gf-msg) body.ph-slide .gf-sidewrap { visibility: visible; }
 html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) .gf-shell > .gf-app { position: relative; z-index: 1; overflow: hidden; box-sizing: border-box; margin: calc(-1 * env(safe-area-inset-top, 0px)) 0 calc(-1 * env(safe-area-inset-bottom, 0px)); padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); background: var(--ph-page, var(--ph-top)); transition: transform .3s cubic-bezier(.3, .8, .3, 1), border-radius .3s, box-shadow .3s; }
 html.ph:not(.gf-msg) body:is(.gf-side-open, .ph-slide) .gf-shell > .gf-app > * { transition: opacity .3s; }
