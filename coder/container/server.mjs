@@ -3447,7 +3447,7 @@ export const GIT_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
 // --ignore-submodules=all, and add and status carry keepOut's exclusions (below).
 // A diff of the work tree would need --ignore-submodules=all on its command line too.
 export const NO_SUBMODULES = ["-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=all", "-c", "fetch.recurseSubmodules=false", "-c", "push.recurseSubmodules=no"];
-const RAW_MAX = 256 * 1024 * 1024;
+const RAW_MAX = 256 * 1024 * 1024, STDOUT_MAX = 32 * 1024 * 1024;
 
 /** One git command as this process's user, on the project's own git folder, the token only in its own environment. `{ code, output, stdout }` (and `data`, all of git's answer as bytes, with `raw`). */
 /**
@@ -3471,8 +3471,8 @@ export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 18
     ...(moreEnv && moreEnv.GIT_NO_REPLACE_OBJECTS ? { GIT_NO_REPLACE_OBJECTS: "1" } : {}) };
   const safe = ["--git-dir=" + gitDir, "--work-tree=" + (workTree || dir), "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.sshCommand=false", "-c", "protocol.ext.allow=never", ...NO_SUBMODULES];
   return new Promise((done) => {
-    let out = "", stdout = "", size = 0;
-    const bytes = [];
+    let out = "", size = 0;
+    const bytes = [], text = [];
     // (With `progress`, git reports as it downloads, so the stall guard sees it moving; those lines are left out of its answer.)
     if (progress && args[0] === "fetch") args = ["fetch", "--progress", ...args.slice(1)];
     const p = spawn(bin, [...safe, ...args], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -3481,7 +3481,7 @@ export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 18
     moved();
     p.stdout.on("data", (b) => {
       moved();
-      if (!raw) { out += b; stdout += b; } else if ((size += b.length) <= RAW_MAX) bytes.push(b); else { try { p.kill("SIGKILL"); } catch { /* gone */ } }
+      if (!raw) { out += b; text.push(b); } else if ((size += b.length) <= RAW_MAX) bytes.push(b); else { try { p.kill("SIGKILL"); } catch { /* gone */ } }
     });
     p.stderr.on("data", (b) => { moved(); out += progress ? String(b).split(/[\r\n]/).filter((l) => l.trim() && !/^(remote: )?(Enumerating|Counting|Compressing|Receiving|Resolving|Total|Unpacking|Updating files)\b/.test(l)).map((l) => l + "\n").join("") : b; });
     const t = setTimeout(() => { try { p.kill("SIGKILL"); } catch { /* gone */ } }, timeoutS * 1000);
@@ -3493,7 +3493,8 @@ export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 18
     p.on("close", (code) => { clearTimeout(t); clearTimeout(stall); const hide = (s) => { if (token) s = s.split(token).join("[hidden]").split(header).join("[hidden]"); for (const v of secrets) s = s.split(v).join("[hidden]"); return s; };
       const over = size > RAW_MAX;
       // `stdout`: git's answer alone, without its warnings (used to read state).
-      done({ code: over ? -1 : typeof code === "number" ? code : -1, output: hide(over ? "git's answer was too long" : out).slice(0, 4000), stdout: hide(stdout).slice(0, 4000), ...(raw ? { data: Buffer.concat(bytes) } : {}) }); });
+      // (Whole, 2026-12-26: cut at 4,000 characters as `output` is, a list of files stopped after about a hundred names.)
+      done({ code: over ? -1 : typeof code === "number" ? code : -1, output: hide(over ? "git's answer was too long" : out).slice(0, 4000), stdout: hide(Buffer.concat(text).toString("utf8")).slice(0, STDOUT_MAX), ...(raw ? { data: Buffer.concat(bytes) } : {}) }); });
   });
 }
 
@@ -4201,7 +4202,7 @@ export async function stagedSecrets(dir, o) {
   const l = await gitIn(dir, ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"], o);
   if (l.code !== 0) return [];
   const out = [];
-  for (const path of String(l.stdout ?? l.output).split("\0").filter(Boolean).slice(0, 5000)) {
+  for (const path of String(l.stdout ?? l.output).split("\0").filter(Boolean)) {
     let st = null; try { st = await lstat(join(dir, path)); } catch { continue; }
     if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
     const text = await readFile(join(dir, path), "utf8").catch(() => "");
@@ -4223,7 +4224,7 @@ export async function bigFilesToPush(dir, o, { max = GITHUB_FILE_MAX } = {}) {
   if (list.code !== 0) return [];
   const out = [], seen = new Set();
   for (const c of String(list.stdout ?? "").split("\n").map((x) => x.trim()).filter((x) => /^[0-9a-f]{7,64}$/.test(x))) {
-    const t = await gitIn(dir, ["ls-tree", "-r", "-l", "--full-tree", c], o);
+    const t = await gitIn(dir, ["-c", "core.quotePath=false", "ls-tree", "-r", "-l", "--full-tree", c], o);
     if (t.code !== 0) continue;
     for (const line of String(t.stdout ?? "").split("\n")) {
       const m = /^\d+ blob ([0-9a-f]+)\s+(\d+)\t(.+)$/.exec(line);
@@ -6198,8 +6199,10 @@ export function splitDiff(text, max = 100) {
   for (const part of String(text || "").split(/^diff --git /m).slice(1, max + 1)) {
     const lines = part.split("\n");
     let path = "";
-    for (const l of lines) { if (l.startsWith("+++ b/")) { path = l.slice(6); break; } if (l.startsWith("+++ ") || l.startsWith("@@")) break; }
-    if (!path) { const m = lines.find((l) => l.startsWith("--- a/")); if (m) path = m.slice(6); }
+    // (git ends a name that has a space in it with a tab, and puts one with a quote, a backslash or a tab in quotes. 2026-12-26.)
+    const named = (l, side) => { const t = l.slice(4).replace(/\t$/, ""), n = t.startsWith("\"") ? t.slice(1, -1).replace(/\\(.)/g, (x, c) => ({ t: "\t", n: "\n", r: "\r" })[c] || c) : t; return n.startsWith(side) ? n.slice(2) : ""; };
+    for (const l of lines) { if (l.startsWith("+++ ")) { path = named(l, "b/"); break; } if (l.startsWith("@@")) break; }
+    if (!path) { const at = lines.findIndex((l) => l.startsWith("@@")), m = lines.slice(0, at < 0 ? lines.length : at).find((l) => l.startsWith("--- ")); if (m) path = named(m, "a/"); }
     if (!path) { const i = lines[0].lastIndexOf(" b/"); path = i >= 0 ? lines[0].slice(i + 3) : lines[0]; }
     const at = lines.findIndex((l) => l.startsWith("@@"));
     const body = at >= 0 ? lines.slice(at) : [];
@@ -6814,8 +6817,8 @@ export async function untrackedNow(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REM
   // Nested repositories are kept out of this status too (the audit, 2026-11-06).
   const k = await keepOut(dir, o);
   if (!k.ok) return [];
-  const st = await nestedAway(dir, o.gitDir, () => gitIn(dir, ["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=all", ...k.pathspec], o), () => ({ code: -1, output: "", stdout: "" }));
-  return String(st.stdout ?? st.output).split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3).replace(/^"|"$/g, "")).filter(Boolean);
+  const st = await nestedAway(dir, o.gitDir, () => gitIn(dir, ["status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=all", ...k.pathspec], o), () => ({ code: -1, output: "", stdout: "" }));
+  return String(st.stdout ?? st.output).split("\0").filter((l) => l.startsWith("?? ") && !l.includes("\n")).map((l) => l.slice(3)).filter(Boolean);
 }
 /** Files that are new right now (not tracked, not ignored, and not in `before`) go in the git folder's info/exclude. */
 export async function ignoreNew(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE, root = PROJECT_ROOT, { before = null } = {}) {
@@ -6827,7 +6830,7 @@ export async function ignoreNew(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE
   const file = join(gitDirFor(dir, gitRoot), "info", "exclude");
   await mkdir(dirname(file), { recursive: true });
   const old = await readFile(file, "utf8").catch(() => "");
-  const add = fresh.map((f) => "/" + f).filter((f) => !old.split("\n").includes(f));
+  const add = fresh.map((f) => "/" + f.replace(/[\\*?[]/g, "\\$&")).filter((f) => !old.split("\n").includes(f));
   if (add.length) await writeFile(file, old + (old && !old.endsWith("\n") ? "\n" : "") + "# made by the setup script (Coder)\n" + add.join("\n") + "\n");
   return fresh;
 }
@@ -10275,7 +10278,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (tr.length) await gitIn(dir, ["commit", "--amend", "-q", "--no-edit", "--no-verify", ...tr], o);
         // (The files the undo put back, for the chat's line: "Undid the last job: a.txt is back as it was.")
         // (With --name-status: a file the job had made is removed by the undo, and the line says so: the owner, 2026-11-17.)
-        const nm = await gitIn(dir, ["show", "--name-status", "--no-renames", "--format=", "HEAD", "--"], o);
+        const nm = await gitIn(dir, ["-c", "core.quotePath=false", "show", "--name-status", "--no-renames", "--format=", "HEAD", "--"], o);
         const rows = nm.code === 0 ? String(nm.output).split("\n").map((x) => /^([A-Z])\t(.+)$/.exec(x.trim())).filter(Boolean).slice(0, 50) : [];
         const undoneFiles = rows.map((m) => m[2]), removedFiles = rows.filter((m) => m[1] === "D").map((m) => m[2]);
         const p = await pushRepo({ dir, repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: "", ...gitFrom(body, { via: gitVia, remote }), gitRoot, root, noPush });
