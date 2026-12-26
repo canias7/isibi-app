@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Three small things on the Mates' screens
+
+- A group chat opened on a phone stops at its very end. The last card was half under the box.
+- The dot that says somebody waits for you shows on Mates in the desktop apps too, and for any Mate or group that waits, not only the chat that is open.
+- A Mate at work reads "Working on it…" everywhere.
+
+Tests: SB9 and SB10 in `coder/test/mates-screens-b-1226.test.mjs`.
+
 ## 2026-12-26: Mate's tools checked, fifth and last part: browser, sign-in, passwords and helpers
 
 About 25 problems fixed. The main ones:

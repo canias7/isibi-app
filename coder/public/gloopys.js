@@ -55,7 +55,7 @@
     const timeLine = (e, i, from) => { if (i === from) lastAt = 0; const t = Number(e && e.at); if (!t) return ''; const show = !e.hello && e.type !== 'hello' && (e.type === 'user' || !lastAt) && t - lastAt > 36e5; lastAt = Math.max(lastAt, t); return show ? '<time class="gls-time" datetime="' + new Date(t).toISOString() + '">' + esc(long(t)) + '</time>' : ''; };
 
     // ── THE SIDEBAR ──
-    const lineOf = (g) => (g.asking || (S.project && S.project.id === g.id && X.asks && X.asks()) ? 'Needs your OK' : S.project && S.project.id === g.id && S.running ? 'Working…' : g.status === 'running' ? 'Working…' : g.last || (g.job ? g.job.split('\n')[0] : 'Say hello'));
+    const lineOf = (g) => (g.asking || (S.project && S.project.id === g.id && X.asks && X.asks()) ? 'Needs your OK' : S.project && S.project.id === g.id && S.running ? 'Working on it…' : g.status === 'running' ? 'Working on it…' : g.last || (g.job ? g.job.split('\n')[0] : 'Say hello'));
     const plus = () => (MG && !S.glOff && !(window.gfPhoneUI && window.gfPhoneUI.on()) ? MG.plus(() => form()) : form());
     function side(sd) {
       if (!sd || !sd.tools || !sd.tools.isConnected) return;
@@ -69,6 +69,7 @@
         sd.tools.querySelector('#glsPlug').onclick = () => X.plugins();
         sd.tools.querySelector('#glsPerm').onclick = () => permissions();
       }
+      if (X.mark) X.mark();
       people(sd);
     }
     // ── ON A PHONE (2026-12-25, phone-view.js) ── the whole screen is this list, all the Mates and the groups in it, as a messages app has

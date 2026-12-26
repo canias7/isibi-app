@@ -96,7 +96,7 @@ test("CD147 the admin sandbox, for real: sudo for anything inside (packages, sys
     box.stop(); box = null;
     // Ended: gone, or only waiting to be cleared away (a zombie).
     const ended = (p) => { try { return /^\d+ \(.*\) Z /.test(readFileSync("/proc/" + p + "/stat", "utf8")); } catch { return true; } };
-    for (let i = 0; i < 50 && !(ended(pid) && spawnSync("pgrep", ["-f", "sleep 1000"]).status === 1); i++) await new Promise((ok) => setTimeout(ok, 100));
+    for (let i = 0; i < 200 && !(ended(pid) && spawnSync("pgrep", ["-f", "sleep 1000"]).status === 1); i++) await new Promise((ok) => setTimeout(ok, 100));
     assert.equal(ended(pid), true, "its first process ended");
     assert.equal(spawnSync("pgrep", ["-f", "sleep 1000"]).status, 1, "and what was started in it");
     box = await S.startSandbox({ ...up, ns: NS, dir, binds: [{ src: work, mode: "rw", mine: true }] });

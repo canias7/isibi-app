@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { site, chromium, skip as noPw, misfits } from "./phone-site.mjs";
-import { phoneApi, GROUPS } from "./fixtures/phone-list.mjs";
+import { phoneApi, GROUPS, MATES } from "./fixtures/phone-list.mjs";
 import { IOS_UA } from "./fixtures/phone-shell.mjs";
 
 const skip = { ...noPw, timeout: 120000 };
@@ -110,5 +110,24 @@ test("SB8 a group: two figures, its name and who is in it, faces beside the word
     assert.equal(await p.getAttribute("#mgIn", "placeholder"), "Message the group"); assert.equal(await p.getAttribute(".mg-go", "aria-label"), "Send");
     const b = await box(".mg-box"), h = o.height || 852; assert.ok(b.y + b.height < h - 30 && Math.round(b.height) === (ph ? 58 : 62), JSON.stringify(b)); assert.ok((await box(".mg-row")).y < 200, "from the top"); const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []]);
     await p.click(".mg-t"); await p.waitForSelector(".mg-form"); await x.end();
+  }
+});
+
+test("SB9 a group opened on a phone rests at its very end, its last words over the box, also when something in it grows later", skip, async () => {
+  const g = { ...GROUPS()[0], queue: [], now: null, events: Array.from({ length: 14 }, (_, i) => ({ type: "said", by: "gloopy-rosa", text: "Hotel number " + (i + 1) + " is near the beach and has a pool, breakfast and a free shuttle.", at: Date.now() - (14 - i) * 6e4 })) };
+  for (const o of [{}, { width: 320, height: 560 }]) {
+    const x = await open({ ...o, api: { answer: (k) => (k.startsWith("GET /gloopy/groups/") ? { ok: true, group: g } : undefined) } }), { p } = x; await x.side(); await p.click('[data-gl="group-0123456789ab"]'); await p.waitForSelector(".mg .cd-ai"); await p.waitForTimeout(500);
+    const left = () => p.$eval(".mg-log", (e) => [e.scrollHeight - e.clientHeight > 40, Math.round(e.scrollHeight - e.scrollTop - e.clientHeight)]);
+    const [long, gap] = await left(); assert.ok(long, "long enough to scroll"); assert.ok(gap <= 1, "at the end: " + gap);
+    await p.$eval(".mg-thread", (e) => { const d = document.createElement("div"); d.style.height = "90px"; e.append(d); }); await p.waitForTimeout(200); assert.ok((await left())[1] <= 1, "still at the end"); await x.end();
+  }
+});
+
+test("SB10 a Mate or a group that waits puts the dot on Mates, on the website and in the desktop app's bar; none when nobody waits", skip, async () => {
+  for (const [asking, needs, on] of [[true, "", true], [false, "Rosa", true], [false, "", false]]) {
+    const x = await open({ ...PC, api: { mates: () => MATES().map((m, i) => ({ ...m, asking: asking && i === 1 })), groups: () => GROUPS().map((g) => ({ ...g, needs })) } }), { p } = x; await p.waitForSelector('[data-gl="group-0123456789ab"]'); await p.waitForTimeout(300);
+    assert.equal(await p.$eval('.gf-tab[data-agent="gloopy"]', (e) => e.classList.contains("needs-you")), on, asking + needs);
+    // The desktop app's own button for Mates (one-view.js) takes the same mark.
+    await p.evaluate(() => { const b = document.createElement("button"); b.className = "gf-place"; b.dataset.place = "assistant"; document.body.append(b); }); await p.evaluate(() => window.GloopyView.drawSide()); assert.equal(await p.$eval(".gf-place", (e) => e.classList.contains("needs-you")), on); await x.end();
   }
 });

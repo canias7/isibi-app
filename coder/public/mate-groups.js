@@ -28,7 +28,7 @@
       S.mgroups = [...cloud, ...here.map((g) => ({ ...g, where: 'local' }))];
       window.dispatchEvent(new CustomEvent('gf:mate-groups'));
     }
-    const lineOf = (g) => (g.needs ? g.needs + ' needs you' : g.working ? g.working + ' is working…' : g.last || g.members.map(nameOf).join(', '));
+    const lineOf = (g) => (g.needs ? g.needs + ' needs you' : g.working ? g.working + ' is working on it…' : g.last || g.members.map(nameOf).join(', '));
     const fits = (g, q) => !q || [g.name, g.last, ...g.members.map(nameOf)].some((t) => String(t || '').toLowerCase().includes(q));
     const row = (g) => '<button type="button" class="gls-bot mg-rowb" data-gl="' + esc(g.id) + '"' + (V && V.id === g.id ? ' aria-current="true"' : '') + '>' + stack(g) + '<span class="gls-who"><span><b>' + esc(g.name) + '</b><small>' + esc(short(g.at)) + '</small></span><em' + (g.needs ? ' class="is-ok"' : '') + '>' + esc(lineOf(g)) + '</em></span></button>';
 
@@ -111,6 +111,8 @@
       $('.mg-back').onclick = () => window.dispatchEvent(new CustomEvent('gf:side', { detail: true }));
       const change = () => { if (V && V.g.events) form({ ...V.g, where: V.local ? 'local' : 'cloud' }); }; $('.mg-t').onclick = change; $('.mg-dots').onclick = change;
       const log = $('.mg-log'); log.addEventListener('scroll', () => { if (V) V.stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60; });
+      // (It stays at its end as the letters and the box under it take their height: a card at the end was half under the box. 2026-12-26.)
+      if (window.ResizeObserver) { const end = new ResizeObserver(() => { if (V && V.stick && log.isConnected) log.scrollTop = log.scrollHeight; }); end.observe(log); end.observe($('.mg-thread')); }
       V.touch = window.mateTouch(log, { esc, msg, reply: (m) => { V.reply = { at: m.at, who: m.who, text: Q.cut(Q.plain(m.text), 300), mine: m.mine }; foot(); box.focus(); }, react });
       log.onclick = (e) => { const b = e.target.closest('[data-go],[data-again]'); if (!b) return; if (b.dataset.go) G.openOne(b.dataset.go); else { V.err = ''; look(); } };
       el.addEventListener('keydown', key); box.addEventListener('input', () => { grow(); atList(); go(); });

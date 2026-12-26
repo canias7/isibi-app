@@ -107,12 +107,11 @@
   // GLOOPY NEEDS YOU (the docs, 2026-11-10; Grok Bot's sidebar shows "Needs attention" for a question, approval or
   // handoff): a mark on Gloopy's tab while Gloopy waits for your answer, whichever tab you are on.
   const gloopyWaits = (p) => !!(p && p.status !== 'running' && (p.pending || p.waiting));
+  // (Its button in the desktop app's bar too, and for any Mate or group that waits, not only the chat that is open. 2026-12-26.)
   function markGloopy(on) {
-    const t = typeof document !== 'undefined' && document.querySelector('.gf-tab[data-agent="gloopy"]');
-    if (!t) return;
-    t.classList.toggle('needs-you', !!on);
+    if (typeof document === 'undefined') return;
     const name = on ? 'Mates · needs you' : 'Mates';
-    t.setAttribute('aria-label', name); setTip(t, name);
+    document.querySelectorAll('.gf-tab[data-agent="gloopy"], .gf-place[data-place="assistant"]').forEach((t) => { if (t.classList.contains('needs-you') === !!on && t.getAttribute('aria-label') === name) return; t.classList.toggle('needs-you', !!on); t.setAttribute('aria-label', name); setTip(t, name); });
   }
   // EACH SIDEBAR PANEL ITS OWN PAGE (the owner, 2026-11-29): Tools, Permission rules, Settings, Connectors, Notifications,
   // Plugins, Skills and the other lists open as a full page in the main area, where the chat is, the sidebar still
@@ -1184,8 +1183,10 @@
     return showPicker('new', true);
   }
 
+  /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
+  const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, load: () => load(), shown: () => (onNow() ? S.project.id : ''), pc: () => { if (S.web && S.web.mini) return phBig(true); if (S.web) webClose(); webOpen(false); }, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), pc: () => { if (S.web && S.web.mini) return phBig(true); if (S.web) webClose(); webOpen(false); }, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
     voice: () => MV,
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -19971,7 +19972,7 @@
       now.replaceWith(old);
       if (elFocus && old.contains(elFocus)) { elFocus.focus({ preventScroll: true }); try { if (elSel && elSel.a != null) elFocus.setSelectionRange(elSel.a, elSel.b); } catch (er) { /* no cursor */ } }
     }
-    if (GLOOPY && S.project) markGloopy(!S.running && gloopyWaits(S.project));
+    if (GLOOPY && S.project) markGloopy(anyWaits());
     listFit(root, listTop);
     const nlog = root.querySelector('#cdLog');
     // (AND THE CHAT NEVER SHRINKS UNDER IT WHILE A TURN RUNS, 2026-12-12: a live line that wrapped and then fit, or a card that
@@ -21535,7 +21536,7 @@
       S.gloopyThere = r.status === 200 && !!(r.data && r.data.gloopy && r.data.gloopy.id);
       // (Its tab on the website and the phone, hidden until the account's Gloopy is there. 2026-12-24.)
       { const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t && S.gloopyThere) t.hidden = false; }
-      const on = r.status === 200 && r.data ? gloopyWaits(r.data.gloopy) : false;
+      const on = (r.status === 200 && r.data ? gloopyWaits(r.data.gloopy) : false) || (!!S.project && anyWaits());
       markGloopy(on);
       return on;
     },
