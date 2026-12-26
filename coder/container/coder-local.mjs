@@ -36,6 +36,7 @@ import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
 import { setReadOnlyChat } from "./coder-readonly.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
+import { fitName } from "./coder-text.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
 import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
@@ -627,7 +628,8 @@ const B64 = /^[A-Za-z0-9+/]*=*$/;
 const sizeSaid = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 /** An attached file's name as it is kept: its last part, nothing unseen, never a dot name or a reserved one. */
 export function attachName(name) {
-  let n = String(name || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "_").trim().slice(-120).replace(/^\.+/, "").replace(/[. ]+$/, "");
+  // (fitName: a disk takes 255 bytes for a name, and a letter of Chinese or Japanese is three, so a long name in them could not be saved at all.)
+  let n = fitName(String(name || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "_").replace(/\p{Cf}/gu, "").trim().replace(/^\.+/, "")).replace(/[. ]+$/, "");
   if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) n = "_" + n;
   return n || "file";
 }
