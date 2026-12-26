@@ -583,8 +583,7 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   const tools = await p.textContent(".cd-tools");
   // (The Permissions page of 2026-12-15, the owner: a Manual|Auto control picks the list being edited, and each list says
   // what its choices do. The old "Each tool does what this page says" box went with it.)
-  assert.match(tools, /Only picks which list you’re editing\. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves\./);
-  assert.match(tools, /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\. Never: Coder can’t use it\./);
+  assert.match(tools, /What Coder may do on its own in chats on Manual\./);
   assert.doesNotMatch(tools, /repository/);
   assert.doesNotMatch(tools, /SendUserFile|your phone/);
   assert.match(tools, /PushNotification!?.*Send you a notification/);

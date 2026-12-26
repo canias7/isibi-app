@@ -547,8 +547,8 @@ test("CM-P5 page: the Tools page has the three new rows, Ask by default, with Al
     const rows = ["readchat", "renamepeerchat", "stopchat"].map((id) => p.locator('.cd-tools .cd-tl-row[data-tool="' + id + '"]'));
     await rows[0].waitFor({ timeout: 15000 });
     for (const r of rows) {
-      assert.equal(await r.locator("select").inputValue(), "ask");
-      const opts = await r.locator("select option").evaluateAll((os) => os.map((o) => o.value + ":" + o.textContent.trim()));
+      assert.equal(await r.locator("input:checked").inputValue(), "ask");
+      const opts = await r.locator("input[type=radio]").evaluateAll((os) => os.map((o) => o.value + ":" + o.getAttribute("aria-label")));
       assert.ok(opts.some((o) => /^allow:/.test(o)) && opts.some((o) => /^deny:/.test(o)), opts.join(", "));
     }
     assert.deepEqual(await Promise.all(rows.map((r) => r.locator(".cd-tl-t b").first().evaluate((el) => el.firstChild.textContent.trim()))), ["Read another chat", "Rename another chat", "Stop another chat"]);

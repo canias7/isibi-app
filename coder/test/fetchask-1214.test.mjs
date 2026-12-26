@@ -415,7 +415,7 @@ test("FA16 the same in a local chat for a key file outside the folder: the read 
 
 test("FA17 the Permissions page and the guide say what happens, and name no other product", () => {
   // (The Permissions page, 2026-12-15: each list's own line; the WebFetch row's own words say "once for each new site", FP2.)
-  assert.match(PAGE, /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\. Never: Coder can’t use it\./);
+  assert.match(PAGE, /What Coder may do on its own in chats on Manual\./);
   const read = TC.SHOWN_TOOL_ROWS.find((r) => r.id === "read");
   // (The Folders section's row decides whether it asks, 2026-12-15: it replaced Settings, General's switch.)
   assert.equal(read.note, "A file outside your folders follows Folders, just below.");
