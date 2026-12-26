@@ -3534,6 +3534,16 @@ that ends the turn, and Plan mode asking before one that changes something.
 Read-only connector tools start side by side only where no hook or rule checks
 each call first.
 
+**A custom connector's logo** (2026-12-26; `src/connector-logo.mjs`, `lookLogo` in `src/coder-mcp.mjs`): a connector that is not in the
+catalog gets its logo by itself, after the answer to adding it (`ctx.waitUntil`), so nothing waits or fails for it. In order: the server's
+`serverInfo.icons` (from its own site or a `data:` address), the icon its host's page names, then the page of the site above it, then
+`/favicon.ico`; else the coloured letter. On hosts many people share (`SHARED`) only the exact host counts, and on gateways (`GATEWAYS`) only
+what the server says. Each address goes through `webUrl` at every redirect, with no sign-in or cookie, at most 12 GETs in 15 seconds; the
+type is read from the bytes, and a blank, tiny or very large picture is refused. Our copy is `coder/<uid>/connector-logos/<name>`, shown from
+`/api/coder/connector-logo/<uid>/<name>` (a random name, new for each picture) and removed with the connector. Looked for once, again when
+the server's icons change (at most once a day), after 30 days, or when its person checks one that has none. A custom connector never gets a
+company's logo for its name. Tests: `test/connector-logos-1226.test.mjs`.
+
 **Gloopy** (built on the test copy, test.gofarther.dev, 2026-11-09 to 11-13; merged
 into main on 2026-11-13, the owner: "merge carefully"): an always-on assistant in
 its own tab, one per person, on Coder's own engine (`runCoder`), with its own
