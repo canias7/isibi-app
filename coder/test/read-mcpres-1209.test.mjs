@@ -116,7 +116,7 @@ test("RD6 the network setting: saved, checked, and given to Coder's machine", ()
   // (2026-12-15: the choice moved from Settings, General to the Permissions page's Folders, Ask or Always allow.)
   assert.match(PAGE, /data-pm-row="netReads"/);
   assert.match(PAGE, /prefSelHTML\('netReads', 'Reading from network drives', \['ask', 'allow'\]/);
-  assert.match(PAGE, /if \(k === 'netReads'\) return savePref\('netReads', v,/);
+  assert.match(PAGE, /if \(k === 'netReads'\) { await savePref\('netReads', v,/);
 });
 
 test("RD7 a PDF pages list such as 6,9 is refused; one failed read in a batch leaves the others", async () => {
