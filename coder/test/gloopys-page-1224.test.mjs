@@ -113,7 +113,7 @@ test("GS5 Schedule: every Mate's with its figure and name, soonest first, a slid
   const zone = await p.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone); assert.deepEqual((await last(2))[2], { add: { chat: TR, task: "Look for flights", every: "week", time: "18:30", days: ["mon", "fri"], time_zone: zone } }); await p.waitForFunction(() => document.querySelectorAll(".gls-list li").length === 4);
   await p.click('[data-id="c"] [data-edit]'); await p.fill("#glsTask", "Read all of it"); await p.click('.gls-dlg [type="submit"]'); assert.deepEqual((await last(3))[2], { edit: { id: "c", chat: IN, task: "Read all of it" } }, "its time is left as it was"); await p.waitForFunction(() => !document.querySelector(".gls-dlg"));
   await p.click('[data-id="c"] [data-del]'); await p.click(".is-bad"); assert.deepEqual((await last(4))[2], { remove: "c" }); await p.waitForFunction(() => document.querySelectorAll(".gls-list li").length === 3);
-  await p.click("#gfGloopyApp .cd-page-back"); assert.equal(await p.isVisible(".gls-line"), true); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .pgx-tabs"); await p.click('[data-gl="' + TR + '"]'); assert.equal(await p.locator(".pgx-tabs").count(), 0);
+  await p.click("#gfGloopyApp .cd-page-back"); assert.equal(await p.isVisible(".gls-line"), true); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .mks-tabs"); await p.click('[data-gl="' + TR + '"]'); assert.equal(await p.locator(".mks-tabs").count(), 0);
   await end();
 });
 test("GS6 a Local one: Local under its box, no computer icon; the choice in New Mate only when the desktop app can; Schedule says when a Local one runs", { skip }, async () => {
@@ -147,12 +147,10 @@ test("GS8 Files and Memory are in Settings: a file saved here or deleted after a
   g.answer = (m, path) => (path === "/gloopy/notes" ? { status: 409, body: { error: "Mate is working. Try again when it is done." } } : null); await p.fill("#gls-notes", "Lives in Dallas."); await p.click('[data-kind="notes"] button'); await p.waitForFunction(() => /is working/.test(document.querySelector('[data-kind="notes"] [role="status"]').textContent)); assert.equal(await p.inputValue("#gls-notes"), "Lives in Dallas."); assert.equal(g.notes, "Lives in Austin.");
   await end();
 });
-test("GS9 Plugins in Mate: the same page and lists as Coder's, in Mate's words; Coder's built-in skills and plugins' commands not listed; a plugin with nothing for Mate says For Coder; in Coder it says what it always did", { skip }, async () => {
-  const { p, end } = await open({ g: { plugins: PLUGINS } }); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .sk-row");
-  assert.deepEqual(await p.$$eval("#gfGloopyApp .sk-row .sk-n", (l) => l.map((e) => e.textContent)), ["/weekly-report", "/office:minutes"]); assert.match(await p.innerText(".pgx-sub"), /recipes your Mates follow/);
-  await p.click("[data-sk-open=\"office:minutes\"]"); assert.match(await p.innerText(".sk-how"), /Ask a Mate for it by name, or it uses it by itself/); await p.click('[data-sk="back"]');
-  await p.click('[data-hub-tab="installed"]'); await p.waitForSelector('[data-pp-row="lint-guard"]'); assert.deepEqual(await p.$$eval("#gfGloopyApp [data-for=coder]", (l) => l.map((e) => e.closest("[data-pp-row]").dataset.ppRow)), ["lint-guard"]);
-  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => window.CoderPluginsUI.hub({ skills: [], builtin: [] }, "installed")); await p.waitForSelector('[data-pp-row="lint-guard"]'); assert.equal(await p.locator("[data-for=coder]").count(), 0); assert.match(await p.innerText(".pgx-sub"), /plugin:skill/);
+// (Mates have skills of their own since 2026-12-26: their Plugins page is mate-skills-page-1226.test.mjs's. Coder's list stays Coder's.)
+test("GS9 Plugins in Mate is Mates' own page: none of Coder's skills or plugins, nothing Installed; in Coder it says what it always did", { skip }, async () => {
+  const { p, end } = await open({ g: { plugins: PLUGINS } }); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .mks-tabs"); assert.doesNotMatch(await p.innerText("#gfGloopyApp .mks"), /weekly-report|office|Installed|For Coder/); assert.equal(await p.locator("#gfGloopyApp .sk-row, [data-hub-tab]").count(), 0);
+  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => window.CoderPluginsUI.hub({ skills: [], builtin: [] }, "installed")); await p.waitForSelector('[data-pp-row="lint-guard"]'); assert.match(await p.innerText(".pgx-sub"), /plugin:skill/);
   await end();
 });
 test("GS15 the \u22ef on each one in the list: Edit and Delete, by mouse and by keys; right-click still opens Edit; on a phone a finger held on a row opens the same from the bottom, without opening the chat", { skip }, async () => {

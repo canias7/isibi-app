@@ -62,6 +62,7 @@ export async function site(browser, { width = 390, height = 844, dark = false, u
       let a = api ? await api(key, body, u) : undefined;
       if (a === undefined) a = std[key] || {};
       if (a === "offline") return route.abort();
+      if (a && a.bytes !== undefined) return route.fulfill({ status: 200, contentType: "application/octet-stream", body: a.bytes });
       const [status, data] = Array.isArray(a) ? a : [200, a];
       return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     }

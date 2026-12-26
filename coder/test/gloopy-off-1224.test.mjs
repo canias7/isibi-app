@@ -67,13 +67,11 @@ test("OF3 New Mate, its name's window and Schedule open and can be filled in; Cr
   await p.click(sq("assistant")); await p.waitForSelector(".gls-page", { state: "detached" }); assert.equal(await p.isVisible(G + "#cdForm"), true); assert.equal(new URL(p.url()).pathname, "/");
   await end();
 });
-test("OF4 Plugins shows the account's own lists; a change from here says so and is not sent; the same press in Coder goes through", { skip }, async () => {
+test("OF4 Plugins shows Mates' skills and the account's connectors; a change from here says so and is not sent; the same page in Coder goes through", { skip }, async () => {
   const { p, sent, wrong, end } = await open({ plugins: true });
-  await p.click("#glsPlug"); await p.waitForSelector(".pgx-tabs"); await p.waitForFunction(() => /weekly-report/.test(document.querySelector(".pgx-body").innerText));
-  await p.click("[data-hub-tab=connectors]"); await p.waitForFunction(() => /GitHub/.test(document.querySelector(".pgx-body").innerText));
-  await p.click("[data-hub-tab=installed]"); const sw = '.pgx-body input[type="checkbox"]'; await p.waitForSelector(sw, { state: "attached" }); const was = await p.$eval(sw, (e) => e.checked);
-  await p.$eval(sw, (e) => e.click()); await p.waitForFunction((t) => document.querySelector(".pgx-body").innerText.includes(t), SAID); assert.equal(await p.$eval(sw, (e) => e.checked), was, "back as it was"); assert.deepEqual(wrong(), []);
-  await p.click(sq("coder")); await p.click("#cdSidePlugins"); await p.click("[data-hub-tab=installed]"); await p.waitForSelector(sw, { state: "attached" }); await p.$eval(sw, (e) => e.click());
+  await p.click("#glsPlug"); await p.waitForSelector(".mks-tabs"); await p.click('[data-mks-top="connectors"]'); await p.waitForFunction(() => /GitHub/.test(document.querySelector(".mks .pgx-body").innerText)); await p.click('[data-mks-top="skills"]');
+  await p.click(".mks-new"); await p.fill("#mks-name", "Trip"); await p.fill("#mks-text", "Plan it."); await p.click("[data-save]"); await p.waitForFunction((t) => document.querySelector(".is-new .mks-err").textContent.includes(t), SAID); assert.equal(await p.inputValue("#mks-text"), "Plan it."); assert.deepEqual(wrong(), []); await p.click(".is-new [data-x]"); await p.click("[data-yes]");
+  const sw = '.pgx-body input[type="checkbox"]'; await p.click(sq("coder")); await p.click("#cdSidePlugins"); await p.click("[data-hub-tab=installed]"); await p.waitForSelector(sw, { state: "attached" }); await p.$eval(sw, (e) => e.click());
   for (let i = 0; i < 40 && !wrong().length; i++) await p.waitForTimeout(50); assert.match(JSON.stringify(wrong()), /^\[\["POST","\/plugins\/[^"]+\/enabled"\]\]$/); sent.length = 0;
   await end();
 });

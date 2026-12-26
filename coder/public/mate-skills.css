@@ -1,0 +1,115 @@
+/* MATES' SKILLS (2026-12-26; mate-skills.js): the switch in the page's bar, the lists, an opened skill, and the boxes one is written in.
+   The connectors' side is their own panel, drawn by its own rules: nothing here is about it. The dark colours are here too. */
+html { --mks-t: #1f1f1f; --mks-d: #6c6c6c; --mks-l: #e6e6e6; --mks-l2: #ededed; --mks-s: #efefef; --mks-top: #ededed; --mks-topon: #ffffff; --mks-tx: #f3f3f3; --mks-txc: #333333; --mks-bx: #ffffff; --mks-in: #f5f5f5; --mks-ph: #767676; --mks-k: #1f1f1f; --mks-kt: #ffffff; --mks-off: #d6d6d6; --mks-offt: #4a4a4a; --mks-knob: #ffffff; --mks-ed: #dcdcdc; --mks-da: #c0c0c0; --mks-pg: #fbfbfb; --mks-pick: #f2f2f2; --mks-red: #c8302c; --mks-tip: #1f1f1f; --mks-tipt: #ffffff; --mks-veil: #0000004d; }
+html[data-theme="dark"] { --mks-t: #efefef; --mks-d: #aaaaaa; --mks-l: #3f3f3f; --mks-l2: #333333; --mks-s: #313131; --mks-top: #2c2c2c; --mks-topon: #474747; --mks-tx: #282828; --mks-txc: #dddddd; --mks-bx: #262626; --mks-in: #333333; --mks-ph: #9a9a9a; --mks-k: #efefef; --mks-kt: #1b1b1b; --mks-off: #4a4a4a; --mks-offt: #dddddd; --mks-knob: #1b1b1b; --mks-ed: #4a4a4a; --mks-da: #6c6c6c; --mks-pg: #1b1b1b; --mks-pick: #353535; --mks-red: #ff9d92; --mks-tip: #efefef; --mks-tipt: #1b1b1b; --mks-veil: #0000008c; }
+html.ph:not([data-theme="dark"]) { --mks-pg: #ffffff; }
+
+/* ── The switch, in the middle of the top bar ── */
+.mks-top { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; padding: 3px; border-radius: 22px; background: var(--mks-top); }
+.mks-top[hidden] { display: none; }
+.mks-top button { padding: 8px 18px; border: 0; border-radius: 18px; background: none; color: var(--mks-d); font: 600 13.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.mks-top button[aria-selected="true"] { background: var(--mks-topon); color: var(--mks-t); box-shadow: 0 1px 4px #0000001f; }
+html.ph .mks-top { padding: 4px; } html.ph .mks-top button { font-size: 14.5px; }
+@media (max-width: 359px) { html.ph .mks-top button { padding: 8px 13px; } }
+#gfGloopyApp .mks-page > .cd-page-bar { box-sizing: border-box; min-height: 53px; }
+
+/* ── What is the same everywhere ── */
+.mks-body, .mks-box { color: var(--mks-t); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+:is(.mks-body, .mks-box) :is(button, input, textarea) { font: inherit; color: inherit; }
+:is(.mks-body, .mks-box) button { cursor: pointer; }
+:is(.mks-body, .mks-box) button[aria-disabled="true"], .mks-box button:disabled, .mks-body .mks-r:disabled { opacity: .55; cursor: default; }
+:is(.mks-top, .mks-body, .mks-box) button:focus-visible { outline: 2px solid var(--mks-t); outline-offset: 2px; }
+.mks-body > :is(h1, h2):focus, .mks-hd h1:focus, .mks-box:focus, .mks-added:focus { outline: 0; }
+.mks-b { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; box-sizing: border-box; height: 38px; padding: 0 18px; border: 1px solid var(--mks-l); border-radius: 19px; background: var(--mks-bx); white-space: nowrap; } :is(.mks-body, .mks-box) .mks-b { font-weight: 600; }
+:is(.mks-body, .mks-box) .mks-b.is-k { border-color: var(--mks-k); background: var(--mks-k); color: var(--mks-kt); }
+.mks-b.is-s { height: 34px; } .mks-b svg, .mks-r svg { flex: none; }
+.mks-r { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 38px; height: 38px; padding: 0; border: 1px solid var(--mks-l); border-radius: 50%; background: var(--mks-bx); }
+:is(.mks-body, .mks-box) .mks-r.is-bin { color: var(--mks-red); }
+@media (hover: hover) { .mks-b:not(.is-k):hover, .mks-r:hover { background: var(--mks-pick); } .mks-b.is-k:hover { opacity: .88; } }
+.mks-t { flex: 1; min-width: 0; } .mks-t > :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mks-t b { font-weight: 600; } .mks-t small { font-size: 13px; color: var(--mks-d); }
+.mks-err { margin: 12px 0 4px; color: var(--mks-red); overflow-wrap: anywhere; } .mks-err[hidden] { display: none; } .mks-err > span { display: block; } .mks-err > span + span { margin-top: 5px; }
+.mks-none { margin: 0; padding: 44px 16px; text-align: center; color: var(--mks-d); overflow-wrap: anywhere; } .mks-none p { margin: 0 0 6px; } .mks-none b { font-size: 16px; font-weight: 600; color: var(--mks-t); } .mks-none .mks-b { margin-top: 12px; color: var(--mks-t); }
+
+/* ── The list ── */
+.mks-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: 10px; margin-bottom: 4px; }
+.mks-tabs { flex: 1 1 0; min-width: 0; display: flex; gap: 26px; border-bottom: 1px solid var(--mks-l); }
+.mks-tabs button { padding: 10px 0; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mks-d); } .mks-body .mks-tabs button { font-weight: 500; color: var(--mks-d); }
+.mks-body .mks-tabs button[aria-selected="true"] { font-weight: 600; color: var(--mks-t); border-bottom-color: var(--mks-t); }
+.mks-q { flex: 0 1 230px; min-width: 0; display: flex; align-items: center; gap: 9px; box-sizing: border-box; height: 40px; padding: 0 15px; border: 1px solid var(--mks-l); border-radius: 22px; background: var(--mks-bx); color: var(--mks-ph); } .mks-q svg { flex: none; }
+.mks-body .mks-q input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--mks-t); appearance: none; -webkit-appearance: none; } .mks-q input::placeholder { color: var(--mks-ph); opacity: 1; } .mks-q input::-webkit-search-cancel-button { display: none; }
+.mks-q:focus-within { border-color: var(--mks-t); box-shadow: 0 0 0 1px var(--mks-t); }
+.mks-new > svg { display: none; }
+.mks-sort { position: relative; flex: none; margin-top: 14px; }
+.is-yours > .mks-sort { flex-basis: auto; } .is-yours::after { content: ''; order: 1; flex-basis: 100%; } .is-yours > .mks-sort { order: 2; }
+.mks-sb { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 0; border-radius: 22px; background: var(--mks-s); white-space: nowrap; } .mks-body .mks-sb { font-size: 13.5px; font-weight: 600; } .mks-short { display: none; }
+.is-market::after { content: ''; order: 1; flex-basis: 100%; } .is-market > .mks-q { order: 2; flex: 1 1 0; height: 44px; margin-top: 18px; } .is-market > .mks-sort { order: 3; margin-top: 18px; } .is-market .mks-sb { height: 44px; }
+.is-none > :is(.mks-q, .mks-sort) { display: none; }
+.mks-menu { position: absolute; z-index: 5; right: 0; top: calc(100% + 7px); box-sizing: border-box; width: 230px; padding: 7px; border-radius: 22px; background: var(--mks-bx); box-shadow: 0 12px 40px #0000002e; } html[data-theme="dark"] .mks-menu { box-shadow: 0 0 0 1px var(--mks-l), 0 12px 40px #00000080; }
+.mks-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 38px; padding: 8px 13px; border: 0; border-radius: 14px; background: none; text-align: left; } .mks-body .mks-menu button { font-weight: 500; } .mks-body .mks-menu button[aria-checked="true"] { font-weight: 600; background: var(--mks-pick); } .mks-menu button:is(:hover, :focus-visible) { background: var(--mks-pick); }
+.mks-row { display: flex; align-items: center; gap: 12px; padding: 0 2px; border-bottom: 1px solid var(--mks-l2); }
+.mks-n { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 15px 0; border: 0; background: none; text-align: start; } .is-market ~ .mks-rows .mks-n { padding: 13px 0; }
+.mks-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--mks-s); }
+.mks-row.is-off > .mks-n > * { opacity: .45; }
+.mks-added { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 4px; font-weight: 600; color: var(--mks-d); }
+/* (The switch, with its word in it: On at the left of the knob, Off at its right.) */
+.mks-sw { flex: none; position: relative; box-sizing: border-box; width: 58px; height: 28px; padding: 0 11px; border: 0; border-radius: 14px; background: var(--mks-off); transition: background .15s; } .mks-body .mks-sw { font-size: 12.5px; font-weight: 600; line-height: 28px; text-align: right; color: var(--mks-offt); }
+.mks-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #ffffff; transition: left .15s; } .mks-sw::before { content: ''; position: absolute; inset: -8px -4px; }
+.mks-sw > span { display: block; } .mks-body .mks-sw[aria-checked="true"] { background: var(--mks-k); color: var(--mks-kt); text-align: left; } .mks-sw[aria-checked="true"]::after { left: 33px; background: var(--mks-knob); }
+
+/* ── An opened skill ── */
+.mks-bk { display: flex; align-items: center; gap: 7px; margin: 0 0 16px; padding: 0; border: 0; background: none; } .mks-body .mks-bk { font-weight: 500; } html.ph .mks-bk { display: none; }
+.mks-hd { display: flex; align-items: flex-start; gap: 14px; } .mks-hd > .mks-t { padding-top: 4px; }
+.mks-hd h1 { margin: 0; font: inherit; font-size: 28px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; overflow-wrap: anywhere; } .mks-hd small { margin-top: 3px; } .mks-hd .mks-ed { margin-top: 1px; }
+.mks-acts { flex: none; display: flex; gap: 9px; padding-top: 8px; }
+.mks-rev { position: relative; display: flex; align-items: center; gap: 7px; width: fit-content; margin-top: 10px; font-size: 13.5px; font-weight: 600; color: var(--mks-txc); } .mks-rev svg { flex: none; }
+.mks-i { position: relative; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; } .mks-body .mks-i { color: var(--mks-d); } .mks-i::before { content: ''; position: absolute; inset: -12px; }
+.mks-tip { position: absolute; z-index: 4; left: 150px; top: 29px; box-sizing: border-box; width: 310px; padding: 12px 15px; border-radius: 16px; background: var(--mks-tip); color: var(--mks-tipt); font-size: 13px; font-weight: 500; line-height: 1.5; box-shadow: 0 10px 30px #00000033; visibility: hidden; }
+.mks-rev.is-open .mks-tip, .mks-i:focus-visible + .mks-tip { visibility: visible; } @media (hover: hover) { .mks-i:hover + .mks-tip { visibility: visible; } }
+:is(.mks-body, .mks-box) h2, .mks-fd > label { display: block; margin: 18px 0 7px; font: inherit; font-weight: 600; }
+.mks-tx { padding: 14px 18px; border-radius: 18px; background: var(--mks-tx); color: var(--mks-txc); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mks-files { display: flex; flex-wrap: wrap; gap: 14px 34px; padding-top: 5px; }
+.mks-f { position: relative; display: flex; align-items: center; gap: 11px; min-width: 0; max-width: min(100%, 260px); padding: 0; border: 0; border-radius: 12px; background: none; text-align: start; } .mks-f > b { font-weight: 600; }
+.mks-fi { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--mks-s); }
+.mks-f.is-up > :not(.mks-fx) { opacity: .6; } .mks-f i { font-style: normal; }
+
+/* ── Writing one: in the page, and in New skill's window ── */
+.mks-fd { position: relative; } .mks-fd :is(input, textarea) { display: block; box-sizing: border-box; width: 100%; margin: 0; resize: none; overflow: hidden; outline: 0; line-height: 1.6; }
+.mks-body .mks-fd :is(input, textarea) { padding: 12px 17px; border: 1.5px solid var(--mks-ed); border-radius: 18px; background: var(--mks-bx); } .mks-body .mks-fd input { font-weight: 600; } .mks-body .mks-fd :is(input, textarea):focus { border-color: var(--mks-t); }
+:is(.mks-body, .mks-box) .mks-fd [aria-invalid="true"] { border-color: var(--mks-red); }
+.mks-c { display: block; margin: 5px 4px 0; text-align: end; font-size: 12.5px; color: var(--mks-d); } .mks-c[hidden] { display: none; } .mks-c.is-bad { color: var(--mks-red); }
+.mks-files.is-edit { gap: 14px 30px; } .mks-fl { display: contents; }
+.mks-fx { position: absolute; left: 21px; top: -7px; display: grid; place-items: center; box-sizing: content-box; width: 19px; height: 19px; padding: 0; border: 2px solid var(--mks-pg); border-radius: 50%; background: var(--mks-k); } :is(.mks-body, .mks-box) .mks-fx { color: var(--mks-kt); } .mks-fx::before { content: ''; position: absolute; inset: -9px; } .mks-box .mks-fx { border-color: var(--mks-bx); }
+.mks-body .mks-af > .mks-fi { box-sizing: border-box; border: 1.5px dashed var(--mks-da); background: none; }
+.mks-end { display: flex; justify-content: flex-end; gap: 9px; margin-top: 22px; } .mks-gap { flex: 1; }
+
+/* ── The boxes over the page ── */
+.mks-veil { position: fixed; inset: 0; z-index: 200; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px; background: var(--mks-veil); } .mks-veil.is-ask { z-index: 210; }
+.mks-box { display: flex; flex-direction: column; box-sizing: border-box; width: 500px; max-width: 100%; max-height: calc(var(--mks-h, 100vh) - 32px); padding: 26px; border-radius: 28px; background: var(--mks-bx); box-shadow: 0 20px 60px #00000033; }
+.mks-dh { flex: none; display: flex; align-items: center; gap: 12px; } .mks-box .mks-dh h2 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.is-new .mks-form { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px 2px; }
+.mks-box .mks-fd :is(input, textarea) { min-height: 44px; padding: 9.5px 14.5px; border: 1.5px solid transparent; border-radius: 16px; background: var(--mks-in); } .mks-box .mks-fd :is(input, textarea):focus { border-color: var(--mks-t); } .mks-box #mks-text { min-height: 120px; } .mks-fd ::placeholder { color: var(--mks-ph); opacity: 1; }
+.is-new .mks-files:not(:empty) { padding: 16px 4px 2px; } .is-new .mks-files:empty { display: none; } .is-new .mks-end { flex: none; align-items: center; margin-top: 18px; } .is-new .mks-end .mks-af { height: 36px; padding: 0 15px; }
+.is-ask .mks-box { width: 400px; padding: 24px; } .mks-box { overflow: hidden; } .is-ask .mks-box { overflow-y: auto; } .is-ask h2 { margin: 0 0 8px !important; font-size: 18px !important; overflow-wrap: anywhere; } .is-ask p { margin: 0; color: var(--mks-d); overflow-wrap: anywhere; } .mks-box .mks-b.is-k.is-bad { border-color: #c8302c; background: #c8302c; color: #ffffff; }
+.is-file .mks-box { width: 680px; } .is-file .mks-dh h2 { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mks-view { flex: 1 1 auto; min-height: 90px; overflow: auto; margin-top: 16px; border-radius: 18px; background: var(--mks-in); } .mks-view:focus-visible { outline: 2px solid var(--mks-t); } .mks-view pre { margin: 0; padding: 14px 18px; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .mks-view img { display: block; max-width: 100%; margin: 0 auto; }
+.mks-pick { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.mks-toast { position: fixed; z-index: 220; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 22px; background: var(--mks-tip); color: var(--mks-tipt); font: 600 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; box-shadow: 0 10px 30px #00000033; }
+@media (min-width: 761px) { .mks-toast { margin-left: 100px; } }
+
+/* ── A narrow window and a phone ── */
+@media (max-width: 760px) {
+  .mks-body .mks-new { width: 40px; height: 40px; padding: 0; border-radius: 50%; } .mks-new > span { display: none; } .mks-new > svg { display: block; } .mks-tabs { margin-right: 0; }
+  .is-yours > .mks-q { order: 2; flex: 1 1 0; height: 36px; margin-top: 14px; } .is-yours > .mks-sort { order: 3; }
+  .is-market .mks-sb > span:not(.mks-short):has(+ .mks-short) { display: none; } .mks-short { display: inline; }
+  .mks-body :is(input, textarea), .mks-box :is(input, textarea) { font-size: 16px; }
+  .mks-hd h1 { font-size: 25px; } .mks-tip { left: 0; width: min(300px, calc(100vw - 32px)); } .mks-files { gap: 14px 22px; } .mks-files.is-edit { gap: 14px 20px; }
+  .mks-body > .mks-end > .mks-b { height: 44px; border-radius: 22px; flex: 1; } .mks-body > .mks-end > .is-k { flex: 2; }
+  .mks-veil.is-new { place-items: end stretch; padding: 0 0 var(--mks-kb, 0px); } .is-new .mks-box { width: 100%; max-height: calc(var(--mks-h, 100vh) - 24px); padding: 22px 20px calc(24px + env(safe-area-inset-bottom, 0px)); border-radius: 30px 30px 0 0; }
+}
+html.ph .mks-body > .mks-form > .mks-fd:first-child > label { margin-top: 4px; } html.ph .mks-page .cx-in { padding-top: 14px; padding-bottom: 24px; } html.ph .mks-toast { bottom: calc(var(--ph-foot) + 16px); } html.ph.ph-keys .is-new .mks-box { padding-bottom: 14px; }
+@media (prefers-reduced-motion: reduce) { .mks-sw, .mks-sw::after { transition: none; } }
+
+/* THE SIDEBAR'S ROW OF THE PAGE THAT IS OPEN, for Mates and Coder (coder.js PAGE.mark): it is the selected one, and no chat is. */
+.gls-nv > button[aria-current="page"], .gls-nv > button[aria-current="page"]:hover { background: var(--gl-on); border-radius: 21px; }
+.gf-nav[aria-current="page"], .gf-nav[aria-current="page"]:hover:not(:disabled) { background: var(--gl-on); }

@@ -132,7 +132,14 @@
   // /permissions, /plugins/skills…; the owner, 2026-11-29: real addresses, not #), so back, forward and reload keep it. The
   // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
-    const P = { cur: null };
+    // (Setting `cur` tells the sidebar, whichever way a page opens or closes: its row is then the selected one, and no chat is. 2026-12-26.)
+    let cur0 = null, told = false;
+    const P = { get cur() { return cur0; }, set cur(v) { cur0 = v; if (told || typeof window === 'undefined') return; told = true; Promise.resolve().then(() => { told = false; window.dispatchEvent(new CustomEvent('gf:page')); }); } };
+    const ROWS = { pages: ['cdSidePages'], memory: ['cdSideMemory'], schedule: ['cdSideSchedule', 'glsSched'], permissions: ['cdSideMore', 'glsPerm'], 'mate-permissions': ['cdSideMore', 'glsPerm'] };
+    ['plugins', 'skills', 'commands', 'helpers', 'hooks', 'pconnectors'].forEach((k) => { ROWS[k] = ['cdSidePlugins', 'glsPlug']; });
+    /** The sidebar's rows of the page that is open, or null: a chat shows (or a page with no row there). */
+    P.row = () => (cur0 && !cur0.set && ROWS[cur0.hash]) || null;
+    P.mark = () => { const on = P.row() || []; document.querySelectorAll('.gls-nv > button, .gf-nav').forEach((b) => { if (on.includes(b.id)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); };
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
     const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
@@ -819,6 +826,15 @@
     }
     return null;
   }
+  /** A file on its way up, saying how much of it has gone (`progress`, 0 to 1), which fetch does not. Answers as fetch does. */
+  const sendFile = (url, o) => new Promise((ok, no) => {
+    const x = new XMLHttpRequest(), lost = () => no(new Error('not sent')); x.open(o.method || 'POST', url);
+    for (const [k, v] of Object.entries(o.headers || {})) x.setRequestHeader(k, v);
+    x.upload.onprogress = (e) => { if (e.lengthComputable && e.total) o.progress(e.loaded / e.total); };
+    x.onload = () => ok(new Response(x.responseText, { status: x.status, headers: { 'content-type': x.getResponseHeader('content-type') || 'application/json' } })); x.onerror = x.onabort = x.ontimeout = lost;
+    if (o.signal) { if (o.signal.aborted) return lost(); o.signal.addEventListener('abort', () => x.abort(), { once: true }); }
+    x.send(o.body);
+  });
   async function call(path, init, again, told) {
     // (GLOOPY SHOWN BEFORE IT IS SWITCHED ON, 2026-12-24: what its place would ask or change is answered on the page, unsent. gloopys.js refuse.)
     { const V = typeof GLOOPY !== 'undefined' && typeof window !== 'undefined' && window.GloopyView, no = V && V.refuse ? V.refuse(GLOOPY, path, init) : null; if (no) return no; }
@@ -897,7 +913,7 @@
       const raw = init && init.raw ? init.raw : null;
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
-      r = await fetch(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
+      r = await (init && init.progress ? sendFile : fetch)(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
     } catch (e) { return { status: 0, data: { error: (GLOOPY ? 'Mate' : 'Coder') + ' could not be reached. Check your connection.' } }; }
     if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
@@ -9147,7 +9163,9 @@
   // THE SIDEBAR'S MORE MENU (owner, 2026-12-17): [key, name, icon, what it opens].
   const SIDE_MORE = [['permissions', 'Permissions', 'shield', () => showSetTools()]];
   const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-  function drawSide() {
+  function drawSide() { drawSideNow(); PAGE.mark(); }
+  if (typeof window !== 'undefined') window.addEventListener('gf:page', () => { if (!PANE) drawSide(); });
+  function drawSideNow() {
     const sd = S.side;
     // Only the tab that is showing draws the side (the other may still be following a job).
     if (!S.root || S.root.hidden) return;
@@ -9218,7 +9236,7 @@
   // chat by what its runner last said, LT's `asking`.)
   const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); if (S.asks && S.asks.has(id)) return true; { const x = (S.projects || []).find((q) => q.id === id); if (isCloudChat(x) && x.waiting && !x.archived && x.status !== 'running') return true; } const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
-      '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' data-tip="' + esc(rowTip(x)) + '">' + whereIcon(x) +
+      '<div class="gf-item' + (!PAGE.row() && (x.id === cur || (spl && x.id === spl.shown)) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' data-tip="' + esc(rowTip(x)) + '">' + whereIcon(x) +
         (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || (x.kept && !x.empty && x.name) || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? ' <small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : chatWaits(x.id, cur) ? '<i class="gf-dot is-wait" data-tip="Waiting for you"></i>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" data-tip="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" data-tip="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +

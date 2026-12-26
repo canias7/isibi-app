@@ -38,7 +38,7 @@
         else body.innerHTML = top(m, 'Whoever has the link gets a copy of ' + it + '. What they do with it doesn’t change yours.') +
           (m.job ? '<ul class="msh-l"><li><div><b>Its job</b><small class="msh-jb">' + esc(m.job) + '</small></div></li></ul>' : '') + // (all a link holds is on screen before it is made)
           (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="msh-l">' + o.schedules.map((x, i) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : i < 10)).join('') + '</ul>' : '') +
-          (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="msh-l">' + o.skills.map((x) => part('skills', x.name, x.name, x.description, x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER + err +
+          (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="msh-l">' + o.skills.map((x) => part('skills', x.name, x.name, [x.description, x.files ? 'Its files don’t go with the link.' : ''].filter(Boolean).join(' · '), x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER + err +
           '<button type="submit" class="gls-pill is-main is-wide">' + (L ? 'Update link' : 'Create link') + '</button>';
         const u = body.querySelector('[data-change]'); if (u) u.onclick = () => { paint('', true); (body.querySelector('.cd-switch') || body.querySelector('[type="submit"]')).focus({ preventScroll: true }); };
         const c = body.querySelector('[data-copy]'), i = body.querySelector('.msh-link input');

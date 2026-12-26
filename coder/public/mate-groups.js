@@ -30,7 +30,7 @@
     }
     const lineOf = (g) => (g.needs ? g.needs + ' needs you' : g.working ? g.working + ' is working on it…' : g.last || g.members.map(nameOf).join(', '));
     const fits = (g, q) => !q || [g.name, g.last, ...g.members.map(nameOf)].some((t) => String(t || '').toLowerCase().includes(q));
-    const row = (g) => '<button type="button" class="gls-bot mg-rowb" data-gl="' + esc(g.id) + '"' + (V && V.id === g.id ? ' aria-current="true"' : '') + '>' + stack(g) + '<span class="gls-who"><span><b>' + esc(g.name) + '</b><small>' + esc(short(g.at)) + '</small></span><em' + (g.needs ? ' class="is-ok"' : '') + '>' + esc(lineOf(g)) + '</em></span></button>';
+    const row = (g) => '<button type="button" class="gls-bot mg-rowb" data-gl="' + esc(g.id) + '"' + (V && V.id === g.id && !(window.CoderPage && window.CoderPage.row()) ? ' aria-current="true"' : '') + '>' + stack(g) + '<span class="gls-who"><span><b>' + esc(g.name) + '</b><small>' + esc(short(g.at)) + '</small></span><em' + (g.needs ? ' class="is-ok"' : '') + '>' + esc(lineOf(g)) + '</em></span></button>';
 
     // ── THE + : a new Mate, or a new group ──
     // (2026-12-26: a small panel under the + it came from; on a phone at the right, with the page behind it faded. Pressed again, it closes.)

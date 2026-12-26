@@ -153,7 +153,7 @@
     }
     function people(sd) {
       const U = PHU(); phFind(sd, U); if (U) return phPeople(sd, U); S.glQ = '';
-      const q = String(S.glQ || '').trim().toLowerCase(), cur = MG && MG.cur() ? MG.cur() : S.project && S.phase === 'chat' ? S.project.id : S.opening || '';
+      const q = String(S.glQ || '').trim().toLowerCase(), cur = window.CoderPage && window.CoderPage.row() ? '' : MG && MG.cur() ? MG.cur() : S.project && S.phase === 'chat' ? S.project.id : S.opening || '';
       const fits = (g) => !q || [nameOf(g), g.last, g.job].some((t) => String(t || '').toLowerCase().includes(q));
       const all = listed(), rest = [...all.filter(fits), ...(MG && !S.glOff ? MG.rows(q) : [])].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       const on = (g) => (g.id === cur ? ' aria-current="true"' : '');
@@ -267,7 +267,7 @@
     function refuse(own, path, init) {
       const p = String(path || ''), change = !!init && (!!init.raw || (!!init.method && init.method !== 'GET'));
       const no = { status: 503, data: { error: OFF + '.', paused: true } };
-      if (!own) return (change && /^\/(plugins|owner-skills|connectors|tool-choices|gh-auto\/(review|autofix-repo))(?=[/?]|$)/.test(p)) || /^\/github\/(start|disconnect)(?=[/?]|$)/.test(p) ? no : null;
+      if (!own) return (change && /^\/(plugins|owner-skills|mate-skills|connectors|tool-choices|gh-auto\/(review|autofix-repo))(?=[/?]|$)/.test(p)) || /^\/github\/(start|disconnect)(?=[/?]|$)/.test(p) ? no : null;
       return change || /^\/(gloopy|projects)(?=[/?]|$)/.test(p) ? no : null;
     }
 
