@@ -71,7 +71,7 @@ html.ph { --ph-foot: calc(var(--ph-tabs) + 66px); }
 html.ph .gf-rail { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; gap: 0; padding: 14px calc(16px + env(safe-area-inset-right, 0px)) var(--ph-tabs) calc(16px + env(safe-area-inset-left, 0px)); pointer-events: none; }
 html.ph:has(.gf-app:not([hidden]) > .cd-page) .gf-rail { z-index: 61; }
 html.ph .gf-rail::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(transparent, var(--ph-top) 40%); } html.ph body:not(.gf-side-open, .ph-you):has(#gfApp:not([hidden])):not(:has(#gfApp > .cd-page)) .gf-rail::before { background: linear-gradient(transparent, var(--ph-bg) 40%); }
-html.ph .gf-tab { flex: none; width: 76px; height: 48px; border-radius: 26px; pointer-events: auto; color: var(--ph-tx); }
+html.ph .gf-tab { flex: 0 1 76px; min-width: 48px; height: 48px; border-radius: 26px; pointer-events: auto; color: var(--ph-tx); }
 html.ph.ph-keys .gf-rail, html.ph body:not(.gf-side-open, .ph-you):has(#gfGloopyApp.mv-on:not([hidden])) .gf-rail { visibility: hidden; }
 html.ph .gf-tab:hover { background: none; }
 html.ph .gf-tab.on, html.ph .gf-tab.on:hover { background: var(--ph-tab); } html.ph body.ph-mine .gf-tab:not(#gfTabYou) { background: none; } html.ph body.ph-mine .gf-tab:not(#gfTabYou, .needs-you, [data-agent="gloopy"]) > :not(.ms-dot) { opacity: .55; }

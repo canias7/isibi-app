@@ -95,7 +95,7 @@
     for (const [id, s] of [['ctPane', '[data-ct="shut"]'], ['cvPane', '[data-cv="shut"]']]) { const e = D.getElementById(id); if (seen(e)) { e.querySelector(s).click(); return 'pane'; } }
     const G = window.CoderPage;
     if (G && G.cur) { if (G.cur.set && G.back) G.back(); else G.close(); return 'page'; }
-    // (A chat leads back to the menu, the menu to the empty home when that is under it; from there the app is left: phone-view.js.)
+    // (A chat and the profile lead back to the list; from there the app is left: phone-view.js.)
     if (U && U.back()) return 'list';
     if (!U && location.pathname !== '/' && history.length > 1) { history.back(); return 'history'; }
     quiet(run('App', 'minimizeApp')); return 'away';
