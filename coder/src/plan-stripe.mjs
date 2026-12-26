@@ -262,6 +262,7 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
 }
 /** The change waiting for the end of what is paid, taken back. */
 export async function stay(env, uid, { fetchFn = fetch } = {}) {
+  await reconcile(env, uid, { fetchFn });
   const { sub } = await account(env, uid, "who");
   if (!sub || !["active", "ending", "past_due"].includes(sub.status)) return { why: "none" };
   await unplan(env, { id: sub.id }, { fetchFn });
@@ -307,6 +308,8 @@ export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {
 export const unpaidNow = async (env, id, o) => ["past_due", "unpaid"].includes((await stripe(env, "GET", "/subscriptions/" + id, null, o)).status);
 /** Not renewed (the plan runs to its paid end), or, `on: true`, renewed after all. */
 export async function renew(env, uid, on, { fetchFn = fetch } = {}) {
+  // (News may not have come yet: a plan that ended or wasn't paid meanwhile is another matter than a running one.)
+  await reconcile(env, uid, { fetchFn });
   const { sub } = await account(env, uid, "who");
   if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
   // (A plan whose payment failed has no paid days left: it ends now, so the card is not tried again. One the bank is looking into is
