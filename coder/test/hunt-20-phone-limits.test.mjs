@@ -12,9 +12,9 @@ const EV = { op: "add", title: "t", start: "2026-12-29T09:00" }, S = (n) => "x".
 
 test("H20-18 what is written or sent: whole at the limit, refused in words one over", () => {
   for (const [n, a, k, most] of [["phone_open", { op: "message", to: "+15551234" }, "text", 1600], ["phone_calendar", EV, "title", 200], ["phone_calendar", EV, "place", 300], ["phone_calendar", EV, "notes", 4000], ["phone_calendar", { op: "change", id: "1" }, "notes", 4000], ["phone_reminders", { op: "add", title: "t" }, "title", 300], ["phone_reminders", { op: "add", title: "t" }, "notes", 4000], ["phone_open", { op: "map" }, "place", 300]]) {
-    ok(n, { ...a, [k]: S(most) }); assert.equal(phoneAsk(n, { ...a, [k]: S(most) }).args[k].length, most); no(n, { ...a, [k]: S(most + 1) }, new RegExp(k + " is at most " + most + " characters")); no(n, { ...a, [k]: S(most * 20) }, /at most/);
+    ok(n, { ...a, [k]: S(most) }); assert.equal(phoneAsk(n, { ...a, [k]: S(most) }).args[k].length, most); no(n, { ...a, [k]: S(most + 1) }, new RegExp(k + " is over " + most.toLocaleString("en-US") + " characters")); no(n, { ...a, [k]: S(most * 20) }, /is over/);
   }
-  assert.equal(phoneAsk("phone_location", { why: S(500) }).args.why.length, 120); assert.equal(phoneAsk("phone_alarm", { op: "timer", minutes: 1, label: S(500) }).args.label.length, 80);
+  ok("phone_location", { why: S(120) }); no("phone_location", { why: S(121) }, /why is over 120/); ok("phone_alarm", { op: "timer", minutes: 1, label: S(80) }); no("phone_alarm", { op: "timer", minutes: 1, label: S(81) }, /label is over 80/);
 });
 test("H20-19 numbers, times and ops: the smallest, the largest, one over, missing and of the wrong kind", () => {
   const T = "phone_alarm", C = "phone_calendar";

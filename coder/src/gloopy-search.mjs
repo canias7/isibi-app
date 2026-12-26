@@ -4,12 +4,13 @@
 //   flights   Duffel (https://duffel.com/docs): DUFFEL_KEY, the owner's access token.
 //   hotels    Duffel Stays: the same key and DUFFEL_STAYS "on" (Duffel opens Stays to an account when it is asked to).
 // What comes back is data from shops and airlines. Its prices are the service's own, kept by the app, so Mate can't change them.
+import { visible } from "../container/mate-core.mjs";
 import { cleanMoney, parseMoney, siteOf, moneyText } from "../container/gloopy-shop.mjs";
 import { keepOffers } from "./gloopy-purchases.mjs";
 
 export const SHOP_MCP = "https://mcp.shop.com/", DUFFEL = "https://api.duffel.com";
 export const findersOn = (env) => [...(env && env.SHOP_SEARCH === "on" ? ["products"] : []), ...(env && env.DUFFEL_KEY ? ["flights", ...(env.DUFFEL_STAYS === "on" ? ["hotels"] : [])] : [])];
-const line = (t, n) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const line = (t, n) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const DAY = /^20\d\d-\d\d-\d\d$/, no = (error) => ({ error }), fix = (error) => ({ error, fix: true });
 /** Letters of a code, however they were written ("usd", " CAD "), or "". */
 const code = (t) => String(t == null ? "" : t).trim().toUpperCase();
@@ -29,6 +30,7 @@ async function products(s, { fetchFn }) {
   // (What can't be kept to is said, never left out: a search without the owner's most to pay finds what they don't want.)
   const asked = code(s.currency), country = code(s.country), max = s.max_price ? parseMoney(s.max_price, asked) : null, currency = asked || (max && max.currency) || "";
   if (!line(s.query, 200)) return fix("give query: what to look for");
+  if (line(s.query, 201).length > 200) return fix("query is over 200 characters: say it shorter");
   if (currency && !/^[A-Z]{3}$/.test(currency)) return fix("currency is three letters, such as USD");
   if (country && !/^[A-Z]{2}$/.test(country)) return fix("country is two letters, such as US");
   if (s.max_price && !max) return fix("give max_price as one amount, such as 80, with currency");

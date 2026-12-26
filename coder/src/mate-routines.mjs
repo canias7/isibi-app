@@ -34,7 +34,7 @@ export async function answerRoutine(bucket, user, b, now = Date.now()) {
     try { await changeSchedules(bucket, uid, user.email, (sd) => { addSchedule(sd, o.spec, now, o.chat); }); } catch (e) {
       await updateJson(bucket, keyOf(uid), (was) => { const x = clean(was, now); if (!x.open || x.open.id !== o.id) return undefined; const { taken: _t, ...open } = x.open; return { ...x, open }; });
       if (e instanceof StoreError) throw e;
-      return say(409, { error: String((e && e.message) || "That did not work.").replace(/^./, (c) => c.toUpperCase()) + "." });
+      return say(409, { error: String((e && e.message) || "That did not work.").replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, ".") });
     }
   }
   await updateJson(bucket, keyOf(uid), (was) => { const x = clean(was, now); return { open: x.open && x.open.id === o.id ? null : x.open, dismissed: b.do === "dismiss" ? [...x.dismissed, { text: o.spec.name + " " + o.spec.task.slice(0, 300), at: now }].slice(-KEEP) : x.dismissed }; });
