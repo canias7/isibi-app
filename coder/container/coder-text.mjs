@@ -24,3 +24,17 @@ export function fitName(name, chars = 120, bytes = NAME_BYTES) {
   for (const c of n.slice(0, n.length - ext.length)) { len += c.length; big += size(c); if (len > chars || big > bytes) break; stem += c; }
   return stem.trim() + ext;
 }
+/** A MATE'S CHECKLIST (its todo tool) AS IT WAS GIVEN (2026-12-26): { items, said } or { error }. A list that could not be read had emptied the owner's one, and Mate was told they saw it. */
+export const TODO_MOST = 30, TODO_CHARS = 200;
+export function checklistFrom(args, scrub = (s) => s) {
+  let l = args && args.items;
+  if (typeof l === "string") { try { l = JSON.parse(l); } catch { l = l.split("\n").map((x) => x.trim()).filter(Boolean); } }
+  if (l && typeof l === "object" && !Array.isArray(l)) l = [l];
+  if (!Array.isArray(l)) return { error: "error: give items: the whole list, each with its text and status. The owner's checklist is as it was." };
+  const words = (x) => (typeof x === "string" ? x : x && typeof x === "object" ? [x.text, x.content, x.title, x.task].find((v) => typeof v === "string" && v.trim()) || "" : "");
+  const stateOf = (x) => { const s = String((x && x.status) || "").toLowerCase().replace(/[\s-]+/g, "_"); return ["done", "completed", "complete", "finished"].includes(s) ? "done" : ["in_progress", "doing", "active", "started"].includes(s) ? "in_progress" : "pending"; };
+  const all = l.map((x) => ({ text: scrub(words(x)).trim(), status: stateOf(x) })), good = all.filter((x) => x.text);
+  if (l.length && !good.length) return { error: "error: each item needs its text. The owner's checklist is as it was." };
+  const notes = [good.length < all.length ? (all.length - good.length) + " without text left out" : "", good.length > TODO_MOST ? "only the first " + TODO_MOST + " of " + good.length + ": put steps together" : "", good.slice(0, TODO_MOST).some((x) => [...x.text].length > TODO_CHARS) ? "steps longer than " + TODO_CHARS + " characters are cut" : ""].filter(Boolean);
+  return { items: good.slice(0, TODO_MOST).map((x) => ({ ...x, text: [...x.text].slice(0, TODO_CHARS).join("") })), said: (good.length ? "ok: the owner sees the checklist" : "ok: the checklist is empty now") + (notes.length ? " (" + notes.join("; ") + ")" : "") };
+}

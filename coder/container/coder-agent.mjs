@@ -115,7 +115,7 @@ import { commandRows } from "./mate-commands.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems } from "./gloopy-shop.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
-import { asText, asNumber } from "./coder-text.mjs";
+import { asText, asNumber, checklistFrom } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
@@ -1526,6 +1526,8 @@ export function coderAttachNote(put, missed, left = 0) {
   if (left > 0) parts.push(left + " more file" + (left === 1 ? " was" : "s were") + " attached to this message and left out: a message takes the first 20.");
   return parts.length ? "\n\n(Note from Coder's app: " + parts.join(" ") + ")" : "";
 }
+/** The file tools' "outside the project", as a Mate knows its place. */
+const inWorkFolder = (t) => String(t || "").replace(/^((?:error: )?that path (?:is|leads) outside )the project\b/, "$1your work folder");
 /**
  * A FILE IN GLOOPY'S WORK FOLDER, read as `dev` from inside it (coder-tools.mjs send_file: never through a link out of
  * it; at most 5 MB): { name, size, data } (base64), or { error }. For a file Gloopy sends the owner or uploads to a site.
@@ -6229,8 +6231,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // THOSE THE MACHINE LOST (it was restarted, or slept, while they ran): Claude Code's note, and a line in the chat.
   const lostList = (Array.isArray(lost) ? lost : []).filter((b) => b && typeof b.id === "string").slice(0, 20);
   if (lostList.length) {
-    emit({ type: "note", text: "Coder's machine was restarted before background work reported back: " + lostList.map((b) => "\"" + (b.desc || "(no description)") + "\"").join(", ") + ". It is not running any more.", jobs: lostList.map((b) => b.id) });
-    convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + lostNote(lostList) + ")" });
+    emit({ type: "note", text: (gloopyRun ? "Mate's computer" : "Coder's machine") + " was restarted before background work reported back: " + lostList.map((b) => "\"" + (b.desc || "(no description)") + "\"").join(", ") + ". It is not running any more.", jobs: lostList.map((b) => b.id) });
+    convo.push({ role: "user", appNote: true, content: "(Note from " + (gloopyRun ? "Mate" : "Coder") + "'s app, not the owner: " + lostNote(lostList) + ")" });
   }  // Those from earlier messages still running (seeded above from the machine's list): said once at the start (2.1.271).
   { const still = runningNote([...jobs.entries()].filter(([, j]) => !j.done), now()); if (still) convo.push({ role: "user", appNote: true, content: still }); }
 
@@ -6987,6 +6989,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const gloopyAdds = [];
   // How many files Gloopy has sent in this turn.
   let filesSent = 0;
+  // (And those it sent, for its list and get in the same turn: a file just sent was "not kept" until the next message. 2026-12-26.)
+  const sentNow = [], keptNow = () => [...sentNow, ...(Array.isArray(keptFiles) ? keptFiles : [])];
   // (The chat's scheduled prompts and cloud scheduled tasks as the turn began, and what this turn changed: coder-schedule.mjs.)
   const cronSt = cronState({ ...(schedule && typeof schedule === "object" ? schedule : {}), local: isLocal, cleared: cleared === true, wakeRun: /^\(Self-paced \/loop wake-up: /.test(String(text || "")) });
   // REQUESTS SENT WITH THE OWNER'S SAVED KEYS, CHECKED (the audit, owner 2026-11-10: "do all of that"; Grok Bot checks
@@ -8641,7 +8645,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (!v.quiet) {
             if (c.name === "bash" || c.name === "powershell" || c.name === "monitor") emit({ type: "bash", id: c.id, command: scrub(typeof c.args.command === "string" ? c.args.command : "").slice(0, 2000), ...(c.name === "powershell" ? { shell: "powershell" } : {}), ...(c.name === "monitor" ? { monitor: true } : {}) });
             else if (STRICT_ROWS[c.name]) emit({ type: "bash", id: c.id, tool: STRICT_ROWS[c.name][0], verb: STRICT_ROWS[c.name][1], command: "" });
-            else emit({ type: "bash", id: c.id, tool: c.name, verb: what ? what.verb : c.name, command: what ? scrub(String(what.label(c.args))).slice(0, 300) : "" });
+            else emit({ type: "bash", id: c.id, tool: c.name, verb: what ? what.verb : c.name === "stop_job" ? "Stopped" : c.name, command: what ? scrub(String(what.label(c.args))).slice(0, 300) : "" });
             emit({ type: "result", id: c.id, code: -1, ran: false, output: scrub(v.error).slice(0, 2000) });
           }
           reply(v.error + tsHint(c.name, v.error));
@@ -9914,7 +9918,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (!String(args.ref || "").trim()) { no("error: give ref: the page's file field or upload button, from the latest outline"); continue; }
           { const never = hereOn ? neverFile(targetFor("read", { path: args.path })) : ""; if (never) { no(never); continue; } }
           const file = await readOwnFile(deps, args.path);
-          if (file.error) { no("error: " + file.error + (localGloopy ? " (put a copy in your folder first)" : "")); continue; }
+          if (file.error) { no("error: " + inWorkFolder(file.error) + (localGloopy ? " (put a copy in your folder first)" : "")); continue; }
           let st;
           try { st = await hub.stage({ name: fileNameOf(file.name, "file"), data: file.data }); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
           act = { action: "upload", ref: String(args.ref).trim(), staged: String(st.staged || ""), name: String(st.name || file.name) };
@@ -10582,7 +10586,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // put back in files/ the same way an attachment is.
         const args = c.args || {};
         const act = ["send", "get", "list"].includes(args.action) ? args.action : "";
-        const kept = (Array.isArray(keptFiles) ? keptFiles : []).filter((x) => x && /^f[a-z0-9]{12}$/.test(String(x.id || "")));
+        const kept = keptNow().filter((x) => x && /^f[a-z0-9]{12}$/.test(String(x.id || "")));
         emit({ type: "bash", id: c.id, tool: "files", verb: act === "send" ? "Sent you a file" : act === "get" ? "Got a file" : "Looked at files", command: act === "send" ? plain(String(args.name || args.path || "")).slice(0, 120) : act === "get" ? plain(String(args.id || "")).slice(0, 30) : "" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!act) { no("error: action is send, get or list"); continue; }
@@ -10602,11 +10606,14 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (filesSent >= FILES_PER_TURN) { no("error: at most " + FILES_PER_TURN + " files in one message"); continue; }
         if (typeof args.path !== "string" || !args.path.trim()) { no("error: give path: the file to send (make it first in your work folder)"); continue; }
         const file = await readOwnFile(deps, args.path);
-        if (file.error) { no("error: " + file.error); continue; }
-        const name = typeof args.name === "string" && args.name.trim() ? fileNameOf(args.name, "") || String(file.name || "") : String(file.name || "");
+        if (file.error) { no("error: " + inWorkFolder(file.error)); continue; }
+        // (A name given without its ending, "Trip budget" for budget.xlsx, keeps the file's own: it was refused as no kind of file.)
+        const own = String(file.name || ""), given = typeof args.name === "string" ? fileNameOf(args.name, "") : "", ending = (/[^.](\.[a-z0-9]{1,8})$/i.exec(own) || [])[1] || "";
+        const name = given ? (ending && !/\.[a-z0-9]{1,8}$/i.test(given) ? fileNameOf(given + ending, own) : given) : own;
         let sent;
         try { sent = await deps.files.put({ name, data: file.data }); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
         filesSent++;
+        sentNow.unshift({ id: sent.id, name: sent.name, size: sent.size, dir: "out", at: now() });
         emit({ type: "result", id: c.id, code: 0, output: "Sent " + sent.name + " (" + sizeWords(sent.size) + ")", label: "Sent you “" + plain(sent.name).slice(0, 80) + "”" });
         emit({ type: "file", id: sent.id, name: plain(sent.name).slice(0, 120), size: sent.size });
         reply("sent: the owner has “" + sent.name + "” (" + sizeWords(sent.size) + ") as a card with Download, and it is kept (id " + sent.id + ").");
@@ -10694,7 +10701,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const op = String((c.args && c.args.op) || ""), title = plain(String((c.args && c.args.title) || "")).slice(0, 60);
         // (The files that go along are read here, by Mate's own checks; what the model writes for them is only names.)
         const pictures = () => convo.flatMap((m) => (m && (m.role === "user" || !m.role) && !m.appNote && Array.isArray(m.images) ? m.images : [])).map((u) => (typeof u === "string" ? u : u && u.data ? "data:" + (u.type || "image/png") + ";base64," + u.data : "")).filter((u, k, l) => u && l.indexOf(u) === k);
-        const along = c.args && c.args.files && (op === "start" || op === "send") ? await filesFor(c.args.files, { kept: (Array.isArray(keptFiles) ? keptFiles : []).filter((x) => x && x.id && x.name), pictures: pictures(), read: (p) => pageFile(deps, p, { max: 20 * 1024 * 1024 }) }) : { attach: [] };
+        const along = c.args && c.args.files && (op === "start" || op === "send") ? await filesFor(c.args.files, { kept: keptNow().filter((x) => x && x.id && x.name), pictures: pictures(), read: (p) => pageFile(deps, p, { max: 20 * 1024 * 1024 }) }) : { attach: [] };
         const got = along.error ? along : (await Promise.resolve().then(() => coderChats({ ...(c.args || {}), attach: along.attach })).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
         // (Its bubble says what was handed over; a step only for a look, or for what did not go.)
         if (!bad && (op === "start" || op === "send")) emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
@@ -10828,12 +10835,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const anywhere = args.in_minutes && !args.every && !String(args.time_zone || "").trim() ? { time_zone: zone || "UTC" } : null;
         try { spec = checkSchedule({ ...args, ...anywhere }, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
         if (mine.filter((x) => !x.other).length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
-        { const same = mine.find((x) => !x.other && !x.paused && (x.spec || !x.once) && x.task === spec.task && x.when === whenWords(spec)); if (same) { no("error: you have that one already (" + same.id + ", “" + same.name + "”): nothing was added"); continue; } }
         const first = nextRun(spec, now());
         if (first === null) { no("error: that schedule would never run (its last day has passed)"); continue; }
         // The owner's settings (2026-11-09): wake-ups and repeating schedules are each Always allow, Ask or Deny.
         const mode = Number.isFinite(spec.once) ? perms.wake : perms.schedule;
         if (mode === "deny") { no("not done: the owner's settings never allow " + (Number.isFinite(spec.once) ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
+        { const same = mine.find((x) => !x.other && !x.paused && (x.spec || !x.once) && x.task === spec.task && x.when === whenWords(spec)); if (same) { no("error: you have that one already (" + same.id + ", “" + same.name + "”): nothing was added"); continue; } }
         if (Number.isFinite(spec.once) && mode === "allow") {
           // A WAKE-UP (owner, 2026-11-09: "just automatically wake up"; dots "can decide when to pause and wake up to
           // continue"): kept with no card, at least WAKE_MIN_MINUTES ahead, at most WAKEUPS_MAX waiting.
@@ -11419,6 +11426,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             catch (e) { r = { code: -1, output: "the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
           }
         }
+        // (A Mate has a work folder, not a project. 2026-12-26.)
+        if (gloopyRun && r && r.code !== 0) r = { ...r, output: inWorkFolder(r.output) };
         // The folder Grok's commands were in was gone, so this counted from the project's folder: said first.
         const cwdSaid = r && typeof r.cwdNote === "string" && r.cwdNote ? r.cwdNote + "\n" : "";
         let raw = String((r && r.output) || "");
@@ -11579,9 +11588,10 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (a.clear === true && !offered && !isSubHere()) return end("done", { planClear: { plan: scrub(String(final).replace(/\r\n?/g, "\n")).slice(0, PLAN_SHOW_MAX), file: file || "" } });
       } else if (c.name === "todo") {
         // (Gloopy's own checklist: Coder has Claude Code's task list instead, below.)
-        const items = (Array.isArray(c.args.items) ? c.args.items : []).slice(0, 30).map((x) => ({ text: scrub(String((x && x.text) || "")).slice(0, 200), status: ["pending", "in_progress", "done"].includes(x && x.status) ? x.status : "pending" })).filter((x) => x.text);
-        emit({ type: "todo", items });
-        reply("ok: the owner sees the checklist");
+        const list = checklistFrom(c.args, scrub);
+        if (list.error) { reply(list.error); continue; }
+        emit({ type: "todo", items: list.items });
+        reply(list.said);
       } else if (c.name === "todo_write") {
         // CLAUDE CODE'S TodoWrite (CLAUDE_CODE_ENABLE_TASKS=0; coder-tasks.mjs; 2026-11-14): the whole list replaced (one whose
         // items are all completed is kept as none, as Claude Code keeps it), shown in the chat's checklist, its answer, and
@@ -12207,7 +12217,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "result", id: c.id, code: sentNow.length ? 0 : 1, output: said, ...(sentNow.length ? { label: "Sent you " + (sentNow.length === 1 ? "“" + plain(sentNow[0].name).slice(0, 80) + "”" : sentNow.length + " files") } : {}) });
         reply(said);
       } else if (c.name === "notify") {
-        const message = scrub(String(c.args.message || "")).replace(/\s+/g, " ").trim().slice(0, 200);
+        // (Cut between letters, never through an emoji, and Mate or Coder is told: 2026-12-26.)
+        const whole = [...scrub(String(c.args.message || "")).replace(/\s+/g, " ").trim()], message = whole.slice(0, 200).join("").trim();
         if (!message) { reply("error: write the message"); continue; }
         // (Coder is local only since 2026-12-03: no limit a job, as Claude Code documents none; the cloud's 3 went 2026-12-09.)
         // (HONEST RESULT, 2026-12-09, as Claude Code's PushNotificationOutput: localSent only when the page really showed it, else
@@ -12221,7 +12232,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (acking) { try { ack = await deps.notifyAck(nid, { ms: NOTIFY_ACK_MS }); } catch { ack = null; } }
         const facts = notifyFacts(message, ack, { isLocal, acking });
         toolFacts.set(c.id, facts);
-        reply(notifyReply(facts, isLocal));
+        reply(notifyReply(facts, isLocal) + (whole.length > 200 ? " It was over 200 characters: they got only the first 200, up to “" + whole.slice(170, 200).join("") + "”." : ""));
       } else if (c.name === "auto_fix") {
         // From GitHub (strangers can write there) the owner's settings are never changed.
         if (github) { reply("error: auto-fix is turned on or off from the chat on gofarther.dev, not from GitHub; tell the owner in your answer"); continue; }

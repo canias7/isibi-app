@@ -59,11 +59,11 @@ export const ELSEWHERE = ["buy", "book", "send", "post", "signup", "delete", "ac
 
 /** Those rows at Always allow, Never and Ask, a Yes and a No on each card. */
 export async function rows(all) {
-  const r = await mate(), bad = [];
+  const r = await mate(), bad = []; let turn = 0; // (each asking is for a schedule of its own: the same one twice is refused)
   try {
     await r.phoneOn(); await r.do(tool(["bash", { command: "echo hello > a.txt; echo x > e.txt; echo '<h1>x</h1>' > p.html" }]), tool(["read", { path: "a.txt" }], ["read", { path: "e.txt" }]));
     const NEVER = /never allow|no such tool/, WAITS = /waiting for the owner's OK|asked the owner/i;
-    const each = (mode) => Object.fromEntries(all.map((k) => [k, mode])), one = (k) => tool([ONE[k][0], ONE[k][1]]), say1 = (k, m, x) => bad.push(k + " " + m + ": " + J(x).slice(0, 500));
+    const each = (mode) => Object.fromEntries(all.map((k) => [k, mode])), one = (k) => tool([ONE[k][0], k === "schedule" ? { ...ONE[k][1], task: ONE[k][1].task + " " + turn } : ONE[k][1]]), say1 = (k, m, x) => bad.push(k + " " + m + ": " + J(x).slice(0, 500));
     let x = await r.do(...all.map(one)); assert.equal(x.told.length, all.length, J([x.told.map((t) => t.slice(0, 60)), x.ev.slice(-3)])); assert.equal(x.card, null);
     x.told.forEach((t, i) => { if (NEVER.test(t) || WAITS.test(t) || /InputValidation|^error: (?:give|op|action)/.test(t)) say1(all[i], "allowed", t); });
     await r.set(each("deny")); const did = r.did.length, kept = r.kept(); x = await r.do(...all.map(one)); assert.equal(x.card, null); assert.equal(x.told.length, all.length);
@@ -71,7 +71,7 @@ export async function rows(all) {
     await r.set(each("allow"));
     for (const key of all) {
       const words = ONE[key][2], row = TOOL_PERMISSIONS.find((t) => t.key === key), set = !row; await r.set({ [key]: "ask" });
-      const ask = async () => { const n = r.did.length, y = await r.do(one(key)); if (!y.card || !words.test(y.card.step) || /\[object|undefined/.test(y.card.step) || r.did.length !== n) { say1(key, "ask", [y.card, y.told]); return null; } return y.card; };
+      const ask = async () => { turn++; const n = r.did.length, y = await r.do(one(key)); if (!y.card || !words.test(y.card.step) || /\[object|undefined/.test(y.card.step) || r.did.length !== n) { say1(key, "ask", [y.card, y.told]); return null; } return y.card; };
       let card = await ask(); if (!card) { await r.set({ [key]: "allow" }); continue; }
       // (A schedule and a web address are set up by the press itself; every other call is made again, and the next one asks again but for a job's own rows.)
       if (set) { const n = r.kept(); x = await r.press(card, "once"); if (x.card || r.kept() !== n + 1) say1(key, "a Yes", [n, r.kept()]); }

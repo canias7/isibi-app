@@ -4762,9 +4762,28 @@ export async function readMemory(file, uid = RUN_UID, max = MEMORY_MAX) {
     if (!st.isFile() || st.nlink !== 1 || (Number.isInteger(uid) && st.uid !== uid)) return null;
     const buf = Buffer.alloc(Math.min(st.size, max));
     await fh.read(buf, 0, buf.length, 0);
-    return buf.toString("utf8");
+    // (Cut at the limit between two letters, never through one: utf8Cut. 2026-12-26.)
+    let end = buf.length;
+    if (st.size > max) for (let n = 1; n <= 3 && n < end; n++) { const b = buf[end - n]; if ((b & 0xc0) === 0x80) continue; if (b >= 0xc0 && n < (b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : 2)) end -= n; break; }
+    return buf.toString("utf8", 0, end);
   } catch { return null; } finally { if (fh) await fh.close().catch(() => {}); }
 }
+/**
+ * A MATE'S NOTES AS ITS JOB BEGAN, in a file of root's own while the job runs (`file`; gone at its end: notesDone). Still there as
+ * another begins: that one was cut off, and what it had written in its notes replaces the older copy sent (`body`), unless that
+ * was changed meanwhile (the owner's edit wins) or its notes are not to be kept (`keep`).
+ */
+export async function notesHeld(file, body, { project = "", memFile = "", ownFile = "", keep = true } = {}) {
+  let was = null;
+  try { was = JSON.parse(await readFile(file, "utf8")); } catch { was = null; }
+  if (was && keep) for (const [k, at] of [["memory", memFile], ["ownMemory", was.project === project ? ownFile : ""]]) {
+    if (!at || typeof body[k] !== "string" || body[k] !== was[k]) continue;
+    const now = await readMemory(at);
+    if (typeof now === "string" && now.trim()) body[k] = now;
+  }
+  await writeNew(file, JSON.stringify({ project, memory: body.memory, ownMemory: body.ownMemory })).catch(() => {});
+}
+export const notesDone = (file) => unlink(file).catch(() => {});
 /**
  * THE MEMORY'S TOPIC FILES (audit M-f-17; Claude Code: "a `MEMORY.md` index and one topic file per memory"): the Worker's
  * saved ones, written into the memory folder beside MEMORY.md before a job, each as a new plain file handed to the AI's
@@ -7718,6 +7737,10 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // (A LOCAL CHAT'S MEMORY IS THE DISK'S, live test 2026-12-03: its folder is shared by every chat in the project, as
       // Claude Code's ~/.claude/projects/<project>/memory/, so the page's copy never overwrites it, nor removes a topic file;
       // a new chat sent nothing and wiped the index. Only a missing MEMORY.md is made, empty.)
+      // (WHAT A MATE NOTED IN A JOB THAT WAS CUT OFF, its computer's service gone before the end: still on the disk, and kept when the
+      // copy sent now is the one that job began with. It was written over with the older copy. `notesHeld`: 2026-12-26.)
+      const heldFile = gloopy && !LOCAL ? join(memRoot, "gloopy-notes.held") : "";
+      if (heldFile && memOn) await notesHeld(heldFile, body, { project, memFile, ownFile, keep: cleanPermissions(body.permissions).t_memory === "allow" });
       if (memOn && !LOCAL) await writeMemory(memFile, typeof body.memory === "string" ? body.memory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       if (self) await writeMemory(ownFile, typeof body.ownMemory === "string" ? body.ownMemory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       if (memOn && LOCAL && !existsSync(memFile)) await writeMemory(memFile, "", null);
@@ -8320,7 +8343,9 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       checkJobs();
       // (A monitor's lines and end come to Coder at each step instead: monitorNews.)
       const notices = untoldOf(project).filter((j) => j.end && !j.monitor && !j.hook).map((j) => { j.told = true; return { id: j.id, desc: j.desc, command: j.command, log: j.log, code: j.end.code, why: j.end.why }; });
-      const lost = (Array.isArray(body.background) ? body.background : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 20).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
+      // (A Mate's come as `leftOn`: its `background` says only that nobody is there. 2026-12-26.)
+      const ranOn = gloopy ? body.leftOn : body.background;
+      const lost = (Array.isArray(ranOn) ? ranOn : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 20).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
       // (Those still running that look stuck on a typed question: watchStall.)
       return { notices, lost, stalls: stallNews(project) };
     };
@@ -9034,7 +9059,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           // (GLOOPY'S COMMANDS ON THE PERSON'S OWN COMPUTER, 2026-12-24: behind a wall of the system's own that hides saved passwords and keys,
           // on a Mac and on Linux where it can: gloopy-local.mjs shieldBox. The optional sandbox has the same places from its rules.)
           if (!boxed && gHere && !WIN && !tool && !hook && !direct) { const sb = shieldBox({ platform: gHere.platform, places: gHere.places, shell: t.shell || "bash" }); if (sb) { boxed = sb; psBoxed = !!ps; } }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}), ...(hookOwn ? { [TASK_MARK]: hookOwn } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, ...(self || ownHere ? { CODER_OWN_MEMORY_FILE: self ? ownFile : ownHere } : {}), CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}), ...(hookOwn ? { [TASK_MARK]: hookOwn } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites
@@ -9515,6 +9540,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         .then(async (r) => { const memory = memOn && notesKept() ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => { setTimeout(ok, 30_000).unref(); })]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
         // (Its own memory, among several Gloopys: 2026-12-24.)
         .then(async (r) => (self && notesKept() ? { ...r, ownMemory: await readMemory(ownFile) } : r))
+        .then(async (r) => { if (gloopy && !LOCAL) await notesDone(join(memRoot, "gloopy-notes.held")); return r; })
         .catch((e) => crashed(e, false))
         .then(async (result) => {
           let dirty = true;

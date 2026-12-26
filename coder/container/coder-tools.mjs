@@ -1578,6 +1578,8 @@ export function memorySafe(text) {
     .replace(/<(?=\/?\s*command-name\b)/gi, "<\\")
     .replace(HEADINGS_RE, "\\$&");
 }
+/** The memory file that is loaded whole with each message: MEMORY.md, and a Mate's own beside it (it said nothing when that one was full: 2026-12-26). */
+const isMemoryIndex = (abs) => [process.env.CODER_MEMORY_FILE, process.env.CODER_OWN_MEMORY_FILE].some((m) => m && isAbsolute(m) && abs === resolve(m));
 export function memoryNote(buf) {
   // (Measured as it loads: front matter and block comments "are stripped before the index is loaded, so they're excluded from
   // the measurement"; the whole file was measured. FC12, 2026-12-22.)
@@ -1747,8 +1749,7 @@ export async function toolWrite(args) {
   await mkdir(dirname(abs), { recursive: true });
   await writeOver(abs, bytes, rel, "write"); // a read-only file too, as edit (audit M-r2-39)
   await remember(abs, bytes);
-  const mem = process.env.CODER_MEMORY_FILE;
-  const memSaid = mem && isAbsolute(mem) && abs === resolve(mem) ? memoryNote(bytes) : "";
+  const memSaid = isMemoryIndex(abs) ? memoryNote(bytes) : "";
   // THE FILE'S LANGUAGE SERVER IS TOLD (coder-lsp.mjs syncAfterWrite; the owner, 2026-11-14: "start fixing and filling in gaps
   // on those tools"; Claude Code: "each time Claude edits or writes a file the server handles, Claude gets the errors and
   // warnings the server reports"), when Coder's app asks (`check`): its new text goes to the chat's keeper, without waiting
@@ -2357,8 +2358,7 @@ export async function saveWhole(abs, bytes, io = {}) {
 }
 /** Edit's answer, as write's: its memory note, the file's new text for its language server (`check`), and the change (`show_change`). */
 async function editAnswer({ rel, abs, said, before, after, show_change, check, bytes, facts = null }) {
-  const mem = process.env.CODER_MEMORY_FILE;
-  const memSaid = mem && isAbsolute(mem) && abs === resolve(mem) ? memoryNote(bytes) : "";
+  const memSaid = isMemoryIndex(abs) ? memoryNote(bytes) : "";
   // (The file's language server told, as after a write: lspAfterWrite.)
   if (check) await lspAfterWrite(abs, after);
   const text = said + (memSaid ? "\n" + memSaid : "");
@@ -3224,7 +3224,7 @@ export async function toolSendFile({ path, max, noKeys }) {
   const { abs, rel } = await inside(path, { mustExist: true, tool: "read" });
   if (noKeys === true && (isKeyPath(abs) || isKeyPath(await realpath(abs)))) fail(rel + " is refused: " + KEY_REFUSED + ". Tell the owner it was not uploaded.");
   const st = await lstat(abs);
-  if (!st.isFile()) fail(rel + " is not a file");
+  if (!st.isFile()) fail((rel || String(path)) + " is not a file" + (st.isDirectory() ? " but a folder (send one file, or a .zip of it)" : ""));
   const most = Number.isInteger(max) && max > 0 ? Math.min(max, FILE_READ_MAX) : FILE_SEND_MAX;
   if (st.size > most) fail(rel + " is " + (st.size / 1048576).toFixed(1) + " MB; a file you " + (most > FILE_SEND_MAX ? "publish" : "send") + " is at most " + most / 1048576 + " MB (make it smaller, or split it)");
   if (!st.size) fail(rel + " is empty");

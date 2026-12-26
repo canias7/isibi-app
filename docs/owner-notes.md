@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mate's tools checked, fourth part: files, commands, checklists and memory
+
+15 problems fixed. The main ones:
+
+- **A background command that ends** after Mate's answer: Mate comes back and says so by itself, as Coder's cloud chats do. Before, it was told only with the next message.
+- **Mate's computer restarting:** Mate says which running command was lost, and what it had just written in its notes is kept.
+- **The checklist** is no longer emptied by a list Mate wrote slightly wrong.
+- **Sending files:** a name with no ending keeps the file's own, and a file just sent can be opened again in the same turn.
+- **Memory:** Mate is warned when its memory is nearly full. Before, the newest lines were lost without a word.
+- **A stop or a send that failed** says so. It had read "Stopped" or "Sent".
+- **A Mate on this computer** is no longer told of pages, schedules, files and web addresses it doesn't have.
+
+Tests: `mate-tools-A-1226`.
+
 ## 2026-12-26: Mate's tools checked, third part: schedules, watches, questions and Mates together
 
 About 20 problems fixed. The main ones:

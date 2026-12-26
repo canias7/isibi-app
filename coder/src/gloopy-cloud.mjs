@@ -22,7 +22,7 @@ import { handedTick } from "./gloopy-coder.mjs";
 import { matesTick } from "./mate-groups.mjs";
 import { linesTick } from "./gloopy-lines.mjs";
 import { coderTick } from "./coder-cloud.mjs";
-import { runWatchedJobs } from "./coder-watch.mjs";
+import { runWatchedJobs, runBackgroundJobs } from "./coder-watch.mjs";
 import { cardHolds, runGloopySchedules, RUNS_PREFIX } from "./gloopy-schedules.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 
@@ -112,6 +112,8 @@ async function gloopyTick(env, bucket, cloud, coder, back, now, more = {}) {
   const out = {};
   // The jobs that ended are saved, tab open or not.
   out.jobs = await runWatchedJobs(env, { coder, only: (job) => GLOOPY_CHAT_ID.test(String(job.id)) && mine(job) }, now);
+  // Background commands of a Mate's that ended after its answer are told to it (coder-watch.mjs).
+  out.background = await runBackgroundJobs(env, { coder, only: (x) => GLOOPY_CHAT_ID.test(String(x && x.id)) && mine(x) }, now);
   // What waited goes out, then the schedules that are due.
   let moved = 0;
   await some(await keysUnder(bucket, WAITING_PREFIX), async ({ key }) => { const d = await readJson(bucket, key); if (mine(d) && (await moveLine(bucket, coder, { id: d.uid, email: d.email })) === "sent") moved++; });
