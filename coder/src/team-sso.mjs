@@ -23,7 +23,8 @@ import { cleanEmail } from "./coder-email.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { teamsOn, teamsSold } from "./team-config.mjs";
 import { newPlace, sidHash, PlaceStop } from "./team-place.mjs";
-import { paySeats, pushSeats } from "./team-stripe.mjs";
+import { paySeats, pushSeats, settleSeats } from "./team-stripe.mjs";
+import { shutKey } from "./team-shared.mjs";
 import { cleanDomain, teamOfDomain } from "./team-domains.mjs";
 import { team } from "./team-ledger.mjs";
 import { arrived, mayGo, ONE_BUSY, ONE_TEAM } from "./team-one.mjs";
@@ -127,7 +128,12 @@ async function letIn(env, id, args, fetchFn) {
     r = await team(env, id, "sso.in", args);
   }
   if (r.why === "seat") r = await team(env, id, "sso.in", { ...args, last: true }); // (refused for good: on the Owner's list)
-  if (r.ok) await pushSeats(env, id, r.uid).catch(() => {});
+  if (r.ok) {
+    // (As when an invite is accepted, team-routes.mjs: their shared pages open again, and their seat is on the next bill.)
+    await env.CODER_BUCKET.delete(shutKey(r.place)).catch(() => {});
+    await pushSeats(env, id, r.uid).catch(() => {});
+    if (teamsSold(env)) await settleSeats(env, id, { fetchFn }).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
+  }
   return r;
 }
 

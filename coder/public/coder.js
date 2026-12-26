@@ -15755,11 +15755,13 @@
     }
     return out;
   }
+  // (Every day, however it is written: "*", "*/1", "1-31".)
+  const lcAll = (f, lo, hi) => { const s = new Set([...lcField(f, lo, hi === 6 ? 7 : hi)].map((d) => (hi === 6 ? d % 7 : d))); return s.size === hi - lo + 1; };
   function lcParse(expr) {
     const p = String(expr || '').trim().split(/\s+/);
     if (p.length !== 5) throw new Error('give 5 fields');
     const dow = lcField(p[4], 0, 7); if (dow.has(7)) dow.add(0);
-    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: p[2] === '*', dowAll: p[4] === '*' };
+    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: lcAll(p[2], 1, 31), dowAll: lcAll(p[4], 0, 6) };
   }
   // (The first local time the cron matches strictly after `after`, or null within a year and a day.)
   function lcNext(expr, after) {
@@ -15813,7 +15815,8 @@
     if (gone.length) x.crons = x.crons.filter((c) => !gone.includes(c.id));
     for (const raw of (Array.isArray(result.cronAdds) ? result.cronAdds : []).slice(0, LC_MAX)) {
       if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || x.crons.length >= LC_MAX || x.crons.some((c) => c.id === raw.id)) continue;
-      const next = lcNext(String(raw.cron || ''), now), prompt = String(raw.prompt || '').slice(0, 4000);
+      // (From when it was asked for: a time that passed while the turn still ran is due now, as one that comes while Coder works. A one-shot went a year on.)
+      const next = lcNext(String(raw.cron || ''), Math.min(now, Math.max(Number(raw.at) || now, now - 86400000))), prompt = String(raw.prompt || '').slice(0, 4000);
       if (next === null || !prompt.trim()) continue;
       const recurring = raw.recurring !== false;
       const c = { id: raw.id, cron: String(raw.cron).trim().split(/\s+/).join(' '), prompt, recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: now, next, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, now + LC_DAYS_MS) } : {}), ...(fromLoop ? { loop: String(label).trim().slice(0, 300) } : {}) };
@@ -15981,7 +15984,8 @@
         const was = { ...c };
         const nx = c.recurring && now < c.expires ? lcNext(c.cron, Math.max(c.next, now)) : null;
         if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
-        undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
+        // (A repeating one has its next time already: this run is put back in its place, unless it was stopped meanwhile.)
+        undo = () => { const fire = Date.now() + 60000; if (nx === null) x.crons.push({ ...was, fire }); else if (x.crons.includes(c)) { c.next = was.next; c.fire = fire; } };
       }
       if (ltOn(id)) { localSend(text, { auto: true, nobody: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
