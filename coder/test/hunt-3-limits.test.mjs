@@ -59,7 +59,7 @@ run("every action with nothing, or the wrong kind of thing, in it: refused or wi
     assert.ok(r.status < 500, k + " " + JSON.stringify(v)?.slice(0, 20) + " " + r.status); if (k === "set" && r.status === 200) await ana.post(url + "/set", { name: "Sunny Shop" });
   }
   assert.equal(was(), had);
-  for (const raw of ["", "{", "null", "7", '"x"', "[]"]) { const r = await w.fetch(new Request("https://coder.test/api/coder/team", { method: "POST", headers: { authorization: "Bearer " + ana.token, "x-coder-proof": (await (await import("../src/coder-auth.mjs")).proofFor(w.env, "sid-ana")) }, body: raw })); assert.equal(r.status, 400, raw); }
+  for (const raw of ["", "{", "null", "7", '"x"', "[]"]) { const r = await w.fetch(new Request("https://coder.test/api/coder/team", { method: "POST", headers: { authorization: "Bearer " + ana.token, "x-coder-proof": (await (await import("../src/coder-auth.mjs")).proofFor(w.env, "sid-ana")) }, body: raw })); assert.equal(r.status, 409, raw + ": no name is asked for before paying, and she has a team"); }
 });
 run("joined where everybody needs two-step sign-in: they are in, and the answer says what is still missing", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id, r = await ana.post(url + "/invite", { emails: [leo.email], kind: "standard" });
