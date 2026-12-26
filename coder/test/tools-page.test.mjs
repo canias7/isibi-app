@@ -164,6 +164,7 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:side", { detail: true })));
     await page.waitForTimeout(200);
     await openTools(page);
+    await page.waitForFunction(() => { const b = document.querySelector(".cd-tools").getBoundingClientRect(); return !document.body.classList.contains("ph-slide") && b.left < 40; }); // (the page slides back from the menu)
     const box = await page.evaluate(([s_, a_]) => ((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, sw: b.scrollWidth, cw: b.clientWidth }; })(document.querySelector(s_), a_), [".cd-tools", null]);
     assert.ok(box.l >= 0 && box.r <= 390, JSON.stringify(box));
     assert.ok(box.sw <= box.cw + 1, "no sideways scroll");
