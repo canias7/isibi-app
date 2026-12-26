@@ -12,7 +12,7 @@
   const svg = (d, n, w) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const I = {
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>', find: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', sort: '<path d="M7 4v16M7 20l-3-3M7 20l3-3M13 6h8M13 12h6M13 18h4"/>',
-    ok: '<path d="M5 12.5l4.5 4.5L19 7"/>', back: '<path d="M19 12H5M12 19l-7-7 7-7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', pen: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+    ok: '<path d="M5 12.5l4.5 4.5L19 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', pen: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
     shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     sheet: '<path d="M6 3h8l5 5v13H6zM9 12h7v6H9zM12.5 12v6M9 15h7"/>', code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>', doc: '<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h4"/>', note: '<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>', pic: '<path d="M4 5h16v14H4zM4 16l4.5-4.5L13 16l2.5-2.5L20 18"/><circle cx="15.5" cy="9" r="1.2"/>',
   };
@@ -27,12 +27,12 @@
   const num = (n) => Number(n) || 0, by = (f) => (a, b) => num(b[f]) - num(a[f]), name = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true });
   const then = (...l) => (a, b) => { for (const f of l) { const n = f(a, b); if (n) return n; } return 0; }, first = (t) => (a, b) => (t(b) ? 1 : 0) - (t(a) ? 1 : 0);
   const ORDER = {
-    yours: { new: by('at'), old: (a, b) => num(a.at) - num(b.at), az: name, za: (a, b) => name(b, a), used: then(by('usedAt'), by('at')), most: then(by('uses'), by('at')), on: then(first((s) => s.on), by('at')), mine: then(first((s) => s.mine), by('at')) },
+    yours: { new: then(by('at'), name), old: then((a, b) => num(a.at) - num(b.at), name), az: then(name, by('at')), za: then((a, b) => name(b, a), by('at')), used: then(by('usedAt'), by('at'), name), most: then(by('uses'), by('at'), name), on: then(first((s) => s.on), by('at'), name), mine: then(first((s) => s.mine), by('at'), name) },
     market: { pop: then(by('adds'), name), trend: then(by('week'), by('adds'), name), new: then(by('at'), name), upd: then(by('updatedAt'), name), az: name, za: (a, b) => name(b, a), gf: then(first((m) => m.by === GF), by('adds'), name) },
   };
   const phone = () => !!(window.gfPhoneUI && window.gfPhoneUI.on());
   const long = (t) => [...String(t || '')].length, com = (n) => Number(n).toLocaleString('en-US');
-  const why = (r, or) => (r && r.data && typeof r.data.error === 'string' && r.data.error) || or || 'That did not work. Try again.';
+  const why = (r, or) => (r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Coder (?=could not be reached)/, 'Mate ')) || or || 'That did not work. Try again.';
   const mb = (n) => (n < 1024 ? num(n) + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (Math.ceil(n / 104857.6) / 10) + ' MB');
   const quoted = (t) => '“\u2068' + t + '\u2069”'; // (kept apart from the sentence, whichever way it is written)
 
@@ -51,7 +51,7 @@
     const box = v.firstChild, L = { box }, W = window.visualViewport;
     const fit = () => { if (!W) return; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px'); };
     const key = (e) => {
-      if (open[open.length - 1] !== L) return;
+      if (open[open.length - 1] !== L || e.isComposing) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return o.esc(); }
       if (e.key !== 'Tab') return;
       const f = [...box.querySelectorAll('button, input, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.tabIndex >= 0 && !x.closest('[inert]') && x.getClientRects().length), a = D.activeElement; if (!f.length) return e.preventDefault();
@@ -69,6 +69,8 @@
     L.box.querySelector('[data-no]').onclick = () => L.close(); L.box.querySelector('[data-yes]').onclick = () => { said = true; L.close(); };
     L.box.querySelector('[data-no]').focus();
   });
+  /** A question whose answer no longer matters goes, as if it was answered no. */
+  const hush = () => [...open].forEach((L) => { if (L.box.getAttribute('role') === 'alertdialog') L.close(true); });
   let toastT = 0;
   /** A word at the bottom, for two seconds. */
   function toast(t) { D.querySelectorAll('.mks-toast').forEach((x) => x.remove()); const e = D.createElement('div'); e.className = 'mks-toast'; e.setAttribute('role', 'status'); D.body.append(e); e.innerHTML = svg(I.ok, 17, 2.2) + '<span>' + esc(t) + '</span>'; clearTimeout(toastT); toastT = setTimeout(() => e.remove(), 2000); }
@@ -78,16 +80,20 @@
     let kept = {}; try { kept = JSON.parse(localStorage.getItem(KEPT) || '{}') || {}; } catch (e) { /* none */ }
     const sortOf = (t) => (Object.prototype.hasOwnProperty.call(ORDER[t], kept[t]) ? kept[t] : SORTS[t][0][0]);
     // (`at`: the opened skill, { id, market, s, err }; `edit`: what is typed in it; `fresh`: the one just made, first in the list whatever the order.)
-    const V = { top: tab === 'connectors' ? 'connectors' : 'skills', tab: 'yours', q: { yours: '', market: '' }, skills: null, market: [], err: '', say: '', fresh: '', at: null, edit: null, busy: new Set(), scroll: 0, menu: false };
+    const V = { top: tab === 'connectors' ? 'connectors' : 'skills', tab: 'yours', q: { yours: '', market: '' }, skills: null, market: [], err: '', say: '', fresh: '', at: null, edit: null, busy: new Set(), n: 0, scroll: 0, menu: false }; // (`n`: how many changes were saved)
     const page = D.createElement('div'); page.className = 'cx sk pgx mks'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-label', 'Plugins');
     page.innerHTML = '<div class="cx-in"><div class="mks-body"></div></div>';
     const body = page.querySelector('.mks-body'), $ = (s) => page.querySelector(s), alive = () => page.isConnected, rowOf = (id) => $('[data-row="' + CSS.escape(id) + '"]');
     const keyOf = () => (V.top === 'connectors' ? 'pconnectors' : 'skills');
     if (P.hash() === 'plugins') P.setHash('skills', 'replace'); // (the address without a tab is Skills here)
+    const here = !!(P.cur && P.cur.page.classList.contains('mks-page')); // (pressed in the sidebar while it is open: its list)
     P.mount(page, keyOf(), () => { off(); page.remove(); });
+    if (here && history.state && history.state.mks) try { history.pushState(null, '', location.href); } catch (e) { /* none */ }
     const cur = P.cur, bar = cur.page.querySelector('.cd-page-bar'), sw = D.createElement('div'); cur.page.classList.add('mks-page');
     sw.className = 'mks-top'; sw.setAttribute('role', 'tablist'); sw.setAttribute('aria-label', 'Skills or Connectors'); bar.append(sw);
-    const drawTop = () => { sw.hidden = !!V.at; sw.innerHTML = [['skills', 'Skills'], ['connectors', 'Connectors']].map(([k, n]) => '<button type="button" role="tab" data-mks-top="' + k + '" aria-selected="' + (V.top === k) + '"' + (V.top === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join(''); };
+    // (ONE ARROW, 2026-12-26: over an opened skill the page's own says where one step back leads, and goes there, as a phone's round one does.)
+    const arrow = bar.querySelector('.cd-page-back'), words = arrow.lastChild, out = words.nodeType === 3 ? words.textContent : '';
+    const drawTop = () => { if (out) words.textContent = !V.at ? out : V.at.market ? 'Marketplace' : 'Skills'; sw.hidden = !!V.at; sw.innerHTML = [['skills', 'Skills'], ['connectors', 'Connectors']].map(([k, n]) => '<button type="button" role="tab" data-mks-top="' + k + '" aria-selected="' + (V.top === k) + '"' + (V.top === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join(''); };
     sw.onclick = (e) => { const b = e.target.closest('[data-mks-top]'); if (b && b.dataset.mksTop !== V.top) { toTop(b.dataset.mksTop, true); sw.querySelector('[aria-selected="true"]').focus({ preventScroll: true }); } };
     const arrows = (box) => box.addEventListener('keydown', (e) => { if (!/^Arrow(Left|Right)$/.test(e.key) || !e.target.matches('.mks-top [role="tab"], .mks-tabs [role="tab"]')) return; const o = [...e.target.parentNode.children].find((x) => x !== e.target); if (o) { e.preventDefault(); o.click(); } });
     arrows(sw); arrows(body);
@@ -97,26 +103,29 @@
     // ── ONE STEP BACK AT A TIME ──
     let skip = 0, pop = null, seen = null; // (`pop`: New skill's window; `seen`: a file's)
     // (A step taken while one back is on its way waits for it: pushed at once, the back would take that one away.)
-    let late = []; const step = (x) => { if (skip) { late.push(x); return; } try { history.pushState({ mks: x }, '', path); } catch (e) { /* none */ } };
-    const unstep = () => { if (late.length) late.pop(); else if (history.state && history.state.mks) { skip++; history.back(); } };
+    let late = []; const step = (x) => { if (skip) { late.push(x); return; } try { history[deep() >= DEEP[x.at] ? 'replaceState' : 'pushState']({ mks: x }, '', path); } catch (e) { /* none */ } };
+    // (How deep an entry is: the list 0, an opened skill or New skill 1, editing or a file 2. After a reload or a Forward an entry can be deeper than what shows.)
+    const DEEP = { open: 1, new: 1, edit: 2, file: 2 }, deep = () => { const m = history.state && history.state.mks; return (m && DEEP[m.at]) || 0; };
+    let going = 0, want = 0; // (entries that are being gone back, and how deep that leads)
+    const unstep = (to) => { while (late.length && DEEP[late[late.length - 1].at] > to) late.pop(); const n = late.length ? 0 : deep() - going - to; if (n > 0) { skip++; want = to; going += n; history.go(-n); } };
     const same = (a, b) => a.name === b.name && a.when === b.when && a.text === b.text && a.files.map((f) => f.id || f.key).join() === b.files.map((f) => f.id || f.key).join();
     const dirty = () => (pop ? pop.typed() : !!V.edit && !same(V.edit.now, V.edit.was));
     const leave = () => ask('Leave without saving?', pop ? 'What you typed will be lost.' : 'Your changes will be lost.', 'Leave', 'Keep editing', true);
-    const forget = () => { if (V.edit) { V.edit.files.stop(); V.edit = null; } if (pop) { const p = pop; pop = null; p.files.stop(); p.L.close(true); } if (seen) { const L = seen; seen = null; L.close(true); } };
+    const forget = () => { hush(); if (V.edit) { V.edit.files.stop(); V.edit = null; } if (pop) { const p = pop; pop = null; p.files.stop(); p.L.close(true); } if (seen) { const L = seen; seen = null; L.close(true); } };
     const mates = (p) => /^\/gloopy(\/|$)/.test(p);
     function popped(e) {
       // (Our own step back is let by; pressed again while it was on its way, the browser may tell of both at once, further back than ours.)
-      if (skip) { skip--; const m = history.state && history.state.mks; if (skip || pop || seen || V.edit || (V.at ? m && m.id === V.at.id : !m)) { e.stopImmediatePropagation(); if (!skip) { const l = late; late = []; l.forEach(step); } return; } late = []; }
+      if (skip) { skip--; if (skip || (deep() === want && /^(skills|plugins)$/.test(P.hash()))) { e.stopImmediatePropagation(); if (!skip) { going = 0; const l = late; late = []; l.forEach(step); } return; } late = []; going = 0; }
       if (dirty()) {
-        e.stopImmediatePropagation(); step(pop ? { at: 'new' } : { at: 'edit', id: V.at.id });
+        e.stopImmediatePropagation(); if (!pop && !deep()) step({ at: 'open', id: V.at.id }); step(pop ? { at: 'new' } : { at: 'edit', id: V.at.id });
         if (open.some((L) => L.box.getAttribute('role') === 'alertdialog')) return;
         leave().then((y) => { if (y) { forget(); draw(); history.back(); } }); return;
       }
       const h = P.hash(); if (!/^(skills|plugins|pconnectors)$/.test(h) || mates(location.pathname) !== mates(path)) return; // (the desktop app's address is the same for Mates and Coder)
-      e.stopImmediatePropagation(); shutMenu(); forget();
+      const was = V.edit ? '[data-mks="edit"]' : seen ? '.mks-f[data-id="' + CSS.escape(seen.file) + '"]' : pop ? '.mks-new' : '', back = () => { const b = was && $(was); if (b) b.focus({ preventScroll: true }); }; e.stopImmediatePropagation(); shutMenu(); forget();
       const k = h === 'pconnectors' ? 'connectors' : 'skills'; if (k !== V.top) { V.at = null; toTop(k); }
       const s = (history.state && history.state.mks) || null;
-      if (s && s.id && k === 'skills') { if (V.at && V.at.id === s.id) draw(); else show(s.id, s.market === true); } else if (V.at) closed(); else draw();
+      if (s && s.id && k === 'skills') { if (V.at && V.at.id === s.id) { draw(); back(); } else show(s.id, s.market === true); } else if (V.at) closed(); else { draw(); back(); }
     }
     // (Whatever else on the page leads away from what is not saved: asked first, then pressed again.)
     let again = false;
@@ -124,26 +133,32 @@
       const t = e.target; if (again || !t.closest || page.contains(t) || t.closest('.mks-veil, .mks-pick') || !dirty()) return;
       const b = t.closest('button, a, [role="button"], [data-chat]'); if (!b || b.getAttribute('aria-haspopup') === 'menu') return;
       e.preventDefault(); e.stopImmediatePropagation(); const own = b.id ? '#' + CSS.escape(b.id) : b.dataset.gl ? '[data-gl="' + CSS.escape(b.dataset.gl) + '"]' : b.dataset.chat ? '[data-chat="' + CSS.escape(b.dataset.chat) + '"]' : '';
-      leave().then((y) => { if (!y) return; if (V.edit && phone() && b.matches('.cd-page-back')) return stopEdit(); forget(); const x = b.isConnected ? b : own && D.querySelector(own); if (x) { again = true; try { x.click(); } finally { again = false; } } });
+      leave().then((y) => { if (!y) return; if (V.edit && b === arrow) return stopEdit(); forget(); const x = b.isConnected ? b : own && D.querySelector(own); if (x) { again = true; try { x.click(); } finally { again = false; } } });
     }
+    // (Settings by its keys, Ctrl or Cmd and a comma, leads away as well.)
+    const byKeys = (e) => { if (e.key !== ',' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !dirty()) return; e.preventDefault(); e.stopImmediatePropagation(); if (!open.some((L) => L.box.getAttribute('role') === 'alertdialog')) leave().then((y) => { if (y) { forget(); P.open('set'); } }); };
     const unload = (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } };
     const tip = () => $('.mks-rev.is-open'), noTip = () => { const r = tip(); if (r) { r.classList.remove('is-open'); r.querySelector('.mks-i').setAttribute('aria-expanded', 'false'); } };
-    const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); };
+    const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented || e.isComposing) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); };
     const outside = (e) => { if (V.menu && !(e.target.closest && e.target.closest('.mks-sort'))) shutMenu(); const r = tip(); if (r && !r.contains(e.target)) noTip(); };
-    window.addEventListener('popstate', popped, true); D.addEventListener('click', pressed, true); window.addEventListener('beforeunload', unload); D.addEventListener('keydown', keys); D.addEventListener('pointerdown', outside, true);
-    function off() { late = []; window.removeEventListener('popstate', popped, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); forget(); }
-    /** The phone's Back and its arrow (phone-app.js): true while there is a step inside the page. */
+    window.addEventListener('popstate', popped, true); window.addEventListener('keydown', byKeys, true); D.addEventListener('click', pressed, true); window.addEventListener('beforeunload', unload); D.addEventListener('keydown', keys); D.addEventListener('pointerdown', outside, true);
+    function off() { late = []; going = 0; window.removeEventListener('popstate', popped, true); window.removeEventListener('keydown', byKeys, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); forget(); }
+    /** The arrow over an opened skill, and the phone's Back (phone-app.js): true while there is a step inside the page. */
     cur.step = () => { if (V.menu) shutMenu(true); else if (V.edit) cancel(); else if (V.at) goList(); else return false; return true; };
-    bar.querySelector('.cd-page-back').onclick = () => { if (!(phone() && cur.step())) P.close(); };
+    arrow.onclick = () => { if (!((V.at || phone()) && cur.step())) P.close(); };
 
     // ── READING ──
     async function load() {
       V.err = ''; if (V.top === 'skills' && !V.at) draw();
-      const r = await call(''); if (!alive()) return;
+      let n, r; do { n = V.n; r = await call(''); if (!alive()) return; } while (V.n !== n && r && r.status === 200); // (something was saved meanwhile: that answer is an old one)
       if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.skills)) V.err = why(r, 'Your skills could not be loaded.');
       else { V.skills = r.data.skills; V.market = Array.isArray(r.data.market) ? r.data.market : []; order(); }
-      if (V.top === 'skills' && !V.at) { if ($('.mks-rows')) { const h = $('.mks-head'); h.classList.toggle('is-none', V.tab === 'yours' && !!V.skills && !V.skills.length); $('.mks-rows').setAttribute('aria-busy', 'false'); drawRows(); } else draw(); }
+      if (V.top === 'skills' && !V.at) { if ($('.mks-rows')) fill(); else draw(); }
     }
+    /** The list's rows again, when the list shows; what is typed over them stays. */
+    function fill() { const h = $('.mks-head'); if (!h) return; h.classList.toggle('is-none', V.tab === 'yours' && !!V.skills && !V.skills.length); $('.mks-rows').setAttribute('aria-busy', String(!V.skills && !V.err)); drawRows(); }
+    /** One that was deleted, here or somewhere else. */
+    function gone(id, market) { if (market) { V.market = V.market.filter((x) => x.id !== id); return; } const s = find(id), m = s && s.from && find(s.from, true); if (m) m.added = false; if (V.skills) V.skills = V.skills.filter((x) => x.id !== id); }
     /** The order is made when the list is asked for, so a switch does not move its row away from the finger. */
     function order() { if (!V.skills) return; V.skills.sort(ORDER.yours[sortOf('yours')]); V.market.sort(ORDER.market[sortOf('market')]); const i = V.fresh ? V.skills.findIndex((s) => s.id === V.fresh) : -1; if (i > 0) V.skills.unshift(...V.skills.splice(i, 1)); }
     const find = (id, market) => (market ? V.market : V.skills || []).find((x) => x.id === id);
@@ -160,7 +175,7 @@
       if (!V.skills) return '<p class="mks-none" role="status">Loading…</p>';
       const l = (m ? V.market : V.skills).filter((s) => { const t = [s.name, s.by, s.when].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
       if (l.length) return '<div role="list" aria-label="' + (m ? 'Marketplace' : 'Your skills') + '">' + l.map((s) => row(s, m)).join('') + '</div>';
-      if (words.length) return '<p class="mks-none" role="status">Nothing found for ' + esc(quoted(V.q[V.tab].trim())) + '.</p>';
+      if (words.length && (m || V.skills.length)) return '<p class="mks-none" role="status">Nothing found for ' + esc(quoted(V.q[V.tab].trim())) + '.</p>';
       return m ? '<p class="mks-none" role="status">There is nothing in the Marketplace yet.</p>' : '<div class="mks-none"><p><b>No skills yet</b></p><p>A skill tells your Mates how you want something done.</p><button type="button" class="mks-b" data-mks="market">See the Marketplace</button></div>';
     }
     const menuHTML = () => { const k = sortOf(V.tab); return '<div class="mks-menu" role="menu" aria-label="Sort by">' + SORTS[V.tab].map(([v, n]) => '<button type="button" role="menuitemradio" tabindex="-1" aria-checked="' + (v === k) + '" data-mks="sort" data-id="' + v + '">' + n + (v === k ? svg(I.ok, 16, 2.2) : '') + '</button>').join('') + '</div>'; };
@@ -175,21 +190,21 @@
     const drawRows = () => { const r = $('.mks-rows'); if (r) r.innerHTML = rows(); };
     const say = (t) => { V.say = t || ''; const p = $('.mks-err'); if (p) { p.textContent = V.say; p.hidden = !V.say; if (V.say) p.scrollIntoView({ block: 'center' }); } };
     function shutMenu(back) { if (!V.menu) return; V.menu = false; const s = $('.mks-sort'); if (!s) return; const m = s.querySelector('.mks-menu'), b = s.querySelector('.mks-sb'); if (m) m.remove(); b.setAttribute('aria-expanded', 'false'); if (back) b.focus(); }
-    function showMenu() { V.menu = true; const s = $('.mks-sort'); s.insertAdjacentHTML('beforeend', menuHTML()); s.querySelector('.mks-sb').setAttribute('aria-expanded', 'true'); s.querySelector('[aria-checked="true"]').focus({ preventScroll: true }); }
+    function showMenu() { V.menu = true; const s = $('.mks-sort'); s.insertAdjacentHTML('beforeend', menuHTML()); s.querySelector('.mks-sb').setAttribute('aria-expanded', 'true'); const m = s.querySelector('.mks-menu'), foot = [...D.querySelectorAll('.gf-rail')].find((x) => phone() && x.getClientRects().length); m.style.maxHeight = Math.max(110, (foot ? foot.getBoundingClientRect().top : window.innerHeight) - m.getBoundingClientRect().top - 10) + 'px'; s.querySelector('[aria-checked="true"]').focus(); }
     function pick(v) { kept = { ...kept, [V.tab]: v }; try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch (e) { /* none */ } V.fresh = ''; V.menu = false; order(); draw(); $('.mks-sb').focus(); }
     /** A switch follows the last press; one pressed while the press before is on its way is sent after it. */
     async function flip(id) {
       const s = find(id); if (!s) return; const k = 'on:' + id, was0 = !!s.on, show1 = () => { const r = rowOf(id); if (r) { r.classList.toggle('is-off', !s.on); const b = r.querySelector('.mks-sw'); b.setAttribute('aria-checked', String(!!s.on)); b.firstChild.textContent = s.on ? 'On' : 'Off'; } };
       s.on = !was0; say(''); show1(); if (V.busy.has(k)) return; V.busy.add(k);
-      let was = was0; while (s.on !== was) { const want = s.on, r = await call(at1(id) + '/on', { method: 'POST', body: JSON.stringify({ on: want }) }); if (r && r.status === 200) was = want; else { s.on = was; if (alive()) { show1(); say(quoted(s.name) + ' was not switched ' + (want ? 'on' : 'off') + '. ' + why(r)); } break; } }
+      let was = was0; while (s.on !== was) { const want = s.on, r = await call(at1(id) + '/on', { method: 'POST', body: JSON.stringify({ on: want }) }); if (r && r.status === 200) { was = want; V.n++; } else { s.on = was; if (alive()) { if (r && r.status === 404) { gone(id); fill(); } else show1(); say(quoted(s.name) + ' was not switched ' + (want ? 'on' : 'off') + '. ' + why(r)); } break; } }
       V.busy.delete(k);
     }
     async function add(id) {
-      const m = find(id, true), k = 'add:' + id; if (!m || m.added || V.busy.has(k)) return; const f = full(); if (f) return say(f);
+      const m = find(id, true) || (V.at && V.at.market && V.at.id === id && V.at.s), k = 'add:' + id; if (!m || m.added || V.busy.has(k)) return; const f = full(); if (f) return say(f);
       const put = () => { if (!alive() || (V.at && V.at.id !== id)) return; const box = V.at ? $('.mks-acts') : V.tab === 'market' && rowOf(id), old = box && box.querySelector('[data-mks="add"], .mks-added'), had = old && old === D.activeElement; if (!old) return; old.outerHTML = addHTML(m, !!V.at); if (had) box.querySelector('[data-mks="add"], .mks-added').focus({ preventScroll: true }); };
       V.busy.add(k); say(''); put();
       const r = await call(at1(id, true) + '/add', { method: 'POST' }); V.busy.delete(k);
-      if (r && r.status === 200 && r.data && r.data.skill) { m.added = true; V.skills = [r.data.skill, ...(V.skills || []).filter((s) => s.id !== r.data.skill.id)]; order(); } else if (alive()) say(quoted(m.name) + ' was not added. ' + why(r));
+      if (r && r.status === 200 && r.data && r.data.skill) { m.added = true; V.n++; if (V.skills) V.skills = [r.data.skill, ...V.skills.filter((s) => s.id !== r.data.skill.id)]; order(); } else if (alive()) say(quoted(m.name) + ' was not added. ' + why(r));
       put();
     }
 
@@ -197,8 +212,7 @@
     const fileHTML = (f, x) => '<span class="mks-fi">' + svg(iconOf(kindOf(f)), 18) + '</span><span class="mks-t"><b dir="auto">' + esc(bare(f)) + '</b><small>' + (x || esc(kindOf(f))) + '</small></span>';
     function openedHTML() {
       const A = V.at, s = A.s || find(A.id, A.market) || {}, has = !!(A.s && typeof A.s.text === 'string'), own = !A.market && !s.team, files = (has && A.s.files) || [];
-      return '<button type="button" class="mks-bk" data-mks="list">' + svg(I.back, 16) + (A.market ? 'Marketplace' : 'Skills') + '</button>' +
-        '<div class="mks-hd"><div class="mks-t"><h1 tabindex="-1" dir="auto">' + esc(s.name || 'Skill') + '</h1>' + (s.by && !(s.mine && !s.team) ? byOf(s) + (s.edited && !s.mine ? '<small class="mks-ed">Edited by you</small>' : '') : '') + '</div>' +
+      return '<div class="mks-hd"><div class="mks-t"><h1 tabindex="-1" dir="auto">' + esc(s.name || 'Skill') + '</h1>' + (s.by && !(s.mine && !s.team) ? byOf(s) + (s.edited && !s.mine ? '<small class="mks-ed">Edited by you</small>' : '') : '') + '</div>' +
         (has ? '<div class="mks-acts">' + (A.market ? addHTML(find(A.id, true) || s, true) : own ? '<button type="button" class="mks-r" data-mks="edit" aria-label="Edit ' + esc(s.name) + '" data-tip="Edit">' + svg(I.pen, 18) + '</button><button type="button" class="mks-r is-bin" data-mks="delete" aria-label="Delete ' + esc(s.name) + '" data-tip="Delete">' + svg(I.bin, 18) + '</button>' : '') + '</div>' : '') + '</div>' +
         (has && !s.edited && (s.reviewed || A.market) ? '<div class="mks-rev">' + svg(I.shield, 17) + '<span>Reviewed by Go Farther</span><button type="button" class="mks-i" data-mks="info" aria-label="About the review" aria-expanded="false" aria-describedby="mksTip">' + svg(I.info, 16) + '</button><span class="mks-tip" role="tooltip" id="mksTip">' + REVIEW + '</span></div>' : '') +
         '<p class="mks-err" role="alert"' + (V.say ? '>' + esc(V.say) : ' hidden>') + '</p>' +
@@ -207,23 +221,24 @@
           (files.length ? '<h2>Files</h2><div class="mks-files">' + files.map((f) => '<button type="button" class="mks-f" data-mks="file" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name + ', ' + kindOf(f)) + '">' + fileHTML(f) + '</button>').join('') + '</div>' : ''));
     }
     const head = () => { const h = $('h1'); if (h) h.focus({ preventScroll: true }); };
+    const pencil = () => { const b = $('[data-mks="edit"]'); if (b) b.focus({ preventScroll: true }); };
     function show(id, market) { const A = V.at = { id, market: !!market, s: null, err: '' }; V.say = ''; draw(); cur.page.scrollTop = 0; head(); return read(A); }
     async function read(A) {
-      A.err = ''; const r = await call(at1(A.id, A.market)); if (!alive() || V.at !== A || V.edit) return;
-      if (r && r.status === 200 && r.data && r.data.skill) { A.s = r.data.skill; const s = !A.market && find(A.id); if (s) { const { text, files, ...rest } = A.s; Object.assign(s, rest, Array.isArray(files) ? { files: files.length } : {}); } }
-      else if (!A.s) A.err = why(r, r && r.status === 404 ? 'This skill was deleted.' : 'This skill could not be opened.'); else return;
+      const k0 = 'on:' + A.id, turned = V.busy.has(k0); A.err = ''; const r = await call(at1(A.id, A.market)); if (!alive() || V.at !== A || V.edit) return;
+      if (r && r.status === 200 && r.data && r.data.skill) { A.s = r.data.skill; const s = !A.market && find(A.id); if (s) { const { text, files, on, ...rest } = A.s; Object.assign(s, rest, turned || V.busy.has(k0) ? {} : { on },  Array.isArray(files) ? { files: files.length } : {}); } }
+      else if (!(A.s && typeof A.s.text === 'string') || (r && r.status === 404)) { if (r && r.status === 404) { A.s = { ...(A.s || find(A.id, A.market)), text: null }; gone(A.id, A.market); } A.err = why(r, r && r.status === 404 ? 'This skill was deleted.' : 'This skill could not be opened.'); } else return;
       const f = D.activeElement, k = f && page.contains(f) ? f.dataset.mks || (f.tagName === 'H1' ? 'h1' : '') : ''; draw(); if (k === 'h1') head(); else if (k) { const b = $('[data-mks="' + k + '"]'); if (b) b.focus({ preventScroll: true }); }
     }
     function goOpen(id, market) { V.scroll = cur.page.scrollTop; step({ at: 'open', id, market: !!market }); show(id, market); }
     function closed() { const id = V.at && V.at.id; V.at = null; V.say = ''; draw(); cur.page.scrollTop = V.scroll; const r = id && rowOf(id); if (r) r.querySelector('.mks-n').focus({ preventScroll: true }); if (!V.skills) load(); }
-    function goList() { unstep(); closed(); }
+    function goList() { unstep(0); closed(); }
     async function del() {
       const s = V.at && V.at.s; if (!s || V.busy.has('del')) return; V.busy.add('del');
       if (await ask('Delete ' + quoted(s.name) + '?', s.from ? 'You can add it from the Marketplace again.' + (s.edited ? ' Your changes will be lost.' : '') : 'Its instructions and files will be deleted. This can’t be undone.', 'Delete', '', true)) {
-        const b = $('[data-mks="delete"]'); if (b) b.disabled = true; const r = await call(at1(s.id), { method: 'DELETE' });
+        const l = body.querySelectorAll('.mks-acts .mks-r'), lock = (y) => l.forEach((b) => { b.disabled = y; }); lock(true); const r = await call(at1(s.id), { method: 'DELETE' });
         if (alive()) {
-          if (r && (r.status === 200 || r.status === 404)) { V.skills = (V.skills || []).filter((x) => x.id !== s.id); const m = s.from && find(s.from, true); if (m) m.added = false; if (V.at && V.at.id === s.id) { goList(); const t = $('.mks-tabs [aria-selected="true"]'); if (t) t.focus({ preventScroll: true }); } }
-          else { if (b) b.disabled = false; say(quoted(s.name) + ' was not deleted. ' + why(r)); }
+          if (r && (r.status === 200 || r.status === 404)) { V.n++; gone(s.id); if (V.at && V.at.id === s.id) { goList(); const t = $('.mks-tabs [aria-selected="true"]'); if (t) t.focus({ preventScroll: true }); } else fill(); }
+          else { lock(false); say(quoted(s.name) + ' was not deleted. ' + why(r)); }
         }
       }
       V.busy.delete('del');
@@ -232,9 +247,9 @@
     async function file(id) {
       const A = V.at, f = A && A.s && (A.s.files || []).find((x) => x.id === id); if (!f || seen) return; step({ at: 'file', id: A.id, market: A.market });
       const e = ext(f.name).toLowerCase(), pic = /^(png|jpe?g|gif|webp|bmp)$/.test(e), words = !pic && (/^(text|script)$/i.test(kindOf(f)) || /^(txt|md|csv|tsv|json|xml|ya?ml|html?|svg|css|js|mjs|ts|py|sh|rb|ps1|sql|log|ini|toml)$/.test(e)), look = pic || words;
-      const shut = () => { if (seen === L) { seen = null; L.close(); unstep(); } };
+      const shut = () => { if (seen === L) { seen = null; L.close(); unstep(1); } };
       const L = seen = layer('is-file', f.name, '<div class="mks-dh"><div class="mks-t"><h2 dir="auto">' + esc(f.name) + '</h2><small>' + esc(kindOf(f) + ' · ' + mb(f.size)) + '</small></div><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 18) + '</button></div><div class="mks-view"' + (look ? ' tabindex="0"' : '') + '>' + (look ? '<p class="mks-none" role="status">Loading…</p>' : '<p class="mks-none">This kind of file can’t be shown here. Download it to open it.</p>') + '</div><p class="mks-err" role="alert" hidden></p><div class="mks-end"><button type="button" class="mks-b is-k" data-get>Download</button></div>', { esc: () => shut() });
-      const view = L.box.querySelector('.mks-view'), err = L.box.querySelector('.mks-err'), get = L.box.querySelector('[data-get]'); L.box.querySelector('[data-x]').onclick = shut; get.focus();
+      L.file = f.id; const view = L.box.querySelector('.mks-view'), err = L.box.querySelector('.mks-err'), get = L.box.querySelector('[data-get]'); L.box.querySelector('[data-x]').onclick = shut; get.focus();
       let blob = null, on = null; const bytes = () => (blob ? Promise.resolve(blob) : (on = on || call(at1(A.id, A.market) + '/files/' + encodeURIComponent(f.id), { file: f.name }).then((r) => { on = null; if (r && r.blob) return (blob = r.blob); throw new Error(why(r, 'This file could not be opened.')); })));
       const url = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error('This file could not be saved.')); r.readAsDataURL(b); });
       get.onclick = async () => { if (get.disabled) return; get.disabled = true; err.hidden = true; try { const a = D.createElement('a'); a.href = await url(await bytes()); a.download = f.name; D.body.append(a); a.click(); a.remove(); } catch (x) { err.textContent = x.message; err.hidden = false; } get.disabled = false; };
@@ -249,7 +264,7 @@
     // ── WRITING ONE ── the same boxes in the page itself (the pencil) and in New skill's window
     const FIELDS = [['name', 'Name', 'Budget check', MAX.name, 'The name'], ['when', 'When to use it', 'When I ask where my money goes', MAX.when, '“When to use it”'], ['text', 'Instructions', 'What your Mate should do', MAX.text, 'The instructions']];
     const boxes = (v, ph) => FIELDS.map(([k, n, eg, max]) => '<div class="mks-fd"><label for="mks-' + k + '">' + n + '</label>' + (k === 'name' ? '<input type="text" autocomplete="off" value="' + esc(v.name) + '"' : '<textarea rows="1"') + ' id="mks-' + k + '" dir="auto" data-f="' + k + '" data-max="' + max + '"' + (ph ? ' placeholder="' + eg + '"' : '') + ' aria-describedby="mks-c-' + k + '">' + (k === 'name' ? '' : '\n' + esc(v[k]) + '</textarea>') + '<small class="mks-c" id="mks-c-' + k + '" hidden></small></div>').join('');
-    const grow = (e) => { if (e.tagName !== 'TEXTAREA') return; const p = cur.page.scrollTop; e.style.height = 'auto'; e.style.height = e.scrollHeight + (e.offsetHeight - e.clientHeight) + 'px'; cur.page.scrollTop = p; };
+    const grow = (e) => { if (e.tagName !== 'TEXTAREA') return; const p = cur.page.scrollTop, f = e.closest('.mks-form'), q = f.scrollTop; e.style.height = 'auto'; e.style.height = e.scrollHeight + (e.offsetHeight - e.clientHeight) + 'px'; cur.page.scrollTop = p; f.scrollTop = q; };
     const count = (e) => { const n = long(e.value), max = Number(e.dataset.max), c = e.parentNode.querySelector('.mks-c'), over = n - max; c.hidden = n < max * 0.9; c.classList.toggle('is-bad', over > 0); c.textContent = over > 0 ? com(over) + ' over the limit of ' + com(max) : com(n) + ' of ' + com(max); if (over > 0) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); };
     /** What stops it from being saved: [the box, why], or null. */
     function bad(v, files) {
@@ -293,6 +308,8 @@
     function wire(box, now, files, save) {
       const err = box.querySelector('.mks-ferr');
       box.querySelectorAll('[data-f]').forEach((e) => { grow(e); count(e); e.oninput = () => { now[e.dataset.f] = e.value; grow(e); count(e); }; });
+      // (Narrower or wider, the words take more lines or fewer: a phone turned round, a window pulled smaller.)
+      if (window.ResizeObserver) { let w = 0; const ro = new ResizeObserver(() => { if (!box.isConnected) return ro.disconnect(); if (box.clientWidth !== w) { w = box.clientWidth; box.querySelectorAll('textarea').forEach(grow); } }); ro.observe(box); }
       box.addEventListener('click', (e) => { const x = e.target.closest('[data-drop]'); if (!x) return; const i = [...box.querySelectorAll('[data-drop]')].indexOf(x); files().drop(x.dataset.drop); const n = box.querySelectorAll('[data-drop]'), to = n[Math.min(i, n.length - 1)] || (box.closest('.mks-box') || box).querySelector('[data-addf]'); if (to) to.focus({ preventScroll: true }); });
       box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } });
       return (t) => { const l = [].concat(t || []); err.innerHTML = l.map((x) => '<span dir="auto">' + esc(x) + '</span>').join(''); err.hidden = !l.length; if (l.length) err.scrollIntoView({ block: 'nearest' }); };
@@ -301,24 +318,26 @@
 
     /** The box the server's answer is about, or ''. */
     const fieldOf = (r) => { const f = r && r.data && (r.data.field || (r.data.exists ? 'name' : '')); return FIELDS.some((x) => x[0] === f) ? f : ''; };
-    const editHTML = () => '<button type="button" class="mks-bk" data-mks="list">' + svg(I.back, 16) + 'Skills</button><div class="mks-form">' + boxes(V.edit.now) + '<div class="mks-fd"><h2>Files</h2><div class="mks-files is-edit"><span class="mks-fl"></span><button type="button" class="mks-f mks-af" data-addf><span class="mks-fi">' + svg(I.plus, 18) + '</span><b>Add files</b></button></div></div>' +
+    const editHTML = () => '<div class="mks-form">' + boxes(V.edit.now) + '<div class="mks-fd"><h2>Files</h2><div class="mks-files is-edit"><span class="mks-fl"></span><button type="button" class="mks-f mks-af" data-addf><span class="mks-fi">' + svg(I.plus, 18) + '</span><b>Add files</b></button></div></div>' +
       '<p class="mks-err mks-ferr" role="alert" hidden></p></div><div class="mks-end"><button type="button" class="mks-b" data-mks="unedit">Cancel</button><button type="button" class="mks-b is-k" data-mks="save">Save</button></div>';
     function edit() {
-      const s = V.at && V.at.s; if (!s || V.edit || V.at.market || s.team) return; const list = (s.files || []).map((f) => ({ ...f })); step({ at: 'edit', id: s.id });
+      const s = V.at && V.at.s; if (!s || V.edit || V.at.market || s.team || V.busy.has('del')) return; const list = (s.files || []).map((f) => ({ ...f })); step({ at: 'edit', id: s.id });
       const E = V.edit = { now: { name: s.name, when: s.when || '', text: s.text, files: list }, was: { name: s.name, when: s.when || '', text: s.text, files: list.slice() }, rev: s.rev, busy: false }; V.say = '';
       const put = () => { const f = $('.mks-fl'); if (f && V.edit === E) f.innerHTML = filesHTML(list); }; E.tell = () => {}; E.files = filesOf(list, put, (l) => { if (V.edit === E) E.tell(l); }); draw(); put();
       E.tell = wire($('.mks-form'), E.now, () => E.files, save); $('[data-addf]').onclick = () => pickFiles((l) => E.files.add(l)); cur.page.scrollTop = 0; const n = $('#mks-text'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length);
     }
-    function stopEdit(saved) { if (!V.edit) return; const stale = V.edit.stale; if (!saved) V.edit.files.stop(); V.edit = null; unstep(); draw(); cur.page.scrollTop = 0; const b = $('[data-mks="edit"]'); if (b) b.focus({ preventScroll: true }); if (stale || saved) read(V.at); }
-    async function cancel(list) { if (!V.edit || V.edit.busy) return; if (dirty() && !(await leave())) return; if (!list) return stopEdit(); V.edit.files.stop(); V.edit = null; const n = late.length ? 1 : 2; late = []; skip++; history.go(-n); closed(); }
+    function stopEdit(saved) { if (!V.edit) return; const stale = V.edit.stale; hush(); if (!saved) V.edit.files.stop(); V.edit = null; unstep(1); draw(); cur.page.scrollTop = 0; pencil(); if (stale || saved) read(V.at); }
+    async function cancel() { if (!V.edit || V.edit.busy) return; if (dirty() && !(await leave())) return; stopEdit(); }
     async function save() {
       const E = V.edit, A = V.at; if (!E || E.busy) return; const b = bad(E.now, E.files); if (b) return showBad($('.mks-form'), E.tell, b);
       if (same(E.now, E.was) && !E.stale) return stopEdit();
       const go = $('[data-mks="save"]'), lock = (y) => { E.busy = y; go.setAttribute('aria-disabled', String(y)); go.textContent = y ? 'Saving…' : 'Save'; $('.mks-form').inert = y; }; lock(true); E.tell('');
       const r = await call(at1(A.id), { method: 'PUT', body: JSON.stringify({ name: E.now.name.trim(), when: E.now.when.trim(), text: E.now.text, files: E.files.ids(), rev: E.rev }) });
-      if (!alive() || V.edit !== E) return; lock(false);
-      if (r && r.status === 200 && r.data && r.data.skill) {
-        const s = r.data.skill, mine = find(s.id); if (mine) Object.assign(mine, s, { files: E.now.files.length }); order();
+      if (!alive()) return; const s = r && r.status === 200 && r.data && r.data.skill; if (s) { V.n++; const mine = find(s.id); if (mine) Object.assign(mine, s, { files: E.now.files.length }); order(); }
+      // (Left while it was on its way: it is saved, and shown as it is now.)
+      if (V.edit !== E) { if (s && !V.edit) { if (V.at && V.at.id === s.id) read(V.at); else fill(); } return; }
+      lock(false);
+      if (s) {
         A.s = { ...A.s, name: E.now.name.trim(), when: E.now.when.trim(), text: E.now.text, ...s, files: Array.isArray(s.files) ? s.files : E.now.files }; stopEdit(true); return toast('Skill saved');
       }
       // (Changed somewhere else since it was opened: what is typed stays, and a second Save is the person's own yes to it.)
@@ -327,6 +346,7 @@
         if (n && n.status === 200 && n.data && n.data.skill) { E.rev = n.data.skill.rev; const there = new Set((n.data.skill.files || []).map((f) => f.id)), was = new Set(E.was.files.map((f) => f.id)); E.now.files.filter((f) => was.has(f.id) && !there.has(f.id)).forEach((f) => E.files.drop(f.key || f.id)); }
         return E.tell('This skill was changed somewhere else while you were editing it. What you typed is still here. Save again to replace that change, or Cancel to see it.');
       }
+      if (r && r.status === 404) E.stale = true; // (deleted: Cancel shows that)
       showBad($('.mks-form'), E.tell, [fieldOf(r), why(r, 'The skill was not saved. Try again.')]);
     }
 
@@ -337,15 +357,15 @@
       const L = layer('is-new', 'New skill', '<div class="mks-dh"><h2>New skill</h2><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 18) + '</button></div><div class="mks-form">' + boxes(now, true) + '<div class="mks-files is-edit"></div><p class="mks-err mks-ferr" role="alert" hidden></p></div><div class="mks-end"><button type="button" class="mks-b mks-af" data-addf>' + svg(I.plus, 16) + '<span>Add files</span></button><span class="mks-gap"></span><button type="button" class="mks-b is-k" data-save>Save</button></div>', { esc: () => shut() });
       const box = L.box, q = (s) => box.querySelector(s), put = () => { q('.mks-files').innerHTML = filesHTML(list); }, addB = q('[data-addf] span'), files = filesOf(list, put, (l) => tell(l));
       const me = pop = { L, files: { stop: () => { files.stop(); if (reading) reading.abort(); } }, typed: () => !!(busy || reading || now.name.trim() || now.when.trim() || now.text.trim() || list.length) };
-      const end = () => { if (pop !== me) return; pop = null; me.files.stop(); L.close(); unstep(); };
+      const end = () => { if (pop !== me) return; pop = null; hush(); me.files.stop(); L.close(); unstep(0); };
       const shut = async () => { if (busy) return; if (!me.typed() || await leave()) end(); };
       const go = q('[data-save]'), save1 = async () => {
         if (busy) return; const b = reading ? ['', 'Wait until the file is read.'] : bad(now, files); if (b) return showBad(box, tell, b);
         const lock = (y) => { busy = y; go.setAttribute('aria-disabled', String(y)); go.textContent = y ? 'Saving…' : 'Save'; q('.mks-form').inert = y; }; lock(true); tell('');
         const r = await call('', { method: 'POST', body: JSON.stringify({ name: now.name.trim(), when: now.when.trim(), text: now.text, files: files.ids() }) }); lock(false);
         const s = r && r.status === 200 && r.data && r.data.skill; if (!s) return pop === me ? showBad(box, tell, [fieldOf(r), why(r, 'The skill was not saved. Try again.')]) : undefined;
-        V.skills = [s, ...(V.skills || []).filter((x) => x.id !== s.id)]; V.fresh = s.id; if (!alive()) return; order(); if (pop !== me) return;
-        V.tab = 'yours'; V.q.yours = ''; end(); draw(); cur.page.scrollTop = 0; const n = rowOf(s.id); if (n) n.querySelector('.mks-n').focus({ preventScroll: true }); toast('Skill saved');
+        V.n++; if (V.skills) V.skills = [s, ...V.skills.filter((x) => x.id !== s.id)]; V.fresh = s.id; if (!alive()) return; order(); if (pop !== me) return fill();
+        V.tab = 'yours'; V.q.yours = ''; end(); draw(); cur.page.scrollTop = 0; const n = rowOf(s.id); (n ? n.querySelector('.mks-n') : $('.mks-new')).focus({ preventScroll: true }); toast('Skill saved'); if (V.err) load();
       };
       /** Files that were picked: one that is a whole skill fills in the boxes; every other one becomes a file of this skill. */
       const take = async (l) => {
@@ -388,14 +408,14 @@
       const b = e.target.closest('[data-mks]'); if (!b || V.top !== 'skills') return; const k = b.dataset.mks, id = b.dataset.id;
       if (k === 'open') goOpen(id, V.tab === 'market'); else if (k === 'on') flip(id); else if (k === 'add') add(id);
       else if (k === 'yours' || k === 'market') { V.tab = k; V.menu = false; V.say = ''; order(); draw(); $('.mks-tabs [aria-selected="true"]').focus({ preventScroll: true }); }
-      else if (k === 'menu') { if (V.menu) shutMenu(true); else showMenu(); } else if (k === 'sort') pick(id); else if (k === 'new') fresh(); else if (k === 'again') load();
-      else if (k === 'list') { if (V.edit) cancel(true); else goList(); } else if (k === 'reopen') { read(V.at); draw(); } else if (k === 'edit') edit(); else if (k === 'unedit') cancel(); else if (k === 'save') save(); else if (k === 'delete') del(); else if (k === 'file') file(id);
+      else if (k === 'menu') { if (V.menu) shutMenu(true); else showMenu(); } else if (k === 'sort') pick(id); else if (k === 'new') fresh(); else if (k === 'again') { load(); $('.mks-tabs [aria-selected="true"]').focus({ preventScroll: true }); }
+      else if (k === 'reopen') { read(V.at); draw(); head(); } else if (k === 'edit') edit(); else if (k === 'unedit') cancel(); else if (k === 'save') save(); else if (k === 'delete') del(); else if (k === 'file') file(id);
       else if (k === 'info') b.setAttribute('aria-expanded', String(b.parentNode.classList.toggle('is-open')));
     });
     // (Loaded again in an opened skill: it opens once more.)
     const s0 = V.top === 'skills' && history.state && history.state.mks;
-    if (s0) try { history.replaceState(s0.id ? { mks: { at: 'open', id: s0.id, market: s0.market === true } } : null, '', location.href); } catch (e) { /* none */ }
     if (s0 && s0.id) { if (s0.market) V.tab = 'market'; show(s0.id, s0.market === true); } else draw();
+    if (s0) unstep(s0.id ? 1 : 0); // (what was being written, or the file that was open, is not open again)
     if (V.top === 'skills') load();
     return page;
   }
