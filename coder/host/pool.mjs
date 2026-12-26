@@ -46,6 +46,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   const { data } = store;
   // whose (store.mjs partsOf) → { state: waking | awake | sleeping | held, memoryMb, url, lastUsed, inflight, done }
   const lives = new Map();
+  // (Accounts deleted since this program started, and when: a request that waited all along gets no new computer.)
+  const erased = new Map(); let asks = 0;
   // (Each kind has its own size: config.machines. `limit`: totalMemoryMb, or less when this machine doesn't have that much.)
   const sizeOf = (id) => { const { kind } = partsOf(id); return Object.hasOwn(config.machines, kind) ? config.machines[kind] : undefined; };
   let limit = config.totalMemoryMb;
@@ -239,8 +241,9 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     const refused = sizeOf(id) ? driver.refuse(partsOf(id).account) : "this host has no such kind of computer";
     if (refused) return { ok: false, why: "not-allowed", say: refused };
     if (sizeOf(id).memoryMb > limit) return { ok: false, why: "error", say: "this machine does not have enough free memory for one such computer" };
-    const until = now() + waitMs;
+    const until = now() + waitMs, ask = ++asks, gone = () => erased.get(partsOf(id).account) > ask;
     for (;;) {
+      if (gone()) return { ok: false, why: "error", say: "its account was deleted" };
       const live = lives.get(id);
       if (live && live.state === "awake") {
         if (!begun && (await endTurn(id, live))) continue;
@@ -261,7 +264,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
         continue;
       }
       const free = await freeDiskGb();
-      if (lives.has(id)) continue;
+      if (lives.has(id) || gone()) continue;
       const rec = data.machines[id], here = !!rec && rec.made;
       if (rec && rec.tookDisk && free >= config.diskHardFloorGb * 2) delete rec.tookDisk;
       if (free < config.diskHardFloorGb || (rec && rec.tookDisk) || (!here && free < (rec && rec.away ? config.diskHardFloorGb * 2 + (rec.away.gb || 0) : config.diskFloorGb))) return { ok: false, why: "disk" };
@@ -272,6 +275,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       if (rec && rec.leaving) { try { await places.leave(rec); } catch (e) { return { ok: false, why: "error", say: "its place could not be tidied yet: " + e.message }; } continue; }
       const no = rec && rec.away && !rec.made && places.cantBring(rec); if (no) return no;
         if (!places.has(id)) { if (left > 0) await within(places.make().catch(() => {}), Math.min(left, 25_000), null); serveLine(); }
+        if (gone()) continue;
         if (!places.has(id)) return waits(id, "accounts");
         continue;
       }
@@ -279,6 +283,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       if (admit(id)) { wake(id); continue; }
       joinLine(id);
       if (left > 0) await within(makeRoom().catch(() => {}), Math.min(left, 25_000), null);
+      if (gone()) continue;
       serveLine();
       if (lives.has(id) || admit(id)) continue;
       return waits(id, "full");
@@ -367,13 +372,14 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   async function erase(id) {
     leaveLine(id);
     if (!data.machines[id]) return { ok: true };
-    return alone(id, async (rec) => { if (rec.slot) await driver.remove(rec); try { places.wipe(rec.name); } catch { /* disks.mjs does it again */ } delete data.machines[id]; }, { force: true, off: "kill" });
+    return alone(id, async (rec) => { if (rec.slot) await driver.remove(rec); try { if (places.wipe(rec.name, rec.away && !rec.made ? rec.away.file : "")) disks.wiped(rec.name); } catch { /* disks.mjs does it again */ } delete data.machines[id]; }, { force: true, off: "kill" });
   }
   /** AN ACCOUNT IS GONE: its computers of every kind, what they were put away in, and its nightly copies (disks.mjs). Said done only once it is written down. */
   async function eraseAccount(account) {
     const ids = [...new Set([...["gloopy", ...Object.keys(DEFAULTS.machines), ...Object.keys(config.machines)].map((k) => (k === "gloopy" ? account : account + ":" + k)), ...Object.values(data.machines).filter((m) => m.account === account).map((m) => m.id)])];
     let r = { ok: true };
     try { disks.note(ids.map(machineName)); } catch (e) { return { ok: false, why: "error", say: "the records can't be written (" + e.message + ")" }; }
+    erased.set(account, ++asks);
     for (const id of ids) {
       const one = await erase(id); if (!one.ok) { r = one; continue; }
       // (A disk the records don't know, after they were lost.)

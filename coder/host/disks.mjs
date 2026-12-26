@@ -66,6 +66,8 @@ export function makeDisks({ config, data, save, now, log, wipeAway }) {
     data.gone = [...was.filter((g) => !names.includes(g.name)), ...names.map((name) => { const old = was.find((g) => g.name === name); return { name, at: now(), on: [...on, ...((old && old.on) || []).filter((w) => !on.some((d) => d.dir === w.dir && d.id === w.id))], away: files.get(name) || (old && old.away) || true }; })];
     try { save(); } catch (e) { data.gone = was; throw e; }
   }
+  /** What it was put away in is gone already (pool.mjs erase). */
+  const wiped = (name) => { for (const g of gone()) if (g.name === name) g.away = false; };
   /** What can be done now. Each minute, at the start, and right after an account was deleted. */
   function look() {
     try { adopt(); } catch { /* at the next look */ }
@@ -81,5 +83,5 @@ export function makeDisks({ config, data, save, now, log, wipeAway }) {
     log(data.gone.length ? "copies of deleted accounts wait for a disk that is not connected" : "the copies of deleted accounts are gone");
     try { save(); } catch { /* done again at the next start: nothing is there any more */ }
   }
-  return { remember, mustBeHere, note, look, /** The folders still waited for. */ waits: () => [...new Set(gone().flatMap((g) => [...g.on.map((d) => d.dir), ...(g.away ? ["where computers are put away"] : [])]))] };
+  return { remember, mustBeHere, note, wiped, look, /** The folders still waited for. */ waits: () => [...new Set(gone().flatMap((g) => [...g.on.map((d) => d.dir), ...(g.away ? ["where computers are put away"] : [])]))] };
 }
