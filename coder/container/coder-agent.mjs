@@ -3596,8 +3596,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // covers asks, and its card, which no one can answer, denies it in Claude Code's words.
   const githubFetch = (url) => (checker ? null : fetchDecision(url, { mode: "acceptEdits", rules: {} }));
   // (Claude Code's titles for each link, Coder's chats only: Gloopy's stays as it was. coder-websearch.mjs withTitles.)
-  const searchTitles = offered && !subagent ? null : async (urls) => {
+  // (A site the person's WebFetch rules deny, or ask about by its name, is not opened for its title: its address stands. 2026-12-26.)
+  const titleOk = (u) => { const d = fetchDecision(u, { mode: "auto", rules: ownRules }); return d.verdict === "allow" || (d.verdict === "ask" && d.rule === "WebFetch"); };
+  const searchTitles = offered && !subagent ? null : async (all) => {
     try {
+      const urls = all.filter(titleOk);
+      if (!urls.length) return {};
       const r = await deps.exec({ ...toolsCall({ tool: "page_titles", args: { urls } }), timeoutS: 30, tool: true, here: true });
       const o = r && r.code === 0 ? JSON.parse(String(r.output || "").trim() || "{}") : {};
       return o && typeof o === "object" && !Array.isArray(o) ? o : {};
