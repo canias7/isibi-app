@@ -138,7 +138,8 @@ async function shareRoute(request, env, bucket, a, link) {
     if (!(await revokeInvite(bucket, a.f.uid, a.f.page.id, body.revokeInvite))) return err("share", "That invite link is already off.");
     return json(await answer());
   }
-  const r = await setPerson(env, bucket, a.f.uid, a.f.page.id, body.who, typeof body.role === "string" ? body.role : "");
+  if (typeof body.role !== "string") return err("share", "A role is viewer, commenter or editor."); // ("" removes; none at all removed too)
+  const r = await setPerson(env, bucket, a.f.uid, a.f.page.id, body.who, body.role);
   if (r.error) return err("share", r.error);
   return json(await answer());
 }
