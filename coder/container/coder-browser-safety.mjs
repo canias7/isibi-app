@@ -99,6 +99,8 @@ export function looksLikeCardOrId(text) {
   for (const m of t.matchAll(/\b(?:\d[ -]?){13,19}\b/g)) {
     const d = m[0].replace(/\D/g, "");
     if (d.length < 13 || d.length > 19) continue;
+    // (No card starts with 0; with 1, only one of 15 digits does; with 13 digits, only one that starts with 4: a time in milliseconds is none.)
+    if (d[0] === "0" || (d[0] === "1" && d.length !== 15) || (d.length === 13 && d[0] !== "4")) continue;
     let s = 0;
     for (let i = 0; i < d.length; i++) { let n = Number(d[d.length - 1 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; }
     if (s % 10 === 0) return true;
