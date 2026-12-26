@@ -85,7 +85,8 @@ export function personSays(g, { text, mid = "", reply = null, files = [] }, mate
   if (mid && g.events.some((e) => e.type === "user" && e.mid === mid)) return { group: g, same: true };
   const at = tick(g, now), to = whoAnswers(text, mates, g.events);
   // (Whoever is still to answer keeps its place; the new ones come after.)
-  const queue = [...g.queue.filter((q) => !to.includes(q.to)), ...to.map((id) => ({ to: id }))];
+  // (One with work handed to it keeps that, and reads this with it: what it was asked is nowhere else. 2026-12-26.)
+  const asked = g.queue.filter((q) => q.ask), queue = [...g.queue.filter((q) => q.ask || !to.includes(q.to)), ...to.filter((id) => !asked.some((q) => q.to === id)).map((id) => ({ to: id }))];
   return { group: { ...put(g, { at, type: "user", text, ...(mid ? { mid } : {}), ...(reply ? { reply } : {}), ...(files.length ? { files } : {}) }), queue, used: 0 } };
 }
 /** The next member's turn begins: the group with `now` set, or null when nobody is to speak (or someone already does). */
@@ -129,7 +130,7 @@ export function memberDone(g, r, now = Date.now()) {
     else evs.push({ at, type: "note", key, text: r.name + " had nothing to add." });
     const hands = (r.hands || []).filter((h) => h.to !== r.who && g.members.includes(h.to)).slice(0, MEMBERS_MAX);
     evs.push(...hands.map((h, i) => ({ at: at + 1 + i, type: "hand", by: r.who, to: h.to, text: String(h.ask || "").slice(0, 600) })));
-    queue = [...hands.map((h) => ({ to: h.to, by: r.who, ask: String(h.ask || "").slice(0, TEXT_MAX) })), ...queue.filter((q) => !hands.some((h) => h.to === q.to))];
+    queue = [...hands.map((h) => ({ to: h.to, by: r.who, ask: String(h.ask || "").slice(0, TEXT_MAX) })), ...queue.filter((q) => q.ask || !hands.some((h) => h.to === q.to))];
   }
   return { ...put(g, ...evs), waits, queue, now: g.now && g.now.to === r.who ? null : g.now };
 }

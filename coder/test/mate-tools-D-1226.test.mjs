@@ -8,6 +8,9 @@ import * as SS from "../src/gloopy-schedules.mjs";
 import { checkWatch } from "../container/gloopy-watch.mjs";
 import { watchAsk, watchesKey, WATCH_DUE } from "../src/gloopy-watches.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
+import { mateEffort } from "../container/gloopy-effort.mjs";
+import { socialTools } from "../container/mate-social.mjs";
+import * as M from "../container/mate-core.mjs";
 
 const G = "gloopy-main", MIN = 60_000;
 const call = (name, args) => ({ id: "c" + Math.random().toString(36).slice(2), type: "function", function: { name, arguments: JSON.stringify(args) } });
@@ -105,3 +108,32 @@ test("D7 a page in other letters: its own charset, accents written as names, cur
   assert.deepEqual(ok({ kind: "mail", on: ["new", "changed"].slice(0, 1) }).on, ["new"]); assert.deepEqual(ok({ kind: "calendar", on: ["new", "changed"] }).on, ["changed"]); assert.deepEqual(ok({ kind: "github", repo: "a/b", on: "pr_opened, issue" }).on, ["pr_opened", "issue"]);
   const once = { ...ok({ kind: "page", url: SITE, text: "In stock" }), at: now }; assert.equal(ok({ on: ["changed"] }, { was: once }).again, true, "any change: it goes on"); assert.equal(ok({ text: "Back" }, { was: once }).again, false);
 }));
+
+const ask = (questions) => call("ask_user", { questions }), Q = (o = {}) => ({ question: "Which one?", header: "Pick", options: [{ label: "A", description: "a" }, { label: "B", description: "b" }], ...o });
+test("D8 a question whose card would leave something out is refused in words; several to choose holds as text too; other languages and emoji whole", () => with_(async (r) => {
+  const five = ["1", "2", "3", "4", "5"], bad = [[Q({ options: five }), /at most 4 options/], [Q({ options: ["Yes", "yes "] }), /same label/], [Q({ question: "w".repeat(501) }), /over 500/], [Q({ options: ["n".repeat(121), "B"] }), /over 120/], [Q({ options: ["A"] }), /2 to 4 options/]];
+  const said = await turn(r, [bad.map(([q]) => ask([q])), [ask([Q(), Q()])]]); bad.forEach(([, re], i) => assert.match(said[i], re)); assert.match(said.at(-1), /two questions are the same/);
+  const good = Q({ question: "¿Cuál? 請選擇 🎄", multi_select: "true", options: [{ label: "أزرق 🔵", description: "d".repeat(400) }, { label: "赤" }] }); await turn(r, [[ask([good])]], { text: "Ask me" });
+  const q = JSON.stringify(await r.json("projects/" + G + "/state?since=0")); assert.match(q, /請選擇 🎄/); assert.match(q, /أزرق 🔵/); assert.match(q, /"multi":true/); assert.match(q, /d…"/);
+}));
+
+test("D9 another Mate: past the most there can be it says so and never “made”; a face that is none is refused; made ones are there", () => with_(async (r) => {
+  const one = (o) => call("new_gloopy", { name: "Rosa", job: "Looks after orders.", ...o });
+  const said = await turn(r, [[one({ shape: "dragon" }), one({ name: "張偉 🐟", shape: "fish" }), one({ name: "張偉 🐟" })]]); assert.match(said[0], /^error: shape is one of: drip/); assert.match(said[1], /^made/); assert.match(said[2], /already/);
+  const list = async () => (await r.json("gloopy/chats")).chats; assert.deepEqual((await list()).map((x) => x.name).filter((n) => /張/.test(n)), ["張偉 🐟"]);
+  for (let i = (await list()).length; i < 49; i++) assert.equal((await r.json("gloopy/chats", { method: "POST", body: { name: "M" + i } })).status, 200);
+  const full = await turn(r, [[one({ name: "Fifty" }), one({ name: "Past" })]], { text: "Two more" }); assert.match(full[0], /^made/); assert.match(full[1], /^error: The owner has 50 Mates/); assert.equal((await list()).length, 50);
+}));
+
+test("D10 effort in capitals, and a routine at 9:00 on “Monday”, are taken as meant", () => {
+  const e = mateEffort({ mode: "auto" }); assert.match(e.set(" High "), /^ok: high/); assert.equal(e.level(), "high"); assert.match(e.set("max"), /^error/); assert.match(e.set(null), /^error/);
+  const s = () => socialTools({ self: { routine: { no: [] } }, zone: "America/New_York" }), a = { name: "Sales", task: "Sum up the sales.", every: "week", time: "9:00", days: ["Monday"] };
+  const got = s().run("suggest_routine", a); assert.ok(!got.bad, got.text); assert.equal(got.events[0].when, "every Monday at 09:00 (America/New_York)"); assert.match(s().run("suggest_routine", { ...a, days: ["someday"] }).text, /not a day/); assert.match(s().run("suggest_routine", { ...a, time: "25:00" }).text, /HH:MM/);
+});
+
+test("D11 in a group, work handed to a Mate is not lost when the owner writes to that Mate, or another hands it more, before its turn", () => {
+  const mates = ["a", "b", "c"].map((id) => ({ id, name: { a: "Ana", b: "Bea", c: "Cy" }[id], job: "" })), done = (who, turn, hands) => ({ who, name: who, turn, state: "done", text: "ok", hands });
+  let g = M.newGroup("group-000000000000", { name: "Team", members: ["a", "b", "c"] }, 1); g = M.personSays(g, { text: "@Ana @Cy plan it" }, mates, 2).group; g = M.takeNext(g, "m1", 3); g = M.memberDone(g, done("a", 1, [{ to: "b", ask: "Book the blue room." }]), 4);
+  g = M.personSays(g, { text: "@Bea and make it cheap" }, mates, 5).group; assert.deepEqual(g.queue.map((q) => q.to), ["b", "c"], "once, in its place"); const b = M.takeNext(g, "m2", 6), said = M.groupWords(b, mates, "b"); assert.match(said, /Ana handed this to you: Book the blue room\./); assert.match(said, /make it cheap/);
+  let h = M.takeNext({ ...g, queue: [{ to: "c" }, { to: "b", by: "a", ask: "Book the blue room." }] }, "m3", 7); h = M.memberDone(h, done("c", 1, [{ to: "b", ask: "Order lunch." }]), 8); assert.deepEqual(h.queue.map((q) => q.ask), ["Order lunch.", "Book the blue room."]);
+});

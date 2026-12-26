@@ -51,7 +51,7 @@ import { askedOfLines, linesRoute, linesOff, lineForTurn, tellMate, dropLines, p
 import { lineReport, lineShown } from "../container/gloopy-lines.mjs";
 import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLine, cloudWaitWords, cloudShortWords, DISK_FULL } from "./coder-cloud.mjs";
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
-import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, cleanSound, lastLine, SHAPES, nextShape, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
+import { GLOOPY_ID, GLOOPY_CHAT_ID, GLOOPY_CHATS_MAX, newGloopyChatId, gloopyFields, cleanLook, cleanSound, lastLine, SHAPES, nextShape, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileInPlace } from "./team-profile.mjs";
 import { profileRoute } from "./coder-profile.mjs";
@@ -1056,7 +1056,7 @@ export function newGloopy(now = Date.now()) {
   return { id: GLOOPY_ID, kind: "gloopy", name: "Mate", repo: "", title: "Mate", look: { ...MAIN_LOOK }, job: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now };
 }
 /** The most Gloopys an account has. */
-export const GLOOPY_CHATS_MAX = 50;
+export { GLOOPY_CHATS_MAX };
 /** The Gloopys of an account, the last used first (each one's whole record). */
 export async function gloopyChats(bucket, uid) {
   const prefix = keyOf(uid) + "/gloopy-", keys = [];

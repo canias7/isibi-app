@@ -148,7 +148,7 @@ import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall }
 import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs";
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
-import { gloopyFields } from "./gloopy-chats.mjs";
+import { gloopyFields, GLOOPY_CHATS_MAX, SHAPES } from "./gloopy-chats.mjs";
 import { checkSchedule, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
 // THE TOOLS (owner, 2026-11-05: "you can add all of this"): besides bash, the
@@ -9749,15 +9749,23 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // too, whole, as Claude Code's schema sets no length on them (2026-11-14), each with its preview when the question
         // shows previews (single-select: Claude Code's dialog shows them beside the options, with a notes field), one past its
         // 2,000 characters withheld, its line in its place (round 5); Gloopy's as before.
+        // (A Mate's: what the card can't show whole is refused in words, never cut without a word: a fifth option, two with the same
+        // name, a question or a label too long. 2026-12-26.)
+        if (gl) {
+          const words = (v) => String(v == null ? "" : v).trim(), list = raw.filter((q) => q && typeof q === "object"), twice = (l) => new Set(l.map((x) => x.toLowerCase())).size < l.length;
+          const names = list.map((q) => (Array.isArray(q.options) ? q.options : []).map((o) => words(o && typeof o === "object" ? o.label : o)).filter(Boolean));
+          const wrong = names.some((l) => l.length > 4) ? "a question has at most 4 options (the owner can always type another answer): give the best 4, or split it into two questions" : names.some(twice) ? "two options of one question have the same label: give each its own" : twice(list.map((q) => words(q.question)).filter(Boolean)) ? "two questions are the same: ask it once" : list.some((q) => words(q.question).length > 500) ? "a question is over 500 characters: say the long part in your message, and ask it short" : names.flat().some((n) => n.length > 120) ? "a label is over 120 characters: a few words, the rest in its description" : "";
+          if (wrong) { reply("error: " + wrong); continue; }
+        }
         const one = (q) => {
           if (!q || typeof q !== "object") return null;
-          const cap = (t, n) => (gl ? t.slice(0, n) : t);
+          const cap = (t, n) => (!gl || t.length <= n ? t : t.slice(0, n - 1).trimEnd() + "…");
           const text = cap(scrub(String(q.question || "")).trim(), 500);
           const shows = !gl && hasPreviews(q);
           const all = (Array.isArray(q.options) ? q.options : []).map((o) => (o && typeof o === "object" ? { label: cap(scrub(String(o.label || "")).trim(), 120), description: cap(scrub(String(o.description || "")).trim(), 300), ...(shows && previewOf(o) !== null ? { preview: scrub(previewOf(o)) } : shows && previewKind(o) === "withheld" ? { preview: PREVIEW_WITHHELD, previewWithheld: true } : {}) } : { label: cap(scrub(String(o == null ? "" : o)).trim(), 120), description: "" }));
           const options = gl ? all.filter((o) => o.label).slice(0, 4) : all;
           const header = cap(scrub(String(q.header || "")).replace(/\s+/g, " ").trim(), 20);
-          return (text || !gl) && options.length >= 2 ? { text, ...(header ? { header } : {}), options, ...(q.multiSelect === true || q.multi_select === true ? { multi: true } : {}), ...(shows ? { previews: true } : {}) } : null;
+          return (text || !gl) && options.length >= 2 ? { text, ...(header ? { header } : {}), options, ...(q.multiSelect === true || q.multi_select === true || (gl && /^true$/i.test(String(q.multi_select ?? q.multiSelect ?? ""))) ? { multi: true } : {}), ...(shows ? { previews: true } : {}) } : null;
         };
         const qs = raw.slice(0, 4).map(one);
         if (raw.length > 4 || !qs.length || qs.some((q) => !q)) { reply("error: give 1 to 4 questions, each with its text and 2 to 4 options (a label and a one-line description each)"); continue; }
@@ -10676,7 +10684,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       } else if (c.name === "new_gloopy" && Array.isArray(gloopys)) {
         const f = gloopyFields({ name: c.args && c.args.name, job: c.args && c.args.job });
         const taken = f.set && [...gloopys, ...gloopyAdds.map((x) => x.name)].some((x) => x.toLowerCase() === f.set.name.toLowerCase());
-        const bad = f.error || (!f.set.name ? "Give name." : !f.set.job ? "Give job: what it does." : taken ? "There is a Mate named " + f.set.name + " already: tell the owner, or use another name." : gloopyAdds.length >= 5 ? "At most 5 in one message." : "");
+        const bad = f.error || (!f.set.name ? "Give name." : !f.set.job ? "Give job: what it does." : taken ? "There is a Mate named " + f.set.name + " already: tell the owner, or use another name." : gloopyAdds.length >= 5 ? "At most 5 in one message." : !localGloopy && gloopys.length + 1 + gloopyAdds.length >= GLOOPY_CHATS_MAX ? "The owner has " + GLOOPY_CHATS_MAX + " Mates, as many as there can be: they delete one first." : c.args.shape && !SHAPES.includes(c.args.shape) ? "shape is one of: " + SHAPES.join(", ") + ", or none." : "");
         emit({ type: "bash", id: c.id, tool: "new_gloopy", verb: "Made a Mate", command: plain(String((c.args && c.args.name) || "")).slice(0, 60) });
         if (!bad) gloopyAdds.push({ ...f.set, shape: String((c.args && c.args.shape) || "") });
         emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: bad ? "error: " + bad : "Made “" + f.set.name + "”.", ...(bad ? {} : { label: "Made “" + f.set.name + "”" }) });

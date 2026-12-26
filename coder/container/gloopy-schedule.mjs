@@ -65,7 +65,7 @@ const realDay = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return
 const minute = (ms) => Math.ceil(ms / MIN) * MIN;
 
 /** The days as asked for: a list, or one line ("mon, thu"). A word that is no day is said, never left out without a word. */
-function daysOf(v) {
+export function daysOf(v) {
   const words = (Array.isArray(v) ? v : [v]).flatMap((d) => String(d == null ? "" : d).toLowerCase().split(/[^\p{L}-]+/u)).filter((d) => d && d !== "and");
   return [...new Set(words.map((w) => {
     const d = w.length >= 3 ? DAY_NAMES.findIndex((n) => (n + "s").toLowerCase().startsWith(w)) : -1;
