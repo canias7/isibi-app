@@ -8165,11 +8165,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
      * A CARD OF GLOOPY'S ON THE PERSON'S OWN COMPUTER (2026-12-24): it waits in the turn, and the step goes on with the answer. → { yes },
      * { no: what Gloopy is told }, or { end } (the turn ends with it).
      */
-    const hereCard = async (c, i, reply, card) => {
+    const hereCard = async (c, i, reply, { soFar = null, ...card }) => {
       if (!canAsk()) return { no: "not done: there is no one here to answer the card for this. Say what is needed, and stop." };
       const a = await askOwner({ tool: "gloopy", id: c.id, strict: true, ...card }, { hooks: false });
       const o = answerOutcome(a);
-      if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not done: stopped." }); return { end: stopNow(reply) }; }
+      // (`soFar`: what a skill's script had changed by then, for the page's Undo; it ran, up to this card.)
+      if (o === "stop") { const files = soFar ? await soFar().catch(() => ({})) : null; emit({ type: "result", id: c.id, code: -1, ...(files ? { output: "(stopped by the owner while it ran)", ...(files.files ? { files } : {}) } : { ran: false, output: "Not done: stopped." }) }); return { end: stopNow(reply, files ? STOPPED_RUNNING : "") }; }
       if (o === "go") return { yes: a };
       if (card.kind === "step") denied.add(String(card.what).slice(0, 300));
       const words = a.comment ? " They added: " + a.comment : "";
@@ -10777,6 +10778,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // A SKILL'S SCRIPT ON THE PERSON'S OWN COMPUTER (2026-12-26, mate-skill-run.mjs): always in its closed box, or, where there is none,
         // asked about each time. Its cards wait in the turn; its time limit, its output's and Stop are an ordinary command's.
         const timeoutS = commandTimeoutS(c.args, timeouts), said = (x) => scrub(plain(String(x || "")));
+        const shownFiles = (f) => (f && Array.isArray(f.files) ? { ...f, files: f.files.map((y) => ({ ...y, path: scrub(String(y.path)).slice(0, 500) })) } : {});
         emit({ type: "bash", id: c.id, tool: "run_skill_script", verb: "Ran a skill’s script", command: said(askedFor(c.name, c.args)).slice(0, 300) });
         let out;
         try {
@@ -10785,7 +10787,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             card: async (what, why, detail, more = {}) => {
               const w = said(what).slice(0, 300);
               if (denied.has(w)) return { no: noAgain(w) };
-              return hereCard(c, i, reply, { kind: "step", cat: "tool", what: w, site: "", url: "", why, ...more, ...(detail ? { detail: scrub(visibleChars(String(detail))).slice(0, 1500) } : {}) });
+              return hereCard(c, i, reply, { kind: "step", cat: "tool", what: w, site: "", url: "", why, ...more, ...(more.soFar ? { soFar: async () => shownFiles(await more.soFar()) } : {}), ...(detail ? { detail: scrub(visibleChars(String(detail))).slice(0, 1500) } : {}) });
             },
             start: async ({ command, shown, build }) => {
               if (await stopped()) return { code: -1, notStarted: true, output: "Not run: stopped." };
@@ -10799,7 +10801,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const r = out.ran, code = Number.isInteger(r.code) ? r.code : -1, notes = out.notes.map((x) => scrub(x));
         if (!r.background && (await stopped())) {
           const o0 = String(r.output || "");
-          emit({ type: "result", id: c.id, code, output: (o0.trim() ? capOutput(o0.trimEnd()) + "\n" : "") + "(stopped by the owner while it ran)" });
+          emit({ type: "result", id: c.id, code, output: (o0.trim() ? capOutput(o0.trimEnd()) + "\n" : "") + "(stopped by the owner while it ran)", ...(out.files ? { files: shownFiles(out.files) } : {}) });
           return stopNow(reply, STOPPED_RUNNING);
         }
         let text, job = "";
@@ -10811,7 +10813,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         } else text = bashResultText({ output: String(r.output || ""), isError: code !== 0, code, size: Number.isFinite(r.size) ? r.size : null, file: typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ends: false, hide: (x) => hideValues(x, { wrapped: true }) }).replace(/^\(Bash completed with no output\)$/, "(The script finished and printed nothing)");
         if (r.timedOut && !r.background) text += "\n\nIt was stopped at its time limit (" + timeoutS + " seconds).";
         text += notes.length ? "\n\n" + notes.join("\n") : "";
-        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(out.files ? { files: { ...out.files, files: out.files.files.map((f) => ({ ...f, path: scrub(String(f.path)).slice(0, 500) })) } } : {}), ...(r.background ? { background: true, job } : r.timedOut ? { timedOut: true } : {}), ...(r.notStarted ? { notStarted: true } : {}) });
+        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(out.files ? { files: shownFiles(out.files) } : {}), ...(r.background ? { background: true, job } : r.timedOut ? { timedOut: true } : {}), ...(r.notStarted ? { notStarted: true } : {}) });
         reply(text);
         continue;
       } else if (Array.isArray(mateKits) && mateKits.some((k) => k.names.includes(c.name))) {

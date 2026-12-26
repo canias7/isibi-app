@@ -241,9 +241,12 @@ turn and when a skill is loaded). An older Worker sends none, and then there are
   read its skill's folder, the system's programs and the chosen folders; it can change the chosen folders and a temporary folder of its own. No
   internet, no saved passwords, none of the person's environment variables but the ones programs need to start. What a hidden folder shows is
   read-only, so a file saved there fails instead of being lost. A link in a chosen folder opens nothing that is hidden, and saved passwords
-  that live in a chosen folder stay shut.
+  that live in a chosen folder stay shut. In every chosen folder, as in the Mate's own, git's hooks and settings, the shells' start-up files and
+  Coder's settings can't be written (`guardedIn`; git's in the repositories up to two levels down too). A chosen folder is looked at again at each
+  start: one that is a link by then, or in a folder that is one, is left out and said (`stillThere`, `linkedInside`); one inside another is open as a part of it.
   - A path outside, in its args or that it was stopped from opening, is asked about (Allow or Not now, for that run; no "Always allow"). After an Allow
-    for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses stay closed, however they are written (`ownAddress`).
+    for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses and those of the network it is on (private, link-local and
+    the like, IPv4 and IPv6) stay closed, however they are written (`ownAddress`), and so does a name that leads only to them (`publicOnly`); the answer says so.
     A card shows each place in full, and says how much of a long command it leaves out (`cardDetail`).
   - Where there is no box (Windows; Linux without bubblewrap) every run is asked about first, saying that it can open other files. No setting
     skips that card. "Commands" on Never refuses it everywhere, and on Ask adds a card only when no other was shown.
@@ -253,12 +256,14 @@ turn and when a skill is loaded). An older Worker sends none, and then there are
   - Before a run the chosen folders' files are copied aside (up to 3,000 files, 200 MB, 10 MB each; not `.git`, `node_modules` and the like), and what
     the script changed goes in the chat's checkpoint (`local-checkpoints.mjs keep`), so its undo puts it back, however the run ended (Stop and Not now included). A folder
     allowed while it ran is copied then. Over the limits, for a link or a file with a second name, or for a script that went on in the background,
-    the answer says it can't be undone.
+    the answer says it can't be undone. A change of a file's permissions alone is undone too; a folder's is only told. A change in `.git`,
+    `node_modules`, `.venv` or `venv` is told by the folder's name as one an undo leaves (`keepBefore apart`).
   - Under the last answer of a Mate on this computer, one line tells the files it changed (by a script or its file tools), with Undo
     (`coder.js hereUndoHTML`, `gloopy-here.js undo`): they go back to the checkpoint of the person's message.
+    A stopped turn has the same line under "Stopped.".
 - **An ordinary command that runs one of the files is refused** (`skillCommandWhy`): by its path in any spelling, after a `cd`, by a link, a variable, a
   pattern, or a copy with the same bytes. On a Mac and on Linux the wall Mate's commands run behind also leaves the scripts out. Looking at
-  the files and copying a document out are fine.
+  the files and copying a document out, into a new folder too, are fine.
 - **The engine's additions** are off unless asked for: `tmpDir`, and in a config `sealHidden`, `noKeychain` and `onlyDirs`.
 - Tests: `test/mate-skills-agent-1226.test.mjs`, `test/mate-skill-run-1226.test.mjs` and `test/mate-skill-box-1226.test.mjs` (the real box where bubblewrap runs; `test/fixtures/mate-skill-rig.mjs`).
 

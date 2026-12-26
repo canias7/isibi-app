@@ -14,11 +14,12 @@
 // is an ordinary one, under Mate's ordinary permissions and checks.
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { isIP } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
+import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { localAddressKind, makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
+import { localAddressKind, makeLocalSandbox, nestedRepos, protectedPaths, worktreeSandboxPaths } from "./coder-local-sandbox.mjs";
 import { folderToAllow, neverInCommand, neverPlaceOf, neverSaid } from "./gloopy-local.mjs";
 import { TASK_MARK } from "./coder-freeze.mjs";
 import { NOTE_FILE, findSkill, sameName } from "./mate-skills.mjs";
@@ -172,41 +173,88 @@ export function scriptEnv(env, more = {}) {
   for (const [k, v] of Object.entries(env || {})) if (ENV_KEEP.test(k) || k === TASK_MARK) out[k] = v;
   return { ...out, PYTHONDONTWRITEBYTECODE: "1", CODER_SKILL_SCRIPT: "1", ...more };
 }
-/** Whether a host is this computer itself, by whatever way its address is written: a script with the internet still may not reach its programs. */
-export function ownAddress(host, own = null) {
-  let h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "").replace(/%.*$/, "");
-  if (h === "localhost" || h.endsWith(".localhost")) return true;
-  if (isIP(h) === 6) {
-    try { h = new URL("http://[" + h + "]/").hostname.slice(1, -1); } catch { /* as it is */ }
-    const m = /^(?:::ffff:|::|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h); // (an IPv4 address inside an IPv6 one)
-    if (m) { const a = parseInt(m[1], 16), b = parseInt(m[2], 16); h = [a >> 8, a & 255, b >> 8, b & 255].join("."); }
-  }
-  return !!isIP(h) && !!localAddressKind(h, own);
+// Addresses that are never on the public internet: private ranges, link-local ones, a provider's shared range, groups, tests, tunnels.
+const CLOSED = new BlockList();
+for (const x of ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4"]) CLOSED.addSubnet(x.split("/")[0], Number(x.split("/")[1]), "ipv4");
+for (const x of ["::/127", "64:ff9b:1::/48", "100::/64", "2001::/32", "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8"]) CLOSED.addSubnet(x.split("/")[0], Number(x.split("/")[1]), "ipv6");
+/** The networks this computer is on right now, for the addresses there that are not private ones (a home's own IPv6). */
+const netsNow = () => { const l = new BlockList(); try { for (const y of Object.values(networkInterfaces())) for (const i of y || []) { const [a, n] = String(i.cidr || "").split("/"), v6 = isIP(a) === 6; if (isIP(a) && Number(n) >= (v6 ? 48 : 16)) l.addSubnet(a, Number(n), v6 ? "ipv6" : "ipv4"); } } catch { /* none known */ } return l; };
+/** The IPv4 address an IPv6 one carries, by the usual ways of writing one inside the other, or "". */
+function insideOf(h) {
+  let t = ""; try { t = new URL("http://[" + h + "]/").hostname.slice(1, -1); } catch { return ""; }
+  const [a, b] = t.split("::"), l = a ? a.split(":") : [], r = b ? b.split(":") : [], g = (b === undefined ? l : [...l, ...Array(8 - l.length - r.length).fill("0"), ...r]).map((x) => parseInt(x, 16));
+  const v4 = (x, y) => [x >> 8, x & 255, y >> 8, y & 255].join("."), zero = (n) => g.slice(0, n).every((x) => x === 0);
+  if ((zero(6) && (g[6] || g[7] > 1)) || (zero(5) && g[5] === 0xffff) || (zero(4) && g[4] === 0xffff && !g[5]) || (g[0] === 0x64 && g[1] === 0xff9b && !g[2] && !g[3] && !g[4] && !g[5]) || g[5] === 0x5efe) return v4(g[6], g[7]);
+  return g[0] === 0x2002 ? v4(g[1], g[2]) : "";
 }
+/** Whether a host is this computer or something on the network it is on, by whatever way its address is written: a script with the internet may still reach neither. (A name: `publicOnly`.) */
+export function ownAddress(host, own = null, nets = own ? null : netsNow()) {
+  const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "").replace(/%.*$/, "");
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  const v = isIP(h); if (!v) return false;
+  const kind = v === 6 ? "ipv6" : "ipv4", in4 = v === 6 ? insideOf(h) : "";
+  return CLOSED.check(h, kind) || !!(nets && nets.check(h, kind)) || !!localAddressKind(h, own) || (!!in4 && ownAddress(in4, own, nets));
+}
+/** The addresses a name has, without the ones above; a name with no other is refused, and `told` hears it. The connection goes to what is answered here, so a name can't change in between. */
+export const publicOnly = (lookupFn = lookup, told = () => {}) => async (h, o) => {
+  const all = await lookupFn(h, o), nets = netsNow(), ok = all.filter((x) => !ownAddress(x.address, null, nets));
+  if (!ok.length && all.length) { told(h); const e = new Error("local"); e.kind = "an address of this computer or its network"; throw e; }
+  return ok;
+};
 /** What the way out needs of Coder's own program when that is in a hidden place: an app's own files, or the folder it is in. */
 const nodeNeeds = (node, home) => { const app = /^(.+?\.app\/Contents)\//.exec(node); if (app) return [app[1]]; const d = dirname(node), homes = [home, real(home)]; return homes.includes(d) || homes.some((h) => h && under(h, d)) ? [node] : [d]; };
+/** Whether a folder the person chose is still where it was then (it was kept by its real place): not a link now, nor in a folder that is one. */
+const stillThere = (p, platform) => { const n = (x) => (platform === "darwin" ? macName(x, platform).toLowerCase() : x), r = real(p); return !r || n(r) === n(p.replace(/(.)\/+$/, "$1")); };
+/** Whether a link on the way to `p` lies in one of `dirs`, which a script can change: it may have put it there. */
+export function linkedInside(p, dirs) {
+  const ds = withReal(dirs); let at = "/", left = String(p).split("/").filter(Boolean);
+  for (let i = 0; left.length && i < 200; i++) {
+    const q = join(at, left[0]), st = lst(q); left = left.slice(1);
+    if (!st || !st.isSymbolicLink()) { at = q; continue; }
+    if (ds.some((d) => under(at, d))) return true;
+    const to = linkOf(q); left = [...to.split("/").filter(Boolean), ...left]; if (to.startsWith("/")) at = "/";
+  }
+  return false;
+}
+const linkOf = (p) => { try { return readlinkSync(p); } catch { return ""; } };
+/**
+ * WHAT STAYS AS IT IS IN EACH FOLDER THE BOX CAN CHANGE, as in the Mate's own (coder-local-sandbox.mjs protectedPaths): git's hooks and
+ * settings, shells' start-up files, Coder's settings. Git's only where it has a folder there, in the folders up to two levels down too.
+ */
+export function guardedIn(dir) {
+  const d = real(dir) || dir, out = worktreeSandboxPaths(d).protect.filter((p) => !p.startsWith(join(d, ".git") + "/")), git = (g) => { if (isDir(g)) out.push(join(g, "hooks"), join(g, "config")); };
+  if (!isDir(d)) return [];
+  git(join(d, ".git")); for (const r of nestedRepos(d).slice(0, 300)) git(join(r, ".git"));
+  // (The folder is git's own, or in it; or a repository with no other files.)
+  const up = d.split("/"), i = up.indexOf(".git"); if (i > 0) { const g = up.slice(0, i + 1).join("/"); for (const n of ["hooks", "config"]) out.push(under(d, join(g, n)) ? d : join(g, n)); }
+  if (lst(join(d, "HEAD"))?.isFile() && isDir(join(d, "objects"))) out.push(join(d, "hooks"), join(d, "config"));
+  return [...new Set(out)];
+}
 /**
  * THE BOX FOR ONE RUN: { ok, why, build(command, env) → what to start, after() → what it was stopped from doing, close() }.
  * `dirs`: the folders that can be changed, `reads`: the ones that can be read, `more`: what the person allowed for this run.
  */
-export async function skillBox({ folder, home, platform = process.platform, dirs = [], reads = [], more = [], places = [], internet = false, env = {}, node = process.execPath, tmp, shell = "", probe = null, exists = null }) {
+export async function skillBox({ folder, home, platform = process.platform, dirs = [], reads = [], more = [], places = [], internet = false, env = {}, node = process.execPath, tmp, shell = "", probe = null, exists = null, lookupFn = lookup }) {
   places = withReal(places);
   const hidden = hiddenPlaces({ home, platform, places });
   const open = [...dirs, ...more].filter((p) => ![p, real(p)].some((q) => q && neverPlaceOf(q, places, platform))); // (never a folder inside one of the never places)
-  const write = [...new Set([folder, ...open, tmp].flatMap((p) => [p, real(p)]).filter(Boolean))], read = [...new Set([...reads, ...write, ...(internet && hidden.some((d) => under(node, d)) ? nodeNeeds(node, home) : [])])];
+  // (One inside another is part of it, and is not opened by its own name: a link put in its place meanwhile opens nothing.)
+  const inOther = (p) => { const r = real(p) || p; return [folder, ...open].some((q) => { const o = real(q) || q; return o !== r && under(r, o) && !hidden.some((h) => h !== o && under(r, h) && under(h, o)); }); };
+  const apart = open.filter((p) => !inOther(p)), write = [...new Set([folder, ...apart, tmp].flatMap((p) => [p, real(p)]).filter(Boolean))], read = [...new Set([...reads, ...write, ...(internet && hidden.some((d) => under(node, d)) ? nodeNeeds(node, home) : [])])];
   // (A folder that holds one of the never places is open but for that place: the narrower rule wins, in the engine.)
   const socks = internet && platform === "darwin" ? ["/private/tmp/coder-sbx-" + (typeof process.getuid === "function" ? process.getuid() : 0)] : [];
   const cfg = {
     enabled: true, failIfUnavailable: true, allowUnsandboxed: false, dirs: write, onlyDirs: true, denyRead: hidden, allowRead: [...read, ...socks], defaultWrite: [], sealHidden: true, noKeychain: true,
+    protectExtra: [folder, ...open].flatMap(guardedIn), worktreeDirs: [...new Set(open.map((p) => real(p) || p))].filter((d) => isDir(d)),
     denyWrite: [...reads, ...places].filter((r) => write.some((w) => under(r, w))), // (its own skill, and saved keys kept in a chosen folder: not written blindly either)
   };
-  const box = makeLocalSandbox({ folder, home, platform, env, cmdEnv: env, node, config: () => cfg, tmpDir: tmp, macProfile: "strict", ...(probe ? { probe } : {}), ...(exists ? { exists } : {}) });
+  const near = new Set(), box = makeLocalSandbox({ folder, home, platform, env, cmdEnv: env, node, config: () => cfg, tmpDir: tmp, lookupFn: publicOnly(lookupFn, (h) => near.add(h)), macProfile: "strict", ...(probe ? { probe } : {}), ...(exists ? { exists } : {}) });
   const ck = box.check();
   if (!ck.ok) { box.close(); return { ok: false, why: ck.why || "", close() {} }; }
-  if (internet) box.onHost = async ({ host }) => (ownAddress(host) ? "deny" : "allow");
+  if (internet) box.onHost = async ({ host }) => { if (!ownAddress(host)) return "allow"; near.add(host); return "deny"; };
   const w = await box.wrap("", { shell: shell && /(^|\/)(bash|zsh)$/.test(shell) ? shell : "bash", cwd: folder });
   if (!w.sandboxed || typeof w.build !== "function") { box.close(); return { ok: false, why: String(w.refused || w.detail || w.why || ""), close() {} }; }
-  return { ok: true, why: "", build: (c, e) => w.build(c, scriptEnv(e, { XDG_CACHE_HOME: join(tmp, "cache"), MPLCONFIGDIR: join(tmp, "cache"), NPM_CONFIG_CACHE: join(tmp, "cache") })), after: async () => (await w.after()).violations || [], close: () => box.close() };
+  return { ok: true, why: "", build: (c, e) => w.build(c, scriptEnv(e, { XDG_CACHE_HOME: join(tmp, "cache"), MPLCONFIGDIR: join(tmp, "cache"), NPM_CONFIG_CACHE: join(tmp, "cache") })), after: async () => (await w.after()).violations || [], near: () => [...near], close: () => box.close() };
 }
 
 /** The paths outside that a run's output says it could not open, each once: from the usual words of Python, Node, a shell and the system. */
@@ -229,23 +277,39 @@ export const KEEP_LIMITS = Object.freeze({ files: 3000, bytes: 200 * 1024 * 1024
 /** Whether an undo could write this file again: an ordinary one, with no second name. */
 const plainFile = (st) => st.isFile() && st.nlink === 1;
 const KEEP_SKIP = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", ".cache"]);
+/** Of those, the ones a change in is told of; how many files are looked at for it, in all. */
+const TOLD_SKIP = new Set([".git", "node_modules", ".venv", "venv"]);
+export const APART_MAX = 60_000;
 /** What is in the folders before a run, each file copied aside: { changed() → [{ path, kind, before }], left: why not all of it, close() }.
- *  A link, and a file with a second name (a hard link), is only told: `before` is null, so it is said that an undo can't put it back. */
-export function keepBefore(dirs, { limits = KEEP_LIMITS, store = "" } = {}) {
+ *  A link, a file with a second name (a hard link) and a folder's permissions are only told: `before` is null, so it is said that an undo can't
+ *  put it back. `apart()`: the folders not copied (git's, a program's own packages) that are not as they were, and the ones too big to look at.
+ *  `ours`: a file that is the box's own. */
+export function keepBefore(dirs, { limits = KEEP_LIMITS, store = "", ours = () => false, apartMax = APART_MAX } = {}) {
   const files = new Map(); let bytes = 0, n = 0, left = "";
   const box = store || mkdtempSync(join(tmpdir(), "coder-skill-undo-"));
   const roots = [...new Set(dirs.map((d) => real(d)).filter(Boolean))], tops = roots.filter((d) => !roots.some((x) => x !== d && under(d, x)));
-  const linkTo = (p) => { try { return readlinkSync(p); } catch { return ""; } };
-  const walk = (list, see) => {
+  const linkTo = linkOf, dirModes = new Map();
+  // (A folder not copied: one number for the names, sizes, times and permissions of all that is in it, or "" when there is too much.)
+  const markOf = (top, room) => {
+    const h = createHash("sha256"), line = [top];
+    while (line.length) {
+      const d = line.pop(); let ns; try { ns = readdirSync(d).sort(); } catch { continue; }
+      for (const n of ns) { const p = join(d, n), st = lst(p); if (!st || ours(p)) continue; if (st.isDirectory()) { line.push(p); continue; } if (--room.n < 0) return ""; h.update([p, st.size, st.mtimeMs, st.ctimeMs, st.ino, st.mode].join("\0") + "\n"); }
+    }
+    return h.digest("hex");
+  };
+  const marks = (see) => { const out = new Map(), room = { n: apartMax }; for (const p of see) out.set(p, markOf(p, room)); return out; };
+  const walk = (list, see, dir = () => {}, skip = () => {}) => {
     const line = [...list];
     while (line.length) {
       const p = line.shift(), st = lst(p); if (!st) continue;
-      if (st.isDirectory()) { if (KEEP_SKIP.has(basename(p)) && !list.includes(p)) continue; let ns; try { ns = readdirSync(p); } catch { continue; } for (const x of ns) line.push(join(p, x)); if (line.length > 50_000) return false; continue; }
+      if (st.isDirectory()) { if (KEEP_SKIP.has(basename(p)) && !list.includes(p)) { if (TOLD_SKIP.has(basename(p))) skip(p); continue; } dir(p, st.mode & 0o777); let ns; try { ns = readdirSync(p); } catch { continue; } for (const x of ns) line.push(join(p, x)); if (line.length > 50_000) return false; continue; }
       if ((st.isFile() || st.isSymbolicLink()) && see(p, st) === false) return false;
     }
     return true;
   };
   const copyOf = (f) => { try { return f.copy ? readFileSync(f.copy) : null; } catch { return null; } };
+  const skipped = [];
   const whole = walk(tops, (p, st) => {
     if (files.size >= limits.files) { left = "there are over " + limits.files.toLocaleString("en-US") + " files"; return false; }
     const f = { size: st.size, at: st.mtimeMs, ch: st.ctimeMs, ino: st.ino, mode: st.mode & 0o777, copy: "", link: st.isSymbolicLink() ? linkTo(p) : null, plain: plainFile(st) };
@@ -255,7 +319,8 @@ export function keepBefore(dirs, { limits = KEEP_LIMITS, store = "" } = {}) {
       try { copyFileSync(p, to, constants.COPYFILE_FICLONE); f.copy = to; bytes += st.size; } catch (e) { if (e && (e.code === "ENOSPC" || e.code === "EDQUOT")) { left = "the disk is full"; return false; } }
     }
     files.set(p, f);
-  });
+  }, (p, m) => dirModes.set(p, m), (p) => skipped.push(p));
+  const was = marks(skipped);
   if (!whole && !left) left = "there are too many files";
   return {
     left, has: (d) => tops.some((t) => under(real(d) || d, t)),
@@ -267,15 +332,21 @@ export function keepBefore(dirs, { limits = KEEP_LIMITS, store = "" } = {}) {
         if (!f) return void out.push({ path: p, kind: "create", before: mine ? { absent: true } : null });
         // (By the time of the change itself too: the other one can be set to anything.)
         if (f.size === st.size && f.at === st.mtimeMs && f.ch === st.ctimeMs && f.ino === st.ino) return;
+        const perm = f.link === null && f.mode !== (st.mode & 0o777);
         if (st.isSymbolicLink()) { if (f.link !== linkTo(p)) out.push({ path: p, kind: "update", before: null }); return; }
         const buf = copyOf(f);
         let same = false; try { same = !!buf && f.link === null && buf.length === st.size && buf.equals(readFileSync(p)); } catch { same = false; }
         // (One too big to have a copy: only its time was touched, for all that can be told.)
-        if (!buf && f.link === null && f.size === st.size && f.at === st.mtimeMs && f.ino === st.ino) return;
-        if (!same) out.push({ path: p, kind: "update", before: buf && f.plain && mine ? { buf, mode: f.mode } : null });
-      });
+        if (!perm && !buf && f.link === null && f.size === st.size && f.at === st.mtimeMs && f.ino === st.ino) return;
+        if (!same || perm) out.push({ path: p, kind: "update", before: buf && f.plain && mine ? { buf, mode: f.mode, ...(perm ? { perm: true } : {}) } : null });
+      }, (p, m) => { if (dirModes.has(p) && dirModes.get(p) !== m) out.push({ path: p, kind: "update", before: null }); });
       for (const [p, f] of files) if (!seen.has(p)) { const buf = copyOf(f); out.push({ path: p, kind: "delete", before: buf && f.plain ? { buf, mode: f.mode } : null }); }
       return out;
+    },
+    apart() {
+      const now = []; walk(tops, () => {}, () => {}, (p) => now.push(p)); const is = marks(now), changed = [], unknown = [];
+      for (const p of new Set([...was.keys(), ...is.keys()])) { const a = was.get(p), b = is.get(p); if (a === "" || b === "") unknown.push(p); else if (a !== b && (whole || a !== undefined)) changed.push(p); }
+      return { changed, unknown };
     },
     close() { try { rmSync(box, { recursive: true, force: true }); } catch { /* the system's own tidy-up */ } },
   };
@@ -341,8 +412,16 @@ export async function runSkillScript(a, x) {
   // WHAT IT NAMES OUTSIDE the folders the person chose.
   const win = platform === "win32", P = win ? win32 : posix, fold = (p) => (win || platform === "darwin" ? slash(p).toLowerCase() : p);
   const hidden = win ? [] : hiddenPlaces({ home, platform, places: [] });
-  const chosen = () => [...new Set([x.folder, ...x.dirs()].flatMap((d) => [d, real(d)]).filter(Boolean))];
-  const allowed = []; let asks = 0, tmp = "";
+  // (THE FOLDERS THE PERSON CHOSE, AS THEY ARE AT THIS START. Each was kept by its real place when it was chosen, `chosenAs`; one that is a
+  // link by now, or in a folder that is one, leads somewhere nobody chose, and is left out, with what it leads to.)
+  const moved = new Set(), dirsNow = () => {
+    const was = win ? [] : [...(x.chosenAs || []), ...x.dirs()], off = was.filter((d) => !stillThere(d, platform)); for (const d of off) moved.add(d);
+    const good = was.filter((d) => !off.includes(d) && (x.chosenAs || []).includes(d)), led = off.map((d) => real(d)).filter(Boolean);
+    return win ? x.dirs() : x.dirs().filter((d) => !off.includes(d) && (!led.includes(d) || good.includes(d)));
+  };
+  const chosen = () => [...new Set([x.folder, ...dirsNow()].flatMap((d) => [d, real(d)]).filter(Boolean))];
+  if (!win && linkedInside(x.folder, x.dirs())) return no("not done: Mate's folder, " + x.folder + ", is a link to another place now, so nothing was run. Tell the owner.");
+  const allowed = [], allowedNow = () => allowed.filter((d) => win || stillThere(d, platform)); let asks = 0, tmp = "";
   const inside = (p) => { const t = fold(macName(trueAt(p, P), platform)); return [...chosen(), ...allowed, root, ...(tmp ? [tmp] : [])].some((d) => under(t, fold(d))) || (!win && !hidden.some((d) => under(t, fold(d)))); };
   /** What to open for a path outside: { open } itself, or the folder it would be made in; { never } or { wide }. */
   const opening = (p) => {
@@ -368,31 +447,39 @@ export async function runSkillScript(a, x) {
     if (todo.join("\n").length > PATHS_MAX) return { no: "not done: the places the script needs have names too long to show the owner. Copy the files it needs to your folder first, or give it a path there." };
     asks++;
     const few = todo.slice(0, 2).map((p) => midCut(p, 70)), short = todo.length > 2 ? few.join(", ") + " and " + (todo.length - 2) + " more" : list(few);
-    const r = await x.card("Let the script " + called + " (skill " + label + ") use " + short, again ? "It was stopped from opening " + (todo.length > 1 ? "these" : "this") + ", outside Mate’s folders. If you allow it, the script runs again from the start and can read and change " + (todo.length > 1 ? "them" : "it") + ", this once." : (todo.length > 1 ? "They are" : "It is") + " outside Mate’s folders. The script can then read and change " + (todo.length > 1 ? "them" : "it") + ", for this run only.", cardDetail(short === list(todo) ? [] : todo, line));
+    const r = await x.card("Let the script " + called + " (skill " + label + ") use " + short, again ? "It was stopped from opening " + (todo.length > 1 ? "these" : "this") + ", outside Mate’s folders. If you allow it, the script runs again from the start and can read and change " + (todo.length > 1 ? "them" : "it") + ", this once." : (todo.length > 1 ? "They are" : "It is") + " outside Mate’s folders. The script can then read and change " + (todo.length > 1 ? "them" : "it") + ", for this run only.", cardDetail(short === list(todo) ? [] : todo, line), again ? { soFar: async () => filesOf(await settle()) || {} } : {});
     if (r.yes) { allowed.push(...todo); return { yes: true }; }
     return r;
   };
   const out0 = [...new Set(given.args.flatMap((w) => pathsInArg(w, { cwd: x.folder, home, platform })))].filter((p) => !inside(p));
 
-  tmp = realpathSync(mkdtempSync(join(tmpdir(), "coder-skill-"))); const keepers = [], notes = []; let box = null, going = false, settled = null, ran = null;
+  tmp = realpathSync(mkdtempSync(join(tmpdir(), "coder-skill-"))); const keepers = [], notes = []; let box = null, going = false, settled = null, ran = null, apart = [];
   // (What is there now, before the script first gets to a folder: the ones allowed while it ran are added as they are.)
-  const watch = (dirs) => { const more = dirs.filter((d) => !keepers.some((k) => k.has(d))); if (more.length) keepers.push(keepBefore(more)); };
+  const boxOwn = () => new Set([x.folder, ...chosen(), ...allowed].flatMap((d) => [...protectedPaths(d, home), ...guardedIn(d)]).flatMap((p) => [p, trueAt(p, P)]));
+  const watch = (dirs) => { const more = dirs.filter((d) => !keepers.some((k) => k.has(d))); if (more.length) { const own = win ? new Set() : boxOwn(); keepers.push(keepBefore(more, { ours: (p) => own.has(p) })); } };
   // WHAT IT CHANGED, kept so the chat's undo can put it back: once, however the run ends.
   const settle = async () => {
     if (settled) return settled; settled = [];
     // (An empty file that only stands where a boxed script may not write is the box's own, there while one runs.)
-    const own = box && box.ok ? new Set(protectedPaths(x.folder, home).flatMap((p) => [p, trueAt(p, P)])) : new Set(), stand = (c) => own.has(c.path) && (c.kind === "create" ? (() => { const st = lst(c.path); return !st || st.size === 0; })() : c.kind === "delete" && !!c.before && !!c.before.buf && !c.before.buf.length);
+    const own = box && box.ok ? boxOwn() : new Set(), stand = (c) => own.has(c.path) && (c.kind === "create" ? (() => { const st = lst(c.path); return !st || st.size === 0; })() : c.kind === "delete" && !!c.before && !!c.before.buf && !c.before.buf.length);
     const seen = new Set(); for (const k of keepers) for (const c of k.changed()) if (!seen.has(c.path) && !stand(c)) { seen.add(c.path); settled.push(c); }
     const missed = [], left = keepers.map((k) => k.left).find(Boolean) || "";
     for (const ch of settled) { let ok = false; try { ok = !!ch.before && (await x.keep(ch.path, ch.before)) === true; } catch { ok = false; } ch.kept = ok; if (!ok) missed.push(ch.path); }
     if (settled.length) notes.push("It " + list(["create", "update", "delete"].map((k) => { const n = settled.filter((c) => c.kind === k), w = { create: "made", update: "changed", delete: "deleted" }[k]; return n.length ? w + " " + n.slice(0, 20).map((c) => c.path).join(", ") + (n.length > 20 ? " and " + (n.length - 20) + " more" : "") : ""; }).filter(Boolean)) + ".");
     if (left) notes.push("What it changed can't be undone from this chat: " + left + " in the folders it could change.");
     if (missed.length) notes.push("These can't be put back by an undo: " + missed.slice(0, 10).join(", ") + (missed.length > 10 ? " and " + (missed.length - 10) + " more" : "") + ".");
+    const by = keepers.map((k) => k.apart()), kept = [...new Set(by.flatMap((y) => y.changed))], big = [...new Set(by.flatMap((y) => y.unknown))]; apart = kept;
+    if (kept.length) notes.push("It also changed what is in " + list(kept.slice(0, 10)) + (kept.length > 10 ? " and " + (kept.length - 10) + " more" : "") + ". An undo does not put that back.");
+    if (big.length) notes.push(list(big.slice(0, 5)) + (big.length > 1 ? " have" : " has") + " too many files to look at: a change there is not told, and an undo does not put it back.");
+    if (moved.size) notes.push(list([...moved].slice(0, 5)) + (moved.size > 1 ? " are links" : " is a link") + " to another place now, not the folder the owner chose, so the script could not use it. Tell the owner.");
+    if (box && box.near && box.near().length) notes.push("It was stopped from reaching " + list(box.near().slice(0, 5)) + ": a script can't reach this computer's own programs or other devices on its network, even with the internet allowed.");
     if (going) notes.push("It is still running: what it changes from now on can't be undone from this chat.");
     return settled;
   };
+  // (For the page: the ones an undo can put back, how many it can't, and the folders it leaves alone.)
+  const filesOf = (changed) => { const back = changed.filter((c) => c.kept); return changed.length || apart.length ? { files: back.slice(0, 50).map((c) => ({ path: c.path, kind: c.kind })), missed: changed.length - back.length, ...(apart.length ? { apart: [...new Set(apart.map((p) => basename(p)))] } : {}) } : null; };
   try {
-    const makeBox = () => (win ? { ok: false, why: "", close() {} } : skillBox({ folder: x.folder, home, platform, dirs: x.dirs(), reads: [root, ...programNeeds(by.program, { home, hidden, platform })], more: allowed, places: places.filter((p) => existsSync(p)), internet: a.internet === true, env: x.env || {}, tmp, shell: x.shell || "", ...(x.boxOpts || {}) }));
+    const makeBox = () => (win ? { ok: false, why: "", close() {} } : skillBox({ folder: x.folder, home, platform, dirs: dirsNow(), reads: [root, ...programNeeds(by.program, { home, hidden, platform })], more: allowedNow(), places: places.filter((p) => existsSync(p)), internet: a.internet === true, env: x.env || {}, tmp, shell: x.shell || "", ...(x.boxOpts || {}) }));
     box = await makeBox();
     if (box.ok) {
       if (out0.length) { const r = await ask(out0, false); if (r.end !== undefined) return r; if (r.no) return no(r.no); if (r.yes) { box.close(); box = await makeBox(); } }
@@ -415,7 +502,7 @@ export async function runSkillScript(a, x) {
     }
     if (kind === "cmd" && !cmdLine(file, given.args)) return no("error: a .bat or .cmd script can't be given these signs: \" % ! ^ & | < > or a new line. Put the text in a file and give it that file.");
 
-    watch([...chosen(), ...allowed]);
+    watch([...chosen(), ...allowedNow()]);
     const words = startWords(kind, by.program, (["bash", "sh", "zsh"].includes(kind) && unixCopy(root, file, tmp)) || file, given.args), command = words.map(shq).join(" ");
     let r = null, stops = [];
     for (let round = 0; ; round++) {
@@ -432,12 +519,11 @@ export async function runSkillScript(a, x) {
       if (ans.end !== undefined) return ans;
       if (ans.no) { r = { ...r, output: seen + "\n\n(It was stopped from opening " + list(stops) + ". " + ans.no + ")" }; break; }
       if (!ans.yes) break;
-      watch(allowed); b.close(); box = await makeBox();
+      watch(allowedNow()); b.close(); box = await makeBox();
       if (!box.ok) { r = { ...r, output: seen + "\n\n(The script could not be started again: " + box.why + ")" }; break; }
     }
     const changed = await settle();
-    // (For the page: the ones an undo can put back, and how many it can't.)
-    const back = changed.filter((c) => c.kept), files = changed.length ? { files: back.slice(0, 50).map((c) => ({ path: c.path, kind: c.kind })), missed: changed.length - back.length } : null;
+    const files = filesOf(changed);
     return { ran: r, notes, changed, ...(files ? { files } : {}), boxed: box.ok, name: f.name, skill: skill.name };
   } finally {
     await settle().catch(() => {}); for (const k of keepers) k.close();
@@ -484,6 +570,8 @@ function wordsOf(command, win) {
   return out;
 }
 const LOOKERS = new Set(["ls", "dir", "stat", "file", "wc", "du", "realpath", "readlink", "basename", "dirname", "sha256sum", "shasum", "md5sum", "md5", "echo", "true", "test", "[", "pwd", "get-childitem", "get-item", "test-path", "get-filehash"]);
+/** (Makes an empty folder, runs nothing: before a document is copied there.) */
+const MAKERS = new Set(["mkdir", "md"]);
 const READERS = new Set(["cat", "head", "tail", "less", "more", "cp", "copy", "grep", "diff", "cmp", "strings", "markitdown", "pdftotext", "pdfinfo", "copy-item", "get-content", "type", "jq", "column", "sort", "uniq", "cut", "nl"]);
 const SET = /^([A-Za-z_]\w*)=(.*)$/s, PSSET = /^\$(?:env:)?([A-Za-z_]\w*)$/i;
 const globRx = (g) => new RegExp("^" + g.replace(/\{([^{}]*)\}/g, (m, t) => "\u0001" + t.split(",").join("\u0002") + "\u0003").replace(/[.+^$()|\\]/g, "\\$&").replace(/\[!/g, "[^").replace(/\*+/g, ".*").replace(/\?/g, ".").replace(/\u0001/g, "(?:").replace(/\u0002/g, "|").replace(/\u0003/g, ")").replace(/[{}]/g, "\\$&") + "$", "i");
@@ -506,7 +594,7 @@ export function skillCommandWhy(command, { store, cwd = "/", home = "", paths = 
   const toks = wordsOf(command, win), vars = new Map([["HOME", home], ["USERPROFILE", home], ["PWD", cwd]]);
   const fill = (w) => { let s = w; for (let i = 0; i < 5 && /[$%]/.test(s); i++) s = s.replace(/\$\{(?:env:)?([A-Za-z_]\w*)(?::?[-=][^}]*)?\}|\$(?:env:)?([A-Za-z_]\w*)|%([A-Za-z_]\w*)%/gi, (m, a1, b1, c1) => { const k = a1 || b1 || c1, v = vars.has(k) ? vars.get(k) : [...vars].find(([n]) => win && n.toLowerCase() === k.toLowerCase())?.[1]; return v === undefined ? m : v; }); return s; };
   const extra = new Set(); let bases = [cwd], touched = false, bare = true;
-  const hits = new Set(), look = (raw0) => {
+  const hits = new Set(), look = (raw0, head = false) => {
     const raw = fill(raw0); if (!raw || raw.length > 4096) return;
     for (const w of new Set([raw, raw.replace(/^[^=]*=/, ""), raw.replace(/^@|^-[A-Za-z]/, "")])) {
       if (!w) continue;
@@ -519,7 +607,7 @@ export function skillCommandWhy(command, { store, cwd = "/", home = "", paths = 
           if (hit) { touched = true; for (const x of files) { const seg = f(x.path).split("/"); if (seg.every((y, i) => { try { return g[i] === undefined || globRx(g[i]).test(y); } catch { return true; } })) hits.add(x.path); } if (g.length <= hit.split("/").length + 1) hits.add(hit); }
           continue;
         }
-        const t = real(full); if (!t && extra.has(b)) continue;
+        const t = real(full); if (!t && (extra.has(b) || w.startsWith("-") || (head && !/[\\/]/.test(w)))) continue; // (an option, or a program's name, is no file unless one has that name)
         if (inRoot(full) || (t && inRoot(t))) { touched = true; hits.add(t || full); continue; }
         const c = existsSync(full) ? copyOf(full) : ""; if (c) { touched = true; hits.add(c); }
       }
@@ -538,19 +626,19 @@ export function skillCommandWhy(command, { store, cwd = "/", home = "", paths = 
   for (const part of parts) {
     let i = 0;
     for (; i < part.length && (SET.test(part[i]) || /^(?:export|declare|local|readonly|set)$/.test(part[i])); i++) { const m = SET.exec(part[i]); if (m) { vars.set(m[1], fill(m[2])); look(m[2]); } }
-    const ps = part[i] && PSSET.exec(part[i]); if (ps && part[i + 1] === "=") { vars.set(ps[1], fill(part.slice(i + 2).join(" "))); part.slice(i + 2).forEach(look); continue; }
+    const ps = part[i] && PSSET.exec(part[i]); if (ps && part[i + 1] === "=") { vars.set(ps[1], fill(part.slice(i + 2).join(" "))); part.slice(i + 2).forEach((w) => look(w)); continue; }
     const rest = part.slice(i); if (!rest.length) continue;
     const head = fill(rest[0]), name = P.basename(head).toLowerCase().replace(/\.exe$/, "");
     if (/^(?:cd|pushd|chdir|set-location|sl)$/.test(name)) { const to = rest.slice(1).find((w) => !/^-/.test(w)); if (to) { const s = fill(to).replace(/^~(?=$|[\\/])/, home || "~"); const next = bases.map((b) => P.resolve(b, s)); if (/[*?[{]/.test(s)) look(to); bases = [...new Set([...bases, ...next, ...next.map((n) => real(n)).filter(Boolean)])].slice(0, 40); if (next.some((n) => inRoot(n) || inRoot(real(n) || n))) touched = true; } continue; }
     heads.push(name);
     // (A folder named first for the names after it: tar -C, git -C, find <folder>.)
     for (const w of rest.slice(1, 40)) for (const b of [...bases]) { const p = P.resolve(b, fill(w).replace(/^(?:-C|--directory=)(?=.)/, "").replace(/^~(?=$|[\\/])/, home || "~")); if (bases.length < 40 && !bases.includes(p) && (holdsRoot(p) || (inRoot(p) && isDir(p))) && f(p) !== "/") { bases.push(p); extra.add(p); } }
-    rest.forEach(look);
-    if (/[\\/]/.test(head) && (READERS.has(name) || LOOKERS.has(name)) && [...hits].some((h) => f(h) === f(real(P.resolve(cwd, head)) || head))) odd = true;
+    rest.forEach((w, k) => look(w, k === 0));
+    if (/[\\/]/.test(head) && (READERS.has(name) || LOOKERS.has(name) || MAKERS.has(name)) && [...hits].some((h) => f(h) === f(real(P.resolve(cwd, head)) || head))) odd = true;
   }
   // (The whole of a folder the skills' folder is in, given to something that runs or copies what it finds.)
   if (!touched) return "";
-  const looksOnly = heads.length > 0 && heads.every((h) => LOOKERS.has(h)), readsOnly = heads.length > 0 && heads.every((h) => LOOKERS.has(h) || READERS.has(h));
+  const looksOnly = heads.length > 0 && heads.every((h) => LOOKERS.has(h)), readsOnly = heads.length > 0 && heads.every((h) => LOOKERS.has(h) || READERS.has(h) || MAKERS.has(h));
   if (looksOnly && !odd && !write) return "";
   // (Bytes of a plain file, shown or copied: each thing named there is a file, and none is one that can be run.)
   const plain = [...hits].filter((h) => !holdsRoot(h) || inRoot(h)), data = plain.length > 0 && plain.every((h) => { const st = lst(h); return !!st && st.isFile() && !looksRunnable(basename(h), headOf(h)); });

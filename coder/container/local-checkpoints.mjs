@@ -151,7 +151,7 @@ export function makeCheckpoints({ root, folder, chat, max = CHECKPOINTS_MAX, pla
     const now = snap(rel, { keep: false });
     if (s.absent || now.absent) return !!(s.absent && now.absent);
     if (now.bad) return false;
-    return s.blob === now.blob;
+    return s.blob === now.blob && !(s.perm && s.mode !== now.mode);
   };
   /**
    * DROPPING OLD CHECKPOINTS' SNAPSHOTS (2026-12-08, Claude Code's: "Discarding an older checkpoint deletes the snapshot files
@@ -202,19 +202,20 @@ export function makeCheckpoints({ root, folder, chat, max = CHECKPOINTS_MAX, pla
     },
     /**
      * A file as it was before something other than a file tool changed it (a skill's script, mate-skill-run.mjs keepBefore), kept in
-     * this turn's checkpoint after the change: `before` is { buf, mode } or { absent: true }. From now on it is tracked. → whether an undo can put it back.
+     * this turn's checkpoint after the change: `before` is { buf, mode } or { absent: true }; `perm`: its permissions were changed, so an undo looks at those too (`sameAs`). From now on it is tracked. → whether an undo can put it back.
      */
     keep(p, before) {
       const e = current(), rel = e ? keyOf(p) : "";
       if (!rel || ownWhy(rel) || !before) return false;
-      if (Object.prototype.hasOwnProperty.call(e.files, rel)) return !e.files[rel].bad;
+      const perms = () => { if (before.perm === true) for (const y of idx.entries) if (y.files[rel] && y.files[rel].blob) y.files[rel].perm = true; };
+      if (Object.prototype.hasOwnProperty.call(e.files, rel)) { perms(); if (before.perm === true) save(); return !e.files[rel].bad; }
       if (before.absent === true) e.files[rel] = { absent: true };
       else {
         if (!Buffer.isBuffer(before.buf) || before.buf.length > SNAPSHOT_MAX) return false;
         const sha = shaOf(before.buf), f = join(blobs, sha), tmp = f + ".tmp";
         try { if (!blobOf(sha)) { writeFileSync(tmp, before.buf, { mode: 0o600 }); renameSync(tmp, f); } } catch { try { unlinkSync(tmp); } catch { /* none */ } return false; }
         if (!Object.prototype.hasOwnProperty.call(idx.first, rel)) idx.first[rel] = sha;
-        e.files[rel] = { blob: sha, mode: before.mode || 0o644 };
+        e.files[rel] = { blob: sha, mode: before.mode || 0o644 }; perms();
       }
       if (!idx.tracked.includes(rel)) idx.tracked.push(rel);
       save();
@@ -240,7 +241,7 @@ export function makeCheckpoints({ root, folder, chat, max = CHECKPOINTS_MAX, pla
           if (ownWhy(rel)) continue;
           const after = nextE && nextE.files[rel] ? nextE.files[rel] : null;
           // (One with no copy, a link or a file too big, is told by its size and time: it was counted as changed in every turn.)
-          if (after) { if (!(s.absent && after.absent) && !(s.blob && after.blob === s.blob) && !(s.bad && after.bad && s.at && s.at === after.at)) changed++; }
+          if (after) { if (!(s.absent && after.absent) && !(s.blob && after.blob === s.blob && !(s.perm && after.mode !== s.mode)) && !(s.bad && after.bad && s.at && s.at === after.at)) changed++; }
           else if (!sameAs(s, rel)) changed++;
         }
         let code = false;
@@ -270,7 +271,7 @@ export function makeCheckpoints({ root, folder, chat, max = CHECKPOINTS_MAX, pla
         if (s.absent) { made.push(rel); continue; }
         const buf = blobOf(s.blob);
         if (!buf) { skip(rel, NO_COPY); continue; }
-        try { putBack(rel, buf, s.mode || 0o644); restored.push(rel); } catch (e) { skip(rel, failWhy(e, "written")); }
+        try { const now = s.perm ? snap(rel, { keep: false }) : null; if (now && now.blob === s.blob) chmodSync(fullOf(rel), s.mode); else putBack(rel, buf, s.mode || 0o644); restored.push(rel); } catch (e) { skip(rel, failWhy(e, "written")); }
       }
       for (const rel of made) {
         if (failed) { kept.push(rel); continue; }
