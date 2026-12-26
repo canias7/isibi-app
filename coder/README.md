@@ -5158,7 +5158,7 @@ of 1 MB, so any stretch can be asked for (`Range`).
 - **A search** opens messages one by one, at most 10,000 (or 8 MB) for one question; the page asks on from `next`.
 
 **@ calls the writer's own Mates only**, by the names they gave them; `@Coder` is only text. The Mate gets the message and those before it in its chain
-of replies (at most 20), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
+of replies (at most 20, and at most `askMax` characters: the start is left out and that is said; at most three Mates for one message), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
 chat. In that Mate chat, a Premium reader sees "Part of a private conversation" in place of the others' lines (`withoutLines`).
 
 | File | What it does |
@@ -5171,7 +5171,7 @@ chat. In that Mate chat, a Premium reader sees "Part of a private conversation" 
 | `src/messages-notify.mjs` | who is told of what; do not disturb |
 | `public/messages.js`, `public/messages.css` | the place, its list, the chat |
 
-Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs` (scripted answers, no AI call). The guide's part is in
+Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs`, `test/hunt-5-*.test.mjs` (every limit, and what was found on 2026-12-26; scripted answers, no AI call). The guide's part is in
 `docs.html` in a comment, to be shown when it is turned on.
 
 **What it costs in a month**, by Cloudflare's price pages read on 2026-12-25
