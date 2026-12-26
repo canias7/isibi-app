@@ -359,7 +359,9 @@ export async function webhook(request, env, { fetchFn = fetch, now = Date.now() 
     if (!/^cus_\w{1,60}$/.test(String(customer))) return say(200);
     const c = await stripe(env, "GET", "/customers/" + customer, null, o), uid = c && c.metadata && String(c.metadata.uid || "");
     // (A team's customer: src/team-stripe.mjs.)
-    if (c && !c.deleted && c.metadata && c.metadata.team) return say(200, (await teamNews(env, String(c.metadata.team), customer, String(ev.id), o)) ? { again: true } : {});
+    // (Deleted at Stripe it has no mark left: the news itself says whose it was, and `teamNews` looks whether it was that team's.)
+    const mark = c && (c.deleted ? x.metadata : c.metadata);
+    if (mark && mark.team) return say(200, (await teamNews(env, String(mark.team), customer, String(ev.id), o)) ? { again: true } : {});
     if (!uid || !/^[\w-]{1,100}$/.test(uid) || c.deleted) return say(200);
     const who = await account(env, uid, "who");
     if (who.customer !== customer) return say(200);

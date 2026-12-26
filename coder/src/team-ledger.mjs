@@ -460,7 +460,7 @@ const OPS = {
   // (A person deleted their own account: the team keeps the work, not who they were.)
   forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) { const was = p.email; Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); if (was) { s.invites = s.invites.filter((i) => i.email !== was); for (const x of s.log) if (x.to === was) x.to = p.uid; } } return { ok: true }; },
   who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), here: taken(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "" }; },
-  customer: (s, a) => { if (!s.bill.customer) s.bill.customer = String(a.id || ""); return { ok: true, customer: s.bill.customer }; },
+  customer: (s, a) => { if (!s.bill.customer || (a.was && a.was === s.bill.customer)) s.bill.customer = String(a.id || ""); return { ok: true, customer: s.bill.customer }; },
   seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),
   // (One change of the paid seats at a time.)
   lock: (s, a, now) => { if (s.bill.lock && now - s.bill.lock < 60_000 && !a.off) return no("busy"); s.bill.lock = a.off ? 0 : now; return { ok: true }; },

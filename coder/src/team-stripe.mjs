@@ -67,11 +67,13 @@ export async function pushSeats(env, id, uid = "") {
   const r = await team(env, id, "seats", { uid });
   for (let i = 0; i < r.seats.length; i += 10) await Promise.all(r.seats.slice(i, i + 10).map((s) => account(env, s.place, "seat", { sub: s.sub, full: s.full, part: s.part, gifts: s.gifts, free: r.free && s.on })));
 }
+/** (A customer deleted at Stripe, its subscriptions with it: nothing can be sold to that one again, and nothing is left to end.) */
+const customerGone = (env, customer, o) => stripe(env, "GET", "/customers/" + customer, null, o).then((c) => c.deleted === true, (e) => { if (e.status === 404) return true; throw e; });
 /** The team's record made the same as Stripe's truth now, and every seat with it. */
 export async function reconcileTeam(env, id, { fetchFn = fetch } = {}) {
   const { seq, customer } = await team(env, id, "seq");
   if (!customer) return false;
-  const t = await teamTruth(env, customer, { fetchFn });
+  const t = await teamTruth(env, customer, { fetchFn }).catch(async (e) => { if (e.status === 404 && (await customerGone(env, customer, { fetchFn }))) return { sub: null, packs: [] }; throw e; });
   await team(env, id, "apply", { seq, customer, sub: t.sub, packs: t.packs });
   await pushSeats(env, id);
   if (t.refundedSub) await stripe(env, "DELETE", "/subscriptions/" + t.refundedSub, null, { fetchFn }).catch((e) => { if (e.status !== 404) throw e; });
@@ -148,10 +150,10 @@ export const costNow = (sub, paid, n, now) => Math.max(0, Math.round((teamCents(
 
 const pricesRight = async (env, every, o) => { const P = pricesOf(env); return (await Promise.all(KINDS.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o)))).every(Boolean); };
 async function customerOf(env, id, email, o) {
-  const w = await team(env, id, "who");
-  if (w.customer) return w.customer;
-  const c = await stripe(env, "POST", "/customers", { email: email || undefined, name: w.name || undefined, metadata: { team: id } }, { ...o, once: "team-customer-" + id });
-  return (await team(env, id, "customer", { id: c.id })).customer;
+  const w = await team(env, id, "who"), had = w.customer;
+  if (had && !(await customerGone(env, had, o))) return had;
+  const c = await stripe(env, "POST", "/customers", { email: email || undefined, name: w.name || undefined, metadata: { team: id } }, { ...o, once: "team-customer-" + id + (had ? "-" + had : "") });
+  return (await team(env, id, "customer", { id: c.id, was: had })).customer;
 }
 /** A page to pay on: { url } or { why }. `kind`: "team" (`every`: "month" or "year") or "pack" (`uid`: for whom). */
 export async function teamCheckout(env, id, { by, kind, every = "month", uid = "", cents = 0, email, app, origin, again = false }, { fetchFn = fetch, now = Date.now() } = {}) {
@@ -200,7 +202,8 @@ export async function teamBills(env, id, { fetchFn = fetch } = {}) {
 }
 /** Not renewed (it runs to its paid end, then it is read only), or renewed after all. */
 export async function teamRenew(env, id, on, { fetchFn = fetch } = {}) {
-  const { sub } = await team(env, id, "who");
+  const { sub, customer } = await team(env, id, "who");
+  if (sub && customer && (await customerGone(env, customer, { fetchFn }))) { await reconcileTeam(env, id, { fetchFn }); return { why: "none" }; }
   if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
   if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) await stripe(env, "DELETE", "/subscriptions/" + sub.id, null, { fetchFn });
   else await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn });
@@ -210,8 +213,8 @@ export async function teamRenew(env, id, on, { fetchFn = fetch } = {}) {
 /** The team is being deleted: nobody is charged for it again. Throws when Stripe can't be told, and then nothing is deleted. */
 export async function closeTeam(env, id, { fetchFn = fetch } = {}) {
   const { customer } = await team(env, id, "who");
-  if (!customer) return;
   const o = { fetchFn };
+  if (!customer || (await customerGone(env, customer, o))) return;
   for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; });
   for (const s of await all(env, "/subscriptions", { customer }, o)) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await stripe(env, "DELETE", "/subscriptions/" + s.id, null, o).catch((e) => { if (e.status !== 404) throw e; });
 }
