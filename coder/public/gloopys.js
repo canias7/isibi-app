@@ -136,7 +136,7 @@
       const fits = (g) => !q || [nameOf(g), g.last, g.job].some((t) => String(t || '').toLowerCase().includes(q));
       const all = listed(), rest = [...all.filter(fits), ...(MG && !S.glOff ? MG.rows(q) : [])].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       const on = (g) => (g.id === cur ? ' aria-current="true"' : '');
-      const html = rest.map((g) => (g.group ? MG.row(g) : '<div class="gls-one"><button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(24, faceOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span>' + (lineOf(g) === 'Say hello' ? '' : '<em>' + esc(lineOf(g)) + '</em>') + '</span></button><button type="button" class="gls-ib gls-more" data-more="' + esc(g.id) + '" aria-label="Options for ' + esc(nameOf(g)) + '" aria-haspopup="menu">' + svg(I.more, 18, 2.8) + '</button></div>')).join('') +
+      const html = rest.map((g) => (g.group ? MG.row(g) : '<div class="gls-one"><button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(24, faceOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span>' + (lineOf(g) === 'Say hello' ? '' : '<em' + (lineOf(g) === 'Needs your OK' ? ' class="is-ok"' : '') + '>' + esc(lineOf(g)) + '</em>') + '</span></button><button type="button" class="gls-ib gls-more" data-more="' + esc(g.id) + '" aria-label="Options for ' + esc(nameOf(g)) + '" aria-haspopup="menu">' + svg(I.more, 18, 2.8) + '</button></div>')).join('') +
         (!rest.length ? '<p class="gls-none">No Mates yet. Press + to make your first one.</p>' : '');
       if (sd.recents._gls === html && sd.recents._gfHtml === null) return;
       const at = sd.recents.contains(document.activeElement) ? document.activeElement.dataset || {} : {}, had = at.gl || at.more || '', key = at.more ? 'more' : 'gl';
@@ -249,18 +249,22 @@
     // ── THE CHAT'S BAR ──
     function state() {
       if (S.glOff) return '';
-      if (S.running || (S.sending && S.project && S.sendingFor === S.project.id)) return X.asks && X.asks() ? 'Waiting for you' : 'Working';
+      if (S.running || (S.sending && S.project && S.sendingFor === S.project.id)) return X.asks && X.asks() ? 'Waiting for you' : 'Working on it…';
       if (S.project && X.waits(S.project)) return 'Waiting for you';
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
     }
     function head() {
       const p = cur(), U = PHU();
       if (home() || first()) return '<div class="cd-head gls-top"><button type="button" class="gf-rb" id="cdMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg></button><button type="button" class="gf-rb" data-gl-plus aria-label="New Mate or group">' + ic('plus', 22) + '</button></div>';
-      if (U) return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + U.ic('back', 25, 2.2) + '</button>' + (p ? fig(32, faceOf(p)) + '<span class="ph-who"><b>' + esc(nowName()) + '</b><small role="status">' + (S.project ? state() : '') + '</small></span><button type="button" class="ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 23, 2.6) + '</button>' : '') + '</div>';
+      // (Its figure, name and state in a pill that floats over the chat, 2026-12-26; its whole face opens Edit on a computer, … does on a phone.)
+      const say = '<small role="status">' + (S.project ? state() : '') + '</small>';
+      if (U) return '<div class="cd-head gls-head"><button type="button" class="gf-rb" id="cdMenu" aria-label="Menu">' + U.ic('menu', 22, 1.8) + '</button>' + (p ? '<span class="ph-who gls-chip">' + fig(30, faceOf(p)) + '<span><b>' + esc(nowName()) + '</b>' + say + '</span></span><button type="button" class="gf-rb ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 22, 2.6) + '</button>' : '') + '</div>';
       return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Your Mates">☰</button>' +
-        (p ? '<button type="button" class="gls-me" data-gl-edit data-tip="Name, icon and job" aria-label="' + esc(nowName()) + ': change its name, icon or job">' + fig(28, faceOf(p)) + '<b>' + esc(nowName()) + '</b></button><small role="status">' + (S.project ? state() : '') + '</small>' : '<small></small>') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
-        (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 17) + '</button>' : '') + '</div>';
+        (p ? '<div class="gls-chip">' + fig(28, faceOf(p)) + '<span><button type="button" class="gls-me" data-gl-edit data-tip="Name, icon, color and job" aria-label="' + esc(nowName()) + ': change its name, icon, color or job"><b>' + esc(nowName()) + '</b></button>' + say + '</span></div>' : '') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
+        (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gf-rb gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 21) + '</button>' : '') + '</div>';
     }
+    /** While it works: three dots in a bubble, and beside them the step that runs now, if one does. (`h`: coder.js's own line.) */
+    const dots = (h, step) => (/>Waiting for you</.test(h) ? '' : h.replace('cd-status"', 'cd-status gls-dots' + (step ? '' : ' is-bare') + '"').replace('<span class="cd-spin" aria-hidden="true"></span>', '<span class="mg-dotsb" aria-hidden="true"><i></i><i></i><i></i></span>'));
     // ── WHERE IT RUNS ── on the empty screen a button with a menu, on a computer; once something is said, the plain label. A phone has none.
     const RUN = () => window.gfRunsOn || {}, noLocal = () => (LOCAL() ? '' : !RUN().desktop ? 'Only in the desktop apps' : window.gfMateOldApp === false ? 'Not on yet' : 'Update the app to use this');
     let moving = false, whErr = '';
@@ -654,7 +658,7 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     // WHO SAID IT (2026-12-25), as in Coder's chat: on a computer the Mate's own figure left of the first bubble of each answer and the
     // person's picture right of theirs; on a phone no pictures, a small name over the first bubble of each turn instead.
-    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made)[ "]/;
+    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|gls-dots)[ "]/;
     const myName = () => (window.gfHello && window.gfHello.first()) || 'You';
     function sides(out, me) {
       const ph = PHU(), res = []; let who = '';
@@ -672,6 +676,6 @@
     }
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { home, menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
+    return { home, menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();

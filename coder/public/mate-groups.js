@@ -4,7 +4,7 @@
 // which answers the same requests (window.gfLocalGroups).
 (function () {
   const svg = (d, s, w) => '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.9) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
-  const I = { plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 5l-7 7 7 7"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', send: '<path d="M12 19V6M6 11l6-6 6 6"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', doc: '<path d="M7 3h7l5 5v13H7zM14 3v5h5"/>' };
+  const I = { menu: '<path d="M4 9h16M4 15h10"/>', cloud: '<path d="M7 18.500h10a4.200 4.200 0 0 0 .4-8.400A6 6 0 0 0 6 9.500a4.500 4.500 0 0 0 1 9z"/>', pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 5l-7 7 7 7"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', send: '<path d="M12 19V6M6 11l6-6 6 6"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', doc: '<path d="M7 3h7l5 5v13H7zM14 3v5h5"/>' };
   const STOP = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>';
   const isGroup = (id) => /^group-[0-9a-f]{12}$/.test(String(id || ''));
   const HELD = { busy: 'Waiting: another chat is using the computer.', offline: 'Its computer is off right now. Your message is kept and goes out by itself.', full: 'All computers are in use. Your message is kept and goes out by itself.' };
@@ -30,7 +30,7 @@
     }
     const lineOf = (g) => (g.needs ? g.needs + ' needs you' : g.working ? g.working + ' is working…' : g.last || g.members.map(nameOf).join(', '));
     const fits = (g, q) => !q || [g.name, g.last, ...g.members.map(nameOf)].some((t) => String(t || '').toLowerCase().includes(q));
-    const row = (g) => '<button type="button" class="gls-bot mg-rowb" data-gl="' + esc(g.id) + '"' + (V && V.id === g.id ? ' aria-current="true"' : '') + '>' + stack(g) + '<span class="gls-who"><span><b>' + esc(g.name) + '</b><small>' + esc(short(g.at)) + '</small></span><em>' + esc(lineOf(g)) + '</em></span></button>';
+    const row = (g) => '<button type="button" class="gls-bot mg-rowb" data-gl="' + esc(g.id) + '"' + (V && V.id === g.id ? ' aria-current="true"' : '') + '>' + stack(g) + '<span class="gls-who"><span><b>' + esc(g.name) + '</b><small>' + esc(short(g.at)) + '</small></span><em' + (g.needs ? ' class="is-ok"' : '') + '>' + esc(lineOf(g)) + '</em></span></button>';
 
     // ── THE + : a new Mate, or a new group ──
     function plus(newMate) {
@@ -103,9 +103,9 @@
       const g = known || rowOf(id) || { id, name: 'Group', members: [] }, d = drafts.get(id) || {}, el = document.createElement('section');
       el.className = 'mg'; el.setAttribute('aria-label', g.name);
       V = { id, el, g: { events: null, queue: [], ...g }, under: S.project && S.project.id, local: g.where === 'local', files: d.files || [], reply: d.reply || null, sending: false, err: '', stick: true };
-      el.innerHTML = '<header class="mg-head"><button type="button" class="mg-back" aria-label="Back to your Mates">' + svg(I.back, 22, 2.200) + '</button><button type="button" class="mg-t" data-tip="Name and members"></button><button type="button" class="mg-dots" aria-label="Name and members" data-tip="Name and members">' + svg(I.dots, 22, 3) + '</button></header>' +
+      el.innerHTML = '<header class="mg-head"><button type="button" class="gf-rb mg-back" aria-label="Menu">' + svg(I.menu, 22, 1.8) + '</button><button type="button" class="mg-t gls-chip" data-tip="Name and members"></button><button type="button" class="gf-rb mg-dots" aria-label="Name and members" data-tip="Name and members">' + svg(I.dots, 22, 3.6) + '</button></header>' +
         '<div class="mg-log cd-log" role="log" aria-live="polite" tabindex="-1"><div class="mg-thread cd-thread"></div></div>' +
-        '<div class="mg-foot"><div class="mg-at" role="listbox" aria-label="Mates in this group" hidden></div><div class="mg-above"></div><form class="mg-box" novalidate><div class="mg-files"></div><button type="button" class="mg-b" data-b="file" aria-label="Attach a file" data-tip="Attach a file or a picture">' + svg(I.plus, 20) + '</button><input type="file" multiple hidden><textarea id="mgIn" rows="1" placeholder="Message the group" aria-label="Message the group"></textarea><button type="button" class="mg-b" data-b="mic" aria-label="Dictate" aria-pressed="false" data-tip="Dictate">' + svg(I.mic, 19) + '</button><button type="submit" class="mg-go" aria-label="Send"></button></form></div>';
+        '<div class="mg-foot"><div class="mg-at" role="listbox" aria-label="Mates in this group" hidden></div><div class="mg-above"></div><form class="mg-box" novalidate><div class="mg-files"></div><button type="button" class="mg-b" data-b="file" aria-label="Attach a file" data-tip="Attach a file or a picture">' + svg(I.plus, 21) + '</button><input type="file" multiple hidden><textarea id="mgIn" rows="1" placeholder="Message the group" aria-label="Message the group"></textarea><button type="button" class="mg-b" data-b="mic" aria-label="Dictate" aria-pressed="false" data-tip="Dictate">' + svg(I.mic, 21) + '</button><button type="submit" class="mg-go" aria-label="Send"></button></form><div class="gls-wh">' + svg(V.local ? I.pc : I.cloud, 15) + (V.local ? 'Local' : 'Cloud') + '</div></div>';
       S.root.append(el); S.root.classList.add('has-mg');
       const box = $('#mgIn'); box.value = d.text || '';
       $('.mg-back').onclick = () => window.dispatchEvent(new CustomEvent('gf:side', { detail: true }));
@@ -148,7 +148,7 @@
       const g = V.g, ev = g.events, out = []; let who = '', last = 0;
       if (!ev) return V.lost ? '<p class="gls-time" role="alert">This group could not be read. Check your connection. <button type="button" class="gls-link" data-again>Try again</button></p>' : '<p class="gls-time" role="status">Loading…</p>';
       if (!ev.length && !V.wait) out.push('<div class="mg-hi">' + (g.members || []).map((m) => fig(52, shapeOf(m))).join('') + '<h2>' + esc(g.name) + '</h2><p>Write to them all. The one that fits answers; type @ to choose.</p></div>');
-      const its = (by, inner, extra) => { const m = member(by), first = who !== by; who = by; out.push('<div class="mg-row' + (first ? ' is-first' : '') + (extra || '') + '"><span class="mg-face">' + fig(26, shapeOf(m)) + '</span><div class="mg-col">' + (first ? '<small class="mg-name">' + esc(m.name) + '</small>' : '') + inner + '</div></div>'); };
+      const its = (by, inner, extra) => { const m = member(by), first = who !== by; who = by; out.push('<div class="mg-row' + (first ? ' is-first' : '') + (extra || '') + '"><span class="mg-face">' + fig(28, shapeOf(m)) + '</span><div class="mg-col">' + (first ? '<small class="mg-name">' + esc(m.name) + '</small>' : '') + inner + '</div></div>'); };
       const mine = (h) => { if (PHONE() && who !== 'you') out.push('<p class="gls-nm is-you">' + esc((window.gfHello && window.gfHello.first()) || 'You') + '</p>'); who = 'you'; out.push(h); };
       const line = (t) => { who = ''; out.push('<p class="gls-time mg-line">' + t + '</p>'); };
       const lastNeed = (e) => !ev.some((x) => x !== e && x.at > e.at && x.by === e.by && ['need', 'said'].includes(x.type));
@@ -185,7 +185,7 @@
     // ── THE BOX ──
     const grow = () => { const b = $('#mgIn'); b.style.height = 'auto'; b.style.height = Math.min(160, b.scrollHeight) + 'px'; };
     function go() {
-      const b = $('.mg-go'), stopIt = active() && !$('#mgIn').value.trim() && !V.files.length, k = stopIt ? 'stop' : 'send'; if (b._k !== k) { b._k = k; b.innerHTML = stopIt ? STOP : svg(I.send, 18, 2.400); b.setAttribute('aria-label', stopIt ? 'Stop' : 'Send'); b.dataset.tip = stopIt ? 'Stop them all' : 'Send'; }
+      const b = $('.mg-go'), stopIt = active() && !$('#mgIn').value.trim() && !V.files.length, k = stopIt ? 'stop' : 'send'; if (b._k !== k) { b._k = k; b.innerHTML = stopIt ? STOP : svg(I.send, 21, 2); b.setAttribute('aria-label', stopIt ? 'Stop' : 'Send'); b.dataset.tip = stopIt ? 'Stop them all' : 'Send'; }
       b.disabled = !!V.gone || V.sending || V.files.some((f) => f.up) || (!stopIt && !$('#mgIn').value.trim() && !V.files.length);
     }
     function foot() {

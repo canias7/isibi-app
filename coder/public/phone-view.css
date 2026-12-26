@@ -110,7 +110,7 @@ html.ph .gf-tab:hover { background: none; }
 html.ph .gf-tab.on { background: var(--ph-tab); }
 html.ph .gf-tab .gf-av, html.ph .gf-tab .gf-av svg, html.ph .gf-tab > svg { width: 27px; height: 27px; }
 /* (The home leaves them their room under its box; its white goes behind the phone's own bars too.) */
-html.ph body:has(#gfGloopyApp.gls-home:not([hidden])) { background: var(--ph-top); }
+html.ph body:has(#gfGloopyApp.gls:not([hidden])) { background: var(--ph-top); }
 html.ph :is(.ph-home, #gfGloopyApp) { --ph-room: calc(var(--ph-tabs) + 62px - env(safe-area-inset-bottom, 0px)); }
 html.ph.ph-keys :is(.ph-home, #gfGloopyApp) { --ph-room: 10px; }
 html.ph:has(.gf-rail .gf-tab[data-agent="gloopy"]:not([hidden])) #gfGloopyApp.gls:not(.gls-home) .cd-composewrap { margin-bottom: 0; padding-bottom: var(--ph-room); }
@@ -119,12 +119,12 @@ html.ph #gfGloopyApp.gls.gls-home .cd { display: flex; flex-direction: column; b
 html.ph #gfGloopyApp.gls.gls-home { background: var(--ph-top); }
 html.ph #gfGloopyApp.gls.gls-home .cd-log { flex: 1 0 auto; margin: 0; padding: 12px 16px; display: flex; flex-direction: column; justify-content: center; }
 html.ph #gfGloopyApp.gls.gls-home .gls-bare { box-sizing: border-box; width: 100%; margin: auto; padding: 0; }
-html.ph #gfGloopyApp.gls.gls-home .cd-composewrap { margin: 0 auto; padding-bottom: var(--ph-room); }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-composewrap { margin: 0 auto; padding-bottom: var(--ph-room); }
 html.ph .gls-home .gls-hi { margin-bottom: 20px; }
 html.ph #gfGloopyApp.gls .gls-line { font-size: 26px; }
-html.ph #gfGloopyApp.gls.gls-home .cd-compose { min-height: 58px; border-radius: 30px; }
-html.ph #gfGloopyApp.gls.gls-home .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send) { width: 40px; height: 40px; }
-html.ph #gfGloopyApp.gls.gls-home .cd-compose > textarea { font-size: 18px !important; }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose { min-height: 58px; border-radius: 30px; }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send) { width: 40px; height: 40px; }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > textarea { font-size: 18px !important; }
 html.ph #gfApp .ph-home > .cd-head-min { padding: 4px 16px; border: 0; }
 html.ph #gfApp .cd.ph-home { box-sizing: border-box; padding-bottom: var(--ph-room); }
 
@@ -144,15 +144,21 @@ html.ph #gfApp .cd.ph-home { box-sizing: border-box; padding-bottom: var(--ph-ro
 .ph-veil button:focus-visible, html.ph #phNav button:focus-visible, html.ph .gf-tab:focus-visible, html.ph .ph-row:focus-visible, .ph-dots:focus-visible, .ph-mini:focus-visible, .ph-scr button:focus-visible { outline: 2px solid var(--ph-tx); outline-offset: -2px; }
 
 /* ── A chat's bar ── */
-html.ph .gf-app .cd-head, html.ph #gfGloopyApp.gls .gls-head { box-sizing: border-box; height: auto; min-height: 56px; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; }
+html.ph .gf-app .cd-head { box-sizing: border-box; height: auto; min-height: 56px; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; }
 html.ph .gf-app .cd-head-min { border-bottom: 1px solid var(--ph-ln); }
 html.ph .gf-app .cd-menu, .ph-dots { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 html.ph .gf-app .cd-head > .cd-cl-av { margin: 0; }
 html.ph .gf-app .cd-head > .cd-title-edit { flex: 1; min-width: 0; }
 html.ph .gf-app .cd-head .cd-title-in { width: 100%; box-sizing: border-box; font-size: 16px; }
 .ph-who { flex: 1; min-width: 0; }
-.ph-who > b, #gfGloopyApp.gls .gls-head .ph-who > b { display: block; font: 600 16px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-who > small, #gfGloopyApp.gls .gls-head .ph-who > small { display: flex; align-items: center; gap: 5px; min-width: 0; font: 13px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); }
+/* (With a Mate or a group: the menu, a pill in the middle and …, floating over the messages.) */
+html.ph #gfGloopyApp.gls .cd-head.gls-head:not(.gls-top), html.ph #gfGloopyApp .mg-head { height: 58px; min-height: 0; padding: 4px 16px 0; gap: 12px; align-items: flex-start; justify-content: space-between; }
+html.ph #gfGloopyApp.gls .gls-head:not(.gls-top) + .cd-log { margin-top: -58px; padding-top: 74px; scroll-padding-top: 74px; } html.ph .mg-t { max-width: calc(100% - 116px); }
+html.ph #gfGloopyApp.gls .gls-head > .gf-rb, html.ph #gfGloopyApp .mg-head > .gf-rb { flex: none; width: 46px; height: 46px; border: 1px solid var(--ph-rl); background: var(--ph-top); color: var(--ph-tx); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); }
+html.ph #gfGloopyApp.gls .gls-head > .gls-chip { flex: 0 1 auto; height: 46px; padding: 0 18px 0 10px; border-radius: 24px; }
+html.ph #gfGloopyApp.gls .cd-ai, html.ph #gfGloopyApp.gls .cd-user > .cd-bubble { font-size: 16.5px; }
+.ph-who > b { display: block; font: 600 16px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-who > small { display: flex; align-items: center; gap: 5px; min-width: 0; font: 13px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); }
 
 /* ── Mate's live picture: small at the top of its chat, then the whole screen ── */
 .ph-mini { flex: none; position: relative; display: block; height: 158px; margin: 12px 14px 0; padding: 0; border: 1px solid var(--ph-ln); border-radius: 16px; overflow: hidden; background: var(--ph-bx); cursor: pointer; }
