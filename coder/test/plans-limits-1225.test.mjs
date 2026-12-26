@@ -27,10 +27,10 @@ async function buy(t, what = plan("pro"), me = t.me) { const r = await me("/chec
 const use = async (t, share, plan_ = "pro", uid = "u1") => { const cents = PLANS.find((p) => p.id === plan_).cents, id = "x" + Math.random(); await account(t.env, uid, "open", { id, est: 1 }); await account(t.env, uid, "close", { id, ticks: cents * 1e8 * share }); };
 
 test("every price, by the month and the year; a year is ten months; each sold at the price the page shows", async () => {
-  const want = { pro: ["$20", "$200", 2000, 20000], max: ["$100", "$1,000", 10000, 100000], ultra: ["$200", "$2,000", 20000, 200000] };
+  const want = { pro: ["$20", "$200", 2000, 20000], max: ["$100", "$1,000", 10000, 100000], ultra: ["$200", "$2,000", 20000, 200000], ultramax: ["$500", "$5,000", 50000, 500000] };
   const t = setup(), v = (await t.me("")).d; assert.equal(v.save, 17); assert.deepEqual(v.plans.map((p) => p.id), Object.keys(want));
   for (const p of v.plans) { assert.deepEqual([p.price.month, p.price.year], want[p.id].slice(0, 2)); assert.deepEqual(EVERY.map((e) => priceOf(p.id, e)), want[p.id].slice(2)); }
-  assert.deepEqual([v.team.price.month, v.team.price.year, v.team.most], ["$100", "$1,000", 100]);
+  assert.deepEqual([v.team.price.month, v.team.price.year, v.team.most], ["$150", "$1,500", 100]);
   let i = 0;
   for (const p of PLANS) for (const e of EVERY) { const uid = "b" + i++, me = t.as(uid, uid + "@x.test"), c = await buy(t, plan(p.id, e), me); assert.equal(c.amount, priceOf(p.id, e)); const m = (await me("")).d; assert.equal(m.state, "active"); assert.deepEqual([m.plan.id, m.plan.every], [p.id, e]); }
 });
@@ -66,13 +66,13 @@ test("packs: the most a month from $10 to $200, to the cent, and never one more 
   assert.equal(t.S.charges.filter((c) => c.amount === 1000).length, 2);
 });
 
-test("80% says so, 100% stops new work, a week's part stops at two fifths; what is running is not cut", async () => {
+test("80% says so, 100% of the month stops new work; nothing is counted by the week", async () => {
   const t = setup(); await buy(t); const v = async () => (await t.me("")).d, stop = () => gate(t.env, "u1", "a@x.test");
-  await use(t, PLAN.weekShare * 0.79); assert.equal((await v()).week.used, 79); assert.equal((await v()).notice, 80);
-  await use(t, PLAN.weekShare * 0.015); assert.equal((await v()).week.used, 80); assert.equal(await stop(), null);
-  await use(t, PLAN.weekShare * 0.19); assert.equal((await v()).week.used, 99); assert.equal(await stop(), null);
-  await use(t, PLAN.weekShare * 0.006); const x = await v(); assert.equal(x.week.used, 100); assert.equal(x.stopped.which, "week"); assert.equal((await stop()).status, 402);
-  assert.ok(x.month.used >= 39 && x.month.used <= 41, "the month is not gone: " + x.month.used);
+  await use(t, 0.79); assert.equal((await v()).month.used, 79); assert.equal((await v()).notice, 80);
+  await use(t, 0.015); assert.equal((await v()).month.used, 80); assert.equal(await stop(), null);
+  await use(t, 0.19); assert.equal((await v()).month.used, 99); assert.equal(await stop(), null);
+  await use(t, 0.006); const x = await v(); assert.equal(x.month.used, 100); assert.equal(x.stopped.which, "month"); assert.equal((await stop()).status, 402);
+  assert.equal(x.week, undefined); assert.equal(x.split.mates + x.split.coder, 100);
   assert.ok(!/\$|token|cost/i.test(x.stopped.words.replace(/\$\d+/g, "")), x.stopped.words);
 });
 

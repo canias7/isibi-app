@@ -14,7 +14,6 @@ export const TICKS = 10_000_000_000;
 export const dollars = (n) => Math.round(n * TICKS);
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
-export const WEEK_MS = 7 * DAY_MS;
 
 /**
  * WHAT WE KEEP of a price for ourselves, as a share of it (0.25: a quarter): the rest is the AI use it holds. 0 while testing: a $20
@@ -34,6 +33,7 @@ export const PLANS = Object.freeze([
   { id: "pro", name: "Pro", cents: 2000, times: 1, head: "For everyday work", about: "Coder and your Mates together.", use: "Usage for everyday work" },
   { id: "max", name: "Max", cents: 10000, times: 5, head: "For heavy work", about: "When you use it most of the day.", best: true },
   { id: "ultra", name: "Ultra", cents: 20000, times: 10, head: "For all day, every day", about: "When you never want to stop." },
+  { id: "ultramax", name: "Ultra Max", cents: 50000, times: 25, head: "For the biggest projects", about: "When you run many things at once." },
 ].map(Object.freeze));
 /** What every plan gives, the same for all, in the order its card lists it ([the name in bold, the rest]). Only what is really there. */
 export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mates", "do tasks for you"], ["Screen control", "uses your computer"]]);
@@ -41,21 +41,25 @@ export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["M
 export const SCREEN_CONTROL_SHOWN = false;
 export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
 /**
- * THE TEAM PLAN. Its seats, the smallest first: Standard, and Premium in two sizes, which differ in use alone. `sees` is the one thing more a
- * Premium seat has, as its card says it. `cents`: a month for one person; `times`: the use, as so
- * many times the first personal plan's. `owner`: the seat of whoever makes the team, so a team starts at that seat's price. `maxPeople`: the
- * owner included; more than that is Custom. Whether a team can be
+ * THE TEAM PLAN. Its seats, the smallest first: Standard holds the use of Pro, Premium that of Max. `cents`: a month for one person; `times`:
+ * the use, as so many times the first personal plan's. `owner`: the seat of whoever makes the team, its admin. `start`: the seats the smallest
+ * team pays for: the admin's and one Standard. `maxPeople`: the admin included; more than that is Custom. `old`: kinds no longer sold; a
+ * record that has one goes on as it is (its price's name stays in STRIPE_PRICES while a team pays it). Whether a team can be
  * made: teamsOn below (until then its card says "Coming soon" and shows only its prices).
- * `endsPersonal`: whoever pays for a team and has a personal plan has that ended then, and what is left of it credited (false: both go on).
+ * `endsPersonal`: whoever pays for a team and has a personal plan has that ended then, and what is left of it credited (false: both go on,
+ * paid apart).
  * `gives`: what its card lists then; `strong`: the one in bold.
  */
 export const TEAM = Object.freeze({
-  owner: "premium", maxPeople: 100, endsPersonal: true,
-  seats: Object.freeze([{ id: "standard", name: "Standard", cents: 3000, times: 1.5 }, { id: "premium", name: "Premium", cents: 10000, times: 5, sees: "sees what Standard seats asked the AI" }, { id: "premium_plus", name: "Premium", cents: 20000, times: 10, sees: "sees what Standard seats asked the AI" }].map(Object.freeze)),
+  owner: "premium", start: Object.freeze({ standard: 1, premium: 1 }), maxPeople: 100, endsPersonal: false,
+  seats: Object.freeze([{ id: "standard", name: "Standard", cents: 2500, times: 1 }, { id: "premium", name: "Premium", cents: 12500, times: 5 }].map(Object.freeze)),
+  old: Object.freeze([{ id: "premium_plus", name: "Premium", cents: 20000, times: 10 }].map(Object.freeze)),
   strong: "Secure workspace with SAML SSO and MFA",
   gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]),
 });
-export const seatBy = (id) => TEAM.seats.find((x) => x.id === id) || null;
+export const seatBy = (id) => [...TEAM.seats, ...TEAM.old].find((x) => x.id === id) || null;
+/** What the smallest team pays, in cents before tax. */
+export const teamStart = (every = "month") => priceFor(TEAM.seats.reduce((a, x) => a + (TEAM.start[x.id] || 0) * x.cents, 0), every);
 
 export const EVERY = Object.freeze(["month", "year"]);
 export const planBy = (id) => PLANS.find((p) => p.id === id) || null;
@@ -75,8 +79,6 @@ export function moveOf(from, to) {
 
 /** The limits and the packs: the same for every plan. */
 export const PLAN = Object.freeze({
-  /** The softer weekly part: at most this much of the month's in any one week, so a month is never gone in a day. */
-  weekShare: 0.4,
   /** A pack of more use: what it costs. Packs don't end. */
   packCents: 1000,
   /** The most a person may set as their monthly spending on packs. */
@@ -93,11 +95,11 @@ export const PLAN = Object.freeze({
 
 /**
  * What the payment account gives (values are never in the code). STRIPE_PRICES holds the ids of its prices, by name, in one line:
- * pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…
+ * pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, ultramax_month=…, ultramax_year=…, pack=price_…
  */
 export const NEEDS = Object.freeze(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES"]);
 export const PRICE_NAMES = Object.freeze([...PLANS.flatMap((p) => EVERY.map((e) => p.id + "_" + e)), "pack"]);
-/** The Team plan's, in the same line: team_standard_month, team_standard_year, team_premium_month, team_premium_year, team_premium_plus_month, team_premium_plus_year. Not needed until a team can be made. */
+/** The Team plan's, in the same line: team_standard_month, team_standard_year, team_premium_month, team_premium_year. Not needed until a team can be made. */
 export const teamPriceNames = () => TEAM.seats.flatMap((x) => EVERY.map((e) => "team_" + x.id + "_" + e));
 /** Teams are switched on (the Worker variable CODER_TEAMS: "on"; anything else is off: no address answers and no screen shows them). */
 export const teamsOn = (env) => !!(env && env.TEAM && env.CODER_BUCKET && word(env, "CODER_TEAMS").toLowerCase() === "on");

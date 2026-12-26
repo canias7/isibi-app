@@ -10,7 +10,7 @@ import { mediaTools } from "../container/gloopy-media.mjs";
 import { bucketOf } from "./fixtures/mate-rig.mjs";
 import { planEnv, member } from "./plan-fakes.mjs";
 
-const PIC = { do: "picture", prompt: "A fox" }, VID = { do: "video", prompt: "Waves", seconds: 6, size: "480p" }, WEEK = monthOf("pro") * PLAN.weekShare;
+const PIC = { do: "picture", prompt: "A fox" }, VID = { do: "video", prompt: "Waves", seconds: 6, size: "480p" }, MONTH = monthOf("pro");
 const J = (x, status = 200) => Response.json(x, { status });
 async function on({ mode = "on", paid = true } = {}) {
   const env = planEnv(mode), bucket = bucketOf(), a = { asked: [], done: false };
@@ -32,8 +32,8 @@ test("a picture is counted once at its real cost, under pictures and videos", as
   const t = await on(); assert.equal((await t.go(PIC)).ok, true); assert.equal(t.used(), dollars(0.04)); assert.equal(Object.values(t.rec().days)[0].media, dollars(0.04)); assert.deepEqual(t.rec().open, {});
 });
 test("too little left: nothing is asked for, nothing counted, and Mate is told in plain words; many at once never go past", async () => {
-  const t = await on(); await t.burn(WEEK - dollars(0.1)); const all = await Promise.all(Array.from({ length: 6 }, () => t.go(PIC))); assert.equal(all.filter((x) => x.ok).length, 2); assert.equal(t.a.asked.length, 2); assert.equal(all.find((x) => !x.ok).why, "plan");
-  assert.equal(t.used(), WEEK - dollars(0.1) + dollars(0.08)); assert.equal(t.bucket.read(madeKey("u1")).picture, 2, "one not made is not one of the day's");
+  const t = await on(); await t.burn(MONTH - dollars(0.1)); const all = await Promise.all(Array.from({ length: 6 }, () => t.go(PIC))); assert.equal(all.filter((x) => x.ok).length, 2); assert.equal(t.a.asked.length, 2); assert.equal(all.find((x) => !x.ok).why, "plan");
+  assert.equal(t.used(), MONTH - dollars(0.1) + dollars(0.08)); assert.equal(t.bucket.read(madeKey("u1")).picture, 2, "one not made is not one of the day's");
   const n = t.a.asked.length; assert.equal((await t.go(VID)).why, "plan"); assert.equal(t.a.asked.length, n);
   const kit = mediaTools({ ask: async () => ({ ok: false, why: "plan" }) }), out = await kit.run(kit.plan("create_image", { prompt: "x" }), { read: async () => ({}), sent: () => [], get: async () => null, save: async () => "", stopped: async () => false, wait: async () => {} });
   assert.match(JSON.stringify(out), /isn't enough of your plan left/);

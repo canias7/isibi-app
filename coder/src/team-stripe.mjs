@@ -11,7 +11,7 @@
 // WHAT IS PAID FOR UNTIL THEN is written on the subscription itself in the same call that changes it (`paid`, with the start of the
 // paid time it is about), so what was charged and what is known of it can never come apart.
 import { EVERY, PLAN, pricesOf } from "./plan-config.mjs";
-import { KINDS, counts, covers, seatCents, teamCents } from "./team-config.mjs";
+import { KINDS, SOLD, counts, covers, seatCents, teamCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { stripe, StripeError, CHECKOUT_MS, all, onePage, pageSetUp, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
@@ -129,8 +129,8 @@ export async function payYearly(env, id, { fetchFn = fetch } = {}) {
     await reconcileTeam(env, id, o);
     const w = await team(env, id, "who");
     if (!w.sub || w.sub.status !== "active" || w.sub.every === "year") return { why: "none" };
-    if (!(await pricesRight(env, "year", o))) return { why: "price" };
     const want = w.want, items = [];
+    if (!(await pricesRight(env, "year", o, KINDS.filter((k) => want[k])))) return { why: "price" };
     for (const k of KINDS) if (want[k] || w.sub.items[k]) items.push(!want[k] ? { id: w.sub.items[k], deleted: true } : { ...(w.sub.items[k] ? { id: w.sub.items[k] } : {}), price: P["team_" + k + "_year"], quantity: want[k] });
     try { await stripe(env, "POST", "/subscriptions/" + w.sub.id, { items, metadata: { paid: "", paid_from: "" }, proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }
     catch (e) { if (e instanceof StripeError && e.status === 402) return { why: "card" }; throw e; }
@@ -141,7 +141,7 @@ export async function payYearly(env, id, { fetchFn = fetch } = {}) {
 /** What going from the seats paid for to `n` costs now, in cents before tax, for the question before it. */
 export const costNow = (sub, paid, n, now) => Math.max(0, Math.round((teamCents(n, sub.every) - teamCents(paid, sub.every)) * Math.min(1, Math.max(0, (sub.end - now) / (sub.end - sub.start)))));
 
-const pricesRight = async (env, every, o) => { const P = pricesOf(env); return (await Promise.all(KINDS.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o)))).every(Boolean); };
+const pricesRight = async (env, every, o, kinds = SOLD) => { const P = pricesOf(env); return (await Promise.all(kinds.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o)))).every(Boolean); };
 async function customerOf(env, id, email, o) {
   const w = await team(env, id, "who");
   if (w.customer) return w.customer;

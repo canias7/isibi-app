@@ -23,13 +23,13 @@ for (const [tag, o] of [["web", {}], ["web-dark", { dark: true }], ["phone", { w
   const x = await matePage(B, { dark: !!o.dark }), { p, r } = x;
   try {
     Object.assign(r.env, KEYS, { CODER_PLANS: "on", PLAN_ACCOUNT: planSpace(), CODER_USERS: "everyone" }); await member(r.env);
-    await account(r.env, "u1", "open", { id: "all", est: 1, who: "mate" }); await account(r.env, "u1", "close", { id: "all", ticks: monthOf("pro") * 0.45 });
+    await account(r.env, "u1", "open", { id: "all", est: 1, who: "mate" }); await account(r.env, "u1", "close", { id: "all", ticks: monthOf("pro") * 1.1 });
     if (o.width) await p.setViewportSize({ width: o.width, height: o.height });
     await p.route(/\/api\/coder\/plan(?:[/?]|$)/, async (route) => { const q = route.request(), u = new URL(q.url()), a = await handlePlan(new Request("https://gofarther.dev" + u.pathname + u.search, { method: q.method(), ...(q.method() === "POST" ? { body: q.postData() || "{}" } : {}) }), r.env, null, { authUser: async () => ({ id: "u1", email: "ana@x.test" }), coderAllowed: () => true }, {}); await route.fulfill({ status: a.status, contentType: "application/json", body: await a.text() }); });
     const asked = r.asks ? r.asks.length : 0, box = "#gfGloopyApp #cdIn";
     await p.fill(box, "Find me a table for two"); await p.press(box, "Enter");
-    await p.waitForFunction(() => [...document.querySelectorAll(".pl-strip")].some((e) => /You've used this week's part of your plan\. It starts again on/.test(e.textContent)), null, { timeout: 30000 });
+    await p.waitForFunction(() => [...document.querySelectorAll(".pl-strip")].some((e) => /You've used all of/.test(e.textContent)), null, { timeout: 30000 });
     await p.waitForTimeout(400); assert.equal(await p.inputValue(box), "Find me a table for two"); assert.equal(r.asks ? r.asks.length : 0, asked); assert.equal(await p.locator(".pl-page").count(), 0);
-    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "mate-limit-week-" + tag + ".png") });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "mate-limit-month-" + tag + ".png") });
   } finally { await x.end(); }
 });
