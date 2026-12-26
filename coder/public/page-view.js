@@ -48,13 +48,14 @@
     });
   }
   async function signIn() {
-    headers = {};
+    var h = {}; // (Kept apart until it is ready: another call made meanwhile went out signed out.)
     try {
       if (window.Auth && window.Auth.isSignedIn()) {
         var token = await window.Auth.accessToken();
-        if (token) headers = { Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof() };
+        if (token) h = { Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof() };
       }
-    } catch (e) { headers = {}; }
+    } catch (e) { h = {}; }
+    headers = h;
   }
   // (Coder's server, with this viewer's sign-in: -> { status, data }.)
   // (The sign-in is asked for each time, 2026-12-22: a token lasts an hour, so on a page left open every comment failed after that.)
