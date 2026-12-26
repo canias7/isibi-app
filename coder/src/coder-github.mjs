@@ -241,6 +241,15 @@ export async function ghPages(token, path, { fetchFn = fetch, read = gh, pages =
 }
 
 /**
+ * EVERY BRANCH OF A REPOSITORY, to 1,000 (2026-12-26: only GitHub's first 100, by name, were read, and Coder's own coder/ branches
+ * filled them, so a repository's others could not be picked or searched for): { ok, names, more? }.
+ */
+export async function branchNames(token, repo, fetchFn = fetch) {
+  const r = await ghPages(token, "/repos/" + repo + "/branches", { fetchFn, read: ghRead, pages: 10 });
+  return { ok: r.ok || r.data.length > 0, names: r.data.map((b) => String((b && b.name) || "")), ...(r.more || !r.ok ? { more: true } : {}) };
+}
+
+/**
  * The repositories this user let Coder use (through the app's installations): `[{ repo, branch, private,
  * readOnly? }]`. `readOnly`: GitHub says this user may read it but not push to it (owner item 5).
  */
@@ -360,7 +369,8 @@ export async function openPullRequest(token, repo, { head, base, title, body, dr
   if (made.ok && made.data) return { url: made.data.html_url, number: made.data.number };
   const owner = repo.split("/")[0];
   const open = await gh(token, "/repos/" + repo + "/pulls?state=open&head=" + encodeURIComponent(owner + ":" + head), { fetchFn });
-  const pr = open.ok && Array.isArray(open.data) ? open.data[0] : null;
+  // (Into the same base: one into another branch is another pull request, never retitled for this one. 2026-12-26.)
+  const pr = open.ok && Array.isArray(open.data) ? open.data.find((x) => x && !(x.base && x.base.ref && x.base.ref !== base)) : null;
   if (pr) return { url: pr.html_url, number: pr.number, existed: true };
   // (NO DRAFTS ON THIS REPOSITORY'S PLAN: a normal one is opened instead, and that is said, `noDraft`. The owner's decision, 2026-12-22.)
   if (draft && made.status === 422 && /draft pull requests? (?:are|is) not supported/i.test(prRefusal(made.data))) {
