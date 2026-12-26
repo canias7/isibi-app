@@ -392,7 +392,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     const keys = [], prefix = "coder/" + place + "/"; let cursor;
     do { const page = await bucket.list({ prefix, cursor }); for (const x of page.objects || []) { const k = /^([a-z0-9][a-z0-9-]{2,40})\/meta\.json$/.exec(x.key.slice(prefix.length)); if (k) keys.push(k[1]); } cursor = page.truncated ? page.cursor : undefined; } while (cursor);
     keys.sort();
-    const i = at ? keys.indexOf(at) : 0, k = keys[i];
+    // (Deleted since it was named: the one after it.)
+    const i = at ? keys.findIndex((x) => x >= at) : 0, k = keys[i];
     if (!k) return json({ ok: true, chat: null, next: "", count: keys.length });
     const meta = (await getJson(bucket, prefix + k + "/meta.json", null)) || {}, ev = meta.where === "local" ? [] : await getJson(bucket, prefix + k + "/events.json", []);
     const words = (Array.isArray(ev) ? ev : []).filter((e) => e && typeof e.text === "string" && ["user", "text", "done"].includes(e.type) && e.quiet !== true).map((e) => ({ who: e.type === "user" ? "You" : /^gloopy/.test(k) ? "Mate" : "Coder", text: e.text }));
