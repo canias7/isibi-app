@@ -5011,15 +5011,16 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 
 ## Memberships (2026-12-25, off)
 
-**Personal**: Pro ($20 a month), Max ($100) and Ultra ($200), for one person. They have the same features; only the use differs (1x, 5x, 10x).
-**Business**: Team (its card shows the prices and "Coming soon" until `TEAM.open`) and Custom (a form that arrives as a feedback report with the
+**Personal**: Pro ($20 a month), Max ($100), Ultra ($200) and Ultra Max ($500), for one person. They have the same features; only the use differs (1x, 5x,
+10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro); each more
+person is one more seat, up to 100 people (its card shows the prices and "Coming soon" until it can be sold) and Custom (a form that arrives as a feedback report with the
 area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. **All of it is off** until the
 Worker variable `CODER_PLANS` says otherwise, and while it is off the product is as it was: free, no limit, nothing counted.
 
 `CODER_PLANS` (in `wrangler.jsonc`): `off`; `count` (each AI call's cost is counted for its account, nobody is limited, no screen shows
 it); `on` (using the AI needs a plan). `on` without the three payment secrets, or with a price missing, does what `count` does.
 
-**The numbers** (plans, names, prices, what a year costs, included use, the margin, the seats of a team, week's share, packs, the notice, grace days)
+**The numbers** (plans, names, prices, what a year costs, included use, the margin, the seats of a team, packs, the notice, grace days)
 are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; when one is not, it is not sold. `MARGIN` is what we keep of a price:
 0 while testing, so a $20 plan holds $20 of real cost. A change counts from each person's next month. **No feature may depend on the plan.**
 
@@ -5036,19 +5037,21 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   `test/plan-paths.test.mjs`, which fails until you do.
 - **Counting:** the cost the AI's answer states, else its tokens at the published price (over 200,000 the higher one). An answer that is
   cut off is counted at what had come, or at the guess. Counted once, whatever comes back twice.
-- **Limits:** the month's included use, and at most 40% of it in any week. A notice at 80%. At the end, what is already working finishes
+- **Limits:** the month's included use, and nothing shorter: no day's or week's part. A notice at 80%. At the end, what is already working finishes
   (30 minutes at most), then new work is refused with when it starts again. A picture, a video, a call or a meeting starts only when all it can cost
   is left. Nothing is charged for going over. Packs are off until the person turns on Buy more, never bought by themselves, and never past the
   monthly limit the person set. Schedules wait, say so once and run once.
+- **Whose use it was:** the answer has `split: { mates, coder }`, each one's part of the month's limit in percent, rounded so that the two make the total
+  shown, and when it starts again. Mates' is what Mate asked, its voice, calls, pictures and videos (dictation too); Coder's is the rest. What was counted
+  before the parts were kept is put by the day's records (pictures and videos with Mates), and by Coder where those say nothing (`splitOf`).
 - **By the year** the use still comes month by month, from the day the year started.
 - **Another plan:** more, or from the month to the year, at once: Stripe's page shows the difference and takes it (`change()` in `plan-stripe.mjs`).
   Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
 - **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
   `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
   `giveOnce()` in `plan-ledger.mjs` (more for one person for one month, never twice
-  for the same key), `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
-  moved as credit to the team's own Stripe customer (`to`), for its next bill, unless
-  `TEAM.endsPersonal` is false), and the page calls `window.gfTeam.create({ every, note })` (`note`: that, in words, to show before paying); `/plans?for=business` or
+  for the same key). Somebody's own plan and their team seat are two things, paid for apart, under one sign-in: paying for a team leaves the personal
+  plan as it is (`TEAM.endsPersonal` is false). The page calls `window.gfTeam.create({ every, go })` (`go`: straight to the payment page); `/plans?for=business` or
   `gfPlan.show('plans', 'business')` opens the Business side.
 - **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
@@ -5060,14 +5063,13 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
-seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); three products,
-Pro, Max and Ultra, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
+seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
+Pro, Max, Ultra and Ultra Max, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
 tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
 `https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
-`pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…`; a team adds `team_standard_month`,
-`team_standard_year`, `team_premium_month`, `team_premium_year`,
-`team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
+`pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, ultramax_month=…, ultramax_year=…, pack=price_…`; a team adds `team_standard_month`,
+`team_standard_year`, `team_premium_month`, `team_premium_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
 
@@ -5075,8 +5077,8 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 
 A company's own place in Go Farther. **All of it is off** until `CODER_TEAMS` in `wrangler.jsonc` is `on`; while it is off the Plans page says
 "Coming soon", and the page and the apps are as they were. It is sold only while `CODER_PLANS` is `on` too and `STRIPE_PRICES` has the team's prices
-(`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`, `team_premium_plus_month`, `team_premium_plus_year`). With
-plans off, the accounts on the free list can make a free team to try it.
+(`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`). A third, bigger kind of seat is not sold any more
+(`TEAM.old`); a team that still has one keeps it as it is, and can only go to the two others. With plans off, the accounts on the free list can make a free team to try it.
 
 **A place of its own.** Everything Coder and Mate keep is kept under an account's id. A person in a team has one more id there, their *place* (a UUID
 version 8 whose first twelve letters are the team's), so every record, chat, memory, connector, schedule, machine and page of the team is apart from
@@ -5084,15 +5086,29 @@ Personal without any feature knowing about teams. The page says which place it i
 asks the team, on every request, whether this person is in it: `memberNow` in `src/team-place.mjs` is **the one check**; a sign-in rule for a team
 (SAML SSO, two steps) goes there, as a `PlaceStop`. What was signed earlier (links, webhooks, machines' passes, voice) asks `placeShut`.
 
-**Owner, Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`. The Owner reads the cloud chats of Premium and Standard
-seats, a Premium seat those of Standard ones, nobody the Owner's; only chats begun after their person pressed "I agree" to being read by those people
-(`teamRead` on the chat), never a local one's words, and each opening is listed for that person.
+**One team for each person.** Who is in a team can't make or join another: they leave first, or use another email address (`src/team-one.mjs`; asked when
+making, joining, coming in with a company's sign-in and bringing a deleted team back; two at the same moment are kept apart by a note in `teams.json`).
+
+**Premium (Admin), Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`; the code calls the admin `owner`. `mayRead` there is
+the one place that says who may look at whose work: the admin at everybody's; a Premium seat at Standard ones only while the admin's switch `premiumSees` is
+on (off at first); nobody at the admin's. Only cloud chats begun after their person said yes to those people (`teamRead` on the chat) and Messages from then on,
+never a chat on their computer; each opening is listed for that person. Switching `premiumSees` on asks the Standard seats anew first.
+
+**Looking at a seat** (`src/team-view.mjs`, `public/seat-view.js`: `gfSeat.open(uid)`, `.leave()`, `.now()`). Every call from that view carries the header
+`x-coder-seat` with whose place it is. The header gives nothing: it takes away. `worker.js` refuses any call that has it (403, `place: "view"`) unless it is a
+`GET`, no live line, at one of `/team/<team>/person`, `read`, `talks`, `talk`, `talkfile`, `photo` or `logo`, for that same person; a new address is
+refused until it is listed in `seatPassOk`. Then the team is asked, every time, so nobody is let in by an old page. Looking marks nothing as read, wakes no
+computer and asks no AI. The first look of a sitting (ten minutes) is written in the team's activity. Vaults, connectors and settings have no address there.
+
+**Joining and setting up.** An invite's link opens one screen: who can view the work, and Join, which is the yes to it (`agree` with the join; when more people
+can look by then than the screen said, they are asked again). A team is paid for without a name; its admin is then asked once for name and logo (`setup`,
+`src/team-logo.mjs`: a PNG, JPEG or WebP of at most 200 KB, for the people in the team).
 
 **Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
 are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. Seats are paid for when somebody joins; fewer count from the next renewal.
-"Give more once" is a paid pack for one person and one month, inside the monthly most the Owner set for the team and for each person.
+"Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
 
-**What the team can use.** Owner's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
+**What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
 by address, plugins people install, Mates' computer use, voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
 a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person's own computer from their own files is out of the Worker's reach.
 
@@ -5130,9 +5146,11 @@ teams' one check (`memberNow`) and then the room's own: is this person in this c
 next `rev`; a page that was away asks for what came after the last one it has. Without a line the page asks every 8 seconds.
 
 **Signing in still counts.** An open line carries nothing after ten minutes: the page takes a new one, and so passes the teams' check again. When
-the Owner changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
+the admin changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
 
-**In the app nobody reads what they are not in**, the Owner included; there is no address for it. Someone added to a group sees what is written from then on.
+**Who reads what.** In Messages themselves, only the people in a chat; somebody added to a group sees what is written from then on. Looking at a seat (Teams,
+above) also shows that person's chats here, read only, through operations of the room that write nothing (`seat.chats`, `seat.chat`, `seat.file`): only what was
+written since they agreed, and for a Premium seat not a private chat with somebody they may not look at. Nobody writes here before they agreed.
 
 **Stored encrypted, not end-to-end** (`src/messages-seal.mjs`). The room and the Worker seal everything people write or put there before it is kept, and
 open it for the people in that chat. AES-256-GCM with a key for each team, made (HKDF-SHA256) from the secret `CODER_TOKEN_KEY`; each value has its own
