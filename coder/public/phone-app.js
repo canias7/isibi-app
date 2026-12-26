@@ -80,7 +80,7 @@
     const U = window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null;
     if (U && U.shut()) return 'panel';
     const x = D.getElementById('cdPhX') || D.getElementById('cdPcMin'); if (seen(x)) { x.click(); return 'live'; }
-    const over = [...D.querySelectorAll('[role="menu"], [role="listbox"]:not(.cd-mention), [role="dialog"], [role="alertdialog"], .cd-peek')].filter((e) => seen(e) && !e.closest('.cd-in-page') && !e.classList.contains('cd-perm')).pop();
+    const over = [...D.querySelectorAll('[role="menu"], [role="listbox"]:not(.cd-mention), [role="dialog"], [role="alertdialog"], .cd-peek')].filter((e) => seen(e) && !e.closest('.cd-in-page') && !e.matches('.cd-perm, .gf-pt')).pop();
     if (over) {
       const at = over.contains(D.activeElement) ? D.activeElement : over, was = over.getAttribute('class');
       at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
