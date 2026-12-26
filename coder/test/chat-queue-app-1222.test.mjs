@@ -115,11 +115,11 @@ test("QA8 a chat opened again while its message is on its way shows the message"
 test("QA9 the window closed with messages waiting: still queued when it opens again while the turn goes on, back in the box when the turn is gone", skip, async () => {
   const g = gate();
   await withChat(held(g), async ({ p, ctx, D, SHOP }) => {
-    const again = async (old) => { await old.close({ runBeforeUnload: false }); const n = await ctx.newPage(); await n.goto("https://gofarther.test/"); await n.waitForSelector("#cdSideNew:not([disabled])", { state: "attached" }); return n; };
+    const again = async (old, gone) => { await old.close({ runBeforeUnload: false }); if (gone) D.alive.delete(SHOP); const n = await ctx.newPage(); await n.goto("https://gofarther.test/"); await n.waitForSelector("#cdSideNew:not([disabled])", { state: "attached" }); return n; };
     await start(p); await inModel(D); await send(p, "one"); await send(p, "! echo two"); await queued(p, 2); await sleep(1200);
     let n = await again(p); await sleep(7500); await openChat(n, "shop", "Start");
     assert.deepEqual((await waiting(n)).map((x) => x[1]), ["one", "! echo two"], "still queued");
-    await sleep(700); D.alive.delete(SHOP); n = await again(n); await sleep(7500); await openChat(n, "shop", "Start");
+    await sleep(700); n = await again(n, true); /* (Gone once the window is closed: an open one takes the turn up again.) */ await sleep(7500); await openChat(n, "shop", "Start");
     await waitFor(async () => (await n.inputValue("#cdIn")) === "one\n! echo two"); assert.deepEqual(await waiting(n), []); assert.equal(D.turns.length, 1, "nothing was sent by itself");
     n = await again(n); await sleep(7500); await openChat(n, "shop", "Start"); assert.equal(await n.inputValue("#cdIn"), "", "taken once"); g.open();
   });
