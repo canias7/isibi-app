@@ -665,7 +665,11 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     async refreshAccount() {
       if (!account || typeof account.list !== "function") return;
       const hideUrls = rows.filter((r) => r.status === "ready" && (r.type === "http" || r.type === "sse" || r.type === "ws") && urlKey(r.config.url)).map((r) => String(r.config.url)).slice(0, 100);
-      try { acct = (await account.list(hideUrls.length ? { hideUrls } : {})) || { connectors: [] }; } catch { acct = { connectors: [] }; }
+      // (The site not reached this time: the list it last gave stays, so a moment without the network doesn't take the
+      // connectors' tools out of the chat. 2026-12-26.)
+      let got = null;
+      try { got = await account.list(hideUrls.length ? { hideUrls } : {}); } catch { got = null; }
+      if (got || !acctLoaded) acct = got || { connectors: [] };
       acctLoaded = true;
     },
     accountLoaded() { return acctLoaded; },
@@ -1126,7 +1130,8 @@ export function accountConnectors(via, fetchFn = fetch, { caller = null, extra =
   return {
     async list(more = {}) {
       const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ list: true, ...(typeof extra === "function" ? extra() || {} : {}), ...(more && typeof more === "object" ? more : {}) }), signal: AbortSignal.timeout(30_000) });
-      if (!r.ok) return { connectors: [] };
+      // (null: no answer this time, a server or network fault. A refusal is an answer: none.)
+      if (!r.ok) return r.status >= 500 || r.status === 408 || r.status === 429 ? null : { connectors: [] };
       const j = await r.json().catch(() => null);
       return j && typeof j === "object" ? j : { connectors: [] };
     },
