@@ -106,7 +106,7 @@ export async function coderTick(env, bucket, cloud, coder, now = Date.now(), { f
     if (!d || typeof d.uid !== "string" || !CHAT.test(String(d.id)) || (await cloud.drop(d.uid, d.id, { wake: now - Number(d.at) > DROP_WAKE_MS })).ok) await bucket.delete(key);
   });
   out.jobs = await runWatchedJobs(env, { coder, only: (job) => !GLOOPY_CHAT_ID.test(String(job.id)) && mine(job) }, now);
-  out.background = await runBackgroundJobs(env, { coder, only: mine }, now);
+  out.background = await runBackgroundJobs(env, { coder, only: (x) => !GLOOPY_CHAT_ID.test(String(x && x.id)) && mine(x) }, now);
   let sent = 0;
   await some(await keysUnder(bucket, CLOUD_WAITING), async ({ key }) => { const d = await readJson(bucket, key); if (mine(d)) sent += await moveCloudLine(bucket, coder, { id: d.uid, email: d.email }); });
   out.sent = sent;
