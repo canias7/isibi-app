@@ -490,6 +490,8 @@ export async function setPluginEnabled(bucket, uid, id, on, seen = []) {
  * the owner's GitHub token and environment secrets (coder-github.mjs seal); they are never sent to the page, which only learns
  * that one is set. An empty sensitive field keeps the value already set.
  */
+/** The most characters one setting may have (a private key or a certificate fits). */
+export const SETTING_MAX = 10_000;
 const pluginSecretsKey = (uid) => "coder/" + uid + "/plugin-secrets.json";
 export async function readPluginSecrets(env, bucket, uid) { return openSecrets(env, await getJson(bucket, pluginSecretsKey(uid), null)); }
 async function openSecrets(env, o) {
@@ -510,10 +512,13 @@ export async function setPluginConfig(env, bucket, uid, id, values) {
   for (const [k, o] of Object.entries(schema)) {
     if (!(k in v)) continue;
     let x = v[k];
-    if (o.type === "number") { if (x === "" || x === null) { delete config[k]; continue; } x = Number(x); if (!Number.isFinite(x)) return { error: o.title + " must be a number." }; if (x < o.min || x > o.max) return { error: o.title + " must be " + (o.min === undefined ? "at most " + o.max : o.max === undefined ? "at least " + o.min : "from " + o.min + " to " + o.max) + "." }; }
+    if (o.type === "number") { if (x === null || String(x).trim() === "") { delete config[k]; continue; } x = Number(x); if (!Number.isFinite(x)) return { error: o.title + " must be a number." }; if (x < o.min || x > o.max) return { error: o.title + " must be " + (o.min === undefined ? "at most " + o.max : o.max === undefined ? "at least " + o.min : "from " + o.min + " to " + o.max) + "." }; }
     else if (o.type === "boolean") x = x === true || x === "true";
-    else if (o.multiple) x = (Array.isArray(x) ? x : String(x || "").split(",")).map((y) => clip(y, 500).trim()).filter(Boolean).slice(0, 50);
-    else x = clip(x, 2000);
+    else if (o.multiple) x = (Array.isArray(x) ? x : String(x || "").split(",")).map((y) => clip(y, Infinity).trim()).filter(Boolean);
+    else x = clip(x, Infinity);
+    // (Too long is said, not cut: a key without its end was saved as if whole. 2026-12-26.)
+    if (Array.isArray(x)) { if (x.length > 50) return { error: o.title + " has " + x.length + " values. It can have at most 50." }; if (x.some((y) => y.length > 500)) return { error: "A value of " + o.title + " is over 500 characters, the most it can have." }; }
+    else if (typeof x === "string" && x.length > SETTING_MAX) return { error: o.title + " is " + x.length.toLocaleString("en-US") + " characters. It can have at most " + SETTING_MAX.toLocaleString("en-US") + "." };
     if (o.options && o.options.length && x !== "" && !o.options.includes(x)) return { error: o.title + " must be one of " + o.options.join(", ") + "." };
     if (o.sensitive) { if (x !== "") mine[k] = x; continue; }
     if (x === "") delete config[k]; else config[k] = x;
