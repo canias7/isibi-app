@@ -18,6 +18,7 @@
  * - pin / unpin; preflight.js stored (it is not run: Coder has no open views to run it against).
  */
 import { updateJson } from "./coder-store.mjs";
+import { mermaidText } from "./coder-artifacts.mjs";
 import { PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
 import { keepTypedData } from "./coder-page-types/index.mjs";
@@ -242,7 +243,7 @@ export async function serveArtifactFile(env, bucket, uid, id, pass, path, listOf
   const headers = { "content-type": got.type, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store", "access-control-allow-origin": "*" };
   if (isHtml(got.path)) {
     if (old) return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(ARTIFACT_CSP).replace(/^sandbox [^;]*/, "sandbox allow-scripts") } });
-    const page = await withCapabilities(env, bucket, uid, id, new TextDecoder().decode(got.bytes));
+    const page = await withCapabilities(env, bucket, uid, id, mermaidText(new TextDecoder().decode(got.bytes)));
     // (Commenting on one element works on a page with files beside it too, 2026-12-22: the picker went in single-file pages only.)
     page.html = intoHead(page.html, PICKER_SCRIPT);
     return new Response(page.html, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(page.csp) } });
