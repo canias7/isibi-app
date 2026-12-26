@@ -21,7 +21,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .dc-open:hover { background: #f4f4f4; }
 
 .dc-wrap { display: flex; max-width: 1080px; margin: 0 auto; padding: 0 20px; gap: 40px; }
-.dc-nav { position: sticky; top: calc(57px + env(safe-area-inset-top, 0px)); align-self: flex-start; width: 210px; flex: none; padding: 28px 0; max-height: calc(100vh - 57px); overflow: auto; }
+.dc-nav { position: sticky; top: calc(57px + env(safe-area-inset-top, 0px)); align-self: flex-start; width: 210px; flex: none; padding: 28px 0; max-height: calc(100vh - 57px - env(safe-area-inset-top, 0px)); overflow: auto; }
 .dc-navhead { margin: 18px 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #727272; }
 .dc-navhead:first-child { margin-top: 0; }
 .dc-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; color: #151515; text-decoration: none; font-size: 14px; }
@@ -29,10 +29,10 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .dc-nav a.dc-sub { padding: 4px 10px 4px 22px; font-size: 13px; color: #545454; }
 
 .dc-main { flex: 1; min-width: 0; max-width: 760px; padding: 28px 0 60px; }
-.dc-main section { padding-top: 8px; margin-bottom: 36px; scroll-margin-top: 70px; }
+.dc-main section { padding-top: 8px; margin-bottom: 36px; scroll-margin-top: calc(70px + env(safe-area-inset-top, 0px)); }
 .dc-main h1 { margin: 0 0 10px; font-size: 30px; letter-spacing: -.045em; }
 .dc-main h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding-top: 18px; border-top: 1px solid #ececec; font-size: 22px; letter-spacing: -.03em; }
-.dc-main h3 { margin: 22px 0 6px; font-size: 16px; scroll-margin-top: 70px; }
+.dc-main h3 { margin: 22px 0 6px; font-size: 16px; scroll-margin-top: calc(70px + env(safe-area-inset-top, 0px)); }
 .dc-main ul { margin: 6px 0 0; padding-left: 20px; }
 .dc-main li { margin: 5px 0; }
 .dc-lead { font-size: 16px; color: #404040; }
