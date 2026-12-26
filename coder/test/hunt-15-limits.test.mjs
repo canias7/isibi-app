@@ -42,3 +42,11 @@ test("HL4: names, jobs, memories, groups and links at their limits and one past 
 test("HL5: a memory brought over: a line longer than one can be is counted, so the page can say it was shortened", () => {
   assert.equal(factsOf("- " + "a".repeat(400)).cut, 0); const f = factsOf("- " + "a".repeat(401) + "\n- Has a cat"); assert.equal(f.cut, 1); assert.deepEqual(f.facts, ["a".repeat(400), "Has a cat"]);
 });
+test("HL6: several Mates made at the same moment never come to more than 50, and one deleted makes room at once", { timeout: 60_000 }, async () => {
+  const r = await rig(); try {
+    await r.json("gloopy"); const count = async () => (await r.json("gloopy/chats")).chats.length, add = () => P(r, "gloopy/chats", { name: "m" });
+    while ((await count()) < 47) assert.equal((await add()).status, 200);
+    const l = await Promise.all(Array.from({ length: 8 }, add)); assert.deepEqual(l.map((x) => x.status).sort(), [200, 200, 200, 409, 409, 409, 409, 409]); assert.match(l.find((x) => x.status === 409).error, /50 Mates already/); assert.equal(await count(), 50);
+    assert.equal((await r.json("projects/" + l.find((x) => x.status === 200).project.id, { method: "DELETE" })).status, 200); assert.equal((await add()).status, 200); assert.equal((await add()).status, 409); assert.equal(await count(), 50);
+  } finally { r.stop(); }
+});
