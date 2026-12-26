@@ -11374,7 +11374,7 @@
       : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
   /** A file's path as @ takes it: in quotes when it has a space or another character a bare one can't have, or no ending ("Makefile"). (mentionedPaths in container/coder-agent.mjs reads them.) */
-  const atPath = (p) => (/^(?:[\p{L}\p{M}\p{N}_.()[\]+~@,/-]+\.[\p{L}\p{M}\p{N}_]+|[\p{L}\p{M}\p{N}_()[\]+~@,-]+\/[\p{L}\p{M}\p{N}_.()[\]+~@,/-]*[\p{L}\p{M}\p{N}_)\]/])$/u.test(p) || p.includes('"') ? p : '"' + p + '"');
+  const atPath = (p) => (/^(?:[\p{L}\p{M}\p{N}_.()[\]+~@,/-]+\.[\p{L}\p{M}\p{N}_]+|[\p{L}\p{M}\p{N}_()[\]+~@,-]+\/[\p{L}\p{M}\p{N}_.()[\]+~@,/-]*[\p{L}\p{M}\p{N}_)\]/]|[\p{L}\p{M}\p{N}_()[\]+~@,-]+\/)$/u.test(p) || p.includes('"') ? p : '"' + p + '"');
   function pickMention(path) {
     const input = S.root && S.root.querySelector('#cdIn');
     const at = S.mention ? S.mention.at : -1;

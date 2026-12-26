@@ -57,12 +57,12 @@ test("AEB1 the variables box and the folders: at the limit saved whole, past it 
 test("AEB2 a write that fails is said; a damaged file is put aside; one that can't be read is never replaced", () => {
   const { dirs, envs, file } = box();
   const e = envs().save({ name: "Shop", folders: [dirs[0]], vars: "A=1" });
-  mkdirSync(file + ".tmp"); // (no write works)
+  mkdirSync(file + ".part"); // (no write works)
   assert.throws(() => envs().save({ name: "New", folders: [dirs[0]] }), /could not be saved/);
   assert.throws(() => envs().save({ id: e.id, name: "Renamed", folders: [dirs[0]] }), /could not be saved/);
   assert.throws(() => envs().remove(e.id), /could not be deleted/);
   assert.equal(envs().list()[0].name, "Shop");
-  rmSync(file + ".tmp", { recursive: true });
+  rmSync(file + ".part", { recursive: true });
   const cut = readFileSync(file, "utf8").slice(0, -20); writeFileSync(file, cut);
   assert.deepEqual(envs().list(), []);
   envs().save({ name: "After", folders: [dirs[0]] });
