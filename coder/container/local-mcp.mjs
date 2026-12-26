@@ -266,12 +266,14 @@ export const FIRST_TRIES = 3, LOST_TRIES = 5, BACKOFF_MS = 1000, IDLE_REMOTE_MS 
 export const transientError = (e) => /HTTP 5\d\d|ECONNREFUSED|ECONNRESET|fetch failed|timed? ?out|no answer|no endpoint|aborted/i.test(String(e || "")) && !/HTTP 40[134]/.test(String(e || ""));
 export const authError = (e) => /HTTP 40[13]\b/.test(String(e || ""));
 const hasAuthHeader = (config) => !!(config && config.headers && typeof config.headers === "object" && Object.keys(config.headers).some((k) => k.toLowerCase() === "authorization"));
+/** The longest a timer can wait (about 24 days): a longer limit fires at once instead. 2026-12-26. */
+export const TIMER_MAX = 2 ** 31 - 1;
 export function idleMsFor(row, env = {}) {
   const raw = env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT;
   const set = raw !== undefined && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
   if (set === 0) return 0;
   const base = set !== null && set > 0 ? set : row.type === "stdio" ? IDLE_STDIO_MS : IDLE_REMOTE_MS;
-  return Math.max(base, Number(row.timeout) || 0);
+  return Math.min(TIMER_MAX, Math.max(base, Number(row.timeout) || 0));
 }
 
 /**
@@ -331,8 +333,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // (Own entries only: a server or tool called "constructor" is no setting of anyone's. 2026-12-22, CN15.)
   const permOf = (r, t) => { const m = Object.hasOwn(perms, r.row.name) ? perms[r.row.name] : null; return m && Object.hasOwn(m, t.tool) ? m[t.tool] : ""; };
   let acct = { connectors: [] }, acctLoaded = false;
-  const startMs = () => { const n = Number(env.MCP_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : START_MS; };
-  const toolMs = (row) => { if (row.timeout) return row.timeout; const n = Number(env.MCP_TOOL_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : TOOL_MS_DEFAULT; };
+  const startMs = () => { const n = Number(env.MCP_TIMEOUT); return Number.isFinite(n) && n > 0 ? Math.min(TIMER_MAX, n) : START_MS; };
+  const toolMs = (row) => { if (row.timeout) return Math.min(TIMER_MAX, row.timeout); const n = Number(env.MCP_TOOL_TIMEOUT); return Number.isFinite(n) && n > 0 ? Math.min(TIMER_MAX, n) : TOOL_MS_DEFAULT; };
   // (THE CHAT'S FOLDERS, the servers' roots (2026-12-15; Claude Code answers roots/list with its working directory and the
   // additional ones): the chat's folder until a turn says more, setRoots. A server is told when they change.)
   let rootsNow = folder ? [folder] : [];
