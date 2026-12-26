@@ -141,15 +141,15 @@ const CSS = "body{display:flex;flex-direction:column;height:100vh}#bar{display:f
   "td input{width:100%;border:0;outline:0;background:transparent;padding:0;height:26px}";
 const BODY = '<div id="bar"><h1 id="ttl"></h1><span class="tb-status" id="status" role="status"></span><span class="sp"></span><button class="tb-btn" id="csv">Save .csv</button><button class="tb-btn" id="xlsx">Save .xlsx</button></div>' +
   '<div id="fx"><span id="addr">A1</span><input id="fxIn" aria-label="Cell contents" autocomplete="off"></div><div id="wrap"><table id="grid" role="grid"></table></div>';
-const SCRIPT = "var cells=Object.assign({},DATA.cells),COLS=DATA.cols,ROWS=DATA.rows,sel='A1',vals={},grid=document.getElementById('grid'),fxIn=document.getElementById('fxIn'),timer=null;" +
+const SCRIPT = "var cells=Object.assign({},DATA.cells),COLS=DATA.cols,ROWS=DATA.rows,sel='A1',vals={},grid=document.getElementById('grid'),fxIn=document.getElementById('fxIn'),timer=null,ready=!DB;" +
   "document.getElementById('ttl').textContent=DATA.title;" +
   "function L(c){return String.fromCharCode(64+c)}function fmt(v){if(v===null||v===undefined)return'';if(typeof v==='number')return Math.abs(v)>=1e15?v.toExponential(4):String(Math.round(v*1e6)/1e6);return String(v)}" +
   "function build(){var h='<thead><tr><th class=\"rh\"></th>';for(var c=1;c<=COLS;c++)h+='<th scope=\"col\">'+L(c)+'</th>';h+='</tr></thead><tbody>';for(var r=1;r<=ROWS;r++){h+='<tr><th class=\"rh\" scope=\"row\">'+r+'</th>';for(var c2=1;c2<=COLS;c2++)h+='<td data-r=\"'+L(c2)+r+'\"></td>';h+='</tr>'}grid.innerHTML=h+'</tbody>'}" +
   "function paint(){vals=evalSheet(cells);grid.querySelectorAll('td').forEach(function(td){var ref=td.dataset.r,v=vals[ref];td.textContent=fmt(v);td.className=(typeof v==='number'?'num':'')+(typeof v==='string'&&/^#[A-Z\\/0!?]+[!?]?$/.test(v)?' err':'')+(ref===sel?' sel':'')})}" +
   "function pick(ref){sel=ref;document.getElementById('addr').textContent=ref;fxIn.value=cells[ref]||'';paint()}" +
-  "function save(){clearTimeout(timer);timer=setTimeout(function(){if(!DB){status('Edits are kept only in this window');return}status('Saving…');DB.set('sheet','cells',{cells:cells,updated:new Date().toISOString()}).then(function(){status('Saved')}).catch(function(e){status('Not saved: '+e.message)})},500)}" +
-  "function setCell(ref,v){v=String(v);if(v==='')delete cells[ref];else cells[ref]=v;paint();save()}" +
-  "function edit(td,first){var ref=td.dataset.r,inp=document.createElement('input');inp.value=first!=null?first:(cells[ref]||'');td.textContent='';td.appendChild(inp);inp.focus();" +
+  "function save(){clearTimeout(timer);timer=setTimeout(function(){if(!DB){status('Edits are kept only in this window');return}status('Saving…');DB.set('sheet','cells',{cells:cells,updated:new Date().toISOString()}).then(function(){status('Saved')}).catch(unsaved)},500)}" +
+  "function setCell(ref,v){if(!ready)return;v=String(v);if(v==='')delete cells[ref];else cells[ref]=v;paint();save()}" +
+  "function edit(td,first){if(!ready)return;var ref=td.dataset.r,inp=document.createElement('input');inp.value=first!=null?first:(cells[ref]||'');td.textContent='';td.appendChild(inp);inp.focus();" +
   "var done=false;function fin(keep,move){if(done)return;done=true;if(keep)setCell(ref,inp.value);else paint();if(move)step(move[0],move[1])}" +
   "inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();fin(true,[0,1])}else if(e.key==='Tab'){e.preventDefault();fin(true,[1,0])}else if(e.key==='Escape'){fin(false)}e.stopPropagation()};inp.onblur=function(){fin(true)}}" +
   "function step(dc,dr){var c=sel.charCodeAt(0)-64+dc,r=+sel.slice(1)+dr;c=Math.max(1,Math.min(COLS,c));r=Math.max(1,Math.min(ROWS,r));pick(L(c)+r)}" +
@@ -163,5 +163,5 @@ const SCRIPT = "var cells=Object.assign({},DATA.cells),COLS=DATA.cols,ROWS=DATA.
   "function fname(){return (DATA.title||'sheet').replace(/[^\\w .-]+/g,'').trim().slice(0,60)||'sheet'}" +
   "document.getElementById('csv').onclick=function(){dl(fname()+'.csv',csv(),'text/csv')};" +
   "document.getElementById('xlsx').onclick=function(){var X=window.XLSX;if(!X){status('The .xlsx maker did not load; try Save .csv');return}var ws=X.utils.aoa_to_sheet(aoa());Object.keys(cells).forEach(function(r){var v=cells[r];if(v.charAt(0)==='='&&ws[r])ws[r].f=v.slice(1)});var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Sheet1');var buf=X.write(wb,{type:'array',bookType:'xlsx'});dl(fname()+'.xlsx',new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};" +
-  "build();pick('A1');if(DB){status('Loading…');DB.get('sheet','cells').then(function(d){if(d&&d.cells&&typeof d.cells==='object'){cells=d.cells;pick(sel)}status('Saved')}).catch(function(){status('Could not read the saved copy')})}else status('Edits are kept only in this window');" +
+  "build();pick('A1');if(DB){status('Loading…');DB.get('sheet','cells').then(function(d){if(d&&d.cells&&typeof d.cells==='object'){cells=d.cells;pick(sel)}ready=true;status('Saved')}).catch(function(){status('Could not read the saved copy. Reload the page to edit it.')})}else status('Edits are kept only in this window');" +
   "window.__sheet={vals:function(){return vals},csv:csv,set:setCell};";

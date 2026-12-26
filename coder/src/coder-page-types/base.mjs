@@ -69,6 +69,7 @@ export const INLINE_MD = "function inl(el,s){s=String(s==null?'':s);var re=/(\\*
 /** In the page: the shared database when the page has it (Coder adds it when the page is served), files to save, a status line. */
 export const DB_HELPERS = "var DB=window.claude&&window.claude.db?window.claude.db:null;" +
   "function status(t){var s=document.getElementById('status');if(s)s.textContent=t}" +
+  "function unsaved(e){status(e&&e.code==='not_found'?'Not saved: only people with edit access can change this page':'Not saved: '+e.message)}" +
   "function dl(name,data,type){if(window.claude&&window.claude.download)return window.claude.download(name,data,type).then(function(){status('Ready to save: '+name)}).catch(function(e){status(e.message)});status('Saving files works when the page is opened from gofarther.dev');return Promise.resolve()}";
 
 /** Plain text from the data, cut to `max`. */
