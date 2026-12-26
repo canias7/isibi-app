@@ -96,20 +96,23 @@
 
     // ── ONE STEP BACK AT A TIME ──
     let skip = 0, pop = null, seen = null; // (`pop`: New skill's window; `seen`: a file's)
-    const step = (x) => { try { history.pushState({ mks: x }, '', path); } catch (e) { /* none */ } };
-    const unstep = () => { if (history.state && history.state.mks) { skip++; history.back(); } };
+    // (A step taken while one back is on its way waits for it: pushed at once, the back would take that one away.)
+    let late = []; const step = (x) => { if (skip) { late.push(x); return; } try { history.pushState({ mks: x }, '', path); } catch (e) { /* none */ } };
+    const unstep = () => { if (late.length) late.pop(); else if (history.state && history.state.mks) { skip++; history.back(); } };
     const same = (a, b) => a.name === b.name && a.when === b.when && a.text === b.text && a.files.map((f) => f.id || f.key).join() === b.files.map((f) => f.id || f.key).join();
     const dirty = () => (pop ? pop.typed() : !!V.edit && !same(V.edit.now, V.edit.was));
     const leave = () => ask('Leave without saving?', pop ? 'What you typed will be lost.' : 'Your changes will be lost.', 'Leave', 'Keep editing', true);
     const forget = () => { if (V.edit) { V.edit.files.stop(); V.edit = null; } if (pop) { const p = pop; pop = null; p.files.stop(); p.L.close(true); } if (seen) { const L = seen; seen = null; L.close(true); } };
+    const mates = (p) => /^\/gloopy(\/|$)/.test(p);
     function popped(e) {
-      if (skip) { skip--; e.stopImmediatePropagation(); return; }
+      // (Our own step back is let by; pressed again while it was on its way, the browser may tell of both at once, further back than ours.)
+      if (skip) { skip--; const m = history.state && history.state.mks; if (skip || pop || seen || V.edit || (V.at ? m && m.id === V.at.id : !m)) { e.stopImmediatePropagation(); if (!skip) { const l = late; late = []; l.forEach(step); } return; } late = []; }
       if (dirty()) {
         e.stopImmediatePropagation(); step(pop ? { at: 'new' } : { at: 'edit', id: V.at.id });
         if (open.some((L) => L.box.getAttribute('role') === 'alertdialog')) return;
         leave().then((y) => { if (y) { forget(); draw(); history.back(); } }); return;
       }
-      const h = P.hash(); if (!/^(skills|plugins|pconnectors)$/.test(h) || !/^\/gloopy(\/|$)/.test(location.pathname)) return;
+      const h = P.hash(); if (!/^(skills|plugins|pconnectors)$/.test(h) || mates(location.pathname) !== mates(path)) return; // (the desktop app's address is the same for Mates and Coder)
       e.stopImmediatePropagation(); shutMenu(); forget();
       const k = h === 'pconnectors' ? 'connectors' : 'skills'; if (k !== V.top) { V.at = null; toTop(k); }
       const s = (history.state && history.state.mks) || null;
@@ -128,7 +131,7 @@
     const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); };
     const outside = (e) => { if (V.menu && !(e.target.closest && e.target.closest('.mks-sort'))) shutMenu(); const r = tip(); if (r && !r.contains(e.target)) noTip(); };
     window.addEventListener('popstate', popped, true); D.addEventListener('click', pressed, true); window.addEventListener('beforeunload', unload); D.addEventListener('keydown', keys); D.addEventListener('pointerdown', outside, true);
-    function off() { window.removeEventListener('popstate', popped, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); forget(); }
+    function off() { late = []; window.removeEventListener('popstate', popped, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); forget(); }
     /** The phone's Back and its arrow (phone-app.js): true while there is a step inside the page. */
     cur.step = () => { if (V.menu) shutMenu(true); else if (V.edit) cancel(); else if (V.at) goList(); else return false; return true; };
     bar.querySelector('.cd-page-back').onclick = () => { if (!(phone() && cur.step())) P.close(); };
@@ -307,7 +310,7 @@
       E.tell = wire($('.mks-form'), E.now, () => E.files, save); $('[data-addf]').onclick = () => pickFiles((l) => E.files.add(l)); cur.page.scrollTop = 0; const n = $('#mks-text'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length);
     }
     function stopEdit(saved) { if (!V.edit) return; const stale = V.edit.stale; if (!saved) V.edit.files.stop(); V.edit = null; unstep(); draw(); cur.page.scrollTop = 0; const b = $('[data-mks="edit"]'); if (b) b.focus({ preventScroll: true }); if (stale || saved) read(V.at); }
-    async function cancel(list) { if (!V.edit || V.edit.busy) return; if (dirty() && !(await leave())) return; if (!list) return stopEdit(); V.edit.files.stop(); V.edit = null; skip++; history.go(-2); closed(); }
+    async function cancel(list) { if (!V.edit || V.edit.busy) return; if (dirty() && !(await leave())) return; if (!list) return stopEdit(); V.edit.files.stop(); V.edit = null; const n = late.length ? 1 : 2; late = []; skip++; history.go(-n); closed(); }
     async function save() {
       const E = V.edit, A = V.at; if (!E || E.busy) return; const b = bad(E.now, E.files); if (b) return showBad($('.mks-form'), E.tell, b);
       if (same(E.now, E.was) && !E.stale) return stopEdit();
