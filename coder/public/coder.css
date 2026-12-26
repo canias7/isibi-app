@@ -1490,7 +1490,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-mode-row kbd { border: 0; background: transparent; color: #6c6c6c; font-size: 13px; }
 #gfApp .cd-mode-rules { padding-left: 12px; font-weight: 400; color: #6c6c6c; }
 .cx-badge.cx-logo { background: #fff; border: 1px solid #ececec; }
-.cx-badge.cx-logo img { display: block; width: 18px; height: 18px; }
+.cx-badge.cx-logo img { display: block; width: 18px; height: 18px; object-fit: contain; }
 
 /* SETTINGS, PLAIN (the owner, 2026-11-15: "settings lol, look at them, ewwwww"): roomy rows, a title with one short line,
    the control on the right; section names small and grey; the code-written parts closed under Advanced. */
