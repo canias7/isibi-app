@@ -4845,7 +4845,7 @@ test("GL97 (2026-11-10) found in the live test: a browser step that runs never s
   const step = (a) => [BROWSER_STEP.verb(a), BROWSER_STEP.label(a)];
   assert.deepEqual(step({ action: "type", ref: "f2e23", text: "a secret" }), ["Typed", ""]);
   assert.deepEqual(step({ action: "click", ref: "e12" }), ["Clicked", ""]);
-  assert.deepEqual(step({ action: "select", ref: "e4", option: "Medium" }), ["Chose", ""]);
+  assert.deepEqual(step({ action: "select", ref: "e4", option: "Medium" }), ["Chose", "“Medium”"]); // (Named, as the finished line names it: a choice that failed said only "Chose". 2026-12-26.)
   assert.deepEqual(step({ action: "upload", ref: "e4", path: "files/cv.pdf" }), ["Uploaded", "cv.pdf"]);
   assert.deepEqual(step({ action: "open", url: "https://shop.example/" }), ["Opened", "https://shop.example/"]);
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");

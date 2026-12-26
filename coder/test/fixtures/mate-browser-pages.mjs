@@ -12,6 +12,8 @@ const PAGES = {
   "/hang": "<title>Hang</title><button onclick='setTimeout(() => { for (;;); }, 50)'>Freeze</button>",
   "/form": "<title>Form</title><label>Country <select><option value=fr>France<option value=pt>Portugal<option disabled>Mars</select></label><label>Many <select multiple><option>A<option>B<option>C</select></label><label>Max <input maxlength=5></label><label>Off <input disabled></label><label>Day <input type=date></label><label>Num <input type=number></label>",
   "/opener": "<title>Opener</title><a href=/file target=_blank>Paper</a><button onclick=\"window.open('/pop')\">Open window</button>",
+  "/openers": "<title>Openers</title><button onclick=\"window.open('/pop0')\">w0</button><button onclick=\"window.open('/pop40')\">w40</button><button onclick=\"window.open('/pop700')\">w700</button><button onclick=\"window.open('/pop1100')\">w1100</button>",
+  ...Object.fromEntries([0, 40, 700, 1100].map((n) => ["/pop" + n, "<title>Pop</title><button onmousedown='setTimeout(() => window.close(), " + n + ")'>Close me</button>"])),
   "/pop": "<title>Pop</title><button onclick='window.close()'>Close me</button>",
   "/app": "<title>App</title><style>body{margin:0;overflow:hidden}nav{height:60px}main{height:700px;overflow:auto}</style><nav>Bar <button>Home</button></nav><main>" + "<p>line</p>".repeat(200) + "</main>",
   "/away": "<title>Away</title><button onclick=\"location.href='/never'\">Go</button>",

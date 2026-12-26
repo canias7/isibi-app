@@ -1048,6 +1048,9 @@ export async function serve(dir) {
     const box = ask.ref && L === L0 ? await target(ask.ref, L).boundingBox({ timeout: 2000 }).catch(() => null) : null;
     // Armed through the step and the wait after it (a page may ask a moment after the click).
     L.armed = ask.confirm === true;
+    // (A WINDOW THAT CLOSES ITSELF DURING THE STEP, 2026-12-26: a press that did its work was said to have failed, when the window was gone a
+    // moment too soon. The step goes on from the page behind it.)
+    const own = L.page, GONE = /has been closed|Target closed/, gone = async (e) => { if (!GONE.test(String((e && e.message) || e)) || L.crashed) return false; for (let i = 0; i < 20 && (L.page === own || L.page.isClosed()); i++) await new Promise((ok) => setTimeout(ok, 100)); return L.page !== own && !L.page.isClosed(); };
     try {
       try { await step(ask, el, file, L); } catch (e) {
         // A file's own address (a PDF, an attachment): the browser downloads it instead of showing a page (found
@@ -1055,9 +1058,9 @@ export async function serve(dir) {
         if (ask.action === "open" && /Download is starting/.test(String((e && e.message) || e))) did = "Opened " + ask.url + ": it is a file, so the browser downloaded it (the page is as it was)";
         // "Leave this page?" answered Cancel stops the page from going: that is the step's answer, not an error.
         else if (L.dialogs.some((g) => g.type === "beforeunload" && !g.yes)) did = "Stayed on the page (it asked whether to leave it)";
-        else throw e;
+        else if (!(["click", "press", "type", "select"].includes(ask.action) && (await gone(e)))) throw e;
       }
-      await settle(L);
+      await settle(L).catch(async (e) => { if (!(await gone(e))) throw e; await settle(L); });
     } finally { L.armed = false; }
     if (L === L0 && ask.action !== "look" && ask.action !== "screenshot") {
       lastAct = { at: Date.now(), did, ...(box ? { box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) } } : {}) };
@@ -1066,7 +1069,7 @@ export async function serve(dir) {
     }
     // A download the step started: waited for a while (the step's answer comes within its time all the same).
     if (L.dl.going.size) await Promise.race([Promise.allSettled([...L.dl.going.keys()]), new Promise((ok) => setTimeout(ok, Math.max(0, Math.min(DOWNLOAD_WAIT_MS, 28_000 - (Date.now() - t0)))))]);
-    const out = await report(did, { picture: ask.action === "screenshot" ? { full: ask.full } : null }, L);
+    const said = () => report(did, { picture: ask.action === "screenshot" ? { full: ask.full } : null }, L), out = await said().catch(async (e) => { if (!(await gone(e))) throw e; return said(); });
     return { ...out, ...(await handOver(ask.keep === true, L)) };
   };
   // CODER'S javascript_tool (only with GLOOPY_EVAL, Coder's own browser): the code run in the page, its value as text.
