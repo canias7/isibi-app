@@ -6416,11 +6416,11 @@ async function gloopyJobFile(request, env, bucket, put) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid) return json({ error: "not allowed" }, 403);
   if (put) {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > FILE_OUT_MAX) return json({ error: "That file is over " + FILE_OUT_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, FILE_OUT_MAX);
+    if (!bytes) return json({ error: "That file is over " + FILE_OUT_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes: new Uint8Array(await request.arrayBuffer()), dir: "out" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "out" });
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, id: r.id, name: r.name, size: r.size });
   }
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -6468,9 +6468,9 @@ async function gloopyJobBackup(request, env, bucket, put, part) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid || !["work", "browser"].includes(part)) return json({ error: "not allowed" }, 403);
   if (put) {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > (part === "work" ? WORK_MAX : BROWSER_MAX)) return json({ error: "too big to keep" }, 413);
-    const r = await keepBackup(env, bucket, uid, part, new Uint8Array(await request.arrayBuffer()));
+    const bytes = await bodyUpTo(request, part === "work" ? WORK_MAX : BROWSER_MAX);
+    if (!bytes) return json({ error: "too big to keep" }, 413);
+    const r = await keepBackup(env, bucket, uid, part, bytes);
     return r.error ? json({ error: r.error }, 400) : json(r);
   }
   const got = await readBackup(env, bucket, uid, part);
@@ -6624,11 +6624,11 @@ async function gloopyFiles(g) {
   const { request, bucket, uid, url } = g;
   const sub = url.pathname.split("/").filter(Boolean)[5] || "";
   if (request.method === "PUT") {
-    const len = Number(request.headers.get("content-length") || 0);
-    if (len > FILE_IN_MAX) return json({ error: "That file is over " + FILE_IN_MAX / 1048576 + " MB." }, 413);
+    const bytes = await bodyUpTo(request, FILE_IN_MAX);
+    if (!bytes) return json({ error: "That file is over " + FILE_IN_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes: new Uint8Array(await request.arrayBuffer()), dir: "in" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "in" });
     return r.error ? json({ error: r.error }, r.error.includes("MB") ? 413 : 400) : json({ ok: true, file: { id: r.id, name: r.name, size: r.size, dir: r.dir } });
   }
   // A PREVIEW (the audit, 2026-11-10): the signed address that shows a PDF or a picture in the chat, for 10 minutes.

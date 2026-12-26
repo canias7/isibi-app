@@ -9,6 +9,8 @@
 //   POST   /api/coder/profile/photo    the photo's bytes (image/jpeg, image/png or image/webp, 200 KB at most)
 //   DELETE /api/coder/profile/photo    removes it (the letter shows again)
 
+import { bodyUpTo } from "./host-cloud.mjs";
+
 export const PROFILE_NAME_MAX = 40;
 export const PHOTO_MAX = 200 * 1024;
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -78,11 +80,9 @@ export async function profileRoute(request, bucket, uid, parts) {
   if (m !== "POST") return json({ error: "method" }, 405);
   const said = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!PHOTO_TYPES.includes(said)) return json({ error: "The photo must be a JPEG, PNG or WebP picture." }, 415);
-  const len = Number(request.headers.get("content-length"));
-  if (len > PHOTO_MAX) return json({ error: "The photo is too big: 200 KB at most." }, 413);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await bodyUpTo(request, PHOTO_MAX);
+  if (!bytes) return json({ error: "The photo is too big: 200 KB at most." }, 413);
   if (!bytes.length) return json({ error: "The photo is empty." }, 400);
-  if (bytes.length > PHOTO_MAX) return json({ error: "The photo is too big: 200 KB at most." }, 413);
   if (sniffImage(bytes) !== said) return json({ error: "That file isn't the picture it says it is." }, 415);
   await bucket.put(photoKey(uid), bytes, { httpMetadata: { contentType: said } });
   const me = await readMe(bucket, uid);

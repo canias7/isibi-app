@@ -18,6 +18,7 @@
 //
 // Nothing somebody wrote is ever in an address or a header (a search, a file's name): those stand in the server's logs. Files, pictures
 // and shared copies are sealed before they go into the bucket, and what kind they are is not said there either (messages-seal.mjs).
+import { bodyUpTo } from "./host-cloud.mjs";
 import { memberNow, PlaceStop, stopAnswer, TEAM_ID } from "./team-place.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { sniffImage } from "./coder-profile.mjs";
@@ -48,9 +49,7 @@ const CHAT = /^[a-z0-9][a-z0-9-]{2,40}$/, isGif = (u) => u.length > 6 && /^GIF8[
 const bytesOut = (body, type, name, more = {}, status = 200) => new Response(body, { status, headers: { ...more, "content-type": type || "application/octet-stream", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "content-disposition": (type ? "inline" : "attachment") + (name ? "; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16)) : "") } });
 /** A picture's bytes, no more than `max`: null when there are more. */
 async function bytesOf(request, max) {
-  if (Number(request.headers.get("content-length")) > max) return null;
-  const b = new Uint8Array(await request.arrayBuffer());
-  return b.length > max ? null : b;
+  return bodyUpTo(request, max);
 }
 /** The one stretch a Range asks for: { from, to }; null: all of it; "no": none of it is there. */
 function stretch(request, size) {

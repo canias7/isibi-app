@@ -10,6 +10,7 @@
  *   with the file as its body; GET page-cap/<link>/asset/<id> gives an added file back.
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
+import { bodyUpTo } from "./host-cloud.mjs";
 import { findLink, setGloopyPublic, rawList, changePage, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
@@ -277,9 +278,8 @@ async function assetsOp(request, bucket, a, op, args, now) {
     if (!may) return err("not_granted", "Only people who can edit this page can add files to it.", 403);
     const type = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (!ASSET_TYPES.test(type)) return err("bad_type", "That kind of file can't be added (pictures, video, audio, PDF, text, CSV, Markdown or JSON).");
-    if (Number(request.headers.get("content-length")) > ASSET_MAX) return err("too_big", "A file is at most 32 MiB.", 413);
-    const bytes = new Uint8Array(await request.arrayBuffer());
-    if (!bytes.length || bytes.length > ASSET_MAX) return err("too_big", "A file is 1 byte to 32 MiB.", 413);
+    const bytes = await bodyUpTo(request, ASSET_MAX);
+    if (!bytes || !bytes.length) return err("too_big", "A file is 1 byte to 32 MiB.", 413);
     if (list.length >= ASSETS_MAX || list.reduce((n, x) => n + x.size, 0) + bytes.length > ASSETS_BYTES_MAX) return err("too_big", "This page holds at most " + ASSETS_MAX + " files and 100 MiB.", 413);
     const id = "f" + [...crypto.getRandomValues(new Uint8Array(10))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
     await bucket.put(base(a, "assets", a.f.page.id, id), bytes, { httpMetadata: { contentType: type } });
