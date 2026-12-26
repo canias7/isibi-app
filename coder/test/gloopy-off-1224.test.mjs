@@ -87,7 +87,7 @@ test("OF5 the gear and its keys open the app's own Settings, and closing it is M
     await p.waitForSelector('.cd-set-page[data-page="' + page + '"]'); assert.equal(await p.isVisible(".cd-set-page"), true); await p.click(".cd-set-back");
     await p.waitForSelector(G + "#cdForm"); assert.equal(await p.isVisible("#gfApp"), false); assert.equal(await p.isVisible("#glsNew"), true); assert.equal(await p.getAttribute(sq("assistant"), "aria-current"), "page"); assert.equal(new URL(p.url()).pathname, "/");
   }
-  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(sq("coder")); assert.equal(await p.isVisible("#gfApp #cdForm"), true); assert.equal(await p.isVisible(G), false);
+  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(".cd-set-back"); await p.waitForSelector(G + "#cdForm"); await p.click(sq("coder")); assert.equal(await p.isVisible("#gfApp #cdForm"), true); assert.equal(await p.isVisible(G), false);
   await end();
 });
 test("OF6 it is not asked again and again: with the place open, the server hears nothing about Mate", { skip }, async () => {
