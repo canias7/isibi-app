@@ -168,7 +168,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return what === "leave" ? json({ ok: true, left: true }) : await seen();
       }
       case "seat": return await seat();
-      case "hand": { const no = await ask("hand", { uid }); if (!no) await pushSeats(env, id); return no || (await seen()); }
+      case "hand": { const no = await ask("hand", { uid }); if (!no) { await pushSeats(env, id); if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); } return no || (await seen()); }
       case "set": return (await ask("set", { ...(b.name !== undefined ? { name: b.name } : {}), ...(b.more ? { more: b.more } : {}) })) || (await seen());
       case "agree": return (await ask("agree", { uid: by, ver: b.ver })) || (await seen());
       case "clear": { const r = await clearProfile(env, bucket, id, { by, uid, what: String(b.what || "") }, now); return r.ok ? await seen() : refuse(r.why); }
