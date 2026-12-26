@@ -2576,6 +2576,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (kind === "dirs") {
       const d = String(body.add ?? body.remove ?? "").trim();
       if (body.add !== undefined && dirProblem(d, sc)) return json({ error: dirProblem(d, sc) }, 400);
+      // (Full: said, never the first one dropped for it.)
+      if (body.remove === undefined) { const was = (await rulesOf(bucket, uid, r)).dirs; if (was.length >= DIRS_MAX && !was.includes(d)) return json({ error: "You can add at most " + DIRS_MAX + " folders. Remove one first." }, 400); }
       const rules = await changeRules(bucket, uid, r, "dirs", [d], { remove: body.remove !== undefined });
       // (A folder added while Coder works counts from its next step, as Claude Code's /add-dir does: audit M-r2-40.)
       await tellRunning(r, rules);
@@ -2585,6 +2587,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (A rule Claude Code would skip as malformed is refused in its words; one it keeps but that never matches, a rule on
     // the command itself, Bash(command:…), or one naming no known tool, is saved with its warning, as Claude Code does.)
     if (ruleProblem(rule)) return json({ error: ruleProblem(rule) }, 400);
+    if (rule.length > 400) return json({ error: "A rule can have at most 400 characters. This one has " + rule.length.toLocaleString("en-US") + "." }, 400);
     if (!ruleSaved(rule)) return json({ error: "Coder knows rules like Bash(npm test *), Bash(git push *), Bash(run_in_background:true), Bash, WebFetch(domain:example.com), WebFetch, Read(./.env), Edit(src/**), Read, Edit, Write, Grep, Glob or Monitor" }, 400);
     // (A full list: said, and nothing changed; the rule stays where it was.)
     if (body.remove === undefined) { const was = await rulesOf(bucket, uid, r); if (was[kind].length >= RULES_MAX && !was[kind].includes(rule)) return json({ error: rulesFull(kind) }, 400); }
