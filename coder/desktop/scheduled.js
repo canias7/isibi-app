@@ -422,7 +422,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     },
     /** Active or Paused. Resuming starts counting from now: what was missed while paused is not caught up. */
     // (A one-time task whose time is over has nothing left to run: it said "Active" with "No next run". 2026-12-22.)
-    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; if (on === true && !t.enabled && t.schedule.kind === "once" && (t.fired || t.schedule.at <= now())) return { error: "Its time has passed. Press Edit and give it a new time." }; t.enabled = on === true; if (t.enabled) t.lastFor = now(); save(); changed(); return { ok: true, task: view(t) }; },
+    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; if (on === true && !t.enabled && t.schedule.kind === "once" && (t.fired || t.schedule.at <= now())) return { error: "Its time has passed. Press Edit and give it a new time." }; if (on === true && !t.enabled) t.lastFor = now(); t.enabled = on === true; save(); changed(); return { ok: true, task: view(t) }; },
     /**
      * "ALWAYS ALLOWED" (2026-12-15; the reference app: "select 'always allow' for each one. Future runs skip most of those
      * prompts. You can review and revoke these approvals from the task's detail page"): a rule a run's card saved is kept with
