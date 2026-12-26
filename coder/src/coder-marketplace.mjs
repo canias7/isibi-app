@@ -377,7 +377,7 @@ function dependenciesIn(manifest) {
 /** What the owner typed, as a marketplace source: { kind: "github", repo, ref } | { kind: "url", url } | { error }. */
 export function parseSource(raw) {
   const s = String(raw || "").trim();
-  let m = /^([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?(?:#([\w./-]{1,100}))?$/.exec(s);
+  let m = /^([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?(?:[#@]([\w./-]{1,100}))?$/.exec(s);
   if (m) return { kind: "github", repo: m[1] + "/" + m[2], ref: m[3] || "" };
   m = /^(?:https:\/\/|git@)github\.com[/:]([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?\/?(?:#([\w./-]{1,100}))?$/.exec(s);
   if (m) return { kind: "github", repo: m[1] + "/" + m[2], ref: m[3] || "" };

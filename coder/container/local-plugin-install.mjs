@@ -15,7 +15,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, lstatS
 import { join, resolve, isAbsolute, relative, sep, dirname, basename } from "node:path";
 import { execFile } from "node:child_process";
 import { gitUrlError, gitRefError, gitSafetyArgs, gitSafeEnv } from "./plugin-git-safety.mjs";
-import { MARKET_NAME_RE, marketplaceNameError, parseV, satisfies, validRange } from "./plugin-rules.mjs";
+import { homedir } from "node:os";
+import { MARKET_NAME_RE, entryPartsOf, manifestWithEntry, marketplaceNameError, parseV, satisfies, validRange } from "./plugin-rules.mjs";
 export { MARKET_NAME_RE };
 
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
@@ -80,12 +81,14 @@ function parseSource0(raw, { cwd = process.cwd() } = {}) {
     return { error: "That marketplace source is not one Coder knows: github, git, url, file, directory or settings" };
   }
   const t = String(raw || "").trim();
-  let m = /^([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:#([\w./-]{1,200}))?$/.exec(t);
+  let m = /^([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:[#@]([\w./-]{1,200}))?$/.exec(t);
   if (m && !existsSync(resolve(cwd, t))) return { source: "github", repo: m[1] + "/" + m[2].replace(/\.git$/, ""), ...(m[3] ? { ref: m[3] } : {}) };
   m = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?\/?(?:#([\w./-]{1,200}))?$/.exec(t);
   if (m) return { source: "github", repo: m[1] + "/" + m[2], ...(m[3] ? { ref: m[3] } : {}) };
-  m = /^((?:https?:\/\/|ssh:\/\/|git@)\S+?)(?:#([\w./-]{1,200}))?$/.exec(t);
-  if (m && (/\.git$/.test(m[1]) || /^(git@|ssh:\/\/)/.test(m[1]))) {
+  // (The forms the reference names: user@host:path, an address ending in .git, one holding /_git/ (Azure DevOps), and a
+  // repository on gitlab.com. 2026-12-26.)
+  m = /^((?:https?:\/\/|ssh:\/\/|[\w.-]+@[\w.-]+:(?!\/\/))\S+?)(?:#([\w./-]{1,200}))?$/.exec(t);
+  if (m && (/\.git$/.test(m[1]) || /^(ssh:\/\/|[\w.-]+@)/.test(m[1]) || /\/_git\//.test(m[1]) || (/^https?:\/\/gitlab\.com(\/[\w.-]+){2,}\/?$/.test(m[1]) && !/\.json$/i.test(m[1])))) {
     const ue = gitUrlError(m[1]) || gitRefError(m[2]);
     if (ue) return { error: ue };
     return { source: "git", url: m[1], ...(m[2] ? { ref: m[2] } : {}) };
@@ -94,7 +97,7 @@ function parseSource0(raw, { cwd = process.cwd() } = {}) {
   if (/^[A-Za-z][A-Za-z0-9+.-]*::/.test(t) || t.startsWith("-") || /^[^@/:\s]+@[^:/\s]+:/.test(t)) return { error: gitUrlError(t) || "Invalid git URL" };
   if (/^https?:\/\/\S+$/.test(t)) return { source: "url", url: t };
   if (t && (t.startsWith("/") || t.startsWith("./") || t.startsWith("../") || t.startsWith("~") || /^[A-Za-z]:[\\/]/.test(t) || existsSync(resolve(cwd, t)))) {
-    const p = resolve(cwd, t.replace(/^~(?=$|[\\/])/, process.env.HOME || "~"));
+    const p = resolve(cwd, t.replace(/^~(?=$|[\\/])/, homedir()));
     if (/\.json$/i.test(p)) return { source: "file", path: p };
     return { source: "directory", path: p };
   }
