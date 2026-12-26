@@ -140,7 +140,7 @@
     if (cap === 'artifact' && op === 'publish') args = Object.assign({}, args, { base: info.version });
     var own = cap === 'artifact', r;
     if (own) saving++;
-    try { r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) }); if (own && r.status === 200 && r.data.ok && r.data.value && r.data.value.version) info.version = r.data.value.version; }
+    try { r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) }); if (own && op !== 'version' && r.status === 200 && r.data.ok && r.data.value && r.data.value.version) info.version = r.data.value.version; }
     catch (e) { throw { code: 'offline', message: 'Coder could not be reached. Check your connection.' }; }
     finally { if (own) { saving--; saves++; } }
     // (Viewers' connectors, 2026-12-01: each viewer is asked before the page's first connector call; "a denial lasts for the
