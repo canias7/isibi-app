@@ -325,7 +325,10 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   const okKey = base(a, "mcp-ok", a.f.page.id + ".json");
   const approved = await getJson(bucket, okKey, {});
   const viewerKey = a.user ? "@" + a.user.id : "";
-  const allowed = (k) => asOwner ? !!approved[k] : !!(viewerKey && approved[viewerKey]);
+  // (A viewer's yes is for the tools the page named when they were asked, 2026-12-26: a later version that names more, or may now
+  // change things with one, asks again. It was a yes to whatever any later version named.)
+  const said = !asOwner && viewerKey && approved[viewerKey] && Array.isArray(approved[viewerKey].tools) ? approved[viewerKey].tools : [];
+  const allowed = (k, changes = false) => asOwner ? !!approved[k] : said.includes(changes ? k + " write" : k);
   if (op === "list") return json({ ok: true, value: servers.map((s) => ({ server: s.server, tools: s.tools.map((t) => ({ name: t, allowed: allowed(s.server + "/" + t) })) })), runsAs: asOwner ? "owner" : "viewer" });
   const s = servers.find((x) => sameConnector(x.server, args.server));
   if (!s || !s.tools.includes(args.tool)) return err("not_declared", "The page does not declare that connector tool.", 403);
@@ -343,11 +346,11 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   const k = s.server + "/" + t.name;
   if (op === "approve") {
     if (asOwner && a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
-    await updateJson(bucket, okKey, (v) => ({ ...(v || {}), [asOwner ? k : viewerKey]: now }), { fallback: {}, tries: 12 });
+    await updateJson(bucket, okKey, (v) => ({ ...(v || {}), ...(asOwner ? { [k]: now } : { [viewerKey]: { at: now, tools: servers.flatMap((x) => x.tools.flatMap((n) => [x.server + "/" + n, ...(x.write === true ? [x.server + "/" + n + " write"] : [])])) } }) }), { fallback: {}, tries: 12 });
     return json({ ok: true, value: { allowed: true } });
   }
   if (op !== "call") return err("bad_op", "mcp: list, call or approve");
-  if (!allowed(k)) {
+  if (!allowed(k, !t.readOnly && s.write === true)) {
     if (!asOwner) return err("needs_approval", "“" + String(a.f.page.title || "This page") + "” wants to use your connectors (" + servers.map((x) => x.server).join(", ") + "). Calls go through your account.", 403);
     return a.role === "owner" ? err("needs_approval", "Allow this page to call " + k + "? Live sharing is on: the calls run through your account for everyone who opens it.", 403) : err("not_granted", "The page's owner has not allowed this page to call " + k + " yet.", 403);
   }
