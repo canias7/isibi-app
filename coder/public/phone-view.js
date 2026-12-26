@@ -128,7 +128,7 @@
     if (mine) { if (mine.agent === 'messages' && a !== 'messages') mine.under = 'chat'; youOff(); } else if (same && !page) toList(); lit();
   }
   /** Which tab is lit while the profile shows, or a page of it: the last one. (Which place is on: app.js and messages.js.) */
-  function lit() { const b = $('gfTabYou'), y = !!(mine || fromYou); D.body.classList.toggle('ph-mine', y); if (b) { b.classList.toggle('on', y); if (y) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); D.querySelectorAll('.gf-rail .gf-tab[data-agent]').forEach((t) => { if (!y && t.classList.contains('on')) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); }); } }
+  function lit() { const b = $('gfTabYou'), C = window.CoderPage, y = !!(mine || fromYou || (C && C.cur && C.cur.set)); D.body.classList.toggle('ph-mine', y); if (b) { b.classList.toggle('on', y); if (y) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); D.querySelectorAll('.gf-rail .gf-tab[data-agent]').forEach((t) => { if (!y && t.classList.contains('on')) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); }); } }
 
   // ── THE PROFILE, the last tab ── who one is, Business and Personal under the name, and Settings.
   let switching = false;

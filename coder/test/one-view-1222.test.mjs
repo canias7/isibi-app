@@ -65,7 +65,7 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
     assert.deepEqual(await box(p, ".gf-me"), foot); assert.deepEqual(await p.$$eval(".gf-col *", (l) => l.filter((e) => getComputedStyle(e).visibility === "visible" && !e.closest(".gf-me")).length), 0);
     for (const [press, page] of [["#gfGear", "general"]]) {
       await p.click(press); await p.waitForSelector('.cd-set-page'); await p.waitForFunction((x) => { const b = document.querySelector('.cd-set-nav .on'); return b && b.dataset.set === x; }, page);
-      assert.equal(await p.isVisible(".cd-set-page"), true); assert.deepEqual(await covered(p, "#gfPlaces"), []);
+      assert.equal(await p.isVisible(".cd-set-page"), true); assert.equal(await p.isVisible("#gfPlaces"), false, "Settings is the whole window");
       await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.match(await p.innerText("#gfSoon"), /^Mates/);
     }
     await p.evaluate(() => { window.__one.calls.length = 0; });
@@ -79,19 +79,19 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
   }
 });
 
-test("O4 the sidebar has More, with Permissions; Settings has General and Help; the squares stay on top of it and lead out", { skip }, async () => {
+test("O4 the sidebar has More, with Permissions; Settings has General and Help; it takes the whole window, and its arrow leads out", { skip }, async () => {
   const { p, ctx, errors } = await site({ open: "c1" });
   assert.deepEqual(await p.$$eval("#gfColTools .gf-nav", (b) => b.map((x) => x.textContent.trim())), ["New chat", "Pages", "Schedule", "Plugins", "Memory", "More"]); // (as on the website since 2026-12-26: Settings has no Permissions page any more)
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page");
   assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Help", "Sign out"]);
   for (const k of ["help", "activity", "profile", "settings"]) {
     await p.evaluate((x) => window.CoderPage.open(x), k); await p.waitForSelector('.cd-set-page[data-page="' + k + '"]');
-    assert.deepEqual(await covered(p, "#gfPlaces"), [], k); assert.deepEqual(await covered(p, ".cd-set-nav"), [], k);
-    assert.equal((await box(p, ".cd-set-nav")).t, 0, k); assert.ok((await box(p, ".cd-set-nav button")).t >= 60, k + ": under the tabs");
+    assert.equal(await p.isVisible("#gfPlaces"), false, k); assert.deepEqual(await covered(p, ".cd-set-nav"), [], k);
+    assert.equal((await box(p, ".cd-set-nav")).t, 0, k); assert.ok((await box(p, ".cd-set-nav button")).t < 40, k + ": the arrow is at the top");
   }
-  await p.click(sq("coder"));
-  assert.equal(await p.$(".cd-set-page"), null, "Coder's own square leaves Settings"); assert.equal(await p.isVisible("#cdForm"), true);
-  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(sq("assistant"));
+  await p.click(".cd-set-back"); await p.waitForSelector(".cd-set-page", { state: "detached" });
+  assert.equal(await p.isVisible("#cdForm"), true, "back in the chat"); assert.equal(await p.isVisible("#gfPlaces"), true);
+  await p.click(sq("assistant"));
   await p.waitForSelector("#gfGloopyApp #cdForm"); assert.equal(await p.isVisible("#gfSoon"), false); assert.equal(await p.$(".cd-set-page"), null);
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -140,11 +140,11 @@ test("O7 a small window: the squares stay, the sidebar slides in under them", { 
   await ctx.close();
 });
 
-test("O7b the Assistant in a small window has the profile and Settings too; from its Settings to Coder closes them", { skip }, async () => {
+test("O7b the Assistant in a small window has the profile and Settings too; its arrow leads back, and on to Coder", { skip }, async () => {
   const { p, ctx, errors } = await site({ width: 640, height: 560, open: "c1", gloopy: {} });
   await p.click(sq("assistant")); assert.deepEqual(await covered(p, ".gf-me"), []); assert.ok((await box(p, ".gf-me")).t > 480);
-  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(sq("coder"));
-  await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.equal(await p.isVisible("#cdForm"), true); assert.equal(await p.isVisible("#gfSoon"), false);
+  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); assert.equal(await p.isVisible("#gfPlaces"), false); await p.click(".cd-set-back");
+  await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); await p.click(sq("coder")); assert.equal(await p.isVisible("#cdForm"), true); assert.equal(await p.isVisible("#gfSoon"), false);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

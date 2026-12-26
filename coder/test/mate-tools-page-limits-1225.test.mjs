@@ -66,3 +66,18 @@ walk("MTP4 files with one message are 300 MB together: exactly that goes, more i
   await p.setInputFiles("#gfGloopyApp #cdFile", Array.from({ length: 13 }, (_, i) => file("part " + i + ".txt")));
   await x.see("Files with one message can be 300 MB together."); await rest(p, 12); assert.equal(n, 12);
 });
+
+walk("MTP2b phone: after a reload the two-lines button leads to Schedule, Plugins and Permissions, and the profile to Settings, with Mates listed and with none", PHONE, async (x) => {
+  const { p } = x;
+  for (const mates of [false, true]) {
+    if (mates) await x.make("Alba", "Books");
+    for (const [name, see] of [["schedule", "/gloopy/schedule"], ["skills", "/gloopy/"], ["permissions", "/gloopy/permissions"]]) {
+      await x.reload(); if (!(await x.listed()) && !(await p.locator("[data-ph-two]").isVisible())) await p.click("#gfGloopyApp #cdMenu");
+      await p.click(x.two); await p.click('.ph-pop [data-go="' + name + '"]'); await p.waitForFunction((w) => location.pathname.startsWith(w) && document.querySelector("#gfGloopyApp .cd-page").checkVisibility(), see);
+      await p.click("#gfGloopyApp .cd-page-back"); await p.waitForFunction(() => !window.CoderPage.cur);
+    }
+    await x.reload(); await p.click("#gfTabYou"); await p.click("#phYou .ph-gear"); await p.waitForSelector('.cd-set-page .ac-row[data-ac="general"]');
+    assert.equal(await p.getAttribute("#gfTabYou", "aria-current"), "page"); await x.reload(); await p.waitForSelector('.cd-set-page .ac-row[data-ac="general"]'); assert.equal(await p.getAttribute("#gfTabYou", "aria-current"), "page", "still the profile's tab after a reload");
+    await p.click('.gf-tab[data-agent="gloopy"]'); await p.waitForFunction(() => !window.CoderPage.cur);
+  }
+});
