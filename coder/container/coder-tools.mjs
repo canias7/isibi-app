@@ -1692,7 +1692,7 @@ async function writeFirst(args, { guard = false } = {}) {
   try { st = await lstat(abs); } catch { st = null; }
   if (!st) newNameProblem(path);
   if (!st || st.isSymbolicLink() || (await brokenLinkOnTheWay(abs))) return;
-  if (st.isDirectory()) fail(rel + " is a directory, not a file. To create a file inside it, include the file name in path.");
+  if (st.isDirectory()) fail((rel || abs) + " is a directory, not a file. To create a file inside it, include the file name in path.");
   // (A pipe, a device or a socket: refused in Claude Code 2.1.325's words, so writing never waits on one. Round 6's follow-up.)
   if (!st.isFile()) fail(rel + " " + NOT_REGULAR + " Write only creates or overwrites regular files.");
   const seen = await seenEntry(abs);
@@ -1741,7 +1741,7 @@ export async function toolWrite(args) {
   if (await brokenLinkOnTheWay(abs)) fail("Refusing to write " + rel + ": where it leads on disk could not be determined (a link on the way could not be examined, or the links do not resolve).");
   // Named as Grok gave it, as every other write message names it (live, deploy 70: "error: /data/work/…/afolder is a
   // directory" beside "Refusing to write link.txt"; Claude Code echoes the path it was given, always a full one there).
-  if (st && st.isDirectory()) fail(rel + " is a directory, not a file. To create a file inside it, include the file name in path.");
+  if (st && st.isDirectory()) fail((rel || abs) + " is a directory, not a file. To create a file inside it, include the file name in path.");
   // (A memory file that starts with front matter gets its `modified` time, as Claude Code stamps one: audit M-f-17.)
   let bytes = Buffer.from(isMemoryPath(abs, process.env.CODER_MEMORY_FILE) ? stampModified(content) : content);
   let oldText = null; // a new file; the text it had, for the chat's view of the change
@@ -2206,6 +2206,7 @@ export function nbSchemaProblem(a) {
   const issues = zodIssues(fromJsonSchema({ type: "object", properties: NB_ENUMS, additionalProperties: false }), only);
   return issues.length ? "InputValidationError: " + failedText("NotebookEdit", issues) : "";
 }
+const NB_KNOWN = new Set(["notebook_path", "path", "file_path", "new_source", "cell_type", "edit_mode", "description", "show_change", "facts"]);
 /** Its own checks before its hooks: the inputs, the path, a notebook's name, a cell type to insert (Claude Code's order). → the refusal, or "". */
 export function notebookInputProblem(a) {
   const x = notebookInputs(a);
@@ -2215,6 +2216,10 @@ export function notebookInputProblem(a) {
   // and zod's issues, as Grep's and Glob's are (coder-zod.mjs). Before, Coder's own words: the owner's call O2, 2026-12-21,
   // "Match Claude Code".)
   if ((x.cell_type !== undefined && x.cell_type !== "code" && x.cell_type !== "markdown") || !NB_MODES.includes(x.edit_mode)) return nbSchemaProblem(a);
+  // (A cell_id that is not text, 1 for "cell-1": it was dropped without a word, so an insert went in at the top; and an input the
+  // tool does not have. Refused as read's, write's and edit's are.)
+  const issues = zodIssues(fromJsonSchema({ type: "object", properties: { cell_id: { type: "string" } }, additionalProperties: false }), Object.fromEntries(Object.entries(a).filter(([k, v]) => !NB_KNOWN.has(k) && !(k === "cell_id" && (v === null || v === undefined)))));
+  if (issues.length) return "InputValidationError: " + failedText("NotebookEdit", issues);
   const p = pathProblem("notebook_edit", x.path);
   if (p) return p;
   if (extname(toolPath(x.path)).toLowerCase() !== ".ipynb") return NB_NOT_NOTEBOOK;
