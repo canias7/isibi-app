@@ -12,7 +12,7 @@
  */
 import { findLink, setGloopyPublic, rawList, changePage, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
 import { updateJson } from "./coder-store.mjs";
-import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
+import { readFile, readManifest, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy, readInvites, makeInvite, revokeInvite } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
@@ -88,7 +88,7 @@ async function shareRoute(request, env, bucket, a, link) {
     if (await servedWithFiles(bucket, a.f.uid, p)) return { version: newest, shareVersion: 0, versions: [], filesBeside: true };
     const labels = new Map((Array.isArray(p.versions) ? p.versions : []).map((v) => [Number(v.version), v.label || ""]));
     const versions = [];
-    for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || !(await readFile(bucket, a.f.uid, p, "index.html", n)).error) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
+    for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || ((await readManifest(bucket, a.f.uid, p.id, n)) || { files: {} }).files["index.html"]) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
     return { version: newest, shareVersion: sharedVersionOf(p), versions };
   };
   const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
