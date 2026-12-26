@@ -25,6 +25,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The page, tested harder:** an opened skill has one back arrow, at the top, which says Skills or Marketplace and goes one step back. Fixed: a skill switched off and opened at once came back on; a skill saved or deleted while you moved on was not shown; Back after a reload; long instructions cut off in a narrower window; the Settings keyboard shortcut losing unsaved words; and smaller ones.
 - **The server, tested harder:** a skill added while the storage had a hiccup no longer loses its files, and pressing Save again after a lost connection no longer says the skill already exists. Odd or broken skill files are answered at once. Instructions with nothing visible in them are refused, and file names some Windows computers can't save are changed.
 - **Fixed:** in Mates, the menu of Connectors' + Add button opened above the top of the screen; it opens under the button now.
+- **Fixed:** in Mates, + Add > Custom connector did nothing: its window opened where nobody could see it. It opens now, and speaks of your Mates.
 - **Connectors in Mates:** the line after "Turn off all connectors" is gone.
 - In the sidebar, the page that is open is now the one highlighted, in Mates and in Coder.
 - Uploading a skill to the Marketplace is not there yet; it waits for the admin site.

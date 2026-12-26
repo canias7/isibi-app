@@ -4352,7 +4352,7 @@
     const addForm = () => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure';
       const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-addweb'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add custom connector');
-      box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect Coder to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
+      box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect ' + (hub && hub.gloopy ? 'your Mates' : 'Coder') + ' to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
         '<label class="cx-lab" for="cxUrl">Server URL</label><input class="cd-sure-in" id="cxUrl" placeholder="https://mcp.example.com/mcp" required autocomplete="off" inputmode="url">' +
         CX_TRUST +
         '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client, scopes ' + CX_CHEV + '</summary>' +
@@ -4365,7 +4365,7 @@
         // SCOPES (2026-12-15; the reference app's oauth.scopes, "Restrict OAuth scopes"): the only ones asked for at sign-in.
         '<label class="cx-lab" for="cxScopes">Scopes</label><input class="cd-sure-in cx-mono" id="cxScopes" placeholder="Any the server asks for if left empty" autocomplete="off" spellcheck="false"><p class="cx-scopehelp">Separated by spaces, e.g. <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p></details>' +
         '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Continue</button></div>';
-      wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+      wrap.append(box); cxHost().append(wrap);
       const end = () => wrap.remove();
       box.querySelector('.cd-sure-no').onclick = end;
       wrap.onclick = (e) => { if (e.target === wrap) end(); };
@@ -10495,7 +10495,7 @@
       '<label class="cx-lab" for="lmPaste">Browser showed a connection error after you signed in?</label><p class="cx-lm-pastehelp">Copy the whole address from the browser’s address bar and paste it here.</p>' +
       '<input class="cd-sure-in cx-mono" id="lmPaste" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false" inputmode="url">' +
       '<div class="cx-addnote" role="status"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Close</button><button type="submit" class="cx-btn cx-btn-dark">Finish sign-in</button></div>';
-    wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+    wrap.append(box); cxHost().append(wrap);
     let open = true;
     const end = () => { open = false; wrap.remove(); };
     const finish = (servers, said) => { end(); if (typeof done === 'function') done(servers, said); };
@@ -10537,7 +10537,7 @@
       box.innerHTML = '<div class="cd-sure-title">Client secret</div><div class="cd-sure-text">The secret of your own OAuth client. It is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</div>' +
         '<input class="cd-sure-in" id="lmSecret" type="password" placeholder="Client secret" autocomplete="off" required>' +
         '<div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
-      wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+      wrap.append(box); cxHost().append(wrap);
       const end = (v) => { wrap.remove(); ok(v); };
       box.querySelector('.cd-sure-no').onclick = () => end(null);
       wrap.onclick = (e) => { if (e.target === wrap) end(null); };
@@ -10547,6 +10547,8 @@
     });
   }
   // (The trust line and Advanced's arrow of the two Add pop-ups, owner-approved mockup 2026-12-14.)
+  /** Where a connector's window goes: the place that is on the screen. Mates' page uses these windows too, and Coder's place is hidden there. */
+  const cxHost = () => { const m = document.getElementById('gfGloopyApp'); return (m && m.getClientRects().length ? m : document.getElementById('gfApp')) || document.body; };
   const CX_TRUST = '<div class="cx-trust">Only use connectors from developers you trust. Go Farther doesn’t check which tools they offer or whether they change.</div>';
   const CX_CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   /** The first word of a command line (quotes kept together) and the rest, as typed: { command, argsLine }. */
@@ -10601,7 +10603,7 @@
       '<label class="cx-lab" for="lmPort">Sign-in port</label><input class="cd-sure-in" id="lmPort" inputmode="numeric" maxlength="5" placeholder="Any free port if left empty" autocomplete="off"><p class="cx-lm-porthelp">Set it when the server only accepts one redirect URL. The secret is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</p></div>' +
       '<label class="cx-lab" for="lmScope">Save for</label><select class="cd-sure-in" id="lmScope">' + MCP_SAVE_FOR.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select></details>' +
       '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
-    wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+    wrap.append(box); cxHost().append(wrap);
     let kind = 'web';
     const field = () => box.querySelector(kind === 'web' ? '#lmUrl' : '#lmCmd');
     const help = () => {

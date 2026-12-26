@@ -1528,20 +1528,20 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-dir-menu b { color: #9f9f9f }
 #gfApp .cd-rp-rmdir { color: #9d9d9d }
 #gfApp .cd-rp-rmdir:hover { background: #333333; color: #ebebeb }
-#gfApp .cx-lab { color: #9f9f9f }
-#gfApp .cx-lmadd select.cd-sure-in { background: #262626 }
+:is(#gfApp, #gfGloopyApp) .cx-lab { color: #9f9f9f }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd select.cd-sure-in { background: #262626 }
 #gfApp .cx-one .cx-tcol .cx-type { color: #9f9f9f }
 #gfApp .cx-one .cx-scol .cx-as { color: #9d9d9d }
 #gfApp .cx-addmenu .cd-mdd-row:focus-visible { background: #313131 }
-#gfApp .cx-addweb .cx-lab, #gfApp .cx-lmadd .cx-lab { color: #ebebeb }
-#gfApp .cx-trust { color: #9d9d9d }
-#gfApp .cx-adv2 { color: #9f9f9f }
-#gfApp .cx-addweb .cd-sure-row .cx-btn-dark, #gfApp .cx-lmadd .cd-sure-row .cx-btn-dark { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
-#gfApp .cx-addweb .cx-scopehelp, #gfApp .cx-lmadd .cx-scopehelp { color: #9d9d9d }
-#gfApp .cx-lmadd .cx-lm-porthelp, #gfApp .cx-lmsign .cx-lm-pastehelp { color: #9d9d9d }
-#gfApp .cx-lmsign .cx-lab { color: #ebebeb }
-#gfApp .cx-lmsign .cx-linkb { color: #ebebeb }
-#gfApp .cx-lmsign .cd-sure-row .cx-btn-dark, #gfApp .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
+:is(#gfApp, #gfGloopyApp) .cx-addweb .cx-lab, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lab { color: #ebebeb }
+:is(#gfApp, #gfGloopyApp) .cx-trust { color: #9d9d9d }
+:is(#gfApp, #gfGloopyApp) .cx-adv2 { color: #9f9f9f }
+:is(#gfApp, #gfGloopyApp) .cx-addweb .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-row .cx-btn-dark { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
+:is(#gfApp, #gfGloopyApp) .cx-addweb .cx-scopehelp, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-scopehelp { color: #9d9d9d }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lm-porthelp, :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-lm-pastehelp { color: #9d9d9d }
+:is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-lab { color: #ebebeb }
+:is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-linkb { color: #ebebeb }
+:is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
 #gfApp .cd-usage-list span, #gfApp .cd-usage-none { color: #979797 }
 #gfApp .cd-wakefold { color: #979797 }
 #gfApp .cd-fbcard-f { color: #b1b1b1 }
