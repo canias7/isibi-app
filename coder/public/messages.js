@@ -80,6 +80,8 @@
     const l = box(m.chat), c = chatOf(m.chat);
     if (m.nonce) { const n = A.pend.length; A.pend = A.pend.filter((p) => p.nonce !== m.nonce); if (n !== A.pend.length) keepPend(); }
     if (l && l.loaded) { const had = l.by.get(m.id), max = l.cut ? Math.max(...[...l.by.values()].map((x) => x.n)) : Infinity; if (had ? m.rev >= had.rev : m.n <= max && (m.n >= l.low || !l.more)) l.by.set(m.id, m); }
+    // (Not loaded yet: kept till it is, load puts the two together.)
+    else if (l) { const had = l.by.get(m.id); if (!had || m.rev >= had.rev) l.by.set(m.id, m); }
     if (c && (!c.last || m.n > c.last.n || (m.id === c.last.id && m.rev >= c.last.rev))) {
       if (m.kind !== 'note' && !m.deleted && (m.uid !== A.me || m.ai) && m.n > Math.max(c.last ? c.last.n : 0, c.seen[A.me] || 0)) c.unread++;
       c.last = m;
@@ -154,6 +156,8 @@
     if (!r || r.status !== 200) { l.error = r && r.data && r.data.error ? r.data.error : 'These messages could not be loaded.'; return draw(); }
     // (What came by the line while this was asked is newer: it stays.)
     for (const m of r.data.msgs) { const had = l.by.get(m.id); if (!had || had.rev <= m.rev) l.by.set(m.id, m); }
+    // (But not an older one that changed meanwhile: there would be a gap after it.)
+    if (!l.loaded && r.data.msgs.length) { const ns = r.data.msgs.map((m) => m.n), lo = r.data.more ? Math.min(...ns) : 0, hi = r.data.cut ? Math.max(...ns) : Infinity; for (const m of [...l.by.values()]) if (m.n < lo || m.n > hi) l.by.delete(m.id); }
     l.loaded = true; l.more = r.data.more; if (!o.before) l.cut = !!r.data.cut; l.low = l.by.size ? Math.min(...[...l.by.values()].map((m) => m.n)) : 0;
     const d = !A.reply && id === A.open && store.get(key('d_' + id), null); if (d && d.reply && l.by.get(d.reply)) A.reply = l.by.get(d.reply);
     const el = $('.ms-log'), was = el && o.before ? el.scrollHeight - el.scrollTop : 0;
