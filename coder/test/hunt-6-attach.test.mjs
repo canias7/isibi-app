@@ -127,7 +127,7 @@ test("@ picks a file with a space or other letters in its name, in quotes where 
   } finally { await browser.close(); }
 });
 
-test("a see-through WebP keeps its picture (white behind, not black); a very thin picture is still a picture", skip, async () => {
+test("a see-through WebP keeps its picture (still clear, never black); a very thin picture is still a picture", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -135,8 +135,8 @@ test("a see-through WebP keeps its picture (white behind, not black); a very thi
     await drop(p, "c.width=100;c.height=100;g.fillStyle='#000';g.fillRect(30,30,40,40)", "image/webp");
     await p.waitForFunction(() => document.querySelectorAll("#cdForm .cd-pic").length === 1);
     const a = await at(0);
-    assert.ok(a.corner[0] > 245, "white behind: " + a.corner);
-    assert.ok(a.mid[0] < 10, "the picture's own black: " + a.mid);
+    assert.equal(a.corner[3], 0, "still clear: " + a.corner);
+    assert.ok(a.mid[0] < 10 && a.mid[3] === 255, "the picture's own black: " + a.mid);
     await drop(p, "c.width=1;c.height=5000;g.fillRect(0,0,1,5000)", "image/png");
     await p.waitForFunction(() => document.querySelectorAll("#cdForm .cd-pic").length === 2);
     const b = await at(1);
