@@ -1059,7 +1059,7 @@
   async function retentionAsk(ret) {
     S.retentionAsking = true;
     const n = Number(ret.pending) || 0, span = KEEP_CHATS_WORDS[ret.keep] || (ret.keep + ' days');
-    const pick = await askChoice('Delete old chats?', 'Coder now deletes chats with no activity for ' + span.toLowerCase() + ' (you can change this in Settings, Coder settings, Keep chats for). ' + n + ' chat' + (n === 1 ? ' is' : 's are') + ' older than that and would be deleted, here and on this computer. Nothing is deleted until you choose.', 'Delete them', 'Keep them (set to Forever)');
+    const pick = await askChoice('Delete old chats?', 'Coder now deletes chats with no activity for ' + span.toLowerCase() + ' (you can change this in Settings, General, Coder settings, Keep chats for). ' + n + ' chat' + (n === 1 ? ' is' : 's are') + ' older than that and would be deleted, here and on this computer. Nothing is deleted until you choose.', 'Delete them', 'Keep them (set to Forever)');
     S.retentionAsking = false;
     // (Closed without a choice: asked again the next time Coder opens, never deleted meanwhile.)
     if (pick === null) { S.retentionLater = true; return; }

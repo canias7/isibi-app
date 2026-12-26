@@ -161,7 +161,7 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - Every file Coder writes or edits is checked for risky patterns, such as eval(, innerHTML = or a query built from text. A match is a warning to Coder, which fixes it or says why it is safe. This costs nothing.
 
-- For a closer look, turn on Security review after each turn in Settings, Coder settings. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.
+- For a closer look, turn on Security review after each turn in Settings, General, Coder settings. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.
 
 - When it finds something, a short note shows under Coder's answer, such as: Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it? Nothing is changed until you answer; Coder knows what the note said.
 
@@ -587,7 +587,7 @@ Your chats on this computer can talk to each other, open or not. One chat's Code
 
 ### The limit on messages
 
-- When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, Coder settings: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.
+- When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, General, Coder settings: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.
 
 ### Listing them with /list-agents
 
@@ -725,7 +725,7 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 
 ### Choosing a style
 
-- Type /output-style to pick one from a list, or /output-style learning to switch by name. Settings, Coder settings has the same choice for the open chat's folder.
+- Type /output-style to pick one from a list, or /output-style learning to switch by name. Settings, General, Coder settings has the same choice for the open chat's folder.
 
 - Built in: Default; Explanatory, which adds short insights about the code and why it is built that way; and Learning, which also asks you to write small pieces yourself, marked TODO(human).
 
@@ -965,7 +965,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - When a cloud chat finishes, asks you something, needs your approval or breaks off, and you aren't looking at it, you get a notification. A click on it opens the chat. In the list, a chat that waits for you has a dot.
 
-- On the website, turn it on once for each browser: Settings, Notifications, On for this computer (or phone). It then works with the page closed. On an iPhone, add gofarther.dev to the Home Screen first.
+- On the website, turn it on once for each browser: Settings, General, Notifications, On for this computer (or phone). It then works with the page closed. On an iPhone, add gofarther.dev to the Home Screen first.
 
 - The desktop app shows them while it is open; minimized is fine. The phone app has none yet: use the website in your phone's browser for them.
 
@@ -1007,7 +1007,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 ## Keeping chats
 
-Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, Coder settings, Keep chats for: 7 days, 30 days (the default), 90 days, 1 year or Forever.
+Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, Coder settings, Keep chats for: 7 days, 30 days (the default), 90 days, 1 year or Forever.
 
 ### Where your chats are kept
 
@@ -1109,11 +1109,11 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### Keeping the computer awake
 
-- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, Coder settings, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep, and on battery some Windows laptops still go to sleep after a few minutes.
+- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Coder settings, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep, and on battery some Windows laptops still go to sleep after a few minutes.
 
 ### Finished chats
 
-- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes. If a chat broke off instead (an error, or it ran out of time), the notification says it stopped, and why. Clicking a notification opens that chat.
+- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, General, Notifications, When a job finishes. If a chat broke off instead (an error, or it ran out of time), the notification says it stopped, and why. Clicking a notification opens that chat.
 
 ## Read only folders
 
@@ -1269,7 +1269,7 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - Press the round voice button in the message box to talk. The box shows a wave and what the voice is doing, with buttons for its options, mute and ✕ to end it. It stays quiet until you talk.
 
-- Its options are Voice (with ▶ to hear each one), Speed and Volume. They are in Settings, Voice too, and the two voices share them.
+- Its options are Voice (with ▶ to hear each one), Speed and Volume. They are in Settings, General, Voice too, and the two voices share them.
 
 - It talks in the chat open on your screen, and also from New chat. Open another chat and it goes along; or say "switch to the login fix" and that chat opens. When you switch, the voice reads that chat's recent messages so it knows where things are.
 
@@ -1423,7 +1423,7 @@ Type /feedback, /bug or /share to write a report. It is sent only when you press
 
 ## Your data on this computer
 
-In the desktop app, Settings, Coder settings has Delete data on this computer. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
+In the desktop app, Settings, General, Coder settings has Delete data on this computer. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
 
 ### What is deleted
 
