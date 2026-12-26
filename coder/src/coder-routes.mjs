@@ -3358,7 +3358,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const blankText = att.files.length ? "(see the attached file" + (att.files.length > 1 ? "s" : "") + ")" : "(see the picture)";
       if (!text && !pics.images.length && !att.files.length && !wake && !takeUp) return json({ error: "write something first" }, 400);
       const maxText = body.fromGithub === true && body.long === true ? MAX_JOB_TEXT : MAX_TEXT;
-      if (text.length > maxText) return json({ error: "the message is over " + maxText + " characters" }, 413);
+      if (text.length > maxText) return json({ error: "The message is over " + maxText.toLocaleString("en-US") + " characters. Send it in parts, or attach it as a file." }, 413);
       if (shell && body.fromQueue !== true) await rememberShell(bucket, uid, meta.repo, shell).catch(() => {});
       // (The chat as it is now: another message may have started while this one was read.)
       meta = (await getJson(bucket, metaKey, null)) || meta;
@@ -5113,7 +5113,7 @@ async function startGloopy(g) {
   if (attached.length !== asked.length) return json({ error: "One of those files is gone: attach it again." }, 400);
   if (!text && !pics.images.length && !attached.length && !woke) return json({ error: "write something first" }, 400);
   // (What a group's member is given holds what several of them said: mate-core.mjs keeps it to GROUP_WORDS_MAX and a few notes.)
-  if (text.length > (body.fromGroup ? GROUP_WORDS_MAX + MAX_TEXT : MAX_TEXT) && !lineRec) return json({ error: "the message is over " + MAX_TEXT + " characters" }, 413);
+  if (text.length > (body.fromGroup ? GROUP_WORDS_MAX + MAX_TEXT : MAX_TEXT) && !lineRec) return json({ error: "The message is over " + MAX_TEXT.toLocaleString("en-US") + " characters." }, 413);
   // THE SAME MESSAGE AGAIN (live test, 2026-11-12): answered as its first copy was, never started twice.
   const mid = cleanMid(body.mid);
   if (mid) { const same = await sameMessage(bucket, metaKey, meta, mid); if (same.done) return same.done; meta = same.meta; }

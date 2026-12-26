@@ -5303,6 +5303,8 @@
   }
 
   // A MESSAGE THAT COULD NOT GO OUT, in the reference app's words: "Connection lost" (nothing answered) or "Server error".
+  /** The comments on changes one message takes: the server reads no more (commentsText). */
+  const COMMENTS_MAX = 20;
   function sendFailText(r, back) {
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
@@ -5311,7 +5313,7 @@
     if (r.status === 507 && own) return own + tail;
     // (What the server said, when it is written for people: a code, a failure's own text or bare lower-case words are not.)
     if (r.status >= 500) return (/^[A-Z][^{}<>]*$/.test(own) && !/\b[45]\d\d\b|\w(?:Error|Exception)\b|HTTP/.test(own) ? own.replace(/([^.!?…])$/, '$1.') : 'Something went wrong on our side. Wait a moment, then send your message again.') + tail;
-    return (own || 'The message was not sent.') + tail;
+    return (own ? own[0].toUpperCase() + own.slice(1).replace(/([^.!?…])$/, '$1.') : 'The message was not sent.') + tail;
   }
 
   // THE MESSAGE BEING WORKED ON, AFTER A RELOAD (the frontend audit of 2026-11-24: reloading while Coder set up or worked lost
@@ -5563,7 +5565,7 @@
     // WHILE CODER'S JOB RUNS, A MESSAGE TYPED IN THE BOX IS QUEUED AND THE CARD STAYS (live bug, 2026-12-01: "thanks" + Enter
     // answered the card as "Denied: thanks"). the reference app: "Type a message and press Enter while the reference app is working. the reference app
     // queues the message instead of interrupting the turn" (interactive mode); the card is answered only on the card.
-    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
+    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w && text.length > 2000) { S.error = 'An answer to a card can be up to 2,000 characters. This one has ' + text.length.toLocaleString('en-US') + '.'; return draw(); } if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
     if (/^!\s*\S/.test(text)) rememberShell(text);
     // COMMENTS ON THE CHANGES go with the message; the server writes them in.
     const comments = S.comments.map((c) => ({ file: c.file, line: c.line, quote: c.quote, text: c.text }));
@@ -11004,14 +11006,14 @@
       if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
       return note(r.data.cleared ? 'Goal cleared: ' + r.data.cleared : 'No goal set');
     }
-    if (a.length > GOAL_MAX) return note('A goal condition can be up to 4,000 characters (this one has ' + a.length.toLocaleString('en-US') + ').');
-    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ condition: a }) });
     // (A goal that was not taken is back in the box, 2026-12-26: a long one had to be written again.)
     const back = () => { if (S.project && S.project.id === id && !String(S.draft || '').trim()) S.draft = '/goal ' + a; };
     if (a.length > GOAL_MAX) back();
+    if (a.length > GOAL_MAX) return note('A goal condition can be up to 4,000 characters (this one has ' + a.length.toLocaleString('en-US') + ').');
+    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ condition: a }) });
+    if (r.status !== 200) back();
     if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be set.');
     if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
-    if (r.status !== 200) back();
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
     send(a);
   }
@@ -20888,7 +20890,7 @@
     on('#cdStop', 'click', stop);
     on('.cd-file', 'toggle', (e) => { S.openFiles[e.currentTarget.dataset.path] = e.currentTarget.open; });
     on('.cd-dl', 'click', (e) => { const d = e.currentTarget.dataset; S.commenting = { file: d.file, line: Number(d.line) || 0, idx: Number(d.idx), quote: e.currentTarget.textContent.replace(/^[+ -]/, '').trim() }; draw(); const i = root.querySelector('#cdCommentIn'); if (i) i.focus(); });
-    const addComment = () => { const i = root.querySelector('#cdCommentIn'); const v = i && i.value.trim(); if (v && S.commenting) S.comments.push({ ...S.commenting, text: v }); S.commenting = null; draw(); };
+    const addComment = () => { const i = root.querySelector('#cdCommentIn'); const v = i && i.value.trim(); if (v && S.commenting && S.comments.length >= COMMENTS_MAX) { S.error = 'At most ' + COMMENTS_MAX + ' comments with one message. Send these first.'; return draw(); } if (v && S.commenting) S.comments.push({ ...S.commenting, text: v }); S.commenting = null; draw(); };
     on('#cdCommentAdd', 'click', addComment);
     on('#cdCommentIn', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addComment(); } if (e.key === 'Escape') { S.commenting = null; draw(); } });
     on('#cdCommentX', 'click', () => { S.commenting = null; draw(); });
