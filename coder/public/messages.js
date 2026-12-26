@@ -582,7 +582,7 @@
     call = fn; hooks = h || {};
     const r = await call('/messages').catch(() => null); if (!r || r.status !== 200 || !r.data.on) { if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }
     if (window.gfTeam) await window.gfTeam.load(); A.on = true; told(); addEventListener('gf:plan', told); drawSpot();
-    addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; connect(); look(); flush(); }); addEventListener('offline', drawState);
+    addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!A.loaded) start(); else if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; if (!A.loaded) return start(); /* (what was not sent is kept from before: start reads it) */ connect(); look(); flush(); }); addEventListener('offline', drawState);
     addEventListener('popstate', () => { if (location.pathname !== '/messages') return hide(); if (!shown()) return show(); setTimeout(() => { mark(); phoneSide(); }, 0); const c = new URLSearchParams(location.search).get('c') || ''; if (c === A.open) return; if (c && chatOf(c)) openChat(c, { replace: true }); else { saveDraft(); A.open = ''; drawAll(); } });
     // (The phone's own Back in a chat leads to the list, as in the other places.)
     addEventListener('gf:list', (e) => { if (e.detail && shown() && phone() && A.open) { saveDraft(); A.open = ''; A.reply = A.edit = null; address(true); here(); drawAll(); } }); addEventListener('gf:ph', () => { settle(); seat(); });
