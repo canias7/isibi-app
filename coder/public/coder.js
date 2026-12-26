@@ -359,7 +359,7 @@
     next: 0,
     running: false,
     sending: false,
-    draft: (() => { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); return a.slice(0, 4000); } catch (e) { return ''; } })(), // the landing page's ask, kept
+    draft: (() => { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); return a.slice(0, 1000000); } catch (e) { return ''; } })(), // the landing page's ask, or a message kept when the session ended (all of it, 2026-12-26: it was cut at 4,000 characters), kept
     unsent: '',       // a message on its way, kept if the session ends meanwhile
     drafts: {},       // each chat's own message box (text, pictures, line comments) while another chat is open
     open: {},         // which command outputs are opened
@@ -836,7 +836,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -1311,7 +1311,7 @@
     if (PANE || !S.who || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
     const priv = (id) => !!id && (isPrivateId(id) || (id === NEW_BOX && !!S.nlPrivate)), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
     if (S.phase === 'chat' && (!at || priv(at))) return;
-    const box = (d) => (String(d.draft || '').trim() ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
+    const box = (d) => (String(d.draft || '').trim() || (d.pastes || []).length ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
     for (const [id, d] of Object.entries(S.drafts || {})) { const b = priv(id) || !d ? null : box(d); if (b) boxes[id] = b; }
     const here = (S.phase === 'pick' && S.nlPrivate) || priv(S.draftOf) ? null : box(S);
     const t = JSON.stringify({ who: S.who, at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes });
@@ -21606,7 +21606,7 @@
         return load();
       }
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
-      if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
+      if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 1000000); } catch (e) {} }
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
       if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { modesFromFile().then(draw); lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
       if (first) placeWatch();
