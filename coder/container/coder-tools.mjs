@@ -443,6 +443,15 @@ export function picSize(b) {
   return null;
 }
 
+/** What a picture's bytes really are ("png", "jpeg", "gif", "webp"), or "" for anything else: a picture saved under another kind's name (a PNG called shot.jpg) is common. */
+export function picKind(b) {
+  if (!Buffer.isBuffer(b) || b.length < 12) return "";
+  if (b.readUInt32BE(0) === 0x89504e47) return "png";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (/^GIF8[79]a/.test(b.toString("latin1", 0, 6))) return "gif";
+  return b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP" ? "webp" : "";
+}
+
 /**
  * GROK'S SMALLEST PICTURE (round 5 of the live test, 2026-11-12: xAI refuses a picture under 8 pixels a side, "Image
  * dimensions 1x1 are too small. Both width and height must be at least 8 pixels.", or under 512 pixels in all, "Image has
@@ -515,6 +524,7 @@ async function picEnlarge(buf, kind, s, fit, to, o) {
  */
 export async function asPicture(buf, kind, budget = PICS_BUDGET, o = {}) {
   const hint = installHint("imagemagick", o.platform);
+  kind = picKind(buf) || kind;
   const done = (type, b) => ({ type, data: b.toString("base64"), ...(picSize(b) || {}), bytes: b.length });
   const tiny = (s) => "it is " + s.w + "×" + s.h + " pixels, smaller than Grok takes (at least " + PIC_MIN_SIDE + " a side and " + PIC_MIN_PIXELS + " in all)";
   for (const side of PIC_SIDES) {
@@ -523,6 +533,8 @@ export async function asPicture(buf, kind, budget = PICS_BUDGET, o = {}) {
       if (r.code === -2) {
         const s = picSize(buf);
         if (s && picMinFit(s.w, s.h)) return { why: tiny(s) + ", and this computer has no ImageMagick to enlarge it (" + hint + ")" };
+        // (Not a picture at all, a text file with a picture's name: the AI refuses such a message, and the chat with it.)
+        if (!s) return { why: "it could not be opened as a picture" };
         if ((kind === "png" || kind === "jpeg") && Math.ceil(buf.length / 3) * 4 <= budget) return done("image/" + kind, buf);
         return { why: (kind === "png" || kind === "jpeg" ? "it is too big to show as it is, and this computer has no ImageMagick to make it smaller" : "this computer has no ImageMagick to turn a " + kind.toUpperCase() + " into a PNG") + " (" + hint + ")" };
       }
@@ -558,6 +570,7 @@ async function thumbsOf(pictures) {
   return out;
 }
 export async function thumbOf(buf, kind, o = {}) {
+  kind = picKind(buf) || kind;
   let r = await magick([kind + ":-" + (kind === "gif" || kind === "tiff" ? "[0]" : ""), "-auto-orient", "-colorspace", "sRGB", "-thumbnail", THUMB_SIDE + "x" + THUMB_SIDE + ">", "-strip", "-background", "white", "-flatten", "-quality", "70", "jpeg:-"], { input: buf, timeoutMs: 20_000, max: THUMB_MAX }, o);
   // (No ImageMagick: a Mac's own sips. 2026-12-04.)
   if (r.code === -2) { const s = picSize(buf); r = await sips(buf, kind, !s || Math.max(s.w, s.h) > THUMB_SIDE ? ["-Z", String(THUMB_SIDE)] : [], "jpeg", { ...o, quality: 70, timeoutMs: 20_000 }); }
@@ -590,6 +603,8 @@ async function readPicture(abs, rel, kind, facts = false) {
   const buf = st.isFile() ? await readFile(abs) : await readCapped(abs, PIC_MAX_BYTES);
   if (!buf) fail(picPipeTooLarge(rel));
   const size = buf.length;
+  if (!size) fail(rel + " is empty, so there is no picture to show");
+  kind = picKind(buf) || kind; // (what it really is, whatever its name says)
   const p = await asPicture(buf, kind, PIC_ONE_MAX);
   if (p.why) fail(rel + " cannot be shown: " + p.why);
   // A BIG PICTURE IS SHOWN SMALLER, and Coder is told so (Claude Code's docs: "Claude may see a downscaled version of a
@@ -1145,6 +1160,8 @@ export async function toolFileCheck({ tool = "", args = {}, guard = false } = {}
 export function readCharsOf(chars) { const n = Math.floor(Number(chars)); return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, 400), READ_LARGE_CHARS) : READ_CHARS; }
 /** A yes given as true, or as the text "true" (Grok sends one now and then). */
 const yes = (v) => v === true || (typeof v === "string" && v.trim().toLowerCase() === "true");
+/** How much an allow_large read may give: the room Coder's loop says is left, never less than a usual read. */
+const largeCap = (maxChars, usual) => Math.min(Math.max(Math.floor(Number(maxChars) || 0), usual), READ_LARGE_CHARS);
 export async function toolRead({ path, offset, limit, pages = "", allow_large = false, max_chars, read_chars, facts = false }) {
   // (Claude Code's checks before its hooks first, in its order: fileInputProblem.)
   const first = fileInputProblem("read", { path, offset, limit, pages, allow_large }) || fileInputProblem("read", { path }, "after");
@@ -1172,7 +1189,8 @@ export async function toolRead({ path, offset, limit, pages = "", allow_large = 
   // binary, in its own words. Round 4.)
   // A PART OF A BIG TEXT FILE (audit M-a-10): Claude Code refuses only a whole read of a big file and reads a larger one in
   // pages with offset and limit. Over READ_MAX_BYTES, a read that names offset or limit streams the file instead of loading it.
-  if (kind.isFile() && kind.size > READ_MAX_BYTES && !yes(allow_large) && ((offset !== undefined && offset !== null && offset !== "") || Number(limit) > 0)) return readBigPart(abs, rel, offset, limit, readCharsOf(read_chars));
+  // (With allow_large too, with the room it gives: such a part of a file over READ_MAX_BYTES was refused as too big.)
+  if (kind.isFile() && kind.size > READ_MAX_BYTES && ((offset !== undefined && offset !== null && offset !== "") || Number(limit) > 0)) return readBigPart(abs, rel, offset, limit, yes(allow_large) ? largeCap(max_chars, readCharsOf(read_chars)) : readCharsOf(read_chars));
   await plainText(abs, rel, READ_MAX_BYTES, undefined, { anyBytes: true });
   const buf = await readFile(abs);
   // (A file of Coder's memory, its index or a topic file, made harmless as Claude Code's "recalled memory notes" are: memorySafe.)
@@ -1196,7 +1214,7 @@ export async function toolRead({ path, offset, limit, pages = "", allow_large = 
   if (from > total) return told(rel + " has " + total + " line" + (total === 1 ? "" : "s") + ": offset " + from + " is past its end.", "", 0, from, total);
   const large = yes(allow_large);
   const usual = readCharsOf(read_chars);
-  const cap = large ? Math.min(Math.max(Math.floor(Number(max_chars) || 0), usual), READ_LARGE_CHARS) : usual;
+  const cap = large ? largeCap(max_chars, usual) : usual;
   const size = Buffer.byteLength(text);
   if (!asked && !large && size > READ_WHOLE_MAX) fail(rel + " is " + kb(size) + ", over the 256 KB a whole read takes: read a part with offset and limit, search it with grep, or set allow_large when you truly need all of it at once");
   // (No limit given: up to 2,000 lines, as Claude Code's Read: READ_DEFAULT_LINES.)
