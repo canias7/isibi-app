@@ -162,12 +162,33 @@ function bmpShows({ part, w, h }) {
   let alpha = false; if (bits === 32) for (let i = 0; i < n && !alpha; i++) alpha = part[head + i * 4 + 3] > 0;
   return shows(n, (i) => { const o = head + Math.floor(i / w) * row + (i % w) * by; return [part[o + 2], part[o + 1], part[o], alpha ? part[o + 3] : 255]; });
 }
+/**
+ * Whether a drawing shows on a light tile. No only when it is sure: every colour named in it is white or none, and every shape has
+ * one, its own, its group's or its class's (a shape with none is black). Anything harder to read counts as shown.
+ */
+const PAINT = "fill|stroke|stop-color|flood-color|lighting-color|color|background(?:-color)?", WHITE = /^(?:#f{3,4}|#f{6}(?:ff)?|white|none|transparent|rgba?\(\s*255\s*,\s*255\s*,\s*255\s*(?:,[^)]*)?\)|url\(\s*["']?#[^)]*\))$/i;
+const PAINTS = new RegExp("(?:^|[\\s;\"'{])(?:(?:" + PAINT + ")\\s*=\\s*(?:\"([^\"<]*)\"|'([^'<]*)')|(?:" + PAINT + ")\\s*:\\s*([^;\"'}<]*))", "gi"), FILLED = /[\s"';]fill\s*[=:]/i;
+export function svgShows(raw) {
+  const s = raw.replace(/<!--[\s\S]*?-->/g, " ");
+  if (/<(?:[\w.-]+:)?(?:use|filter|animate\w*|text|tspan|switch)[\s/>]|@media|blend-mode|[\s;"'{]filter\s*[:=]/i.test(s)) return true;
+  for (const m of s.matchAll(PAINTS)) if (!WHITE.test((m[1] ?? m[2] ?? m[3]).replace(/!important/i, "").trim())) return true;
+  const classes = new Set();
+  for (const m of s.matchAll(/<style[^<>]*>([^<]*)<\/style>/gi)) for (const rule of m[1].split("}")) { const [names, body = ""] = rule.split("{"); if (FILLED.test(";" + body)) for (const n of names.split(",")) if (/^\s*\.[\w-]+\s*$/.test(n)) classes.add(n.trim().slice(1)); }
+  const open = [];
+  for (const m of s.matchAll(/<(\/?)(?:[\w.-]+:)?([\w.-]+)((?:"[^"<]*"|'[^'<]*'|[^"'<>])*)>/g)) {
+    if (m[1]) { open.pop(); continue; }
+    const filled = open.at(-1) || FILLED.test(m[3]) || ((/\sclass\s*=\s*["']([^"']*)/i.exec(m[3]) || [])[1] || "").split(/\s+/).some((c) => classes.has(c));
+    if (/^stop$/i.test(m[2]) ? !/stop-color/i.test(m[3]) : SHAPES.test("<" + m[2] + ">") && !filled) return true;
+    if (!m[3].endsWith("/")) open.push(!!filled);
+  }
+  return false;
+}
 /** A picture as it may be kept: { bytes, type }, or null when it is not one, too small, too big, far from square, or shows nothing. */
 export async function goodLogo(bytes) {
   try {
     const p = bytes && bytes.length && bytes.length <= LOGO_BYTES ? pictureOf(bytes) : null; if (!p) return null;
     const long = Math.max(p.w, p.h), short = Math.min(p.w, p.h); if (!(short > 0) || long / short > 2) return null;
-    if (p.type === "image/svg+xml") return { bytes: new TextEncoder().encode(plainSvg(bytes)), type: p.type };
+    if (p.type === "image/svg+xml") { const s = plainSvg(bytes); return svgShows(s) ? { bytes: new TextEncoder().encode(s), type: p.type } : null; }
     if (short < SIDE_MIN || long > SIDE_MAX) return null;
     if (p.type === "image/png" && !(await pngShows(bytes))) return null;
     if (p.type === "image/x-icon") { const i = icoBest(bytes); if (!(i.png ? await pngShows(i.part) : bmpShows(i))) return null; }

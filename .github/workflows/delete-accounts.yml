@@ -6,7 +6,8 @@ name: delete accounts
 #   every person's folder coder/<uid>/... (all chats, settings, memory, plugins, profile, connectors, GitHub links,
 #   environments, Gloopy's data); every per-person record in Coder's top-level folders (people, logins, sign-in codes,
 #   push, page links, triggers, jobs and watches, GitHub records, review, oauth, Fly leftovers); the share records
-#   coder-shared/<id>.json that name an account, and coder-feedback/.
+#   coder-shared/<id>.json that name an account, and coder-feedback/; every account's connectors (connectors/<uid>.json,
+#   its settings and notes beside it, and the sign-ins begun in connectors/pending/).
 #
 # Kept: app-wide config (coder/push/vapid.json), coder-shared/'s sub-folders such as the voice samples
 # (coder-shared/voice-samples/, 2026-12-18), and everything outside those prefixes (the old app's files). Sign-in

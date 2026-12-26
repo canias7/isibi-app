@@ -189,14 +189,16 @@ run("the seat decides: who comes down is asked again, who goes up is read by the
 
 run("deleted: shut for everybody, 14 days to bring it back, then gone with all its places and the plan", async (w) => {
   const { ana, leo, t, url, leoAt } = await three(w), key = "coder/" + leoAt.place + "/c1234567/meta.json"; await w.bucket.put(key, "{}");
+  // (Its connectors are kept beside its folder; the same person's own list is not the team's.)
+  const apps = ["connectors/" + leoAt.place + ".json", "connectors/" + leoAt.place + "-settings.json", "connectors/" + leoAt.place + "/auth-notes.json"], own = "connectors/" + leo.id + ".json"; for (const k of [...apps, own]) await w.bucket.put(k, "[]");
   assert.equal((await ana.post(url + "/delete", { confirm: "sunny" })).status, 400);
   assert.equal((await ana.post(url + "/delete", { confirm: "Sunny Shop" })).d.deleted, true);
   assert.equal((await leo.get("/profile", { team: t.id })).status, 403); assert.equal(w.stripe.subs[0].cancel_at_period_end, true);
   assert.equal((await ana.get("/team")).d.deleted[0].id, t.id); assert.equal((await leo.get("/team")).d.deleted, undefined); assert.equal((await leo.post(url + "/undo")).status, 403);
   assert.equal((await ana.post(url + "/undo")).status, 200); assert.equal((await leo.get("/profile", { team: t.id })).status, 200); assert.equal(w.stripe.subs[0].cancel_at_period_end, false);
-  await ana.post(url + "/delete", { confirm: "Sunny Shop" }); w.forward(13 * DAY); await eraseDue(w.env); assert.ok(w.bucket.m.has(key));
+  await ana.post(url + "/delete", { confirm: "Sunny Shop" }); w.forward(13 * DAY); await eraseDue(w.env); assert.ok(w.bucket.m.has(key)); for (const k of apps) assert.ok(w.bucket.m.has(k), k);
   w.forward(DAY + 1000); for (let i = 0; i < 6; i++) await eraseDue(w.env);
-  assert.ok(!w.bucket.m.has(key)); assert.equal(w.stripe.subs[0].status, "canceled"); assert.equal((await ana.post(url + "/undo")).status, 404);
+  assert.ok(!w.bucket.m.has(key)); assert.deepEqual(apps.filter((k) => w.bucket.m.has(k)), []); assert.ok(w.bucket.m.has(own)); assert.equal(w.stripe.subs[0].status, "canceled"); assert.equal((await ana.post(url + "/undo")).status, 404);
   assert.deepEqual(w.bucket.keys("coder/team-erase/"), []);
 });
 run("free accounts can try a team while nothing is sold; everybody else can't", async (w) => {
