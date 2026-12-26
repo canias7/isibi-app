@@ -250,7 +250,7 @@ async function sampleOp(env, bucket, a, args, deps, now) {
   if (!key) return err("unavailable", "Asking Coder is not available right now.", 503);
   const input = typeof args.input === "string" ? [{ role: "user", content: args.input }] : Array.isArray(args.input) ? args.input.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-12) : [];
   const size = input.reduce((n, m) => n + m.content.length, 0);
-  if (!input.length || input[input.length - 1].role !== "user") return err("bad_input", "Ask a question (a string, or messages ending with the viewer's).");
+  if (!input.length || input[input.length - 1].role !== "user" || !input[input.length - 1].content.trim()) return err("bad_input", "Ask a question (a string, or messages ending with the viewer's).");
   if (size > SAMPLE_INPUT_MAX) return err("too_big", "A question is at most " + SAMPLE_INPUT_MAX + " characters.", 413);
   if (!(await room(bucket, base(a, "sample", a.f.page.id + ".json"), SAMPLE_PER_HOUR, now))) return err("rate_limited", "This page has asked Coder " + SAMPLE_PER_HOUR + " times in the last hour. Try again later.", 429);
   const o = await bucket.get(pageFileKey(a.f.uid, a.f.page.id, "artifacts"));

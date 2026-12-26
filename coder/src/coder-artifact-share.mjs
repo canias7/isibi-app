@@ -141,10 +141,10 @@ export async function readInvites(bucket, owner, id) {
 /** A new invite link for the page with `role`: -> { ok, token } | { error }. */
 export async function makeInvite(bucket, owner, id, role, now = Date.now()) {
   if (!ROLES.includes(role)) return { error: "A role is viewer, commenter or editor." };
-  if ((await readInvites(bucket, owner, id)).length >= INVITES_MAX) return { error: "A page can have at most " + INVITES_MAX + " invite links. Turn one off first." };
-  const token = newToken();
+  // (Counted as it is added: several made at the same moment never go past the limit.)
+  const token = newToken(), r = await updateJson(bucket, shareKey(owner, id), (v) => { const l = invitesOf(v); return l.length >= INVITES_MAX ? undefined : { ...(v || {}), invites: [...l, { token, role, at: now }] }; }, TRIES);
+  if (!r.wrote) return { error: "A page can have at most " + INVITES_MAX + " invite links. Turn one off first." };
   await putJson(bucket, inviteKey(token), { owner, id, role, at: now });
-  await updateJson(bucket, shareKey(owner, id), (v) => ({ ...(v || {}), invites: [...invitesOf(v), { token, role, at: now }] }), TRIES);
   return { ok: true, token };
 }
 /** Turns an invite link off: -> true when it was the page's. */
