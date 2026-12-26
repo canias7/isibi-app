@@ -6,6 +6,7 @@
 import { LIVE_PARAM } from "./mate-live.mjs";
 import { OPTIONS_TOOL, PAY_MORE, accountsLine } from "./gloopy-buying.mjs";
 import { SHAPES } from "./gloopy-chats.mjs";
+import { utf8Size } from "./memory-files.mjs";
 import { CODER_TOOLS } from "./coder-agent.mjs";
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES } from "./coder-schedtasks.mjs";
 import { BROWSER_ACTIONS } from "./gloopy-browser.mjs";
@@ -272,7 +273,10 @@ const GLOOPY_SECRET_INPUTS = Object.freeze({
   prefix: { type: "string", description: "Optional. The word before the key in the header: Bearer, Token, Key, ApiKey, Api-Key, Bot, SSWS, Splunk or GenieKey (Bearer by default with Authorization, none with any other header)." },
   suggested_type: { type: "string", enum: ["bearer", "basic"], description: "Optional: \"bearer\" for a key or token sent in a header (the default), \"basic\" for a username and password." },
 });
-const FROM_CODER = CODER_TOOLS.filter((t) => GLOOPY_TOOL_NAMES.includes(t.function.name)).map((t) => (t.function.name === "request_secret" ? { ...t, function: { ...t.function, description: GLOOPY_SECRET_WORDS, parameters: { ...t.function.parameters, properties: GLOOPY_SECRET_INPUTS } } } : t.function.name === "ask_user" ? GLOOPY_ASK_TOOL : t));
+/** NOTIFY AS IT IS FOR A MATE (2026-12-26: Coder's words, a notification on this computer, were untrue in the cloud). */
+const NOTIFY_WHEN = "Use it when the owner asked to be told about something (\"tell me when the price drops\"), at that moment, or for news they would want while away during a long job. Not for the end of your answer: Mate's app tells them when a long job finishes. Keep the message under 200 characters: more is cut off. ";
+const GLOOPY_NOTIFY_WORDS = "Send the owner a notification, on their phone and computers that have notifications on. " + NOTIFY_WHEN + "It is in this chat too. You are not told whether they saw it.";
+const FROM_CODER = CODER_TOOLS.filter((t) => GLOOPY_TOOL_NAMES.includes(t.function.name)).map((t) => (t.function.name === "request_secret" ? { ...t, function: { ...t.function, description: GLOOPY_SECRET_WORDS, parameters: { ...t.function.parameters, properties: GLOOPY_SECRET_INPUTS } } } : t.function.name === "ask_user" ? GLOOPY_ASK_TOOL : t.function.name === "notify" ? { ...t, function: { ...t.function, description: GLOOPY_NOTIFY_WORDS } } : t));
 const TODO_AT = FROM_CODER.findIndex((t) => t.function.name === "ask_user") + 1;
 export const GLOOPY_TOOLS = Object.freeze([...FROM_CODER.slice(0, TODO_AT), TODO_TOOL, ...FROM_CODER.slice(TODO_AT), BROWSER_TOOL, SIGN_IN_TOOL, PAY_TOOL, OPTIONS_TOOL, HANDOFF_TOOL, SCHEDULE_TOOL, WEBHOOK_TOOL, HELPERS_TOOL, PAGE_TOOL, FILES_TOOL, VAULT_TOOL]);
 /**
@@ -291,6 +295,7 @@ export const BROWSER_TOOL_NAMES = Object.freeze(["browser", "sign_in", "pay", "h
  */
 const HERE_NOT = ["schedule", "webhook", "page", "files", "request_secret", "screen"];
 const HERE_SAID = {
+  notify: () => "Send the owner a desktop notification on this computer. " + NOTIFY_WHEN + "It is not shown while the owner is looking at this chat, or when the app's notifications are off; the reply says whether it was shown.",
   browser: (d) => d.replace("on your computer.", "in the Browser pane beside this chat.").replace("saves a picture of the page in your work folder, as evidence for the owner; full: true for the whole page", "a picture of the page as it is now").replace("a file in your work folder, at most 5 MB", "a file in your folder or one the owner allows, its full path or from your folder").replace("What a page downloads goes in files/ in your work folder (at most 25 MB).", "What a page downloads is saved in Downloads in your folder.").replace(/some wait for the owner's OK on a card \([^)]*\)/, "some wait for the owner's OK on a card (their answer is this step's answer)"),
   sign_in: () => "Sign the owner in to a site in your browser. A login they saved in their Vault is typed in by the app; otherwise a card asks them to type it into the page themselves, in the Browser pane beside this chat. You never see it, only how it went. Give the numbers from the latest outline: password_ref (the password field), username_ref (its username field, when it is on the page) and submit_ref. For a code the site sent them: code_ref. For an account they asked you to create, once its other details are typed: new_password_ref (and confirm_ref), and the app makes the password and keeps it in their Vault.",
   pay: () => "At a checkout the owner asked for: the card. One they saved in their Vault is filled in by the app; otherwise a card asks them to type one into the page themselves, in the Browser pane beside this chat. You never see it. Give the numbers of the card's fields from the latest outline, what is being bought and the total. After it, check the page and place the order yourself (that click is checked like any purchase), then use pay with result.",
@@ -469,6 +474,8 @@ export function savedLoginsLine(list) {
   return shown.map(say).join(", ") + (all.length > shown.length ? ", and " + (all.length - shown.length) + " more sites (sign_in finds a site's own)." : ".");
 }
 
+/** A memory file nearly at its limit, said where it is shown (2026-12-26: a line added by a command had no warning, and what is past the limit was gone). */
+const nearlyFull = (text) => { const n = utf8Size(text); return n > GLOOPY_NOTES_MAX * 0.9 ? "\nTHIS FILE IS NEARLY FULL (" + n.toLocaleString("en-US") + " of " + GLOOPY_NOTES_MAX.toLocaleString("en-US") + " bytes): shorten it before you add to it. What is past the limit is lost, from the end." : ""; };
 function gloopyParts({ memFile, memory = "", now = Date.now(), workDir = "", machine = "", awayH = 0, browser = true, schedules = [], schedulesPaused = false, ownerZone = "", here = false, permissions = null, rules = [], sites = [], pages = [], savedLogins = [], savedCards = [], accounts = [], contacts = [], webhooks = [], files = [], background = false } = {}) {
   const notes = String(memory || "").slice(0, GLOOPY_NOTES_MAX);
   const day = new Date(now).toISOString().slice(0, 10);
@@ -477,7 +484,7 @@ function gloopyParts({ memFile, memory = "", now = Date.now(), workDir = "", mac
     awayH ? "THE OWNER IS COMING BACK AFTER A BREAK of about " + awayH + " hour" + (awayH === 1 ? "" : "s") + ": start your answer with a one-line recap of where things stand." : "",
     // The owner's device's time zone (the docs, 2026-11-10; Grok Bot's Timezone "Auto-detect follows this computer").
     okZoneName(ownerZone) ? "TODAY is " + day + " (UTC). THE OWNER'S TIME ZONE, from their device: " + ownerZone + " (it is " + new Date(now).toLocaleString("en-GB", { timeZone: ownerZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " there now). Use it for schedules unless they name another." : "TODAY is " + day + " (UTC). The owner's own time zone is in your notes once you know it; ask when it matters and you don't.",
-    "YOUR NOTES ABOUT THE OWNER, kept between conversations, in " + memFile + (notes.trim() ? ":\n" + notes : " (empty so far).") +
+    "YOUR NOTES ABOUT THE OWNER, kept between conversations, in " + memFile + (notes.trim() ? ":\n" + notes : " (empty so far).") + nearlyFull(notes) +
       "\nKeep this file up to date yourself with the file tools (edit it; write it the first time): the owner's name and time zone once you know them, how they like things done, rules they give you (\"always ask before…\"), what they hand you to keep track of, and one short dated line for each bigger thing you did for them (\"" + day + ": compared three flights to Lisbon\"). Decide yourself what is worth keeping, and save a rule the moment they give it. Keep it under 200 lines: change what is out of date instead of adding to it. Never put passwords, card numbers, keys or other secrets in it. The owner's addresses, phone numbers and emails go in their Vault with vault (THE OWNER'S CONTACT INFO), never in this file, so they see and remove them in one place; if this file still has contact details from before, put them in the Vault when they next come up (unless it has them), take them out of this file and tell the owner.",
     workDir ? "WHERE YOUR COMMANDS RUN: your work folder is " + workDir + ". A cd carries over to your later commands while it stays inside that folder. Give the file tools full paths." : "",
     machine ? machine : "",
@@ -496,12 +503,13 @@ function gloopyParts({ memFile, memory = "", now = Date.now(), workDir = "", mac
     // THE OWNER'S CONTACT INFO (owner, 2026-11-13; Grok Bot's "It can see your contact info ... and type contact details
     // for you"): not while their settings say never to share their details.
     permissions && permissions.share === "deny" ? "THE OWNER'S CONTACT INFO: sharing their details is turned off in their settings (Share your details: Never), so you are not given it." : "THE OWNER'S CONTACT INFO (in their Vault; you may see it: use it for the shipping and billing details of what they asked for, and keep it up to date with vault): " + contactsLine(contacts),
-    "YOUR PAGES (page list says more): " + (Array.isArray(pages) && pages.length ? "\n" + pages.slice(0, 30).map((p) => "- " + String(p.id || "") + " · " + String(p.title || "") + " · version " + (Number(p.version) || 1)).join("\n") : "none yet."),
-    "YOUR SCHEDULES (approved by the owner; schedule list says more): " + (Array.isArray(schedules) && schedules.length ? "\n" + schedules.slice(0, 20).map(scheduleLine).join("\n") : "none."),
+    // (Pages, its own schedules, kept files and webhooks are the cloud's: on the person's computer it was told of tools it has not. 2026-12-26.)
+    here ? "" : "YOUR PAGES (page list says more): " + (Array.isArray(pages) && pages.length ? "\n" + pages.slice(0, 30).map((p) => "- " + String(p.id || "") + " · " + String(p.title || "") + " · version " + (Number(p.version) || 1)).join("\n") : "none yet."),
+    here ? "" : "YOUR SCHEDULES (approved by the owner; schedule list says more): " + (Array.isArray(schedules) && schedules.length ? "\n" + schedules.slice(0, 20).map(scheduleLine).join("\n") : "none."),
     // ALL OF IT PAUSED BY THE OWNER (the audit, 2026-11-10): the owner's /pause; only their /resume (or their page) undoes it.
-    schedulesPaused ? "YOUR BACKGROUND WORK IS PAUSED by the owner: no schedule, wake-up or webhook call runs until they type /resume. You can still set them up; say that they won't run until then." : "",
-    "FILES (kept for you: the owner's attachments and the files you sent; files get puts one in files/): " + (Array.isArray(files) && files.length ? "\n" + files.slice(0, 30).map((f) => "- " + String(f.id || "") + " · " + String(f.name || "").replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 120) + " · " + (Number(f.size) >= 1048576 ? (Number(f.size) / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(Number(f.size) / 1024)) + " KB") + " · " + (f.dir === "out" ? "you sent it" : "from the owner") + (f.at ? " · " + new Date(f.at).toISOString().slice(0, 10) : "")).join("\n") : "none."),
-    "YOUR WEBHOOKS (webhook list says more): " + (Array.isArray(webhooks) && webhooks.length ? "\n" + webhooks.slice(0, 10).map(webhookLine).join("\n") : "none."),
+    schedulesPaused && !here ? "YOUR BACKGROUND WORK IS PAUSED by the owner: no schedule, wake-up or webhook call runs until they type /resume. You can still set them up; say that they won't run until then." : "",
+    here ? "" : "FILES (kept for you: the owner's attachments and the files you sent; files get puts one in files/): " + (Array.isArray(files) && files.length ? "\n" + files.slice(0, 30).map((f) => "- " + String(f.id || "") + " · " + String(f.name || "").replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 120) + " · " + (Number(f.size) >= 1048576 ? (Number(f.size) / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(Number(f.size) / 1024)) + " KB") + " · " + (f.dir === "out" ? "you sent it" : "from the owner") + (f.at ? " · " + new Date(f.at).toISOString().slice(0, 10) : "")).join("\n") : "none."),
+    here ? "" : "YOUR WEBHOOKS (webhook list says more): " + (Array.isArray(webhooks) && webhooks.length ? "\n" + webhooks.slice(0, 10).map(webhookLine).join("\n") : "none."),
   ];
 }
 /**
@@ -524,7 +532,7 @@ function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
   const own = String(self.memory || "").slice(0, GLOOPY_NOTES_MAX), name = String(self.name || "Mate").slice(0, 60), job = String(self.job || "").slice(0, 2000).trim();
   return [
     "WHO YOU ARE: the owner has several Mates, each with its own name, job, conversation and memory. You are " + JSON.stringify(name) + ". " + (job ? "Your job, in the owner's words:\n" + job : "You have no fixed job: help with whatever the owner asks.") + "\nAll of you share one computer: its work folder, the browser's sign-ins, the owner's Vault and connectors. Another Mate may have moved a file or a page since you last worked: look before you rely on it.",
-    "YOUR OWN MEMORY, which only you have, in " + self.memFile + (own.trim() ? ":\n" + own : " (empty so far).") + "\nKeep it up to date with the file tools: what your job needs, where things stand, rules the owner gave for this job, and the short dated lines of what you did (\"" + new Date(now).toISOString().slice(0, 10) + ": …\"). The notes about the owner in " + memFile + " are shared by every Mate: only facts about the owner, and rules they want all of you to keep, go there. Under 200 lines, and never a secret, in either.",
+    "YOUR OWN MEMORY, which only you have, in " + self.memFile + (own.trim() ? ":\n" + own : " (empty so far).") + nearlyFull(own) + "\nKeep it up to date with the file tools: what your job needs, where things stand, rules the owner gave for this job, and the short dated lines of what you did (\"" + new Date(now).toISOString().slice(0, 10) + ": …\"). The notes about the owner in " + memFile + " are shared by every Mate: only facts about the owner, and rules they want all of you to keep, go there. Under 200 lines, and never a secret, in either.",
     self.news ? "THE SHARED NOTES about the owner were changed by another Mate since you last worked: read " + memFile + " again before you rely on them or change them." : "",
     // (Those it can hand work to: mate-social.mjs.)
     self.matesLine ? "THE OTHER MATES" + self.matesLine : "",

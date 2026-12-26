@@ -66,7 +66,7 @@ import { loopTurn, localLoop } from "../container/coder-loop.mjs";
 import { secScanTurn } from "../container/coder-secscan-text.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
-import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
+import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, utf8Size, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
 import { memoryRoute, readPersonal, readPersonalRules, savePersonalFromJob, memoryCards } from "./coder-memory.mjs";
 import { personalWorkflowsRoute, readPersonalWorkflows, savePersonalWorkflow, wfRunsFrom } from "./coder-workflows-personal.mjs";
 /**
@@ -1355,7 +1355,8 @@ async function endLostJob(env, bucket, uid, meta, note) {
     // sessions do the same. Before, the whole round was cut off. Batch 19, 2026-11-19.)
     const { messages: base, cut } = interruptedSteps(kept.whole === true ? kept.messages : [...(Array.isArray(saved) ? saved : []), ...(kept.messages || [])]);
     if (kept.whole === true) meta = { ...meta, marks: marksAfter(meta.marks, { from: 0, to: (Array.isArray(saved) ? saved.length : 0) + 1 }) };
-    const keep = filesKept(env);
+    // (A Mate's computer keeps its files whether or not Coder's cloud chats are on.)
+    const keep = filesKept(env) || (isGloopy(meta) && !!env.GLOOPY_HOST_URL);
     const told = [
       { role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + (isGloopy(meta) ? "your computer" : "Coder's machine") + " stopped during the last job, so the job ended there" + (typeof asked === "string" && asked && !(kept.messages && kept.messages.length) ? ". The owner had asked: \"" + asked.slice(0, 2000) + "\"" : "") + (cut.length ? ". It stopped while running " + [...new Set(cut)].slice(0, 5).join(", ") + ": the outcome of " + (cut.length > 1 ? "those steps" : "that step") + " is unknown, so check what " + (cut.length > 1 ? "they" : "it") + " did before running " + (cut.length > 1 ? "them" : "it") + " again" : "") + ". Its steps are kept in the chat" + (keep ? ", and the files are as it left them, perhaps half changed: look at them before you go on.)" : ", but the changes it made in the files since the last save are gone: the branch has only what was saved before.)") },
       { role: "assistant", content: "Understood: that job was cut off, and " + (keep ? "its files are as it left them." : "its unsaved changes are gone.") },
@@ -2627,7 +2628,9 @@ export async function handleCoder(request, env, ctx, deps) {
     const body = async () => { try { const b = await request.json(); return b && typeof b === "object" ? b : {}; } catch { return {}; } };
     // (Kept while a job runs, its own copy would replace it at the job's end.)
     const keepText = async (key, text, busy) => {
-      if (typeof text !== "string" || text.length > MEMORY_MAX) return json({ error: "Give the text, up to " + MEMORY_MAX + " characters." }, 400);
+      if (typeof text !== "string") return json({ error: "Give the text, up to " + MEMORY_MAX + " characters." }, 400);
+      // (Counted as Mate's computer counts it: accents, emoji and other alphabets take more. Text kept here past that was cut there, unsaid. 2026-12-26.)
+      if (utf8Size(text) > MEMORY_MAX) return json({ error: "That is more than Mate can remember. Take some lines off." }, 400);
       if (busy) return json({ error: "Mate is working. Try again when it is done." }, 409);
       await bucket.put(key, text, { httpMetadata: { contentType: "text/markdown" } });
       return json({ ok: true });
@@ -5553,9 +5556,9 @@ async function gloopyState(g) {
     if (!offered) for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i] && fresh[i].type === "routine") fresh.splice(i, 1);
     const capped = capHistoryInfo(s.result.messages);
     await putJson(bucket, keyOf(uid, id, "messages.json"), capped.messages);
-    if (typeof s.result.memory === "string") await bucket.put(gloopyNotesKey(uid), s.result.memory.slice(0, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
-    if (typeof s.result.ownMemory === "string") await bucket.put(gloopyOwnKey(uid, id), s.result.ownMemory.slice(0, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
-    const notesMark = typeof s.result.memory === "string" ? await markOfText(s.result.memory.slice(0, MEMORY_MAX)) : meta.notesMark || "";
+    if (typeof s.result.memory === "string") await bucket.put(gloopyNotesKey(uid), utf8Cut(s.result.memory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
+    if (typeof s.result.ownMemory === "string") await bucket.put(gloopyOwnKey(uid, id), utf8Cut(s.result.ownMemory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
+    const notesMark = typeof s.result.memory === "string" ? await markOfText(utf8Cut(s.result.memory, MEMORY_MAX)) : meta.notesMark || "";
     const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
     await putJson(bucket, keyOf(uid, id, "events.json"), keptEvents);
     const dropM = capped.dropped, dropE = allEvents.length - keptEvents.length;

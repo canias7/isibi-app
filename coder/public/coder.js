@@ -5962,7 +5962,7 @@
   // WHY A STEP WAS NOT RUN, in one line: its own reason, else the first line of what it reported ("Not run: you said no.").
   function notRunWhy(r, max = 200) {
     const t = typeof (r && r.notRun) === 'string' && r.notRun.trim() ? r.notRun : String((r && r.output) || '');
-    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').slice(0, max) : '';
+    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').replace(/^error: InputValidationError\b.*$/, GLOOPY ? 'Mate left something out or mixed it up. It is told, and can try again.' : '$&').slice(0, max) : '';
   }
   // (In a Mate's chat the reason has its own line under the step, whole, and the row is the step's: whyLine. 2026-12-25.)
   const whyLine = (r) => { const t = GLOOPY && !(r && typeof r.notRun === 'string' && r.notRun) ? notRunWhy(r, 2000) : ''; return t ? '<div class="cd-notrun">Not run · ' + esc(t) + '</div>' : ''; };
@@ -6463,7 +6463,9 @@
   // A STEP NOT (YET) RUN SAYS SO IN ITS VERB (the reference app's changelog: "Fixed collapsed tool lines reading "Ran" or "Called"
   // while still asking permission"): one waiting for your yes, or one that never ran, reads "Run …", "Write …", "Edit …",
   // never the past "Ran", "Wrote", "Edited". 2026-11-20.
-  const PRESENT_VERB = { 'Ran': 'Run', 'Wrote': 'Write', 'Edited': 'Edit', 'Fetched': 'Fetch', 'Searched': 'Search', 'Found': 'Find', 'Opened': 'Open', 'Changed': 'Change', 'Used': 'Use', 'Listed': 'List', 'Looked up': 'Look up', 'Looked at': 'Look at', 'Clicked': 'Click', 'Typed': 'Type', 'Typed into': 'Type into', 'Pressed': 'Press', 'Chose': 'Choose', 'Chose in': 'Choose in', 'Scrolled': 'Scroll', 'Went back': 'Go back', 'Hovered': 'Hover', 'Called': 'Call', 'Ran setup': 'Run setup' };
+  const PRESENT_VERB = { 'Ran': 'Run', 'Wrote': 'Write', 'Edited': 'Edit', 'Fetched': 'Fetch', 'Searched': 'Search', 'Found': 'Find', 'Opened': 'Open', 'Changed': 'Change', 'Used': 'Use', 'Listed': 'List', 'Looked up': 'Look up', 'Looked at': 'Look at', 'Clicked': 'Click', 'Typed': 'Type', 'Typed into': 'Type into', 'Pressed': 'Press', 'Chose': 'Choose', 'Chose in': 'Choose in', 'Scrolled': 'Scroll', 'Went back': 'Go back', 'Hovered': 'Hover', 'Called': 'Call', 'Ran setup': 'Run setup', 'Stopped': 'Stop', 'Sent you a file': 'Send you a file', 'Got a file': 'Get a file' };
+  // (One of these that failed did not stop, send or get anything: "Send you a file ✕ error", never "Sent". 2026-12-26.)
+  const FAILED_VERB = { 'Stopped': 1, 'Sent you a file': 1, 'Got a file': 1 };
   function presentVerb(v) {
     const s = String(v || '');
     if (PRESENT_VERB[s]) return PRESENT_VERB[s];
@@ -6509,7 +6511,7 @@
     // File and web tools say what they did: Read, Edited, Wrote, Searched… (2026-11-05).
     // (A GitHub connector tool's step: "GitHub · Create pull request", as a connector tool's.)
     const ghVerb = !GLOOPY && GH_STEP[e.tool] ? 'GitHub · ' + (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : '';
-    const verbOwn = e.verb ? (state === 'run' ? e.verb.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back') : notYet || fileFailed ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
+    const verbOwn = e.verb ? (state === 'run' ? e.verb.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back') : notYet || fileFailed || (state === 'bad' && FAILED_VERB[e.verb]) ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
     const verb = esc(ghVerb || verbOwn); // (2026-12-18: the step's own verb is text too.)
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const said = r && typeof r.label === 'string' && r.label ? r.label : '';
