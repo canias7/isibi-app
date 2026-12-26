@@ -4057,7 +4057,9 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
   // The mark on Gloopy's tab (Grok Bot's "Needs attention"): while it waits for the owner, drawn as the chat is, and asked
   // for when the page opens and when the owner comes back to it.
   assert.match(ui, /const gloopyWaits = \(p\) => !!\(p && p\.status !== 'running' && \(p\.pending \|\| p\.waiting\)\);/);
-  assert.match(ui, /if \(GLOOPY && S\.project\) markGloopy\(!S\.running && gloopyWaits\(S\.project\)\);/);
+  // (For the chat that is open, and since 2026-12-26 for any other Mate or group that waits: SB10 tries it on the page.)
+  assert.match(ui, /const anyWaits = \(\) => \(!!S\.project && !S\.running && gloopyWaits\(S\.project\)\) \|\| /);
+  assert.match(ui, /if \(GLOOPY && S\.project\) markGloopy\(anyWaits\(\)\);/);
   assert.match(ui, /const r = await call\('\/gloopy\?brief=1'\);/);
   assert.match(app, /window\.GloopyView\.attention\(\)\.catch\(\(\) => \{\}\)/);
   assert.match(app, /document\.addEventListener\('visibilitychange', \(\) => \{ if \(document\.visibilityState === 'visible'\) attention\(\); \}\);/);
