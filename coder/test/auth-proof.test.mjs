@@ -641,7 +641,7 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
   assert.deepEqual([onItsWay.ends, onItsWay.session.getItem("gf_ask")], [1, "the message being sent"]);
   const long =runCall([], { token: null, draft: "x".repeat(5000) });
   await long.call("/projects");
-  assert.equal(long.session.getItem("gf_ask").length, 4000);
+  assert.equal(long.session.getItem("gf_ask").length, 5000, "all of it (2026-12-26: it was cut at 4,000)");
   const nothing = runCall([[401, { error: "Sign in again.", signin: true }]]);
   await nothing.call("/projects");
   assert.deepEqual([nothing.ends, nothing.session.getItem("gf_ask")], [1, null], "nothing typed, nothing kept");
@@ -650,7 +650,7 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
   // (Up to 1000 characters between them since Gloopy's chat merged in, 2026-11-13: the message's own id, and the files
   // attached to it, are made in between.)
   assert.match(ui, /S\.sending = true; S\.error = ''; boxEmpty\(\); S\.unsent = text;[^\n]*\n[\s\S]{0,1700}?\n    const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/message', [^\n]*\n(?:[^\n]*\n){0,4}?    if \(S\.sendingFor === sent\.id\) \{ S\.sendingFor = null; S\.sending = false; S\.unsent = ''; \}\n/);
-  assert.match(ui, /draft: \(\(\) => \{ try \{ const a = sessionStorage\.getItem\('gf_ask'\) \|\| ''; sessionStorage\.removeItem\('gf_ask'\); return a\.slice\(0, 4000\); \}/);
+  assert.match(ui, /draft: \(\(\) => \{ try \{ const a = sessionStorage\.getItem\('gf_ask'\) \|\| ''; sessionStorage\.removeItem\('gf_ask'\); return a\.slice\(0, 1000000\); \}/);
   // Other refusals are not about the session: it stays.
   for (const [status, data] of [[401, { error: "Connect GitHub again first." }], [403, { error: "Coder is not open to this account yet." }], [503, { error: "Sign-in could not be checked. Try again in a minute." }]]) {
     const other = runCall([[status, data]]);
