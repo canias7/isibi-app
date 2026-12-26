@@ -200,7 +200,7 @@ export class MessagesRoom {
   }
   async chatFor(cid, uid) {
     const c = this.one(PRESENT, cid), people = this.inside(cid), me = people.find((p) => p.uid === uid), last = this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", cid, me.since);
-    if (c.kind === "dm" && !last && c.by !== uid) return null;
+    if (c.kind === "dm" && !last && c.by && c.by !== uid) return null;
     const unread = this.one("SELECT count(*) AS k FROM (SELECT 1 FROM msgs WHERE chat = ? AND n > ? AND (uid <> ? OR kind = 'ai') AND deleted = 0 AND kind <> 'note' LIMIT 100)", cid, Math.max(me.seen, me.since), uid).k;
     return { id: cid, kind: c.kind, name: await this.chatName(c), pic: c.pic, by: c.by, at: c.at, ver: c.ver, unread, notify: me.notify || (c.kind === "dm" ? "all" : "me"), archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? await this.look(last, uid, me.since) : null };
   }
@@ -591,8 +591,8 @@ op("find", async function (me, { q, before }) {
 op("dm", async function (me, { uid }) {
   if (uid === me.uid) return no("bad");
   const pair = [me.uid, String(uid)].sort().join(" "), had = this.one("SELECT id FROM chats WHERE pair = ?", pair);
-  // (One nobody has written in yet is shown only to whoever opened it.)
-  if (had) { if (!this.one("SELECT 1 FROM msgs WHERE chat = ?", had.id)) this.sql.exec("UPDATE chats SET by = ? WHERE id = ?", me.uid, had.id); return { ok: true, id: had.id, chat: await this.chatFor(had.id, me.uid) }; }
+  // (One nobody has written in yet is shown only to whoever opened it: `by`, or "" when both have.)
+  if (had) { if (!this.one("SELECT 1 FROM msgs WHERE chat = ?", had.id)) this.sql.exec("UPDATE chats SET by = CASE WHEN by = ? THEN by ELSE '' END WHERE id = ?", me.uid, had.id); return { ok: true, id: had.id, chat: await this.chatFor(had.id, me.uid) }; }
   if (!this.person(uid)) return no("gone");
   const c = id("c");
   this.whole(() => { this.sql.exec("INSERT INTO chats (id, kind, name, by, at, pair) VALUES (?, 'dm', '', ?, ?, ?)", c, me.uid, Date.now(), pair); for (const u of [me.uid, uid]) this.sql.exec("INSERT INTO inchat (chat, uid, since, seen) VALUES (?, ?, 0, 0)", c, u); this.up("rev"); });
