@@ -5491,6 +5491,7 @@
     if (!GLOOPY && text) S.rewindAfter = false;
     if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); showSetTools(); return; }
     if (!GLOOPY && pageCmd(text)) return;
+    { const long = GLOOPY ? '' : cmdTooLong(text); if (long) { S.error = long; return draw(); } } // (kept in the box)
     // /rename [name], THE REFERENCE APP'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
     // is renamed at once (no AI call); alone, the name box opens in the top bar, as Rename in its menu does.
     if (!GLOOPY && /^\/rename(?:\s|$)/i.test(text)) { boxEmpty(); renameCmd(text.replace(/^\/rename\s*/i, '')); return; }
@@ -5554,7 +5555,7 @@
     // WHILE CODER'S JOB RUNS, A MESSAGE TYPED IN THE BOX IS QUEUED AND THE CARD STAYS (live bug, 2026-12-01: "thanks" + Enter
     // answered the card as "Denied: thanks"). the reference app: "Type a message and press Enter while the reference app is working. the reference app
     // queues the message instead of interrupting the turn" (interactive mode); the card is answered only on the card.
-    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
+    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w) { if (text.length > 2000) { S.error = 'An answer to this card can be up to 2,000 characters (this one has ' + text.length.toLocaleString('en-US') + ').'; return draw(); } S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
     if (/^!\s*\S/.test(text)) rememberShell(text);
     // COMMENTS ON THE CHANGES go with the message; the server writes them in.
     const comments = S.comments.map((c) => ({ file: c.file, line: c.line, quote: c.quote, text: c.text }));
@@ -10967,6 +10968,13 @@
     if (g !== undefined && /^local-/.test(id) && (LT.has(id) || (S.running && S.project && S.project.id === id))) await ltCall(id, 'POST', '/rules', { goal: g ? { condition: g.condition, at: g.at } : null }).catch(() => null);
     return r;
   }
+  /** A typed command whose words are over what it can take, said (they stay in the box), or ''. */
+  function cmdTooLong(t) {
+    const m = /^\/([\w-]+)\s+([\s\S]+)$/.exec(t), c = m ? m[1].toLowerCase() : '', n = m ? m[2].trim().length : 0;
+    if (ownShadows().has(c)) return '';
+    const max = c === 'goal' ? GOAL_MAX : c === 'loop' || c === 'proactive' ? 3000 : LOCAL_TURN_CMDS.test(t) ? 2000 : 0;
+    return max && n > max ? (c === 'goal' ? 'A goal condition' : 'What follows /' + c) + ' can be up to ' + max.toLocaleString('en-US') + ' characters (this one has ' + n.toLocaleString('en-US') + ').' : '';
+  }
   async function goalCmd(arg) {
     if (!S.project) return;
     const id = S.project.id, a = arg.trim();
@@ -15074,6 +15082,7 @@
     // (Typed names for buttons and pages, 2026-12-06: pageCmd, then the chat's own. None of them starts a turn, except /plan
     // with a task, which switches to Plan and sends the task; and /fork, which is /subtask by its reference name.)
     if (pageCmd(t)) return;
+    { const long = cmdTooLong(t); if (long) { S.error = long; return draw(); } } // (kept in the box)
     if (/^\/diff$/i.test(t)) { boxEmpty(); diffCmd(); return; }
     if (/^\/copy(?:\s|$)/i.test(t)) { boxEmpty(); copyCmd(t.replace(/^\/copy\s*/i, '')); return; }
     if (/^\/fork(?:\s|$)/i.test(t)) t = t.replace(/^\/fork/i, '/subtask');
