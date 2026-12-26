@@ -6822,7 +6822,7 @@ export async function untrackedNow(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REM
   // Nested repositories are kept out of this status too (the audit, 2026-11-06).
   const k = await keepOut(dir, o);
   if (!k.ok) return [];
-  const st = await nestedAway(dir, o.gitDir, () => gitIn(dir, ["status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=all", ...k.pathspec], o), () => ({ code: -1, output: "", stdout: "" }));
+  const st = await nestedAway(dir, o.gitDir, () => gitIn(dir, ["status", "--porcelain", "--untracked-files=normal", "-z", "--ignore-submodules=all", ...k.pathspec], o), () => ({ code: -1, output: "", stdout: "" }));
   return String(st.stdout ?? st.output).split("\0").filter((l) => l.startsWith("?? ") && !l.includes("\n")).map((l) => l.slice(3)).filter(Boolean);
 }
 /** Files that are new right now (not tracked, not ignored, and not in `before`) go in the git folder's info/exclude. */
