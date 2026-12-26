@@ -3959,6 +3959,9 @@ export async function prepareRepo({ dir, repo, base, branch, token, headers = []
       if (co.code !== 0) return { ok: false, why: "could not open the branch " + branch + ": " + co.output.slice(0, 200) };
     }
     // Already on it here: local work is kept (never reset onto the remote).
+    // (Behind GitHub, with no commit of its own: moved forward to it, or the work would be on old files and its push refused.
+    // Uncommitted changes stay; one in the way of it, or commits on both sides, leave the copy as it is. 2026-12-26.)
+    else { const k = await keepOut(dir, o); if (k.ok) await nestedAway(dir, gitDir, () => gitIn(dir, ["merge", "-q", "--ff-only", "refs/remotes/origin/" + branch], o), () => null); }
     // (AND ITS BASE BRANCH AS GITHUB HAS IT NOW, 2026-12-24: a conflict is fixed by merging origin/<base>, which was still the
     // first clone's. Not reached: the turn goes on with the one it has.)
     if (hadCopy && !note && base !== branch) await gitNet(dir, ["fetch", "--depth", "50", "--no-tags", url, "+refs/heads/" + base + ":refs/remotes/origin/" + base], { ...o, ...GIT_FETCH_O, token, headers }, []);

@@ -69,3 +69,25 @@ test("cloud: See changes names a file with a space or a quote in its name as it 
     assert.deepEqual(r.files.map((f) => f.path).sort(), ["my notes.txt", 'say "hi".txt'].sort());
   } finally { await c.end(); }
 });
+
+test("cloud: commits pushed to the chat's branch from elsewhere are in its copy at the next fresh look; its own work is never lost", async () => {
+  const c = await chat();
+  const elsewhere = async (name, text) => {
+    const d = await mkdtemp(join(c.top, "else-")); execFileSync("git", ["clone", "-q", "-b", c.at.branch, c.hub, d]);
+    await writeFile(join(d, name), text); git(d, "add", "-A"); git(d, "commit", "-qm", "from elsewhere"); git(d, "push", "-q", "origin", c.at.branch);
+  };
+  const look = () => prepareRepo({ ...c.at, base: "main" }), has = (f) => readFile(join(c.dir, f), "utf8").catch(() => null);
+  try {
+    await writeFile(join(c.dir, "mine.txt"), "1\n"); assert.equal((await pushRepo({ ...c.at, message: "x" })).ok, true);
+    // Behind: brought forward, with a change not committed kept, and the next push goes through.
+    await elsewhere("theirs.txt", "2\n"); await writeFile(join(c.dir, "open.txt"), "3\n");
+    assert.equal((await look()).ok, true); assert.equal(await has("theirs.txt"), "2\n"); assert.equal(await has("open.txt"), "3\n");
+    const p = await pushRepo({ ...c.at, message: "y" }); assert.equal(p.ok, true, p.why);
+    // Behind, but an uncommitted change is in the way: nothing is touched.
+    await elsewhere("mine.txt", "theirs\n"); await writeFile(join(c.dir, "mine.txt"), "mine\n");
+    assert.equal((await look()).ok, true); assert.equal(await has("mine.txt"), "mine\n");
+    // Commits on both sides: the chat's stay as they are.
+    await pushRepo({ ...c.at, message: "z", commitOnly: true }); const at = git(c.dir, "--git-dir", c.o.gitDir, "rev-parse", "HEAD");
+    assert.equal((await look()).ok, true); assert.equal(git(c.dir, "--git-dir", c.o.gitDir, "rev-parse", "HEAD"), at);
+  } finally { await c.end(); }
+});
