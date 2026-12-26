@@ -188,10 +188,12 @@ export function commandNever(command, { places = [], home = "", platform = proce
  * THE WALL ITS COMMANDS RUN BEHIND, on a Mac (Seatbelt) and on Linux (bubblewrap): everything as always, but the places above can't be
  * read or changed by the command or by anything it starts, however the path is spelled or made. Nothing on Windows, which has no such
  * thing for one command. Not used where the optional sandbox (/sandbox) already runs the command: it is told the same places.
+ * `scripts`: a Mate's skills' files that can be run (mate-skill-run.mjs scriptFiles): not there for an ordinary command, and nothing in
+ * their folder can be changed by one.
  * → null, or (command, env) => { file, args, env } as the runner's other boxes are.
  */
-export function shieldBox({ platform = process.platform, places = [], shell = "bash", exists = existsSync, isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } }, run = spawnSync, cache = CAN } = {}) {
-  const how = shieldArgs({ platform, places, exists, isDir });
+export function shieldBox({ platform = process.platform, places = [], scripts = null, shell = "bash", exists = existsSync, isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } }, run = spawnSync, cache = CAN } = {}) {
+  const how = shieldArgs({ platform, places, scripts, exists, isDir });
   if (!how) return null;
   if (!cache.has(how.file)) { let ok = false; try { const r = run(how.file, how.probe, { timeout: 5000, stdio: "ignore" }); ok = !!r && r.status === 0; } catch { ok = false; } cache.set(how.file, ok); }
   if (!cache.get(how.file)) return null;
@@ -200,16 +202,18 @@ export function shieldBox({ platform = process.platform, places = [], shell = "b
 }
 const CAN = new Map();
 const sbq = (p) => "\"" + p.replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + "\"";
-export function shieldArgs({ platform = process.platform, places = [], exists = existsSync, isDir = () => true } = {}) {
+export function shieldArgs({ platform = process.platform, places = [], scripts = null, exists = existsSync, isDir = () => true } = {}) {
   if (platform === "darwin") {
     if (!exists("/usr/bin/sandbox-exec") || !places.length) return null;
-    const profile = "(version 1)\n(allow default)\n(deny file-read* file-write* " + places.map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")";
+    const profile = "(version 1)\n(allow default)\n(deny file-read* file-write* " + places.map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")"
+      + (scripts ? "\n(deny file-write* (subpath " + sbq(scripts.root) + "))" + (scripts.files.length ? "\n(deny file-read* process-exec " + scripts.files.map((p) => "(literal " + sbq(p) + ")").join(" ") + ")" : "") : "");
     return { file: "/usr/bin/sandbox-exec", args: ["-p", profile], probe: ["-p", profile, "/usr/bin/true"] };
   }
   if (platform !== "linux") return null;
   const bin = ["/usr/bin/bwrap", "/usr/local/bin/bwrap"].find((p) => exists(p));
   if (!bin) return null;
   const hide = places.filter((p) => p.startsWith("/") && exists(p)).flatMap((p) => (isDir(p) ? ["--tmpfs", p] : ["--ro-bind", "/dev/null", p]));
+  if (scripts) hide.push("--ro-bind", scripts.root, scripts.root, ...scripts.files.flatMap((p) => ["--ro-bind", scripts.note || "/dev/null", p]));
   if (!hide.length) return null;
   const args = ["--dev-bind", "/", "/", ...hide, "--"];
   return { file: bin, args, probe: [...args, "true"] };

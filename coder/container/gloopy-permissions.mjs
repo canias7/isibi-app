@@ -75,7 +75,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_memory", label: "Remember things about you", hint: "Writes what it learns in its notes", tools: ["write", "edit"], when: () => false, does: "write in its notes in this job", job: true },
   { key: "t_vault", label: "Vault", hint: "Adds and changes the logins and details you saved", tools: ["vault"], does: "change your Vault" },
   { key: "t_keys", label: "API keys", hint: "Asks you for a key a job needs", tools: ["request_secret"], does: "ask you for an API key" },
-  { key: "t_skill", label: "Skills", hint: "Follows a recipe you saved in Plugins, or a plugin’s", tools: ["skill"], does: "use one of your skills" },
+  { key: "t_skill", label: "Skills", hint: "Follows the instructions of one of its skills", tools: ["skill"], does: "use one of your skills" },
   { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
   { key: "t_mates", label: "Hand work to another Mate", hint: "Passes a job to the Mate it belongs to, in a group or on its own", tools: ["hand_over"], does: "hand work to another of your Mates" },
@@ -113,6 +113,8 @@ export const FIRST_ROWS = Object.freeze(PERMISSIONS.flatMap((p) => [p, ...TOOL_P
 /** Every choice the owner has: the kinds of step, then the tools. */
 export const ALL_PERMISSIONS = Object.freeze([...PERMISSIONS, ...TOOL_PERMISSIONS]);
 export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
+/** Tools only a Mate on the person's own computer has, by the row they go with: never named to one in the cloud. */
+const HERE_TOOLS = Object.freeze({ run_skill_script: "t_bash" });
 /**
  * The row a call falls under, or null (it has none of its own). `args`: its input; without it, the tool's plain row. `memory`: it
  * writes one of Mate's own notes files.
@@ -120,7 +122,7 @@ export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
 export function toolPermission(name, args = null, { memory = false } = {}) {
   // (A change with no words to replace makes the file: Create files, 2026-12-26.)
   if (name === "edit" && !memory && args && typeof args === "object" && args.old_string === "") name = "write";
-  const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name));
+  const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name) || (Object.hasOwn(HERE_TOOLS, name) && HERE_TOOLS[name] === p.key));
   if (args && typeof args === "object" && mine.some((p) => p.free && p.free(args, name))) return null;
   return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] && !(args && mine[0].when) ? mine[0] : null);
 }
@@ -145,6 +147,7 @@ export function askedFor(name, args) {
   if (name === "hand_over") return two("to", "message");
   if (name === "stop_job") return s("task_id", "shell_id", "job")[0] || "";
   if (name === "suggest_routine") return two("name", "task");
+  if (name === "run_skill_script") return [s("skill", "file").join(": "), Array.isArray(a.args) ? a.args.filter((x) => typeof x === "string" || typeof x === "number").join(" ") : ""].filter(Boolean).join(" ");
   if (name === "react") return s("emoji", "quote").join(" ");
   return "";
 }
@@ -191,7 +194,7 @@ export function permissionLines(perms, { here = false } = {}) {
   // NEVER, SAID BEFORE STARTING (live test, 2026-11-13: with Buy or pay on Never, Gloopy opened the shop and typed the
   // owner's address in, and only learned it couldn't pay at the card): the owner hears it first, and decides.
   const word = { allow: "always allowed: go ahead, then say what you did", ask: "ask first", deny: "never: don't do it, not even another way. If a task needs it, say so before you start, and do the rest only if the owner still wants it" };
-  const tools = TOOL_PERMISSIONS.filter((x) => mine(x) && x.key !== "t_outside" && p[x.key] !== "allow").map((x) => "- " + (x.tools.length ? "The tool " + x.tools.join(", ") : "Its browser") + " (" + x.label + (x.when ? ": " + x.hint.toLowerCase() : "") + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
+  const tools = TOOL_PERMISSIONS.filter((x) => mine(x) && x.key !== "t_outside" && p[x.key] !== "allow").map((x) => "- " + (x.tools.length ? "The tool " + [...x.tools, ...(here ? Object.keys(HERE_TOOLS).filter((n) => HERE_TOOLS[n] === x.key) : [])].join(", ") : "Its browser") + " (" + x.label + (x.when ? ": " + x.hint.toLowerCase() : "") + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
   const outside = here ? ["- Files outside your folder, anywhere else on this computer: " + { allow: "always allowed: just use what the task needs", ask: "just use what the task needs: the owner is asked on a card by the app, and can allow that folder for good", deny: "never: work only in your own folder. If a task needs another place, say so" }[p.t_outside]] : [];
   return [...PERMISSIONS.filter(mine).map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...tools, ...outside].join("\n");
 }

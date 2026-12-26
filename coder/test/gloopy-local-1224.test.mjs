@@ -439,7 +439,7 @@ test("GH30 its plugins: the account's only, not this computer's own servers; eac
   const conn = async (url, init) => {
     const b = JSON.parse(init.body);
     if (b.list) return Response.json({ connectors: [tool("send"), tool("label", { unset: undefined, perm: "ask" })] });
-    if (b.plugins || b.skills) return Response.json({ ok: true, skills: [] });
+    if (b.plugins || b.skills || b.mateSkills) return Response.json({ ok: true, skills: [] });
     ran.push(JSON.parse(init.body)); return Response.json({ text: "SENT-IT", isError: false });
   };
   const sends = '{"decision":"ask","kind":"send","why":"It sends an email."}', go = (name, args, o) => { ran.length = 0; return run(c, [call("tool_search", { query: "select:mcp__mail__send,mcp__mail__label" }, "c0"), call("mcp__mail__" + name, args), say("ok")], { conn, gloopyCheck: sends, ...o }); };

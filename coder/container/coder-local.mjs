@@ -38,6 +38,8 @@ import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { fitName } from "./coder-text.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
+import { accountMateSkills, cleanMateSkills, makeSkillFiles } from "./mate-skills.mjs";
+import * as skillRunner from "./mate-skill-run.mjs";
 import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
@@ -890,7 +892,7 @@ export function gloopyTurn(b, { dirs: dirs0 = [], places = [], home = "", platfo
   const dirs = g.permissions && g.permissions.t_outside === "deny" ? [] : dirs0;
   const list = (x, n) => (Array.isArray(x) ? x : []).slice(0, n);
   return {
-    pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: Array.isArray(b.ownerSkills) ? b.ownerSkills : [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
+    pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], mateSkills: Array.isArray(b.mateSkills) ? b.mateSkills : [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
     personal: "", personalRules: {}, shell: "", agent: undefined, secScan: false, goal: null, allowBypass: false, kind: "",
     prefs: { ...(b.prefs && b.prefs.autoMemoryOff === true ? { autoMemoryOff: true } : {}) },
     mode: "auto",
@@ -1011,7 +1013,13 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null, bundled: { node: String(env.CODER_BUNDLED_NODE_BIN || ""), uv: String(env.CODER_BUNDLED_UV_BIN || "") }, clientDocUrl: localClientDocUrl(via), accountOnly: !!gl });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
-  const acctSkills = via ? accountSkills(via, fetchFn, gloopy ? { commands: false } : {}) : null; // (Gloopy's: skills only, not a plugin's slash commands.)
+  const acctSkills = via && !gloopy ? accountSkills(via, fetchFn, {}) : null;
+  // (A MATE'S SKILLS ARE ITS OWN, 2026-12-26, mate-skills.mjs: not Coder's, nor a plugin's. Kept like the account's other lists; their files
+  // in ~/.coder/mate-skills. An older Worker has none.)
+  const mateSkills = gl && via && !readOnly ? accountMateSkills(via, fetchFn) : null;
+  const mateStore = mateSkills ? makeSkillFiles({ root: join(realHome, ".coder", "mate-skills") }) : null;
+  const mateSkillsNow = async () => { const list = await mateSkills.get(); if (mateSkills.fresh) try { mateStore.clean(cleanMateSkills(list)); } catch { /* the next look's */ } return list; };
+  if (gl) try { skillRunner.sweepSkillTemp(); } catch { /* best effort */ }
   let skillsKept = null;
   const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()), syncedRead, realHome));
   // THE ACCOUNT'S PLUGINS, CONNECTORS AND SKILLS, LOADED ONCE AND KEPT (2026-12-14; measured in the real app: the three Worker
@@ -1025,7 +1033,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   //    server's list_changed refreshes its tools (local-mcp.mjs watch).
   let acctBusy = null, acctQueued = null, acctChange = null;
   const loadAccountOnce = async () => {
-    await Promise.all([readSynced(true).catch(() => null), acctSkills ? ownerSkillsNow(true).catch(() => null) : null]);
+    await Promise.all([readSynced(true).catch(() => null), acctSkills ? ownerSkillsNow(true).catch(() => null) : null, mateSkills ? mateSkillsNow().catch(() => null) : null]);
     // (The connectors once a turn's own look has read this computer's servers first, so a web one of this computer still hides
     // the account's at the same address: the first turn's mcp.sync fetches them itself.)
     if (mcp.accountLoaded()) await mcp.refreshAccount().catch(() => null);
@@ -1074,7 +1082,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat, platform, own: (full) => leftByUndo(full, { memDir: [work.memDir, roots.memDir], bases: [work.memRoot, roots.memRoot] }) })); } catch { return null; } }
     return cps.get(chat);
   };
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...(mateSkills ? { mateSkillsHere: { store: mateStore, run: skillRunner, list: mateSkillsNow, file: mateSkills.file, used: mateSkills.used } } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; clearInterval(monitorTimer); box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
@@ -1253,6 +1261,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (GLOOPY HERE: none of what is Coder's, or this computer's own servers and settings; its own go with the turn, and what it may
         // never open is refused by Coder's own rules, whatever the settings. Whatever the page said about any of it is dropped.)
         delete b.gloopyHere;
+        delete b.mateSkills;
+        if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept;
         if (gl) Object.assign(b, gloopyTurn(b, { ...gl, places: glPlaces, home: realHome, platform, folder: real }));
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
         try { b.outputStyle = gl ? null : styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }

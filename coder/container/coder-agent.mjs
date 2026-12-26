@@ -3277,7 +3277,7 @@ export function bgDoneLine(kind, name, how) {
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
 const GLOOPY_OWN_WORDS = new Set(["browser", "sign_in", "pay", "options", "find_offers", "handoff", "helpers", "vault"]);
-export async function runCoder(deps, { ownEffort = null, mateKits = null, memoryFiles = null, cloudModes = false, coderChats = null, social = null, replied = null, lines = null, phone = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
+export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffort = null, mateKits = null, memoryFiles = null, cloudModes = false, coderChats = null, social = null, replied = null, lines = null, phone = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
   // A SCHEDULED TASK SET TO "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19; Claude Code's dontAsk and
   // permissions.denyInsteadOfPrompting, `--permission-prompts none` for an unattended run): its runs refuse instead of asking,
   // in Claude Code's words (DENY_INSTEAD_TEXT), and go on. Each step skipped is kept (`skippedAsks`, shared with its helpers
@@ -3869,7 +3869,11 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // WHERE COMMANDS MAY CHANGE FILES WITHOUT ASKING in Accept edits: the project and the chat's other repositories.
   const workdirs = [deps.root, ...(Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
   // (Mate here: the folder of its own notes is its own; its row Memory decides about them.)
-  if (gloopyHere && Array.isArray(memoryFiles)) for (const n of memoryFiles) { const d = String(n || "").replace(/[\\/][^\\/]*$/, ""); if (d && posixFull(d) && !workdirs.includes(d)) workdirs.push(d); }
+  // (Its notes' folders are its own to use, and so are its skills' files to read; a skill's script gets only the folders the person chose: chosenDirs.)
+  const ownPlaces = new Set();
+  if (gloopyHere && Array.isArray(memoryFiles)) for (const n of memoryFiles) { const d = String(n || "").replace(/[\\/][^\\/]*$/, ""); if (d && posixFull(d) && !workdirs.includes(d)) { workdirs.push(d); ownPlaces.add(d); } }
+  if (gloopyHere && gloopyHere.skillsRoot) for (const d of [gloopyHere.skillsRoot, realPath(gloopyHere.skillsRoot)]) if (d && posixFull(d) && !workdirs.includes(d)) { workdirs.push(d); ownPlaces.add(d); }
+  const chosenDirs = () => workdirs.filter((d) => !ownPlaces.has(d));
   // (A folder the owner added while Coder works: its DirectoryAdded hooks too, 2026-11-27.)
   syncDirsNow = () => { for (const d of Array.isArray(deps.otherRoots) ? deps.otherRoots : []) if (typeof d === "string" && posixFull(d) && !workdirs.includes(d)) { workdirs.push(d); try { directoryAddedHook(d); } catch { /* before the hooks are set up */ } } };
   // (The folder Coder's commands are in, where a relative file rule's path counts from first, as Claude Code's current folder:
@@ -3904,6 +3908,14 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const canAsk = () => !github && typeof deps.ask === "function";
   // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs).
   const hereOn = !!gloopyHere && typeof gloopyHere === "object" && Array.isArray(gloopyHere.places);
+  // (THE FOLDER OF A MATE'S SKILLS' FILES, mate-skills.mjs: its own to read, on both kinds of computer, and nobody's to change.)
+  const skRoot = (hereOn && gloopyHere.skillsRoot) || skillsRoot || "";
+  const inSkills = (p) => {
+    if (!skRoot || typeof p !== "string" || !p) return false;
+    const f = (x) => { const s = String(x).replace(/\\/g, "/"); return isLocal && deps.local && /^(?:win32|darwin)$/.test(String(gloopyHere && gloopyHere.platform)) ? s.toLowerCase() : s; };
+    const all = (x) => { let to = ""; try { to = realPath(x) || ""; } catch { to = ""; } return [x, to].filter(Boolean).map(f); };
+    const roots = all(skRoot); return all(p).every((x) => roots.some((r) => x === r || x.startsWith(r + "/")));
+  };
   /** One of its helpers there: the same rows, and it can ask nobody. */
   const hereHelper = hereOn && asHelper === true;
   /** "Always allow this folder" for a path outside its folders, with where the path really leads: the folder, or "" when it can't be offered. */
@@ -8139,6 +8151,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
       });
       return Promise.race([ran, stop]);
     };
+    /** What `p` gives, or STOPPED_WAIT once the owner pressed Stop. */
+    const STOPPED_WAIT = Symbol("stopped");
+    const untilStop = async (p) => { let over = false; const w = p.finally(() => { over = true; }), look = (async () => { while (!over) { if (await stopped()) return STOPPED_WAIT; await new Promise((ok) => setTimeout(ok, STOP_POLL_MS)); } return w; })(); return Promise.race([w, look]); };
     const notYet = back ? calls.slice(back.at) : calls;
     // (Gloopy's: all of a round's at once. Coder's go in Claude Code's groups, below.)
     if (offered && notYet.filter(quiet).length > 1) for (const c of notYet.filter(quiet)) mcpEarly.set(c.id, mcpRun(c));
@@ -8611,7 +8626,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         else if (denied.has(step)) { no(noAgain(step)); continue; }
         else if (subagent || asHelper) { no("not done: this tool (" + t.label + ") needs the owner's OK, and a helper can't ask. Say in your answer what is needed, so Mate can do it."); continue; }
         // (A command's and a file's own card says more, and offers the folder it is in: that one asks, so there is one card, not two.)
-        else if (localGloopy && (c.name === "write" || c.name === "edit" || (["bash", "powershell", "monitor"].includes(c.name) && typeof c.args.command === "string" && c.args.command.trim()))) { c.mateAsk = t.key; if (t.job) c.mateGrant = want; }
+        else if (localGloopy && (c.name === "write" || c.name === "edit" || (["bash", "powershell", "monitor"].includes(c.name) && typeof c.args.command === "string" && c.args.command.trim()) || c.name === "run_skill_script")) { c.mateAsk = t.key; if (t.job) c.mateGrant = want; }
         else if (localGloopy) {
           const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: PAGE_ASKS, perm: t.key, ...(what ? { detail: what.slice(0, 1500) } : {}) });
           if (ans.end !== undefined) return ans.end;
@@ -9017,6 +9032,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const paths = [...new Set(seen.filter((p) => typeof p === "string" && p).flatMap((p) => { let to = ""; try { to = realPath(p) || ""; } catch { to = ""; } return [p, to].filter(Boolean); }))];
           const never = commandNever(command, { ...gloopyHere, paths });
           if (never) { refuse(never); continue; }
+          // (A skill's script by an ordinary command: refused, mate-skill-run.mjs skillCommandWhy.)
+          const viaSkill = typeof gloopyHere.skillWhy === "function" ? gloopyHere.skillWhy(command, { cwd: at0, home: h0, paths }) : "";
+          if (viaSkill) { refuse(viaSkill); continue; }
         }
         // THE SAME COMMAND, STILL RUNNING where its timeout moved it (Claude Code: "Not started: this same command, in this
         // directory, was moved to the background and has been running for …").
@@ -9426,7 +9444,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const told = rmWhy || ask ? "" : limitCard ? limitCard.told : dec.told || "";
           // (Gloopy here: a command that Manual asks about anyway, and that works outside its folders, offers the folder too. No "don't ask
           // again" for a command: its rules are not kept.)
-          const outs = localGloopy && !ask && !rmWhy && !limitCard ? [...cmdReads.map((f) => f.path), ...(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0))].filter((p) => p && !psP.inside(p) && p !== SCRATCH && !p.startsWith(SCRATCH + "/")) : [];
+          const outs = localGloopy && !ask && !rmWhy && !limitCard ? [...cmdReads.map((f) => f.path), ...(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0))].filter((p) => p && !psP.inside(p) && p !== SCRATCH && !p.startsWith(SCRATCH + "/") && !inSkills(p)) : [];
           const allowFolder = localGloopy ? (ask ? ask.folder || "" : outs.length ? folderOffer(outs) : "") : "";
           const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...(allowFolder ? { allowFolder } : {}), ...(c.mateAsk ? { perm: c.mateAsk } : {}), ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested && !localGloopy ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
           approval = hookAnswer || await askOwner(card, { hooks: !c.rerun });
@@ -10747,10 +10765,54 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // (GLOOPY'S SKILLS, 2026-12-24, gloopy-agent.mjs: the recipe's words, nothing of it run.)
         // (Named by the owner themselves, in this message or the ones just before a card or a question of its own; never by another Mate, a
         // note of the app or a call to its address. A card that named it, and their OK on it, is the same.)
-        const got = ownSkills(c.args && c.args.skill, c.args && c.args.args, c.okd ? String((c.args && c.args.skill) || "") : ownerWords(checkConvo || convo).join("\n"));
-        emit({ type: "bash", id: c.id, tool: "skill", verb: "Read a skill", command: plain(String(got.name || (c.args && c.args.skill) || "")).slice(0, 80) });
+        // (Its files are fetched and checked now; a Stop doesn't wait for them.)
+        const loading = Promise.resolve(ownSkills(c.args && c.args.skill, c.args && c.args.args, c.okd ? String((c.args && c.args.skill) || "") : ownerWords(checkConvo || convo).join("\n"))).catch((e) => ({ error: "error: the skill could not be loaded: " + String((e && e.message) || e).slice(0, 200) }));
+        const got = await untilStop(loading);
+        if (got === STOPPED_WAIT) { emit({ type: "bash", id: c.id, tool: "skill", verb: "Read a skill", command: plain(String((c.args && c.args.skill) || "")).slice(0, 80) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not done: stopped." }); return stopNow(reply); }
+        emit({ type: "bash", id: c.id, tool: "skill", ...(got.id ? { mateSkill: got.id } : {}), verb: "Read a skill", command: plain(String(got.name || (c.args && c.args.skill) || "")).slice(0, 80) });
         emit({ type: "result", id: c.id, code: got.error ? 1 : 0, output: got.error || "Loaded " + got.name, ...(got.error ? {} : { label: "Read the skill “" + got.name + "”" }) });
         reply(got.error || got.text);
+        continue;
+      } else if (c.name === "run_skill_script" && typeof runSkill === "function") {
+        // A SKILL'S SCRIPT ON THE PERSON'S OWN COMPUTER (2026-12-26, mate-skill-run.mjs): always in its closed box, or, where there is none,
+        // asked about each time. Its cards wait in the turn; its time limit, its output's and Stop are an ordinary command's.
+        const timeoutS = commandTimeoutS(c.args, timeouts), said = (x) => scrub(plain(String(x || "")));
+        emit({ type: "bash", id: c.id, tool: "run_skill_script", verb: "Ran a skill’s script", command: said(askedFor(c.name, c.args)).slice(0, 300) });
+        let out;
+        try {
+          out = await runSkill(c.args || {}, {
+            outside: perms.t_outside, ask: c.mateAsk || "", stopped, dirs: chosenDirs,
+            card: async (what, why, detail, more = {}) => {
+              const w = said(what).slice(0, 300);
+              if (denied.has(w)) return { no: noAgain(w) };
+              return hereCard(c, i, reply, { kind: "step", cat: "tool", what: w, site: "", url: "", why, ...more, ...(detail ? { detail: scrub(visibleChars(String(detail))).slice(0, 1500) } : {}) });
+            },
+            start: async ({ command, shown, build }) => {
+              if (await stopped()) return { code: -1, notStarted: true, output: "Not run: stopped." };
+              ranAt.set(c.id, now());
+              try { return await deps.exec({ command, shown, skillBox: build, timeoutS, desc: said(askedFor(c.name, c.args)).slice(0, 200) }); } catch (e) { return { code: -1, output: "the script could not be started: " + String((e && e.message) || e).slice(0, 200) }; }
+            },
+          });
+        } catch (e) { out = { reply: "error: the script could not be run: " + String((e && e.message) || e).slice(0, 200), code: 1 }; }
+        if (out.end !== undefined) return out.end;
+        if (!out.ran) { const m = scrub(out.reply); emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
+        const r = out.ran, code = Number.isInteger(r.code) ? r.code : -1, notes = out.notes.map((x) => scrub(x));
+        if (!r.background && (await stopped())) {
+          const o0 = String(r.output || "");
+          emit({ type: "result", id: c.id, code, output: (o0.trim() ? capOutput(o0.trimEnd()) + "\n" : "") + "(stopped by the owner while it ran)" });
+          return stopNow(reply, STOPPED_RUNNING);
+        }
+        let text, job = "";
+        if (r.notStarted) text = String(r.output || "");
+        else if (r.background) {
+          job = typeof r.jobId === "string" && /^job\d+$/.test(r.jobId) ? r.jobId : "job" + (1 + Math.max(0, ...[...jobs.keys()].map((k) => Number(k.slice(3)) || 0)));
+          jobs.set(job, { pid: r.pid, log: r.log, command: out.name, desc: "", at: now(), moved: true, cwd: "", done: false });
+          text = "The script is still running, now in the background with ID: " + job + ". Output is being written to: " + r.log + ". " + (r.byUser ? "The owner moved it there." : "It did not finish within its time limit.") + " Don't start a second copy while it runs. Read that file to see how it goes; stop it with stop_job.";
+        } else text = bashResultText({ output: String(r.output || ""), isError: code !== 0, code, size: Number.isFinite(r.size) ? r.size : null, file: typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ends: false, hide: (x) => hideValues(x, { wrapped: true }) }).replace(/^\(Bash completed with no output\)$/, "(The script finished and printed nothing)");
+        if (r.timedOut) text += "\n\nIt was stopped at its time limit (" + timeoutS + " seconds).";
+        text += notes.length ? "\n\n" + notes.join("\n") : "";
+        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(r.background ? { background: true, job } : r.timedOut ? { timedOut: true } : {}), ...(r.notStarted ? { notStarted: true } : {}) });
+        reply(text);
         continue;
       } else if (Array.isArray(mateKits) && mateKits.some((k) => k.names.includes(c.name))) {
         // MATE'S TOOLS THAT CODER'S WORKER DOES FOR IT (2026-12-25): pictures and videos (gloopy-media.mjs), watches (gloopy-watch.mjs).
@@ -11109,6 +11171,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const look = c.name === "grep" || c.name === "glob", never = READ_TOOLS.has(c.name) || editsFile ? neverFile(targetOf(), { search: look, pattern: c.name === "glob" ? String(args.pattern || "") : String(args.glob || "") }) : "";
           if (never) { emit({ type: "result", id: c.id, code: 1, ran: false, output: never }); reply(never); continue; }
         }
+        if (editsFile && inSkills(targetOf())) { const m = "not done: a skill's files can't be changed. Save a copy in your own folder and change that."; emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
         // (The chat's plan file stays readable: Claude Code's "Plan files for current session are allowed for reading". 2026-11-14.)
         // (And Coder's own memory file, as Claude Code keeps its own memory files readable under the block. 2026-11-19.)
         if (readBlock && READ_TOOLS.has(c.name) && !(planPath() && targetOf() === planPath()) && !(typeof deps.memFile === "string" && deps.memFile && (isMemoryPath(targetOf(), deps.memFile) || isMemoryDir(targetOf(), deps.memFile)))) {
@@ -11470,7 +11533,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         }
         // (Grep and Glob get the owner's Read deny rules and the search settings with it: searchCtx.)
         const search = c.name === "grep" || c.name === "glob";
-        const req = { tool: c.name, args: reqArgs, ...(search ? { ctx: { ...searchCtx(), ...(searchSaw ? { spellings: searchSaw } : {}) } } : {}), ...(outsideFirst ? { outside: true } : {}) };
+        const req = { tool: c.name, args: reqArgs, ...(search ? { ctx: { ...searchCtx(), ...(searchSaw ? { spellings: searchSaw } : {}) } } : {}), ...(outsideFirst || (READ_TOOLS.has(c.name) && inSkills(targetOf())) ? { outside: true } : {}) };
         let r;
         // (One call of the tools script, toolRun above: the chat's language servers' keeper started first when the call needs
         // one. One started at its group's start, coder-parallel.mjs: its result, for this same request.)

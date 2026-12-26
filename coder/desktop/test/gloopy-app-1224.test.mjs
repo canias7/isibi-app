@@ -19,7 +19,7 @@ test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a fol
   // The browser: offered, shown on the press, gone on Close.
   assert.deepEqual(o.hand.buttons, ["Open its browser", "Done", "I can’t"]); assert.deepEqual([o.hand.pane, o.hand.shown, o.hand.hidden], [false, true, [true, false]]);
   // Two of them, each with its own chat.
-  assert.deepEqual(o.names.map((x) => x[0]).sort(), ["Letters", "Money"]); assert.match(o.letters.its[0], /^Hi! I'm Letters/); assert.deepEqual(o.letters2.mine, ["Hello there"]); assert.equal(o.renamed.shape, "mushroom"); assert.match(o.skill, /Three lines, the money first/, "a skill of the account's, read by its name"); assert.equal(o.noCommands, true, "skills only, no slash commands");
+  assert.deepEqual(o.names.map((x) => x[0]).sort(), ["Letters", "Money"]); assert.match(o.letters.its[0], /^Hi! I'm Letters/); assert.deepEqual(o.letters2.mine, ["Hello there"]); assert.equal(o.renamed.shape, "mushroom"); assert.match(o.skill, /Three lines, the money first/, "a skill of its own, read by its name"); assert.equal(o.usedSkill, "sk-0123456789abcdef"); assert.equal(o.coderSkills, undefined, "Coder's saved skills are never asked for");
   assert.deepEqual([o.jobs.schedules[0].name, o.jobs.schedules[0].when], ["Check my totals", "every day at 8:00 AM"]); assert.match(o.jobsPage, /Money · Every day at 8:00 AM/);
   assert.deepEqual(o.job.lines, ["Scheduled: check my totals"]); assert.equal(o.job.its.at(-1), "Your total is still 41."); assert.equal(o.job.mine.length, 3, "the job's words are not shown as the person's");
   // Coder's side: none of it.

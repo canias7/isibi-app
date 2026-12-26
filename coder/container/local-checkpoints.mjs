@@ -200,6 +200,26 @@ export function makeCheckpoints({ root, folder, chat, max = CHECKPOINTS_MAX, pla
       save();
       return true;
     },
+    /**
+     * A file as it was before something other than a file tool changed it (a skill's script, mate-skill-run.mjs keepBefore), kept in
+     * this turn's checkpoint after the change: `before` is { buf, mode } or { absent: true }. From now on it is tracked. → whether an undo can put it back.
+     */
+    keep(p, before) {
+      const e = current(), rel = e ? keyOf(p) : "";
+      if (!rel || ownWhy(rel) || !before) return false;
+      if (Object.prototype.hasOwnProperty.call(e.files, rel)) return !e.files[rel].bad;
+      if (before.absent === true) e.files[rel] = { absent: true };
+      else {
+        if (!Buffer.isBuffer(before.buf) || before.buf.length > SNAPSHOT_MAX) return false;
+        const sha = shaOf(before.buf), f = join(blobs, sha), tmp = f + ".tmp";
+        try { if (!blobOf(sha)) { writeFileSync(tmp, before.buf, { mode: 0o600 }); renameSync(tmp, f); } } catch { try { unlinkSync(tmp); } catch { /* none */ } return false; }
+        if (!Object.prototype.hasOwnProperty.call(idx.first, rel)) idx.first[rel] = sha;
+        e.files[rel] = { blob: sha, mode: before.mode || 0o644 };
+      }
+      if (!idx.tracked.includes(rel)) idx.tracked.push(rel);
+      save();
+      return true;
+    },
     /** What each file goes back to when restoring to before checkpoint `id`: the earliest snapshot at or after it. */
     plan(id) {
       const out = new Map();

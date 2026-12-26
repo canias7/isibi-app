@@ -16,6 +16,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **New skill** can take files, or fill itself in from a file that is a whole skill (a SKILL.md or a zip). Limits: 100 skills, 20 files each, 10 MB a file, 25 MB a skill.
 - **The Marketplace starts with 25 everyday skills** made by Go Farther, such as a trip planner, a budget check and a meal plan. Adding one gives a copy that can be changed. The number of people who added each is real and starts at zero.
 - **Mates' skills are separate from Coder's.** Skills saved in Coder stay in Coder. A skill a team shares still reaches Mates, and each person can switch it off for themselves.
+- **What you say in the chat comes first,** then the Mate's job, then the skill.
+- **On a person's own computer, a skill's script runs in a closed box:** it sees its own files and the chosen folders, has no internet and no saved passwords, and asks before anything else. Where a computer can't make that box, such as Windows, it asks every time.
+- Still to try: a real Mac and a real Windows computer.
 - **Connectors in Mates:** the line after "Turn off all connectors" is gone.
 - In the sidebar, the page that is open is now the one highlighted, in Mates and in Coder.
 - Uploading a skill to the Marketplace is not there yet; it waits for the admin site.

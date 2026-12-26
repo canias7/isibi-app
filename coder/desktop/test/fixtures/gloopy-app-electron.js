@@ -50,7 +50,9 @@ const srv = http.createServer((q, r) => {
     const json = (x) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify(x)); };
     if (q.url === "/api/coder/desktop/register") return json({ credential: "cred" });
     if (q.url === "/api/coder/desktop/gloopy-vault") { out.vault.push(Object.keys(b)); return json({ ok: true, username: "sam@example.com", password: PASSWORD }); }
-    if (b.skills === true) { out.noCommands = b.commands === false; } if (b.skills === true) return json({ ok: true, skills: [{ name: "weekly-report", description: "How I like my weekly report", body: "Three lines, the money first.", source: "saved" }] });
+    if (b.mateSkills === true) return json({ ok: true, mateSkills: [{ id: "sk-0123456789abcdef", name: "weekly-report", when: "How I like my weekly report", text: "Three lines, the money first.", by: "Ana", reviewed: false, files: [] }] });
+    if (b.mateSkillUsed) { out.usedSkill = b.mateSkillUsed; return json({ ok: true }); }
+    if (b.skills === true) out.coderSkills = true; if (b.skills === true) return json({ ok: true, skills: [{ name: "weekly-report", description: "How I like my weekly report", body: "Three lines, the money first.", source: "saved" }] });
     if (q.url !== "/api/coder/model") return json({});
     if (down) { r.statusCode = 503; return json({ error: "The AI can't be reached." }); }
     const s = reply(b), items = [...(s.text ? [{ type: "message", id: "m" + step, role: "assistant", status: "completed", content: [{ type: "output_text", text: s.text, annotations: [] }] }] : []), ...(s.call ? [{ type: "function_call", id: "f" + step, call_id: "c" + step, name: s.call[0], arguments: JSON.stringify(here(s.call[1])), status: "completed" }] : [])];
