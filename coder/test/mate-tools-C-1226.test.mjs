@@ -6,6 +6,24 @@ import assert from "node:assert/strict";
 import { mediaAsk } from "../container/gloopy-media.mjs";
 import { makeMedia, madeKey, MEDIA_API } from "../src/gloopy-media.mjs";
 import { bucketOf } from "./fixtures/mate-rig.mjs";
+import { runCoder } from "../container/coder-agent.mjs";
+import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
+import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
+import { FIND_TOOL } from "../container/gloopy-buying.mjs";
+import { cleanOption } from "../container/gloopy-shop.mjs";
+import { purchaseAnswer, readPurchases } from "../src/gloopy-purchases.mjs";
+import { findOffers } from "../src/gloopy-search.mjs";
+
+const call = (name, args, id = "t1") => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
+const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
+const use = (name, args, id) => say("", [call(name, args, id)]);
+/** One job of Mate's in the real runner, the model scripted, `deps` its computer: what it was told, and what the person sees. */
+async function job(steps, deps = {}, opts = {}) {
+  const events = [], asked = []; let i = 0;
+  const out = await runCoder({ exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), ...deps, send: async (req) => { if (String(req.messages[0].content).startsWith(CHECK_SYSTEM)) return say(JSON.stringify({ decision: "allow", why: "fine", kind: "none" })); asked.push(req); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; } },
+    { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...opts });
+  return { out, events, asked, reply: (id = "t1") => String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content), step: (id = "t1") => events.find((e) => e.type === "result" && e.id === id), last: (t) => events.filter((e) => e.type === t).at(-1) };
+}
 
 test("TC1 pictures and videos: what is left out may be null, and a prompt or a path keeps its joined letters", () => {
   const p = mediaAsk("create_image", { prompt: "A fox", shape: null, pictures: null, name: null });
@@ -31,4 +49,70 @@ test("TC2 a finished video too big to keep says so at once, instead of being wai
   } });
   const a = await go({ do: "video", prompt: "Waves", seconds: 6, size: "480p" }), r = await go({ do: "video-look", id: a.id });
   assert.deepEqual([r.ok, r.why, fetched], [false, "keep", 1]); const rec = bucket.read(madeKey("u1")); assert.deepEqual([rec.ticks, Object.keys(rec.waiting).length], [7, 0], "its cost counted");
+});
+
+// ── results, the search services and paying ──
+const FIELDS = { e1: { name: "Card number", tag: "input", type: "", card: "number" }, e2: { name: "Expiry", tag: "input", type: "", card: "exp" }, e3: { name: "CVC", tag: "input", type: "", card: "cvc" }, e9: { name: "Place order", tag: "button", type: "submit" } };
+/** A pretend checkout, with Coder's real list of purchases behind it. */
+function shop(over = {}) {
+  const s = { page: "Lamp $42.00\nDelivery $7.00\nTotal $49.00", clicks: [], cards: [], bucket: bucketOf() };
+  const browser = { words: async () => s.page, describe: async (ref) => ({ host: "shop.example", site: "shop.example", url: "https://shop.example/pay", title: "Pay", element: ref ? FIELDS[ref] || null : null, frameHost: "shop.example" }), act: async (a) => { if (a.action === "click") { s.clicks.push(a.ref); s.page = "Thank you"; } return { text: s.page, url: "https://shop.example/pay", title: "Pay" }; }, payWithSaved: async (x) => { s.cards.push(x); return { ok: true, label: "Visa ending 4242" }; } };
+  let order = null;
+  s.deps = { browser, shopChat: "gloopy", order: { get: () => order, set: (o) => { order = o; }, done: () => { order = null; } }, shop: (p) => purchaseAnswer({ CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64") }, s.bucket, "u1", p, { perms: { buy: "allow", book: "allow" }, fetchFn: async () => new Response("") }), ...over };
+  s.opts = { savedCards: [{ id: "c1", label: "Visa ending 4242", default: true, code: true }] };
+  s.book = async () => (await readPurchases(s.bucket, "u1")).list;
+  return s;
+}
+const PAY = { number_ref: "e1", expiry_ref: "e2", cvc_ref: "e3", total: "$49.00", currency: "USD", reason: "Lamp", items: [{ name: "Lamp", quantity: 1, price: "$42.00" }], delivery: "Tue 30 Dec", cancellation: "30 days" };
+const LOOK = use("browser", { action: "look" }, "l0"), PRESS = use("browser", { action: "click", ref: "e9" }, "k1");
+
+test("TC3 pay with every field filled, result null or empty, pays; what isn't paid or not paid is asked again, never noted as not paid", async () => {
+  for (const result of [null, ""]) { const s = shop(), t = await job([LOOK, use("pay", { ...PAY, result, note: null }), say("ok")], s.deps, s.opts); assert.equal(s.cards.length, 1, t.reply()); assert.equal(t.last("paid"), undefined); }
+  let s = shop(), t = await job([LOOK, use("pay", PAY, "p1"), PRESS, use("pay", { result: "Paid", note: "Order 7" }), say("ok")], s.deps, s.opts);
+  assert.equal(t.last("paid").ok, true, t.reply()); assert.equal((await s.book())[0].status, "paid");
+  s = shop(); t = await job([LOOK, use("pay", PAY, "p1"), PRESS, use("pay", { result: "success" }), say("ok")], s.deps, s.opts);
+  assert.match(t.reply(), /^error: result is "paid" or "not paid"/); assert.equal((await s.book())[0].status, "placing", "nothing was noted"); assert.equal(t.step().code, 1);
+  s = shop(); t = await job([LOOK, use("pay", PAY, "p1"), PRESS, use("pay", { result: "not_paid", note: "declined" }), say("ok")], s.deps, s.opts); assert.equal(t.last("paid").ok, false);
+});
+
+test("TC4 pay: one item instead of a list, and numbers as text or text as numbers, are in the order all the same", async () => {
+  const s = shop(), t = await job([LOOK, use("pay", { ...PAY, total: 49, currency: "usd", kind: "Buy", items: { name: "Lamp 灯 💡", quantity: "2", price: 21 } }), say("ok")], s.deps, s.opts);
+  assert.equal(s.cards.length, 1, t.reply()); assert.deepEqual(t.last("pay").items, [{ name: "Lamp 灯 💡", quantity: 2, price: "21" }]); assert.deepEqual((await s.book())[0].items, [{ name: "Lamp 灯 💡", quantity: 2, price: "21" }]);
+  const again = await job([LOOK, use("pay", PAY, "p1"), PRESS, use("pay", { result: "paid" }, "r1"), use("browser", { action: "look" }, "l1"), say("ok")], s.deps, s.opts); assert.equal(again.last("paid").ok, true);
+  s.page = "Total $49.00"; const no = await job([LOOK, use("pay", PAY), say("ok")], s.deps, s.opts); assert.match(no.reply(), /already bought here/);
+  const yes = await job([LOOK, use("pay", { ...PAY, again: "true" }), say("ok")], s.deps, s.opts); assert.doesNotMatch(yes.reply(), /already bought/, "again as text counts");
+});
+
+test("TC5 options: one result instead of a list, numbers as a page writes them, sold out as text; its step has no notes meant for Mate", async () => {
+  const o = (x) => cleanOption({ name: "Lamp", url: "https://shop.example/l", ...x }).option;
+  assert.deepEqual([o({ rating: "4,5" }).rating, o({ rating: "8.7", rating_of: "10" }).of, o({ reviews: "1,234" }).reviews, o({ reviews: "1 234 567" }).reviews, o({ rating: null, reviews: null }).rating], [4.5, 10, 1234, 1234567, undefined]);
+  assert.deepEqual([o({ available: "false" }).gone, o({ available: "true" }).gone, o({ available: null }).gone, o({ available: false }).gone], [true, undefined, undefined, true]);
+  assert.deepEqual(o({ facts: { label: "Size", value: "M" } }).facts, [{ label: "Size", value: "M" }]);
+  const s = shop(), t = await job([LOOK, use("options", { title: null, kind: null, currency: "usd", items: { name: "Lamp", url: "https://shop.example/l", price: "42.00" } }), say("ok")], s.deps);
+  assert.equal(t.last("options").items[0].priceText, "$42.00", t.reply()); assert.match(t.reply(), /Don't list them again/);
+  assert.equal(t.step().output, "Lamp · $42.00 · shop.example"); assert.equal(t.step().label, "Showed 1 result");
+  const many = await job([LOOK, use("options", { items: Array(13).fill({ name: "x", url: "https://a.example/" }) }), say("ok")], s.deps); assert.match(many.reply(), /1 to 12 results/);
+});
+
+test("TC6 options with ids of find_offers when the server can't be reached: said so, not that there is no such result", async () => {
+  const s = shop({ shop: async () => { throw new Error("down"); } }), t = await job([use("options", { items: [{ name: "Lamp", found: "oabcdefgh" }] }), say("ok")], s.deps);
+  assert.match(t.reply(), /can't be read now/); assert.doesNotMatch(t.reply(), /no result of find_offers/);
+});
+
+test("TC7 find_offers keeps to what was asked, or says what is wrong; never a search with the owner's limit left out", async () => {
+  const sent = [], env = { SHOP_SEARCH: "on", DUFFEL_KEY: "k", DUFFEL_STAYS: "on" };
+  const go = (s) => findOffers(env, bucketOf(), "u1", s, { fetchFn: async (u, i) => { sent.push(JSON.parse(i.body)); return new Response(JSON.stringify(u.includes("mcp.shop") ? { result: { structuredContent: { products: [] } } } : { data: { offers: [], results: [] } })); } });
+  const cat = async (s) => { assert.equal((await go({ kind: "products", query: "lamp", ...s })).error, undefined); return sent.at(-1).params.arguments.catalog; };
+  assert.deepEqual((await cat({ currency: "eur", country: "pt", max_price: 80 })), { query: "lamp", context: { address_country: "PT", currency: "EUR" }, filters: { price: { max: 8000 } }, pagination: { limit: 10 } });
+  assert.equal((await cat({ max_price: "£80" })).context.currency, "GBP", "its own sign says it"); assert.equal((await cat({ currency: null, country: null, max_price: null })).filters, undefined);
+  const n = sent.length, F = { kind: "flights", from: "lis", to: "JFK", start: "2027-01-05" }, H = { kind: "hotels", latitude: "38.7", longitude: -9.1, start: "2027-01-05", end: "2027-01-07" };
+  for (const [s, re] of [[{ kind: "products", query: "x", max_price: "80" }, /with currency/], [{ kind: "products", query: "x", max_price: "€80", currency: "USD" }, /one currency/], [{ kind: "products", query: "x", country: "United States" }, /two letters/], [{ kind: "products", query: "x", currency: "dollars" }, /three letters/],
+    [{ ...F, end: "2027-01-01" }, /before start/], [{ ...F, cabin: "sleeper" }, /cabin is/], [{ ...F, people: 10 }, /1 to 9/], [{ ...F, people: 0 }, /1 to 9/], [{ ...H, people: 9 }, /1 to 8/], [{ ...H, latitude: null }, /latitude/], [{ ...H, longitude: "" }, /longitude/], [{ ...H, end: H.start }, /check-out/]]) { const r = await go(s); assert.match(String(r.error), re, JSON.stringify(s)); assert.equal(r.fix, true); }
+  assert.equal(sent.length, n, "nothing was searched for");
+  await go({ ...F, cabin: "Premium Economy", people: "2" }); assert.deepEqual([sent.at(-1).data.cabin_class, sent.at(-1).data.passengers.length, sent.at(-1).data.slices[0].origin], ["premium_economy", 2, "LIS"]);
+  await go(H); assert.equal(sent.at(-1).data.location.geographic_coordinates.latitude, 38.7);
+  // In the chat: what is wrong with the request is said as that, not as a service that failed.
+  const s = shop({ shop: async (b) => (b.search.query ? { ok: true, from: "Shop", options: [{ id: "oabcdefgh", name: "Lamp", site: "a.example", price: { amount: 4200, currency: "USD" } }] } : { error: "give query: what to look for", fix: true }) }), tools = [...GLOOPY_TOOLS, FIND_TOOL];
+  let t = await job([use("find_offers", { kind: "products" }), say("ok")], s.deps, { tools }); assert.equal(t.reply(), "error: give query: what to look for");
+  t = await job([use("find_offers", { kind: "products", query: "lamp" }), say("ok")], s.deps, { tools }); assert.match(t.reply(), /\[oabcdefgh\] Lamp/); assert.equal(t.step().output, "Lamp · $42.00 · a.example");
 });

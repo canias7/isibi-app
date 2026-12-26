@@ -112,7 +112,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
-import { sameShop } from "./gloopy-shop.mjs";
+import { sameShop, orderItems } from "./gloopy-shop.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
@@ -10275,7 +10275,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (await stopped()) { reply("stopped by the owner"); emit({ type: "stopped" }); return end("stopped"); }
         const r = await (c.name === "options" ? buying.show(JSON.parse(scrub(JSON.stringify(c.args || {})))) : buying.find(c.args || {}));
         if (r.no) { no(r.no); continue; }
-        emit({ type: "result", id: c.id, code: 0, output: r.text, label: c.name === "options" ? "Showed " + r.event.items.length + (r.event.items.length === 1 ? " result" : " results") : "Searched shops and travel" });
+        emit({ type: "result", id: c.id, code: 0, output: r.shown, label: c.name === "options" ? "Showed " + r.event.items.length + (r.event.items.length === 1 ? " result" : " results") : "Searched shops and travel" });
         if (r.event) emit(r.event);
         reply(r.text);
       } else if (c.name === "pay") {
@@ -10289,8 +10289,11 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // says how it went ("Once the order is placed, the card shows what you Paid with").
         const args = c.args || {};
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
-        if (args.result !== undefined) {
-          const paid = String(args.result) === "paid";
+        // (An AI that fills every field sends result null or empty with the card's fields: that is paying, not saying it wasn't paid.)
+        const how = String(args.result ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+        if (how && how !== "paid" && how !== "not paid") { emit({ type: "bash", id: c.id, tool: "pay", verb: "Paying", command: "" }); no("error: result is \"paid\" or \"not paid\", after you placed the order; leave it out to fill in the card"); continue; }
+        if (how) {
+          const paid = how === "paid";
           const note = plain(scrub(String(args.note || ""))).slice(0, 300);
           emit({ type: "bash", id: c.id, tool: "pay", verb: paid ? "Paid" : "Not paid", command: "" });
           if (buying) {
@@ -10327,16 +10330,16 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // THE ORDER, WRITTEN DOWN FIRST (gloopy-buying.mjs): refused when it is over a limit, was already bought, or may already have
         // gone through; asked about when it is dearer than when the owner chose it. Then its card, or its button.
         let written = null;
-        const items0 = (Array.isArray(args.items) ? args.items : []).filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim()).slice(0, 20).map((x) => ({ name: plain(scrub(x.name)).slice(0, 120), ...(Number.isInteger(x.quantity) && x.quantity > 0 ? { quantity: Math.min(x.quantity, 9999) } : {}), ...(typeof x.price === "string" && x.price.trim() ? { price: plain(scrub(x.price)).slice(0, 30) } : {}) }));
+        const items0 = orderItems(args.items, (t) => plain(scrub(t)));
         if (buying) {
           if (asHelper) { no("not done: a helper only looks things up: say in your answer what should be bought, so Mate can do it."); continue; }
           if (!reason) { no("error: give reason: what is being bought, in a few words"); continue; }
           let at = null; try { at = await hub.describe(refs.number || ""); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           const site = String((at && at.host) || ""); if (!site) { no("error: open the shop's checkout page first"); continue; }
-          const book = args.kind === "book";
+          const book = String(args.kind || "").trim().toLowerCase() === "book";
           if (perms[book ? "book" : "buy"] === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel(book ? "book" : "buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
           if (!args.delivery || !args.cancellation) { no("error: give " + [!args.delivery ? "delivery (when and how it arrives, or a booking's date and time)" : "", !args.cancellation ? "cancellation (the cancellation or return rule, or \"not shown\")" : ""].filter(Boolean).join(" and ") + ", as the page shows it"); continue; }
-          const r = await buying.start({ site, total, currency: String(args.currency || "").toUpperCase(), kind: args.kind, what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), again: args.again === true, priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
+          const r = await buying.start({ site, total, currency: String(args.currency || "").trim().toUpperCase(), kind: book ? "book" : "buy", what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), again: String(args.again).toLowerCase() === "true", priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
           if (r.no) { no(r.no); continue; }
           if (r.price) {
             const step = r.price.step, order = { total, reason, ...(items0.length ? { items: items0 } : {}), delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancel: plain(scrub(String(args.cancellation))).slice(0, 200), was: r.price.was, now: r.price.now };
@@ -10397,7 +10400,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const site = String(els.number.host || "");
         if (!site) { no("error: the page has no web address of its own: open the shop's checkout page"); continue; }
         // The order, for the owner's order card: what is in it and where it ships, in the page's words.
-        const items = (Array.isArray(args.items) ? args.items : []).filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim()).slice(0, 20).map((x) => ({ name: plain(scrub(x.name)).slice(0, 120), ...(Number.isInteger(x.quantity) && x.quantity > 0 ? { quantity: Math.min(x.quantity, 9999) } : {}), ...(typeof x.price === "string" && x.price.trim() ? { price: plain(scrub(x.price)).slice(0, 30) } : {}) }));
+        const items = items0;
         const shipTo = plain(scrub(String(args.ship_to || ""))).slice(0, 300);
         const order = { site, total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}), payWith: "" };
         if (deps.order && typeof deps.order.set === "function") deps.order.set(order);

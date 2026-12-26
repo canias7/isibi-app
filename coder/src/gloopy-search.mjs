@@ -10,7 +10,11 @@ import { keepOffers } from "./gloopy-purchases.mjs";
 export const SHOP_MCP = "https://mcp.shop.com/", DUFFEL = "https://api.duffel.com";
 export const findersOn = (env) => [...(env && env.SHOP_SEARCH === "on" ? ["products"] : []), ...(env && env.DUFFEL_KEY ? ["flights", ...(env.DUFFEL_STAYS === "on" ? ["hotels"] : [])] : [])];
 const line = (t, n) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
-const DAY = /^20\d\d-\d\d-\d\d$/, no = (error) => ({ error });
+const DAY = /^20\d\d-\d\d-\d\d$/, no = (error) => ({ error }), fix = (error) => ({ error, fix: true });
+/** Letters of a code, however they were written ("usd", " CAD "), or "". */
+const code = (t) => String(t == null ? "" : t).trim().toUpperCase();
+/** How many people, or 0 when it is not 1 to `max`. */
+const heads = (v, max) => { const n = v == null || v === "" ? 1 : Number(v); return Number.isInteger(n) && n > 0 && n <= max ? n : 0; };
 
 /** One call to Shop's server (it keeps no session) → the tool's document. `token`: a signed-in person's (gloopy-wallets.mjs). */
 export async function shopCall(name, args, { fetchFn = fetch, token = "" } = {}) {
@@ -22,9 +26,14 @@ export async function shopCall(name, args, { fetchFn = fetch, token = "" } = {})
   return res.structuredContent || JSON.parse(res.content[0].text);
 }
 async function products(s, { fetchFn }) {
-  const currency = /^[A-Z]{3}$/.test(s.currency || "") ? s.currency : "", max = s.max_price && currency ? parseMoney(s.max_price, currency) : null;
-  if (!line(s.query, 200)) return no("give query: what to look for");
-  const d = await shopCall("search_catalog", { catalog: { query: line(s.query, 200), context: { ...(/^[A-Z]{2}$/.test(s.country || "") ? { address_country: s.country } : {}), ...(currency ? { currency } : {}) }, ...(max ? { filters: { price: { max: max.amount } } } : {}), pagination: { limit: 10 } } }, { fetchFn });
+  // (What can't be kept to is said, never left out: a search without the owner's most to pay finds what they don't want.)
+  const asked = code(s.currency), country = code(s.country), max = s.max_price ? parseMoney(s.max_price, asked) : null, currency = asked || (max && max.currency) || "";
+  if (!line(s.query, 200)) return fix("give query: what to look for");
+  if (currency && !/^[A-Z]{3}$/.test(currency)) return fix("currency is three letters, such as USD");
+  if (country && !/^[A-Z]{2}$/.test(country)) return fix("country is two letters, such as US");
+  if (s.max_price && !max) return fix("give max_price as one amount, such as 80, with currency");
+  if (max && max.currency !== currency) return fix("max_price is in " + max.currency + " and currency is " + currency + ": give both in one currency");
+  const d = await shopCall("search_catalog", { catalog: { query: line(s.query, 200), context: { ...(country ? { address_country: country } : {}), ...(currency ? { currency } : {}) }, ...(max ? { filters: { price: { max: max.amount } } } : {}), pagination: { limit: 10 } } }, { fetchFn });
   const list = (d.products || []).map((p) => {
     const v = (p.variants || [])[0] || {}, m = [...(v.media || []), ...(p.media || [])].find((x) => x && typeof x.url === "string" && (!x.type || x.type === "image"));
     return { name: p.title, url: v.url, price: cleanMoney(v.price), from: v.seller && v.seller.name, picture: m && m.url, ...(p.rating && p.rating.value ? { rating: p.rating.value, reviews: p.rating.count } : {}), facts: (v.options || []).map((o) => ({ label: o.name, value: o.label })), ...(v.availability && v.availability.available === false ? { gone: true } : {}) };
@@ -40,10 +49,12 @@ const clock = (t) => { const m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(String(t 
 const took = (t) => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/.exec(String(t || "")); return m ? (Number(m[1] || 0) * 24 + Number(m[2] || 0)) + " h " + Number(m[3] || 0) + " min" : ""; };
 const rule = (r, w) => (!r ? "" : r.allowed === false ? "No " + w : r.allowed === true ? (Number(r.penalty_amount) > 0 && r.penalty_currency ? w[0].toUpperCase() + w.slice(1) + " for " + moneyText(parseMoney(r.penalty_amount, r.penalty_currency)) : Number(r.penalty_amount) === 0 ? "Free " + w : "") : "");
 async function flights(s, { env, fetchFn }) {
-  const from = String(s.from || "").toUpperCase(), to = String(s.to || "").toUpperCase();
-  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return no("give from and to as airport or city codes, such as LIS and JFK");
-  if (!DAY.test(s.start || "") || (s.end && !DAY.test(s.end))) return no("give start (and end for a return) as YYYY-MM-DD");
-  const n = Math.max(1, Math.min(9, Math.round(Number(s.people)) || 1)), cabin = ["economy", "premium_economy", "business", "first"].includes(s.cabin) ? s.cabin : "economy";
+  const from = code(s.from), to = code(s.to), cabin = String(s.cabin || "economy").trim().toLowerCase().replace(/[\s-]+/g, "_"), n = heads(s.people, 9);
+  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return fix("give from and to as airport or city codes, such as LIS and JFK");
+  if (!DAY.test(s.start || "") || (s.end && !DAY.test(s.end))) return fix("give start (and end for a return) as YYYY-MM-DD");
+  if (s.end && s.end < s.start) return fix("end, the day back, is before start");
+  if (!["economy", "premium_economy", "business", "first"].includes(cabin)) return fix("cabin is economy, premium_economy, business or first");
+  if (!n) return fix("people is a whole number from 1 to 9");
   const d = await duffel(env, "/air/offer_requests?return_offers=true&supplier_timeout=15000", { slices: [{ origin: from, destination: to, departure_date: s.start }, ...(s.end ? [{ origin: to, destination: from, departure_date: s.end }] : [])], passengers: Array.from({ length: n }, () => ({ type: "adult" })), cabin_class: cabin }, fetchFn);
   const page = "https://www.google.com/travel/flights?q=" + encodeURIComponent("Flights from " + from + " to " + to + " on " + s.start + (s.end ? " through " + s.end : ""));
   const list = (d.offers || []).map((o) => ({ o, price: parseMoney(o.total_amount, o.total_currency) })).filter((x) => x.price).sort((a, b) => a.price.amount - b.price.amount).slice(0, 10).map(({ o, price }) => {
@@ -56,10 +67,11 @@ async function flights(s, { env, fetchFn }) {
   return { list, from: "Duffel", note: "Prices are for " + n + (n === 1 ? " person" : " people") + " in all. Book on the airline's own site: its price there may differ." };
 }
 async function hotels(s, { env, fetchFn }) {
-  const latitude = Number(s.latitude), longitude = Number(s.longitude);
-  if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) || s.latitude === undefined) return no("give latitude and longitude: the middle of the area");
-  if (!DAY.test(s.start || "") || !DAY.test(s.end || "") || s.end <= s.start) return no("give start (check-in) and end (check-out) as YYYY-MM-DD");
-  const n = Math.max(1, Math.min(8, Math.round(Number(s.people)) || 1)), nights = Math.round((Date.parse(s.end) - Date.parse(s.start)) / 86400e3);
+  const at = (v) => (v == null || String(v).trim() === "" ? NaN : Number(v)), latitude = at(s.latitude), longitude = at(s.longitude), n = heads(s.people, 8);
+  if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return fix("give latitude and longitude: the middle of the area");
+  if (!DAY.test(s.start || "") || !DAY.test(s.end || "") || s.end <= s.start) return fix("give start (check-in) and end (check-out) as YYYY-MM-DD");
+  if (!n) return fix("people is a whole number from 1 to 8: one room is looked for");
+  const nights = Math.round((Date.parse(s.end) - Date.parse(s.start)) / 86400e3);
   const d = await duffel(env, "/stays/search", { rooms: 1, location: { radius: 5, geographic_coordinates: { latitude, longitude } }, check_in_date: s.start, check_out_date: s.end, guests: Array.from({ length: n }, () => ({ type: "adult" })) }, fetchFn);
   const list = (d.results || []).slice(0, 10).map((x) => { const a = x.accommodation || {}, ad = (a.location || {}).address || {}; return { name: a.name, url: "https://www.google.com/travel/search?q=" + encodeURIComponent(line(a.name, 100) + " " + line(ad.city_name, 60)), price: parseMoney(x.cheapest_rate_total_amount, x.cheapest_rate_currency), picture: ((a.photos || [])[0] || {}).url, ...(a.review_score ? { rating: a.review_score, of: 10, reviews: a.review_count } : {}), facts: [...(a.rating ? [{ label: "Stars", value: String(a.rating) }] : []), { label: "Stay", value: nights + (nights === 1 ? " night" : " nights") }, ...(ad.line_one ? [{ label: "Where", value: line(ad.line_one, 80) }] : [])] }; }).filter((x) => x.price);
   return { list, from: "Duffel", note: "Each price is for the whole stay, " + n + (n === 1 ? " adult" : " adults") + ". Book on the hotel's own site or a booking site: its price there may differ." };
