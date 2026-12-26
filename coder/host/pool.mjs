@@ -268,12 +268,12 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       const rec = data.machines[id], here = !!rec && rec.made;
       if (rec && rec.tookDisk && free >= config.diskHardFloorGb * 2) delete rec.tookDisk;
       if (free < config.diskHardFloorGb || (rec && rec.tookDisk) || (!here && free < (rec && rec.away ? config.diskHardFloorGb * 2 + (rec.away.gb || 0) : config.diskFloorGb))) return { ok: false, why: "disk" };
-      if (!places.has(id)) {
-        if (places.take(id)) continue; // (a free one, and nobody before it)
-        joinLine(id); serveLine();
       // (Its copy counts and its disk was on its way out, but that went wrong: finished first, or what is done now would go with it.)
       if (rec && rec.leaving) { try { await places.leave(rec); } catch (e) { return { ok: false, why: "error", say: "its place could not be tidied yet: " + e.message }; } continue; }
       const no = rec && rec.away && !rec.made && places.cantBring(rec); if (no) return no;
+      if (!places.has(id)) {
+        if (places.take(id)) continue; // (a free one, and nobody before it)
+        joinLine(id); serveLine();
         if (!places.has(id)) { if (left > 0) await within(places.make().catch(() => {}), Math.min(left, 25_000), null); serveLine(); }
         if (gone()) continue;
         if (!places.has(id)) return waits(id, "accounts");
@@ -315,7 +315,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     for (const [id, live] of [...lives]) {
       if (live.state !== "awake") continue;
       const rec = data.machines[id];
-      if (!(await driver.alive(rec).catch(() => false))) {
+      // (Only when it is said to be off: no answer is not "off", and one that still runs would be cut off at its next use.)
+      if ((await driver.alive(rec).catch(() => true)) === false) {
         if (lives.get(id) !== live || live.state !== "awake") continue;
         log(rec.name + " stopped by itself"); lives.delete(id); rec.awake = false; save(); continue;
       }
@@ -335,7 +336,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
 
   // ── ONE AT A TIME ON ONE COMPUTER (an update, a reset, a copy): nothing starts it meanwhile. ──
   async function alone(id, fn, { force = false, off = "sleep" } = {}) {
-    const rec = data.machines[id];
+    const rec = Object.hasOwn(data.machines, id) ? data.machines[id] : null;
     if (!rec) return { ok: false, why: "none" };
     places.cancel(id);
     let live = lives.get(id);
@@ -378,8 +379,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   async function eraseAccount(account) {
     const ids = [...new Set([...["gloopy", ...Object.keys(DEFAULTS.machines), ...Object.keys(config.machines)].map((k) => (k === "gloopy" ? account : account + ":" + k)), ...Object.values(data.machines).filter((m) => m.account === account).map((m) => m.id)])];
     let r = { ok: true };
-    try { disks.note(ids.map(machineName)); } catch (e) { return { ok: false, why: "error", say: "the records can't be written (" + e.message + ")" }; }
     erased.set(account, ++asks);
+    try { disks.note(ids.map(machineName)); } catch (e) { return { ok: false, why: "error", say: "the records can't be written (" + e.message + ")" }; }
     for (const id of ids) {
       const one = await erase(id); if (!one.ok) { r = one; continue; }
       // (A disk the records don't know, after they were lost.)
