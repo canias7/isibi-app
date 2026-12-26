@@ -11006,8 +11006,12 @@
     }
     if (a.length > GOAL_MAX) return note('A goal condition can be up to 4,000 characters (this one has ' + a.length.toLocaleString('en-US') + ').');
     const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ condition: a }) });
+    // (A goal that was not taken is back in the box, 2026-12-26: a long one had to be written again.)
+    const back = () => { if (S.project && S.project.id === id && !String(S.draft || '').trim()) S.draft = '/goal ' + a; };
+    if (a.length > GOAL_MAX) back();
     if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be set.');
     if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
+    if (r.status !== 200) back();
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
     send(a);
   }
