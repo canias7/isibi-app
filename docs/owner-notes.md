@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mate's tools checked, third part: schedules, watches, questions and Mates together
+
+About 20 problems fixed. The main ones:
+
+- **Changing a schedule keeps the rest of it:** a new time keeps the whole task, the days and the last day. Before, a long task was cut and the last day was lost.
+- **Many at the same minute** all run, one after another. On this computer they take turns; before, those beyond three waited a day.
+- **"In 30 minutes"** needs no time zone any more.
+- **Dates that don't exist**, or a date with no time, are refused in words.
+- **Watches:** a new name or a new "how often" no longer starts the watch over, and pages with accents or curly quotes are matched.
+- **Questions:** a fifth answer, or two equal ones, is refused, never cut without a word.
+- **Mates together:** work handed to a Mate in a group is no longer lost, and a file given to a group on this computer reaches every Mate in it.
+- **Coder:** files given in a wrong form are refused. Before, Coder started without them and nobody was told.
+
+Tests: `mate-tools-D-1226` in `coder/test/` and in `coder/desktop/test/`. Not tried: the real app on Mac or Windows. The desktop app's part comes with its next version.
+
 ## 2026-12-26: Mate's tools checked, second part: Permissions and the phone
 
 Every row of the Permissions page tried on Always allow, Ask and Never, for a Mate in the cloud and one on the computer. 11 problems fixed. The main ones:

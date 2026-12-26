@@ -10824,7 +10824,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         }
         let spec;
         { const wrong = notUsed(args); if (wrong) { no("error: " + wrong); continue; } }
-        try { spec = checkSchedule(args, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
+        // (In 30 minutes is the same moment everywhere: no time zone is asked for, the owner's own shows when. 2026-12-26.)
+        const anywhere = args.in_minutes && !args.every && !String(args.time_zone || "").trim() ? { time_zone: zone || "UTC" } : null;
+        try { spec = checkSchedule({ ...args, ...anywhere }, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
         if (mine.filter((x) => !x.other).length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
         { const same = mine.find((x) => !x.other && !x.paused && (x.spec || !x.once) && x.task === spec.task && x.when === whenWords(spec)); if (same) { no("error: you have that one already (" + same.id + ", “" + same.name + "”): nothing was added"); continue; } }
         const first = nextRun(spec, now());

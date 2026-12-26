@@ -177,3 +177,10 @@ test("D16 Never holds for every way in: a wake-up can't be turned into a repeati
   const more = await turn(r, [[edit(w.id, { every: "day", time: "09:00", time_zone: "UTC" })]], { text: "Every day then" }); assert.match(more[0], /never allow repeating/); const l = await kept(r); assert.ok(l.every((x) => !x.every), JSON.stringify(l));
   assert.equal((await r.json("gloopy/chats")).chats.length, 1); assert.equal((r.bucket.read("coder/u1/gloopy/webhooks.json") || []).length, 0);
 }));
+
+test("D17 in some minutes needs no time zone; a time of day still does", () => with_(async (r) => {
+  const add = (o) => call("schedule", { action: "add", name: "Tickets", task: "Look at the tickets again.", ...o }), t = Date.now();
+  const said = await turn(r, [[add({ in_minutes: 30 }), add({ at: "2027-05-01T09:00" })]]);
+  assert.doesNotMatch(said[0], /^error/); assert.match(said[1], /^error: give time_zone/);
+  const l = await kept(r); assert.equal(l.length, 1); assert.ok(l[0].once >= t + 30 * MIN - 1000 && l[0].once < t + 32 * MIN);
+}));
