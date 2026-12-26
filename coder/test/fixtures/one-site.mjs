@@ -70,7 +70,7 @@ export async function oneSite(browser, { on = true, dark = true, width = 1440, h
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-  await p.waitForSelector(".gf-item[data-chat='c1']", { state: "attached", timeout: 20000 });
+  if (place !== "assistant") await p.waitForSelector(".gf-item[data-chat='c1']", { state: "attached", timeout: 20000 }); // (there, the side is the Mates')
   if (open === "new") { await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); }
   else if (open) { await p.$eval(".gf-item[data-chat='" + open + "']", (e) => e.click()); await p.waitForSelector("#cdForm"); }
   await p.waitForTimeout(300);

@@ -44,6 +44,12 @@ test("GP1 the Assistant opens Mate's chat when Mate has a computer; Coder's page
     assert.deepEqual(errors, []); await ctx.close();
   }
 });
+test("GP1b the page loads again while the app is on Mates: its chat and its sidebar come up, not an empty side", { skip }, async () => {
+  const { p, ctx, errors } = await site({ gloopy: gloopy().api, place: "assistant" });
+  await p.waitForSelector("#gfGloopyApp .cd-thread, #gfGloopyApp .gls-line", { timeout: 8000 });
+  await p.waitForFunction(() => !document.documentElement.classList.contains("gf-one-away") && document.getElementById("gfRecents").innerText.trim(), null, { timeout: 8000 });
+  assert.equal(await p.isVisible("#gfSoon"), false); assert.deepEqual(errors, []); await ctx.close();
+});
 test("GP2 an error, or an answer that says neither: Coming soon, and Mate's chat is never asked for", { skip }, async () => {
   for (const answer of [{}, { error: "no" }]) {
     let asked = 0; const { p, ctx, errors } = await site({ gloopy: { "/gloopy": (m, u) => { if (u.searchParams.get("brief") !== "1") asked++; return answer; } } });

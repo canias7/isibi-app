@@ -63,6 +63,9 @@
     if (!G || !G.there || !window.gfPick) return;
     Promise.resolve(G.there()).then((yes) => { if (gloopy || (!yes && !(G.paused && G.paused()))) return; gloopy = true; off = !yes; if (yes) mine(); if (now === 'assistant') { draw(); window.gfPick('gloopy'); } }).catch(() => {});
   }
+  // (The page loaded again with the app still on Mates, as switching teams does: the app says so before the rest of the page is there,
+  // and that look found nothing. Looked again once the page is up: the sidebar had stayed empty. 2026-12-26.)
+  window.addEventListener('gf:agent', () => { if (now === 'assistant' && !gloopy) gloopyLook(); });
   // THE APP'S SETTINGS FROM GLOOPY'S PLACE WHILE IT IS OFF: the whole app's, as from Coder (Gloopy's own have nothing to set yet).
   // They are drawn in Coder's part of the page, which is lent for as long as they are open; then Gloopy's shows again.
   let lent = false, seen = false;
