@@ -68,6 +68,7 @@ walk("MP4: Stop while Mate thinks ends it at once and its late answer never come
 
 walk("MP5: on a phone a long name stays in one line with the buttons in reach, a table's words stay whole, a long command is on its card once, Never is not an error, an answered question is one quiet line", { width: 390, height: 844, on: false }, async (x) => {
   const { p, r } = x, name = "A name forty characters long, exactly so"; await x.make(name, "Trips");
+  await p.waitForTimeout(400); // (the page is back in its place)
   const h = await p.evaluate(() => { const y = (s) => document.querySelector("#gfGloopyApp " + s).getBoundingClientRect(); return [y(".gls-head").height, y("#cdMenu").top, y(".ph-who").bottom - y(".gls-head").bottom, Math.max(...[...document.querySelectorAll("#gfGloopyApp .gls-head button")].map((e) => e.getBoundingClientRect().right)) <= innerWidth]; });
   assert.ok(h[0] <= 60, String(h)); assert.ok(h[2] <= 0, String(h)); assert.equal(h[3], true);
   x.steps([say("| Day | Place | Cost | Notes |\n|---|---|---|---|\n| Mon | Lisbon | €120 | Take the early train, it is cheaper |")]); await x.send("Plan"); await p.waitForSelector("#gfGloopyApp .cd-table td");

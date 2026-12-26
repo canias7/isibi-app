@@ -379,12 +379,14 @@ html.ph .is-mate .gls-pill.is-wide { height: 56px; margin-top: auto; border-radi
 
 /* A big phone on its side: the row to type into the page stays in sight, whatever scrolls. (2026-12-25) */
 @media (max-height: 520px) {
+  html:not(.ph) #gfGloopyApp.gls .gls-head:not(.gls-top) { height: 54px; padding-top: 2px; } html:not(.ph) #gfGloopyApp.gls .gls-head:not(.gls-top) + .cd-log { margin-top: -54px; padding-top: 60px; }
   #gfGloopyApp.gls .cd-scr-mid { justify-content: safe center; padding-bottom: 12px; }
   #gfGloopyApp.gls .cd-scr:not(.ph-scr) .cd-scr-pic { max-width: max(160px, calc((100vh - 245px) * 1.6)); }
   #gfGloopyApp.gls .cd-scr-mid > .cd-scr-touch { position: sticky; bottom: -12px; z-index: 1; padding: 6px 0; background: var(--gl-side); }
   .cd-scr-touch .cd-web-in { flex: 1 1 160px; }
 }
 
+@media (max-height: 520px) and (max-width: 1100px) { #gfGloopyApp.gls .cd-scr:not(.is-full) { top: 54px; } }
 /* ── A CHAT, AS DRAWN (2026-12-26) ── at work, three dots where its next words will be, and the step beside them */
 #gfGloopyApp.gls .cd-secret .cd-secret-btns > button { padding: 8px 20px; font-size: 15.5px; font-weight: 500; }
 #gfGloopyApp.gls .cd-thread > .gls-dots { box-sizing: border-box; width: fit-content; max-width: 88%; min-height: 41px; margin: 0; padding: 9px 16px; gap: 11px; border-radius: 22px; background: var(--gl-it); color: var(--gl-dm); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
