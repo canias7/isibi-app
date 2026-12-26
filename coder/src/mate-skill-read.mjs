@@ -49,7 +49,7 @@ export function cleanFields(b) {
 export function cleanFileName(raw) {
   if (typeof raw !== "string") return { error: "Give the file’s name." };
   if (/[\\/]/.test(raw)) return { error: "A file’s name can’t have / or \\ in it." };
-  let name = raw.toWellFormed().normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\u2028\u2029]/gu, "").replace(/\p{Zs}/gu, " ").trim();
+  let name = raw.toWellFormed().normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\u2065]/gu, "").replace(/\p{Zs}/gu, " ").trim();
   if (!name.replace(/[. ]/g, "")) return { error: "Give the file’s name." };
   name = name.replace(/[<>:"|?*]/g, "-").replace(/[. ]+$/, "");
   if (/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name)) name = "_" + name;
