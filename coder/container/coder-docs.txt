@@ -1147,7 +1147,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 Mate is an assistant that does jobs for you: files, the web, research, forms, reminders. In the desktop app for Mac and Windows it can work on your own computer. Its chats, its files and what it remembers stay there.
 
-- To make one: press the Mates icon, then + at the top, New Mate, and choose Local. You can have several, each with its own icon, color, name, job and chat. To change them later, press the Mate’s name at the top of its chat. A Mate you haven't written to yet has a small Cloud or Local button under the message box that does the same. On the website and the phone, Mates in the cloud are the only choice.
+- To make one: press the Mates icon, then + at the top, New Mate, and choose Local. You can have several, each with its own icon, color, name, job and chat. To change one later, press its name at the top of its chat: its look, name and job, Share and the trash are there. A Mate you haven't written to yet has a small Cloud or Local button under the message box. On the website and the phone, Mates in the cloud are the only choice.
 
 - Its folder. The first one makes a folder called Mate in your Documents. It works and saves there freely.
 
@@ -1193,7 +1193,7 @@ What you can do with one Mate or several, in the cloud or on your computer.
 
 ### Share a Mate
 
-- In a Mate’s Change window, press Share this Mate. You see all that is shared before the link is made: its name, figure and job, the skills you leave in, and its schedules, switched off. Chats, memory, files, logins and keys are never in it.
+- Press a Mate’s name at the top of its chat, then the share icon. The link gives a copy: its name, figure and job, and the schedules and skills you leave on. Its schedules arrive switched off. Chats, memory, files, logins and keys are never in it. Update link puts what it is now in the same link.
 
 - Whoever opens the link sees the same list and presses Add to get their own copy. They need an account.
 
@@ -1213,7 +1213,7 @@ What you can do with one Mate or several, in the cloud or on your computer.
 
 ## The app's three places, and the voice
 
-Three square icons at the top left of the desktop app switch between its places: Mate, Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
+The icons in the bar at the top left of the desktop app switch between its places: Mates, Screen control (the arrow) and Coder. Mates opens on your latest chat. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
 ### What Mate can make and watch
 
@@ -1293,7 +1293,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - When a step needs your OK, the card is on the screen, and for ordinary steps a clear "yes" or "no" is enough. Paying, booking, passwords, signing in and deleting are only answered on the screen.
 
-- Mute, Voice settings and ✕ to end it are at the bottom. The settings are Voice, Language, Speed and Volume. Each Mate has its own voice and speed, also in its Edit window, where Listen plays it; the volume is this device's. Go to another page and the talk goes on under a small bar.
+- Mute, Voice settings and ✕ to end it are at the bottom. The settings are Voice, Language, Speed and Volume. Each Mate has its own voice and speed; the volume is this device's. Go to another page and the talk goes on under a small bar.
 
 - What was said is in the Mate's chat afterwards as ordinary messages. The sound isn't kept.
 

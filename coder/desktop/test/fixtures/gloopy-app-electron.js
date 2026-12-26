@@ -177,7 +177,7 @@ async function shells() {
   if (WIN && SHOTS) out.screen = await require("./win-desk.js").bigger();
   require(path.join(D, "main.js"));
   try {
-    await until(() => js("!!(window.CoderView && window.CoderView._state && document.querySelector('.gf-item, #cdNlIn, #cdIn'))"), "the page");
+    await until(() => js("!!(window.CoderView && window.CoderView._state && document.querySelector('.gf-item, #cdNlIn, #cdIn, .gls-start'))"), "the page");
     await js("window.gfTheme.set('" + THEME + "'), true");
     out.offered = await js("window.CoderView.gloopyHere()");
     if (/^coder/.test(process.env.GLOOPY_FLOW || "")) { await coderChats(); return done(out); }

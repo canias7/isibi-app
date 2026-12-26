@@ -9,6 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneSite } from "./fixtures/one-site.mjs";
 import { gloopys, MAIN } from "./fixtures/gloopys-site.mjs";
+import { openFirst } from "./fixtures/mate-first.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS, cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { LINE_OPEN, LINE_CHAIN_MAX, lineShown } from "../container/gloopy-lines.mjs";
 const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), SHOTS = process.env.CALLS_SHOTS || "";
@@ -44,6 +45,7 @@ async function open(events, { width = 1280, height = 900, dark = false, ...o } =
   const go = async () => {
     await p.evaluate(() => window.GloopyView.attention());
     if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
+    await openFirst(p, MAIN);
     if (events.length) await p.evaluate(() => window.gfPhoneUI && window.gfPhoneUI.listOpen() && window.dispatchEvent(new CustomEvent("gf:side", { detail: false }))); // (a phone opens on the list)
     if (events.length) await p.waitForSelector("#gfGloopyApp .gls-line, #gfGloopyApp .cd-ai");
   };

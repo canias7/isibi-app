@@ -117,6 +117,11 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls.gls-home .cd-log { flex: none; overflow: visible; margin-top: auto; padding: 16px 24px 0; }
 #gfGloopyApp.gls.gls-home .cd-composewrap { flex: none; max-width: 640px; margin-bottom: auto; padding-bottom: 56px; }
 #gfGloopyApp.gls.gls-home:has(.gls-start) .cd-log { margin-bottom: auto; padding-bottom: 40px; }
+/* NO MATES YET (2026-12-26): three figures, what to do in two lines, and New Mate; no box, as there is nobody to write to. */
+.gls-trio { display: flex; justify-content: center; align-items: flex-end; gap: 26px; line-height: 0; } html.ph .gls-trio { gap: 18px; }
+#gfGloopyApp.gls .gls-start .gls-hi { text-align: center; } #gfGloopyApp.gls .gls-start h1 { margin: 26px 0 8px; font: 600 30px/1.25 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.01em; color: var(--gl-tx); } html.ph #gfGloopyApp.gls .gls-start h1 { font-size: 26px; }
+#gfGloopyApp.gls .gls-start p { margin: 0 0 26px; font-size: 16.5px; line-height: 1.45; color: var(--gl-dm); } html.ph #gfGloopyApp.gls .gls-start p { font-size: 16px; }
+#gfGloopyApp.gls .gls-start .gls-pill { display: inline-flex; align-items: center; gap: 9px; height: 50px; padding: 0 28px; border: 0; border-radius: 25px; background: var(--gl-go); font-size: 16.5px; font-weight: 600; }
 .gls-bare .gls-hi { margin: 0 0 34px; display: flex; flex-direction: column; align-items: center; }
 #gfGloopyApp.gls .gls-line { box-sizing: border-box; max-width: 100%; margin: 20px 0 0; font: 600 32px/1.25 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.035em; color: var(--gl-tx); white-space: nowrap; }
 #gfGloopyApp.gls#gfGloopyApp .cd-compose { min-height: 62px; padding: 9px 10px; gap: 10px; border-radius: 32px; box-shadow: 0 10px 30px -18px #00000033; }
@@ -299,6 +304,10 @@ html[data-theme="dark"] .is-mate .gls-x { background: none; }
 html[data-theme="dark"] .gls-tints label[data-tint="black"] span { background: #1e1e1e; box-shadow: inset 0 0 0 1.5px #8a8a8a; } html[data-theme="dark"] .gls-tints label[data-tint="black"] { --gt: #8a8a8a; }
 .gls-tints input:checked + span, html[data-theme="dark"] .gls-tints label[data-tint="black"] input:checked + span { outline: 2px solid var(--gt); outline-offset: 3px; }
 .gls-tints input:focus-visible + span { outline: 2px solid var(--gl-tx) !important; outline-offset: 5px !important; }
+/* (Its settings: share, its look and the trash, in one row under the figure.) */
+.gls-acts { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 14px 0 6px; } #glsLook[hidden] { display: none; } .gls-acts + #glsLook { margin-top: 14px; }
+.gls-act { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 21px; background: var(--gl-it); color: var(--gl-tx); font: 500 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+.gls-act.is-look { width: auto; padding: 0 18px; } .gls-act.is-trash { color: var(--gl-bad); } .gls-act:hover, .gls-act[aria-expanded="true"] { background: var(--gl-on); } .gls-act:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; }
 .is-mate .gls-l { margin: 12px 4px 6px; font-size: 13.5px; }
 .is-mate .gls-in { padding: 10px 17px; border-color: var(--gl-rl); border-radius: 23px; background: var(--gl-hm); font-size: 16px; line-height: 1.4; }
 html[data-theme="dark"] .is-mate .gls-in { background: none; }
@@ -308,7 +317,7 @@ html[data-theme="dark"] .is-mate .gls-in { background: none; }
 .is-mate .gls-seg input:checked + span { background: var(--gl-hm); color: var(--gl-tx); box-shadow: 0 1px 4px #00000024; }
 html[data-theme="dark"] .is-mate .gls-seg input:checked + span { background: #525252; }
 .is-mate .gls-seg input:disabled + span { opacity: .35; } .is-mate .gls-seg .gls-sub { margin: 6px 4px 0; font-size: 13px; text-align: right; }
-.is-mate .gls-pill.is-wide { box-sizing: border-box; height: 50px; margin-top: 18px; padding: 0 16px; border: 0; border-radius: 25px; background: var(--gl-go); font-size: 16.5px; font-weight: 600; text-align: center; }
+.is-mate .gls-pill.is-wide { display: flex; align-items: center; justify-content: center; gap: 9px; box-sizing: border-box; height: 50px; margin-top: 18px; padding: 0 16px; border: 0; border-radius: 25px; background: var(--gl-go); font-size: 16.5px; font-weight: 600; text-align: center; }
 html.ph .gls-veil:has(> .is-mate) { padding: 0; background: var(--gl-hm); }
 html.ph .gls-dlg.is-mate { display: flex; flex-direction: column; width: 100%; min-height: 100%; margin: 0; padding: calc(4px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(4px + max(10px, env(safe-area-inset-bottom, 0px) - 8px)) calc(20px + env(safe-area-inset-left, 0px)); border-radius: 0; background: var(--gl-hm); box-shadow: none; }
 html.ph .is-mate > * { flex: none; }
@@ -317,7 +326,8 @@ html.ph .is-mate .gls-big { min-height: 92px; margin: 0 0 14px; }
 html.ph .is-mate .gls-cols { grid-template-columns: repeat(8, 1fr); gap: 2px; margin: 0 -8px; } html.ph .is-mate .gls-cols label > span { height: 44px; border-radius: 15px; }
 html.ph .gls-tints { gap: 15px; margin: 16px 0 4px; } html.ph .gls-tints label { width: 28px; height: 28px; }
 html.ph .is-mate .gls-l { margin: 16px 6px 7px; font-size: 14.5px; } html.ph .is-mate .gls-in { padding: 12px 19px; border-radius: 26px; font-size: 17px; }
-html.ph .is-mate .gls-pill.is-wide { height: 56px; margin-top: auto; border-radius: 28px; font-size: 18px; } html.ph .is-mate :is(#glsJob, .mv-ed) { margin-bottom: 20px; }
+html.ph .is-mate .gls-pill.is-wide { height: 56px; margin-top: auto; border-radius: 28px; font-size: 18px; } html.ph .is-mate #glsJob { margin-bottom: 20px; }
+html.ph .is-mate .gls-del { margin-top: 6px; } html.ph .is-mate .gls-sub { font-size: 14.5px; }
 @media (max-width: 350px) { html.ph .is-mate .gls-cols svg { width: 27px; height: 27px; } html.ph .gls-tints { gap: 10px; } }
 
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }

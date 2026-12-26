@@ -147,7 +147,7 @@ html.ph .gf-app .cd-menu, .ph-dots { flex: none; width: 44px; height: 44px; disp
 html.ph .gf-app .cd-head > .cd-cl-av { margin: 0; }
 html.ph .gf-app .cd-head > .cd-title-edit { flex: 1; min-width: 0; }
 html.ph .gf-app .cd-head .cd-title-in { width: 100%; box-sizing: border-box; font-size: 16px; }
-.ph-who { flex: 1; min-width: 0; }
+.ph-who { flex: 1; min-width: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 /* (With a Mate or a group: the way back, a pill in the middle and …, floating over the messages.) */
 html.ph #gfGloopyApp.gls .cd-head:not(.gls-head, .gls-top) { padding-left: 16px; border-bottom: 0; }
 html.ph #gfGloopyApp.gls .cd-head.gls-head:not(.gls-top), html.ph #gfGloopyApp .mg-head { height: 58px; min-height: 0; padding: 4px 16px 0; gap: 12px; align-items: flex-start; justify-content: space-between; }

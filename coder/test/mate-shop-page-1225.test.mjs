@@ -8,6 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneSite } from "./fixtures/one-site.mjs";
 import { gloopys, MAIN } from "./fixtures/gloopys-site.mjs";
+import { openFirst } from "./fixtures/mate-first.mjs";
 const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url);
 const pw = (() => { for (const p of [join(here, ".."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
 const skip = pw ? false : "no browser here", SHOTS = process.env.SHOTS || "";
@@ -40,7 +41,7 @@ async function open(o = {}) {
   await p.evaluate(() => window.GloopyView.attention());
   if (o.phone) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
   if (o.phone) await p.evaluate(() => window.gfPhoneUI && window.dispatchEvent(new CustomEvent("gf:side", { detail: false }))); // (a phone opens on the list)
-  await p.waitForSelector("#gfGloopyApp.gls #cdForm");
+  await openFirst(p, MAIN);
   const name = (o.phone ? "phone" : "desktop") + (o.dark ? "-dark" : "-light");
   return { ...x, g, S, shot: async (n) => { if (!SHOTS) return; await p.waitForTimeout(300); await p.screenshot({ path: join(SHOTS, n + "-" + name + ".png") }); }, vault: async (tab) => { if (o.phone) { await p.click("#gfTabYou"); await p.click('#phYou button:has-text("Mate settings")'); } else await p.click("#gfGear"); await p.click('[data-gs-page="vault"]'); await p.click('[data-vault-tab="' + tab + '"]'); }, fits: async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "nothing wider than the screen"),
     end: async () => { assert.deepEqual(x.errors.filter((e) => !/404/.test(e)), []); await x.ctx.close(); } };

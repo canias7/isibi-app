@@ -35,7 +35,7 @@ test("VP1 the squares over white, black and busy text, light and dark: the icon 
           return { at: [r.left, r.top, r.width, r.height], on, contrast: (Math.max(ink, worst) + 0.05) / (Math.min(ink, worst) + 0.05), spread: (Math.max(...edge) + 0.05) / (Math.min(...edge) + 0.05) };
         });
       }, png);
-      assert.deepEqual(got.map((x) => x.at), [[16, 60, 60, 44], [82, 60, 60, 44], [148, 60, 60, 44]]);
+      assert.deepEqual(got.map((x) => x.at), [[16, 60, 60, 44], [76, 60, 60, 44], [136, 60, 60, 44]]);
       assert.deepEqual(got.map((x) => x.on), [false, true, false]);
       got.forEach((x, i) => { if (x.contrast < 7 || x.spread > 1.5) bad.push([colorScheme, name, i, x.contrast.toFixed(1), x.spread.toFixed(2)].join(" ")); });
       await ctx.close();

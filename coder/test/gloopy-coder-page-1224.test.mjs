@@ -8,6 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneSite } from "./fixtures/one-site.mjs";
 import { gloopys, MAIN } from "./fixtures/gloopys-site.mjs";
+import { openFirst } from "./fixtures/mate-first.mjs";
 import { HANDED_MAX, CHAIN_MAX, STATE_WORDS, REPORT_MAX } from "../container/gloopy-coder.mjs";
 const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), SHOTS = process.env.HANDED_SHOTS || "";
 const pw = (() => { for (const p of [join(here, ".."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
@@ -29,7 +30,7 @@ for (const dark of [false, true]) for (const view of ["one", "tabs"]) test("GC1 
     await p.route(/\/api\/coder\/gloopy\/coder\?/, (r) => { asked.push(new URL(r.request().url()).searchParams.get("chats")); return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, chats }) }); });
     await p.evaluate(() => window.GloopyView.attention());
     if (view === "tabs") { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
-    await p.waitForSelector(".gls-coder .is-needs");
+    await openFirst(p, MAIN); await p.waitForSelector(".gls-coder .is-needs");
     const seen = await p.$$eval(".gls-coder", (l) => l.map((b) => ({ t: b.querySelector("b").textContent, s: b.querySelector("[role=status]").textContent, open: !!b.querySelector("[data-coder-open]"), bg: getComputedStyle(b).backgroundColor, border: getComputedStyle(b).borderTopWidth })));
     assert.deepEqual(seen.map((x) => [x.t, x.s, x.open]), STATES.map(([, t, s]) => [HEADS[s] + t, STATE_WORDS[s], s !== "deleted"]), "one bubble a chat, with its state");
     for (const x of seen) assert.ok(x.bg !== "rgb(255, 255, 255)" && x.border === "0px", "no white card");
@@ -66,7 +67,7 @@ async function mate({ dark = false, phone = false, events, chats, answers = [], 
   await o.ctx.route(/\/page\/a{22}/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: DEMO }));
   await o.p.evaluate(() => window.GloopyView.attention());
   if (phone) { await o.p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await o.p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await o.p.click('.gf-place[data-place="assistant"]');
-  await o.p.waitForSelector(".gls-coder", { timeout: 30_000 });
+  await openFirst(o.p, MAIN); await o.p.waitForSelector(".gls-coder", { timeout: 30_000 });
   return { ...o, x, shot: async (n) => { if (SHOTS) { await o.p.waitForTimeout(500); await o.p.screenshot({ path: join(SHOTS, n + "-" + (phone ? "phone" : "desktop") + "-" + (dark ? "dark" : "light") + ".png") }); } } };
 }
 const now0 = Date.now(), ASKED = [{ type: "user", at: now0 - 9e5, text: "Build me a workout tracker I can use on my phone. Kilograms, and this week at the top." }, { type: "coder", at: now0 - 8.9e5, chat: "chat-work0001", title: "Workout tracker" }, { type: "done", at: now0 - 8.8e5, text: "Coder is on it. I'll show it here when it's ready." }];

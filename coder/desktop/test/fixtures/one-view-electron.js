@@ -74,7 +74,7 @@ const until = async (f, what, ms = 25000 * SLOW) => { const t = Date.now(); for 
 const click = async (wc, s) => { const r = await js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()"); const z = wc.getZoomFactor(), at = { x: Math.round(r.x * z), y: Math.round(r.y * z) }; wc.sendInputEvent({ type: "mouseMove", ...at }); wc.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...at }); wc.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...at }); await wait(300); };
 const shot = async (n, wc) => { if (SHOTS) { await wait(500); fs.writeFileSync(path.join(SHOTS, n + ".png"), (await wc.capturePage()).toPNG()); } };
 /** An account's first opening is on Mates (2026-12-25): from there to Coder, whose chats the tests use. Gives the place it opened on. */
-const toCoder = async (p) => { await until(() => js(p, "document.documentElement.dataset.place === 'assistant' && !!document.querySelector('#gfGloopyApp #cdForm')"), "the first place"); await until(() => win() && win().isVisible(), "the window"); await click(p, "#gfPlaces [data-place=coder]"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); return "assistant"; };
+const toCoder = async (p) => { await until(() => js(p, "document.documentElement.dataset.place === 'assistant' && !!document.querySelector('#gfGloopyApp :is(#cdForm, .gls-start)')"), "the first place"); await until(() => win() && win().isVisible(), "the window"); await click(p, "#gfPlaces [data-place=coder]"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); return "assistant"; };
 const TITLE = "Go Farther", win = () => BaseWindow.getAllWindows().find((x) => x.getTitle() === TITLE && !x.isDestroyed() && !(x instanceof BrowserWindow));
 const rect = (wc, s) => js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })()");
 
@@ -227,7 +227,7 @@ async function moves(o) {
     // Back with the ✕ (the voice hangs up), then the Assistant.
     await click(v.webContents, "[data-quit]"); await until(() => of().window && !of().voice, "back to Coder"); await wait(600);
     o.back = { ...of(), typed: await js(p, "document.querySelector('#cdIn').value"), open: await js(v.webContents, "document.body.classList.contains('on')") };
-    await click(p, "#gfPlaces [data-place=assistant]"); await until(() => js(p, "!!document.querySelector('#gfGloopyApp #cdForm')"), "Mate's screens"); o.soon = await js(p, "document.getElementById('gfGloopyApp').innerText"); o.assistant = of(); await shot("assistant", p);
+    await click(p, "#gfPlaces [data-place=assistant]"); await until(() => js(p, "!!document.querySelector('#gfGloopyApp :is(#cdForm, .gls-start)')"), "Mate's screens"); o.soon = await js(p, "document.getElementById('gfGloopyApp').innerText"); o.assistant = of(); await shot("assistant", p);
     // From the Assistant to Screen control and, with Coder's square there, to Coder.
     await click(p, "#gfPlaces [data-place=screen]"); await until(() => of().voice && !of().window, "Screen control again"); await until(() => js(v.webContents, "document.body.classList.contains('on')"), "it drawn"); await wait(300);
     await click(v.webContents, "#places [data-place=coder]"); await until(() => of().window && !of().voice, "Coder again"); await wait(300);

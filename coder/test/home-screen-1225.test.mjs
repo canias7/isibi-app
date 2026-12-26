@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { site, chromium, skip as noPw, misfits } from "./phone-site.mjs";
 import { phoneApi } from "./fixtures/phone-list.mjs";
 import { shell, IOS_UA, ANDROID_UA } from "./fixtures/phone-shell.mjs";
+import { openFirst } from "./fixtures/mate-first.mjs";
 
 const skip = { ...noPw, timeout: 120000 };
 let B = null;
@@ -19,7 +20,7 @@ async function at(o = {}) {
   const x = await site(await browser(), { width: 1280, height: 800, touch: false, ready: false, start: "/", api: o.api || api(o.mates), ...o }), p = x.page; p.setDefaultTimeout(12000);
   return { ...x, p, box: (s) => p.locator(s).first().boundingBox(), line: () => p.innerText("#gfGloopyApp .gls-line"), end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
-const PHONE = { width: 390, height: 844, touch: true }, HOME = "#gfGloopyApp .gls-line";
+const PHONE = { width: 390, height: 844, touch: true }, HOME = "#gfGloopyApp .gls-line", home = async (p) => { await openFirst(p); await p.waitForSelector(HOME); };
 const place = (v) => `try{if(!localStorage.getItem('gf_last_place'))localStorage.setItem('gf_last_place','${v}')}catch(e){};`;
 
 // ── THE LINE (hello-lines.js), without a browser ──
@@ -44,20 +45,20 @@ test("HS2 every line comes, a greeting too, never the same twice in a row, also 
 
 test("HS3 the empty screen on a computer: no bar, the figure, the line and the box in the middle; the line stays while typing and on a redraw; a message is the normal chat", skip, async () => {
   for (const dark of [false, true]) {
-    const x = await at({ dark, start: "/gloopy" }), { p } = x; await p.waitForSelector(HOME);
+    const x = await at({ dark, start: "/gloopy" }), { p } = x; await home(p);
     const said = await x.line(), app = await x.box("#gfGloopyApp"), hi = await x.box(".gls-hi"), form = await x.box("#gfGloopyApp #cdForm"), under = await x.box("#gfGloopyApp .gls-wh");
     assert.equal(await p.locator("#gfGloopyApp .cd-head:visible, #gfGloopyApp .gls-fun").count(), 0); assert.equal(await p.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Ask your Mate");
     assert.ok(Math.abs((hi.y + under.y + under.height) / 2 - app.y - app.height / 2) < 32 && form.y - hi.y - hi.height < 60, "together in the middle"); assert.equal(Math.round(form.width), 640);
     const inBox = await p.$$eval("#gfGloopyApp #cdForm button", (l) => l.filter((b) => b.checkVisibility()).map((b) => b.getAttribute("aria-label"))); assert.equal(inBox.length, 3, inBox.join());
     await p.fill("#gfGloopyApp #cdIn", "half a word"); await p.evaluate(() => window.GloopyView.attention()); await p.waitForTimeout(400); assert.equal(await x.line(), said); await p.fill("#gfGloopyApp #cdIn", "");
-    await p.click("#gfTabCoder, .gf-tab[data-agent=\"coder\"]"); await p.click('.gf-tab[data-agent="gloopy"]'); await p.waitForSelector(HOME); assert.notEqual(await x.line(), said, "opened again: another line"); await x.end();
+    await p.click("#gfTabCoder, .gf-tab[data-agent=\"coder\"]"); await p.click('.gf-tab[data-agent="gloopy"]'); await home(p); assert.notEqual(await x.line(), said, "opened again: another line"); await x.end();
   }
-  const r = await at({ start: "/gloopy", mates: [ONE, ROSA] }); await r.p.waitForSelector(HOME); await r.p.click('[data-gl="gloopy-rosa"]'); await r.p.waitForFunction(() => document.querySelector("#gfGloopyApp #cdIn").placeholder === "Ask Rosa"); await r.end();
+  const r = await at({ start: "/gloopy", mates: [ONE, ROSA] }); await home(r.p); await r.p.click('[data-gl="gloopy-rosa"]'); await r.p.waitForFunction(() => document.querySelector("#gfGloopyApp #cdIn").placeholder === "Ask Rosa"); await r.end();
   const n = await at({ start: "/gloopy", api: phoneApi().api }); await n.p.click('[data-gl="gloopy-inbox"]'); await n.p.waitForSelector("#gfGloopyApp .gls-head .gls-me"); assert.equal(await n.p.locator(HOME).count(), 0); await n.end();
 });
 test("HS3b a Mate with messages never shows the greeting while they load", skip, async () => {
   const A = phoneApi().api, n = await at({ start: "/gloopy", api: async (k, b, u) => { const r = A(k, b, u); if (k === "GET /projects/gloopy-inbox") await new Promise((ok) => setTimeout(ok, 700)); return r; } });
-  await n.p.waitForSelector("#gfGloopyApp .cd-bubble");
+  await n.p.waitForSelector("#gfGloopyApp .cd-bubble"); await n.p.click('[data-gl="gloopy-main"]'); await n.p.waitForFunction(() => document.querySelector("#gfGloopyApp .gls-me b")?.textContent === "Mate" && document.querySelector("#gfGloopyApp .cd-bubble"));
   await n.p.evaluate(() => { window.SEEN = []; const f = () => { for (const [q, w] of [[".gls-line", "greeting"], [".cd-loading-chat", "loading"]]) if (document.querySelector("#gfGloopyApp " + q) && !SEEN.includes(w)) SEEN.push(w); }; new MutationObserver(f).observe(document.body, { subtree: true, childList: true }); });
   await n.p.click('[data-gl="gloopy-inbox"]'); await n.p.waitForFunction(() => document.querySelector("#gfGloopyApp .gls-me b").textContent === "Inbox" && document.querySelector("#gfGloopyApp .cd-bubble"));
   assert.deepEqual(await n.p.evaluate(() => SEEN), ["loading"]); await n.end();
@@ -65,12 +66,12 @@ test("HS3b a Mate with messages never shows the greeting while they load", skip,
 test("HS4 a long name: on a phone the greeting drops it when it does not fit on one line; nothing past the edge", skip, async () => {
   for (const [name, want] of [["Ana", /^Good (morning|afternoon|evening), Ana$/], ["Wolfeschlegelsteinhausenbergerdorff", /^Good (morning|afternoon|evening)$/]]) {
     const x = await at({ ...PHONE, width: 320, height: 568, start: "/gloopy", init: "Math.random = () => 0; window.addEventListener('DOMContentLoaded', () => { window.gfProfile = Object.assign(window.gfProfile || {}, { realName: () => '" + name + "' }); }, true);" });
-    await x.p.waitForSelector(HOME); await x.p.waitForFunction((r) => new RegExp(r).test(document.querySelector("#gfGloopyApp .gls-line").textContent), want.source); assert.ok(await x.p.$eval(HOME, (e) => e.scrollWidth <= e.clientWidth && e.getClientRects().length === 1 && e.offsetHeight < 40)); await x.end();
+    await home(x.p); await x.p.waitForFunction((r) => new RegExp(r).test(document.querySelector("#gfGloopyApp .gls-line").textContent), want.source); assert.ok(await x.p.$eval(HOME, (e) => e.scrollWidth <= e.clientWidth && e.getClientRects().length === 1 && e.offsetHeight < 40)); await x.end();
   }
 });
 
 test("HS5 the side menu: one row of the tabs in order and + at its end, no round menu button, the pages, Your Mates, the person; nothing moves when Coder is opened, which has no second +", skip, async () => {
-  const x = await at({ start: "/gloopy" }), { p } = x; await p.waitForSelector(HOME);
+  const x = await at({ start: "/gloopy" }), { p } = x; await home(p);
   const tabs = () => p.$$eval(".gf-rail .gf-tab", (l) => l.filter((b) => b.checkVisibility()).map((b) => [b.getAttribute("aria-label"), Math.round(b.getBoundingClientRect().left), Math.round(b.getBoundingClientRect().top), b.innerText.trim(), b.getAttribute("aria-current")]));
   const a = await tabs(); assert.deepEqual(a.map((t) => t[0]), ["Mates", "Screen control: only in the desktop apps", "Coder"]); assert.ok(a.every((t) => t[3] === "" && t[2] === 16)); assert.equal(a[0][4], "page");
   assert.deepEqual(await p.$$eval(".gls-nv button", (l) => l.map((b) => b.innerText.trim())), ["Schedule", "Plugins", "Permissions"]); assert.equal(await p.innerText(".gf-rec"), "Your Mates"); assert.equal(await p.locator("#gfSideWrap input:visible").count(), 0, "no search");
@@ -80,28 +81,28 @@ test("HS5 the side menu: one row of the tabs in order and + at its end, no round
 });
 test("HS6 a narrow and a short window: the menu slides over and goes back, nothing overlaps or sticks out", skip, async () => {
   for (const [width, height] of [[800, 600], [1024, 420], [1920, 1080]]) {
-    const x = await at({ start: "/gloopy", width, height }), { p } = x; await p.waitForSelector(HOME); const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []], width + "x" + height);
+    const x = await at({ start: "/gloopy", width, height }), { p } = x; await home(p); const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []], width + "x" + height);
     const hi = await x.box(".gls-hi"), form = await x.box("#gfGloopyApp #cdForm"); assert.ok(hi.y >= 0 && form.y >= hi.y + hi.height && form.y + form.height <= height, width + "x" + height); await x.end();
   }
 });
 
 test("HS7 Screen control on the website: greyed out, reached by the keys, says it is only in the desktop apps on hover, focus and press, and opens nothing; not on a phone", skip, async () => {
   for (const dark of [false, true]) {
-    const x = await at({ start: "/gloopy", dark }), { p } = x, t = "#gfTabScreen", SAY = "Screen control: only in the desktop apps"; await p.waitForSelector(HOME);
+    const x = await at({ start: "/gloopy", dark }), { p } = x, t = "#gfTabScreen", SAY = "Screen control: only in the desktop apps"; await home(p);
     assert.deepEqual(await p.$eval(t, (e) => [e.getAttribute("aria-disabled"), e.disabled, e.getAttribute("aria-label"), e.tabIndex]), ["true", false, SAY, 0]);
     const look = (s) => p.$eval(s, (e) => [Number(getComputedStyle(e.firstElementChild).opacity), getComputedStyle(e).backgroundColor]), off = await look(t), plain = await look('.gf-tab[data-agent="coder"]'); assert.ok(off[0] < plain[0] - 0.1, off[0] + " against " + plain[0]);
     await p.hover(t); await p.waitForFunction((s) => [...document.querySelectorAll(".cd-tipbox")].some((e) => e.textContent.trim() === s && e.classList.contains("show")), SAY); assert.deepEqual(await look(t), off, "no hover look"); await p.mouse.move(700, 700);
     const url = p.url(); await p.focus(t); await p.keyboard.press("Enter"); await p.waitForFunction((s) => (document.querySelector('.gf-tabtip[role="status"]') || {}).textContent === s, SAY); await p.click(t, { force: true }); assert.equal(await p.locator(".gf-tabtip").count(), 1);
     assert.equal(p.url(), url); assert.equal(await p.getAttribute('.gf-tab[data-agent="gloopy"]', "aria-current"), "page"); assert.equal(await p.isVisible(HOME), true); await p.waitForSelector(".gf-tabtip", { state: "detached" }); await x.end();
   }
-  const y = await at({ ...PHONE, start: "/gloopy" }); await y.p.waitForSelector(HOME); assert.equal(await y.p.isVisible("#gfTabScreen"), false); await y.end();
+  const y = await at({ ...PHONE, start: "/gloopy" }); await home(y.p); assert.equal(await y.p.isVisible("#gfTabScreen"), false); await y.end();
 });
 
 test("HS8 where an account opens: the first time on Mates when they are on for it, else on Coder; then where it was last; an address that names a place wins; another account starts afresh", skip, async () => {
   for (const o of [{}, PHONE]) {
-    const x = await at({ ...o, who: "u-one" }), { p } = x, tab = (n) => p.click((o === PHONE ? "" : "") + '.gf-tab[data-agent="' + n + '"]'); await p.waitForSelector(HOME); assert.equal(new URL(p.url()).pathname, "/gloopy");
+    const x = await at({ ...o, who: "u-one" }), { p } = x, tab = (n) => p.click((o === PHONE ? "" : "") + '.gf-tab[data-agent="' + n + '"]'); await home(p); assert.equal(new URL(p.url()).pathname, "/gloopy");
     await tab("coder"); await p.waitForFunction(() => !document.getElementById("gfApp").hidden); await p.goto(new URL("/", p.url()).href); await p.waitForSelector("#gfApp #cdIn, #gfApp #cdNlForm"); await p.waitForTimeout(500); assert.equal(await p.isVisible("#gfGloopyApp"), false, "Coder was last");
-    await p.goto(new URL("/gloopy", p.url()).href); await p.waitForSelector(HOME); await p.goto(new URL("/", p.url()).href); await p.waitForSelector(HOME, { timeout: 12000 });
+    await p.goto(new URL("/gloopy", p.url()).href); await home(p); await p.goto(new URL("/", p.url()).href); await home(p);
     await p.goto(new URL("/schedule", p.url()).href); await p.waitForSelector(".cd-page"); assert.equal(await p.isVisible("#gfGloopyApp"), false); await x.end();
   }
   const off = await at({ api: (k, b, u) => (/^GET \/api\/coder\/gloopy/.test(k) ? { ok: true, on: false } : undefined) }); await off.p.waitForSelector("#gfApp #cdForm:visible, #gfApp #cdNlForm:visible"); assert.equal(await off.p.isVisible("#gfGloopyApp"), false); await off.end();
@@ -110,12 +111,12 @@ test("HS8 where an account opens: the first time on Mates when they are on for i
 test("HS9 a phone opens ready to type, not on the list; its arrow shows the list, a whole page over it; the tabs show on the empty screen, on the list and under a running chat", skip, async () => {
   for (const [ua, top, bottom, dark] of [[IOS_UA, 59, 34, false], [ANDROID_UA, 36, 20, true]]) {
     const x = await at({ ...PHONE, ua, dark, start: "/gloopy", init: shell(), api: phoneApi({ mates: () => [ROSA, { id: "gloopy-inbox", name: "Inbox", look: { shape: "owl" }, status: "idle", at: 2, last: "hi" }, ONE], answer: (k) => { const g = [ONE, ROSA].find((m) => k === "GET /projects/" + m.id); return g ? empty(g) : undefined; } }).api }), { p } = x;
-    const c = await x.ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom, topMax: top, bottomMax: bottom } }); await p.waitForSelector(HOME); await p.waitForTimeout(300);
+    const c = await x.ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom, topMax: top, bottomMax: bottom } }); await home(p); await p.waitForTimeout(300);
     const tabs = async () => p.$$eval(".gf-tab[data-agent]", (l) => l.filter((b) => getComputedStyle(b).visibility === "visible").map((b) => [b.getAttribute("aria-label"), b.innerText.trim()]));
     assert.equal(await p.evaluate(() => window.gfPhoneUI.listOpen()), false); assert.deepEqual(await tabs(), [["Mates", ""], ["Coder", ""]]);
     const menu = await x.box("#cdMenu"), plus = await x.box("[data-gl-plus]"), form = await x.box("#gfGloopyApp #cdForm"), tab = await x.box('.gf-tab[data-agent="gloopy"]'); assert.ok(menu.y >= top && Math.round(menu.x) === 16 && Math.round(plus.x + plus.width) === 374 && plus.y === menu.y);
     assert.ok(tab.y >= form.y + form.height && tab.y + tab.height <= 844 - bottom / 2, "the tabs under the box, over the home bar"); const m = await misfits(p); assert.deepEqual([m.wide, m.out, m.small], [0, [], []]);
-    await p.tap("[data-gl-plus]"); assert.deepEqual(await p.$$eval(".ph-sheet b", (l) => l.map((e) => e.textContent)), ["New Mate", "New group"]); await p.keyboard.press("Escape");
+    await p.tap("[data-gl-plus]"); assert.deepEqual(await p.$$eval(".mg-new b", (l) => l.map((e) => e.textContent)), ["New Mate", "New group"]); await p.keyboard.press("Escape");
     await p.tap("#gfGloopyApp #cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await p.waitForTimeout(300); const s = await x.box("#gfSideWrap"); assert.deepEqual([s.x, s.width], [0, 390]); assert.equal(await p.evaluate(() => { const e = document.elementFromPoint(195, 400); return !!e.closest("#gfSideWrap"); }), true, "over the page"); assert.equal((await tabs()).length, 2, "the tabs stay on the list");
     await p.tap('[data-gl="gloopy-inbox"]'); await p.waitForSelector("#gfGloopyApp .ph-who"); await p.waitForFunction(() => !window.gfPhoneUI.listOpen()); assert.equal((await tabs()).length, 2, "under a running chat too");
     await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForSelector("#gfApp .ph-home, #gfApp.ph-home"); assert.equal(await p.evaluate(() => window.gfPhoneUI.listOpen()), false); assert.equal(await p.locator("#gfApp #cdForm").count() === 0 || !(await p.isVisible("#gfApp #cdLog")), true, "Coder opens on New chat"); assert.equal((await tabs()).length, 2); await x.end();

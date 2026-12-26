@@ -256,7 +256,7 @@ test("RO7 Mate: chosen in New Mate, Cloud first, remembered apart from Coder's; 
   }
   // Only on this computer: nobody there yet, and Cloud is not on.
   const h = await open(await browser(), { where: "desktop", gloopyOn: false, gloopyHere: true });
-  await h.p.click('[data-place="assistant"]'); await h.p.waitForSelector("[data-gl-new]"); assert.match(await h.p.innerText("#gfGloopyApp"), /Make your first Mate/); await h.p.click("[data-gl-new]"); await h.p.waitForSelector("#glsName");
+  await h.p.click('[data-place="assistant"]'); await h.p.waitForSelector("[data-gl-new]"); assert.match(await h.p.innerText("#gfGloopyApp"), /Create your first Mate/); await h.p.click("[data-gl-new]"); await h.p.waitForSelector("#glsName");
   assert.deepEqual(await h.p.$$eval('[name="glsWhere"]', (l) => l.map((r) => [r.value, r.checked, r.disabled])), [["cloud", false, true], ["local", true, false]]);
   assert.deepEqual(h.errors, []); await h.ctx.close();
 });

@@ -24,7 +24,7 @@ test("O1 nothing overlaps at 1440x900, 1280x720, 1920x1080 and small: the square
   for (const [width, height] of [[1440, 900], [1280, 720], [1920, 1080], [1024, 640], [800, 600]]) for (const open of ["c1", "new"]) {
     const { p, ctx, errors } = await site({ width, height, open }), tag = width + "x" + height + " " + open;
     const side = await box(p, "#gfSideWrap"), all = await Promise.all(["assistant", "screen", "coder"].map((i) => box(p, sq(i)))), app = await box(p, "#gfApp"), form = await box(p, open === "new" ? "#cdNlForm" : "#cdForm");
-    assert.deepEqual(all.map((b) => [b.l, b.t, b.w, b.h].map(Math.round)), [[16, 16, 60, 44], [82, 16, 60, 44], [148, 16, 60, 44]], tag + ": the same place at every size");
+    assert.deepEqual(all.map((b) => [b.l, b.t, b.w, b.h].map(Math.round)), [[16, 16, 63, 44], [79, 16, 63, 44], [141, 16, 63, 44]], tag + ": the same place at every size");
     assert.deepEqual([side.l, side.t, side.w, side.b], [0, 0, 276, height], tag + ": the sidebar behind them");
     assert.ok(app.l >= side.r - 0.5 && app.r <= width && form.b <= height && form.r <= width && form.l >= app.l, tag + ": all in the window");
     for (const b of all) { assert.ok(b.l >= side.l && b.r <= side.r && !meets(b, app), tag); for (const s of ["#gfColTools", "#gfTopRight"]) assert.ok(!meets(b, await box(p, s)), tag + " " + s); }
@@ -44,7 +44,7 @@ test("O2 the squares: Assistant, Screen control, Coder; icons only, named, with 
   assert.deepEqual(await p.$$eval(".gf-place svg", (s) => s.map((x) => x.innerHTML)), await p.evaluate((l) => l.map((h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild.innerHTML; }), VP.map((x) => x.icon)), "the same drawings");
   assert.deepEqual(require("../desktop/one-view.js").PLACES, seen.map((x) => x[0]));
   assert.equal(await p.$eval("#gfPlaces", (b) => !document.getElementById("gfSideWrap").contains(b)), true);
-  assert.deepEqual(await p.evaluate(() => window.__one.at).then((a) => ({ ...a, w: Math.round(a.w) })), { x: 16, y: 16, w: 60, dark: true }, "the app knows where they are");
+  assert.deepEqual(await p.evaluate(() => window.__one.at).then((a) => ({ ...a, w: Math.round(a.w) })), { x: 16, y: 16, w: 63, dark: true }, "the app knows where they are");
   // Screen control is the app's own view: the page only asks for it, and stays as it was.
   await p.click(sq("screen"));
   assert.deepEqual(await p.evaluate(() => window.__one.calls), [["go", "screen"]]);

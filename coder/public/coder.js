@@ -1253,7 +1253,7 @@
     S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true; S.many = !!GL && (S.screenOK || mine === true);
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
-    const opened = openProject(S.many ? await GL.load(g.data) : g.data.gloopy.id, true);
+    const to = S.many ? await GL.load(g.data) : g.data.gloopy.id, opened = to ? openProject(to, true) : Promise.resolve(GL.none()); // (none yet: how to make the first one)
     opened.then(() => desktopRouteSync()).catch(() => {});
     return opened;
   }
@@ -13908,6 +13908,7 @@
     input.addEventListener('input', utPaint); input.addEventListener('scroll', utPaint); utPaint();
   }
   function composerHTML() {
+    if (GLS() && GL.first()) return ''; // (no Mates yet: nobody to write to)
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap">' + permInlineHTML() + '<p class="cd-local-away" id="cdLocalAway">' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
     if (isCloudChat(S.project) && S.project.archived) return archivedBoxHTML(S.project);

@@ -83,14 +83,14 @@ test("PV2 the pages: in the popup of the two lines, Mate's three and Coder's own
 
 test("PV3 +: in Mate a panel with New Mate and New group, the same before there is a group; a group opens over the list and its arrow leads back, with nothing new for what was read; in Coder a new chat", skip, async () => {
   const x = await phone({ api: { groups: GROUPS } }), { p } = x;
-  await p.tap("#phAdd"); assert.deepEqual(await x.text(".ph-sheet b"), ["New Mate", "New group"]); assert.equal(new Set(await p.$$eval(".ph-sheet b", (l) => l.map((e) => Math.round(e.getBoundingClientRect().left)))).size, 1, "the words line up");
-  await p.touchscreen.tap(200, 100); assert.equal(await p.locator(".ph-sheet").count(), 0);
-  await p.tap("#phAdd"); await p.tap('.ph-sheet button >> text="New group"'); await p.waitForSelector(".mg-form .mg-pick"); await p.tap(".gls-x");
+  await p.tap("#phAdd"); assert.deepEqual(await x.text(".mg-new b"), ["New Mate", "New group"]); assert.equal(new Set(await p.$$eval(".mg-new b", (l) => l.map((e) => Math.round(e.getBoundingClientRect().left)))).size, 1, "the words line up");
+  await p.touchscreen.tap(200, 500); assert.equal(await p.locator(".mg-new").count(), 0);
+  await p.tap("#phAdd"); await p.tap('[data-new="group"]'); await p.waitForSelector(".mg-form .mg-pick"); await p.tap(".gls-x");
   await p.tap('[data-gl="group-0123456789ab"]'); await x.at(false); await p.waitForFunction(() => /I found a hotel/.test((document.querySelector(".mg") || {}).innerText || "")); await fits(p, "a group");
   await p.tap(".mg-back"); await x.at(true); assert.equal(await p.locator('[data-gl="group-0123456789ab"] .ph-new').count(), 0); await p.tap('[data-gl="group-0123456789ab"]'); await x.at(false); await p.goBack(); await x.at(true);
   await p.tap('[data-gl="gloopy-inbox"]'); await x.at(false); await p.waitForSelector(".mg", { state: "detached" }); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true);
-  await p.tap("#phAdd"); await p.tap('.ph-sheet button >> text="New Mate"'); await p.waitForSelector("#glsName"); await x.end();
-  const y = await phone(); await y.p.tap("#phAdd"); assert.deepEqual(await y.text(".ph-sheet b"), ["New Mate", "New group"]); await y.end();
+  await p.tap("#phAdd"); await p.tap('[data-new="mate"]'); await p.waitForSelector("#glsName"); await x.end();
+  const y = await phone(); await y.p.tap("#phAdd"); assert.deepEqual(await y.text(".mg-new b"), ["New Mate", "New group"]); await y.end();
   const z = await phone({ start: "/" }); await z.p.tap("#phAdd"); await z.at(false); await z.p.waitForSelector("#gfApp .cd-title-bar"); assert.equal(await z.p.locator("#gfApp .cd-title-bar").innerText(), "New chat"); await z.p.tap("#gfApp #cdMenu"); await z.at(true); await z.end();
 });
 
@@ -110,7 +110,8 @@ test("PV4 a chat: the arrow, its figure, name and state, three dots, the places'
 
 test("PV5 the live picture: small at the top while it uses its computer, single looks a few seconds apart and never the stream; none on the list, with the page hidden or once the job ends", skip, async () => {
   const x = await phone(), { p, st } = x;
-  await p.waitForTimeout(700); assert.equal(st.looks.length, 0, "no look from the list");
+  // (The latest chat, Travel, opened by itself: another one first.)
+  await p.tap('[data-gl="gloopy-money"]'); await x.at(false); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); await p.waitForTimeout(300); st.looks.length = 0; await p.waitForTimeout(3200); assert.equal(st.looks.length, 0, "no look from the list");
   await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); const h = await p.evaluate(() => [document.querySelector("#cdMini").getBoundingClientRect().height, document.querySelector(".ph-scr")]); assert.deepEqual(h, [50, null]);
   await p.waitForTimeout(6500); const gaps = st.looks.slice(1).map((l, i) => l.at - st.looks[i].at); assert.ok(st.looks.length >= 2 && gaps.every((g) => g >= 2300), "looks " + gaps); assert.ok(st.looks.every((l) => !l.stream));
   const still = async (why) => { await p.waitForTimeout(400); const n = st.looks.length; await p.waitForTimeout(3200); assert.equal(st.looks.length, n, why); };
@@ -173,7 +174,7 @@ test("PV9 empty, still loading, failed and offline say so in the list; small pho
   for (const [n, o] of [["small", { width: 320, height: 568 }], ["big words", { width: 360, height: 740, init: "document.addEventListener('DOMContentLoaded',()=>{document.documentElement.style.zoom=1.3});" }], ["sideways", { width: 740, height: 360 }], ["dark", { dark: true, ua: IOS_UA, init: shell() }]]) {
     const x = await phone({ reduced: true, ...o, api: { groups: GROUPS, ...o.api } }), { p } = x; if (n !== "big words") await fits(p, n + " list");
     if (n === "dark") assert.deepEqual(await p.evaluate(() => [".gf-sidewrap", ".gf-tab.on", "#gfGloopyApp"].map((s) => { const c = getComputedStyle(document.querySelector(s)).backgroundColor.match(/\d+/g).map(Number); return c[0] < 80; })), [true, true, true]);
-    await p.tap('[data-gl="gloopy-inbox"]'); await x.at(false); await p.waitForTimeout(260); if (n !== "big words") await fits(p, n + " Inbox"); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); await p.waitForTimeout(260); await p.tap("#phAdd"); await p.waitForSelector(".ph-sheet"); await p.keyboard.press("Escape");
+    await p.tap('[data-gl="gloopy-inbox"]'); await x.at(false); await p.waitForTimeout(260); if (n !== "big words") await fits(p, n + " Inbox"); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); await p.waitForTimeout(260); await p.tap("#phAdd"); await p.waitForSelector(".mg-new"); await p.keyboard.press("Escape");
     await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); if (n !== "big words") await fits(p, n + " chat"); assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true, n);
     await p.tap("#cdMini"); await p.waitForSelector("#cdPcMin"); const b = await p.locator("#cdWebTake").boundingBox(); assert.ok(b.y + b.height <= p.viewportSize().height + 1, n + " Take control is on the screen"); await x.end();
   }

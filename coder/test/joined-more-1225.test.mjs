@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { joined, chromium, sleep, use } from "./fixtures/joined.mjs";
+import { openFirst } from "./fixtures/mate-first.mjs";
 import { talk } from "./messages-fakes.mjs";
 import { handedKey } from "../src/gloopy-coder.mjs";
 
@@ -83,7 +84,7 @@ run("schedules in a team that fire while the page is open: Mate's shows its card
 run("Mate gives work to Coder in a team: its bubble, Coder's card in it, the report in the chat that is open, Open, and a reader sees who asked", ON, async (J) => {
   const w = J.w, ana = J.person(m("ana")), mia = J.person(m("mia")); await mia.post("/profile", { name: "Mia Torres" }); const t = await w.team(ana), tm = await w.join(t, ana, mia, {}); await agree(mia, t);
   J.ai.answer = (a) => (/From Coder/.test(a.all.slice(-2500)) ? "Your bakery page is ready." : /A message from Mate/.test(a.all) ? (answered(a) ? "The page is in index.html." : use("bash", { command: "echo Bakery > index.html" })) : answered(a) ? "I gave it to Coder." : use("coder", { op: "start", title: "Bakery website", task: "Make a one-page website for the bakery." }));
-  const x = await J.open({ as: m("mia"), team: tm, at: "/gloopy" }), { p } = x, box = p.locator("#gfGloopyApp #cdIn"); await box.fill("Make a website for my bakery"); await box.press("Enter"); await p.waitForSelector(".gls-coder"); await p.locator(".gls-coder button", { hasText: /^Yes$/ }).click();
+  const x = await J.open({ as: m("mia"), team: tm, at: "/gloopy" }), { p } = x, box = p.locator("#gfGloopyApp #cdIn"); await openFirst(p); await box.fill("Make a website for my bakery"); await box.press("Enter"); await p.waitForSelector(".gls-coder"); await p.locator(".gls-coder button", { hasText: /^Yes$/ }).click();
   await p.waitForFunction(() => /Coder built: Bakery website/.test(document.querySelector(".gls-coder").innerText)); await look(p, "text=Your bakery page is ready."); await p.click("[data-coder-open]"); await p.waitForFunction(() => /The page is in index\.html/.test(document.querySelector("#gfApp").innerText));
   const y = await J.open({ as: m("ana"), team: t, at: "/team/person?who=" + mia.id }); await y.p.click('button[aria-label="Read Bakery website"]'); await y.p.waitForSelector(".tm-chat"); assert.match(await y.text(".tm-chat .tm-ask"), /^From Mate Make a one-page website for the bakery\.$/);
 });
@@ -96,7 +97,7 @@ run("an account deleted, and a team: whoever is signed in goes on or is told, it
   // (The order to erase their computer goes when it is done.)
   await until(() => !w.bucket.keys("coder/gloopy-erase/").some((k) => k.includes(rosa.id)), "their computer erased"); assert.deepEqual(w.bucket.keys("").filter((k) => k.includes(rosa.id)), ["coder/deleted/" + rosa.id + ".json"]); assert.ok((await rosa.get("/profile")).status >= 400);
   await x.see("Former member"); assert.equal(await x.p.inputValue("#msIn"), "half a line"); await x.p.press("#msIn", "Enter"); await until(async () => (await w.at(tom, t).msgs(all)).some((q) => q.text === "half a line"), "Tom goes on");
-  await y.signIn(m("rosa")); await sleep(1500); let s = await y.text(); await p.goto("https://gofarther.test/gloopy"); await p.waitForSelector("#gfGloopyApp #cdIn"); await sleep(1000); s += await y.text(); assert.doesNotMatch(s, /bakery|Travel|Rosa Park|Sunny Shop/); assert.notEqual(J.person(m("rosa")).id, rosa.id);
+  await y.signIn(m("rosa")); await sleep(1500); let s = await y.text(); await p.goto("https://gofarther.test/gloopy"); await p.waitForSelector("#gfGloopyApp .gls-start"); await sleep(1000); s += await y.text(); assert.doesNotMatch(s, /bakery|Travel|Rosa Park|Sunny Shop/); assert.notEqual(J.person(m("rosa")).id, rosa.id);
   // The team, with Tom in it.
   const del = () => ana.post("/team/" + t.id + "/delete", { confirm: "Sunny Shop" }); assert.equal((await del()).status, 200); await x.see("You’re not in this team any more"); assert.equal(await x.p.locator("#msIn").count(), 0); assert.ok((await tom.get("/profile", T)).status >= 400);
   const z = await J.open({ as: m("ana"), at: "/" }); await z.p.click("#gfEmail"); await z.p.getByText(/Bring back Sunny Shop/).click(); await z.see("Sunny Shop · Owner"); await x.p.goto("https://gofarther.test/messages"); await x.see("Hello from Rosa");

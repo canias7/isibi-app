@@ -7,7 +7,7 @@ import { LIVE, MAC, SLOW, WIN, skip, slashes } from "./fixtures/real-app.mjs";
 
 test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a folder allowed, its browser only on a press, another made by asking, a job in the same chat, changed, deleted, and all there when the app opens again", { skip, timeout: 600000 * SLOW }, () => {
   const o = start({ again: true, label: "GA1" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, true); assert.match(o.empty, /Make your first Mate/); assert.deepEqual([o.form.where, o.form.cloudOff], ["local", true]); assert.equal(o.mark, true);
+  assert.equal(o.offered, true); assert.match(o.empty, /Create your first Mate/); assert.deepEqual([o.form.where, o.form.cloudOff], ["local", true]); assert.equal(o.mark, true);
   // It writes first, in the texting look: nothing of Coder's, no computer icon, no "0 running tasks".
   assert.match(o.hello.its[0], /^Hi Sam! I'm Money 👋 I'll add up your receipts/); assert.deepEqual([o.hello.box, o.hello.under, o.hello.pc, o.hello.bg, o.hello.figure, o.hello.coder], ["Ask Money", "Local", false, false, true, false]); assert.match(o.hello.side, /Money[\s\S]*Hi Sam!/);
   // The folder question in its bubble; no browser opens by itself.

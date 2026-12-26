@@ -16,7 +16,9 @@ export async function matePage(browser, o = {}) {
   });
   await p.evaluate(() => window.GloopyView.attention());
   if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
-  await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" });
+  await p.waitForSelector("#gfGloopyApp.gls :is(#cdForm, .gls-start)", { state: "attached" });
+  // (With no Mates yet the page says how to make one, 2026-12-26: the starting Mate's own chat is opened here, unless the test is about that: `fresh`.)
+  if (!o.fresh && (await p.locator("#gfGloopyApp .gls-start").count())) { await p.evaluate(() => window.GloopyView.show("gloopy-main")); await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" }); }
   // (A phone opens on its list, 2026-12-25: the chat under it, unless the test asks for the list.)
   if (!o.list) await p.evaluate(() => { if (window.gfPhoneUI && window.gfPhoneUI.listOpen()) window.dispatchEvent(new CustomEvent("gf:side", { detail: false })); });
   return { ...x, r, end: async () => { await x.ctx.close(); if (!o.rig) r.stop(); } };
