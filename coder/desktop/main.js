@@ -64,7 +64,8 @@ const { contextMenu } = require("./context-menu");
 const ONE = OV.isOn({ env: process.env, file: path.join(app.getPath("userData"), "one-view.json") });
 
 // ONE WINDOW: opening the app again brings it to the front.
-if (!app.requestSingleInstanceLock()) app.quit();
+// (At once: after quit() the rest of this file still ran, and the start clears away private chats the open app is using. 2026-12-26.)
+if (!app.requestSingleInstanceLock()) app.exit(0);
 
 // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): asked for in the voice view's Profile panel (moved there from
 // Coder's Settings, General, owner 2026-12-20), which left a note and
