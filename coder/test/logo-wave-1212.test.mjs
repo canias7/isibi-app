@@ -1,6 +1,6 @@
 // CODER'S LOGO WAVES WHILE CODER WORKS (the owner picked "Wave", 2026-12-12): the </_ tile's three pieces (<, /, _) are
 // groups of their own and bob up 10 units and back, one after another, only while Coder works on a turn in this chat.
-//   LW1  The tile drawn by coder-logo.js and the three in index.html have the pieces as clw-lt, clw-sl, clw-u groups.
+//   LW1  The tile drawn by coder-logo.js and those in index.html have the pieces as clw-lt, clw-sl, clw-u groups.
 //   LW2  coder-logo.css: the wave (1.4s, delays .15s and .3s, up 10 at 30%), only under gf-cl-wave, none with reduced motion.
 //   LW3  busy(true) adds gf-cl-wave to <html>; busy(false) lets the wave under way finish, then removes it.
 //   LW4  With reduced motion it never waves; the icon files stay still (no animation in them).
@@ -32,7 +32,7 @@ test("LW1 the tile's three pieces are separate groups, in coder-logo.js and inde
   const { window } = load();
   assert.match(window.coderLogoHTML(26), GROUPS);
   const spans = read("public/index.html").match(/<span class="gf-logo" aria-hidden="true">[\s\S]*?<\/span>/g);
-  assert.equal(spans.length, 3);
+  assert.equal(spans.length, 2); // (the sign-in card has the Mates over it, no logo)
   for (const s of spans) assert.match(s, GROUPS);
 });
 
