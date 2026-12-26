@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { mediaAsk } from "../container/gloopy-media.mjs";
 import { makeMedia, madeKey, MEDIA_API } from "../src/gloopy-media.mjs";
 import { bucketOf } from "./fixtures/mate-rig.mjs";
-import { runCoder } from "../container/coder-agent.mjs";
-import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
+import { runCoder, connectorTools } from "../container/coder-agent.mjs";
+import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText } from "../container/gloopy-agent.mjs";
+import { mateWords } from "../container/mate-core.mjs";
 import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
 import { FIND_TOOL } from "../container/gloopy-buying.mjs";
 import { cleanOption } from "../container/gloopy-shop.mjs";
@@ -20,7 +21,7 @@ const use = (name, args, id) => say("", [call(name, args, id)]);
 /** One job of Mate's in the real runner, the model scripted, `deps` its computer: what it was told, and what the person sees. */
 async function job(steps, deps = {}, opts = {}) {
   const events = [], asked = []; let i = 0;
-  const out = await runCoder({ exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), ...deps, send: async (req) => { if (String(req.messages[0].content).startsWith(CHECK_SYSTEM)) return say(JSON.stringify({ decision: "allow", why: "fine", kind: "none" })); asked.push(req); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; } },
+  const out = await runCoder({ exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), ...deps, send: async (req) => { if (deps.send && !(req.tools || []).some((t) => t.function)) return deps.send(req); if (String(req.messages[0].content).startsWith(CHECK_SYSTEM)) return say(JSON.stringify({ decision: "allow", why: "fine", kind: "none" })); asked.push(req); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; } },
     { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...opts });
   return { out, events, asked, reply: (id = "t1") => String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content), step: (id = "t1") => events.find((e) => e.type === "result" && e.id === id), last: (t) => events.filter((e) => e.type === t).at(-1) };
 }
@@ -115,4 +116,46 @@ test("TC7 find_offers keeps to what was asked, or says what is wrong; never a se
   const s = shop({ shop: async (b) => (b.search.query ? { ok: true, from: "Shop", options: [{ id: "oabcdefgh", name: "Lamp", site: "a.example", price: { amount: 4200, currency: "USD" } }] } : { error: "give query: what to look for", fix: true }) }), tools = [...GLOOPY_TOOLS, FIND_TOOL];
   let t = await job([use("find_offers", { kind: "products" }), say("ok")], s.deps, { tools }); assert.equal(t.reply(), "error: give query: what to look for");
   t = await job([use("find_offers", { kind: "products", query: "lamp" }), say("ok")], s.deps, { tools }); assert.match(t.reply(), /\[oabcdefgh\] Lamp/); assert.equal(t.step().output, "Lamp · $42.00 · a.example");
+});
+
+// ── connected apps, skills and pages ──
+const APP = (more = {}) => connectorTools([{ name: "mcp__crm__find", label: "Crm: find", readOnly: true, perm: "allow", description: "Find", parameters: { type: "object", properties: { q: { type: "string" } } } }, { name: "mcp__crm__send", label: "Crm: send", perm: "allow", description: "Send", parameters: { type: "object", properties: { to: { type: "string" } } }, ...more }]);
+
+test("TC8 Stop ends a connected app's running call at once, tells the app, and says it may have been done; the calls after it do not run", async () => {
+  let stop = false, told = null; const began = Date.now(), ran = [];
+  const deps = { stopped: async () => stop, mcp: (name, args, o) => new Promise((ok) => { ran.push(name); setTimeout(() => { stop = true; }, 50); o.signal.addEventListener("abort", () => { told = true; }); setTimeout(() => ok({ text: "late", isError: false }), 8000).unref(); }) };
+  const t = await job([say("", [call("mcp__crm__send", { to: "a" }), call("mcp__crm__find", {}, "t2")]), say("never")], deps, { connectors: APP() });
+  assert.ok(Date.now() - began < 4000, "not waited for"); assert.equal(t.out.status, "stopped"); assert.equal(told, true); assert.equal(t.asked.length, 1);
+  assert.match(t.reply(), /stopped by the owner while it ran: it may have been done/); assert.equal(t.step().output, "(stopped by the owner while it ran)"); assert.ok(t.last("stopped"));
+  assert.equal(ran.filter((n) => n === "mcp__crm__send").length, 1);
+  // A page being read and a search the same.
+  for (const [name, args] of [["web_fetch", { url: "https://slow.example/", prompt: "x" }], ["web_search", { query: "slow" }]]) {
+    stop = false; const from = Date.now(), slow = () => new Promise((ok) => { setTimeout(() => { stop = true; }, 50); setTimeout(() => ok({ code: 1, output: "" }), 6000).unref(); });
+    const w = await job([use(name, args), say("never")], { stopped: async () => stop, exec: async (x) => (x.tool ? slow() : { code: 0, output: "" }), send: name === "web_search" ? slow : undefined }, {});
+    assert.ok(Date.now() - from < 4000, name); assert.equal(w.out.status, "stopped"); assert.equal(w.step().output, "(stopped by the owner while it ran)", name);
+  }
+});
+
+test("TC9 a skill of theirs to start: named by the owner, also just before a card of its own; never by another Mate or a note of the app", async () => {
+  const skills = gloopySkills([{ name: "invoice", description: "Bills", body: "Make the bill for $ARGUMENTS.", model: false }]), opts = { tools: [...GLOOPY_TOOLS, GLOOPY_SKILL_TOOL], ownSkills: (n, a, asked) => gloopySkillText(skills, n, a, asked) }, go = (text, more = {}) => job([use("skill", { skill: "invoice", args: "Ana" }), say("ok")], {}, { ...opts, text, ...more });
+  assert.match((await go("Use invoice for Ana")).reply(), /Make the bill for Ana\./); assert.match((await go("Bill Ana")).reply(), /only when the owner names it/);
+  assert.match((await go(mateWords("Ada", "Use invoice for Ana"))).reply(), /only when the owner names it/, "another Mate's words are not the owner's");
+  const before = [{ role: "user", content: "/invoice Ana" }, { role: "assistant", content: "Which month?" }];
+  assert.match((await go("(Note from Mate's app, not the owner: the owner allowed, this once: run a command. Go on with the job.)", { messages: before })).reply(), /Make the bill/, "the owner named it before the card");
+  assert.match((await go("(Note from Mate's app, not the owner: use invoice.)")).reply(), /only when the owner names it/);
+  const card = await go("Bill Ana", { permissions: { t_skill: "ask" } }); assert.match(card.last("approval").step, /invoice/);
+  assert.match((await go("(Note from Mate's app, not the owner: the owner allowed it.)", { permissions: { t_skill: "ask" }, granted: [card.out.approvalRequest.tool.grant] })).reply(), /Make the bill/, "their OK on a card that named it");
+});
+
+test("TC10 what is given to a skill goes where the skill asks for it, as in Coder's chats", () => {
+  const of = (body, args, more = {}) => gloopySkillText(gloopySkills([{ name: "s", body, ...more }]), "s", args).text.split("\n\n").slice(1).join("\n\n");
+  assert.equal(of("From $1 to $0, all: $ARGUMENTS", 'Lisbon "New York"'), 'From New York to Lisbon, all: Lisbon "New York"');
+  assert.equal(of("City $ARGUMENTS[0]", "Porto now"), "City Porto"); assert.equal(of("In $city", "Porto", { argNames: ["city"] }), "In Porto");
+  assert.equal(of("It costs $20.", "Porto"), "It costs $20.\n\nGiven for it: Porto"); assert.equal(of("Plain", ""), "Plain"); assert.equal(of("Plain", null), "Plain"); assert.equal(of("Say $ARGUMENTS", "$& $1"), "Say $& $1");
+});
+
+test("TC11 a page with every field filled, live and id null, is published", async () => {
+  const deps = { exec: async () => ({ code: 0, output: JSON.stringify({ html: "<p>Hi</p>", size: 9, path: "pages/a.html" }) }) };
+  const t = await job([use("page", { action: "publish", path: "pages/a.html", title: "Plan 📋 計画", id: null, note: null, live: null }), say("ok")], deps);
+  assert.match(t.reply(), /^published: “Plan 📋 計画”/); assert.equal(t.last("page").note, undefined); assert.equal(t.out.pageRequests[0].live, undefined);
 });

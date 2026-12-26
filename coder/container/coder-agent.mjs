@@ -137,7 +137,7 @@ import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl,
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
 import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
-import { RESOURCE_TOOL_NAMES, mcpInlineMax, savedNote, hasLongLine, fileNameFor, STOP_POLL_MS, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
+import { RESOURCE_TOOL_NAMES, mcpInlineMax, savedNote, hasLongLine, fileNameFor, STOP_POLL_MS, INTERRUPTED, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
 // (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
@@ -5424,7 +5424,14 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // result is given at a later step when it has come (deliverDetached). `deps.queuedWaiting()`: whether a message waits.
   const detached = [];
   const DETACH = Symbol("detach");
-  const raceNow = async (id, name, p, shape) => {
+  const raceNow = async (id, name, p0, shape) => {
+    // (MATE'S STOP ENDS A PAGE OR A SEARCH IT WAITS FOR, 2026-12-26: it had waited for the answer, up to minutes, before it stopped.)
+    let look = null;
+    const p = !offered || helperRun || typeof deps.stopped !== "function" ? p0 : Promise.race([p0, new Promise((ok) => { let busy = false; look = setInterval(async () => { if (busy) return; busy = true; if (await stopped()) ok(STOP_SEEN); busy = false; }, STOP_POLL_MS); })]).finally(() => clearInterval(look));
+    const r = await raceQueued(id, name, p, shape);
+    return r.value === STOP_SEEN ? { stopped: true } : r;
+  };
+  const raceQueued = async (id, name, p, shape) => {
     if (typeof deps.queuedWaiting !== "function") return { value: await p };
     let poll = null;
     const hit = new Promise((ok) => { poll = setInterval(() => { let w = false; try { w = !!deps.queuedWaiting(); } catch { w = false; } if (w) ok(DETACH); }, DETACH_POLL_MS); });
@@ -8043,7 +8050,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // to come back, and tells the server. Looked for every STOP_POLL_MS while it runs; not for an MCP task gone to the background.)
     const mcpRun = (c) => {
       const failed = (e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true });
-      if (offered || typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
+      // (Mate's too, 2026-12-26: its Stop waited for the app's answer. A helper's as before.)
+      if (helperRun || typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
       const ctl = new AbortController();
       let over = false, timer = null;
       const ran = Promise.resolve().then(() => mcpCall(c, ctl.signal)).catch(failed).finally(() => { over = true; clearTimeout(timer); });
@@ -8053,7 +8061,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (over || (s && s.info)) return;
           let is = false; try { is = (await stopped()) === true; } catch { is = false; }
           if (over) return;
-          if (is) { ctl.abort("the owner stopped it"); return ok({ text: "error: interrupted by the owner", isError: true }); }
+          if (is) { ctl.abort("the owner stopped it"); return ok({ text: INTERRUPTED, isError: true }); }
           timer = setTimeout(look, STOP_POLL_MS);
         };
         timer = setTimeout(look, STOP_POLL_MS);
@@ -8511,7 +8519,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const step = SCHED_TASK_TOOL_NAMES.includes(c.name) ? scrub(taskAskWords(c.name, c.args)).slice(0, 300) : (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
         const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (byRow.mode === "deny") { no("not done: the owner's Permissions page never allows this tool (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
-        if (at >= 0) { if (!t.job) granted.splice(at, 1); }
+        if (at >= 0) { c.okd = true; if (!t.job) granted.splice(at, 1); }
         else if (denied.has(step)) { no(noAgain(step)); continue; }
         else if (subagent || asHelper) { no("not done: this tool (" + t.label + ") needs the owner's OK, and a helper can't ask. Say in your answer what is needed, so Mate can do it."); continue; }
         // (A command's and a file's own card says more, and offers the folder it is in: that one asks, so there is one card, not two.)
@@ -8520,6 +8528,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: PAGE_ASKS, perm: t.key, ...(what ? { detail: what.slice(0, 1500) } : {}) });
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
+          c.okd = true;
           if (t.job) granted.push(want);
         } else {
           const id = "ap" + Math.random().toString(36).slice(2, 10);
@@ -9627,6 +9636,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         }
         if (!searched) ranAt.set(c.id, now());
         const srR = searched ? { value: searched } : await raceNow(c.id, "web_search", runWebSearch(deps.send, { model, effort, args: chk.args, now, titles: searchTitles }), (x) => ({ text: x.error || x.text, usage: x.usage }));
+        if (srR.stopped) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply); }
         if (srR.detached) { emit({ type: "result", id: c.id, code: 0, output: DETACHED_SHOWN }); reply(detachedText("web_search", c.id)); continue; }
         const sr = srR.value;
         // (The search's own call is counted with the others: what it used, its searches and its cost.)
@@ -10471,7 +10481,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         try { file = r && r.code === 0 ? JSON.parse(String(r.output || "")) : null; } catch { file = null; }
         if (!file || typeof file.html !== "string") { no(String((r && r.output) || "error: the page could not be read").replace(/^(?!error: )/, "error: ").slice(0, 400)); continue; }
         // (What stays alive in it: container/mate-live.mjs. The Worker checks it all again, and each time it is used.)
-        const lv = args.live === undefined ? null : cleanLive(args.live, (n) => { const t = mcpByName.get(n); return t && t.server ? { plugin: t.server, tool: t.tool, reads: t.readOnly === true } : null; });
+        const lv = args.live === undefined || args.live === null ? null : cleanLive(args.live, (n) => { const t = mcpByName.get(n); return t && t.server ? { plugin: t.server, tool: t.tool, reads: t.readOnly === true } : null; });
         if (lv && lv.error) { no("error: " + lv.error); continue; }
         const id = before ? before.id : "p" + Math.random().toString(36).slice(2, 12).padEnd(10, "0");
         const version = before ? (Number(before.version) || 1) + 1 : 1;
@@ -10605,7 +10615,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         continue;
       } else if (c.name === "skill" && typeof ownSkills === "function") {
         // (GLOOPY'S SKILLS, 2026-12-24, gloopy-agent.mjs: the recipe's words, nothing of it run.)
-        const got = ownSkills(c.args && c.args.skill, c.args && c.args.args, typeof text === "string" ? text : "");
+        // (Named by the owner themselves, in this message or the ones just before a card or a question of its own; never by another Mate, a
+        // note of the app or a call to its address. A card that named it, and their OK on it, is the same.)
+        const got = ownSkills(c.args && c.args.skill, c.args && c.args.args, c.okd ? String((c.args && c.args.skill) || "") : ownerWords(checkConvo || convo).join("\n"));
         emit({ type: "bash", id: c.id, tool: "skill", verb: "Read a skill", command: plain(String(got.name || (c.args && c.args.skill) || "")).slice(0, 80) });
         emit({ type: "result", id: c.id, code: got.error ? 1 : 0, output: got.error || "Loaded " + got.name, ...(got.error ? {} : { label: "Read the skill “" + got.name + "”" }) });
         reply(got.error || got.text);
@@ -11261,6 +11273,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           ranAt.set(c.id, now());
           // (fetchRun, above; one started at its group's start, coder-parallel.mjs: its result, for this same input.)
           const wfR = await raceNow(c.id, "web_fetch", (async () => (await early.take(c.id, "web_fetch\n" + JSON.stringify(args))) || await fetchRun(args))(), (x) => ({ text: x.out, usage: x.usage }));
+          if (wfR.stopped) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply); }
           if (wfR.detached) { emit({ type: "result", id: c.id, code: 0, output: DETACHED_SHOWN }); reply(detachedText("web_fetch", c.id)); continue; }
           const wf = wfR.value;
           if (wf.usage) usage.push(wf.usage);
@@ -12499,6 +12512,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           continue;
         }
         r = later.x;
+        if (offered && !helperRun && r && r.isError && r.text === INTERRUPTED && (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look before doing it again"); }
         // (Its content blocks for the PostToolUse hooks, Coder's own chats: mcpBlocks.)
         if (!offered) { const blocks = mcpBlocks(r, scrub); if (blocks) toolFacts.set(c.id, blocks); }
         // (The owner's Stop while it ran, in Coder's own runs: as for a page fetch. Round 5.)

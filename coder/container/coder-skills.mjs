@@ -521,6 +521,11 @@ export const hasShell = (skill) => bodyPieces(skill && skill.body).some((p) => p
 export const NO_FOLDER_SKILL = "This skill has no folder of its own: its whole text is below, with no files beside it to read.";
 // (On Windows the folder is C:\…: until PSW1, 2026-12-22, every skill there was told it had none.)
 const head = (skill) => (isFullPath(skill.dir) ? "Base directory for this skill: " + skill.dir : NO_FOLDER_SKILL) + "\n\n";
+/** A recipe's text with what was given for it put where it asks for it ($ARGUMENTS, $ARGUMENTS[0], $1, a named one); what no place took is added at the end after `tail`. */
+export function withArguments(body, args = "", names = [], tail = "\n\nARGUMENTS: ") {
+  const a = String(args || "").trim(), state = { got: false }, text = substitute(body, a, splitArgs(a), Array.isArray(names) ? names : [], state);
+  return text + (a && !state.got ? tail + a : "");
+}
 function prepared(skill, args, vars) {
   const a = String(args || "").trim();
   const argv = splitArgs(a);
