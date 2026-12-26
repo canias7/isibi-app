@@ -20,6 +20,8 @@
 import { updateJson } from "./coder-store.mjs";
 import { PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
+import { keepTypedData } from "./coder-page-types/index.mjs";
+import { dataIn } from "./coder-page-types/base.mjs";
 import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
 export const FILES_LIMITS = Object.freeze({ text: 32 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 32 * 1024 * 1024 });
@@ -336,12 +338,15 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
     const now = ctx.now || Date.now(), label = "Restored version " + n, next = (Number(p.version) || 1) + 1;
     if (!(await saveVersion(bucket, uid, id, next, { manifest: { files: m.files }, puts: [] }, { at: new Date(now).toISOString(), label, now }))) return { error: "error: “" + p.title + "” is getting a new version right now. Look at it, then restore again if you still want to." };
     p.version = next; p.updated = now;
+    // (A page made from a type: its data goes back too, or the next publish built the page from the newer data again. 2026-12-26.)
+    if (p.type) { const data = dataIn(new TextDecoder().decode(page)); if (data) await keepTypedData(bucket, uid, id, { data }); }
     await bucket.put(pageFileKey(uid, id, "artifacts"), new TextDecoder().decode(page), { httpMetadata: { contentType: "text/html; charset=utf-8" } });
     // (Live test 6, 2026-12-01: a restore's page went out but the list kept the old newest version, so Versions still marked
     // it Current, with no new version, and the card's Updated time stayed. The list is now saved by merging this one page into
     // a fresh read of it (ctx.saveOne), so a write made meanwhile can't put the old row back; watchers hear of the new version,
     // as on a publish.)
-    const row = await ctx.change(id, (x) => { x.version = next; x.updated = now; x.size = page.length; x.versions = [...(Array.isArray(x.versions) ? x.versions : []), { version: next, at: new Date(now).toISOString(), size: page.length, label }].slice(-50); });
+    // (`chat`: the newest version is no chat's own now, so one that did not read it is told before it publishes. 2026-12-26.)
+    const row = await ctx.change(id, (x) => { if (!x.coderChat && x.chat) x.coderChat = x.chat; x.chat = "restored"; x.version = next; x.updated = now; x.size = page.length; x.versions = [...(Array.isArray(x.versions) ? x.versions : []), { version: next, at: new Date(now).toISOString(), size: page.length, label }].slice(-50); });
     if (!row) return { error: "error: that page is not there any more." };
     if (typeof ctx.restored === "function") await ctx.restored(p, n, now);
     return { ok: true, id, version: p.version, text: "Restored version " + n + " of “" + p.title + "” as its newest version (" + p.version + ")." };

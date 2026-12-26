@@ -7,6 +7,8 @@
 export const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** The page's data as a JSON script tag that can't close itself early. */
 export const dataTag = (d) => '<script type="application/json" id="pageData">' + JSON.stringify(d).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") + "</script>";
+/** The data a page made from a type was built from, read back from its HTML (dataTag), or null. */
+export function dataIn(html) { const m = /<script type="application\/json" id="pageData">([\s\S]*?)<\/script>/.exec(String(html || "")); try { return m ? JSON.parse(m[1]) : null; } catch { return null; } }
 export const READ_DATA = "var DATA=JSON.parse(document.getElementById('pageData').textContent);";
 
 /** The tokens every type uses (names in camelCase; CSS variables in kebab-case: accentText -> --accent-text). */
