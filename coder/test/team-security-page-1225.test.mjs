@@ -117,7 +117,7 @@ for (const [where, dark] of LOOKS) run("signing in through the company, " + wher
 run("signing in: the company's own link, a refusal, and an app from before", async (w, go) => {
   const t = await w.withSso();
   const a = await go({ at: "/?company=sunny-shop.com", as: { email: "new@sunny-shop.com" } }); await a.see("People at sunny-shop.com"); assert.equal(await a.p.locator("#gfCoMail").isHidden(), true); assert.equal(new URL(a.p.url()).search, "");
-  await a.p.click("#gfGo"); await a.see("You are not in this team yet. Ask your team’s owner to invite you.", "#gfMsg"); await a.shot("32-refused");
+  await a.p.click("#gfGo"); await a.see("You are not in this team yet. Ask your team’s admin to invite you.", "#gfMsg"); await a.shot("32-refused");
   const b = await go({ at: "/?company=sunny-shop.com", as: null }); await b.see("People at"); await b.p.click("#gfGo"); await b.see("Your company’s sign-in did not let you in.", "#gfMsg");
   const c = await go({ at: "/?company=sunny-shop.com", where: "phone", app: "0.1.0" }); await c.see("People at"); await c.p.click("#gfGo"); await c.see("Update the Go Farther app", "#gfMsg"); assert.deepEqual(await c.p.evaluate(() => window.sheet), []);
   assert.ok(t.id);

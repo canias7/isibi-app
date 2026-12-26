@@ -9,7 +9,7 @@
 //
 // A call is `open`ed before it goes out, with a guess of its cost that holds its place, and `close`d with its real cost. A call
 // never closed (the Worker stopped, the network went) is counted at its guess after a while (sweep), so nothing is free.
-import { PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, WEEK_MS, DAY_MS } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, DAY_MS } from "./plan-config.mjs";
 
 /** A call not closed after this long is counted at its guess (an AI call is ended by its caller long before). */
 export const LOST_MS = 75 * 60 * 1000;
@@ -19,7 +19,7 @@ const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))
 /** (A payment service can be late with its news of a new month: the plan goes on this long past the end it last told us.) */
 export const LATE_NEWS_MS = 2 * DAY_MS;
 
-export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, week: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
+export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
 
 /** Is a paid plan running now, and as what: "active", "ending" (cancelled, runs to its end), "past_due" in its days of grace; else "". */
 export function running(s, now) {
@@ -42,7 +42,19 @@ function monthAt(p, now) {
   let k = 0; while (k < 11 && addMonths(start, k + 1) <= now) k++;
   return [addMonths(start, k), k === 11 ? end : Math.min(addMonths(start, k + 1), end)];
 }
-/** The month and the week of now: started again when their time is up. */
+/**
+ * WHOSE USE IT IS: a Mate's (its chats, voice, calls, meetings, and pictures and videos it makes) or Coder's. `side` when the caller says so,
+ * else by what the call was (`who`).
+ */
+export const sideOf = (who, side = "") => (side === "mates" || side === "coder" ? side : who === "coder" ? "coder" : "mates");
+/** The share of Mates in what the days since `start` say was used: for a month begun before the two were counted apart. (A picture made in Coder is in "media", so it counts as Mates' there.) */
+function matesShare(s, start) {
+  let mates = 0, all = 0;
+  const from = new Date(start).toISOString().slice(0, 10);
+  for (const [d, x] of Object.entries(s.days)) if (d >= from) for (const [k, v] of Object.entries(x)) { all += v; if (sideOf(k) === "mates") mates += v; }
+  return all ? mates / all : 0;
+}
+/** The month of now: started again when its time is up. (`mates`: how much of `used` was the Mates'; the rest is Coder's.) */
 export function roll(s, now) {
   if (!running(s, now)) return;
   const p = s.sub, seat = p.plan === "team" ? s.seat : null, plan = seat ? "team" : planBy(p.plan) ? p.plan : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
@@ -51,8 +63,9 @@ export function roll(s, now) {
     // back, so what was used past the days gone by comes along.)
     const early = was && was.sub === p.id && start > was.start && start < was.end - DAY_MS;
     const used = early ? Math.max(0, was.used - Math.round((was.max * (start - was.start)) / (was.end - was.start))) : 0, full = seat ? seat.full : monthOf(plan);
-    s.month = { start, end, used, sub: p.id, plan, margin: MARGIN, full, max: full };
+    s.month = { start, end, used, mates: used ? Math.min(used, Math.round(used * (was.mates === undefined ? matesShare(s, was.start) : was.mates / was.used))) : 0, sub: p.id, plan, margin: MARGIN, full, max: full };
   }
+  if (s.month.mates === undefined) s.month.mates = Math.round(s.month.used * matesShare(s, start));
   const m = s.month; m.end = end;
   // (Another plan in the middle of a month: it holds the difference for the days left, as the difference in price is for those days.)
   if (seat) m.full = seat.full;
@@ -60,9 +73,8 @@ export function roll(s, now) {
     const full = monthOf(plan, m.margin), left = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
     m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); m.full = full; m.plan = plan;
   }
-  const k = Math.max(0, Math.floor((now - start) / WEEK_MS)), ws = start + k * WEEK_MS;
-  if (!s.week || s.week.start !== ws) s.week = { start: ws, end: ws + WEEK_MS, used: 0 };
-  s.week.end = Math.min(ws + WEEK_MS, end);
+  // (A part for each week was kept here once.)
+  delete s.week;
 }
 /**
  * MORE FOR ONE MONTH, ONCE (a team's "Give more once"): `ticks` on top of what the month holds, for the whole record, or with `who` for one of its
@@ -82,25 +94,23 @@ export function give(s, { key, ticks, who = "", month } = {}, now) {
 /** What was given for this month: to the whole record, or to one of its people. */
 export const extraOf = (s, who = "") => Object.values(s.extras).reduce((a, x) => a + (s.month && x.month === s.month.start && x.who === who ? x.ticks : 0), 0);
 
-/** The most this month and this week hold. (A renewal not paid yet holds little, whatever the plan.) */
+/** The most this month holds. (A renewal not paid yet holds little, whatever the plan.) */
 function maxOf(s, now) {
-  const m = s.month, w = Math.round(m.full * PLAN.weekShare), more = extraOf(s), grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
-  return grace ? { month: Math.min(m.max, PLAN.graceMost), week: Math.min(w, PLAN.graceMost) } : { month: m.max + more, week: w + more };
+  const m = s.month, grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
+  return grace ? Math.min(m.max, PLAN.graceMost) : m.max + extraOf(s);
 }
 
 const packsLeft = (s) => s.packs.reduce((a, p) => a + (p.gone ? 0 : p.left), 0);
 const held = (s) => Object.values(s.open).reduce((a, o) => a + (o.quiet ? 0 : o.est), 0);
 
-/** What is left, and what ends first: { left, over, which: "month" | "week" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
+/** What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
 export function room(s, now) {
   roll(s, now);
   const packs = packsLeft(s), on = running(s, now), stopped = s.sub && s.sub.status === "disputed";
   if (stopped) return { left: 0, over: 0, which: "stopped", resetsAt: 0, packs };
   if (on) {
-    const x = maxOf(s, now), m = x.month - s.month.used, w = x.week - s.week.used;
-    // (When both are used up the later of the two resets is the one that matters.)
-    const which = m <= 0 ? "month" : "week";
-    return { left: Math.max(0, Math.min(m, w)) + packs, over: Math.max(0, -Math.min(m, w)), which, resetsAt: which === "month" ? s.month.end : s.week.end, packs };
+    const m = maxOf(s, now) - s.month.used;
+    return { left: Math.max(0, m) + packs, over: Math.max(0, -m), which: "month", resetsAt: s.month.end, packs };
   }
   // (No plan: only packs already paid for are left. `loose` is what work under way when a plan ended has used since.)
   return { left: packs, over: s.loose || 0, which: !s.sub ? "none" : s.sub.status === "past_due" ? "past_due" : "ended", resetsAt: 0, packs };
@@ -119,12 +129,12 @@ export function spend(s, ticks, now, who = "coder", by = "") {
   const keys = Object.keys(s.days).sort();
   for (const k of keys.slice(0, Math.max(0, keys.length - DAYS_KEPT))) delete s.days[k];
 }
-/** `ticks` taken: from what is included first, then the packs, oldest first; what no room is left for stays on the month and the week. */
-function charge(s, ticks, now) {
+/** `ticks` taken: from what is included first, then the packs, oldest first; what no room is left for stays on the month. `side`: "mates" or "coder". */
+function charge(s, ticks, now, side) {
   let c = n(ticks);
   roll(s, now);
-  const on = !!running(s, now), add = (x) => { if (on) { s.month.used += x; s.week.used += x; } else s.loose = (s.loose || 0) + x; };
-  const most = on ? maxOf(s, now) : null, left = on ? Math.max(0, Math.min(most.month - s.month.used, most.week - s.week.used)) : 0;
+  const on = !!running(s, now), add = (x) => { if (on) { s.month.used += x; if (side === "mates") s.month.mates += x; } else s.loose = (s.loose || 0) + x; };
+  const left = on ? Math.max(0, maxOf(s, now) - s.month.used) : 0;
   const inc = Math.min(c, left);
   add(inc); c -= inc;
   for (const p of s.packs) { if (!c) break; if (p.gone) continue; const x = Math.min(p.left, c); p.left -= x; c -= x; }
@@ -133,7 +143,7 @@ function charge(s, ticks, now) {
 
 /** Calls nobody closed: counted at their guess. */
 export function sweep(s, now) {
-  for (const [id, o] of Object.entries(s.open)) if (now - o.at > (o.for || LOST_MS)) { delete s.open[id]; spend(s, o.est, now, o.who, o.by); if (!o.quiet) charge(s, o.est, now); }
+  for (const [id, o] of Object.entries(s.open)) if (now - o.at > (o.for || LOST_MS)) { delete s.open[id]; spend(s, o.est, now, o.who, o.by); if (!o.quiet) charge(s, o.est, now, sideOf(o.who, o.side)); }
   for (const [k, t] of Object.entries(s.turns)) if (now - t.at > LOST_MS) delete s.turns[k];
   const ks = Object.keys(s.turns);
   if (ks.length > TURNS_KEPT) for (const k of ks.sort((a, b) => s.turns[a].at - s.turns[b].at).slice(0, ks.length - TURNS_KEPT)) delete s.turns[k];
@@ -149,13 +159,13 @@ export function stopOf(s, now) {
  * ONE CALL ABOUT TO GO OUT. `turn` names the piece of work it belongs to: work under way when a limit is reached may finish
  * (PLAN.finishMs, finishOver); new work may not start. `quiet`: counted only (plans not switched on).
  * `lasts`: how long it may take, when that is longer than an answer does (a meeting). `by`: the person
- * it is for. `whole`: a dear one (a picture, a video, a call): it starts only when all of its guess is left. → { ok: true } or { ok: false, stop }
+ * it is for. `side`: whose use it is, when `who` doesn't tell (sideOf). `whole`: a dear one (a picture, a video, a call): it starts only when all of its guess is left. → { ok: true } or { ok: false, stop }
  */
-export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0, by = "", whole = false } = {}, now) {
+export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0, by = "", side = "", whole = false } = {}, now) {
   sweep(s, now);
   if (typeof free === "boolean") s.free = free;
   if (s.open[id]) return { ok: true };
-  const put = () => { s.open[id] = { at: now, est: n(est), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(by ? { by: String(by) } : {}), ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
+  const put = () => { s.open[id] = { at: now, est: n(est), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(by ? { by: String(by) } : {}), ...(side === "mates" || side === "coder" ? { side } : {}), ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
   if (quiet || s.free) return put();
   const r = room(s, now), left = r.left - held(s);
   if (whole) return left > 0 && left >= n(est) ? put() : { ok: false, stop: { ...stopOf(s, now), ...(left > 0 ? { short: true } : {}) } };
@@ -171,7 +181,7 @@ export function close(s, { id, ticks } = {}, now) {
   delete s.open[id];
   const c = ticks === null || ticks === undefined ? o.est : n(ticks);
   spend(s, c, now, o.who, o.by);
-  if (!o.quiet) charge(s, c, now);
+  if (!o.quiet) charge(s, c, now, sideOf(o.who, o.side));
   return { ok: true };
 }
 /** May new work start now? (Asked before a message is taken, so a refusal costs nothing and the message stays in the box.) */
@@ -197,10 +207,12 @@ export function due(s, { id, est, free } = {}, now) {
 }
 
 const pct = (a, b) => Math.min(100, Math.max(0, a > 0 ? Math.max(1, Math.floor((a / b) * 100)) : 0));
+/** The month's use as { mates, coder }: each one's percent of what the month holds, adding up to `total`, the percent shown for both. */
+const splitOf = (m, total) => { const mates = m.used > 0 ? Math.min(total, Math.round((total * m.mates) / m.used)) : 0; return { mates, coder: total - mates }; };
 /** What the person's own page is told: percentages and times, never the cost of AI. */
 export function view(s, now) {
   sweep(s, now); roll(s, now);
-  const on = running(s, now), p = s.sub, r = room(s, now), most = on ? maxOf(s, now) : null;
+  const on = running(s, now), p = s.sub, r = room(s, now), used = on ? pct(s.month.used, maxOf(s, now)) : 0;
   const state = s.free ? "free" : on === "past_due" ? "past_due" : on ? on : p ? (p.status === "disputed" || p.status === "refunded" ? p.status : p.status === "past_due" ? "unpaid" : "ended") : "none";
   const packed = s.packs.filter((x) => !x.gone);
   const parts = {};
@@ -209,7 +221,7 @@ export function view(s, now) {
   const all = Object.values(parts).reduce((a, b) => a + b, 0);
   return {
     state,
-    ...(on ? { month: { used: pct(s.month.used, most.month), resetsAt: s.month.end }, week: { used: pct(s.week.used, most.week), resetsAt: s.week.end } } : {}),
+    ...(on ? { month: { used, resetsAt: s.month.end }, split: splitOf(s.month, used) } : {}),
     ...(p ? { plan: p.plan, every: p.every, start: p.start, end: p.end, ...(p.next && on ? { next: p.next } : {}), ...(p.status === "past_due" ? { graceUntil: (p.since || p.start) + PLAN.graceDays * DAY_MS } : {}) } : {}),
     // (Free now, and a plan bought before that is still charged for: the page says so, or nobody would know to cancel it.)
     ...(p && p.plan !== "team" && s.free && ["active", "past_due", "disputed"].includes(p.status) && !p.stops && (p.status !== "active" || on) ? { pays: true } : {}),

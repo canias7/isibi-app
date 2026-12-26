@@ -67,7 +67,7 @@ test("a phone, with plans and teams off: the name, the gear, the photo and Edit 
   }
 });
 
-test("a team's Owner on a computer: seats, Add a seat, the month's use at the bottom, and a long list scrolls over it", skip, async () => {
+test("a team's admin on a computer: seats, Add a seat, the month's use at the bottom, and a long list scrolls over it", skip, async () => {
   const { w, ana, t, spend } = await shop(); await spend("ana", 0.32);
   const o = await open(w, ana, { team: t, height: 800 }), { p } = o; await planned(o);
   assert.equal((await p.innerText("#tmMe")).trim(), "Sunny Shop", "only the team's name under the person's"); assert.equal(await p.locator("#gfTeamNav, #tmSide").count(), 0, "no Team in the sidebar");
@@ -81,19 +81,41 @@ test("a team's Owner on a computer: seats, Add a seat, the month's use at the bo
   assert.ok(g.top >= 0 && g.scrolls && g.foot < 20, JSON.stringify(g)); assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
-test("Mates' and Coder's own parts show once the server tells them apart, and not before", skip, async () => {
-  const { w, ana, t } = await shop(), o = await open(w, ana, { team: t }), { p } = o; await planned(o);
-  await p.click("#gfEmail"); await p.waitForSelector("#acCard .ac-foot"); assert.equal(await p.locator("#acCard .ac-part").count(), 0);
-  const base = await p.evaluate(async () => (await fetch("/api/coder/plan", { headers: { authorization: "Bearer " + (await window.Auth.accessToken()), "x-coder-proof": window.Auth.proof() } })).json()); assert.ok(base.ok && base.month, "the plan's own answer");
-  o.ctl.map = (path) => (path === "/api/coder/plan" ? { body: { ...base, on: true, month: { ...base.month, used: 32 }, split: { mates: 19, coder: 13 } } } : null);
-  await p.reload(); await p.waitForFunction(() => window.gfPlan && window.gfPlan.on() && window.gfPlan.month()); await p.click("#gfEmail"); await p.waitForSelector("#acCard .ac-part");
-  assert.deepEqual(await words(p, "#acCard .ac-part"), ["Mates 19%", "Coder 13%"]); await o.ctx.close();
+test("Mates' and Coder's own parts of the month are under it, as the server counts them; without them only the whole", skip, async () => {
+  const { w, ana, t, spend } = await shop(); await spend("ana", 0.32); const o = await open(w, ana, { team: t }), { p } = o; await planned(o);
+  await p.click("#gfEmail"); await p.waitForSelector("#acCard .ac-part"); assert.deepEqual(await words(p, "#acCard .ac-part"), ["Mates 0%", "Coder 32%"]); assert.doesNotMatch(await p.innerText("#acCard"), /week|today/i);
+  await p.keyboard.press("Escape"); await p.evaluate(() => window.CoderPage.open("plan")); await settled(p); assert.doesNotMatch(await p.innerText(".cd-set-main"), /this week|today/i);
+  const base = await p.evaluate(async () => (await fetch("/api/coder/plan", { headers: { authorization: "Bearer " + (await window.Auth.accessToken()), "x-coder-proof": window.Auth.proof() } })).json()); assert.ok(base.ok && base.month && base.split, "the plan's own answer");
+  o.ctl.map = (path) => (path === "/api/coder/plan" ? { body: { ...base, split: undefined } } : null); await p.reload(); await planned(o); await p.click("#gfEmail"); await p.waitForSelector("#acCard .ac-foot"); assert.equal(await p.locator("#acCard .ac-part").count(), 0); await o.ctx.close();
 });
 
-test("Settings, Team: the Owner's list leads to each part; a Standard seat has no Team and sees only its own row", skip, async () => {
+test("a teammate's row opens their place, read only: for the admin, and for a Premium seat only while the admin's switch is on", skip, async () => {
+  const { w, ana, leo, mia, t, agree, chat } = await shop({ sees: false }); await agree("mia"); await agree("leo"); await chat("mia", "c1", "Menu page", [["Make the menu", "The menu is made."]]);
+  const l = await open(w, leo, { team: t }); await planned(l); await l.p.click("#gfEmail"); await l.p.waitForSelector("#acCard .ac-who"); await l.p.waitForTimeout(800); assert.deepEqual(await words(l.p, "#acCard .ac-who"), ["L Leo Premium"], "his own row alone while it is off");
+  const o = await open(w, ana, { team: t }), { p } = o; await planned(o); await p.evaluate(() => window.CoderPage.open("set-team")); const sw = p.locator('[role="switch"][aria-label="Premium seats can view Standard seats"]'); await sw.waitFor(); assert.equal(await sw.isChecked(), false);
+  await sw.click(); await p.waitForFunction(() => document.querySelector('[data-sw="sees"]').checked); await p.waitForTimeout(500); assert.equal((await ana.get("/team/" + t.id)).d.premiumSees, true); await p.evaluate(() => window.gfTeam.show("team-log")); await o.see("Ana let Premium seats view Standard seats", ".tm-page"); await p.click(".cd-set-back");
+  await p.click("#gfEmail"); await p.click('#acCard .ac-who:has-text("Mia")'); await o.see("Menu page", "#gfSeat"); assert.equal(await p.locator("#acCard").count(), 0); assert.doesNotMatch(await p.innerText("#gfSeat"), /view only/i);
+  await p.click("#gfSeat .gs-back"); assert.equal(await p.locator("#gfSeat").count(), 0); await p.evaluate(() => window.gfTeam.show("team-log")); await o.see("Ana opened the work of Mia", ".tm-page");
+  await agree("mia"); await l.p.reload(); await planned(l); await l.p.click("#gfEmail"); await l.p.waitForSelector('#acCard .ac-who:has-text("Mia")'); assert.deepEqual(await words(l.p, "#acCard .ac-who"), ["L Leo Premium", "M Mia Standard", "S Sam Standard"], "not the admin's");
+  await l.p.click('#acCard .ac-who:has-text("Mia")'); await l.p.waitForSelector("#gfSeat"); await l.ctx.close();
+  // On a phone, from the sheet; and from Personal the team opens first.
+  const s = await open(w, ana, { where: "small" }); await planned(s); await s.p.click("#gfTabYou"); await s.p.click("button.ph-name"); await s.p.click('.ac-sheet [data-tab="team"]'); await s.p.click('.ac-sheet .ac-who:has-text("Mia")'); await s.see("Menu page", "#gfSeat"); assert.equal(await s.p.evaluate(() => window.gfTeam.here()), t.id);
+  assert.deepEqual([...o.errors, ...s.errors], []); await o.ctx.close(); await s.ctx.close();
+});
+
+test("the admin adds the first people with Add a seat, and gets the links that could not be emailed; Edit team keeps a name and a logo", skip, async () => {
+  const { w, ana, t } = await shop(), o = await open(w, ana, { team: t }), { p } = o; await planned(o); w.mailDown = true;
+  await p.click("#gfEmail"); await p.click('#acCard .ac-who:has-text("Add a seat")'); await p.waitForSelector("#tmInv"); await p.fill("#tmInv", "jo@shop.test"); await p.click(".tm-win >> text=Send invite"); await o.see("Copy the link and send it yourself", ".tm-win"); assert.match(await p.inputValue("#tmL0"), /^https:\/\/gofarther\.test\/team-invite/); await p.click(".tm-win >> text=Done");
+  await p.evaluate(() => window.CoderPage.open("set-team")); await p.click('[data-do="rename"]'); await p.setInputFiles("#tmLogoFile", { name: "a.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") }); await p.waitForSelector("#tmLogo img"); await p.fill("#tmOne", "Sunny Bakery"); await p.click(".tm-win >> text=Save"); await p.waitForSelector(".tm-win", { state: "detached" });
+  await p.waitForSelector(".tm-id .ac-logo img"); await o.see("Sunny Bakery", ".tm-id"); const d = (await ana.get("/team/" + t.id)).d; assert.equal(d.name, "Sunny Bakery"); assert.ok(d.logo > 0);
+  await p.click('[data-do="rename"]'); await p.click("#tmLogoNo"); assert.equal(await p.locator("#tmLogo img").count(), 0); await p.click(".tm-win >> text=Save"); await p.waitForSelector(".tm-win", { state: "detached" }); assert.equal((await ana.get("/team/" + t.id)).d.logo, 0);
+  await p.evaluate(() => window.gfTeam.show("team-log")); await o.see("Ana changed the team’s logo", ".tm-page"); await o.see("Ana removed the team’s logo", ".tm-page"); assert.deepEqual(o.errors, []); await o.ctx.close();
+});
+
+test("Settings, Team: the admin's list leads to each part; a Standard seat has no Team and sees only its own row", skip, async () => {
   const { w, ana, mia, t } = await shop(), o = await open(w, ana, { team: t, at: "/settings/team" }), { p } = o; await o.see("Transfer ownership");
   assert.deepEqual((await words(p, ".cd-set-item")).slice(0, 3), ["Team", "Plan and usage", "General"]);
-  for (const [name, see, key] of [["People", "Leo", "team-people"], ["Shared with the team", "Skills", "team-shared"], ["Team permissions", "What Mate may do", "team-perms"], ["Sign-in and security", "Who can read AI chats", "team-security"], ["Activity log", "Who opened which chat", "team-log"]]) {
+  for (const [name, see, key] of [["People", "Leo", "team-people"], ["Shared with the team", "Skills", "team-shared"], ["Team permissions", "What Mate may do", "team-perms"], ["Sign-in and security", "Who can view people’s work", "team-security"], ["Activity log", "Who opened which chat", "team-log"]]) {
     await p.locator(".ac-row", { hasText: name }).click(); await p.waitForFunction((k) => window.CoderPage.cur.hash === k, key); await o.see(see, ".cd-set-main"); assert.deepEqual(await words(p, ".cd-set-item.on"), ["Team"]);
     await p.click(".cd-set-up"); await o.see("Transfer ownership");
   }
@@ -110,7 +132,7 @@ test("a phone with teams on: the name opens Business and Personal; the use sits 
   await p.click("#gfTabYou"); await p.click("button.ph-name"); await o.see("Add a seat", ".ac-sheet"); assert.equal(await p.getAttribute('.ac-sheet [data-tab="team"]', "aria-selected"), "true");
   await p.click('.ac-sheet [data-tab="own"]'); assert.equal(await p.locator(".ac-sheet .ac-who").count(), 1); await p.keyboard.press("Escape"); await p.waitForSelector(".ac-sheet", { state: "detached" }); await o.ctx.close();
   const lone = w.as("zoe"); await lone.post("/profile", { name: "Zoe" });
-  const web = await open(w, lone, { where: "small" }); await planned(web); await web.p.click("#gfTabYou"); await web.p.click("button.ph-name"); await web.p.click('.ac-sheet [data-tab="team"]'); await web.see("Create a team", ".ac-sheet"); assert.match(await web.p.innerText(".ac-sheet .ac-none"), /From \$\d+ a month/); await web.ctx.close();
+  const web = await open(w, lone, { where: "small" }); await planned(web); await web.p.click("#gfTabYou"); await web.p.click("button.ph-name"); await web.p.click('.ac-sheet [data-tab="team"]'); await web.see("Create a team", ".ac-sheet"); assert.match(await web.p.innerText(".ac-sheet .ac-none"), /From \$150 a month, with 2 seats/); await web.ctx.close();
   const app = await open(w, lone, { where: "phone" }); await planned(app); await app.p.click("#gfTabYou"); await app.p.click("button.ph-name"); await app.p.click('.ac-sheet [data-tab="team"]'); await app.see("No team yet", ".ac-sheet"); assert.doesNotMatch(await app.p.innerText("body"), /\$\d/); assert.equal(await app.p.locator(".ac-sheet .ac-none button").count(), 0);
   assert.deepEqual([...web.errors, ...app.errors], []); await app.ctx.close();
 });

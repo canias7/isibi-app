@@ -18,14 +18,15 @@ const run = (name, set, f) => test(name, { skip, timeout: 170000 }, async () => 
 const until = async (f, what, n = 300) => { for (let i = 0; i < n; i++) { const v = await f(); if (v) return v; await sleep(100); } throw new Error("never: " + what); };
 const m = (n) => n + "@shop.example.com", ON = { plans: true, teams: true, messages: true };
 const answered = (a) => /function_call_output/.test(JSON.stringify(a.last));
-const agree = async (p, t) => { const r = await p.post("/team/" + t.id + "/agree", { ver: (await p.get("/team")).d.teams[0].askVer }); assert.equal(r.status, 200); };
+// (Who joined has said yes with it: messages-fakes.mjs. Asked again only when more people can look.)
+const agree = async (p, t) => { const m = (await p.get("/team")).d.teams[0]; if (m.agreed) return; const r = await p.post("/team/" + t.id + "/agree", { ver: m.askVer }); assert.equal(r.status, 200); };
 /** The page looks at the open chat again at once, as when its window is come back to (else every 20 seconds). */
 const look = async (p, sel) => { for (let i = 0; i < 60; i++) { await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); if (await p.locator(sel).first().isVisible()) return; await sleep(500); } throw new Error("the open chat never showed " + sel); };
 
 test("who reads whose chats, by seat and by the addresses themselves; what Mate gave Coder is read as its question, never a private message", async () => {
   const w = talk({}); try {
-    const P = {}, pl = {}; for (const n of ["ana", "tom", "pia", "mia", "leo"]) P[n] = w.as(n); const zoe = w.as("zoe"), t = await w.team(P.ana); pl.ana = t.place;
-    for (const [n, kind] of [["tom", "premium"], ["pia", "premium"], ["mia", "standard"], ["leo", "standard"]]) { pl[n] = (await w.join(t, P.ana, P[n], { kind })).place; if (n !== "leo") await agree(P[n], t); }
+    const P = {}, pl = {}; for (const n of ["ana", "tom", "pia", "mia", "leo"]) P[n] = w.as(n); const zoe = w.as("zoe"), t = await w.team(P.ana); pl.ana = t.place; await P.ana.post("/team/" + t.id + "/set", { premiumSees: true });
+    for (const [n, kind] of [["tom", "premium"], ["pia", "premium"], ["mia", "standard"], ["leo", "standard"]]) { pl[n] = (await w.join(t, P.ana, P[n], { kind, agree: "" })).place; if (n !== "leo") await agree(P[n], t); }
     const put = (k, v) => w.bucket.put(k, JSON.stringify(v)), ver = async (n) => { const x = (await P[n].get("/team")).d.teams[0]; return x.readable; }, V = await ver("mia"); assert.ok(V > 0);
     const chat = async (place, id, meta, events) => { await put("coder/" + place + "/" + id + "/meta.json", { id, title: "Chat", turn: 1, status: "idle", at: 5, ...meta }); await put("coder/" + place + "/" + id + "/events.json", events); };
     const SECRET = "The offer to Kim is 4,200 a month", talkOf = (n) => [{ type: "user", text: "words of " + n }, { type: "done", text: "Fine." }];

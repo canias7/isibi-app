@@ -34,6 +34,9 @@ html[data-theme="dark"] { --ac-bg: #1f1f1f; --ac-side: #242424; --ac-ln: #353535
 .ac-ver { margin: 18px 0 0; text-align: center; font-size: 13px; color: var(--ac-dm); }
 .ac-edit { flex: none; padding: 9px 17px; border: 0; border-radius: 22px; background: var(--ac-pill); color: var(--ac-tx); font: 600 13.5px/1.35 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; } .ac-edit:hover { background: var(--ac-on); }
 .ac-logo { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ac-dk); color: var(--ac-dkt); font: 600 12px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.ac-logo.tm-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.tm-sees .ac-n small { display: block; margin-top: 1px; font-size: 13px; color: var(--ac-dm); } .tm-sees { padding-block: 10px; }
+.tm-edlogo { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 4px 0 18px; }
 .tm-id { display: flex; align-items: center; gap: 16px; margin: 0 0 24px; } .tm-id .ac-logo { width: 64px; height: 64px; font-size: 26px; } .tm-page .tm-id h2 { flex: 1; min-width: 0; margin: 0; font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
 
 /* ── The month's use ── */
@@ -85,3 +88,5 @@ html.ph.ph-use { --ph-tabs: calc(35px + env(safe-area-inset-bottom, 0px) * .5); 
 #acUse { position: absolute; left: 50%; bottom: calc(5px + env(safe-area-inset-bottom, 0px) * .5); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 5px; width: 244px; max-width: 80%; margin: 0; padding: 4px 0; border: 0; background: none; transform: translateX(-50%); color: var(--ac-dm); font: 11.5px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; pointer-events: auto; cursor: pointer; } #acUse .ac-bar { flex: 1 0 100%; height: 4.5px; } #acUse:focus-visible { outline: 2px solid var(--ac-tx); outline-offset: 2px; border-radius: 6px; }
 .ph-veil.is-blur { -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); } .ph-veil .ac-usage { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 18px 20px 20px; border-radius: 28px; background: var(--ac-bg); font-size: 16px; } .ac-usage .ac-use small { font-size: 14px; } .ac-usage .ac-part { min-height: 34px; }
 .ac-uh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 19px; } .ph-veil .ac-usage .ac-dn { display: grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; background: var(--ac-pill); }
+/* A team's logo, or its first letter, in the card, the sheet and on its page (team.js draws it). */
+.ac-logo.tm-av.is-team { border-radius: 50%; } .tm-edlogo .tm-av { width: 76px; height: 76px; border-radius: 50%; font-size: 30px; font-weight: 500; }

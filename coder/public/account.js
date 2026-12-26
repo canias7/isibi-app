@@ -7,7 +7,7 @@
 //   gfAccount.sheet()         Business and Personal, from the bottom of a phone
 //   gfAccount.meter(title)    the month's use as drawn everywhere; '' while plans are off
 //   gfAccount.team()          the team's people and bill as its admin sees them, once asked for; null
-//   gfAccount.openSeat(uid)   somebody else's row was pressed. Nothing opens for now.
+//   gfAccount.openSeat(uid, team)   somebody else's row was pressed: their place, read only (seat-view.js) → '' or what went wrong
 (function () {
   'use strict';
   /** Where people write to for help. Empty: no Contact support row anywhere. */
@@ -100,11 +100,11 @@
     const L = list(); if (!L) return ''; const here = T().here(), P = me(), biz = (tab || (here ? 'team' : 'own')) === 'team', n = (x) => (x ? '<i class="tm-n" aria-label="' + x + ' waiting for you">' + x + '</i>' : ''), asks = L.teams.reduce((a, t) => a + (t.asks || 0), 0);
     const seg = (k, w, on, end) => '<button type="button" role="tab" id="acTab_' + k + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-tab="' + k + '">' + w + (end || '') + '</button>'; let h = '';
     if (biz) {
-      const back = (L.deleted || []).map((t) => who('undo:' + t.id, '<span class="ac-face">' + icon('undo', 18) + '</span>', 'Bring back ' + t.name, 'Until ' + T().day(t.until))).join(''), p = L.prices && L.prices.start, seats = L.prices && Number(L.prices.startSeats);
+      const back = (L.deleted || []).map((t) => who('undo:' + t.id, '<span class="ac-face">' + icon('undo', 18) + '</span>', 'Bring back ' + t.name, 'Until ' + T().day(t.until))).join(''), p = L.prices && L.prices.start, sold = (L.prices && L.prices.seats) || [], seats = L.prices && (Number(L.prices.startSeats) || (sold.reduce((a, x) => a + x.cents, 0) === L.prices.startCents ? sold.length : 0)); // (what it starts with: one seat of each kind)
       h = L.teams.map((t) => {
-        const own = t.role === 'owner' && !t.stop, v = own && seen(t.id), mine = { uid: t.uid, name: t.me || P.name, pic: t.pic, role: t.role, kind: t.kind }; if (own) ask(t.id);
-        const people = v ? v.people : [mine], face = (x) => (t.id === here && x.pic ? T().face(x, 'ac-face') : plain(x.name));
-        return '<section class="ac-team"><h3><span class="ac-logo" aria-hidden="true">' + esc((String(t.name)[0] || '?').toUpperCase()) + '</span><span>' + esc(t.name) + '</span>' + n(t.asks) + '</h3><div class="ac-list">' + people.map((x) => who((x.uid === t.uid ? 'team:' : 'seat:') + t.id + (x.uid === t.uid ? '' : ':' + x.uid), face(x), x.name, SEAT(x), x.uid === t.uid && t.id === here)).join('') +
+        const own = t.role === 'owner' && !t.stop, v = looks(t) && seen(t.id), mine = { uid: t.uid, name: t.me || P.name, pic: t.pic, role: t.role, kind: t.kind }; if (looks(t)) ask(t.id);
+        const people = v ? v.people.filter((x) => own || x.uid === t.uid || x.may) : [mine], face = (x) => (t.id === here && x.pic ? T().face(x, 'ac-face') : plain(x.name));
+        return '<section class="ac-team"><h3>' + T().sign(t, 'ac-logo') + '<span>' + esc(t.name) + '</span>' + n(t.asks) + '</h3><div class="ac-list">' + people.map((x) => who((x.uid === t.uid ? 'team:' : 'seat:') + t.id + (x.uid === t.uid ? '' : ':' + x.uid), face(x), x.name, SEAT(x), x.uid === t.uid && t.id === here)).join('') +
           (own ? who('add:' + t.id, '<span class="ac-face ac-chair">' + CHAIR + '</span>', 'Add a seat', '', false, icon('plus', 20, 2)) : '') + '</div></section>';
       }).join('') || (L.make && !inApp ? missing(CHAIR, 'Create a team', L.free || !p ? 'Work together, with one bill' : 'From ' + p.month + ' a month' + (seats > 0 ? ', with ' + seats + (seats === 1 ? ' seat' : ' seats') : ''), 'create') : missing(CHAIR, 'No team yet', 'A team you join shows here'));
       if (back) h += '<div class="ac-list ac-more">' + back + '</div>'; if (L.teams.length && L.make && !inApp) h += '<button type="button" class="ac-link" data-sw="create">Create a team</button>';
@@ -113,11 +113,19 @@
     return '<div class="ac-tabs" role="tablist" aria-label="Accounts">' + seg('team', 'Business', biz, biz ? '' : n(asks)) + seg('own', 'Personal', !biz) + '</div>' + (said ? '<p class="ac-said" role="alert">' + esc(said) + '</p>' : '') + '<div class="ac-body" role="tabpanel" aria-labelledby="acTab_' + (biz ? 'team' : 'own') + '">' + h + '</div>';
   }
   const again = () => { if (open) open.draw(); if (window.gfPlan && window.gfPlan.look) window.gfPlan.look(); };
+  // ── A TEAMMATE'S PLACE ── for the admin, and a Premium seat where the admin says so; the server decides (`may`).
+  const looks = (t) => !t.stop && (t.role === 'owner' || t.kind !== 'standard'), NEXT = 'gf_seat_next';
+  const openSeat = async (uid) => (window.gfSeat ? window.gfSeat.open(uid) : 'That can’t be opened just now.');
+  /** (Pressed from Personal: the page opened the team first.) */
+  function next() { let x = ''; try { x = sessionStorage.getItem(NEXT) || ''; } catch (e) { return; } if (!x || !list()) return; sessionStorage.removeItem(NEXT); const [id, uid] = x.split(':'); if (id === T().here()) openSeat(uid); }
   /** A press in the tabs or the rows under them. (`o`: the card or the panel they are in.) */
   async function pick(e, o) {
     const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; said = ''; o.draw(); const b = o.box.querySelector('[data-tab="' + tab + '"]'); if (b) b.focus(); return; }
     const b = e.target.closest('[data-sw]'); if (!b || busy) return; const [k, id, uid] = b.dataset.sw.split(':'), L = list(), team = L && L.teams.find((x) => x.id === id);
-    if (k === 'seat') return api.openSeat(uid, id);
+    if (k === 'seat') {
+      if (id !== T().here()) { try { sessionStorage.setItem(NEXT, id + ':' + uid); } catch (x) { /* the team opens, without it */ } }
+      busy = true; said = ''; o.draw(); said = (id === T().here() ? await openSeat(uid) : await T().go(team)) || ''; busy = false; if (said) o.draw(); else o.close(); return;
+    }
     if (k === 'create') { o.close(); return T().business(L.free); } if (k === 'personal') { o.close(); return window.gfPlan && window.gfPlan.show('plans'); }
     if (k === 'add' && id === T().here()) { o.close(); return PAGE().open('team-people'), T().pages.invite(); }
     if ((k === 'team' && id === T().here()) || (k === 'own' && !T().here())) return o.close();
@@ -157,12 +165,12 @@
     if (!b) { b = D.createElement('button'); b.type = 'button'; b.id = 'acUse'; b.onclick = () => { const p = window.gfPhoneUI.panel('ph-sheet ac-usage', 'Usage', '<div class="ac-uh"><b>Usage</b><button type="button" class="ac-dn" aria-label="Close">' + icon('down', 20, 2.2) + '</button></div>' + meter()); p.box.parentNode.classList.add('is-blur'); p.box.querySelector('.ac-dn').onclick = p.close; }; r.append(b); }
     const h = bar(u.used, 'Used this month') + '<span>' + u.used + '% used</span>' + icon('up', 14, 2.2); if (b._h !== h) { b._h = h; b.innerHTML = h; b.setAttribute('aria-label', 'Usage: ' + u.used + '% of this month’s amount is used'); }
   }
-  const look = () => { strip(); draw(); if (open) open.draw(); };
+  const look = () => { next(); strip(); draw(); if (open) open.draw(); };
   ['gf:plan', 'gf-profile', 'resize'].forEach((n) => window.addEventListener(n, look));
 
   const api = window.gfAccount = {
     show, card, sheet, meter, row, group, icon, look, chair: CHAIR, close: () => { if (open) open.close(); },
     team: () => { if (!boss()) return null; const id = T().here(); ask(id); return seen(id); },
-    openSeat() {},
+    openSeat,
   };
 })();

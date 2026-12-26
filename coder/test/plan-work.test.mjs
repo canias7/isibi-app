@@ -18,7 +18,7 @@ import { planEnv, planSpace, member, KEYS } from "./plan-fakes.mjs";
 import { fakeStripe } from "./plan-stripe-fake.mjs";
 
 const plansOnIn = (r, mode = "on") => { Object.assign(r.env, { CODER_PLANS: mode, PLAN_ACCOUNT: planSpace(), XAI_API_KEY: "k", ...KEYS, CODER_USERS: "everyone" }); };
-const burn = async (env, uid = "u1") => { await account(env, uid, "open", { id: "all", est: 1 }); await account(env, uid, "close", { id: "all", ticks: monthOf("pro") }); };
+const burn = async (env, uid = "u1", times = 1) => { await account(env, uid, "open", { id: "all", est: 1 }); await account(env, uid, "close", { id: "all", ticks: monthOf("pro") * times }); };
 
 test("Mate: no plan starts nothing and keeps everything readable; with a plan it works; off, as before", async () => {
   const r = await rig(); try {
@@ -53,8 +53,8 @@ test("Coder's scheduled task at the limit: waits, its history says so once, runs
   } finally { r.stop(); }
 });
 test("the limit's words reach the chat as they are", async () => {
-  const body = await stopAnswer({ which: "week", resetsAt: Date.UTC(2027, 0, 4) }).text(), e = Object.assign(new Error("AI call failed: 402 " + body.slice(0, 160)), { status: 402 });
-  assert.match(apiErrorText(e), /^You've used this week's part of your plan\. It starts again on .+\.$/); assert.doesNotMatch(apiErrorText(e), /API Error|\{/);
+  const body = await stopAnswer({ which: "month", resetsAt: Date.UTC(2027, 0, 4) }).text(), e = Object.assign(new Error("AI call failed: 402 " + body.slice(0, 160)), { status: 402 });
+  assert.match(apiErrorText(e), /^You've used all of this month's plan\. It starts again on .+\.$/); assert.doesNotMatch(apiErrorText(e), /API Error|\{/);
 });
 test("a voice pass: this account's, for two minutes, not to be changed", async () => {
   const env = planEnv("on", { CODER_TOKEN_KEY: "t".repeat(40), CODER_PUBLIC_URL: "https://test.gofarther.dev" }), now = Date.now(), v = await voicePass(env, "u1", "grok-voice-3.0", now);
@@ -67,7 +67,7 @@ test("a talk is counted by the minute, and ends when the plan is used up", async
   const m = talkMeter(env, "u1", { onStop: (w) => { stopped = w; }, now: () => t, timer: () => 1, untimer: () => {} }); assert.equal(await m.start(), null);
   m.said("text"); t = 60_000; await m.roll(); t = 90_000; await m.end(); await m.end();
   assert.equal(env.PLAN_ACCOUNT.of("u1").month.used, Math.round(VOICE_MINUTE * 1.5) + VOICE_TEXT);
-  const n = talkMeter(env, "u1", { onStop: (w) => { stopped = w; }, now: () => t, timer: () => 1, untimer: () => {} }); await n.start(); await burn(env); await n.roll(); assert.match(stopped, /^You've used (all|this week's part) of/);
+  const n = talkMeter(env, "u1", { onStop: (w) => { stopped = w; }, now: () => t, timer: () => 1, untimer: () => {} }); await n.start(); await burn(env, "u1", 2); await n.roll(); assert.match(stopped, /^You've used all of/);
 });
 test("the voice line: handed on both ways, the server's key never sent to the app, closed and counted once", async () => {
   const env = await member(planEnv("on", { CODER_TOKEN_KEY: "t".repeat(40) })), sock = () => { const l = {}; return { sent: [], l, accept() {}, send(x) { this.sent.push(x); }, close(c) { this.closed = c; }, addEventListener(k, f) { (l[k] = l[k] || []).push(f); }, on(k, e) { for (const f of l[k] || []) f(e); } }; };

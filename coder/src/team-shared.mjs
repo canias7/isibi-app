@@ -29,7 +29,7 @@ export const PARTS = [
   { key: "plugins", label: "Plugins people install", hint: "From any marketplace. Skills you share go on working" },
   { key: "custom", label: "Connectors by address", hint: "Ones that aren’t in the list and you didn’t share" },
 ];
-export const TEAM_OFF = "Turned off by your team’s owner.";
+export const TEAM_OFF = "Turned off by your team’s admin.";
 const NONE = Object.freeze({ connectors: [] });
 export const offHere = async (bucket, uid) => (isPlace(uid) ? (await readShared(bucket, teamOf(uid))).off : NONE);
 const sameAt = (a, b) => { const k = (x) => String(x || "").toLowerCase().replace(/\/+$/, ""); return k(a) === k(b); };

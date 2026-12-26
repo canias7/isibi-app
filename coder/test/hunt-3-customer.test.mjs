@@ -20,7 +20,7 @@ const run = (name, fn) => { for (const lists of [true, false]) test(name + (list
 run("the team is paid for again, with a new customer", async (w, lists) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id; await w.join(t, ana, leo); const old = forget(w, lists);
   assert.equal((await ana.get(url + "?fresh=1")).d.state, "ended"); const r = await ana.post(url + "/checkout", { kind: "team", every: "month" }); assert.equal(r.status, 200, JSON.stringify(r.d));
-  const s = w.stripe.sessions.at(-1); assert.notEqual(s.customer, old); w.stripe.pay(s.url); assert.equal((await ana.get(url + "?fresh=1")).d.state, "active"); assert.equal(w.stripe.bill(), 13000); assert.equal((await leo.get(url)).d.works, true);
+  const s = w.stripe.sessions.at(-1); assert.notEqual(s.customer, old); w.stripe.pay(s.url); assert.equal((await ana.get(url + "?fresh=1")).d.state, "active"); assert.equal(w.stripe.bill(), 15000); assert.equal((await leo.get(url)).d.works, true);
   assert.equal(Object.values(w.stripe.customers).filter((c) => c.metadata && c.metadata.team).length, 1, "one new customer");
 });
 run("the team can be deleted, and is erased when its days are over", async (w, lists) => {

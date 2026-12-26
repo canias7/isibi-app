@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlePlan } from "../src/plan-routes.mjs";
-import { closePlan, teamPaid, truth } from "../src/plan-stripe.mjs";
+import { closePlan, endWithCredit, truth } from "../src/plan-stripe.mjs";
 import { teamTruth } from "../src/team-stripe.mjs";
 import { lineDue, lineStart, lineOver } from "../src/plan-lines.mjs";
 import { account, fresh, running, addMonths, open, close, spend, sweep, apply, LOST_MS, LATE_NEWS_MS } from "../src/plan-ledger.mjs";
@@ -51,8 +51,8 @@ test("credit moved to a team is what the entries add up to, for each currency, a
     const r = await t.S.fetch(u, i); if ((t.S.credit || 0) > credit) rows[mine].push({ id: "a", amount: -(t.S.credit - credit), currency: "usd" }, { id: "b", amount: 300, currency: "eur" });
     if (/\/customers\/\w+\?expand/.test(u)) return Response.json({ ...(await r.json()), invoice_credit_balance: { usd: t.S.credit, eur: -300 } }); return r;
   };
-  const o = { to: "cus_team", fetchFn: f }; await assert.rejects(teamPaid(t.env, "u1", o)); cut = false;
-  assert.equal((await teamPaid(t.env, "u1", o)).moved, true); assert.equal((await teamPaid(t.env, "u1", o)).moved, false);
+  const o = { to: "cus_team", fetchFn: f }; await assert.rejects(endWithCredit(t.env, "u1", o)); cut = false;
+  assert.equal((await endWithCredit(t.env, "u1", o)).moved, true); assert.equal((await endWithCredit(t.env, "u1", o)).moved, false);
   assert.deepEqual(rows.cus_team.map((x) => [x.currency, x.amount]), [["usd", -t.S.credit]]); assert.equal(rows[mine].filter((x) => x.currency === "usd").reduce((a, x) => a + x.amount, 0), 0);
 });
 
@@ -65,12 +65,12 @@ test("a payment the bank took back and that is being appealed is still fought ov
 });
 
 test("a meeting booked for later begins only when what it can cost is left, and holds that from then", async () => {
-  const env = await member(planEnv()), now = Date.now(), m = { uid: "u1", id: "m1", kind: "meeting", email: "a@x.test", joinAt: now + 3600_000 }, week = monthOf("pro") * PLAN.weekShare, rec = () => env.PLAN_ACCOUNT.of("u1");
+  const env = await member(planEnv()), now = Date.now(), m = { uid: "u1", id: "m1", kind: "meeting", email: "a@x.test", joinAt: now + 3600_000 }, all = monthOf("pro"), rec = () => env.PLAN_ACCOUNT.of("u1");
   const use = async (n) => { await account(env, "u1", "open", { id: "z" + n, est: 1 }); await account(env, "u1", "close", { id: "z" + n, ticks: n }); };
   assert.equal(await lineStart(env, m, 10_800, now), ""); assert.equal(rec().open["line-m1"].est, 0);
-  await use(week - dollars(0.65)); assert.equal(await lineDue(env, m), "", "exactly enough"); assert.equal(rec().open["line-m1"].est, dollars(0.65));
+  await use(all - dollars(0.65)); assert.equal(await lineDue(env, m), "", "exactly enough"); assert.equal(rec().open["line-m1"].est, dollars(0.65));
   assert.equal((await account(env, "u1", "may")).ok, false, "its place is held"); await lineOver(env, { ...m, cost: 0 });
-  await lineStart(env, { ...m, id: "m2" }, 10_800, now); await use(1); assert.match(await lineDue(env, { ...m, id: "m2" }), /^This needs more than what is left of this week's part/); assert.equal(rec().month.used, week - dollars(0.65) + 1);
+  await lineStart(env, { ...m, id: "m2" }, 10_800, now); await use(1); assert.match(await lineDue(env, { ...m, id: "m2" }), /^This needs more than what is left of this month's plan/); assert.equal(rec().month.used, all - dollars(0.65) + 1);
   // (One not known of is asked about as before; one that can't be asked about goes on.)
   assert.equal(await lineDue(env, { ...m, id: "m3" }), ""); env.PLAN_ACCOUNT.fail = true; assert.equal(await lineDue(env, { ...m, id: "m2" }), "");
 });
@@ -88,7 +88,7 @@ test("the ledger at its limits: late news, lost calls, work that may finish, wha
   let s = mk(); assert.equal(running(s, s.sub.end + LATE_NEWS_MS - 1), "active"); assert.equal(running(s, s.sub.end + LATE_NEWS_MS), "");
   s = mk({ status: "ending" }); assert.equal(running(s, s.sub.end - 1), "ending"); assert.equal(running(s, s.sub.end), "");
   s = mk(); open(s, { id: "a", est: 70 }, now); sweep(s, now + LOST_MS); assert.ok(s.open.a); sweep(s, now + LOST_MS + 1); assert.equal(s.open.a, undefined); assert.equal(s.month.used, 70); close(s, { id: "a", ticks: 9 }, now + LOST_MS + 2); assert.equal(s.month.used, 70, "never twice");
-  const full = (over) => { const x = mk(); open(x, { id: "w", est: 1, turn: "t" }, now); close(x, { id: "w", ticks: monthOf("pro") * PLAN.weekShare + over }, now); return x; };
+  const full = (over) => { const x = mk(); open(x, { id: "w", est: 1, turn: "t" }, now); close(x, { id: "w", ticks: monthOf("pro") + over }, now); return x; };
   assert.equal(open(full(PLAN.finishOver - 1), { id: "b", est: 1, turn: "t" }, now + 1).ok, true); assert.equal(open(full(PLAN.finishOver), { id: "b", est: 1, turn: "t" }, now + 1).ok, false);
   assert.equal(open(full(0), { id: "b", est: 1, turn: "t" }, now + PLAN.finishMs - 1).ok, true); assert.equal(open(full(0), { id: "b", est: 1, turn: "t" }, now + PLAN.finishMs).ok, false); assert.equal(open(full(0), { id: "b", est: 1, turn: "other" }, now + 1).ok, false);
   s = mk(); for (let i = 0; i < 70; i++) spend(s, 1, now + i * DAY); assert.equal(Object.keys(s.days).length, 62);

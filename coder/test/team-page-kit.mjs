@@ -20,20 +20,20 @@ export const browser = async () => (B = B || await chromium.launch({ executableP
 export const done = async () => { if (B) await B.close(); };
 export const shot = async (p, name) => { if (SHOTS) { await p.evaluate(() => { const a = document.activeElement; if (a && !a.closest('.tm-over')) a.blur(); }); await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, name + ".png") }); } };
 
-/** Sunny Shop: Ana owns it, Leo has a Premium seat, Mia and Sam Standard ones; Mia has agreed and written two chats. */
-export async function shop(o = {}) {
+/** Sunny Shop (`sees`: people on Premium seats may open Standard ones): Ana owns it, Leo has a Premium seat, Mia and Sam Standard ones; Mia has agreed and written two chats. */
+export async function shop({ sees = true, ...o } = {}) {
   const w = world({ mail: true, more: { APP_ORIGIN: HOME }, ...o }), who = {};
   for (const [k, name] of [["ana", "Ana"], ["leo", "Leo"], ["mia", "Mia"], ["sam", "Sam"]]) { who[k] = w.as(k); await who[k].post("/profile", { name }); }
   const { ana, leo, mia, sam } = who, t = await w.team(ana);
-  await ana.post("/team/" + t.id + "/set", { more: { on: true } });
+  await ana.post("/team/" + t.id + "/set", { more: { on: true }, ...(sees ? { premiumSees: true } : {}) });
   const at = { ana: t, leo: await w.join(t, ana, leo, { kind: "premium" }), mia: await w.join(t, ana, mia), sam: await w.join(t, ana, sam) };
   const agree = async (k) => who[k].post("/team/" + t.id + "/agree", { ver: (await who[k].get("/team")).d.teams[0].askVer });
-  const chat = async (k, id, title, words, { where = "cloud", status = "idle", read = 1 } = {}) => {
-    const key = "coder/" + at[k].place + "/" + id + "/", now = w.clock(), events = words.flatMap(([a, b]) => [{ at: now, type: "user", text: a }, { at: now, type: "text", text: b }]);
+  const chat = async (k, id, title, words, { where = "cloud", status = "idle", read } = {}) => {
+    if (read === undefined) read = (await team(w.env, t.id, "member", { uid: who[k].id })).person.readVer; const key = "coder/" + at[k].place + "/" + id + "/", now = w.clock(), events = words.flatMap(([a, b]) => [{ at: now, type: "user", text: a }, { at: now, type: "text", text: b }]);
     await w.bucket.put(key + "meta.json", JSON.stringify({ id, name: "shop", repo: "sunny/shop", base: "main", branch: "coder/" + id, title, turn: 1, at: now, createdAt: now, status, mode: "default", where, ...(read && where !== "local" ? { teamRead: read } : {}) })); await w.bucket.put(key + "events.json", JSON.stringify(events));
     await team(w.env, t.id, "did", { place: at[k].place, chat: id, kind: "coder", where }, now);
   };
-  const spend = async (k, share) => { const a = at[k].place, v = (await account(w.env, a, "view")).view; if (!v.month) throw new Error("no month for " + k); const id = "u" + Math.random(), m = { standard: 30, premium: 100, premium_plus: 200 }[k === "leo" || k === "ana" ? "premium" : "standard"]; await account(w.env, a, "open", { id, est: 1, who: "coder" }); await account(w.env, a, "close", { id, ticks: Math.round(m * 1e10 * share) }); };
+  const spend = async (k, share) => { const a = at[k].place, v = (await account(w.env, a, "view")).view; if (!v.month) throw new Error("no month for " + k); const id = "u" + Math.random(), m = { standard: 20, premium: 100 }[k === "leo" || k === "ana" ? "premium" : "standard"]; await account(w.env, a, "open", { id, est: 1, who: "coder" }); await account(w.env, a, "close", { id, ticks: Math.round(m * 1e10 * share) }); };
   return { w, ...who, who, t, at, agree, chat, spend };
 }
 
