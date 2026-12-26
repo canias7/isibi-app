@@ -21,7 +21,7 @@ import { readToken, onePage, matchTypes } from "./coder-artifact-paging.mjs";
 import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress, readFile } from "./coder-artifact-files.mjs";
 import { readShare, roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
 import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
-import { noteWatch, askRoom, touchWatch, answerRoom, stopChatReplies, WATCH_MAX } from "./coder-page-watch.mjs";
+import { noteWatch, dropWatch, askRoom, touchWatch, answerRoom, stopChatReplies, WATCH_MAX } from "./coder-page-watch.mjs";
 import { watchersOf, dropNotices } from "./coder-artifact-share.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
@@ -617,6 +617,7 @@ export async function deletePage(bucket, uid, page) {
   }
   await dropDb(bucket, uid, id);
   await dropFiles(bucket, uid, id);
+  for (const w of await watchersOf(bucket, uid, id)) await dropWatch(bucket, w.uid, w.chat, uid, id).catch(() => {});
   await dropShare(bucket, uid, id); await dropComments(bucket, uid, id); await dropTypedData(bucket, uid, id);
   await setPagePause(bucket, uid, id, false).catch(() => {});
 }

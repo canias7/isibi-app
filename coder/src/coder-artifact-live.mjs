@@ -15,6 +15,7 @@ import { updateJson } from "./coder-store.mjs";
 import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy, readInvites, makeInvite, revokeInvite } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
+import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, rulesOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
 import { readConnectors, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
@@ -379,6 +380,9 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
   if (!page || !role) return { error: "error: no page this account can open has that url (the artifact tool's list gives them)" };
   const op = body.op;
   const threads = await readThreads(bucket, owner, page.id);
+  // (The chat's own list too, 2026-12-26: one it stopped watching still counted there, and one it asked for did not.)
+  if (op === "watch" && (await noteWatch(bucket, uid, chat, owner, page.id, page.title, now)).full) return { error: "error: this chat already watches " + WATCH_MAX + " pages, the most it can. Stop watching one first (unwatch)." };
+  if (op === "unwatch") await dropWatch(bucket, uid, chat, owner, page.id, "", now);
   if (op === "watch" || op === "unwatch") { await watchPage(bucket, owner, page.id, uid, chat, op === "watch"); return { ok: true, text: op === "watch" ? "This chat now watches the page “" + page.title + "”: a new version from elsewhere or a new comment leaves a notice with the next message." : "This chat no longer watches the page “" + page.title + "”." }; }
   if (op === "list") return { ok: true, text: threads.length ? threadsText(threads.filter((t) => body.resolved === true || !t.resolved)) : "No comments on the page “" + page.title + "”." };
   const t = threads.find((x) => x.id === body.thread);
