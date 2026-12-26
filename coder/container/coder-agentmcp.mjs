@@ -516,7 +516,7 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
       } catch (e) {
         const said = String((e && e.message) || e), why = said === "tools/call got no answer" ? "MCP server \"" + name + "\" tool \"" + d.tool + "\" timed out after " + Math.round((callMs || 0) / 1000) + "s" : said;
         // (`unsent`: the call never reached the server, so sending it again cannot run it twice. 2026-12-09.)
-        return { text: "error: " + errText(why, secrets), isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}) };
+        return { text: "error: " + errText(why, secrets), isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}), ...(e && e.status ? { httpStatus: e.status } : {}) };
       } finally { talk.end(ctx); if (ctx.unkill) ctx.unkill(); if (token) progress.delete(token); }
     },
     prompt: async (pname, args) => promptText(await req("prompts/get", { name: pname, arguments: args || {} })),
@@ -697,7 +697,7 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
     const body = JSON.stringify({ jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id }) });
     if (notify) { await fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body }).catch(() => null); return null; }
     const send = (o) => fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: typeof o === "string" ? o : JSON.stringify(o) });
-    const m = await awaitAnswer({ waiting, id, method, ms: ms || timeoutMs, ctx, tell: (o) => { send(o).catch(() => null); }, start: (no) => { send(body).then(async (r) => { if (!r.ok) no(new Error(httpError(method, r.status, await bodyWords(r)))); }, no); } });
+    const m = await awaitAnswer({ waiting, id, method, ms: ms || timeoutMs, ctx, tell: (o) => { send(o).catch(() => null); }, start: (no) => { send(body).then(async (r) => { if (!r.ok) no(Object.assign(new Error(httpError(method, r.status, await bodyWords(r))), { status: r.status })); }, no); } });
     if (m.error) throw rpcError(method, m);
     return m.result;
   };

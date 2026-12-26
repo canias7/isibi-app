@@ -427,8 +427,9 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   /** A tool call refused for its sign-in: the message, and the server marked as needing sign-in. null for any other answer. */
   function authRefused(r, out) {
     if (!out || !out.isError || !(r.row.type === "http" || r.row.type === "sse") || hasAuthHeader(r.row.config) || r.row.config.headersHelper) return null;
-    const t = String(out.text || ""), seen = seenOf(r.row.key);
-    const why = /HTTP 403\b/.test(t) && seen.scope ? morePermsWhy(r.row, seen.scope.scope) : /HTTP 401\b/.test(t) ? signAgainWhy(r.row.name) : "";
+    const seen = seenOf(r.row.key);
+    // (The refusal of the request itself, not a tool's own words about one. 2026-12-26.)
+    const why = out.httpStatus === 403 && seen.scope ? morePermsWhy(r.row, seen.scope.scope) : out.httpStatus === 401 ? signAgainWhy(r.row.name) : "";
     if (!why) return null;
     r.auth = true; r.error = why;
     return { text: "error: " + why, isError: true };
