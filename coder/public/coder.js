@@ -9393,11 +9393,13 @@
       const fr = new FileReader();
       img.onload = () => {
         const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        let type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); // (never 0: a very thin one went out empty)
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+        // (WHAT IS CLEAR STAYS CLEAR, 2026-12-26: as a JPEG it turned black, and black words on it could not be read. White when it must be a JPEG.)
+        const clear = () => { const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return true; return false; };
+        let type = file.type === 'image/png' || (/webp|gif/.test(file.type) && clear()) ? 'image/png' : 'image/jpeg';
         let url = c.toDataURL(type, 0.85);
-        if (url.length > 1_900_000) { type = 'image/jpeg'; url = c.toDataURL(type, 0.7); }
+        if (url.length > 1_900_000) { type = 'image/jpeg'; g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); url = c.toDataURL(type, 0.7); }
         done(url.length > 1_990_000 ? { error: 'size' } : { type, url, data: url.split(',')[1] });
       };
       img.onerror = () => done({ error: 'decode' });
