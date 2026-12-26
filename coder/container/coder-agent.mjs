@@ -529,11 +529,13 @@ export function aboutToAct(text) {
   return "";
 }
 /** GLOOPY'S HELPERS (2026-11-09): at most 4 at once, 8 in one message; each up to 15 steps and 5 minutes; each answer up to 6,000 characters. */
+/** The most of one browser step's answer that Mate is given: a page's outline, its frames and what else came of the step. */
+export const BROWSER_SAID_MAX = 20_000;
 export const HELPERS_MAX = 4, HELPERS_PER_TURN = 8, HELPER_ROUNDS = 15, HELPER_MS = 5 * 60 * 1000, HELPER_ANSWER_MAX = 6000;
 /** GLOOPY'S BROWSER STEP in the chat (2026-11-09): the verb from its action; once done the chat shows what it did ("Clicked “Go”"). */
 // While a step runs, never the element's number ("Typing into f2e23" in the live test, 2026-11-10), nor what it types
 // (a refused step keeps its row): "Typing", "Clicking"; once done, its own words replace this ("Typed “pizza” into “Search”").
-export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at", click: "Clicked", hover: "Hovered", type: "Typed", press: "Pressed", select: "Chose", scroll: "Scrolled", back: "Went back", screenshot: "Took a screenshot of", upload: "Uploaded" })[a.action] || "Used the browser", label: (a) => String(a.action === "open" ? a.url || "" : a.action === "look" || a.action === "screenshot" ? "the page" : a.action === "press" ? a.key || "" : a.action === "scroll" ? (a.direction === "up" ? "up" : "down") : a.action === "upload" ? String(a.path || "").split("/").pop() : "") };
+export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at", click: "Clicked", hover: "Hovered", type: "Typed", press: "Pressed", select: "Chose", scroll: "Scrolled", back: "Went back", screenshot: "Took a screenshot of", upload: "Uploaded" })[a.action] || "Used the browser", label: (a) => String(a.action === "open" ? a.url || "" : a.action === "look" || a.action === "screenshot" ? "the page" : a.action === "press" ? a.key || "" : a.action === "select" ? (a.option ? "“" + String(a.option) + "”" : "") : a.action === "scroll" ? (a.direction === "up" ? "up" : "down") : a.action === "upload" ? String(a.path || "").split("/").pop() : "") };
 
 /**
  * @-MENTIONED FILES GO INTO THE MESSAGE (the owner, 2026-11-08: "add all of that"), like Claude Code's @: it "includes
@@ -5442,6 +5444,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // result is given at a later step when it has come (deliverDetached). `deps.queuedWaiting()`: whether a message waits.
   const detached = [];
   const DETACH = Symbol("detach");
+  /** `p`, or STOP_SEEN when Mate's Stop comes first (a helper's too: its job is the same one). */
+  const orStopped = (p) => {
+    if (typeof deps.stopped !== "function") return p;
+    let look = null;
+    return Promise.race([p, new Promise((ok) => { let busy = false; look = setInterval(async () => { if (busy) return; busy = true; if (await stopped()) ok(STOP_SEEN); busy = false; }, STOP_POLL_MS); })]).finally(() => clearInterval(look));
+  };
   const raceNow = async (id, name, p0, shape) => {
     // (MATE'S STOP ENDS A PAGE OR A SEARCH IT WAITS FOR, 2026-12-26: it had waited for the answer, up to minutes, before it stopped.)
     let look = null;
@@ -9696,6 +9704,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const want = secretAsk(c.args);
         if (want.error) { reply(want.error); continue; }
         const host = want.host;
+        // (Mate's too, 2026-12-26: a card for a site no key is ever sent to asked the owner for one in vain.)
+        if (offered && neverKeyWhy(host)) { reply("not asked: a saved key is never sent to " + host + ", so one would not help. Use the owner's connected app for it when there is one, or your browser, where they can sign in."); continue; }
         const card = { type: "secret", host, reason: want.reason, name: want.name, header: want.header, prefix: want.prefix, kind: want.kind };
         // GLOOPY'S CARD (2026-11-09, Grok Bot's secret card, in its own words): the turn ends here, and the owner's next message
         // says whether they saved the key.
@@ -10019,7 +10029,11 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         }
         if (placing) { const p = await buying.place(placing.id, orderKind); if (p.no) { no(p.no); continue; } }
         let r;
-        try { r = await hub.act(act); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700) + (placing ? buying.UNSURE : "")); continue; }
+        // (THE OWNER'S STOP ENDS A STEP THAT WAITS FOR ITS PAGE, 2026-12-26: it had waited for a slow page first, half a minute and more. Never the
+        // press that places an order: how that went is always written down.)
+        const halt = new AbortController();
+        try { r = await (placing ? hub.act(act) : orStopped(hub.act(act, undefined, { signal: halt.signal }))); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700) + (placing ? buying.UNSURE : "")); continue; }
+        if (r === STOP_SEEN) { halt.abort(); emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look at the page before doing it again"); }
         // (IT LANDED ON A SITE SET TO NEVER (2026-12-25), by Back, a link that moved on or a page's own doing: nothing of it is shown to Mate.)
         const landed = sites.length ? siteFor(sites, hostOf(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "")) : null;
         if (landed && landed.mode === "deny") { no("this led to " + landed.host + ", which the owner's settings say never to use (Sites: Never), so what it shows is kept from you. Go on from there only with back, or open another site; don't look for a copy of the page."); continue; }
@@ -10043,7 +10057,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (dlMode === "ask" && !asHelper && !subagent && !localGloopy && !denied.has(step)) {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step, ...(r.thumb ? { thumbs: [r.thumb] } : {}) });
-            reply(capOutput(String(r.text)) + "\n\nWaiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message. If they allow it, download it again.");
+            reply(capOutput(String(r.text), BROWSER_SAID_MAX) + "\n\nWaiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message. If they allow it, download it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
             emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: "Your Permissions page says to ask first." });
             approvalRequest = { id, kind: "tool", step, site: "", url: "", tool: { key: dl.key, grant: "tool:t_download" } };
@@ -10053,7 +10067,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         else if (Array.isArray(r.given)) for (const g of r.given) r.text = String(r.text || "") + "\n\n" + await g.save(); // (on the person's own computer: the app keeps it)
         // A screenshot asked for, and downloads, put in the work folder (fixes 1 and 2).
         const kept = await keepFromBrowser(deps, r, now(), zone);
-        const out = capOutput(String(r.text || ""));
+        // (The whole outline: cut to a command's length, a page lost the middle of it, buttons and all. 2026-12-26.)
+        const out = capOutput(String(r.text || ""), BROWSER_SAID_MAX);
         const told = kept.length ? "\n\n" + kept.join("\n") : "";
         if (r.shot) roundPics.push({ path: "the browser", urls: ["data:image/jpeg;base64," + r.shot] });
         if (r.thumb) { const at = (/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1] || ""; const last = turnShots[turnShots.length - 1]; if (last && last.at === at) last.thumb = r.thumb; else turnShots.push({ at, thumb: r.thumb }); }
@@ -10182,10 +10197,14 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (!site) { no("error: that password field has no web address of its own (it is in a frame that belongs to no site): open the site's own sign-up page"); continue; }
           if (conf && conf.frameHost !== site) { no("error: confirm_ref is on another site than the new password field (" + site + "): give the confirm field of the same form"); continue; }
           if (cur && (!cur.element || !cur.element.password || cur.frameHost !== site || currentRef === newRef)) { no("error: current_password_ref is not a password field of the same form: give the field that asks for the password they have now, or leave it out"); continue; }
+          // (The site's own limits, 2026-12-26: a password longer than its box was cut by the box, and the Vault kept one that didn't open the account.)
+          const most = Math.min(...[field, conf].map((x) => Number(x && x.element && x.element.most) || Infinity)), asked0 = args.length === undefined ? 20 : Number(args.length);
+          if (!(asked0 >= 12 && asked0 <= 64)) { no("error: length is a number from 12 to 64 (leave it out for 20). If the site wants a shorter one, use handoff for the owner to choose a password there."); continue; }
+          if (most < 12) { no("not done: that field takes at most " + most + " characters, and a password made here has at least 12. Use handoff for the owner to choose one there."); continue; }
           const username = plain(scrub(String(args.username || ""))).slice(0, 500);
           if (!username) { no("error: give username: the email or username the new account uses (what you typed in the form), so the owner's Vault keeps the login under it"); continue; }
           let r = null;
-          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef } : {}), length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
+          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef } : {}), length: Math.min(asked0, most), symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
           if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Mate's computer could not do it") + "). Look at the page again."); continue; }
           if (currentRef) {
             emit({ type: "result", id: c.id, code: 0, output: "Made a new password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a new password for " + site + " and saved it to your Vault" });
@@ -10204,6 +10223,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // The site the password goes to: the password field's own (a sign-in box framed in from another site is that site's).
         const site = String(pass.frameHost || "");
         if (!site) { no("error: that password field has no web address of its own (it is in a frame that belongs to no site), so it can't be filled in: open the site's own sign-in page"); continue; }
+        if (user && (!user.element || user.element.password || userRef === passRef || (user.element.tag && !["input", "textarea"].includes(user.element.tag)) || /^(checkbox|radio|file|hidden|submit|button|reset|image|range|color)$/.test(String(user.element.type || "")))) { no("error: username_ref is not a field to type a username in: give the number of the page's username or email field, or leave it out"); continue; }
         if (user && user.frameHost !== site) { no("error: username_ref is on another site than the password field (" + site + "): give the username field of the same sign-in form"); continue; }
         // A LOGIN THE OWNER SAVED for this site (2026-11-09; Grok Bot's Vault): typed in by Coder's service, with no card,
         // while the owner's settings allow it; if it does not work, the card as below. SEVERAL ACCOUNTS ON ONE SITE
@@ -10547,6 +10567,10 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!helper || typeof helper.system !== "string" || !Array.isArray(helper.tools)) { no("error: helpers are not available here"); continue; }
         if (!list.length || (Array.isArray(args.tasks) && args.tasks.length > HELPERS_MAX)) { no("error: give tasks: 1 to " + HELPERS_MAX + ", each with a name and a task"); continue; }
+        // (Said, not passed over: a part with no task was left out, and a long one cut, without a word of it. 2026-12-26.)
+        const empty = args.tasks.findIndex((t) => !String((t && t.task) || "").trim()), long = args.tasks.findIndex((t) => String((t && t.task) || "").trim().length > 4000);
+        if (empty >= 0) { no("error: part " + (empty + 1) + " of tasks has no task: give each a name and a task (what to find out and report back)"); continue; }
+        if (long >= 0) { no("error: the task of part " + (long + 1) + " is over 4,000 characters: shorten it, or put the details in a file in your work folder and name it in the task"); continue; }
         if (helpersUsed + list.length > HELPERS_PER_TURN) { no("error: at most " + HELPERS_PER_TURN + " helpers in one message: do the rest yourself"); continue; }
         if (await stopped()) { reply("stopped by the owner"); emit({ type: "stopped" }); return end("stopped"); }
         const first = helpersUsed;
@@ -10886,6 +10910,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!task) { no("error: give task: what the owner should do in your browser, in a few words"); continue; }
         let where;
         try { where = await hub.describe(""); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+        // (With no page open there is nothing to take over: the card named no site, and the owner found a blank page. 2026-12-26.)
+        if (!where.host && /^(?:about:blank)?$/.test(String(where.url || ""))) { no("error: no page is open in your browser: open the site first, go to the step the owner should do, then hand it over"); continue; }
         const id = "ho" + Math.random().toString(36).slice(2, 10);
         const site = where.host || "";
         if (localGloopy) {

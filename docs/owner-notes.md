@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mate's tools checked, fifth and last part: browser, sign-in, passwords and helpers
+
+About 25 problems fixed. The main ones:
+
+- **Stop** during a slow page ends the chat in about a second. It had said "working" until the page was done.
+- **A page that freezes** no longer blocks every step after it: Mate says so and can go to another site.
+- **Long pages:** Mate sees what is on the screen. The middle of a long page had been cut out of what it reads.
+- **Forms:** lists, dates and numbers are filled in as a person would, and a field that can't be filled says why.
+- **A password Mate makes** fits the site's limit. It could be cut by the site and the wrong one saved.
+- **Vault:** the same contact twice is kept once, and a full Vault says so. It had dropped the oldest without a word.
+- **On the person's own computer** Mate's browser scrolls, picks from lists, sets dates and uploads as it does in the cloud, and never types into a card or password field.
+
+Tests: `mate-tools-B-1226` to `B4` in `coder/test/`, `mate-pane-1226` in `coder/desktop/test/`. Left as it is: on the person's own computer a file can't be uploaded into a form inside a frame; Mate says so.
+
 ## 2026-12-26: Four of the Mates' screens, as drawn
 
 - **The side menu on a phone.** The two-lines button slides the page to the right, with a round edge, and the menu shows beside it; a tap on the page, a swipe or Escape puts it back. At the top the gofarther logo and a black +, then the first Mate beside a search bar, then the Mates. At the bottom only the account: a person's own picture and name, or a team's first letter and name with the person's name small under it. Schedule, Plugins, Permissions, Team, Settings and the way to another account open from there, in today's plain look, until their own page is drawn. Coder's menu slides the same way and holds what it did.

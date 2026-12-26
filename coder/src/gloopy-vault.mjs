@@ -361,13 +361,17 @@ const writeContacts = (env, bucket, uid, list, ver) => keepBox(env, bucket, cont
 /** What the page and Gloopy see of them: all of it (contact info is not a secret). */
 export const contactList = (list) => list.map((x) => ({ ...x }));
 
-/** A contact entry kept (a new one; the oldest goes past CONTACTS_MAX). { item } or { error }. */
+/** A contact entry kept: a new one, or the same one it has already. { item } or { error } (full: until 2026-12-26 the oldest went, unsaid). */
 export const saveContact = (env, bucket, uid, body, now = Date.now()) => changing(async (ver) => {
   const ok = checkContact(body);
   if (ok.error) return { error: ok.error };
   const nick = cleanNickname(body && body.nickname), h = cleanHint(body && body.hint);
   const item = { id: "p" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...ok.contact, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), at: now };
-  await writeContacts(env, bucket, uid, [...(await readContacts(env, bucket, uid, ver)), item].slice(-CONTACTS_MAX), ver);
+  const all = await readContacts(env, bucket, uid, ver), bare = ({ id: _i, at: _a, ...x }) => JSON.stringify(Object.entries(x).sort());
+  const same = all.find((x) => bare(x) === bare(item));
+  if (same) return { item: same };
+  if (all.length >= CONTACTS_MAX) return { error: "You already have " + CONTACTS_MAX + " contact entries, the most there can be. Remove or change one first." };
+  await writeContacts(env, bucket, uid, [...all, item], ver);
   return { item };
 });
 

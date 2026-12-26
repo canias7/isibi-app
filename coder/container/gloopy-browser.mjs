@@ -32,7 +32,7 @@ import { addFrame, buildGif, GIF_TICK_MS } from "./coder-gif.mjs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 // HOVER (owner, 2026-11-12: "yes do both"): the mouse over an element, for what shows only then (a menu, a tooltip, a
 // picture's caption), without clicking. Found live: with no hover step, Gloopy clicked pictures to read their hover names,
@@ -69,8 +69,51 @@ export function fileNameOf(raw, fallback = "download") {
   return fitName(s) || fallback;
 }
 /** The most of a page's outline one answer carries (a big page's goes on past it; the screenshot shows what is in view). */
-export const OUTLINE_MAX = 20000;
+/** (What the turn passes on of one answer is a little more than this: longer ones lost their middle on the way. 2026-12-26.) */
+export const OUTLINE_MAX = 10500;
 export const VIEW = Object.freeze({ width: 1280, height: 800 });
+/**
+ * A LONG PAGE'S OUTLINE (2026-12-26): it always began at the top, so what is past OUTLINE_MAX could be seen on the picture, but had no
+ * number to click, however far Mate scrolled. `text`: the outline with each element's box (Playwright's `boxes`, a frame's own inside
+ * it). Kept: what is in view, with what it is in; then what comes after it, then what is before, up to `max`. Lines left out are said.
+ */
+export function outlineInView(text, { max = OUTLINE_MAX, width = VIEW.width, height = VIEW.height } = {}) {
+  const BOX = / \[box=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\]/, lines = String(text).split("\n"), rows = [], up = [];
+  for (const line of lines) {
+    const depth = /^ */.exec(line)[0].length;
+    while (up.length && up[up.length - 1].depth >= depth) up.pop();
+    const parent = up[up.length - 1] || null, m = BOX.exec(line.replace(/"(?:[^"\\]|\\.)*"/g, (q) => "_".repeat(q.length)));
+    const at = parent ? parent.inner : { x: 0, y: 0, x2: width, y2: height };
+    // (Words, and a closed list's choices, have no box of their own: they go with what they are in.)
+    let box = null;
+    if (m && (Number(m[3]) || Number(m[4]))) { const x = at.x + Number(m[1]), y = at.y + Number(m[2]); box = { x, y, x2: x + Number(m[3]), y2: y + Number(m[4]) }; }
+    const seen = !!box && box.y2 > Math.max(0, at.y) && box.y < Math.min(height, at.y2) && box.x2 > Math.max(0, at.x) && box.x < Math.min(width, at.x2);
+    const row = { depth, parent, box, seen, i: rows.length, text: m ? line.slice(0, m.index) + line.slice(m.index + m[0].length) : line, on: false };
+    row.inner = box && /^ *- iframe\b/.test(line) ? { x: box.x, y: box.y, x2: Math.min(at.x2, box.x2), y2: Math.min(at.y2, box.y2) } : at;
+    rows.push(row); up.push(row);
+  }
+  const holds = new Set(rows.filter((r) => r.box && r.parent).map((r) => r.parent)), tall = (r) => r.box && r.box.y2 - r.box.y > height * 1.5;
+  let left = max, short = false;
+  const keep = (r) => { const need = []; for (let p = r; p && !p.on; p = p.parent) need.push(p); const n = need.reduce((k, x) => k + x.text.length + 1, 0); if (n > left) { short = true; return false; } left -= n; for (const x of need) x.on = true; return true; };
+  // (What only holds other things says nothing by itself: it comes with the first of them that is in view.)
+  const main = rows.filter((r) => (r.box ? r.seen && !holds.has(r) : r.parent && r.parent.seen && !(tall(r.parent) && holds.has(r.parent))));
+  if (!main.length) return "";
+  for (const r of main) if (!keep(r)) break;
+  const mid = main[Math.floor(main.length / 2)].i;
+  if (!short) for (let i = mid; i < rows.length; i++) if (!keep(rows[i])) break;
+  // (From the middle back up; a line that no longer fits ends it, so there is one gap and not many.)
+  if (left > 200) for (let i = mid; i >= 0; i--) if (!keep(rows[i])) break;
+  // (One line between two that are kept is no gap: it is the words of a row whose button is in view.)
+  rows.forEach((r, i) => { if (!r.on && r.parent && r.parent.on && r.text.length < 300 && i && rows[i - 1].on && rows[i + 1] && rows[i + 1].on) r.on = true; });
+  const out = [];
+  for (let i = 0, gap = 0; i <= rows.length; i++) {
+    if (rows[i] && !rows[i].on) { gap++; continue; }
+    if (gap) out.push((rows[i] ? " ".repeat(rows[i].depth) : "") + "[" + gap + (gap === 1 ? " line" : " lines") + " of the page left out here: scroll to " + (i > mid ? "see what is below" : "see what is above") + "]");
+    gap = 0;
+    if (rows[i]) out.push(rows[i].text);
+  }
+  return out.join("\n");
+}
 /** Coder's resize_window: the sizes its browser's window may have (2026-11-30). */
 export const VIEW_MIN = Object.freeze({ width: 320, height: 240 }), VIEW_MAX = Object.freeze({ width: 2560, height: 1600 });
 /** What Coder is told on a sign-in page or a captcha (2026-11-30; Claude in Chrome stops and asks the user at these). */
@@ -78,6 +121,11 @@ export const LOGIN_NOTE = "This page asks to sign in. You never type passwords: 
 export const CAPTCHA_NOTE = "This page shows a CAPTCHA (a check that a person is there). You never solve those: ask the owner to do it themselves (Take over in the Browser window), and go on once they hand it back.";
 /** How long one action may take, how long the browser may take to start, and after how long unused it closes itself. */
 export const ACT_MS = 45_000, START_MS = 30_000, IDLE_MS = 30 * 60 * 1000;
+/** A PAGE THAT STOPS ANSWERING (2026-12-26): how long a look at whether it does may take, and the most one step may (under ACT_MS). */
+const ALIVE_MS = 4000, STEP_MS = 38_000;
+export const FROZEN = "the page has stopped answering (it is busy, or stuck). Wait a moment and look again, or open its address again: that starts it afresh, without what was typed in it.";
+export const CRASHED = "the page stopped working and was closed, with what was typed in it: open its address again";
+const within = (p, ms, otherwise) => { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(otherwise), ms); })]).finally(() => clearTimeout(t)); };
 const SETTLE_MS = 800;
 /** Keys the browser presses: one key, with Control, Shift, Alt or Meta held if asked ("Control+A"). */
 export const KEY_RE = /^(?:(?:Control|Shift|Alt|Meta)\+){0,3}(?:[A-Za-z0-9]|Enter|Escape|Tab|Backspace|Delete|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|F[1-9]|F1[0-2])$/;
@@ -267,10 +315,20 @@ export function plainError(e, ask) {
   const gone = /No node found|resolved to 0 elements|strict mode violation|no element for that number/i.test(m) || (/Timeout \d+ms exceeded/.test(first) && /waiting for locator\('aria-ref=/.test(m) && !/locator resolved to/.test(m));
   if (gone && ask.ref) return "the page changed since your last look: there is no " + ask.ref + " on it now. Look again (action look) and use a number from the new outline.";
   if (/intercepts pointer events/.test(m)) return "something on the page is in front of that element, so it could not be clicked: close what covers it (a pop-up, a cookie banner, a menu), scroll, or look again.";
+  if (/(?:Page|Target) crashed/i.test(first)) return CRASHED + ".";
+  if (/Timeout \d+ms exceeded/.test(first) && ask.ref) {
+    if (/element is not enabled/.test(m)) return "that is switched off on the page (disabled) for now: most often something else has to be filled in or chosen first.";
+    if (/element is not editable/.test(m)) return "that field is read-only: nothing can be typed in it. If it opens a calendar or a list, click it and choose there.";
+  }
+  if (/Malformed value/.test(first)) return "that field takes only its own form of writing: a date as 2026-12-31, a time as 14:30, a month as 2026-12, a date and time as 2026-12-31T14:30, a colour as #1a2b3c. Nothing was typed.";
+  if (/Cannot type text into input\[type=number\]/.test(first)) return "that field takes only a number, in digits. Nothing was typed.";
+  if (/Input of type "(?:checkbox|radio)" cannot be filled/.test(first)) return "that is a box to tick, not one to type in: use click.";
+  if (/Element is not an <input>|cannot be filled/.test(first)) return "that is not a field to type in. Give the field's own number from the outline.";
   if (/Timeout \d+ms exceeded/.test(first)) return (ask.action === "open" || ask.action === "back" ? "the page took too long to load" : "the element did not respond in time (it may be hidden or covered: look again, scroll, or close what covers it)") + ".";
   if (/net::ERR_NAME_NOT_RESOLVED/.test(m)) return "no site has that address (the name could not be found).";
+  if (/net::ERR_ABORTED/.test(m)) return "the site gave no page for that address, so the browser is still on the page before.";
   if (/net::ERR_/.test(m)) return "the page could not be loaded (" + (/(net::ERR_[A-Z_]+)/.exec(m) || [])[1] + ").";
-  return m.split("\n")[0].slice(0, 400);
+  return first.replace(/^(?:locator|page|frame|elementHandle|keyboard|mouse)\.\w+: (?:Error: )?/, "").slice(0, 700);
 }
 
 /**
@@ -353,11 +411,12 @@ export async function serve(dir) {
   // lanes are tabs of this one browser, so the owner's sign-ins are theirs too.
   // DOWNLOADS (fix 2), per lane: the ones going, the ones done (waiting to be handed over) and what to say about the others.
   // `key`: a page of the lane waiting for the owner's security key (see keyAsked); `keyNote`: a helper's page asked for one.
-  const laneState = () => ({ dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "", gif: null });
+  const laneState = () => ({ crashed: false, notes: [], dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "", gif: null });
   const L0 = Object.assign(laneState(), { id: 0 });
   Object.defineProperty(L0, "page", { get: () => page, set: (p) => { page = p; } });
   const lanes = new Map();
-  const laneOf = (p) => (p === page ? L0 : [...lanes.values()].find((L) => L.page === p) || null);
+  const laneOf = (p) => (p === page ? L0 : [...lanes.values()].find((L) => L.page === p || (L.pages && L.pages.has(p))) || null);
+  const titleOf = (p) => within(p.title().catch(() => ""), 2000, "");
   // GLOOPY'S TABS (owner, 2026-11-12: "yes build all four"; Grok Bot's live view is the whole computer, a real browser with
   // its tabs): every open tab that is not a helper's, each with its own number; Gloopy's is `page`. Listed in the live
   // view when there is more than one (a site's new tab, or one the owner opened).
@@ -365,11 +424,14 @@ export async function serve(dir) {
   let tabSeq = 0;
   const tabId = (p) => { if (!tabIds.has(p)) tabIds.set(p, ++tabSeq); return tabIds.get(p); };
   const mainTabs = () => ctx.pages().filter((p) => !p.isClosed() && ![...lanes.values()].some((L) => L.page === p || (L.pages && L.pages.has(p))));
-  const newestTab = (but) => mainTabs().filter((p) => p !== but).sort((a, b) => tabId(b) - tabId(a))[0] || null;
+  // (The tab a tab was opened from: where Mate goes back to when it closes. 2026-12-26: it went to the newest one.)
+  const cameFrom = new WeakMap();
+  const newestTab = (but) => { const from = cameFrom.get(but); return from && mainTabs().includes(from) ? from : lastTab(but); };
+  const lastTab = (but) => mainTabs().filter((p) => p !== but).sort((a, b) => tabId(b) - tabId(a))[0] || null;
   const tabsNow = async () => {
     const list = mainTabs();
     if (list.length < 2) return null;
-    return Promise.all(list.slice(0, TABS_MAX).map(async (p) => ({ id: tabId(p), title: (await p.title().catch(() => "")).slice(0, 120), url: p.url().slice(0, 500), ...(p === page ? { on: true } : {}) })));
+    return Promise.all(list.slice(0, TABS_MAX).map(async (p) => ({ id: tabId(p), title: (await titleOf(p)).slice(0, 120), url: p.url().slice(0, 500), ...(p === page ? { on: true } : {}) })));
   };
   const laneOpen = (k) => {
     const L = Object.assign(laneState(), { id: k, page: null, pages: new Set() });
@@ -413,7 +475,7 @@ export async function serve(dir) {
       L0.key = null;
       k.done({ error: "NotAllowedError", message: "The owner chose not to use their security key." });
       await settle(L0);
-      return { skipped: true, title: await page.title().catch(() => ""), url: page.url() };
+      return { skipped: true, title: await titleOf(page), url: page.url() };
     }
     const c = keyAnswerOf(x.credential, k);
     L0.key = null;
@@ -421,19 +483,24 @@ export async function serve(dir) {
     await settle(L0);
     lastAct = { at: Date.now(), did: "Signed in to " + k.site + " with the owner's security key" };
     wakeSoon();
-    return { ok: true, title: await page.title().catch(() => ""), url: page.url() };
+    return { ok: true, title: await titleOf(page), url: page.url() };
   };
   const keyNow = () => (L0.key ? { key: { site: L0.key.site, origin: L0.key.origin, request: L0.key.request } } : {});
   // The helpers' tabs, for the owner's live view: which there are, and where each is.
-  const lanesNow = () => Promise.all([...lanes.values()].filter((L) => L.page && !L.page.isClosed()).map(async (L) => ({ id: L.id, url: L.page.url(), title: await L.page.title().catch(() => "") })));
+  const lanesNow = () => Promise.all([...lanes.values()].filter((L) => L.page && !L.page.isClosed()).map(async (L) => ({ id: L.id, url: L.page.url(), title: await titleOf(L.page) })));
   const dl = L0.dl;
   const sizeNow = () => {
     let n = 0;
     try { for (const f of readdirSync(dlDir)) { try { n += lstatSync(join(dlDir, f)).size; } catch { /* gone */ } } } catch { /* no folder */ }
     return n - [L0, ...lanes.values()].reduce((sum, L) => sum + L.dl.ready.reduce((k, r) => k + r.size, 0), 0);
   };
+  const lastFile = new WeakMap(); // page → when it last gave a file
   const onDownload = (d) => {
-    const dl = (laneOf(d.page()) || L0).dl;
+    // (A link that opens a new tab only for a file: the tab stays blank, and Mate was left on it. It closes, and the page it came
+    // from is Mate's again. 2026-12-26. Most often the file is told of on the page with the link, before the tab: see "popup".)
+    const tab = d.page(), from = cameFrom.get(tab), dl = (laneOf(tab) || (from && laneOf(from)) || L0).dl;
+    lastFile.set(tab, Date.now());
+    if (from && !from.isClosed() && /^(?:about:blank)?$/.test(tab.url())) tab.close().catch(() => {});
     const name = fileNameOf(d.suggestedFilename());
     const job = (async () => {
       let over = false;
@@ -482,6 +549,8 @@ export async function serve(dir) {
       (yes ? d.accept() : d.dismiss()).catch(() => {});
     });
     p.on("download", onDownload);
+    // A PAGE THAT CRASHED (2026-12-26; too much for its computer): nothing in that tab ever answers again, so it closes, and the next step says so.
+    p.on("crash", () => { const L = laneOf(p); if (L && L.page === p) { L.crashed = true; renew(L).catch(() => {}); } });
     // A page waiting for the owner's security key that closed: nothing waits any more.
     p.on("close", () => {
       const L = laneOf(p);
@@ -489,13 +558,18 @@ export async function serve(dir) {
       // GLOOPY'S TAB CLOSED (a site's own tab that closed itself, or the owner's): it goes on in its newest other tab, or a
       // new blank one (found 2026-11-12: the view stayed on a closed tab's last picture).
       if (p === page) { const next = newestTab(p); if (next) page = next; else ctx.newPage().then((np) => { if (page === p || page.isClosed()) page = np; }).catch(() => {}); }
+      // (A helper's too: a window that closed itself left the helper on it, and every step after failed. 2026-12-26.)
+      else if (L && L !== L0 && L.page === p) {
+        const open = [...L.pages].filter((x) => !x.isClosed()), from = cameFrom.get(p), next = open.includes(from) ? from : open.pop();
+        if (next) L.page = next; else L.ready = ctx.newPage().then((np) => { watch(np); L.page = np; L.pages.add(np); }).catch(() => {});
+      }
     });
     // A PAGE ASKING FOR A FILE is always caught here (found 2026-11-10: one left to Chromium opens a box no one can see in
     // a headless browser, and blocks the next): the owner's own click gets a file prompt in their live view; Gloopy's
     // upload step gives its file; any other is said in the step's answer.
     p.on("filechooser", (fc) => { const L = laneOf(p) || L0; if (ownerHand && L === L0) chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (!L.uploading) L.fileAsked = true; });
     // A link that opens a new tab: that tab is its lane's page from then on (Gloopy's own, or a helper's).
-    p.on("popup", (np) => { watch(np); const L = laneOf(p); if (L) { L.page = np; if (L.pages) L.pages.add(np); } });
+    p.on("popup", (np) => { cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) L.pages.add(np); } });
     // WHETHER THE PAGE CAME FROM A PLAIN ADDRESS (a GET), for the owner's Reload: a page a form sent (an order's "thank
     // you") is never reloaded by sending the form again (found in the live test, 2026-11-10: Playwright's reload sends it
     // again without asking, where a browser asks "Confirm Form Resubmission"). Restored from history, it isn't known.
@@ -503,11 +577,43 @@ export async function serve(dir) {
     p.on("framenavigated", (f) => { if (f !== p.mainFrame()) return; const n = navAsked.get(p); plainPage.set(p, !!(n && n.get && n.url.split("#")[0] === f.url().split("#")[0])); navAsked.delete(p); });
   };
   const navAsked = new WeakMap(), plainPage = new WeakMap();
+  // A PAGE THAT STOPS ANSWERING (2026-12-26): a script that never ends held up its step, and with it every step after, to other sites
+  // too, for as long as the browser ran. Now a step ends in its time and says so, and opening an address leaves the stuck page.
+  const answers = (p, ms = ALIVE_MS) => (p.isClosed() ? Promise.resolve(false) : within(p.evaluate("1").then(() => true, () => true), ms, false));
+  const renew = async (L) => { const old = L.page, np = await ctx.newPage(); watch(np); L.page = np; if (L.pages) L.pages.add(np); await within(old.close().catch(() => {}), 2000); };
+  const NO_END = Symbol("no end");
+  const PAGELESS = ["stage", "state", "signOut", "collect", "closeLanes", "hand", "keyAnswer"], OWN_TABS = ["tab", "closetab", "newtab"];
+  // THE OWNER'S STOP REACHES THE BROWSER TOO (2026-12-26): a page that was still loading had held up everything asked after it, so the chat
+  // said "working" for as long as the page took. The step is named by its asker (`step`): its page stops loading, and one that only looks or
+  // goes somewhere ends at once. One that presses or types ends by itself, so nothing of it is still to come once the browser goes on.
+  const halted = new Set(), halts = new Map(), HALTED = "stopped by the owner";
+  const halt = (step) => { if (halted.size > 200) halted.clear(); halted.add(step); const h = halts.get(step); if (h) h(); };
+  const timed = async (L, x, fn) => {
+    const step = typeof x.step === "string" ? x.step : "";
+    if (step && halted.has(step)) throw new Error(HALTED);
+    const own = x.action === "input" ? String(x.kind || "") : "", away = x.action === "open" || own === "open" || own === "reload" || (x.action === "cc" && x.op === "closeAll");
+    if (PAGELESS.includes(x.action) || (x.action === "cc" && ["console", "network"].includes(x.op)) || OWN_TABS.includes(own)) { const r = await within(fn(), STEP_MS, NO_END); if (r === NO_END) throw new Error("that did not finish in time"); return r; }
+    if (L.crashed) { L.crashed = false; if (!away) throw new Error(CRASHED); }
+    if (!(await answers(L.page))) {
+      if (!away) throw new Error(FROZEN);
+      if (own === "reload") x = Object.assign(x, { kind: "open", url: L.page.url() });
+      await renew(L);
+    }
+    let r, over = false, stop = null; const mine = L.run = { off: false };
+    const ended = new Promise((_, no) => { stop = () => { mine.off = true; const p = L.page; ctx.newCDPSession(p).then((s) => s.send("Page.stopLoading").finally(() => s.detach().catch(() => {}))).catch(() => {}); if (["open", "back", "look", "screenshot", "scroll", "hover"].includes(x.action)) no(new Error(HALTED)); }; });
+    ended.catch(() => {}); if (step) halts.set(step, stop);
+    // (Looked at while the step runs too: a page that has not answered for 10 seconds ends it, not the whole of its time.)
+    const stuck = (async () => { for (;;) { await within(new Promise(() => {}), 2500); if (over) return NO_END; const p = L.page; if (!(await answers(p, 10_000)) && !over && p === L.page && !p.isClosed()) return NO_END; } })();
+    try { r = await within(Promise.race(away ? [fn(), ended] : [fn(), stuck, ended]), STEP_MS, NO_END); } catch (e) { if (L.crashed) { L.crashed = false; throw new Error(CRASHED); } if (/Timeout \d+ms exceeded/.test(String((e && e.message) || e)) && !(await answers(L.page, 1500))) throw new Error(FROZEN); throw e; } finally { over = true; halts.delete(step); }
+    if (r !== NO_END) return r;
+    throw new Error((await answers(L.page, 1500)) ? "that step did not finish in time. The page still answers: look at it before you do the step again." : FROZEN);
+  };
   ctx.pages().forEach(watch);
   // Every new tab is watched; one a link opened belongs to the lane it was opened from (see watch).
   ctx.on("page", (p) => watch(p));
   const settle = async (L = L0) => {
-    await L.page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
+    if (L.slow) L.slow = false; // (waited for already)
+    else await L.page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
     await L.page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {});
     await L.page.waitForTimeout(SETTLE_MS);
   };
@@ -558,14 +664,16 @@ export async function serve(dir) {
   });
   const report = async (did, { picture = null } = {}, L = L0) => {
     const page = L.page;
-    const title = await page.title().catch(() => "");
+    const title = await titleOf(page);
     let outline = await page.locator("body").ariaSnapshot({ mode: "ai", timeout: 10000 }).catch((e) => "(the page's outline could not be read: " + plainError(e, {}) + ")");
+    if (outline.length > OUTLINE_MAX) { const boxed = await page.locator("body").ariaSnapshot({ mode: "ai", boxes: true, timeout: 10000 }).catch(() => ""), near = boxed ? outlineInView(boxed, { width: viewNow.width, height: viewNow.height }) : ""; if (near) outline = near; }
+    if (!outline.trim()) outline = "(no words or controls on this page; the screenshot shows what there is)";
     const hide = await secrets(L);
     outline = redactCards(redactPasswords(outline, hide.passwords), hide.cards);
     let cut = "";
-    if (outline.length > OUTLINE_MAX) { outline = outline.slice(0, OUTLINE_MAX); cut = "\n[the outline goes on past " + OUTLINE_MAX.toLocaleString("en-US") + " characters; the screenshot shows what is in view: scroll and look to see more]"; }
+    if (outline.length > OUTLINE_MAX + 2000) { outline = outline.slice(0, OUTLINE_MAX); cut = "\n[the outline goes on past " + OUTLINE_MAX.toLocaleString("en-US") + " characters; the screenshot shows what is in view]"; }
     const shot = await page.screenshot({ type: "jpeg", quality: 55, timeout: 10000, mask: cardMasks(hide.cards, L, hide.typed), maskColor: "#9ca3af" }).catch(() => null);
-    const said = asked(L).map((x) => "\n" + x).join("") + (L.fileAsked ? "\nThe page asked for a file: to give it one from your work folder, use upload (path, and ref: its file field or upload button)." : "")
+    const questions = asked(L), said = [...L.notes.splice(0), ...questions.slice(0, 8), ...(questions.length > 8 ? ["The page asked or said " + (questions.length - 8) + " more things, answered the same way."] : [])].map((x) => "\n" + x).join("") + (L.fileAsked ? "\nThe page asked for a file: to give it one from your work folder, use upload (path, and ref: its file field or upload button)." : "")
       + (L.key ? "\nThe page asks for a security key, to sign in to " + L.key.site + ". It waits for the owner: their key is plugged into their own computer." : "")
       + (L.keyNote ? "\nThe page asked for a security key (" + L.keyNote + "): a helper can't use the owner's key. Say so in your answer, and Mate will do it." : "");
     L.fileAsked = false; L.keyNote = "";
@@ -573,7 +681,7 @@ export async function serve(dir) {
     // ITS OTHER TABS (live test, 2026-11-12: asked what was open, Gloopy saw only its own tab and said "one tab"): the
     // others the owner or a site opened, each by its title and address (open an address to go there).
     const others = L === L0 ? mainTabs().filter((p) => p !== page).slice(0, 8) : [];
-    const tabsLine = others.length ? "\nYour other tabs (the owner can switch to one in the live view; open its address to go there yourself): " + (await Promise.all(others.map(async (p) => JSON.stringify((await p.title().catch(() => "")) || "(no title)") + " " + p.url().slice(0, 300)))).join("; ") : "";
+    const tabsLine = others.length ? "\nYour other tabs (the owner can switch to one in the live view; open its address to go there yourself): " + (await Promise.all(others.map(async (p) => JSON.stringify((await titleOf(p)) || "(no title)") + " " + p.url().slice(0, 300)))).join("; ") : "";
     // Blanked in all of it, what was done too (a step's words name an element, never what is typed in it, but never trust that alone).
     const bare = redactCards(redactPasswords("Did: " + did + "\nPage: " + (title || "(no title)") + "\nAddress: " + page.url() + tabsLine + said + (gate ? "\n" + gate : "") + "\n\n" + outline + cut, hide.passwords), hide.cards);
     // WHAT A BLANK MEANS (found live, 2026-11-12: with the password blanked and covered after the page's Show button,
@@ -732,7 +840,7 @@ export async function serve(dir) {
     }, [r, CARD_FIELDS]);
     const hide = await secrets();
     const clean = (t) => redactCards(redactPasswords(String(t || ""), hide.passwords), hide.cards);
-    return { url: page.url(), title: await page.title().catch(() => ""), box: r, text: clean(got.text), items: got.items.map((it) => ({ what: it.what, name: clean(it.name) })) };
+    return { url: page.url(), title: await titleOf(page), box: r, text: clean(got.text), items: got.items.map((it) => ({ what: it.what, name: clean(it.name) })) };
   };
   // TEACH A TASK (Grok Bot's "Teach a task": "demonstrate a browser workflow once and let the Bot turn it into a draft
   // skill"): while it is on, the owner's own steps are written down as they go (the element clicked, the field typed
@@ -761,13 +869,13 @@ export async function serve(dir) {
     else if (i.kind === "reload") line = "Reloaded the page";
     else if (i.kind === "open") line = "Went to " + i.url;
     else if (i.kind === "file") line = "Gave the page a file (" + quote(i.name) + ")";
-    else if (i.kind === "tab") { const p = mainTabs().find((q) => tabId(q) === i.id); line = "Switched to the tab " + quote(p ? await p.title().catch(() => "") || p.url() : "#" + i.id); }
+    else if (i.kind === "tab") { const p = mainTabs().find((q) => tabId(q) === i.id); line = "Switched to the tab " + quote(p ? await titleOf(p) || p.url() : "#" + i.id); }
     else if (i.kind === "closetab") line = "Closed a tab";
     else if (i.kind === "newtab") line = "Opened a new tab" + (i.url ? " at " + i.url : "");
     if (line) teach.steps.push({ line, url: page.url() });
   };
   const teachOnOff = async (x) => {
-    if (x.on === true) { teach = { at: Date.now(), steps: [], start: { url: page.url(), title: await page.title().catch(() => "") } }; return { teaching: true }; }
+    if (x.on === true) { teach = { at: Date.now(), steps: [], start: { url: page.url(), title: await titleOf(page) } }; return { teaching: true }; }
     const t = teach;
     teach = null;
     if (!t) return { teaching: false, steps: [] };
@@ -814,11 +922,13 @@ export async function serve(dir) {
   const ABOUT_JS = (n) => {
     const c = n instanceof HTMLLabelElement && n.control ? n.control : n;
     const field = (c instanceof HTMLInputElement && !/^(submit|button|reset|image)$/i.test(c.type)) || c instanceof HTMLTextAreaElement || c instanceof HTMLSelectElement;
-    const labels = c.labels ? [...c.labels].map((l) => l.innerText).join(" ") : "";
+    // (A label's own words, never the choices of the list inside it: "Chose “Portugal” in “Country”", not in "Country France Portugal …".)
+    const own = (l) => { if (!l.querySelector("select, input, textarea, button")) return l.innerText; const k = l.cloneNode(true); k.querySelectorAll("select, input, textarea, button, datalist, script, style").forEach((x) => x.remove()); return k.textContent; };
+    const labels = c.labels ? [...c.labels].map(own).join(" ") : "";
     // A checkbox or a choice with no label of its own: the words beside it ("<input type=checkbox> checkbox 1": the live
     // test, 2026-11-10, said "Clicked f10e11").
     const beside = () => { const w = (s) => (!s ? "" : s.nodeType === 3 ? s.textContent : s.nodeType === 1 && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(s.tagName) ? s.textContent : ""); return String(w(c.nextSibling) || w(c.previousSibling) || "").replace(/\s+/g, " ").trim().slice(0, 80); };
-    const name = n !== c ? n.innerText : field ? c.getAttribute("aria-label") || c.getAttribute("title") || labels || c.getAttribute("placeholder") || (/^(checkbox|radio)$/i.test(c.type) ? beside() : "") || c.getAttribute("name") || ""
+    const name = n !== c ? own(n) : field ? c.getAttribute("aria-label") || c.getAttribute("title") || labels || c.getAttribute("placeholder") || (/^(checkbox|radio)$/i.test(c.type) ? beside() : "") || c.getAttribute("name") || ""
       : n.getAttribute("aria-label") || n.getAttribute("title") || n.innerText || n.value || n.getAttribute("placeholder") || n.getAttribute("name") || n.getAttribute("alt") || "";
     const ac = String(c.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
     const attrs = [c.getAttribute("name"), c.id, c.getAttribute("data-fieldtype"), c.getAttribute("data-elements-stable-field-name")].join(" ").toLowerCase();
@@ -835,7 +945,7 @@ export async function serve(dir) {
     return {
       name: String(name).replace(/\s+/g, " ").trim().slice(0, 120),
       tag: c.tagName.toLowerCase(), type: String(c.getAttribute("type") || "").toLowerCase(), role: String(c.getAttribute("role") || ""),
-      password: c instanceof HTMLInputElement && c.type === "password", card,
+      password: c instanceof HTMLInputElement && c.type === "password", card, ...(c instanceof HTMLInputElement && c.maxLength > 0 ? { most: c.maxLength } : {}),
       form: !!(c.form || (c.closest && c.closest("form"))), formAction: String((c.form && c.form.action) || ""), href: String(n.href || ""),
     };
   };
@@ -854,7 +964,14 @@ export async function serve(dir) {
   // One of the AI's steps, done on the page.
   const step = async (ask, el, file, L = L0) => {
     const page = L.page, target_ = (ref) => target(ref, L);
-    if (ask.action === "open") await page.goto(ask.url, { waitUntil: "domcontentloaded", timeout: 30000 });
+    if (ask.action === "open") {
+      const t0 = Date.now(), run_ = L.run || {}, go = () => page.goto(ask.url, { waitUntil: "commit", timeout: 30000 });
+      // (After a page that did not load, the browser's own error page may still be on its way in, and stopped this one. 2026-12-26.)
+      const res = await go().catch(async (e) => { if (/is interrupted by another navigation to/.test(String((e && e.message) || e))) { await page.waitForTimeout(400); if (!run_.off) return go(); } throw e; });
+      // (A part that never comes no longer hides the page that did: what is there is shown, and said to be still loading.)
+      if (!(await page.waitForLoadState("domcontentloaded", { timeout: Math.max(1000, 20_000 - (Date.now() - t0)) }).then(() => true, () => false))) { L.slow = true; L.notes.push("The page is still loading: this is what has come so far."); }
+      if (res && res.status() >= 400) L.notes.push("The site answered with an error: " + res.status() + (res.statusText() ? " " + String(res.statusText()).slice(0, 60) : "") + ".");
+    }
     else if (ask.action === "click") await target_(ask.ref).click({ timeout: 8000 });
     // The mouse stays there, so the page's answer (its outline and picture) shows what the hover brought up.
     else if (ask.action === "hover") await target_(ask.ref).hover({ timeout: 8000 });
@@ -862,11 +979,42 @@ export async function serve(dir) {
       if (el.password) throw new Error(PASSWORD_REFUSED);
       if (["number", "cvc", "exp"].includes(el.card)) throw new Error(CARD_REFUSED);
       await target_(ask.ref).fill(ask.text, { timeout: 8000 });
+      const got = await target_(ask.ref).evaluate((n) => { const c = n instanceof HTMLLabelElement && n.control ? n.control : n; return "value" in c ? String(c.value) : null; }, null, { timeout: 2000 }).catch(() => null);
+      if (got !== null && got.length < ask.text.length && ask.text.startsWith(got)) L.notes.push(got ? "The field took only the first " + got.length.toLocaleString("en-US") + " of the " + ask.text.length.toLocaleString("en-US") + " characters: that is the most it holds." : "The field kept nothing of what was typed.");
       if (ask.submit) await target_(ask.ref).press("Enter", { timeout: 8000 });
     } else if (ask.action === "press") { if (/^(?:Shift\+)?(?:[A-Za-z0-9]|Space|Backspace|Delete)$/.test(ask.key)) await noSecretKeys(page); await page.keyboard.press(ask.key); }
-    else if (ask.action === "select") await target_(ask.ref).selectOption({ label: ask.option }, { timeout: 8000 }).catch(() => target_(ask.ref).selectOption(ask.option, { timeout: 8000 }));
-    else if (ask.action === "scroll") await page.mouse.wheel(0, ask.direction === "up" ? -700 : 700);
-    else if (ask.action === "back") { const was = page.url(); if (!(await page.goBack({ waitUntil: "domcontentloaded", timeout: 20000 })) && page.url() === was) throw new Error(NO_BACK); }
+    else if (ask.action === "select") {
+      // (The choice by its words, however they are written, or by its value; one that isn't there is said at once, with what is. 2026-12-26:
+      // it took 16 seconds, and then said the list might be hidden.)
+      const c = await target_(ask.ref).evaluate((n, want) => {
+        const s = n instanceof HTMLLabelElement && n.control ? n.control : n;
+        if (!(s instanceof HTMLSelectElement)) return { not: true };
+        const one = (x) => String(x || "").replace(/\s+/g, " ").trim(), o = [...s.options], w = one(want), off = (x) => x.disabled || (x.parentElement instanceof HTMLOptGroupElement && x.parentElement.disabled);
+        const tests = [(x) => one(x.label) === w || one(x.text) === w, (x) => x.value === want, (x) => one(x.text).toLowerCase() === w.toLowerCase()];
+        let hit = null; for (const t of tests) { const m = o.filter(t); hit = m.find((x) => !off(x)) || m[0] || null; if (hit) break; }
+        return { at: hit ? hit.index : -1, off: !!hit && off(hit), many: s.multiple, on: [...s.selectedOptions].map((x) => x.index), there: o.filter((x) => !off(x)).slice(0, 25).map((x) => one(x.text).slice(0, 40)), more: Math.max(0, o.filter((x) => !off(x)).length - 25) };
+      }, ask.option, { timeout: 8000 });
+      if (c.not) throw new Error("that is not a list of the page's own kind: click it to open it, then click the choice");
+      if (c.at < 0 || c.off) throw new Error((c.off ? "that choice is switched off on the page now" : "there is no such choice in that list") + ". It has: " + c.there.map((x) => quote(x)).join(", ") + (c.more ? " and " + c.more + " more" : ""));
+      // (A list that takes several: added to the ones chosen, where it used to take their place.)
+      await target_(ask.ref).selectOption((c.many ? [...new Set([...c.on, c.at])] : [c.at]).map((index) => ({ index })), { timeout: 8000 });
+      if (c.many) { const now = await target_(ask.ref).evaluate((n) => [...(n instanceof HTMLLabelElement && n.control ? n.control : n).selectedOptions].map((x) => x.text), null, { timeout: 2000 }).catch(() => []); if (now.length) L.notes.push("This list takes several. Chosen now: " + now.slice(0, 25).map((x) => quote(x)).join(", ") + ". To have only one, click that one."); }
+    }
+    else if (ask.action === "scroll") {
+      // (The wheel turns where the mouse is. Over a bar that doesn't scroll nothing moved, on every site whose page scrolls inside itself:
+      // then in the middle of the page. And when nothing moved at all, it says so. 2026-12-26.)
+      const at = async () => (await Promise.all(page.frames().slice(0, 30).map((f) => within(f.evaluate(() => { let n = Math.round(scrollY); for (const e of document.querySelectorAll("*")) if (e.scrollTop) n += Math.round(e.scrollTop); return n; }).catch(() => 0), 1500, 0)))).join();
+      const dy = ask.direction === "up" ? -700 : 700, was = await at(), turn = async () => { await page.mouse.wheel(0, dy); for (let i = 0; i < 6; i++) { await page.waitForTimeout(80); if ((await at()) !== was) return true; } return false; };
+      if (!(await turn())) { await page.mouse.move(viewNow.width / 2, viewNow.height / 2); if (!(await turn())) L.notes.push("Nothing scrolled: this is " + (ask.direction === "up" ? "the top" : "the end") + " of the page, or the page doesn't scroll."); }
+    }
+    else if (ask.action === "back") {
+      const was = page.url(), from = cameFrom.get(page);
+      if (!(await page.goBack({ waitUntil: "domcontentloaded", timeout: 20000 })) && page.url() === was) {
+        // (The first page of a tab a link opened: back is the page with that link. 2026-12-26.)
+        if (!from || from.isClosed() || (laneOf(from) || L0) !== L) throw new Error(NO_BACK);
+        L.page = from; await page.close().catch(() => {}); L.notes.push("That page was in a tab of its own, which is closed now: this is the page it was opened from.");
+      }
+    }
     else if (ask.action === "upload") {
       // A page's file field takes the file at once; a button that opens a file chooser is clicked, and the chooser given it.
       L.uploading = true;
@@ -894,12 +1042,15 @@ export async function serve(dir) {
     const file = ask.action === "upload" ? await stagedFile(ask.staged) : null;
     let did = { open: "Opened " + ask.url, look: "Looked at the page", click: "Clicked " + it, hover: "Hovered over " + it, type: "Typed " + quote(ask.text || "") + " into " + it, press: "Pressed " + ask.key, select: "Chose " + quote(ask.option || "") + " in " + it, scroll: "Scrolled " + ask.direction, back: "Went back", screenshot: "Took a screenshot of " + (ask.full ? "the whole page" : "what is in view"), upload: "Uploaded " + quote(file ? file.name : "") + " with " + it }[ask.action];
     if (ask.action === "upload" && ask.submit_ref) { const b = await about(ask.submit_ref, L); did += " and clicked " + (b && b.name ? quote(b.name) : ask.submit_ref); }
-    L.dialogs = [];
+    L.dialogs = []; L.notes = [];
     L.fileAsked = false;
     // Where the step acts, for the owner's live view (before it acts: a click may take the element away).
     const box = ask.ref && L === L0 ? await target(ask.ref, L).boundingBox({ timeout: 2000 }).catch(() => null) : null;
     // Armed through the step and the wait after it (a page may ask a moment after the click).
     L.armed = ask.confirm === true;
+    // (A WINDOW THAT CLOSES ITSELF DURING THE STEP, 2026-12-26: a press that did its work was said to have failed, when the window was gone a
+    // moment too soon. The step goes on from the page behind it.)
+    const own = L.page, GONE = /has been closed|Target closed/, gone = async (e) => { if (!GONE.test(String((e && e.message) || e)) || L.crashed) return false; for (let i = 0; i < 20 && (L.page === own || L.page.isClosed()); i++) await new Promise((ok) => setTimeout(ok, 100)); return L.page !== own && !L.page.isClosed(); };
     try {
       try { await step(ask, el, file, L); } catch (e) {
         // A file's own address (a PDF, an attachment): the browser downloads it instead of showing a page (found
@@ -907,9 +1058,9 @@ export async function serve(dir) {
         if (ask.action === "open" && /Download is starting/.test(String((e && e.message) || e))) did = "Opened " + ask.url + ": it is a file, so the browser downloaded it (the page is as it was)";
         // "Leave this page?" answered Cancel stops the page from going: that is the step's answer, not an error.
         else if (L.dialogs.some((g) => g.type === "beforeunload" && !g.yes)) did = "Stayed on the page (it asked whether to leave it)";
-        else throw e;
+        else if (!(["click", "press", "type", "select"].includes(ask.action) && (await gone(e)))) throw e;
       }
-      await settle(L);
+      await settle(L).catch(async (e) => { if (!(await gone(e))) throw e; await settle(L); });
     } finally { L.armed = false; }
     if (L === L0 && ask.action !== "look" && ask.action !== "screenshot") {
       lastAct = { at: Date.now(), did, ...(box ? { box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) } } : {}) };
@@ -918,7 +1069,7 @@ export async function serve(dir) {
     }
     // A download the step started: waited for a while (the step's answer comes within its time all the same).
     if (L.dl.going.size) await Promise.race([Promise.allSettled([...L.dl.going.keys()]), new Promise((ok) => setTimeout(ok, Math.max(0, Math.min(DOWNLOAD_WAIT_MS, 28_000 - (Date.now() - t0)))))]);
-    const out = await report(did, { picture: ask.action === "screenshot" ? { full: ask.full } : null }, L);
+    const said = () => report(did, { picture: ask.action === "screenshot" ? { full: ask.full } : null }, L), out = await said().catch(async (e) => { if (!(await gone(e))) throw e; return said(); });
     return { ...out, ...(await handOver(ask.keep === true, L)) };
   };
   // CODER'S javascript_tool (only with GLOOPY_EVAL, Coder's own browser): the code run in the page, its value as text.
@@ -930,7 +1081,7 @@ export async function serve(dir) {
       L.page.evaluate(async (c) => { const v = await (0, eval)(c); if (v === undefined) return "undefined"; if (typeof v === "string") return v; try { const j = JSON.stringify(v); return j === undefined ? String(v) : j; } catch { return String(v); } }, code.slice(0, 100_000)),
       new Promise((_, no) => setTimeout(() => no(new Error("the code ran for over 30 seconds")), 30_000)),
     ]);
-    return { result: String(result), url: L.page.url(), title: await L.page.title().catch(() => "") };
+    return { result: String(result), url: L.page.url(), title: await titleOf(L.page) };
   };
   // THE SERVICE'S OWN: what an element is (none: the one with the focus), and where the page is.
   // A SIGN-IN PAGE OR A CAPTCHA (Coder's browser, 2026-11-30; Claude in Chrome stops at these and asks the user): a password
@@ -963,7 +1114,7 @@ export async function serve(dir) {
       return { text: String((main && main.innerText) || "").replace(/\n{3,}/g, "\n\n").trim(), whole: main === document.body };
     }).catch(() => ({ text: "", whole: true }));
     const hide = await secrets(L);
-    return { text: redactCards(redactPasswords(r.text, hide.passwords), hide.cards), whole: r.whole, title: await L.page.title().catch(() => ""), url: L.page.url() };
+    return { text: redactCards(redactPasswords(r.text, hide.passwords), hide.cards), whole: r.whole, title: await titleOf(L.page), url: L.page.url() };
   };
   const ccAct = async (L, did, fn) => {
     L.dialogs = []; L.fileAsked = false;
@@ -1162,7 +1313,7 @@ export async function serve(dir) {
     try { host = new URL(page.url()).host; } catch { host = ""; }
     // host: the page's; frameHost: the site of the element itself ("" for none: a frame with no web address of its own).
     const fields = el && (el.form || ref) ? await formOf(ref, L) : [];
-    return { element: el && { ...el, ...(await aroundOf(ref, L)) }, url: page.url(), host, frameHost: el && ref ? siteOf(el.origin) : host, title: await page.title().catch(() => ""), ...(fields.length ? { fields } : {}) };
+    return { element: el && { ...el, ...(await aroundOf(ref, L)) }, url: page.url(), host, frameHost: el && ref ? siteOf(el.origin) : host, title: await titleOf(page), ...(fields.length ? { fields } : {}) };
   };
   // THE SIGN-IN FORM FOUND AGAIN (found live, 2026-11-12: a saved login that didn't work made the site load its form
   // again, so the card the owner was then shown had nowhere to type: "the password field moved"; it asked them again and
@@ -1227,7 +1378,7 @@ export async function serve(dir) {
     // Still showing a password field (the site's form again, or the same one): the sign-in most likely did not go through.
     let still = false;
     for (const f of page.frames()) { try { if (await f.evaluate(() => [...document.querySelectorAll("input[type=password]")].some((i) => i.offsetParent !== null))) still = true; } catch { /* a frame that went away */ } }
-    return { ok: true, url: page.url(), title: await page.title().catch(() => ""), still, ...(again ? { again: true } : {}) };
+    return { ok: true, url: page.url(), title: await titleOf(page), still, ...(again ? { again: true } : {}) };
   };
   // A PASSWORD MADE FOR A NEW ACCOUNT (owner, 2026-11-12: "do all 5"; Grok Bot's Vault makes it): typed by this service
   // into the page's new-password field, and its confirm field when it has one; nothing is sent (Gloopy presses the form's
@@ -1259,7 +1410,7 @@ export async function serve(dir) {
     if (confirmRef) await target(confirmRef).fill(x.password, { timeout: 8000 });
     for (const r of [passRef, confirmRef, currentRef].filter(Boolean)) await target(r).evaluate((n) => n.setAttribute("data-gloopy-secret", "password")).catch(() => {});
     await settle();
-    return { ok: true, url: page.url(), title: await page.title().catch(() => "") };
+    return { ok: true, url: page.url(), title: await titleOf(page) };
   };
   // A CODE THE SITE SENT THE OWNER, from the private sign-in card (the audit, 2026-11-10; dots' sign-in card has a code
   // box): typed into the page's code field here, then sent; never reported back. Only into a field on that site (`site`);
@@ -1283,7 +1434,7 @@ export async function serve(dir) {
     else await target(codeRef).fill(code, { timeout: 8000 });
     if (submitRef) await target(submitRef).click({ timeout: 8000 }); else await page.keyboard.press("Enter");
     await settle();
-    return { ok: true, url: page.url(), title: await page.title().catch(() => "") };
+    return { ok: true, url: page.url(), title: await titleOf(page) };
   };
   // THE OWNER'S CARD, from the private card form (2026-11-09): typed into the page's card fields here; never reported
   // back. Only on the page the owner was asked about (`site`); each value only into a field for it (the number into a
@@ -1334,7 +1485,7 @@ export async function serve(dir) {
     if (refs.name && c.name) await put(refs.name, String(c.name).slice(0, 100), "", false);
     if (refs.postal && c.postal) await put(refs.postal, String(c.postal).slice(0, 12), "", false);
     await settle();
-    return { ok: true, url: page.url(), title: await page.title().catch(() => ""), filled: Object.keys(refs) };
+    return { ok: true, url: page.url(), title: await titleOf(page), filled: Object.keys(refs) };
   };
   // THE LIVE VIEW'S FRAMES (the owner, 2026-11-10: "all of it"; both apps stream the screen): while someone watches,
   // Chromium sends a frame each time the page changes (its screencast), at most one every CAST_GAP_MS (the next comes
@@ -1387,7 +1538,7 @@ export async function serve(dir) {
     if (lane) {
       const L = lanes.get(lane);
       if (!L || !L.page || L.page.isClosed()) return { off: true, lane, lanes: others };
-      const where = { url: L.page.url(), title: await L.page.title().catch(() => ""), lane, lanes: others };
+      const where = { url: L.page.url(), title: await titleOf(L.page), lane, lanes: others };
       const shot = await L.page.screenshot({ type: "jpeg", quality: 60, timeout: 5000 }).catch(() => null);
       if (!shot) return { ...where, same: true };
       const hash = createHash("sha1").update(shot).digest("hex").slice(0, 16);
@@ -1401,7 +1552,7 @@ export async function serve(dir) {
     const last = lastAct && Date.now() - lastAct.at < 20_000 ? { did: lastAct.did, ...(lastAct.box ? { box: lastAct.box } : {}), ago: Date.now() - lastAct.at } : null;
     if (chooser && Date.now() - chooser.at > CHOOSER_MS) chooser = null;
     const tabs = await tabsNow();
-    const where = { url: page.url(), title: await page.title().catch(() => ""), ...(tabs ? { tabs } : {}), ...(last ? { last } : {}), ...(chooser ? { chooser: { multiple: chooser.multiple } } : {}), ...keyNow(), ...(teach ? { teaching: { steps: teach.steps.length, full: !!teach.full } } : {}), ...(others.length ? { lanes: others } : {}) };
+    const where = { url: page.url(), title: await titleOf(page), ...(tabs ? { tabs } : {}), ...(last ? { last } : {}), ...(chooser ? { chooser: { multiple: chooser.multiple } } : {}), ...keyNow(), ...(teach ? { teaching: { steps: teach.steps.length, full: !!teach.full } } : {}), ...(others.length ? { lanes: others } : {}) };
     if (x && x.bare === true) return where; // (the whole screen's view has its own picture)
     if (wait && newest.from === "cast" && newest.page === page && newest.hash) return x.since === newest.hash ? { ...where, same: true, hash: newest.hash } : { ...where, hash: newest.hash, shot: newest.shot, w: viewNow.width, h: viewNow.height };
     const shot = await page.screenshot({ type: "jpeg", quality: 60, timeout: 5000 }).catch(() => null);
@@ -1415,7 +1566,7 @@ export async function serve(dir) {
   const hand = async (x) => {
     held = ownerHand = x.on === true;
     if (held || !x.title) return { ok: true };
-    const inFront = async (p) => { const t = await p.title().catch(() => ""); return !!t && x.title.startsWith(t); };
+    const inFront = async (p) => { const t = await titleOf(p); return !!t && x.title.startsWith(t); };
     if (!(await inFront(page))) for (const p of mainTabs()) if (await inFront(p)) { page = p; break; }
     return { ok: true };
   };
@@ -1505,6 +1656,7 @@ export async function serve(dir) {
       // A HELPER'S STEP (2026-11-10): in its own tab (lane), one at a time there, side by side with the other tabs'.
       let xl = 0;
       try { const x0 = JSON.parse(body || "{}"); xl = x0 && Number.isInteger(x0.lane) && x0.lane > 0 && x0.lane <= LANES_MAX ? x0.lane : 0; } catch { xl = 0; }
+      if (req.url === "/halt") { let x = {}; try { x = JSON.parse(body || "{}"); } catch { x = {}; } if (typeof x.step === "string" && x.step) halt(x.step); res.writeHead(200, { "content-type": "application/json" }); res.end("{\"ok\":true}"); return; }
       if (xl && req.url !== "/ping") {
         const L = lanes.get(xl) || laneOpen(xl);
         L.busy = L.busy.then(async () => {
@@ -1512,10 +1664,12 @@ export async function serve(dir) {
           try {
             await L.ready;
             const x = JSON.parse(body || "{}");
-            if (x.action === "describe") out = await describe(x, L);
-            else if (x.action === "evaluate") out = await evaluate(x, L);
-            else if (x.action === "cc") out = await cc(x, L);
-            else { ask = checkAsk(x); if (ask.action === "upload") throw new Error("a helper's tab can't upload files: say in your answer what should go where, and Mate will do it"); out = await run(ask, L); }
+            out = await timed(L, x, async () => {
+              if (x.action === "describe") return describe(x, L);
+              if (x.action === "evaluate") return evaluate(x, L);
+              if (x.action === "cc") return cc(x, L);
+              ask = checkAsk(x); if (ask.action === "upload") throw new Error("a helper's tab can't upload files: say in your answer what should go where, and Mate will do it"); return run(ask, L);
+            });
           } catch (e) { out = { error: e && [PASSWORD_REFUSED, CARD_REFUSED].includes(e.message) ? e.message : plainError(e, ask || {}) }; }
           L.last = last = Date.now();
           res.writeHead(200, { "content-type": "application/json" });
@@ -1523,30 +1677,33 @@ export async function serve(dir) {
         });
         return;
       }
+      // (Whether it runs, at once too: asked during a long step, no answer in 2 seconds read as "not running", and a second was started. 2026-12-26.)
+      if (req.url === "/ping") { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ ok: true, zone, route: proxy ? proxy.server : "", url: page.url() })); return; }
       // One action at a time, in the order asked.
       busy = busy.then(async () => {
         let out, ask = null;
         try {
-          const x = req.url === "/ping" ? null : JSON.parse(body || "{}");
-          if (!x) out = { ok: true, zone, route: proxy ? proxy.server : "", url: page.url() };
-          else if (x.action === "describe") out = await describe(x);
-          else if (x.action === "evaluate") out = await evaluate(x);
-          else if (x.action === "fill") out = await fill(x);
-          else if (x.action === "fillCard") out = await fillCard(x);
-          else if (x.action === "fillCode") out = await fillCode(x);
-          else if (x.action === "fillNew") out = await fillNew(x);
-          else if (x.action === "state") out = await stateOf(ctx);
-          else if (x.action === "signOut") out = await signOutOf(ctx, page, x);
-          else if (x.action === "input") out = await input(x);
-          else if (x.action === "stage") out = await stage(x);
-          else if (x.action === "area") out = await area(x);
-          else if (x.action === "teach") out = await teachOnOff(x);
-          else if (x.action === "keyAnswer") out = await keyAnswer(x);
-          else if (x.action === "hand") out = await hand(x);
-          else if (x.action === "collect") out = await handOver(false);
-          else if (x.action === "closeLanes") out = await lanesClose();
-          else if (x.action === "cc") out = await cc(x);
-          else { ask = checkAsk(x); out = await run(ask); }
+          const x = JSON.parse(body || "{}");
+          out = await timed(L0, x, async () => {
+            if (x.action === "describe") return describe(x);
+            if (x.action === "evaluate") return evaluate(x);
+            if (x.action === "fill") return fill(x);
+            if (x.action === "fillCard") return fillCard(x);
+            if (x.action === "fillCode") return fillCode(x);
+            if (x.action === "fillNew") return fillNew(x);
+            if (x.action === "state") return stateOf(ctx);
+            if (x.action === "signOut") return signOutOf(ctx, page, x);
+            if (x.action === "input") return input(x);
+            if (x.action === "stage") return stage(x);
+            if (x.action === "area") return area(x);
+            if (x.action === "teach") return teachOnOff(x);
+            if (x.action === "keyAnswer") return keyAnswer(x);
+            if (x.action === "hand") return hand(x);
+            if (x.action === "collect") return handOver(false);
+            if (x.action === "closeLanes") return lanesClose();
+            if (x.action === "cc") return cc(x);
+            ask = checkAsk(x); return run(ask);
+          });
         } catch (e) { out = { error: e && [PASSWORD_REFUSED, CARD_REFUSED].includes(e.message) ? e.message : plainError(e, ask || {}) }; }
         last = Date.now();
         res.writeHead(200, { "content-type": "application/json" });
@@ -1808,8 +1965,10 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
   return {
     // One of the AI's steps: the page in words and a screenshot; with a screenshot step, the picture as a file
     // (`picture`: { type, data }); downloads it finished (`downloads`: [{ name, size, data }]) and what became of others.
-    act: async (args, lane = 0) => {
-      const r = await call({ ...checkAsk(args), ...(Number.isInteger(lane) && lane > 0 ? { lane } : {}) });
+    // `signal`: the owner's Stop, which ends the step in the browser too.
+    act: async (args, lane = 0, { signal = null } = {}) => {
+      const step = signal ? randomUUID() : ""; if (signal) signal.addEventListener("abort", () => { ask(sock, "/halt", { step }, 2000).catch(() => {}); }, { once: true });
+      const r = await call({ ...checkAsk(args), ...(Number.isInteger(lane) && lane > 0 ? { lane } : {}), ...(step ? { step } : {}) });
       const shot = typeof r.shot === "string" ? r.shot : "";
       return { text: String(r.text || ""), shot, thumb: thumbOf(shot), ...handed(r), ...(r.picture && typeof r.picture.data === "string" ? { picture: { type: r.picture.type === "jpeg" ? "jpeg" : "png", data: r.picture.data } } : {}), ...(r.keyRequest && typeof r.keyRequest === "object" ? { keyRequest: r.keyRequest } : {}) };
     },

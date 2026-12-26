@@ -4845,7 +4845,7 @@ test("GL97 (2026-11-10) found in the live test: a browser step that runs never s
   const step = (a) => [BROWSER_STEP.verb(a), BROWSER_STEP.label(a)];
   assert.deepEqual(step({ action: "type", ref: "f2e23", text: "a secret" }), ["Typed", ""]);
   assert.deepEqual(step({ action: "click", ref: "e12" }), ["Clicked", ""]);
-  assert.deepEqual(step({ action: "select", ref: "e4", option: "Medium" }), ["Chose", ""]);
+  assert.deepEqual(step({ action: "select", ref: "e4", option: "Medium" }), ["Chose", "“Medium”"]); // (Named, as the finished line names it: a choice that failed said only "Chose". 2026-12-26.)
   assert.deepEqual(step({ action: "upload", ref: "e4", path: "files/cv.pdf" }), ["Uploaded", "cv.pdf"]);
   assert.deepEqual(step({ action: "open", url: "https://shop.example/" }), ["Opened", "https://shop.example/"]);
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -5848,7 +5848,7 @@ test("GL116 (2026-11-11) live test: a secure site refused for its certificate wh
   assert.match(server, /send\(200, \{ \.\.\.\(await browserHub\(\)\.input\(body\)\), control: true, working: false \}\); \}\n\s+catch \(e\) \{ return send\(200, \{ error: String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\), control: true \}\); \}/);
   assert.ok((CERT + ROUTE_CERT_NOTE).length < 700);
   const agent = await readFile(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(agent, /try \{ r = await hub\.act\(act\); \} catch \(e\) \{ no\("error: " \+ String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\) \+ \(placing \? buying\.UNSURE : ""\)\); continue; \}/);
+  assert.match(agent, /try \{ r = await \(placing \? hub\.act\(act\) : orStopped\(hub\.act\(act, undefined, \{ signal: halt\.signal \}\)\)\); \} catch \(e\) \{ no\("error: " \+ String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\) \+ \(placing \? buying\.UNSURE : ""\)\); continue; \}/);
 });
 
 test("GL117 (2026-11-11) live test: when the link to the owner's computer ends, Mate's computer notes why (cut off, closed by the app with its code, a message too big, not a WebSocket message, gone quiet, or turned off here) and the live view's data carries it; a link gone quiet with no goodbye (a laptop asleep) is let go; the link never keeps Mate's computer awake; turning routing off lets the owner's computer go, not only leaves it unused", async () => {
