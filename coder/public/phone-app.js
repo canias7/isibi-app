@@ -51,7 +51,7 @@
     let u; try { u = new URL(String(link || '')); } catch (e) { return false; }
     if (u.protocol !== 'gofarther:') return false;
     // (Android gives the link that opened the app again after each reload: each is used once.)
-    try { if (sessionStorage.getItem('gf_back') === u.href) return false; sessionStorage.setItem('gf_back', u.href); } catch (e) { /* none */ }
+    try { const l = String(sessionStorage.getItem('gf_back') || '').split('\n'); if (l.includes(u.href)) return false; sessionStorage.setItem('gf_back', [...l, u.href].slice(-20).join('\n')); } catch (e) { /* none */ }
     waiting = false; quiet(run('Browser', 'close'));
     const what = u.hostname || u.pathname.replace(/^\/+/, '').split('/')[0];
     if (what === 'signin') {
