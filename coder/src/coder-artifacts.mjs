@@ -327,7 +327,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (!f || !role) return { error: "error: no artifact has the url " + String(body.link).slice(0, 40) + " that this account can open" };
     // (A PEEK, 2026-12-02: who made the page and how this account sees it, before a read asks; nothing watched or read.)
     if (body.peek === true && (op === "read" || op === "get")) {
-      if (f.uid === uid) return { ok: true, peek: true, shared: false };
+      if (f.uid === uid) return { ok: true, peek: true, shared: false, id: f.page.id };
       const p0 = await getJson(bucket, "coder/" + f.uid + "/profile.json");
       return { ok: true, peek: true, shared: true, role, public: f.page.public === true, owner: p0 && p0.email ? nameOf(p0.email) : "", title: f.page.title };
     }

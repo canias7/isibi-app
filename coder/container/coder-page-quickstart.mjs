@@ -17,6 +17,7 @@ export function pageTypeIdOf(v) {
   const bare = s.startsWith(TYPE_PREFIX) ? s.slice(TYPE_PREFIX.length) : s;
   return PAGE_TYPE_IDS.includes(bare) ? bare : "";
 }
+const pageLinkOf = (url) => { const m = /\/page\/([A-Za-z0-9]{22})(?=$|[/?#])/.exec(String(url || "").trim()); return m ? m[1] : ""; };
 const pageIdOf = (url) => { const m = /(?:^|[/=])(p[a-z0-9]{10})(?=$|[/?#&])/.exec(String(url || "").trim()); return m ? m[1] : ""; };
 
 /** The tool's inputs for page types, by Claude Code's names (design_system is Coder's: a Design System page to attach). */
@@ -80,10 +81,10 @@ export function pageTypeInputProblem(args) {
   if (has("type_url")) {
     if (!pageTypeIdOf(args.type_url)) return "error: type_url must be one of Coder's page types: " + PAGE_TYPE_IDS.map((x) => TYPE_PREFIX + x).join(", ") + " (quickstart names the one to use)";
     if (has("url")) return "error: type_url starts a new page: leave url out. To change a page made from a type, publish its .json data file with its url.";
-  } else if (!pageIdOf(args.url)) return "error: a .json data file is published to a page made from a type: pass url (that page) to change it, or type_url to start a new one";
+  } else if (!pageIdOf(args.url) && !pageLinkOf(args.url)) return "error: a .json data file is published to a page made from a type: pass url (that page) to change it, or type_url to start a new one";
   if (has("file_path") && (typeof args.file_path !== "string" || !json)) return "error: file_path for a page made from a type is its data file: a .json file";
   if (!has("type_url") && !has("file_path") && !has("design_system")) return "error: publish takes file_path";
-  if (has("design_system") && (typeof args.design_system !== "string" || (args.design_system.trim() && !pageIdOf(args.design_system)))) return "error: design_system is a Design System page's url (quickstart lists them), or \"\" to take it off";
+  if (has("design_system") && (typeof args.design_system !== "string" || (args.design_system.trim() && !pageIdOf(args.design_system) && !pageLinkOf(args.design_system)))) return "error: design_system is a Design System page's url (quickstart lists them), or \"\" to take it off";
   if (has("capabilities") || has("contract")) return "error: a page made from a type has the capabilities its type gives it: leave capabilities and contract out";
   if (has("public") && typeof args.public !== "boolean") return "error: public must be true or false";
   return "";
@@ -130,7 +131,8 @@ export async function pageTypeCall(c, h, args, done, t) {
   }
 
   // ── PUBLISH: a new page from a type, or a typed page's data ──
-  const id = pageIdOf(args.url);
+  // (`link`: someone else's page; the owner's own came in as its id, coder-resources.mjs.)
+  const link = pageLinkOf(args.url), id = link || pageIdOf(args.url), ref = link ? { link } : { id };
   const type = args.type_url !== undefined ? pageTypeIdOf(args.type_url) : "";
   const path = typeof args.file_path === "string" ? args.file_path.trim() : "";
   let data;
@@ -150,7 +152,7 @@ export async function pageTypeCall(c, h, args, done, t) {
   // A page made from a type asked neither.)
   // (PG16, 2026-12-22: and a private one asks nothing by itself, new or changed, except its first publish in Plan mode or in a
   // turn a schedule started; until then a new page from a type asked in Manual and Auto, where one from an HTML file did not.)
-  const got = id && pub === undefined ? await t.ask(deps, { action: "artifact", op: "get", id }) : null;
+  const got = id && pub === undefined ? await t.ask(deps, { action: "artifact", op: "get", ...ref }) : null;
   const publicNow = !!(got && got.ok && got.public === true);
   const publicAsk = publicNow && ((typeof h.modeNow === "function" && h.modeNow() === "auto") || !(t.pubOk && t.pubOk.has(id)));
   const ownAsk = pub === true || publicAsk || (!again && firstEach);
@@ -162,15 +164,15 @@ export async function pageTypeCall(c, h, args, done, t) {
   }
   const seen = id && h.seen ? h.seen.get(id) : undefined;
   const r = await t.ask(deps, {
-    action: "artifact", op: "publish", ...(type ? { type } : {}), ...(data !== undefined ? { data } : {}), ...(title ? { title } : {}), ...(id ? { id } : {}), ...(seen ? { base: seen } : {}),
-    ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.design_system !== undefined ? { designSystem: pageIdOf(args.design_system) } : {}),
+    action: "artifact", op: "publish", ...(type ? { type } : {}), ...(data !== undefined ? { data } : {}), ...(title ? { title } : {}), ...(id ? ref : {}), ...(seen ? { base: seen } : {}),
+    ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.design_system !== undefined ? { designSystem: pageIdOf(args.design_system) || pageLinkOf(args.design_system) } : {}),
     ...(args.description !== undefined ? { description: h.scrub(str(args.description, LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: h.scrub(str(args.label, LIMITS.label)) } : {}),
   });
   if (r.stale) { if (h.seen && r.version) h.seen.set(id, r.version); return done(1, t.answerText(r) + "\n" + (r.html || "")); }
   if (!r.ok) return done(1, t.answerText(r));
-  if (h.approved) h.approved.add(r.id);
-  if (t.pubOk && (r.public || publicNow)) t.pubOk.add(r.id);
-  if (h.seen) h.seen.set(r.id, r.version);
+  if (h.approved) h.approved.add(link || r.id);
+  if (t.pubOk && (r.public || publicNow)) t.pubOk.add(link || r.id);
+  if (h.seen) h.seen.set(link || r.id, r.version);
   // (auto_open "after_first_write", 2026-12-02: the reference tool's "The Artifact then opens on that first write": no card now;
   // the publish of its data file to its url shows it.)
   if (args.auto_open !== "after_first_write") emit({ type: "page", id: r.id, title: r.title, version: r.version, artifact: true, ...(r.pageType ? { pageType: String(r.pageType).slice(0, 40) } : {}), ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
