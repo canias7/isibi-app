@@ -240,21 +240,27 @@ turn and when a skill is loaded). An older Worker sends none, and then there are
   (`coder-local-sandbox.mjs`: bubblewrap on Linux and WSL 2, Seatbelt's `strict` profile on a Mac), whatever the Permissions page or `/sandbox` say. It can
   read its skill's folder, the system's programs and the chosen folders; it can change the chosen folders and a temporary folder of its own. No
   internet, no saved passwords, none of the person's environment variables but the ones programs need to start. What a hidden folder shows is
-  read-only, so a file saved there fails instead of being lost.
+  read-only, so a file saved there fails instead of being lost. A link in a chosen folder opens nothing that is hidden, and saved passwords
+  that live in a chosen folder stay shut.
   - A path outside, in its args or that it was stopped from opening, is asked about (Allow or Not now, for that run; no "Always allow"). After an Allow
-    for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses stay closed.
+    for one it was stopped at, the script runs again from the start, and the card says so. `internet: true` asks too; this computer's own addresses stay closed, however they are written (`ownAddress`).
+    A card shows each place in full, and says how much of a long command it leaves out (`cardDetail`).
   - Where there is no box (Windows; Linux without bubblewrap) every run is asked about first, saying that it can open other files. No setting
     skips that card. "Commands" on Never refuses it everywhere, and on Ask adds a card only when no other was shown.
   - Python, Node.js, bash, sh, zsh, PowerShell, and `.bat`/`.cmd` on Windows. A missing program is said plainly. Its time limit, long output, the
-    background and Stop are an ordinary command's.
+    background and Stop are an ordinary command's. A shell script with Windows' line endings runs from a copy with its endings put right. A run that
+    goes on in the background keeps its box and its temporary folder until it ends.
   - Before a run the chosen folders' files are copied aside (up to 3,000 files, 200 MB, 10 MB each; not `.git`, `node_modules` and the like), and what
-    the script changed goes in the chat's checkpoint (`local-checkpoints.mjs keep`), so its undo puts it back. Over that, or for a script that went on
-    in the background, the answer says it can't be undone.
+    the script changed goes in the chat's checkpoint (`local-checkpoints.mjs keep`), so its undo puts it back, however the run ended (Stop and Not now included). A folder
+    allowed while it ran is copied then. Over the limits, for a link or a file with a second name, or for a script that went on in the background,
+    the answer says it can't be undone.
+  - Under the last answer of a Mate on this computer, one line tells the files it changed (by a script or its file tools), with Undo
+    (`coder.js hereUndoHTML`, `gloopy-here.js undo`): they go back to the checkpoint of the person's message.
 - **An ordinary command that runs one of the files is refused** (`skillCommandWhy`): by its path in any spelling, after a `cd`, by a link, a variable, a
   pattern, or a copy with the same bytes. On a Mac and on Linux the wall Mate's commands run behind also leaves the scripts out. Looking at
   the files and copying a document out are fine.
 - **The engine's additions** are off unless asked for: `tmpDir`, and in a config `sealHidden`, `noKeychain` and `onlyDirs`.
-- Tests: `test/mate-skills-agent-1226.test.mjs`, `test/mate-skill-run-1226.test.mjs` (the real box where bubblewrap runs; `test/fixtures/mate-skill-rig.mjs`).
+- Tests: `test/mate-skills-agent-1226.test.mjs`, `test/mate-skill-run-1226.test.mjs` and `test/mate-skill-box-1226.test.mjs` (the real box where bubblewrap runs; `test/fixtures/mate-skill-rig.mjs`).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
 

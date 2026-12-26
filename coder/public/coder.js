@@ -6820,7 +6820,7 @@
     if (!list.length && !moreFiles) return '';
     const rows = list.map((f, i) => {
       const verb = f.kind === 'create' ? 'Created' : f.kind === 'delete' ? 'Deleted' : 'Updated';
-      const counts = f.binary ? '<span class="cd-fchg-bin">binary</span>' : '<span class="cd-wcount">' + (f.kind !== 'delete' ? '<span class="cd-add">+' + n(f.add) + '</span>' : '') + (f.kind !== 'create' ? '<span class="cd-del">−' + n(f.del) + '</span>' : '') + '</span>';
+      const counts = f.add === undefined && f.del === undefined ? '' : f.binary ? '<span class="cd-fchg-bin">binary</span>' : '<span class="cd-wcount">' + (f.kind !== 'delete' ? '<span class="cd-add">+' + n(f.add) + '</span>' : '') + (f.kind !== 'create' ? '<span class="cd-del">−' + n(f.del) + '</span>' : '') + '</span>';
       // (A new file's lines as a write shows them: without git's "@@ -0,0 +1,N @@" line.)
       const lines = (Array.isArray(f.lines) ? f.lines : []).filter((l) => typeof l === 'string' && !(f.kind === 'create' && /^@@ /.test(l)));
       const body = f.binary || !lines.length ? '' : stepChange({ change: { kind: f.kind === 'create' ? 'create' : 'update', lines, ...(n(f.more) ? { more: n(f.more) } : {}) } }, key + ':f' + i);
@@ -7493,7 +7493,7 @@
       else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(e.text) : e.text), e.pastes), true)) userPut(out, e, i, '<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       // (An answer with no words, 2026-12-25: said so, never an empty bubble.)
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
-      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
+      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
@@ -8032,6 +8032,32 @@
         nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? inlineDiffHTML(f, k, true) : ''); }).join('') +
       (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') +
       '<div class="cd-sf-ftot">Total <span class="cd-sf-fc">' + (nums(add, del) || '<span class="cd-add">+0</span>') + '</span></div></div></div>';
+  }
+  /**
+   * A MATE ON THIS COMPUTER (2026-12-26): the files its last answer changed, by its file tools or a skill's script, in one quiet line with
+   * Undo, which puts them back as they were before your message (the turn's checkpoint, container/local-checkpoints.mjs).
+   */
+  const hereUndoKey = (i) => S.project.id + ':' + Number(S.events[i].at || i);
+  function hereUndoHTML(i) {
+    if (!S.project || !S.project.here || S.running || S.events.slice(i + 1).some((x) => x.type === 'user' || x.type === 'done')) return '';
+    const files = turnFiles(S.events, i); if (!files.length) return '';
+    const said = (S.hereUndone || {})[hereUndoKey(i)];
+    return '<p class="gls-undo" role="status">' + (said ? esc(said) : esc(filesCardWords(files)) + ' <button type="button" data-here-undo="' + i + '"' + (S.hereUndoing ? ' disabled' : '') + ' data-tip="' + (files.length > 1 ? 'Put the files back as they were' : 'Put the file back as it was') + ' before this message">Undo</button>') + '</p>';
+  }
+  async function hereUndo(i) {
+    const p = S.project; if (!p || !p.here || S.running || S.hereUndoing) return;
+    // (The turn's own message: the first since the answer before, not one that came while it worked.)
+    let u = i; while (u > 0 && S.events[u - 1].type !== 'done') u--;
+    const m = S.events.slice(u, i).find((e) => e.type === 'user');
+    // (What the turn changed that no copy was kept of: a link, a file too big.)
+    const key = hereUndoKey(i), missed = S.events.slice(u, i).reduce((n, e) => n + (e.type === 'result' && e.files && Number(e.files.missed) || 0), 0);
+    S.hereUndoing = true; draw();
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/undo', { method: 'POST', body: JSON.stringify({ since: Number(m && m.at) || 0 }) }).catch(() => null), b = (r && r.data) || {};
+    S.hereUndoing = false;
+    const said = r && r.status === 200 ? (b.none ? 'Nothing to put back: the files are as they were.' : restoredText(b).replace(/^Restored the code: /, '')) + (missed ? ' ' + missed + (missed === 1 ? ' other changed file' : ' other changed files') + ' can’t be put back.' : '') : '';
+    if (said) S.hereUndone = { ...(S.hereUndone || {}), [key]: said };
+    else if (S.project && S.project.id === p.id) S.error = b.error || 'The files could not be put back. Try again.';
+    draw();
   }
   // A FILE'S DIFF IN PLACE, under its row in the card (owner-approved 2026-12-11, mockup 47in): a grey line number, one coloured
   // + or −, then the line's text (its own leading +, − or space taken off, so the marker shows once). At most 10 lines high;
@@ -15054,6 +15080,13 @@
     gone: (id) => { S.projects = (S.projects || []).filter((x) => x.id !== id); if (S.drafts) delete S.drafts[id]; },
     // (Coder's part of the page may not have shown yet: the model to use is read first.)
     person: (id) => { if (window.gfHanded) window.gfHanded.person(id); if (window.gfMateLines) window.gfMateLines.person(id); }, turn: ghGo,
+    // (Its files as they were before its last message: that turn's checkpoint, on this computer.)
+    undo: async (p, since) => {
+      await localRunner(p);
+      const l = await ltCall(p.id, 'GET', '/checkpoints?project=' + encodeURIComponent(p.id)), cps = l && l.body && l.body.ok && Array.isArray(l.body.checkpoints) ? l.body.checkpoints : null; if (!cps) return null;
+      const c = cps[cps.length - 1]; if (!c || !c.code || (since && c.at && c.at < since - 120000)) return { ok: true, none: true };
+      const r = await ltCall(p.id, 'POST', '/rewind', { id: c.id, code: true }); return r && r.status === 200 && r.body && r.body.ok ? r.body : null;
+    },
     asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, open: ghOpen, isHere: mateFolder,
   }));
   /** One of them stopped, though its chat is not this view's: its last steps kept, its hooks done, "Stopped." once. (localStop0.) */
@@ -21263,6 +21296,7 @@
     on('[data-copy-ev]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.copyEv)]; const b = e.currentTarget; if (!ev) return; try { navigator.clipboard.writeText(String(ev.text || '')).then(() => { b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1200); }, () => {}); } catch (er) { /* not allowed */ } });
     on('[data-report]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.report)]; feedbackForm('', { title: 'A reported answer', area: 'Answers', details: 'What is wrong with it:\n\n\nThe answer:\n' + String((x && x.text) || '').slice(0, 1500) }); });
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
+    on('[data-here-undo]', 'click', (e) => { hereUndo(Number(e.currentTarget.dataset.hereUndo)); });
     on('[data-files-undo]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.filesUndo), 'code', { undo: true }); });
     on('[data-sf-diff]', 'click', (e) => { const k = e.currentTarget.dataset.sfDiff; S.open = S.open || {}; S.open[k] = !S.open[k]; draw(); });
     on('[data-sfd-all]', 'click', (e) => { e.stopPropagation(); const k = e.currentTarget.dataset.sfdAll + ':all'; S.open = S.open || {}; S.open[k] = !S.open[k]; draw(); });

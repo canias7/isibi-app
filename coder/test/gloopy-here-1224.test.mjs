@@ -68,3 +68,9 @@ test("GP5 Always allow on its card: the Permissions page's row first, told to ev
   r = await H.api("/projects/local-a/state?since=0"); same(r.data.events.slice(1).map((e) => e.text), ["Coder stopped on “Shop”", "Go Farther’s server could not be reached, so nothing was sent."]);
   LT.clear(); r = await H.api("/projects/local-a/message", { method: "POST", body: JSON.stringify({ text: "hi" }) }); assert.equal(r.status, 503); assert.equal(r.data.error, "Go Farther’s server is having trouble.");
 });
+test("GP7 Undo on its last answer's files: asked of this computer with the message's time, never while it works, and said when it could not be done", async () => {
+  const asked = [], LT = new Map(), more = { LT, undo: async (p, since) => { asked.push([p.id, since]); return asked.length > 1 ? null : { ok: true, restored: ["a.txt"], skipped: [] }; } }, { H } = here({ projects: [G("local-a", "Money", 1)], more }), press = (id = "local-a") => H.api("/projects/" + id + "/undo", { method: "POST", body: JSON.stringify({ since: 7 }) });
+  let r = await press(); assert.equal(r.status, 200); same(r.data.restored, ["a.txt"]); same(asked, [["local-a", 7]]); r = await press(); assert.equal(r.status, 503);
+  LT.set("local-a", { running: true, evs: [] }); r = await press(); assert.equal(r.status, 409); assert.equal(asked.length, 2); assert.equal((await press("local-zz")).status, 404);
+  assert.match(PAGE, /GLOOPY \? hereUndoHTML\(i\) : aiMetaHTML\(e, i\)/); assert.match(PAGE, /if \(!S\.project \|\| !S\.project\.here \|\| S\.running/);
+});

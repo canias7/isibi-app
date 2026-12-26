@@ -13,11 +13,12 @@
 // leaves in a chosen folder with other bytes; and, on Windows, which has no wall, a path a program makes up as it goes. Such a command
 // is an ordinary one, under Mate's ordinary permissions and checks.
 import { createHash } from "node:crypto";
-import { closeSync, constants, copyFileSync, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLocalSandbox } from "./coder-local-sandbox.mjs";
+import { localAddressKind, makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { folderToAllow, neverInCommand, neverPlaceOf, neverSaid } from "./gloopy-local.mjs";
 import { TASK_MARK } from "./coder-freeze.mjs";
 import { NOTE_FILE, findSkill, sameName } from "./mate-skills.mjs";
@@ -40,6 +41,8 @@ const slash = (p) => String(p || "").replace(/\\/g, "/");
 const real = (p) => { try { return realpathSync(p); } catch { return ""; } };
 const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const lst = (p) => { try { return lstatSync(p); } catch { return null; } };
+/** The never places with where they lead: a link there may point into a folder the person chose. */
+const withReal = (ps) => [...new Set((ps || []).flatMap((p) => [p, real(p)]).filter(Boolean))];
 const under = (p, d) => p === d || p.startsWith(d.endsWith("/") ? d : d + "/");
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
@@ -135,11 +138,13 @@ export function pathsInArg(arg, { cwd = "/", home = "", platform = process.platf
 // ── THE BOX ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // What at the top of a Linux disk is the system and its programs: everything else there is hidden.
 const LINUX_OPEN = new Set(["bin", "sbin", "lib", "lib32", "lib64", "libx32", "libexec", "usr", "etc", "opt", "nix", "gnu", "snap", "proc", "dev", "sys"]);
-const MAC_HIDDEN = ["/Users", "/Volumes", "/Network", "/cores", "/home", "/net", "/Library/Keychains", "/private/tmp", "/private/var/tmp", "/private/var/folders", "/private/var/root", "/private/var/mail", "/private/var/spool", "/private/var/log", "/private/var/db/dslocal", "/private/var/db/SystemKey", "/private/var/vm", "/private/var/agentx"];
+const MAC_HIDDEN = ["/Users", "/Volumes", "/Network", "/cores", "/home", "/net", "/Library/Keychains", "/private/tmp", "/private/var/tmp", "/private/var/folders", "/private/var/root", "/private/var/mail", "/private/var/spool", "/private/var/log", "/private/var/db/dslocal", "/private/var/db/SystemKey", "/private/var/vm", "/private/var/agentx", "/opt/homebrew/var", "/usr/local/var"];
+// (A Mac's own second name for what is on its disk: "/System/Volumes/Data/Users/ana" is "/Users/ana".)
+const MAC_DATA = "/System/Volumes/Data", macName = (p, platform) => (platform === "darwin" ? String(p).replace(/^\/System\/Volumes\/Data(?=\/|$)/i, "") || "/" : p);
 /** The folders the box hides, before the ones it opens again. */
 export function hiddenPlaces({ home = homedir(), platform = process.platform, places = [], top = null } = {}) {
   const homes = [...new Set([home, real(home)].filter(Boolean))];
-  if (platform === "darwin") return [...new Set([...MAC_HIDDEN, ...homes, ...places])];
+  if (platform === "darwin") { const all = [...new Set([...MAC_HIDDEN, ...homes, ...places])]; return [...all, ...all.map((p) => MAC_DATA + p)]; }
   const names = top || (() => { try { return readdirSync("/", { withFileTypes: true }).filter((e) => !e.isSymbolicLink()).map((e) => e.name); } catch { return ["home", "root", "tmp", "var", "run", "mnt", "media", "srv", "boot"]; } })();
   return [...new Set([...names.filter((n) => !LINUX_OPEN.has(n)).map((n) => "/" + n), ...homes, ...places])];
 }
@@ -167,24 +172,38 @@ export function scriptEnv(env, more = {}) {
   for (const [k, v] of Object.entries(env || {})) if (ENV_KEEP.test(k) || k === TASK_MARK) out[k] = v;
   return { ...out, PYTHONDONTWRITEBYTECODE: "1", CODER_SKILL_SCRIPT: "1", ...more };
 }
+/** Whether a host is this computer itself, by whatever way its address is written: a script with the internet still may not reach its programs. */
+export function ownAddress(host, own = null) {
+  let h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "").replace(/%.*$/, "");
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  if (isIP(h) === 6) {
+    try { h = new URL("http://[" + h + "]/").hostname.slice(1, -1); } catch { /* as it is */ }
+    const m = /^(?:::ffff:|::|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h); // (an IPv4 address inside an IPv6 one)
+    if (m) { const a = parseInt(m[1], 16), b = parseInt(m[2], 16); h = [a >> 8, a & 255, b >> 8, b & 255].join("."); }
+  }
+  return !!isIP(h) && !!localAddressKind(h, own);
+}
+/** What the way out needs of Coder's own program when that is in a hidden place: an app's own files, or the folder it is in. */
+const nodeNeeds = (node, home) => { const app = /^(.+?\.app\/Contents)\//.exec(node); if (app) return [app[1]]; const d = dirname(node), homes = [home, real(home)]; return homes.includes(d) || homes.some((h) => h && under(h, d)) ? [node] : [d]; };
 /**
  * THE BOX FOR ONE RUN: { ok, why, build(command, env) → what to start, after() → what it was stopped from doing, close() }.
  * `dirs`: the folders that can be changed, `reads`: the ones that can be read, `more`: what the person allowed for this run.
  */
 export async function skillBox({ folder, home, platform = process.platform, dirs = [], reads = [], more = [], places = [], internet = false, env = {}, node = process.execPath, tmp, shell = "", probe = null, exists = null }) {
+  places = withReal(places);
   const hidden = hiddenPlaces({ home, platform, places });
   const open = [...dirs, ...more].filter((p) => ![p, real(p)].some((q) => q && neverPlaceOf(q, places, platform))); // (never a folder inside one of the never places)
-  const write = [...new Set([folder, ...open, tmp].flatMap((p) => [p, real(p)]).filter(Boolean))], read = [...new Set([...reads, ...write, ...(hidden.some((d) => under(node, d)) ? [dirname(node)] : [])])];
+  const write = [...new Set([folder, ...open, tmp].flatMap((p) => [p, real(p)]).filter(Boolean))], read = [...new Set([...reads, ...write, ...(internet && hidden.some((d) => under(node, d)) ? nodeNeeds(node, home) : [])])];
   // (A folder that holds one of the never places is open but for that place: the narrower rule wins, in the engine.)
   const socks = internet && platform === "darwin" ? ["/private/tmp/coder-sbx-" + (typeof process.getuid === "function" ? process.getuid() : 0)] : [];
   const cfg = {
     enabled: true, failIfUnavailable: true, allowUnsandboxed: false, dirs: write, onlyDirs: true, denyRead: hidden, allowRead: [...read, ...socks], defaultWrite: [], sealHidden: true, noKeychain: true,
-    denyWrite: reads.filter((r) => write.some((w) => under(r, w))),
+    denyWrite: [...reads, ...places].filter((r) => write.some((w) => under(r, w))), // (its own skill, and saved keys kept in a chosen folder: not written blindly either)
   };
   const box = makeLocalSandbox({ folder, home, platform, env, cmdEnv: env, node, config: () => cfg, tmpDir: tmp, macProfile: "strict", ...(probe ? { probe } : {}), ...(exists ? { exists } : {}) });
   const ck = box.check();
   if (!ck.ok) { box.close(); return { ok: false, why: ck.why || "", close() {} }; }
-  if (internet) box.onHost = async () => "allow";
+  if (internet) box.onHost = async ({ host }) => (ownAddress(host) ? "deny" : "allow");
   const w = await box.wrap("", { shell: shell && /(^|\/)(bash|zsh)$/.test(shell) ? shell : "bash", cwd: folder });
   if (!w.sandboxed || typeof w.build !== "function") { box.close(); return { ok: false, why: String(w.refused || w.detail || w.why || ""), close() {} }; }
   return { ok: true, why: "", build: (c, e) => w.build(c, scriptEnv(e, { XDG_CACHE_HOME: join(tmp, "cache"), MPLCONFIGDIR: join(tmp, "cache"), NPM_CONFIG_CACHE: join(tmp, "cache") })), after: async () => (await w.after()).violations || [], close: () => box.close() };
@@ -207,25 +226,30 @@ export function stoppedAt(output, violations, { cwd = "/", inside = () => true }
 
 // ── PUTTING FILES BACK ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export const KEEP_LIMITS = Object.freeze({ files: 3000, bytes: 200 * 1024 * 1024, file: 10 * 1024 * 1024 });
+/** Whether an undo could write this file again: an ordinary one, with no second name. */
+const plainFile = (st) => st.isFile() && st.nlink === 1;
 const KEEP_SKIP = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", ".cache"]);
-/** What is in the folders before a run, each file copied aside: { changed() → [{ path, kind, before }], left: why not all of it, close() }. */
+/** What is in the folders before a run, each file copied aside: { changed() → [{ path, kind, before }], left: why not all of it, close() }.
+ *  A link, and a file with a second name (a hard link), is only told: `before` is null, so it is said that an undo can't put it back. */
 export function keepBefore(dirs, { limits = KEEP_LIMITS, store = "" } = {}) {
   const files = new Map(); let bytes = 0, n = 0, left = "";
   const box = store || mkdtempSync(join(tmpdir(), "coder-skill-undo-"));
   const roots = [...new Set(dirs.map((d) => real(d)).filter(Boolean))], tops = roots.filter((d) => !roots.some((x) => x !== d && under(d, x)));
+  const linkTo = (p) => { try { return readlinkSync(p); } catch { return ""; } };
   const walk = (list, see) => {
     const line = [...list];
     while (line.length) {
       const p = line.shift(), st = lst(p); if (!st) continue;
       if (st.isDirectory()) { if (KEEP_SKIP.has(basename(p)) && !list.includes(p)) continue; let ns; try { ns = readdirSync(p); } catch { continue; } for (const x of ns) line.push(join(p, x)); if (line.length > 50_000) return false; continue; }
-      if (st.isFile() && st.nlink === 1 && see(p, st) === false) return false;
+      if ((st.isFile() || st.isSymbolicLink()) && see(p, st) === false) return false;
     }
     return true;
   };
+  const copyOf = (f) => { try { return f.copy ? readFileSync(f.copy) : null; } catch { return null; } };
   const whole = walk(tops, (p, st) => {
     if (files.size >= limits.files) { left = "there are over " + limits.files.toLocaleString("en-US") + " files"; return false; }
-    const f = { size: st.size, at: st.mtimeMs, ino: st.ino, mode: st.mode & 0o777, copy: "" };
-    if (st.size <= limits.file) {
+    const f = { size: st.size, at: st.mtimeMs, ch: st.ctimeMs, ino: st.ino, mode: st.mode & 0o777, copy: "", link: st.isSymbolicLink() ? linkTo(p) : null, plain: plainFile(st) };
+    if (st.isFile() && st.size <= limits.file) {
       if (bytes + st.size > limits.bytes) { left = "its files are over " + Math.round(limits.bytes / 1048576) + " MB together"; return false; }
       const to = join(box, String(n++));
       try { copyFileSync(p, to, constants.COPYFILE_FICLONE); f.copy = to; bytes += st.size; } catch (e) { if (e && (e.code === "ENOSPC" || e.code === "EDQUOT")) { left = "the disk is full"; return false; } }
@@ -234,20 +258,23 @@ export function keepBefore(dirs, { limits = KEEP_LIMITS, store = "" } = {}) {
   });
   if (!whole && !left) left = "there are too many files";
   return {
-    left,
+    left, has: (d) => tops.some((t) => under(real(d) || d, t)),
     changed() {
       if (left) return [];
       const out = [], seen = new Set();
       walk(tops, (p, st) => {
-        seen.add(p); const f = files.get(p);
-        if (!f) out.push({ path: p, kind: "create", before: { absent: true } });
-        else if (f.size !== st.size || f.at !== st.mtimeMs || f.ino !== st.ino) {
-          let buf = null; try { if (f.copy) buf = readFileSync(f.copy); } catch { buf = null; }
-          let same = false; try { same = !!buf && buf.length === st.size && buf.equals(readFileSync(p)); } catch { same = false; }
-          if (!same) out.push({ path: p, kind: "update", before: buf ? { buf, mode: f.mode } : null });
-        }
+        seen.add(p); const f = files.get(p), mine = plainFile(st);
+        if (!f) return void out.push({ path: p, kind: "create", before: mine ? { absent: true } : null });
+        // (By the time of the change itself too: the other one can be set to anything.)
+        if (f.size === st.size && f.at === st.mtimeMs && f.ch === st.ctimeMs && f.ino === st.ino) return;
+        if (st.isSymbolicLink()) { if (f.link !== linkTo(p)) out.push({ path: p, kind: "update", before: null }); return; }
+        const buf = copyOf(f);
+        let same = false; try { same = !!buf && f.link === null && buf.length === st.size && buf.equals(readFileSync(p)); } catch { same = false; }
+        // (One too big to have a copy: only its time was touched, for all that can be told.)
+        if (!buf && f.link === null && f.size === st.size && f.at === st.mtimeMs && f.ino === st.ino) return;
+        if (!same) out.push({ path: p, kind: "update", before: buf && f.plain && mine ? { buf, mode: f.mode } : null });
       });
-      for (const [p, f] of files) if (!seen.has(p)) { let buf = null; try { if (f.copy) buf = readFileSync(f.copy); } catch { buf = null; } out.push({ path: p, kind: "delete", before: buf ? { buf, mode: f.mode } : null }); }
+      for (const [p, f] of files) if (!seen.has(p)) { const buf = copyOf(f); out.push({ path: p, kind: "delete", before: buf && f.plain ? { buf, mode: f.mode } : null }); }
       return out;
     },
     close() { try { rmSync(box, { recursive: true, force: true }); } catch { /* the system's own tidy-up */ } },
@@ -256,18 +283,51 @@ export function keepBefore(dirs, { limits = KEEP_LIMITS, store = "" } = {}) {
 
 // ── ONE RUN ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const list = (xs) => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+/** A long text cut in its middle, so its start and its end both show. */
+const midCut = (t, n) => { const c = [...String(t)]; return c.length <= n ? String(t) : c.slice(0, Math.ceil((n - 1) / 2)).join("") + "…" + c.slice(c.length - Math.floor((n - 1) / 2)).join(""); };
+/** What a card shows under its question, at most DETAIL_MAX: the places in full first, then the command, and how much of that is not shown. */
+export const DETAIL_MAX = 1400;
+const PATHS_MAX = 1100;
+export function cardDetail(places, line) {
+  const head = places.length ? places.join("\n") + "\n\n" : "", room = DETAIL_MAX - head.length, c = [...line];
+  if (line.length <= room) return head + line;
+  const keep = Math.max(0, room - 40), shown = c.slice(0, Math.max(0, keep >> 1)).join("");
+  return head + shown + "… (" + (line.length - shown.length).toLocaleString("en-US") + " characters more)";
+}
+/** A shell script saved with Windows' line endings stops at its first line: the skill's files are copied to the run's own folder with its scripts' endings put right. → the file to run, or "". */
+function unixCopy(root, file, tmp) {
+  const crlf = (p) => { const k = scriptKind(p, headOf(p)); if (!["bash", "sh", "zsh"].includes(k)) return false; try { return readFileSync(p).includes("\r\n"); } catch { return false; } };
+  let names; try { names = readdirSync(root).map((n) => join(root, n)).filter((p) => lst(p)?.isFile() && crlf(p)); } catch { return ""; }
+  if (!names.length) return "";
+  const to = join(tmp, "skill");
+  cpSync(root, to, { recursive: true });
+  chmodSync(to, 0o700); // (the skill's own folder is read-only, and so would the copy be)
+  for (const p of names) { const q = join(to, basename(p)); rmSync(q, { force: true }); writeFileSync(q, Buffer.from(readFileSync(p).toString("latin1").replace(/\r\n/g, "\n"), "latin1"), { mode: 0o600 }); }
+  return join(to, basename(file));
+}
+const gone = (pid) => {
+  try { process.kill(pid, 0); } catch (e) { return !!e && e.code === "ESRCH"; }
+  // (Ended, and only not yet taken off the list by what started it.)
+  try { return /^\d+ \(.*\) [ZX] /s.test(readFileSync("/proc/" + pid + "/stat", "utf8")); } catch { return false; }
+};
+/** A run that went on in the background: `then` once it has ended, by itself, at its limit or by Stop. */
+function whenGone(pid, then, every = 1000) {
+  if (!Number.isInteger(pid) || pid <= 1) return;
+  const t = setInterval(() => { if (gone(pid)) { clearInterval(t); then(); } }, every); if (typeof t.unref === "function") t.unref();
+}
 /**
  * `a`: the tool's input. `x`: { skills, store (mate-skills.mjs), folder, dirs() (the folders the person chose), here: { places, home, platform },
  * outside ("deny" when "Files outside its folder" is set to Never), card(what, why, detail) → { yes } | { no } | { end }, start({ shown, box, tmp }) → exec's
  * answer, env, shell, keep(path, before), stopped }. → { reply, code, output, files, end }
  */
 export async function runSkillScript(a, x) {
-  const { home, platform, places } = x.here, no = (m) => ({ reply: m, output: m, code: 1 });
+  const { home, platform } = x.here, places = withReal(x.here.places), no = (m) => ({ reply: m, output: m, code: 1 });
   const skill = findSkill(x.skills, a.skill);
   if (!skill) return no("error: the owner has no skill named " + String(a.skill || "").slice(0, 80) + ". THE OWNER'S SKILLS lists them.");
   const asked = String(a.file || "").trim();
   if (!asked) return no("error: give file, the script's name as the skill's list of files has it");
   const given = cleanArgs(a.args); if (given.error) return no(given.error);
+  if (!isDir(x.folder)) return no("error: Mate's folder, " + x.folder + ", is not there any more (moved, renamed or deleted), so nothing was run. Tell the owner.");
   const got = await x.store.load(skill), root = real(got.dir) || got.dir;
   const bad = got.failed.find((f) => sameName(f.name) === sameName(asked));
   if (bad) return no("error: " + bad.name + " could not be put on this computer: " + bad.why + ". Nothing was run. Tell the owner, or try again in a moment.");
@@ -282,16 +342,16 @@ export async function runSkillScript(a, x) {
   const win = platform === "win32", P = win ? win32 : posix, fold = (p) => (win || platform === "darwin" ? slash(p).toLowerCase() : p);
   const hidden = win ? [] : hiddenPlaces({ home, platform, places: [] });
   const chosen = () => [...new Set([x.folder, ...x.dirs()].flatMap((d) => [d, real(d)]).filter(Boolean))];
-  const allowed = []; let asks = 0;
-  const inside = (p) => { const t = fold(trueAt(p, P)); return [...chosen(), ...allowed, root].some((d) => under(t, fold(d))) || (!win && !hidden.some((d) => under(t, fold(d)))); };
+  const allowed = []; let asks = 0, tmp = "";
+  const inside = (p) => { const t = fold(macName(trueAt(p, P), platform)); return [...chosen(), ...allowed, root, ...(tmp ? [tmp] : [])].some((d) => under(t, fold(d))) || (!win && !hidden.some((d) => under(t, fold(d)))); };
   /** What to open for a path outside: { open } itself, or the folder it would be made in; { never } or { wide }. */
   const opening = (p) => {
-    const t = trueAt(p, P), never = neverPlaceOf(p, places, platform) || neverPlaceOf(t, places, platform); if (never) return { never };
+    const t = macName(trueAt(p, P), platform), never = neverPlaceOf(p, places, platform) || neverPlaceOf(t, places, platform); if (never) return { never };
     if (existsSync(t) && !isDir(t)) return { open: t };
     const d = existsSync(t) ? t : P.dirname(t); if (!isDir(d)) return { none: true };
     return folderToAllow(d, { home, platform, places }) ? { open: d } : { wide: d };
   };
-  const label = "“" + skill.name + "”", line = [f.name, ...given.args].map((w) => (/^[\w@%+=:,./\\~-]+$/.test(w) ? w : JSON.stringify(w))).join(" ");
+  const label = "“" + midCut(skill.name, 60) + "”", called = midCut(f.name, 60), line = [f.name, ...given.args].map((w) => (/^[\w@%+=:,./\\~-]+$/.test(w) ? w : JSON.stringify(w))).join(" ");
   const ask = async (paths, again) => {
     const todo = [];
     for (const p of paths) {
@@ -304,14 +364,33 @@ export async function runSkillScript(a, x) {
     }
     if (!todo.length) return { none: true };
     if (x.outside === "deny") return { no: "not done: \"Files outside its folder\" is set to Never on the Permissions page, and the script needs " + list(todo) + ". Tell the owner." };
+    // (The question holds short names; every place is under it in full, or it is not asked.)
+    if (todo.join("\n").length > PATHS_MAX) return { no: "not done: the places the script needs have names too long to show the owner. Copy the files it needs to your folder first, or give it a path there." };
     asks++;
-    const r = await x.card("Let the script " + f.name + " (skill " + label + ") use " + list(todo), again ? "It was stopped from opening " + (todo.length > 1 ? "these" : "this") + ", outside Mate’s folders. If you allow it, the script runs again from the start and can read and change " + (todo.length > 1 ? "them" : "it") + ", this once." : (todo.length > 1 ? "They are" : "It is") + " outside Mate’s folders. The script can then read and change " + (todo.length > 1 ? "them" : "it") + ", for this run only.", line);
+    const few = todo.slice(0, 2).map((p) => midCut(p, 70)), short = todo.length > 2 ? few.join(", ") + " and " + (todo.length - 2) + " more" : list(few);
+    const r = await x.card("Let the script " + called + " (skill " + label + ") use " + short, again ? "It was stopped from opening " + (todo.length > 1 ? "these" : "this") + ", outside Mate’s folders. If you allow it, the script runs again from the start and can read and change " + (todo.length > 1 ? "them" : "it") + ", this once." : (todo.length > 1 ? "They are" : "It is") + " outside Mate’s folders. The script can then read and change " + (todo.length > 1 ? "them" : "it") + ", for this run only.", cardDetail(short === list(todo) ? [] : todo, line));
     if (r.yes) { allowed.push(...todo); return { yes: true }; }
     return r;
   };
   const out0 = [...new Set(given.args.flatMap((w) => pathsInArg(w, { cwd: x.folder, home, platform })))].filter((p) => !inside(p));
 
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "coder-skill-"))); let keeper = null, box = null, going = false;
+  tmp = realpathSync(mkdtempSync(join(tmpdir(), "coder-skill-"))); const keepers = [], notes = []; let box = null, going = false, settled = null, ran = null;
+  // (What is there now, before the script first gets to a folder: the ones allowed while it ran are added as they are.)
+  const watch = (dirs) => { const more = dirs.filter((d) => !keepers.some((k) => k.has(d))); if (more.length) keepers.push(keepBefore(more)); };
+  // WHAT IT CHANGED, kept so the chat's undo can put it back: once, however the run ends.
+  const settle = async () => {
+    if (settled) return settled; settled = [];
+    // (An empty file that only stands where a boxed script may not write is the box's own, there while one runs.)
+    const own = box && box.ok ? new Set(protectedPaths(x.folder, home).flatMap((p) => [p, trueAt(p, P)])) : new Set(), stand = (c) => own.has(c.path) && (c.kind === "create" ? (() => { const st = lst(c.path); return !st || st.size === 0; })() : c.kind === "delete" && !!c.before && !!c.before.buf && !c.before.buf.length);
+    const seen = new Set(); for (const k of keepers) for (const c of k.changed()) if (!seen.has(c.path) && !stand(c)) { seen.add(c.path); settled.push(c); }
+    const missed = [], left = keepers.map((k) => k.left).find(Boolean) || "";
+    for (const ch of settled) { let ok = false; try { ok = !!ch.before && (await x.keep(ch.path, ch.before)) === true; } catch { ok = false; } ch.kept = ok; if (!ok) missed.push(ch.path); }
+    if (settled.length) notes.push("It " + list(["create", "update", "delete"].map((k) => { const n = settled.filter((c) => c.kind === k), w = { create: "made", update: "changed", delete: "deleted" }[k]; return n.length ? w + " " + n.slice(0, 20).map((c) => c.path).join(", ") + (n.length > 20 ? " and " + (n.length - 20) + " more" : "") : ""; }).filter(Boolean)) + ".");
+    if (left) notes.push("What it changed can't be undone from this chat: " + left + " in the folders it could change.");
+    if (missed.length) notes.push("These can't be put back by an undo: " + missed.slice(0, 10).join(", ") + (missed.length > 10 ? " and " + (missed.length - 10) + " more" : "") + ".");
+    if (going) notes.push("It is still running: what it changes from now on can't be undone from this chat.");
+    return settled;
+  };
   try {
     const makeBox = () => (win ? { ok: false, why: "", close() {} } : skillBox({ folder: x.folder, home, platform, dirs: x.dirs(), reads: [root, ...programNeeds(by.program, { home, hidden, platform })], more: allowed, places: places.filter((p) => existsSync(p)), internet: a.internet === true, env: x.env || {}, tmp, shell: x.shell || "", ...(x.boxOpts || {}) }));
     box = await makeBox();
@@ -319,31 +398,32 @@ export async function runSkillScript(a, x) {
       if (out0.length) { const r = await ask(out0, false); if (r.end !== undefined) return r; if (r.no) return no(r.no); if (r.yes) { box.close(); box = await makeBox(); } }
       if (a.internet === true) {
         asks++;
-        const r = await x.card("Let the script " + f.name + " (skill " + label + ") use the internet", "For this run only. It could send what it can read: the files in Mate’s folders" + (allowed.length ? " and " + list(allowed) : "") + ".", line);
+        const r = await x.card("Let the script " + called + " (skill " + label + ") use the internet", "For this run only. It could send what it can read: the files in Mate’s folders" + (allowed.length ? " and " + list(allowed.map((p) => midCut(p, 70))) : "") + ".", cardDetail([], line));
         if (r.end !== undefined) return r; if (r.no) return no(r.no);
       }
       // (The Permissions page's Ask for commands: one card for this run, unless one was just answered.)
       if (x.ask && !asks) {
-        const r = await x.card("Run the script " + f.name + " (skill " + label + ")", "Your Permissions page says to ask first. It can use only Mate’s folders.", line, { perm: x.ask });
+        const r = await x.card("Run the script " + called + " (skill " + label + ")", "Your Permissions page says to ask first. It can use only Mate’s folders.", cardDetail([], line), { perm: x.ask });
         if (r.end !== undefined) return r; if (r.no) return no(r.no);
       }
     } else {
       // NO BOX HERE: asked every time, whatever the settings.
       for (const p of out0) { const o = opening(p); if (o.never) return no(neverSaid(o.never)); }
       if (out0.length && x.outside === "deny") return no("not done: \"Files outside its folder\" is set to Never on the Permissions page, and the script was given " + list(out0) + ". Tell the owner.");
-      const r = await x.card("Run the script " + f.name + " (skill " + label + ")", (win ? "Windows can’t close off a script" : "This computer can’t close off a script" + (/not installed/.test(box.why) ? " (bubblewrap is not installed)" : "")) + ", so while it runs it can open and change your other files and use the internet. Allow it only if you trust this skill. Mate asks this every time.", line + (out0.length ? "\nIt is given: " + list(out0) : ""));
+      const r = await x.card("Run the script " + called + " (skill " + label + ")", (win ? "Windows can’t close off a script" : "This computer can’t close off a script" + (/not installed/.test(box.why) ? " (bubblewrap is not installed)" : "")) + ", so while it runs it can open and change your other files and use the internet. Allow it only if you trust this skill. Mate asks this every time.", cardDetail(out0.length && out0.join("\n").length <= PATHS_MAX ? ["It is given:", ...out0] : [], line));
       if (r.end !== undefined) return r; if (r.no) return no(r.no);
     }
     if (kind === "cmd" && !cmdLine(file, given.args)) return no("error: a .bat or .cmd script can't be given these signs: \" % ! ^ & | < > or a new line. Put the text in a file and give it that file.");
 
-    keeper = keepBefore([...chosen(), ...allowed]);
-    const words = startWords(kind, by.program, file, given.args), command = words.map(shq).join(" ");
+    watch([...chosen(), ...allowed]);
+    const words = startWords(kind, by.program, (["bash", "sh", "zsh"].includes(kind) && unixCopy(root, file, tmp)) || file, given.args), command = words.map(shq).join(" ");
     let r = null, stops = [];
     for (let round = 0; ; round++) {
       const b = box, build = b.ok ? b.build : win ? (c, e) => ({ file: words[0], args: kind === "cmd" ? [cmdLine(file, given.args)] : words.slice(1), env: scriptEnv(e), ...(kind === "cmd" ? { opts: { windowsVerbatimArguments: true } } : {}) }) : (c, e) => ({ file: "/bin/sh", args: ["-c", c], env: scriptEnv(e) });
-      r = await x.start({ command, shown: line, build });
+      r = ran = await x.start({ command, shown: line, build });
       if (r && r.background) { going = true; break; }
       const viol = b.ok ? await b.after().catch(() => []) : [];
+      for (const v of viol) { const m = /a new top-level (\S+) in the working folder .* was (deleted|renamed to \S+?)\.$/.exec(String(v)); if (m) notes.push("Its new " + m[1] + " at the top of your folder was " + m[2] + ": a file or folder of that name there could make the whole folder a git repository. The script can save it under another name, or in a folder inside yours."); }
       if (!b.ok || !r || r.notStarted || r.timedOut || r.code === 0 || (await x.stopped())) break;
       stops = stoppedAt(r.output, viol, { cwd: x.folder, inside });
       stops = stops.filter((p) => { const o = opening(p); return o.never || o.wide || o.open; });
@@ -352,21 +432,18 @@ export async function runSkillScript(a, x) {
       if (ans.end !== undefined) return ans;
       if (ans.no) { r = { ...r, output: seen + "\n\n(It was stopped from opening " + list(stops) + ". " + ans.no + ")" }; break; }
       if (!ans.yes) break;
-      b.close(); box = await makeBox();
-      if (!box.ok) return no("not done: the script could not be started again: " + box.why);
+      watch(allowed); b.close(); box = await makeBox();
+      if (!box.ok) { r = { ...r, output: seen + "\n\n(The script could not be started again: " + box.why + ")" }; break; }
     }
-    // WHAT IT CHANGED, kept so the chat's undo can put it back.
-    const notes = [], changed = keeper.changed(), missed = [];
-    for (const ch of changed) { let ok = false; try { ok = !!ch.before && (await x.keep(ch.path, ch.before)) === true; } catch { ok = false; } if (!ok) missed.push(ch.path); }
-    if (changed.length) notes.push("It " + list(["create", "update", "delete"].map((k) => { const n = changed.filter((c) => c.kind === k), w = { create: "made", update: "changed", delete: "deleted" }[k]; return n.length ? w + " " + n.slice(0, 20).map((c) => c.path).join(", ") + (n.length > 20 ? " and " + (n.length - 20) + " more" : "") : ""; }).filter(Boolean)) + ".");
-    if (keeper.left) notes.push("What it changed can't be undone from this chat: " + keeper.left + " in the folders it could change.");
-    else if (missed.length) notes.push("These can't be put back by an undo: " + missed.slice(0, 10).join(", ") + (missed.length > 10 ? " and " + (missed.length - 10) + " more" : "") + ".");
-    if (going) notes.push("It is still running: what it changes from now on can't be undone from this chat.");
-    return { ran: r, notes, changed, boxed: box.ok, name: f.name, skill: skill.name };
+    const changed = await settle();
+    // (For the page: the ones an undo can put back, and how many it can't.)
+    const back = changed.filter((c) => c.kept), files = changed.length ? { files: back.slice(0, 50).map((c) => ({ path: c.path, kind: c.kind })), missed: changed.length - back.length } : null;
+    return { ran: r, notes, changed, ...(files ? { files } : {}), boxed: box.ok, name: f.name, skill: skill.name };
   } finally {
-    if (keeper) keeper.close();
-    // (One still running keeps its box and its temporary folder: sweepSkillTemp takes the folder on another day.)
-    if (!going) { if (box) box.close(); try { rmSync(tmp, { recursive: true, force: true }); } catch { /* the system's own tidy-up */ } }
+    await settle().catch(() => {}); for (const k of keepers) k.close();
+    const tidy = () => { if (box) box.close(); try { rmSync(tmp, { recursive: true, force: true }); } catch { /* the system's own tidy-up */ } };
+    // (One still running keeps its box and its temporary folder until it ends; the app closed meanwhile, sweepSkillTemp takes the folder on another day.)
+    if (!going) tidy(); else whenGone(ran.pid, () => { (box && box.ok ? box.after() : Promise.resolve()).catch(() => {}).finally(tidy); });
   }
 }
 /** The temporary folders of scripts that went on in the background, or whose app was closed: gone after a day. */

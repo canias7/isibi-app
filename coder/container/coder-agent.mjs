@@ -10809,9 +10809,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           jobs.set(job, { pid: r.pid, log: r.log, command: out.name, desc: "", at: now(), moved: true, cwd: "", done: false });
           text = "The script is still running, now in the background with ID: " + job + ". Output is being written to: " + r.log + ". " + (r.byUser ? "The owner moved it there." : "It did not finish within its time limit.") + " Don't start a second copy while it runs. Read that file to see how it goes; stop it with stop_job.";
         } else text = bashResultText({ output: String(r.output || ""), isError: code !== 0, code, size: Number.isFinite(r.size) ? r.size : null, file: typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ends: false, hide: (x) => hideValues(x, { wrapped: true }) }).replace(/^\(Bash completed with no output\)$/, "(The script finished and printed nothing)");
-        if (r.timedOut) text += "\n\nIt was stopped at its time limit (" + timeoutS + " seconds).";
+        if (r.timedOut && !r.background) text += "\n\nIt was stopped at its time limit (" + timeoutS + " seconds).";
         text += notes.length ? "\n\n" + notes.join("\n") : "";
-        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(r.background ? { background: true, job } : r.timedOut ? { timedOut: true } : {}), ...(r.notStarted ? { notStarted: true } : {}) });
+        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(out.files ? { files: { ...out.files, files: out.files.files.map((f) => ({ ...f, path: scrub(String(f.path)).slice(0, 500) })) } } : {}), ...(r.background ? { background: true, job } : r.timedOut ? { timedOut: true } : {}), ...(r.notStarted ? { notStarted: true } : {}) });
         reply(text);
         continue;
       } else if (Array.isArray(mateKits) && mateKits.some((k) => k.names.includes(c.name))) {
