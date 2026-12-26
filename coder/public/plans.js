@@ -38,7 +38,9 @@
     }
     failed = why(r); if (page) draw(); return false;
   }
-  function load(fresh) { if (loading && !fresh) return loading; const p = call(fresh ? '?fresh=1' : '').then(take).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
+  // (An answer asked for before the one shown was, and slower than it, is out of date.)
+  let asked = 0, shown = 0;
+  function load(fresh) { if (loading && !fresh) return loading; const n = ++asked, p = call(fresh ? '?fresh=1' : '').then((r) => { if (n < shown) return; shown = n; return take(r); }).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
   /** Asked again now and then, while the page is used: every minute, or every ten while plans are off. */
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
   window.addEventListener('focus', () => { if (st.until > Date.now()) check(); else if (v && v.on) stale(); });
@@ -58,7 +60,7 @@
       if (D) { window.open(r.data.url, '_blank', 'noopener'); if (what === 'pack' || (body && body.plan)) wait(what, body.plan ? body.plan + '-' + body.every : ''); draw(); return; }
       st.busy = what; draw(); location.assign(r.data.url); return;
     }
-    st.sure = false; st.move = null; if (r.data.sent) st.sent = true; else take(r); draw();
+    st.sure = false; st.move = null; if (r.data.sent) st.sent = true; else { shown = ++asked; take(r); } draw();
   }
   const packs = () => (v && v.packs && v.packs.count) || 0;
   function wait(kind, want) { st.paid = kind === 'pack' ? 'wait-pack' : 'wait-plan'; st.want = want || ''; st.had = packs(); st.until = Date.now() + 30 * 60000; clearTimeout(st.timer); st.timer = setTimeout(check, 4000); }
