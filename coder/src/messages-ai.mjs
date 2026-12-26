@@ -45,6 +45,7 @@ export function called(text, { own = [], picked = [], people = [], others = [] }
     else for (const m of go) if (m.local) quiet.push({ why: "local", name: m.name }); else call.push(m);
     if (!mine.length && !has.has(n) && whose) quiet.push({ why: "theirs", name: whose.name, uid: whose.uid });
   }
+  for (const m of call.slice(3)) quiet.push({ why: "many", name: m.name });
   return { call: call.slice(0, 3), quiet };
 }
 /** What the chat is sent. `lines`: [{ name, text }], oldest first. */

@@ -49,3 +49,8 @@ run("a long line of replies goes to a Mate within what its chat takes, the neare
   await L.say(all, "@Rosa sum it up", { reply: to }); await w.pass(t, 1000);
   const text = w.ai.asked.find((x) => /\/message$/.test(x.path)).b.text; assert.ok(text.length <= 20000, text.length + " characters"); assert.match(text, /^sum it up\n/); assert.match(text, /ana: part5 /); assert.ok(!text.includes("part0")); assert.match(text, /left out/); assert.match(text, /\[\[end of team messages\]\]$/);
 });
+run("five of one’s Mates in a message: three are asked, and the writer is told of the others", async (w) => {
+  const { al, L } = await shop(w), all = await L.all(), n = ["Rosa", "Inbox", "Pip", "Zed", "Max"]; for (const [i, x] of n.entries()) await w.ai.mate(al.place, "gloopy-chat-aaaaaaaaaaa" + i, x);
+  const r = await L.say(all, n.map((x) => "@" + x).join(" ") + " look"), asked = r.d.ais.map((x) => x.ai.name); assert.equal(asked.length, 3);
+  assert.deepEqual((r.d.quiet || []).map((q) => [q.why, q.name]).sort(), n.filter((x) => !asked.includes(x)).map((x) => ["many", x]).sort());
+});
