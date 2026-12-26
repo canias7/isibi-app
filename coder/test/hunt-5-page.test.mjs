@@ -76,3 +76,8 @@ run("a picture that did not come the first time comes by itself later", shop, as
   const x = await s.page(s.ana, { at: link(s, s.dm) }), { p } = x; await x.see("Hello Ana", ".ms-log"); x.ctl.map = (u) => (u.endsWith("/files/" + f.id) && n++ < 1 ? { status: 503, body: { error: "later" } } : null);
   await row(p, "Orders").click(); await until(() => n > 0, "asked"); await p.waitForSelector(".ms-pic img", { timeout: 12000 });
 });
+run("sharing a chat, the answer lost, pressed again: it is there once", shop, async (s) => {
+  await s.w.bucket.put("coder/" + s.t.place + "/chat-9/meta.json", JSON.stringify({ id: "chat-9", title: "Prices", status: "idle", at: 1 })); await s.w.bucket.put("coder/" + s.t.place + "/chat-9/events.json", JSON.stringify([{ type: "user", text: "hi" }]));
+  const x = await s.page(s.ana, { at: link(s, s.g), before: net }), { p } = x; await x.see("First one", ".ms-log"); await p.click('.ms-box [data-a="plus"]'); await p.click('[data-k="share"]'); await p.waitForSelector('[data-s="chat-9"]'); await p.evaluate(() => { window.__lose["/share"] = 1; });
+  await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-err"); await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-pop", { state: "detached" }); assert.equal((await s.m.leo.msgs(s.g)).filter((m) => m.share).length, 1);
+});
