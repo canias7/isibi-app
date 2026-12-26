@@ -1047,6 +1047,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   let acctLoaded = false;
   const accountForTurn = async () => {
     if (!acctLoaded) { await loadAccount(); acctLoaded = true; return; }
+    // (A Mate whose skills never came since the app started: asked for again before the turn, so it is told they are missing only while they are.)
+    if (mateSkills && mateSkills.down) await withinMs(mateSkillsNow().catch(() => null), RELOAD_WAIT_MS);
     if (acctChange) await withinMs(acctChange, RELOAD_WAIT_MS);
   };
   const accountChanged = () => { const p = loadAccount().catch(() => null); acctChange = p; p.then(() => { if (acctChange === p) acctChange = null; }); acctLoaded = true; return p; };
@@ -1261,8 +1263,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (GLOOPY HERE: none of what is Coder's, or this computer's own servers and settings; its own go with the turn, and what it may
         // never open is refused by Coder's own rules, whatever the settings. Whatever the page said about any of it is dropped.)
         delete b.gloopyHere;
-        delete b.mateSkills;
-        if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept;
+        delete b.mateSkills; delete b.mateSkillsDown;
+        if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept; else if (mateSkills && mateSkills.down) b.mateSkillsDown = true;
         if (gl) Object.assign(b, gloopyTurn(b, { ...gl, places: glPlaces, home: realHome, platform, folder: real }));
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
         try { b.outputStyle = gl ? null : styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }

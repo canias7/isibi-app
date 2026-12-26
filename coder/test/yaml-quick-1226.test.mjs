@@ -14,6 +14,7 @@ const LONG = {
   "spaces in a value": "description: x" + many(" ") + "y", "spaces in a key": "a" + many(" ") + "b", "spaces after a quoted key": '"a"' + many(" ") + "b", notes: "description: x" + many(" #"),
   "a quote over many lines": 'description: "x' + many('\n  \\"'), "a single quote over many lines": "description: 'x" + many("\n  y"), "a list over many lines": "a: [x" + many("\n  y,"), "quotes in a list": "a: [x" + many("'a") + "]", "two quotes again and again": "'" + many("''"),
   "many blocks": lines(N / 8, () => "a: |\n  b"), "many blocks on dashes": many("\n", N / 4) + many("- a: |\n"),
+  "many blocks on dashes, with words": many("- a: |\n    b\n\n"), "a list of lists over many lines": "a: [x" + many(",\n  [1, 2]") + "\n]", "lists left open again and again": many("a: [[b]\n]x: 1\n"),
 };
 test("a long line, or very many, is read in a moment, by each reader", { timeout: 60_000 }, async (t) => {
   for (const [name, x] of Object.entries(LONG)) await t.test(name, () => {
@@ -36,4 +37,20 @@ test("ordinary files, and odd ones, give what they gave", () => {
     ["a: \"one\n  two\\\" three\"\nb: c", { a: 'one two" three', b: "c" }], ["a: 'one\n  it''s'", { a: "one it's" }], ["a: \"open\n  b", undefined], ["a: [x, 'y, z',\n  \"w\", # note\n  [1, 2]]\nb: 1", { a: ["x", "y, z", "w", [1, 2]], b: 1 }], ["a: {\"x\": 1}", { a: { x: 1 } }], ["a: [x", undefined], ["a: one\n  two\n  three", { a: "one two three" }],
     ["a: |\n  one\n\n    two\nb: >-\n  x\n  y", { a: "one\n\n  two", b: "x y" }], ["hooks:\n  Stop:\n    - matcher: x\n      hooks:\n        - type: command\n          command: |\n            a\n            b", { hooks: { Stop: [{ matcher: "x", hooks: [{ type: "command", command: "a\nb" }] }] } }], ["a:\n- b\n- c: d\n  e: f", { a: ["b", { c: "d", e: "f" }] }], ["\ta: b", undefined], ["", null], ["# only", null], ["a: [it's, b]", { a: ["it's", "b"] }], ["a: b\u2028c", undefined], ["a: b\u00a0# n", { a: "b" }],
   ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+});
+test("a block of text opened on a dash's own line is read", () => {
+  for (const [x, want] of [
+    ["- command: |\n    one\n      two\n\n    three\n  timeout: 5\n- command: >-\n    x\n    y\n- z", [{ command: "one\n  two\n\nthree", timeout: 5 }, { command: "x y" }, "z"]],
+    ["\n# a note\na:\n- b: |\n    c\n- d: |-\n    e\nf: g", { a: [{ b: "c" }, { d: "e" }], f: "g" }], ["- a: |\n  b: 1", [{ a: "", b: 1 }]], ["- a: |", [{ a: "" }]], ["- a: |\n  words", undefined],
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+  assert.deepEqual(frontmatterHooks("---\nname: x\nhooks:\n  Stop:\n    - hooks:\n        - command: |\n            a\n            b\n          type: command\n---\nhi"), { Stop: [{ hooks: [{ command: "a\nb", type: "command" }] }] });
+});
+test("a list over several lines that holds another one ends at its own ]", () => {
+  for (const [x, want] of [
+    ["a: [x,\n  [1, 2]\n]\nb: 1", { a: ["x", [1, 2]], b: 1 }], ["a: [x,\n  [1, 2], # a note ]\n  y]", { a: ["x", [1, 2], "y"] }], ["a: [[[1],\n  2],\n  3\n]", { a: [[[1], 2], 3] }], ["a:\n  - [x,\n     [1]\n  ]\n  - z", { a: [["x", [1]], "z"] }], ["- [x, [y]\n]", [["x", ["y"]]]],
+    ["a: [{\"b\": [1]},\n  2]", { a: [{ b: [1] }, 2] }], ["a: [\"x]\",\n  'it''s ]',\n  b]", { a: ["x]", "it's ]", "b"] }],
+    // (As before: one that never ends, or has something after its end; and one line alone is read as it was.)
+    ["a: [[1],\n  [2]", undefined], ["a: [x, [1]\n  ] y", undefined], ["a: [x, {y]\n}", undefined], ["a: [[b]\nc: 1", { a: ["[b"], c: 1 }], ["a: [b] c]", { a: ["b] c"] }],
+  ]) assert.deepEqual(yamlParse(x), want, JSON.stringify(x));
+  assert.equal(yamlParse("a: " + "[".repeat(33) + "x\n" + "]".repeat(33)), undefined); assert.ok(yamlParse("a: " + "[".repeat(32) + "x\n" + "]".repeat(32)));
 });

@@ -181,23 +181,25 @@ export function cloudSkillFetcher(via, fetchFn = fetch) {
 /**
  * THE ACCOUNT'S MATE SKILLS FOR THE RUNNER ON THE PERSON'S COMPUTER, with its sign-in: `get()` the list, or the last one it got when the
  * Worker can't be reached (null before any, and `fresh` false); `file` one file's bytes; `used(id)` one use told. An older Worker, which
- * has no such list, gives none.
+ * has no such list, gives none. `down`: there is no list yet, as the Worker could not be reached or had trouble at the last look.
  */
 export function accountMateSkills(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
-  let last = null, fresh = false;
+  let last = null, fresh = false, trouble = false;
   return {
     async get() {
-      fresh = false;
+      fresh = false; let bad = false;
       try {
-        const r = await post(fetchFn, url, via, { mateSkills: true }, timeoutMs);
+        const r = await post(fetchFn, url, via, { mateSkills: true }, timeoutMs); bad = r.status >= 500;
         const j = r.ok ? await r.json().catch(() => null) : null;
         if (j && Array.isArray(j.mateSkills)) { last = j.mateSkills; fresh = true; }
-      } catch { /* the last one */ }
+      } catch { bad = true; /* the last one */ }
+      trouble = bad;
       return last;
     },
     get kept() { return last; },
+    get down() { return !last && trouble; },
     /** Whether the last look got an answer: only then is a skill that is not in it known to be gone. */
     get fresh() { return fresh; },
     file: async (skill, file, size) => bytesOf(await post(fetchFn, url, via, { mateSkillFile: { skill, file } }, 120_000), size),

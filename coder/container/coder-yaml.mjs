@@ -25,6 +25,25 @@ function closing(first) {
     start = 0; return done;
   };
 }
+/**
+ * Told a [ ] list piece by piece, says after each how it stands, the lists and { } inside it and what is in quotes counted: 1 still open,
+ * 0 closed with nothing after it, -1 neither (something after its end, or a bracket that closes another kind).
+ */
+function listEnd() {
+  const open = []; let q = "", was = "", ended = false, wrong = false;
+  return (piece) => {
+    for (let i = 0; i < piece.length && !wrong; i++) {
+      const c = piece[i];
+      if (ended) wrong = !!c.trim();
+      else if (q) { if (c === "\\" && q === '"') i++; else if (c === q) { if (q === "'" && piece[i + 1] === "'") i++; else q = ""; } }
+      else if ((c === '"' || c === "'") && (!was || /[\s,[{:]/.test(was))) q = c;
+      else if (c === "[" || c === "{") open.push(c);
+      else if (c === "]" || c === "}") { wrong = open.pop() !== (c === "]" ? "[" : "{"); ended = !open.length; }
+      was = c;
+    }
+    return wrong ? -1 : ended ? 0 : 1;
+  };
+}
 /** A line that is `key: value` or `key:`: [the key as written, its value or undefined], else null. */
 function keyLine(t) {
   let at;
@@ -114,8 +133,7 @@ function parse(text) {
     const start = L[from - 1].at + 1;
     const out = [];
     let j = start, cut = -1;
-    // (A block opened on a dash's own line, `- key: |`, is read as empty.)
-    if (start > 0) for (; j < rawAll.length; j++) {
+    for (; j < rawAll.length; j++) {
       const r = rawAll[j];
       if (r.blank) { out.push(""); continue; }
       if (r.indent <= indent) break;
@@ -134,8 +152,11 @@ function parse(text) {
     let v = rest, n = i + 1;
     // (A `# note` at the end of a list's line is that line's, not the rest of the list's.)
     if (/^["'[{]/.test(rest)) {
-      const flow = /^[[{]/.test(rest), closed = closing(rest[0]); if (flow) v = noNote(rest);
-      let done = closed(v); while (!done && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) { const piece = " " + (flow ? noNote(L[n++].text) : L[n++].text); v += piece; done = closed(piece); }
+      const flow = /^[[{]/.test(rest), closed = closing(rest[0]), standing = rest[0] === "[" ? listEnd() : () => 0; if (flow) v = noNote(rest);
+      let done = closed(v), left = standing(v); while (!done && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) { const piece = " " + (flow ? noNote(L[n++].text) : L[n++].text); v += piece; done = closed(piece); left = standing(piece); }
+      // (The ] was an inner list's, or in quotes: the lines after it are the list's too, up to its own ]. With no such lines it is as it was.)
+      const from = n; while (done && left > 0 && n < L.length && (L[n].indent > indent || (/^[\]}]/.test(L[n].text) && !keyLine(L[n].text)))) { const piece = " " + noNote(L[n++].text); v += piece; left = standing(piece); }
+      if (n > from && left) bad = true;
       if (!done) bad = true;
     } else while (n < L.length && L[n].indent > indent && !keyLine(L[n].text)) v += " " + L[n++].text;
     return [scalar(v), n];
@@ -170,7 +191,7 @@ function parse(text) {
       if (keyLine(rest) && !/^["']/.test(rest.trim()) || /^["'][^"']*["']\s*:/.test(rest)) {
         // (`- key: value` opens a mapping whose keys line up after the dash.)
         const col = indent + (L[i].text.length - rest.length);
-        L[i] = { indent: col, text: rest, raw: L[i].raw, at: -1 };
+        L[i] = { indent: col, text: rest, raw: L[i].raw, at: L[i].at };
         const [v, n] = map(i, col);
         arr.push(v); i = n; continue;
       }
