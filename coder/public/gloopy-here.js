@@ -388,7 +388,7 @@
     const H = { rows, message, stop, api, schedules, busy: (id) => busy(id) || X.goingOut(id) || queueOf(id).length > 0, asking: (id) => running(id) && X.asking(LT.get(id).evs), fileName: (k) => (files.get(k) || {}).name || '' };
     if (T()) T().on(H);
     const notes = async () => { const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); return r && r.ok ? String((r.files || {})['MEMORY.md'] || '') : null; };
-    const notesSave = async (text) => { const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
+    const notesSave = async (text) => { if (new TextEncoder().encode(text).length > 25000) return { error: 'That is more than your Mates can remember. Take some lines off.' }; const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
     return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();
