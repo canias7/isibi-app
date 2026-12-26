@@ -953,6 +953,20 @@ export function htmlToMarkdown(html) {
 export const isHtmlType = (contentType) => String(contentType || "").toLowerCase().includes("text/html");
 /** A content type that is Markdown, whatever its capitals. */
 export const isMarkdownType = (contentType) => String(contentType || "").toLowerCase().includes("text/markdown");
+/**
+ * A BODY AS TEXT, in the encoding it is in (2026-12-26): a UTF-16 mark at its start, else the content type's charset, else what an HTML
+ * or XML page names in its first 4,096 bytes; UTF-8 with none, or with one that is not known.
+ */
+export function bodyText(body, contentType = "") {
+  const b = Buffer.isBuffer(body) ? body : Buffer.from(body || "");
+  const head = /html|xml/i.test(contentType) ? b.subarray(0, 4096).toString("latin1") : "";
+  const named = (/charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType) || [])[1];
+  const inside = named ? "" : (/<meta\b[^>]*?charset\s*=\s*["']?([\w.:-]+)/i.exec(head) || /^\s*<\?xml\b[^>]*?encoding\s*=\s*["']([\w.:-]+)/i.exec(head) || [])[1] || "";
+  // (A page whose own first bytes name UTF-16 could not be read that far in it: UTF-8, as browsers take it.)
+  const label = b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : b[0] === 0xfe && b[1] === 0xff ? "utf-16be" : named || (/^utf-?16/i.test(inside) ? "" : inside);
+  if (label && !/^utf-?8$/i.test(label)) { try { return new TextDecoder(label).decode(b); } catch { /* not known: UTF-8 */ } }
+  return b.toString("utf-8");
+}
 export function binaryType(contentType) {
   if (!contentType) return false;
   const n = String(contentType).split(";")[0].trim().toLowerCase();
@@ -1161,7 +1175,7 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
         }
         // (A PDF's TEXT, a picture or other binary kind named, never its bytes as text: the owner's O3, 2026-12-21; binaryText.)
         const bin = binary ? await binaryText({ contentType, size: body.length, path: persistedPath, readPdf }) : null;
-        const raw = bin ? bin.text : body.toString("utf-8");
+        const raw = bin ? bin.text : bodyText(body, contentType);
         // (A content type in capitals, "TEXT/HTML", is HTML too: finding WF1, Claude Code 2.1.334.)
         const html = isHtmlType(contentType);
         let text = html ? htmlToMarkdown(raw) : raw;

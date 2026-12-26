@@ -3273,7 +3273,7 @@ export const errorLine = (e) => { const m = String((e && e.message) || e); retur
 export const TITLE_BYTES = 65_536, TITLE_MS = 5_000, TITLE_HOPS = 5;
 export async function toolPageTitles({ urls = [] } = {}, { get = null } = {}) {
   const { titleOf, TITLES_MAX } = await import("./coder-websearch.mjs");
-  const { blockedFetchHost } = await import("./coder-webfetch.mjs");
+  const { blockedFetchHost, bodyText } = await import("./coder-webfetch.mjs");
   const list = (Array.isArray(urls) ? urls : []).filter((u) => typeof u === "string" && /^https?:\/\/\S+$/i.test(u) && u.length <= 2048).slice(0, TITLES_MAX);
   // (A page that moves (http to https, a bare host to www, a short link) is followed, at most TITLE_HOPS times: live test of
   // the parameters tab, 2026-11-24, most links kept their address as their title, since a redirect was taken as no title.)
@@ -3296,9 +3296,9 @@ export async function toolPageTitles({ urls = [] } = {}, { get = null } = {}) {
         return next ? one(next, hops + 1).then(done) : done("");
       }
       if (res.statusCode < 200 || res.statusCode >= 300 || !/html/i.test(String(res.headers["content-type"] || ""))) return finish("");
-      const chunks = []; let size = 0;
-      res.on("data", (c) => { size += c.length; chunks.push(c); const t = titleOf(Buffer.concat(chunks).toString("utf8")); if (t || size >= TITLE_BYTES) finish(t); });
-      res.on("end", () => finish(titleOf(Buffer.concat(chunks).toString("utf8"))));
+      const chunks = []; let size = 0; const read = () => titleOf(bodyText(Buffer.concat(chunks), String(res.headers["content-type"] || "")));
+      res.on("data", (c) => { size += c.length; chunks.push(c); const t = read(); if (t || size >= TITLE_BYTES) finish(t); });
+      res.on("end", () => finish(read()));
       res.on("error", () => finish(""));
     };
     const headers = { "user-agent": WEBFETCH_UA_FOR_TITLES, accept: "text/html" };
