@@ -15,8 +15,9 @@
 //   gloopy-host update|recover|reset|sleep <account>   (its Gloopy's computer; another kind's: <account>:<kind>)
 import http from "node:http";
 import https from "node:https";
-import { mkdirSync, rmSync, statfsSync, chmodSync, realpathSync, writeFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statfsSync, chmodSync, realpathSync, writeFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadConfig, memoryNeeded, SECRETS } from "./config.mjs";
 import { openStore } from "./store.mjs";
@@ -36,6 +37,18 @@ const log = (s) => console.log("gloopy-host: " + s);
 export const makeDriver = (config) => (config.driver === "container" ? containerDriver(config) : microvmDriver(config, { log }));
 /** (What answers there may be the account's own: never followed elsewhere, and only as much read as such an answer can have.) */
 export const askBusy = async ({ url, key }) => { const r = await fetch(url + "/busy", { redirect: "manual", headers: { "x-coder-key": key }, signal: AbortSignal.timeout(5000) }), b = r.ok ? await readUpTo(r.body, 256 * 1024) : null; return b ? JSON.parse(b.toString()) : null; };
+
+/** How many slots have a link: maxComputers and the spare one, and every slot made before that number was made smaller (it may hold a computer). */
+export const slotsHere = (config) => { let made = []; try { made = readdirSync(join(config.dataDir, "vm")).filter((x) => /^\d{1,3}$/.test(x)).map(Number); } catch { /* none yet */ } return Math.max(config.maxComputers + 1, ...made); };
+/** The installer again, of the folder the updates use; then the links of the computers that are new. The installer's code. */
+export function installAgain({ config, source = "/etc/gloopy/source", opt = "/opt/gloopy", spawn = spawnSync }) {
+  let from = ""; try { from = readFileSync(source, "utf8").trim(); } catch { /* none */ }
+  if (!from) throw new Error("the host is not installed on this machine (README.md, step 3)");
+  const go = (c, args) => spawn(c, args, { stdio: "inherit" }).status ?? 1, code = go("bash", [join(from, "coder", "host", "install.sh")]);
+  if (code || config.driver !== "microvm" || !existsSync(join(config.runDir, "net-ready"))) return code;
+  const main = join(opt, "coder", "host", "main.mjs"), net = go(process.execPath, [main, "net"]); go(process.execPath, [main, "home"]); // (the timer does the second again)
+  return net;
+}
 
 /** The whole host, started. `driver`, `env` and `fetchFn` can be given (tests). */
 export async function serve({ config, env = process.env, driver = makeDriver(config), store = openStore(join(config.dataDir, "host.json"), { log }), sweepMs = 15_000, fetchFn = fetch, say = log, freeMb = freeMemoryMb, freeDiskGb = () => { const s = statfsSync(config.dataDir); return (s.bavail * s.bsize) / 2 ** 30; } }) {
@@ -117,7 +130,7 @@ async function main([cmd, ...rest]) {
     return;
   }
   if (cmd === "net") {
-    for (const [c, args, input, o] of setupSteps({ slots: config.maxComputers + 1, driver: config.driver, runDir: config.runDir, limits: limitRules(config) })) {
+    for (const [c, args, input, o] of setupSteps({ slots: slotsHere(config), driver: config.driver, runDir: config.runDir, limits: limitRules(config) })) {
       try { await run(c, args, { input }); } catch (e) { if (!o || !o.soft) throw e; log("NOT LOADED, the limits on connections: " + e.message); }
     }
     return log("network rules loaded");
@@ -147,8 +160,7 @@ async function main([cmd, ...rest]) {
   }
   // (After a change of a computer's size or maxComputers: with the code the update last used, wherever that is.)
   if (cmd === "install") {
-    const at = join(readFileSync("/etc/gloopy/source", "utf8").trim(), "coder", "host", "install.sh"), { spawnSync } = await import("node:child_process");
-    process.exitCode = spawnSync("bash", [at], { stdio: "inherit" }).status ?? 1; return;
+    process.exitCode = installAgain({ config }); return;
   }
   if (cmd === "tidy") { const { tidy } = await import("./tidy.mjs"); console.log(await tidy({ config })); return; }
   if (cmd === "update" && !rest.some((x) => !x.startsWith("--"))) { const { updateAll } = await import("./update.mjs"); process.exitCode = (await updateAll({ config })) ? 0 : 1; return; }
