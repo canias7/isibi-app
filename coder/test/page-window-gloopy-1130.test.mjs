@@ -130,7 +130,7 @@ async function openGloopy(browser, opts) {
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
+  await page.waitForSelector('.gf-tab[data-agent="gloopy"]:not([hidden])', { state: "attached", timeout: 15000 });
   await page.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click());
   await page.waitForSelector("#gfGloopyApp .cd-pagecard", { timeout: 15000 });
   return { page, errors, asked };

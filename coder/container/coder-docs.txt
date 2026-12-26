@@ -855,7 +855,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Go Farther for iPhone and Android has the same cloud chats as the website, for Coder and for Mate. What you start on one goes on on the other.
 
-- On a phone, in the app and on the website, you start ready to type. The icons at the bottom switch between Mates and Coder. The round button at the top left opens the menu: Schedule, Plugins, Permissions, Settings, your account, and your Mates or Coder's chats, with a search. A green dot means it is working, a black dot that there is something new. + at the top right makes a new Mate or starts a new Coder chat.
+- On a phone, in the app and on the website, you start ready to type. The icons at the bottom, also under a chat with a Mate, switch between Mates and Coder; they make room for the keyboard. The round button at the top left opens the menu: Schedule, Plugins, Permissions, Settings, your account, and your Mates or Coder's chats, with a search. A green dot means it is working, a black dot that there is something new. + at the top right makes a new Mate or starts a new Coder chat.
 
 - The three lines at the top left open the menu: Schedule, Plugins, Permissions and Settings, and in Coder also Pages and Memory.
 
