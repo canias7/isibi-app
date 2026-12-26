@@ -108,7 +108,7 @@ test("changed meanwhile: told so, nothing lost; the same save pressed twice is o
   await p.call("DELETE", "/" + s.id); no(await p.save({ ...s, rev: 3 }, {}), 404, /isn’t there/);
   // Many at once: each is kept, and one name is one skill.
   const many = await Promise.all(Array.from({ length: 8 }, (_, i) => p.make({ name: "m" + i }))); assert.ok(many.every((x) => x.status === 200 || x.status === 503)); assert.equal((await p.list()).skills.length, many.filter((x) => x.status === 200).length); assert.ok(many.filter((x) => x.status === 200).length >= 6);
-  const same = await Promise.all(Array.from({ length: 4 }, () => p.make({ name: "Same" }))); assert.deepEqual(same.map((x) => x.status).sort(), [200, 409, 409, 409]);
+  const same = await Promise.all(Array.from({ length: 4 }, () => p.make({ name: "Same" }))); assert.deepEqual([same.map((x) => x.status), new Set(same.map((x) => x.skill.id)).size], [[200, 200, 200, 200], 1], "one new skill sent again is that skill"); assert.equal((await p.list()).skills.filter((x) => x.name === "Same").length, 1); no(await p.make({ name: "Same", text: "Other words." }), 409, /already have/);
   // One file wanted by two skills at once is one skill's.
   const f = (await p.up("x.txt")).file.id, w = await Promise.all([p.make({ name: "w1", files: [f] }), p.make({ name: "w2", files: [f] })]); assert.deepEqual(w.map((x) => x.status).sort(), [200, 400]); assert.equal(filesOf(b).length, 1);
   no(await p.make({ name: "w3", files: [f] }), 400, /isn’t there any more/);

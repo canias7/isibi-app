@@ -12,6 +12,8 @@ export const ZIP_MAX = SKILL_BYTES_MAX + 1024 * 1024;
 const FILE_NAME_BYTES = 240;
 /** What is read out of a SKILL.md for the form at most: a longer one is no skill to shorten by hand. */
 const READ_TEXT_MAX = 400_000;
+/** The settings at the top of a SKILL.md at most. Real ones are a few lines; more than this is another kind of file. */
+const HEAD_MAX = 16_000;
 
 const n0 = (n) => n.toLocaleString("en-US");
 export const mb = (n) => (Math.ceil(n / 1024 / 1024 * 10) / 10).toLocaleString("en-US") + " MB";
@@ -19,6 +21,10 @@ const count = (s) => [...s].length;
 
 /** Can't be seen, so two names could look the same. A joiner between two letters or two parts of an emoji is part of how it is written. */
 const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Co}\u3164\u115f\u1160\uffa0\u2800]|(?![\ufe0e\ufe0f\u200c\u200d])[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?<![^\s\u200c\u200d])[\u200c\u200d]|[\u200c\u200d](?![^\s\u200c\u200d])/u;
+/** Something a person can see in it. */
+const seen = (s) => /[\p{L}\p{N}\p{S}\p{P}]/u.test(s.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, ""));
+/** Without tag letters, which nobody can see on a screen; the ones that make a flag stay. */
+const noTags = (s) => s.replace(/(\u{1f3f4}[\u{e0030}-\u{e007a}]{1,6}\u{e007f})|[\u{e0000}-\u{e007f}]/gu, "$1");
 /** Two names are the same skill's when these are. */
 export const nameKey = (v) => String(v || "").normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/\s+/gu, " ").trim().toUpperCase().toLowerCase();
 
@@ -33,11 +39,11 @@ export function cleanFields(b) {
   const name = raw.replace(/\p{Zs}+/gu, " ").trim();
   if (!/[\p{L}\p{N}\p{S}\p{P}]/u.test(name)) return no("Give the skill a name.", "name");
   if (count(name) > NAME_MAX) return no("The name is " + n0(count(name)) + " characters. It can have " + NAME_MAX + " at most.", "name");
-  const when = String(x.when || "").toWellFormed().replace(/[\p{Cc}\s]+/gu, " ").trim();
+  const said = noTags(String(x.when || "").toWellFormed()).replace(/[\p{Cc}\s]+/gu, " ").trim(), when = seen(said) ? said : "";
   if (count(when) > WHEN_MAX) return no("“When to use it” is " + n0(count(when)) + " characters. It can have " + WHEN_MAX + " at most.", "when");
   // eslint-disable-next-line no-control-regex
-  const text = String(x.text || "").toWellFormed().replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim();
-  if (!text) return no("Write what your Mate should do.", "text");
+  const text = noTags(String(x.text || "").toWellFormed()).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim();
+  if (!seen(text)) return no("Write what your Mate should do.", "text");
   if (count(text) > TEXT_MAX) return no("The instructions are " + n0(count(text)) + " characters. They can have " + n0(TEXT_MAX) + " at most.", "text");
   return { name, when, text };
 }
@@ -52,8 +58,10 @@ export function cleanFileName(raw) {
   let name = raw.toWellFormed().normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\u2065]/gu, "").replace(/\p{Zs}/gu, " ").trim();
   if (!name.replace(/[. ]/g, "")) return { error: "Give the file’s name." };
   name = name.replace(/[<>:"|?*]/g, "-").replace(/[. ]+$/, "");
-  if (/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name)) name = "_" + name;
-  if (count(name) > FILE_NAME_MAX || new TextEncoder().encode(name).length > FILE_NAME_BYTES) return { error: "The file name “" + [...name].slice(0, 40).join("") + "…” is too long. It can have " + FILE_NAME_MAX + " characters at most." };
+  if (/^(?:con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)/i.test(name)) name = "_" + name;
+  const long = "The file name “" + [...name].slice(0, 40).join("") + "…” is too long";
+  if (count(name) > FILE_NAME_MAX) return { error: long + ". It can have " + FILE_NAME_MAX + " characters at most." };
+  if (new TextEncoder().encode(name).length > FILE_NAME_BYTES) return { error: long + " for some computers. Give it a shorter one." };
   return { name };
 }
 /** Two files' names are the same on a computer that doesn't tell capitals apart. */
@@ -90,8 +98,10 @@ export function decodeText(b) {
  */
 export function skillFromText(t, sure = false) {
   const s = String(t || "");
-  const fm = frontmatterOf(s), end = fm ? /\n---[ \t]*(?:\n|$)/.exec(s.slice(3)) : null;
-  if (!fm || !end) return null;
+  const end = s.startsWith("---\n") ? /\n---[ \t]*(?:\n|$)/.exec(s.slice(3)) : null;
+  if (!end || end.index > HEAD_MAX) return null;
+  let fm = null; try { fm = frontmatterOf(s.slice(0, 3 + end.index + end[0].length)); } catch { /* no settings anybody wrote */ }
+  if (!fm) return null;
   const word = (v) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim() : "");
   const name = word(fm.name), when = word(fm.description);
   if (sure ? !name && !when : !name || !when) return null;
