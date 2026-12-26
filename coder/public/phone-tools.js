@@ -123,15 +123,15 @@
     return got ? { photo: got } : null;
   }
   async function smaller(f) {
-    const url = URL.createObjectURL(f);
     try {
-      const im = new Image(); im.src = url; await im.decode();
+      // (As data: the page's own rules load no picture from a blob: address.)
+      const im = new Image(); im.src = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); await im.decode();
       for (const [side, q] of [[2000, .85], [1400, .75], [900, .6]]) {
         const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)), c = D.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
         const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
         const s = c.toDataURL('image/jpeg', q); if (/^data:image\/jpeg;base64,/.test(s) && s.length < 3900000) return s;
       }
-    } catch (e) { /* not a picture the phone can read */ } finally { URL.revokeObjectURL(url); }
+    } catch (e) { /* not a picture the phone can read */ }
     return '';
   }
 
