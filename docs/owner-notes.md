@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: Mate's tools checked, second part: Permissions and the phone
+
+Every row of the Permissions page tried on Always allow, Ask and Never, for a Mate in the cloud and one on the computer. 11 problems fixed. The main ones:
+
+- **Never holds for commands too:** with Read files on Never, a command that shows a file is refused. The same goes for finding, creating, changing, fetching, background and stop commands. On Ask, such a command asks.
+- **Never holds while something waits:** a card, a phone request or a planned meeting that was waiting is not done once its row is set to Never, and Mate says why.
+- **Cards say what they are for**, for example "Create a video: A fox runs". A No to one file is no longer a No to all of them, and a No to a schedule is remembered.
+- **A call that can't work** gets an error, not a card that would do nothing.
+- **The phone:** a request survives a moment without the network and is done once.
+
+Tests: `mate-tools-E-1226` to `mate-tools-E6-1226`. Not tried: a real phone, a real call or a real meeting.
+
 ## 2026-12-26: Mate's tools checked, first part: shopping, pictures, apps and skills
 
 About 30 problems found and fixed. The main ones:
