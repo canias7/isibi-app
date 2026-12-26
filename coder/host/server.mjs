@@ -42,7 +42,9 @@ function doorRoom() {
 }
 
 export function makeServer({ pool, secret, now = Date.now, started = Date.now(), log = () => {}, fetchFn = fetch, boxMs = 95_000 }) {
-  const seen = noncesSeen(), room = doorRoom();
+  const seen = noncesSeen(), room = doorRoom(), born = performance.now();
+  // (By a clock nobody sets: when this machine's own was ahead at the start and is put right, `started` would refuse everything for hours.)
+  const since = () => Math.min(started, now() - (performance.now() - born));
   return http.createServer(async (req, res) => {
     let nonce = "", mine = null;
     const plain = (status, obj) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
@@ -56,7 +58,7 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       if (!mine) { nonce = head.nonce; res.on("finish", () => req.destroy()); return await say(503, { waiting: true, why: "error", error: "too many requests at once" }, "waiting"); }
       const body = await readUpTo(req, BODY_MAX, mine.take);
       if (!body) { plain(413, { error: "too large" }); return req.destroy(); }
-      const c = await checkAsk(secret, TO_HOST, { method: req.method, path: req.url, headers: req.headers, body }, { now: now(), seen, notBefore: started });
+      const c = await checkAsk(secret, TO_HOST, { method: req.method, path: req.url, headers: req.headers, body }, { now: now(), seen, notBefore: since() });
       if (!c.ok) { log("refused a request (" + c.why + ")"); return plain(401, { error: "not allowed", why: c.why === "clock" ? "clock" : "signature", ...(c.why === "clock" ? { now: now() } : {}) }); }
       nonce = c.nonce;
       if (!c.account) return await say(400, { error: "no account" });
