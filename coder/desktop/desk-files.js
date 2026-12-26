@@ -70,11 +70,11 @@ function makeDeskFiles({ trusted, git = gitRun }) {
       try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       ents.sort((a, b) => a.name.localeCompare(b.name));
       for (const e of ents) {
-        if (files.length >= MAX_FILES) { cut = true; return; }
+        if (cut) return;
         if (SKIP.has(e.name) || e.isSymbolicLink()) continue;
         const rel = pre ? pre + "/" + e.name : e.name;
         if (e.isDirectory()) walk(path.join(dir, e.name), rel);
-        else if (e.isFile()) files.push(rel);
+        else if (e.isFile()) { if (files.length >= MAX_FILES) { cut = true; return; } files.push(rel); } // (cut only when a file is left out)
       }
     };
     walk(folder, "");
