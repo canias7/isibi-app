@@ -1878,6 +1878,20 @@ export function hooksForTurn(root, account, { github = false, several = false, t
 }
 /** A list of hooks with its wrong matchers' sentences as `problems` (not enumerable: the list stays a plain list of hooks). */
 const withProblems = (list, problems) => Object.defineProperty(list, "problems", { value: problems, enumerable: false });
+/**
+ * SETTINGS FILES THAT CAN'T BE READ AS SETTINGS (2026-12-26): one slip of the pen in ~/.coder/settings.json or the folder's
+ * own turned off every rule, hook and variable in it, and nothing said so. Each with why, said in the chat once (as wrong matchers are).
+ */
+export function brokenSettings(root, home = "") {
+  const out = [];
+  for (const [name, f] of [[home, "~/.coder/settings.json", "settings.json"], [root, ".coder/settings.json", "settings.json"], [root, ".coder/settings.local.json", "settings.local.json"]].filter((x) => x[0]).map((x) => [x[1], join(x[0], ".coder", x[2])])) {
+    let text = "";
+    try { const st = statSync(f); if (!st.isFile() || !st.size) continue; if (st.size > 1_000_000) { out.push(name + " (over 1,000,000 bytes)"); continue; } text = readFileSync(f, "utf8"); } catch { continue; }
+    try { const j = JSON.parse(text); if (!j || typeof j !== "object" || Array.isArray(j)) out.push(name + " (not an object of settings)"); } catch (e) { if (text.trim()) out.push(name + " (not valid JSON: " + String((e && e.message) || e).replace(/, (?:\.{3})?"[\s\S]*$/, "").slice(0, 120) + ")"); }
+  }
+  return out;
+}
+const SETTINGS_BROKEN_SAID = new Map();
 /** What a chat was last told of its hooks' wrong matchers (said again only when that changes). */
 const HOOK_PROBLEMS_SAID = new Map();
 // (Each local chat's mode at its last turn, for the activity log's mode change between turns: coder-activity.mjs.)
@@ -8620,6 +8634,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       const { notices, lost, stalls } = backgroundNews();
       const turnHooks = gHere ? [] : hooksForTurn(cfgDir, body.hooks, { github: body.github === true, several: extraRepos(body).length > 0, trust: !!(body.rules && body.rules.trust === true), plugins: body.pluginHooks });
       { const ps = Array.isArray(turnHooks.problems) ? turnHooks.problems : [], key = ps.join("\n"); if (key && HOOK_PROBLEMS_SAID.get(project) !== key) t.events.push({ at: Date.now(), type: "note", warn: true, text: "Hook settings that are not valid: " + ps.join("; ") + "." }); if (key || HOOK_PROBLEMS_SAID.has(project)) HOOK_PROBLEMS_SAID.set(project, key); }
+      if (!gHere) { const key = brokenSettings(extraRepos(body).length || body.github === true ? "" : cfgDir, LOCAL ? LOCAL_HOME : "").join("; "); if (key && SETTINGS_BROKEN_SAID.get(project) !== key) t.events.push({ at: Date.now(), type: "note", warn: true, text: "Settings not used, rules and hooks included, until the file is fixed: " + key + "." }); SETTINGS_BROKEN_SAID.set(project, key); }
       // (The job's first look at the hooks is these, so a settings file Coder edits mid-job is a change: its ConfigChange hooks run
       // and the new hooks apply. 2026-11-27, the live test: the first edit was taken as the first look, and nothing fired.)
       t.hooksNext = turnHooks;
