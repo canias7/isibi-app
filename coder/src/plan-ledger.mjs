@@ -184,6 +184,18 @@ export function may(s, { free, mate } = {}, now) {
   return { ok: false, stop: stopOf(s, now) };
 }
 
+/** What was opened for later (a meeting) is about to begin: its real guess is held from now. Refused, as a dear one is, when that much isn't left. */
+export function due(s, { id, est, free } = {}, now) {
+  const o = s.open[id];
+  if (!o) return may(s, { free }, now);
+  sweep(s, now);
+  if (typeof free === "boolean") s.free = free;
+  const left = room(s, now).left - held(s);
+  if (!s.free && !o.quiet && !(left > 0 && left >= n(est))) return { ok: false, stop: { ...stopOf(s, now), ...(left > 0 ? { short: true } : {}) } };
+  o.est = n(est);
+  return { ok: true };
+}
+
 const pct = (a, b) => Math.min(100, Math.max(0, a > 0 ? Math.max(1, Math.floor((a / b) * 100)) : 0));
 /** What the person's own page is told: percentages and times, never the cost of AI. */
 export function view(s, now) {
@@ -310,6 +322,7 @@ const OPS = {
   // (A call whose cost comes later under another name: a video being made. Moved only if that name is free.)
   rename: (s, a) => { const o = s.open[a.id]; if (o && a.to && !s.open[a.to]) { delete s.open[a.id]; s.open[a.to] = o; } return { ok: true }; },
   may: (s, a, now) => may(s, a, now),
+  due: (s, a, now) => due(s, a, now),
   view: (s, a, now) => { if (a && typeof a.free === "boolean") s.free = a.free; return { ok: true, view: view(s, now), late: !!(s.sub && PAID.has(s.sub.status) && now >= s.sub.end) }; },
   more: (s, a) => setMore(s, a),
   buy: (s, a, now) => tryBuy(s, a, now),
