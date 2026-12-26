@@ -3777,10 +3777,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-nl-x { color: #828282; }
   #gfApp .cd-nl-x:hover, #gfApp .cd-nl-x:focus-visible { color: #efefef; background: #323232; }
 }
-/* The first message while its chat is made: the composer's box waits. */
-#gfApp .cd-nl-pendin { resize: none; }
-/* The timer line's room, kept while no turn runs, so the chat's height never changes at a turn's end. */
-#gfApp .cd-nl-pendpicks { min-height: 28px; }
 
 /* THE ASK WAITS IN ITS CHAT (2026-12-15, as the reference desktop app; a window over the whole app from 2026-12-12): the same
    card at the bottom of its chat, just above the message box. Nothing covers the sidebar or the rest of the app, and nothing

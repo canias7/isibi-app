@@ -76,7 +76,7 @@ test("CD203 each chat keeps its own message box: what was typed, its pictures an
   assert.equal(S.draft, "Something for b");
   assert.deepEqual(Object.keys(S.drafts), ["a"], "only the chats not open are kept aside");
   // Wired in: opening a chat goes through it, and a removed chat's box is dropped.
-  assert.match(ui, /async function openProject\(id, own\) \{\n    navMark\(own\);\n    stopPoll\(\);\n    keepDraft\(S, id\);/);
+  assert.match(ui, /async function openProject\(id, own, known\) \{\n    navMark\(own\);\n[\s\S]{0,300}?    stopPoll\(\);\n    keepDraft\(S, id\);/);
   assert.match(ui, /delete S\.drafts\[id\];/);
 });
 

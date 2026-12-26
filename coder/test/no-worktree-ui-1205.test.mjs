@@ -34,7 +34,7 @@ test("NW1 the page's source: no chip, no box, no Settings rows, no worktree aske
   for (const gone of ["cdNlWt", "cdEnvWt", "cdSetWtLoc", "cdSetWtPre", "nlWorktree", "cd-nl-wt", "Worktree location", "Branch prefix", "setSettings("]) assert.equal(PAGE.includes(gone), false, gone);
   assert.equal(CSS.includes("cd-nl-wt"), false);
   // A new chat's first start says "no worktree" outright (the installed app would otherwise use the environment's default).
-  assert.match(PAGE, /S\.localStartHow = \{ chat: r\.data\.project\.id, env: \(how && how\.env\) \|\| '', worktree: false \};/);
+  assert.match(PAGE, /\(S\.localStartHow = S\.localStartHow \|\| new Map\(\)\)\.set\(p\.id, \{ env: n\.env \|\| '', worktree: false \}\);/);
   // Kept: the top bar's tag, a helper's "Worktree · branch · path" line, the keep-or-remove card.
   assert.match(PAGE, /cd-branch cd-branch-wt/);
   assert.match(PAGE, /<div class="cd-wt-line">Worktree · /);

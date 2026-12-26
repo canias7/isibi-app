@@ -201,7 +201,7 @@ test("LF6 the first message of a new chat shows at once, with the working line, 
     await p.fill("#cdNlIn", "Make a notes file with three fruits.");
     const t0 = Date.now();
     await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-user-pending .cd-bubble", { timeout: 600 });
+    await p.waitForSelector("#cdLog .cd-user .cd-bubble", { timeout: 600 });
     assert.ok(Date.now() - t0 < 600, "at once");
     assert.equal(await p.textContent(".cd-user .cd-bubble"), "Make a notes file with three fruits.");
     assert.equal(await p.$(".cd-turnline"), null, "no time line over the box (owner, 2026-12-12)");

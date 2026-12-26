@@ -77,7 +77,7 @@ walk("MTP2b phone: after a reload the two-lines button leads to Schedule, Plugin
       await p.click("#gfGloopyApp .cd-page-back"); await p.waitForFunction(() => !window.CoderPage.cur);
     }
     await x.reload(); await p.click("#gfTabYou"); await p.click("#phYou .ph-gear"); await p.waitForSelector('.cd-set-page .ac-row[data-ac="general"]');
-    assert.equal(await p.getAttribute("#gfTabYou", "aria-current"), "page"); await x.reload(); await p.waitForSelector('.cd-set-page .ac-row[data-ac="general"]'); assert.equal(await p.getAttribute("#gfTabYou", "aria-current"), "page", "still the profile's tab after a reload");
+    assert.equal(await p.getAttribute("#gfTabYou", "aria-current"), "page"); await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector('.cd-set-page .ac-row[data-ac="general"]'); assert.equal(await p.getAttribute("#gfTabYou", "aria-current"), "page", "still the profile's tab after a reload");
     await p.click('.gf-tab[data-agent="gloopy"]'); await p.waitForFunction(() => !window.CoderPage.cur);
   }
 });
