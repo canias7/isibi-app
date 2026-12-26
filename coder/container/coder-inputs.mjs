@@ -12,6 +12,7 @@
  * (And ask_user, Claude Code's AskUserQuestion: the owner, 2026-11-14, "Do all the talk to you tools execpt for the notify
  * one"; coder-askuser.mjs.)
  */
+import { branchNameOk } from "./coder-branch.mjs";
 import { checkGrepInput, checkGlobInput } from "./coder-search.mjs";
 import { checkInput as checkLspInput } from "./coder-lsp.mjs";
 import { checkInput as checkWebFetchInput } from "./coder-webfetch.mjs";
@@ -175,7 +176,7 @@ export const GH_TOOL_PARAMS = Object.freeze({
 });
 /** pull_request's inputs in a local chat (its definition there: coder-agent.mjs localTool). */
 export const GH_LOCAL_PR_PARAMS = Object.freeze({ title: STR, body: STR, draft: { type: "boolean" }, base: STR });
-const branchLike = (v) => /^[A-Za-z0-9._\/-]{1,200}$/.test(v.trim());
+const branchLike = (v) => !!branchNameOk(v);
 const ghCheck = (name) => (args, ctx = {}) => {
   const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
   const no = (t) => ({ error: "error: " + t });
@@ -195,7 +196,7 @@ const ghCheck = (name) => (args, ctx = {}) => {
     if (!a.title.trim()) return no("the pull request needs a title");
     for (const k of ["base", "branch"]) if (a[k] && !branchLike(a[k])) return no(JSON.stringify(a[k].slice(0, 100)) + " is not a branch name; " + k + " must be a branch name");
   }
-  if (name === "pull" && a.branch && a.branch.trim() && (!branchLike(a.branch) || a.branch.trim().startsWith("-"))) return no("branch must be a branch name");
+  if (name === "pull" && a.branch && a.branch.trim() && !branchLike(a.branch)) return no("branch must be a branch name");
   if (name === "auto_fix" && !a.pr.trim()) return no("give the pull request's address or number");
   if (name === "pr_update") {
     if ((a.op === "comment" || a.op === "reply") && !(a.body || "").trim()) return no("give the comment's body");

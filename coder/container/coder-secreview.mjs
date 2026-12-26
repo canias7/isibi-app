@@ -68,6 +68,7 @@ export function isReviewableCode(path) {
   return false;
 }
 
+const OMITTED = "[omitted: the total diff size cap was reached]";
 /** Each file's diff, capped (Claude Code's _cap_files_for_prompt, with the markers inside the text). */
 export function capDiffs(files, { perFile = SEC_FILE_BYTES, total = SEC_TOTAL_BYTES } = {}) {
   const out = [];
@@ -76,7 +77,7 @@ export function capDiffs(files, { perFile = SEC_FILE_BYTES, total = SEC_TOTAL_BY
     let content = String(content0 || "");
     if (content.length > perFile) content = content.slice(0, perFile) + "\n... [truncated: file exceeds the per-file size cap]";
     const room = total - used;
-    if (room <= 0) { out.push([fp, "[omitted: the total diff size cap was reached]"]); continue; }
+    if (room <= 0) { out.push([fp, OMITTED]); continue; }
     if (content.length > room) content = content.slice(0, room) + "\n... [truncated: the total diff size cap was reached]";
     used += content.length;
     out.push([fp, content]);
@@ -316,12 +317,17 @@ const where = (f) => f.file + (f.line ? ":" + f.line : "");
 const lower1 = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const noDot = (s) => String(s || "").replace(/[.\s]+$/, "");
 
+/** How many of the turn's changed files the review did not read (more than SEC_MAX_FILES, or past the size it is sent), or "". */
+const leftWords = (r) => { const left = Number(r && r.left) || 0, all = left + ((r && r.files) || []).length; return left ? left + " of the " + all + " changed files " + (left === 1 ? "was" : "were") + " left out." : ""; };
+/** The line for a review that found nothing but left files out, or "". */
+export const leftNote = (r) => (leftWords(r) ? "Security review: no issues found in the " + r.files.length + " file" + (r.files.length === 1 ? "" : "s") + " it read. " + leftWords(r) : "");
 /** The short plain note shown after Coder's answer (the owner's words: "Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it?"). */
-export function findingsNote(findings) {
+export function findingsNote(findings, r = null) {
+  const said = leftWords(r);
   const f = Array.isArray(findings) ? findings : [];
   if (!f.length) return "";
-  if (f.length === 1) return "Possible security issue: " + where(f[0]) + ", " + lower1(noDot(f[0].issue)) + "." + (f[0].fix ? " Suggested fix: " + lower1(noDot(f[0].fix)) + "." : "") + " Want me to fix it?";
-  return "Possible security issues:\n" + f.map((x) => "• " + where(x) + ", " + lower1(noDot(x.issue)) + "." + (x.fix ? " Suggested fix: " + lower1(noDot(x.fix)) + "." : "")).join("\n") + "\nWant me to fix them?";
+  if (f.length === 1) return "Possible security issue: " + where(f[0]) + ", " + lower1(noDot(f[0].issue)) + "." + (f[0].fix ? " Suggested fix: " + lower1(noDot(f[0].fix)) + "." : "") + (said ? " " + said : "") + " Want me to fix it?";
+  return "Possible security issues:\n" + f.map((x) => "• " + where(x) + ", " + lower1(noDot(x.issue)) + "." + (x.fix ? " Suggested fix: " + lower1(noDot(x.fix)) + "." : "")).join("\n") + (said ? "\n" + said : "") + "\nWant me to fix them?";
 }
 
 /** What Coder is told with the next message, so "yes, fix it" means something to it. Nothing was changed. */
@@ -448,8 +454,8 @@ export async function turnDiff(base, now, { run = gitRunner() } = {}) {
     if (m[3] !== "D" && m[2].startsWith("100") && !(moved && m[4] === "100") && isReviewableCode(to)) files.push([to, moved ? [from, to] : [to]]);
   }
   const out = [];
-  for (const [to, paths] of files) {
-    if (out.length >= SEC_MAX_FILES) break;
+  for (const [k, [to, paths]] of files.entries()) {
+    if (out.length >= SEC_MAX_FILES) { out.left = files.length - k; break; }
     const d = await run(["diff-tree", "-r", "-p", "-U3", "-M", "--text", "--no-color", "--no-ext-diff", "--no-textconv", base.tree, now.tree, "--", ...paths], { cwd: base.top, timeoutMs: 10_000, extraEnv: both, maxBuffer: SEC_FILE_BYTES * 10 });
     if ((d.code !== 0 && !d.cut) || !/^@@ /m.test(d.out)) continue;
     const at = d.out.search(/^@@ /m), body = d.out.slice(at);
@@ -489,7 +495,8 @@ export async function runReview({ base, dir, ask, run = gitRunner(), home = "", 
   if (!now) { log("the work tree could not be read after the turn"); return { status: "skipped", why: "no snapshot", findings: [], files: [] }; }
   const diff = await turnDiff(base, now, { run });
   if (!diff.length) return { status: "skipped", why: "no code changed", findings: [], files: [] };
-  const files = diff.map(([f]) => f);
+  // (Past the size sent in all, a file's changes are left out: not one it read.)
+  const read = capDiffs(diff).filter(([, c]) => c !== OMITTED).map(([f]) => f), files = read, left = (diff.left || 0) + diff.length - read.length;
   const guidance = await guidanceText({ home, top: base.top }).catch(() => "");
   let r = null, timer = null;
   // (Past its time the call is ended too, not only left alone: it would go on being paid for.)
@@ -503,5 +510,5 @@ export async function runReview({ base, dir, ask, run = gitRunner(), home = "", 
   const usage = r && r.usage ? r.usage : null;
   const got = parseReview(r && r.message && r.message.content);
   if (!got) { log("the review gave no verdict"); return { status: "failed", findings: [], files, ...(usage ? { usage } : {}) }; }
-  return { status: got.findings.length ? "issues" : "clean", findings: got.findings, files, ...(usage ? { usage } : {}) };
+  return { status: got.findings.length ? "issues" : "clean", findings: got.findings, files, left, ...(usage ? { usage } : {}) };
 }

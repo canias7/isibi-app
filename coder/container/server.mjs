@@ -17,6 +17,8 @@
 // read); every command the AI runs is started as the unprivileged `dev` user
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
+import { commitWords } from "./coder-prref.mjs";
+import { isBranch, branchWord } from "./coder-branch.mjs";
 import { goalOf } from "./coder-goal.mjs";
 import { driveMsys, gitBashPath, isFullPath, relInside } from "./coder-winpath.mjs";
 import { Transform } from "node:stream";
@@ -28,7 +30,7 @@ import { setMcpTokensPref, withLocalResources } from "./coder-resources.mjs";
 import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut, memoryFilesBase } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync, execFile } from "node:child_process";
-import { snapshotTree, runReview as runSecReview, findingsNote, findingsForCoder, findingsIn, gitRunner as secGitRunner } from "./coder-secreview.mjs";
+import { snapshotTree, runReview as runSecReview, findingsNote, leftNote, findingsForCoder, findingsIn, gitRunner as secGitRunner } from "./coder-secreview.mjs";
 import { createHash, randomUUID, randomBytes, randomInt } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, stat, chown, open, unlink, rm, lstat, realpath, lchown, chmod, rename, rmdir, symlink } from "node:fs/promises";
 import { constants, renameSync } from "node:fs";
@@ -3684,10 +3686,10 @@ export async function submoduleHead(dir, rel, len = 40) {
     p = Buffer.concat([p, SLASH, Buffer.from(part, "utf8")]);
     if (!(await isDir(p))) return "";
   }
-  const head = String(await readPlain(Buffer.concat([p, Buffer.from("/HEAD")]), 512) ?? "").trim();
+  const head = String(await readPlain(Buffer.concat([p, Buffer.from("/HEAD")]), 1024) ?? "").trim();
   if (ok(head)) return head;
-  const m = /^ref: (refs\/heads\/[A-Za-z0-9._/-]{1,200})$/.exec(head);
-  if (!m) return "";
+  const m = /^ref: (refs\/heads\/(.+))$/.exec(head);
+  if (!m || !isBranch(m[2])) return "";
   const parts = m[1].split("/");
   if (parts.some((c) => !c || c.startsWith(".") || c.endsWith(".lock"))) return "";
   let q = p, real = true;
@@ -4225,14 +4227,18 @@ export function crashedConvo(now, given) {
   return out;
 }
 
-/** The files a save is about to add or change that hold a potential secret: `[{ path, labels }]` (only the first 20). */
-export async function stagedSecrets(dir, o) {
+/** Whether a file is text by its first bytes (no zero byte): a picture or a program holds no key anyone could read here. */
+const startsAsText = async (path) => { let h = null; try { h = await open(path, "r"); const b = Buffer.alloc(8192), { bytesRead } = await h.read(b, 0, b.length, 0); return !b.subarray(0, bytesRead).includes(0); } catch { return true; } finally { if (h) await h.close().catch(() => {}); } };
+/** The files a save is about to add or change that hold a potential secret: `[{ path, labels }]` (only the first 20). Text files too
+ * large to be read go in `unread`, so the save can name them. */
+export async function stagedSecrets(dir, o, unread = []) {
   const l = await gitIn(dir, ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"], o);
   if (l.code !== 0) return [];
   const out = [];
   for (const path of String(l.stdout ?? l.output).split("\0").filter(Boolean)) {
     let st = null; try { st = await lstat(join(dir, path)); } catch { continue; }
-    if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
+    if (!st.isFile()) continue;
+    if (st.size > 2 * 1024 * 1024) { if (await startsAsText(join(dir, path))) unread.push({ path, size: st.size }); continue; }
     const text = await readFile(join(dir, path), "utf8").catch(() => "");
     if (!text || text.includes("\0")) continue;
     const labels = secretsIn(text);
@@ -4294,7 +4300,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
   if (!k.ok) return { ok: false, pushed: false, why: k.why };
   // A filled submodule's new commit is read first (plain reads of its .git), before its .git is set aside.
   const left = await saveSubmodules(dir, k, o);
-  const told = left.length ? { left } : {};
+  const told = left.length ? { left } : {}, unread = [];
   const saved = await nestedAway(dir, o.gitDir, async () => {
     const a = await gitIn(dir, ["add", "-A", ...k.pathspec], o);
     // Nothing is committed when git could not take the changes in (the final check, 2026-11-06).
@@ -4304,20 +4310,21 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
     // Claude Code's cloud stops a commit or push that holds a detected secret and says so. The files this save adds or changes
     // are scanned with Coder's secret patterns (coder-secretscan.mjs); a hit takes them all back out of the save, commits
     // nothing, and names each file, never the secret.
-    const hits = await stagedSecrets(dir, o);
+    const hits = await stagedSecrets(dir, o, unread);
     if (hits.length) { await gitIn(dir, ["reset", "-q"], o); return { why: secretSaveRefused(hits), secretFiles: hits.map((h) => h.path) }; }
     const st = await gitIn(dir, ["status", "--porcelain", "--ignore-submodules=all", ...k.pathspec], o);
     // That status hides a staged change to a submodule (its folder removed, or
     // moved to another commit); the index alone shows it, without looking in any folder.
     const committed = !!String(st.stdout ?? st.output).trim() || (await gitIn(dir, ["diff", "--cached", "--quiet", "--ignore-submodules=none"], o)).code === 1;
     if (committed) {
-      const c = await gitIn(dir, ["commit", "-q", "--no-verify", "-m", String(message || "Changes by Coder").slice(0, 300), ...(text ? ["-m", String(text).slice(0, 1000)] : []), ...trailerArgs(trailer)], o);
+      const c = await gitIn(dir, ["commit", "-q", "--no-verify", "-m", String(message || "Changes by Coder").slice(0, 300), ...(text ? ["-m", String(text).slice(0, 20_000)] : []), ...trailerArgs(trailer)], o);
       if (c.code !== 0) return { why: "could not commit: " + c.output.slice(0, 200) };
     }
     return { committed };
   }, (why) => ({ why }));
   if (saved.why) return { ok: false, pushed: false, why: saved.why, ...(saved.secretFiles ? { secretFiles: saved.secretFiles } : {}), ...told };
   const committed = saved.committed;
+  if (committed && unread.length) told.unread = unread.slice(0, 200);
   // A READ-ONLY REPOSITORY (owner item 5): the work is committed here, on the chat's branch, and never pushed.
   if (noPush) {
     const sha = committed ? (await gitIn(dir, ["rev-parse", "HEAD"], o)).stdout.trim() : "";
@@ -4519,7 +4526,7 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
         if (!resolve(w).startsWith(base + "/")) return false;
         const gone = !(await lstat(w).then(() => true, () => false));
         if ((await gitIn(top, gone ? ["worktree", "prune"] : ["worktree", "remove", "--force", w], o)).code !== 0) return false;
-        if (br && /^[A-Za-z0-9._/-]{1,200}$/.test(br)) await gitIn(top, ["branch", "-D", br], o);
+        if (isBranch(br)) await gitIn(top, ["branch", "-D", br], o);
         return true;
       };
       return { ok: true, removed: await sweepStaleWorktrees({ main: top, git, age, remove, days, live }) };
@@ -4547,11 +4554,18 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
       const gone = !(await lstat(p).then(() => true, () => false));
       const r = gone ? await gitIn(top, ["worktree", "prune"], o) : await gitIn(top, ["worktree", "remove", "--force", "--force", p], o);
       if (r.code !== 0) return no("git could not remove the worktree: " + String(r.output || "").trim().slice(0, 200));
-      if (branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch)) await gitIn(top, ["branch", "-D", branch], o);
+      if (isBranch(branch)) await gitIn(top, ["branch", "-D", branch], o);
       return { ok: true };
     }
     return no("unknown worktree operation");
   } catch (e) { return no(String((e && e.message) || e).slice(0, 200)); } finally { go(); }
+}
+/** A job's commit undone by a new commit. A merge (2026-12-26: git refused to undo one) goes back to its first parent, the chat's own work before it. */
+export async function revertJob(dir, sha, o) {
+  const p = await gitIn(dir, ["rev-list", "--parents", "-n", "1", sha, "--"], o), merge = p.code === 0 && String(p.stdout ?? p.output).trim().split(/\s+/).length > 2;
+  const r = await gitIn(dir, ["revert", "--no-edit", ...(merge ? ["-m", "1"] : []), sha], o);
+  if (r.code !== 0) await gitIn(dir, ["revert", "--abort"], o);
+  return r;
 }
 /**
  * PUSHED NOW, IN THE MIDDLE OF A TURN (2026-11-16, like Claude Code's cloud session, whose git pushes through its GitHub
@@ -4567,14 +4581,14 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
   if (!go) return { ok: false, pushed: false, why: NOT_STOPPED };
   try {
     const g = gitFrom(body, { via: gitVia, remote });
-    const msg = String(message || "Changes by Coder").replace(/\s+/g, " ").trim().slice(0, 120) || "Changes by Coder";
-    const attribution = attributionOf(join(root, project), body);
-    const main = { ...(await pushRepo({ dir: join(root, project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: msg, ...commitMarks(body.chatUrl, attribution, body.coAuthor), ...g, gitRoot, root })), ...(attribution ? { attribution } : {}) };
+    const { title: msg, body: more } = commitWords(message);
+    const attribution = attributionOf(join(root, project), body), marks = commitMarks(body.chatUrl, attribution, body.coAuthor);
+    const main = { ...(await pushRepo({ dir: join(root, project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: msg, ...marks, text: [more, marks.text].filter(Boolean).join("\n\n"), ...g, gitRoot, root })), ...(attribution ? { attribution } : {}) };
     const extra = [];
     for (const [i, x] of extraRepos(body).entries()) {
       const xdir = extraDir(root, project, x, i);
       if (!(await stat(join(gitDirFor(xdir, gitRoot), "HEAD")).then(() => true, () => false))) continue;
-      const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: msg, trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, ...g, gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
+      const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: msg, text: more, trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, ...g, gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
       extra.push({ repo: x.repo, ...r });
     }
     return extra.length ? { ...main, extra } : main;
@@ -4587,7 +4601,7 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
  */
 export async function pullMidTurn({ body, project, root, gitRoot, gitVia, remote, branch = "", quiet = quietly }) {
   const want = String(branch || "").trim(), base = String(body.base || "main"), own = String(body.branch || "coder/" + project), repo = String(body.repo || ""), no = (why) => ({ ok: false, why: "error: " + why });
-  if (want && !okBranchName(want)) return no("branch must be a branch name");
+  if (want && !isBranch(want)) return no("branch must be a branch name");
   if (!repo) return no("this chat has no repository");
   const go = await quiet({ midTurn: true });
   if (!go) return no(NOT_STOPPED);
@@ -6175,8 +6189,8 @@ export function lastJobOf(body) {
  *  has another name). Like the git status Claude Code is given at the start. */
 /** The chat's other repositories from the Worker: [{ repo, base, branch }], at most 3, plain names only. */
 export function extraRepos(body) {
-  const ok = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, br = /^[A-Za-z0-9._/-]{1,100}$/;
-  return (Array.isArray(body && body.extra) ? body.extra : []).filter((x) => x && ok.test(String(x.repo)) && br.test(String(x.base || "main")) && br.test(String(x.branch || "")) && !String(x.branch).includes("..")).slice(0, 3)
+  const ok = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+  return (Array.isArray(body && body.extra) ? body.extra : []).filter((x) => x && ok.test(String(x.repo)) && isBranch(String(x.base || "main")) && isBranch(x.branch)).slice(0, 3)
     .map((x) => ({ repo: String(x.repo), base: String(x.base || "main"), branch: String(x.branch), ...(Number.isInteger(x.slot) && x.slot >= 1 && x.slot <= 99 ? { slot: x.slot } : {}), ...(x.readOnly === true ? { readOnly: true } : {}) }));
 }
 /** The folder of one of the chat's other repositories: its own `slot`, which it keeps when another is taken out, else its place `i`. */
@@ -6221,7 +6235,6 @@ export async function repoLinks(root, repos) {
 // and takes it away as a patch file from here.
 /** The most of a diff or patch handed back. */
 export const LOCAL_DIFF_MAX = 10 * 1024 * 1024;
-const okBranchName = (b) => typeof b === "string" && /^[A-Za-z0-9._/-]{1,100}$/.test(b) && !b.includes("..") && !b.startsWith("-") && !b.startsWith("/");
 
 /** git's diff, one entry per file, as GitHub's compare gives them: its path, the lines added and taken away, and the changes. */
 export function splitDiff(text, max = 100) {
@@ -6249,7 +6262,7 @@ export function splitDiff(text, max = 100) {
  * is committed when it ends). `{ ok, files }`, or `{ ok: false, why }`.
  */
 export async function localChanges({ dir, repo, against, token = "", headers = [], remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, root = PROJECT_ROOT }) {
-  if (!okBranchName(against)) return { ok: false, why: "that is not a branch name" };
+  if (!isBranch(against)) return { ok: false, why: "that is not a branch name" };
   const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
   if ((await gitIn(dir, ["rev-parse", "--verify", "-q", "HEAD"], o)).code !== 0) return { ok: true, files: [] };
   // (A new clone's history still coming in the background: the comparison needs it. 2026-11-16.)
@@ -6269,7 +6282,7 @@ export async function localChanges({ dir, repo, against, token = "", headers = [
 
 /** THE CHAT'S COMMITS SINCE ITS MAIN BRANCH, as one patch file (git am applies it). `{ ok, patch }`. */
 export async function localPatch({ dir, base, gitRoot = GIT_ROOT, root = PROJECT_ROOT, remote = DEFAULT_REMOTE }) {
-  if (!okBranchName(base)) return { ok: false, why: "that is not a branch name" };
+  if (!isBranch(base)) return { ok: false, why: "that is not a branch name" };
   const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
   if ((await gitIn(dir, ["rev-parse", "--verify", "-q", "HEAD"], o)).code !== 0) return { ok: true, patch: "" };
   const ref = "refs/remotes/origin/" + base;
@@ -6373,9 +6386,8 @@ export function localCredit(chatUrl, attr = null, model = "") {
   return { commit, pr };
 }
 export function gitNote(body) {
-  const ok = (b) => typeof b === "string" && /^[\w./-]{1,200}$/.test(b) && !b.startsWith("-") && !b.includes("..");
-  if (!body || !body.repo || !ok(body.base)) return "";
-  return "\n\nGIT: the repo's main branch is " + body.base + " (fetched as origin/" + body.base + ")" + (ok(body.branch) ? "; you work on this chat's branch " + body.branch : "") + ". This chat's changes so far: git diff origin/" + body.base + "...HEAD";
+  if (!body || !body.repo || !isBranch(body.base)) return "";
+  return "\n\nGIT: the repo's main branch is " + body.base + " (fetched as origin/" + body.base + ")" + (isBranch(body.branch) ? "; you work on this chat's branch " + body.branch : "") + ". This chat's changes so far: git diff " + branchWord("origin/" + body.base + "...HEAD");
 }
 
 // ── YOUR GITHUB LOGIN NEVER ENTERS THIS MACHINE (owner, 2026-11-07: "Do 1 and 3", like Claude Code) ──
@@ -9431,7 +9443,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // background, so Claude's reply is not delayed"): the turn's code changes, from the work tree as it was when the
         // turn began (secBaseP) to now, go to one call to the chat's model, after the answer. Its findings are shown as a
         // note in the chat (on the ended turn, or the one running by then) and told to Coder with the next message
-        // (secNewsTake); a clean review shows nothing; a failed one is only logged. A new turn never cuts it off.
+        // (secNewsTake); a clean review shows nothing, unless files were left out of it; a failed one is only logged. A new turn never cuts it off.
         // coder-secreview.mjs.
         ...(secOn ? { secReviewLater: (ask) => {
           const job = { at: Date.now() };
@@ -9444,12 +9456,16 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           secBaseP.then((base) => runSecReview({ base, dir, ask: asked, run: secGit, home: LOCAL.home || "", log }).finally(() => (base ? base.done() : null))).catch((e) => { log("it stopped: " + String((e && e.message) || e).slice(0, 200)); return { status: "failed", findings: [] }; }).then((r) => {
             { const on = SEC_RUNNING.get(project); if (on) { on.delete(job); if (!on.size) SEC_RUNNING.delete(project); } }
             if (r.status === "issues") {
-              const ev = { at: Date.now(), type: "note", warn: true, secReview: r.findings.map((f) => ({ file: scrub(f.file), line: f.line, category: scrub(f.category), issue: scrub(f.issue), fix: scrub(f.fix), severity: f.severity })), text: scrub(findingsNote(r.findings)) };
+              const ev = { at: Date.now(), type: "note", warn: true, secReview: r.findings.map((f) => ({ file: scrub(f.file), line: f.line, category: scrub(f.category), issue: scrub(f.issue), fix: scrub(f.fix), severity: f.severity })), text: scrub(findingsNote(r.findings, r)) };
               const cur = turns.get(project) || t;
               cur.events.push(ev);
               SEC_NEWS.set(project, [...(SEC_NEWS.get(project) || []), ...r.findings].slice(-20));
             } else if (r.status === "skipped") log("skipped (" + (r.why || "nothing to review") + ")");
-            else if (r.status === "clean") log("no issues in " + r.files.length + " file" + (r.files.length === 1 ? "" : "s"));
+            else if (r.status === "clean") {
+              log("no issues in " + r.files.length + " file" + (r.files.length === 1 ? "" : "s"));
+              // (Nothing found, but not everything was read: said, or silence would read as "all of it is fine". 2026-12-26.)
+              if (leftNote(r)) (turns.get(project) || t).events.push({ at: Date.now(), type: "note", secReview: [], text: leftNote(r) });
+            }
           });
         } } : {}),
         // Gloopy's browser, through this service (its own user); the sign-in's filling is never the AI's.
@@ -10305,7 +10321,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // The revert writes the work tree: nested repositories are kept out first (the audit, 2026-11-06).
         const k = await keepOut(dir, o);
         if (!k.ok) return send(409, { ok: false, why: k.why });
-        const rv = await nestedAway(dir, o.gitDir, async () => { const r = await gitIn(dir, ["revert", "--no-edit", sha], o); if (r.code !== 0) await gitIn(dir, ["revert", "--abort"], o); return r; }, (why) => ({ code: -1, output: why }));
+        const rv = await nestedAway(dir, o.gitDir, () => revertJob(dir, sha, o), (why) => ({ code: -1, output: why }));
         if (rv.code !== 0) { return send(409, { ok: false, why: "it could not be undone cleanly (later changes touch the same lines): " + rv.output.slice(0, 200) }); }
         // (The revert's own commit carries the chat's link too.)
         const tr = trailerArgs(commitMarks(body.chatUrl, attributionOf(dir, body), body.coAuthor).trailer);

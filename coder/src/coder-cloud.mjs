@@ -20,7 +20,7 @@ import { putJson } from "./coder-store.mjs";
 import { runWatchedJobs, runBackgroundJobs } from "./coder-watch.mjs";
 import { runCoderCrons } from "./coder-schedules.mjs";
 import { runMentionJobs } from "./coder-mentions.mjs";
-import { autofixLooks, dropOldOnce } from "./coder-ghcloud.mjs";
+import { autofixLooks, dropOldOnce, reviewsAgain } from "./coder-ghcloud.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 
@@ -116,6 +116,7 @@ export async function coderTick(env, bucket, cloud, coder, now = Date.now(), { f
   const part = async (name, f) => { try { out[name] = await f(); } catch (e) { console.log("coder tick " + name + " failed: " + String((e && e.message) || e).slice(0, 200)); } };
   await part("looks", () => autofixLooks(env, gh, now));
   await part("github", () => runMentionJobs(env, gh, now));
+  await part("reviews", () => reviewsAgain(env, gh, now));
   await dropOldOnce(bucket, now).catch(() => {});
   return out;
 }

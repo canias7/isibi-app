@@ -33,6 +33,9 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { unreadNote, unreadIn } from "../container/coder-commitscan.mjs";
+export { unreadNote };
+import { isBranch } from "../container/coder-branch.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
@@ -334,7 +337,7 @@ import { credentialHost, hostMatches } from "../container/coder-secrets.mjs";
 import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix, unwatchGone, dropWaitingFixes } from "./coder-mentions.mjs";
-import { pullRefOf } from "../container/coder-prref.mjs";
+import { pullRefOf, commitWords } from "../container/coder-prref.mjs";
 import { mentionedPaths } from "../container/coder-text.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
@@ -390,7 +393,7 @@ import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm,
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
-import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
+import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, seal, unseal } from "./coder-github.mjs";
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
 const MAX_PROJECTS = 50;
@@ -559,7 +562,8 @@ export async function pushChat(env, bucket, uid, id, meta, post, { note = true, 
   next.unpushedSince = all ? cur.unpushedSince || Date.now() : 0;
   await saveMeta(bucket, uid, next);
   if (typeof mark === "function") await Promise.resolve(mark(all)).catch(() => {});
-  const text = (p.pushed ? pushedNote(meta, null) : "Nothing new to push: GitHub already has the branch " + meta.branch) + (bad.length ? " · not pushed in " + bad.join("; ") : "");
+  const unread = unreadNote(unreadIn(p));
+  const text = (p.pushed ? pushedNote(meta, null) : "Nothing new to push: GitHub already has the branch " + meta.branch) + (bad.length ? " · not pushed in " + bad.join("; ") : "") + (unread ? " · " + unread : "");
   if (note && p.pushed && cur.status !== "running") {
     const ev = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     await putJson(bucket, keyOf(uid, id, "events.json"), [...ev, { at: Date.now(), type: "github", text }].slice(-MAX_EVENTS));
@@ -1466,7 +1470,7 @@ export async function autofixFor(env, bucket, uid, meta, want, token, fetchFn = 
   const head = d.head || {}, into = d.base || {};
   if (!head.repo || !into.repo || head.repo.id !== into.repo.id) return { note: not + it + " comes from a fork, whose branch Coder cannot push to." };
   const branch = String(head.ref || ""), base = String(into.ref || "");
-  if (!BRANCH.test(branch) || !BRANCH.test(base)) return { note: not + it + "'s branch has a name Coder cannot use." };
+  if (!isBranch(branch) || !isBranch(base)) return { note: not + it + "'s branch has a name Coder cannot use." };
   const deflt = String(into.repo.default_branch || head.repo.default_branch || "");
   if (deflt && branch === deflt) return { note: not + it + " cannot run on the default branch (" + deflt + ")." };
   const owner = await getJson(bucket, branchKey(fix.repo, branch), null);
@@ -1617,7 +1621,7 @@ async function extraRepoFor(token, want, { env, fetchFn }) {
   const r = await repoAccess(token, repo, { fetchFn });
   if (!r.ok) return { res: json({ error: "GitHub shows you no repository named " + repo + ". For a private one, add it to Coder in GitHub first.", install: installUrl(env) }, 404) };
   const base = base0 || String(r.data.default_branch || "main");
-  if (!BRANCH.test(base) || base.startsWith("coder/")) return { res: json({ error: base0 ? "pick one of " + repo + "'s branches" : "this repository's main branch has a name Coder cannot use" }, 400) };
+  if (!isBranch(base) || base.startsWith("coder/")) return { res: json({ error: base0 ? "pick one of " + repo + "'s branches" : "this repository's main branch has a name Coder cannot use" }, 400) };
   if (base0 && base0 !== r.data.default_branch && !(await ghRead(token, "/repos/" + repo + "/branches/" + encodeURIComponent(base0), { fetchFn })).ok) return { res: json({ error: repo + " has no branch named " + base0 }, 404) };
   return { x: { repo, base, ...(r.readOnly ? { readOnly: true } : {}) } };
 }
@@ -1957,7 +1961,7 @@ export async function crashMessages(env, bucket, uid, meta, result) {
 /** The first line of the agent's summary, as a commit message and a pull request title. */
 export function commitTitle(summary) {
   const first = String(summary || "").split(/\n|(?<=\.)\s/)[0].trim();
-  return (first || "Changes by Coder").slice(0, 120);
+  return commitWords(first).title;
 }
 
 /**
@@ -2343,8 +2347,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!r.ok) return json({ error: r.status === 404 ? "GitHub shows you no project named " + repo + "." : "GitHub could not be reached" }, r.status === 404 ? 404 : 502);
       if (!b.ok) return json({ error: "GitHub could not list the branches" }, 502);
       const base = String((r.data && r.data.default_branch) || "main");
-      const names = b.names.filter((n) => BRANCH.test(n) && !n.startsWith("coder/"));
-      return json({ ok: true, base, branches: [...new Set([...(BRANCH.test(base) ? [base] : []), ...names])] });
+      const names = b.names.filter((n) => isBranch(n) && !n.startsWith("coder/"));
+      return json({ ok: true, base, branches: [...new Set([...(isBranch(base) ? [base] : []), ...names])] });
     }
     return json({ error: "not found" }, 404);
   }
@@ -2782,8 +2786,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!r.ok) return json({ error: "GitHub shows you no repository named " + repo + ". For a private one, add it to Coder in GitHub first.", install: installUrl(env), ...(r.status === 401 || r.status === 404 ? { github_disconnected: true } : {}) }, 404);
     // A job started from GitHub (like Claude Code's GitHub app: "the triggering user must have write access").
     if (r.readOnly && body.needPush === true) return json({ error: "Coder cannot write to " + repo + ": add it to Coder in GitHub first", install: installUrl(env) }, 403);
-    const base = typeof body.base === "string" && BRANCH.test(body.base) ? body.base : String(r.data.default_branch || "main");
-    if (!BRANCH.test(base)) return json({ error: "this repository's main branch has a name Coder cannot use" }, 400);
+    const base = typeof body.base === "string" && isBranch(body.base) ? body.base : String(r.data.default_branch || "main");
+    if (!isBranch(base)) return json({ error: "this repository's main branch has a name Coder cannot use" }, 400);
     // SEVERAL REPOSITORIES FROM THE START (`repos`: [{ repo, base? }], 2026-12-24): each checked as the first one is; one GitHub
     // does not show, and no chat is made.
     const more = [];
@@ -4039,7 +4043,7 @@ export async function handleCoder(request, env, ctx, deps) {
           }
         }
         // What the save left out, even when nothing else changed (the audit, 2026-11-06).
-        const lo = leftOutNote(p.left);
+        const lo = [leftOutNote(p.left), unreadNote(unreadIn(p))].filter(Boolean).join(" ");
         if (lo) pushNote = (pushNote ? pushNote + " · " : "") + lo;
       }
       // UNDO, ASKED FOR IN THE CHAT (owner, 2026-11-06: Coder calls it itself):
@@ -4731,7 +4735,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!r.ok) return json({ error: "GitHub could not list the branches" }, 502);
     // `all`: for Compare against, every branch but this chat's own (other chats' too); else none of Coder's.
     const all = url.searchParams.get("all") === "1";
-    const names = r.names.filter((n) => BRANCH.test(n) && (all ? n !== at.branch : !n.startsWith("coder/")));
+    const names = r.names.filter((n) => isBranch(n) && (all ? n !== at.branch : !n.startsWith("coder/")));
     return json({ ok: true, base: at.base, branches: [...new Set([at.base, ...names])] });
   }
   // SEVERAL REPOSITORIES IN ONE CHAT, like Claude Code (its docs, read 2026-11-06:
@@ -4800,7 +4804,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (meta.turn > 0) return json({ error: "this chat's starting branch was picked before its first message; start a new chat to use another one" }, 409);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const base = typeof body.base === "string" ? body.base : "";
-    if (!BRANCH.test(base) || base.startsWith("coder/")) return json({ error: "pick one of the repository's branches" }, 400);
+    if (!isBranch(base) || base.startsWith("coder/")) return json({ error: "pick one of the repository's branches" }, 400);
     const t = await userToken(env, bucket, uid, { fetchFn });
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
     const r = await ghRead(t.token, "/repos/" + meta.repo + "/branches/" + encodeURIComponent(base), { fetchFn });
@@ -4957,7 +4961,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const at = repoOf(meta, url.searchParams.get("repo"));
     if (!at) return json({ error: "that repository is not in this chat" }, 404);
     const against = String(url.searchParams.get("against") || "").trim() || at.base;
-    if (!BRANCH.test(against) || against.includes("..") || against.startsWith("-") || against.startsWith("/")) return json({ error: "that is not a branch name" }, 400);
+    if (!isBranch(against)) return json({ error: "that is not a branch name" }, 400);
     // A READ-ONLY CHAT (owner item 5): its branch is only on Coder's machine, so the machine shows it, as
     // GitHub's compare would (like Claude Code, whose diff view also shows what is not pushed yet).
     // (And a chat with commits not pushed yet, owner 2026-11-16: its machine has them, woken from its kept disk if asleep;

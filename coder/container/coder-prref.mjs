@@ -4,6 +4,7 @@
  * did before: "#10" or "banana" became this chat's, and a comment meant for #10 was posted there.
  * No Node module: Coder's Worker loads this file too.
  */
+import { branchNameOk, branchWord } from "./coder-branch.mjs";
 const N = "([1-9]\\d{0,8})";
 const NUMBER = new RegExp("^#?" + N + "$");
 const NAMED = new RegExp("^([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})#" + N + "$");
@@ -74,14 +75,28 @@ export function ghPost(name, args) {
  * also pushes. Fixed words only: none of the call's own text is read as a command.
  */
 export function ghCommands(name, args, { branch = "" } = {}) {
-  const a = args || {}, r = pullRefOf(a.pr), n = r.n || 1, b = /^[A-Za-z0-9._/-]{1,200}$/.test(String(branch)) ? String(branch) : "HEAD";
+  const a = args || {}, r = pullRefOf(a.pr), n = r.n || 1, b = branchWord(branchNameOk(branch) || "HEAD");
   const push = ["git push", "git push origin " + b, "git push -u origin " + b];
   if (name === "push_branch") return push;
   if (name === "pull_request") return ["gh pr create", "gh pr create --draft --title x --body x", ...push];
-  if (name === "pull") return ["git pull", "git pull origin " + (/^[A-Za-z0-9._/-]{1,200}$/.test(String(a.branch || "").trim()) ? a.branch.trim() : b)];
+  if (name === "pull") return ["git pull", "git pull origin " + (branchNameOk(a.branch) ? branchWord(branchNameOk(a.branch)) : b)];
   if (name === "pr_read") return ["gh pr view " + n, "gh pr view " + n + " --comments"];
   if (name === "review") return r.n ? ["gh pr diff " + n] : [];
   if (name === "pr_comments") return ["gh pr review " + n + " --comment --body x", "gh api repos/o/r/pulls/" + n + "/reviews -X POST"];
   if (name === "pr_update") return { comment: ["gh pr comment " + n + " --body x"], ready: ["gh pr ready " + n], draft: ["gh pr ready " + n + " --undo"], reply: ["gh api repos/o/r/pulls/" + n + "/comments/1/replies -X POST"], resolve: ["gh api graphql -f query=x"] }[a.op] || [];
   return [];
+}
+/**
+ * A COMMIT'S TITLE AND BODY from the message Coder wrote (2026-12-26: a long one was cut at 120 characters, in the middle of a word
+ * and without a sign, and the rest was lost): the first line is the title; one over `max` ends at a word with an ellipsis, and the whole message is the body.
+ */
+export function commitWords(message, max = 120) {
+  const all = String(message || "").replace(/\r\n?/g, "\n").trim(), at = all.indexOf("\n");
+  const first = (at < 0 ? all : all.slice(0, at)).replace(/\s+/g, " ").trim(), rest = at < 0 ? "" : all.slice(at).trim();
+  if (!first) return { title: "Changes by Coder", body: "" };
+  if (first.length <= max) return { title: first, body: rest };
+  let cut = first.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "");
+  const word = first[max - 1] === " " ? cut : cut.replace(/\s+\S*$/, "");
+  if (word.length > max / 2) cut = word;
+  return { title: cut.replace(/[\s,;:]+$/, "") + "\u2026", body: all };
 }

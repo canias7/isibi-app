@@ -2947,7 +2947,7 @@ Findings of medium severity or worse show as a plain warning line after the
 answer ("Possible security issue: login.js:40, ... Want me to fix it?"), are
 saved with the chat (`after: true` on local-save: only the step is added), and
 are told to Coder with the next message; nothing is changed. A clean review
-shows nothing; a failed call is only logged. A project adds plain-words checks
+shows nothing, unless files were left out of it: how many is said then, and with findings too; a failed call is only logged. A project adds plain-words checks
 in `.coder/coder-security-guidance.md` (or `.local.md`, or
 `~/.coder/coder-security-guidance.md`), 8 KB in all. Differences from Claude
 Code: off by default, the person decides on a fix (Claude Code has Claude fix the
@@ -4422,7 +4422,10 @@ scan that holds the command and asks.
   `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files.
   `git push`: every commit being pushed (`git log -p <upstream>..<ref>`, or `<ref> --not --remotes` with no upstream; a
   named branch is used as the ref; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
-  and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files.
+  and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files;
+  past any of them, or with the check cut off, the same card asks "This change is too large to check fully for keys" with what
+  was not read (Continue / Don't commit). Where no one can answer, the command runs and its result says so. A cloud save reads
+  each file up to 2 MB and names the larger text files in the chat ("Not checked for keys").
 - **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
   other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
   the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),
@@ -4473,6 +4476,8 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   and 3 in a row on one pull request until somebody writes in the chat. Each pull request of a chat with several repositories has its own.
 - **`@coder`** in a comment, a review or a new issue; **`@coder review`** and the repository's Code review switch: the review is a cloud chat,
   posted by the App as comments with a neutral check, never an approval or a block.
+- **A review that could not start** (GitHub or the machine away, too many this hour) is tried again after 5, 15, 30, 60 and 120 minutes
+  (`reviewsAgain`, `coder/github-reviews-again/`), and by the next news of the same commit.
 - **Cloud tasks** (`coder-schedules.mjs`): on a clock (cron, or once), on GitHub events, from a web address with a token, and Run now.
 - **On the page**: the Schedule page's cloud list and form (`showOldSchedule`; in the desktop app "Where it runs" picks This computer or Cloud),
   the two switches per repository under Connectors, GitHub, and one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,

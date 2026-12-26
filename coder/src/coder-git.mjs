@@ -30,6 +30,24 @@ const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i 
 const same = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 const text = (s, status = 400) => new Response(s + "\n", { status, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
 
+/**
+ * A REPOSITORY THAT WAS RENAMED OR MOVED (2026-12-26: every request of its chats failed): GitHub answers its old name with a redirect to
+ * the new one, followed here. The request carries the login, so only the same question about a repository on github.com itself is
+ * followed (https, no other host, port or path). → the answer, or null for any other redirect.
+ */
+export async function askGitHub(fetchFn, address, init) {
+  let at = new URL(address);
+  const what = (u) => (/^\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}?(?:\.git)?(\/(?:info\/refs|git-upload-pack|git-receive-pack))$/.exec(u.pathname) || [])[1];
+  for (let n = 0; n < 4; n++) {
+    const r = await fetchFn(at.href, { ...init, redirect: "manual" });
+    if (![301, 302, 303, 307, 308].includes(r.status)) return r;
+    let to = null;
+    try { to = new URL(r.headers.get("location") || "", at); } catch { return null; }
+    if (r.status === 303 || to.origin !== "https://github.com" || to.username || to.password || !what(to) || what(to) !== what(at) || to.search !== at.search) return null;
+    at = to;
+  }
+  return null;
+}
 /** The pass for one chat's git, for one turn, until a time: only the Worker can make it (CODER_TOKEN_KEY). */
 export async function gitPass(env, chat, turn, until) {
   const raw = String((env && env.CODER_TOKEN_KEY) || "");
@@ -132,15 +150,16 @@ export async function handleGit(request, env, { fetchFn = fetch, now = Date.now(
   const headers = { authorization: "Basic " + btoa("x-access-token:" + t.token), "user-agent": "gofarther-coder" };
   for (const k of ["content-type", "accept", "git-protocol", "content-encoding"]) { const v = request.headers.get(k); if (v) headers[k] = v; }
   let r;
-  try { r = await fetchFn("https://github.com/" + owner + "/" + name + ".git/" + what + url.search, { method: request.method, headers, ...(body !== undefined ? { body } : {}), redirect: "manual" }); }
+  try { r = await askGitHub(fetchFn, "https://github.com/" + owner + "/" + name + ".git/" + what + url.search, { method: request.method, headers, ...(body !== undefined ? { body } : {}) }); }
   catch { return text("GitHub could not be reached", 502); }
   // A PUBLIC REPOSITORY GITHUB KEEPS FROM THE OWNER'S LOGIN (one Coder's app is not on): read with no login
   // at all, as anyone may (like Claude Code: "a session can clone any public repository").
-  if (readOnly && [401, 403, 404].includes(r.status)) {
+  if (r && readOnly && [401, 403, 404].includes(r.status)) {
     delete headers.authorization;
-    try { r = await fetchFn("https://github.com/" + owner + "/" + name + ".git/" + what + url.search, { method: request.method, headers, ...(body !== undefined ? { body } : {}), redirect: "manual" }); }
+    try { r = await askGitHub(fetchFn, "https://github.com/" + owner + "/" + name + ".git/" + what + url.search, { method: request.method, headers, ...(body !== undefined ? { body } : {}) }); }
     catch { return text("GitHub could not be reached", 502); }
   }
+  if (!r) return text("GitHub sent this repository's git to another address, and Coder did not follow it", 502);
   // Only the headers git needs come back (nothing GitHub might echo of the login).
   const out = new Headers();
   for (const k of ["content-type", "cache-control", "expires", "pragma"]) { const v = r.headers.get(k); if (v) out.set(k, v); }
