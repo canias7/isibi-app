@@ -170,7 +170,7 @@
   }
   function openChat(id, o = {}) {
     if (!chatOf(id)) return; saveDraft(); shutMenu();
-    if (A.open !== id) { A.open = id; A.reply = A.edit = null; A.files = []; A.picked = new Map(); const d = store.get(key('d_' + id), null); drawAll(); const t = $('#msIn'), l = box(id); if (t) { t.value = (d && d.text) || ''; if (d && d.reply && l && l.by.get(d.reply)) A.reply = l.by.get(d.reply); grow(); } }
+    if (A.open !== id) { A.open = id; A.reply = A.edit = null; A.files = held.get(id) || []; A.picked = new Map(); const d = store.get(key('d_' + id), null); drawAll(); const t = $('#msIn'), l = box(id); if (t) { t.value = (d && d.text) || ''; if (d && d.reply && l && l.by.get(d.reply)) A.reply = l.by.get(d.reply); grow(); } }
     const l = box(id); if (!l || !l.loaded || o.around || l.cut) load(id, o); else { draw(); toEnd(); }
     address(o.replace); here(); read(); mates(); if (!touch()) focusBox();
   }
@@ -189,7 +189,8 @@
   // ── WRITING: shown at once, sent one after the other, each with its own number, so one sent twice is there once ──
   const keepPend = () => store.set(key('p'), A.pend.map(({ err, off, ...p }) => p));
   const nonce = () => 'n' + Date.now().toString(36) + '-' + [...crypto.getRandomValues(new Uint8Array(9))].map((x) => (x % 36).toString(36)).join('');
-  function saveDraft() { const t = $('#msIn'); if (!t || !A.open || A.edit) return; const k = key('d_' + A.open), l = A.lists.get(A.open), re = A.reply ? A.reply.id : l && l.loaded ? '' : (store.get(k, null) || {}).reply || ''; store.set(k, t.value.trim() || re ? { text: t.value, reply: re } : null); } // (its messages not here yet: what the draft answers is kept as it was)
+  const held = new Map(); // (each chat's attached files, while the page is open)
+  function saveDraft() { if (A.open) held.set(A.open, A.files); const t = $('#msIn'); if (!t || !A.open || A.edit) return; const k = key('d_' + A.open), l = A.lists.get(A.open), re = A.reply ? A.reply.id : l && l.loaded ? '' : (store.get(k, null) || {}).reply || ''; store.set(k, t.value.trim() || re ? { text: t.value, reply: re } : null); } // (its messages not here yet: what the draft answers is kept as it was)
   const bare = (t) => t.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, ' '), hasAt = (t, n) => new RegExp('(^|[^\\p{L}\\p{N}@])@' + rx(n) + '(?![\\p{L}\\p{N}])', 'iu').test(bare(t));
   /** Their Mates that a text calls (what the server will do: src/messages-ai.mjs `called`). */
   function calls(t) { const c = chatOf(A.open); if (!c || !t.includes('@')) return []; const ppl = new Set(c.people.map((u) => P(u).name.toLowerCase())); let left = bare(t); const out = []; for (const m of [...A.mates].sort((a, b) => b.name.length - a.name.length)) if (!m.local && hasAt(left, m.name) && (A.picked.has(m.id) || (!ppl.has(m.name.toLowerCase()) && A.mates.filter((x) => x.name === m.name).length === 1))) { out.push(m); left = left.replace(new RegExp('@' + rx(m.name), 'giu'), ' '); } return out.slice(0, 3); }
@@ -233,15 +234,15 @@
   /** A file with its name before its bytes, as the server takes it: a name in an address or a header would stand in its logs. */
   const named = (f, name) => { const n = new TextEncoder().encode(name.slice(0, 1000)); return new Blob([new Uint8Array([n.length >> 8, n.length & 255]), n, f]); };
   async function attach(fl) {
-    const c = chatOf(A.open); if (!c || A.edit) return;
+    const c = chatOf(A.open), mine = A.files; if (!c || A.edit) return;
     for (const f of [...fl]) {
-      if (A.files.length >= FILES) { toast('At most ' + FILES + ' files with one message.'); break; }
+      if (mine.length >= FILES) { toast('At most ' + FILES + ' files with one message.'); break; }
       if (f.size > FILE_MAX) { toast(f.name + ' is over 25 MB.'); continue; } if (!f.size) { toast(f.name + ' is empty.'); continue; }
-      const x = { name: f.name || 'picture.png', size: f.size, type: '', busy: true }; A.files.push(x); drawBox();
+      const x = { name: f.name || 'picture.png', size: f.size, type: '', busy: true }; mine.push(x); drawBox();
       (async () => {
         let wh = ''; if (/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { x.src = await dataOf(f); const im = new Image(); await new Promise((ok) => { im.onload = im.onerror = ok; im.src = x.src; }); if (im.naturalWidth) wh = '&w=' + im.naturalWidth + '&h=' + im.naturalHeight; }
         drawBox(); const r = await get('/files?chat=' + encodeURIComponent(c.id) + wh, { method: 'POST', raw: named(f, x.name) }).catch(() => null); x.busy = false;
-        if (r && r.status === 200) { Object.assign(x, r.data.file); if (x.src) pics.set(url('/files/' + x.id), x.src); } else { A.files = A.files.filter((y) => y !== x); toast(why(r)); }
+        if (r && r.status === 200) { Object.assign(x, r.data.file); if (x.src) pics.set(url('/files/' + x.id), x.src); } else { if (mine.includes(x)) mine.splice(mine.indexOf(x), 1); toast(why(r)); }
         drawBox();
       })();
     }

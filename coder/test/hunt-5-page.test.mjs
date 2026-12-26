@@ -90,3 +90,8 @@ run("the first question of all failed: Messages comes when the server answers ag
   const x = await s.page(s.ana, { at: link(s, s.g), before: (c) => c.addInitScript(() => { const f = window.fetch; let n = 0; window.fetch = (...a) => { if (/\/api\/coder\/messages$/.test(String((a[0] && a[0].url) || a[0])) && n++ < 1) return Promise.reject(new TypeError("lost")); return f(...a); }; }) });
   await x.see("First one", ".ms-log"); assert.ok(x.p.url().includes("c=" + s.g));
 });
+run("files attached, a look at another chat, and back: they are still there, each in its own chat", shop, async (s) => {
+  const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); await p.setInputFiles("#msFile", { name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from("plan") }); await x.see("plan.txt", ".ms-att"); await p.waitForSelector(".ms-att .is-busy", { state: "detached" });
+  await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); assert.equal(await p.locator(".ms-att").count(), 0); await row(p, "Orders").click(); await x.see("plan.txt", ".ms-att"); await p.click(".ms-send"); await until(async () => (await s.m.leo.msgs(s.g)).some((m) => (m.files || [])[0]?.name === "plan.txt"), "sent");
+  assert.equal(await p.locator(".ms-att").count(), 0); await row(p, "Leo").click(); await row(p, "Orders").click(); assert.equal(await p.locator(".ms-att").count(), 0, "sent: not there again");
+});
