@@ -8525,12 +8525,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const own2 = tools.find((t) => t && t.function && t.function.name === c.name), props = (own2 && own2.function.parameters && own2.function.parameters.properties) || {};
         // (A value it may leave out, given as null, is one it left out: it had been refused, or taken for the word "null". 2026-12-26.)
         const must = (own2 && own2.function.parameters && own2.function.parameters.required) || [];
-        if (c.args && typeof c.args === "object" && Object.keys(c.args).some((k) => c.args[k] === null && props[k] && !must.includes(k))) c.args = Object.fromEntries(Object.entries(c.args).filter(([k, v]) => v !== null || !props[k] || must.includes(k)));
+        if (!subagent && c.args && typeof c.args === "object" && Object.keys(c.args).some((k) => c.args[k] === null && props[k] && !must.includes(k))) c.args = Object.fromEntries(Object.entries(c.args).filter(([k, v]) => v !== null || !props[k] || must.includes(k)));
         const wrong = Object.keys(props).find((k) => props[k] && props[k].type === "string" && c.args[k] !== null && typeof c.args[k] === "object");
         if (wrong) { reply("error: " + wrong + " must be text"); continue; }
         // (A number sent as words, "true" for true, a number where words are meant: read as what they plainly are. 2026-12-26.)
         const read = {};
-        for (const [k, p] of Object.entries(props)) {
+        for (const [k, p] of subagent ? [] : Object.entries(props)) { // (a helper of Coder's has Coder's own check, below)
           const v = c.args[k], kind = p && p.type;
           if (kind === "string" && !p.enum && typeof v === "number" && Number.isFinite(v)) read[k] = String(v);
           else if (kind === "boolean" && typeof v === "string" && /^\s*(?:true|false)\s*$/i.test(v)) read[k] = /true/i.test(v);

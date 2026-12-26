@@ -22,6 +22,8 @@ About 20 problems fixed. The main ones:
 - **Mates together:** work handed to a Mate in a group is no longer lost, and a file given to a group on this computer reaches every Mate in it.
 - **Coder:** files given in a wrong form are refused. Before, Coder started without them and nobody was told.
 
+Also: opening a Mate that already has messages says "Loading…" while they come. For a moment it had shown the greeting of an empty chat.
+
 Tests: `mate-tools-D-1226` in `coder/test/` and in `coder/desktop/test/`. Not tried: the real app on Mac or Windows. The desktop app's part comes with its next version.
 
 ## 2026-12-26: Mate's tools checked, second part: Permissions and the phone

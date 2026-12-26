@@ -55,6 +55,13 @@ test("HS3 the empty screen on a computer: no bar, the figure, the line and the b
   const r = await at({ start: "/gloopy", mates: [ONE, ROSA] }); await r.p.waitForSelector(HOME); await r.p.click('[data-gl="gloopy-rosa"]'); await r.p.waitForFunction(() => document.querySelector("#gfGloopyApp #cdIn").placeholder === "Ask Rosa"); await r.end();
   const n = await at({ start: "/gloopy", api: phoneApi().api }); await n.p.click('[data-gl="gloopy-inbox"]'); await n.p.waitForSelector("#gfGloopyApp .gls-head .gls-me"); assert.equal(await n.p.locator(HOME).count(), 0); await n.end();
 });
+test("HS3b a Mate with messages never shows the greeting while they load", skip, async () => {
+  const A = phoneApi().api, n = await at({ start: "/gloopy", api: async (k, b, u) => { const r = A(k, b, u); if (k === "GET /projects/gloopy-inbox") await new Promise((ok) => setTimeout(ok, 700)); return r; } });
+  await n.p.waitForSelector("#gfGloopyApp .cd-bubble");
+  await n.p.evaluate(() => { window.SEEN = []; const f = () => { for (const [q, w] of [[".gls-line", "greeting"], [".cd-loading-chat", "loading"]]) if (document.querySelector("#gfGloopyApp " + q) && !SEEN.includes(w)) SEEN.push(w); }; new MutationObserver(f).observe(document.body, { subtree: true, childList: true }); });
+  await n.p.click('[data-gl="gloopy-inbox"]'); await n.p.waitForFunction(() => document.querySelector("#gfGloopyApp .gls-me b").textContent === "Inbox" && document.querySelector("#gfGloopyApp .cd-bubble"));
+  assert.deepEqual(await n.p.evaluate(() => SEEN), ["loading"]); await n.end();
+});
 test("HS4 a long name: on a phone the greeting drops it when it does not fit on one line; nothing past the edge", skip, async () => {
   for (const [name, want] of [["Ana", /^Good (morning|afternoon|evening), Ana$/], ["Wolfeschlegelsteinhausenbergerdorff", /^Good (morning|afternoon|evening)$/]]) {
     const x = await at({ ...PHONE, width: 320, height: 568, start: "/gloopy", init: "Math.random = () => 0; window.addEventListener('DOMContentLoaded', () => { window.gfProfile = Object.assign(window.gfProfile || {}, { realName: () => '" + name + "' }); }, true);" });
