@@ -102,7 +102,7 @@ const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download Go Farther</title><link rel="stylesheet" href="/app.css">
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fbfbfb;color:#1e1e1e;font-family:${FONT}}
-main{text-align:center;padding:24px 16px}h1{font-size:28px;font-weight:600;margin:0 0 8px}p{color:#727272;margin:0 0 24px}.dl-apps{align-items:center}
+main{text-align:center;padding:24px 16px}h1{font-size:28px;font-weight:600;margin:0 0 8px}p{color:#727272;margin:0 0 24px}.dl-apps{align-items:center;flex-direction:column}.dl-app span{display:inline}
 @media (prefers-color-scheme:dark){body{background:#1b1b1b;color:#f6f6f6}p{color:#a4a4a4}main .dl-app,main .dl-app:hover{background:#f3f3f3;border-color:#f3f3f3;color:#151515}}</style></head>
 <body><main><h1>Download Go Farther</h1><p>The desktop app for Windows and macOS.</p>
 <div class="dl-apps">
@@ -110,13 +110,18 @@ main{text-align:center;padding:24px 16px}h1{font-size:28px;font-weight:600;margi
 <a class="dl-app" href="/api/desktop/darwin/universal/dmg/latest/redirect" download><span>Download for macOS</span></a>
 </div></main></body></html>`;
 
+// (In the phone app, whose window has no way back of its own on an iPhone: the way back, and where to get it, with no installer. 2026-12-26.)
+const PHONE_PAGE = PAGE.replace(/<p>The desktop[\s\S]*<\/main>/, `<p>The desktop app is for Windows and macOS. Open gofarther.dev/download on your computer to get it.</p>
+<div class="dl-apps"><a class="dl-app" href="/"><span>Back to Go Farther</span></a></div></main>`);
+
 /** Answers /download, the two latest-redirects and the files. */
 export async function handleDesktopDownload(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   const path = new URL(request.url).pathname;
   if (path === DOWNLOAD_PAGE_PATH) {
-    return new Response(request.method === "HEAD" ? null : PAGE, { status: 200, headers: {
-      "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
+    const phone = /GoFartherApp\//.test(request.headers.get("user-agent") || "");
+    return new Response(request.method === "HEAD" ? null : phone ? PHONE_PAGE : PAGE, { status: 200, headers: {
+      "content-type": "text/html; charset=utf-8", "cache-control": phone ? "private, no-store" : "public, max-age=300", "vary": "User-Agent",
       "content-security-policy": "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff" } });
   }

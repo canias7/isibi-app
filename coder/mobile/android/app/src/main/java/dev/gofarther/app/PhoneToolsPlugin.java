@@ -225,6 +225,11 @@ public class PhoneToolsPlugin extends Plugin {
         return day ? format("yyyy-MM-dd", true).format(new Date(at)) : format("yyyy-MM-dd'T'HH:mm", false).format(new Date(at));
     }
 
+    /** When an event starts, with its time: a whole day starts at midnight here (the calendar keeps it at midnight UTC). */
+    private static String startWords(long at, boolean day) {
+        return day ? words(at, true) + "T00:00" : words(at, false);
+    }
+
     // ── CALENDAR ──
 
     private JSObject events(JSObject a) throws ParseException {
@@ -400,8 +405,9 @@ public class PhoneToolsPlugin extends Plugin {
         // (Only a new start: it lasts as long as before. Only a new end: it starts when it did.)
         if (!start.isEmpty()) putTimes(v, start, end, last);
         else if (!end.isEmpty()) {
-            if (millis(end, true) < was[0]) throw new Why("past");
-            putTimes(v, words(was[0], false), end, last);
+            String began = startWords(was[0], was[2] == 1);
+            if (millis(end, true) < millis(began, true)) throw new Why("past");
+            putTimes(v, began, end, last);
         }
         Uri at = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, Long.parseLong(id));
         if (v.size() > 0 && getContext().getContentResolver().update(at, v, null, null) < 1) throw new Why("gone");

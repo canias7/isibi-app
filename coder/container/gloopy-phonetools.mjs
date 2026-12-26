@@ -65,10 +65,16 @@ export const phoneNumber = (s) => { const t = String(s ?? "").replace(/[\s().\/-
  * A call, checked: { act: "calendar.add", args } or { error }. The Worker checks again, and the page does what is here and nothing else.
  */
 export function phoneAsk(name, raw) {
+  const over = [], r = checked(name, raw, over);
+  return !r.error && over.length ? { error: over[0] } : r;
+}
+/** What is written or sent: never cut without a word, so too long is an error (`over`). */
+const WRITTEN = ["title", "place", "notes", "text"];
+function checked(name, raw, over) {
   const a = raw && typeof raw === "object" ? raw : {}, thing = thingOf(name), no = (error) => ({ error });
   const o = String(a.op || ""), out = {};
   if (!PHONE_TOOLS[name]) return no("no such thing on a phone");
-  const texts = (o2) => { for (const [k, n] of Object.entries(o2)) if (typeof a[k] === "string") out[k] = k === "notes" || k === "text" ? long(a[k], n) : line(a[k], n); };
+  const texts = (o2) => { for (const [k, n] of Object.entries(o2)) if (typeof a[k] === "string") { const f = k === "notes" || k === "text" ? long : line; out[k] = f(a[k], n); if (WRITTEN.includes(k) && f(a[k], n + 1).length > n) over.push(k + " is at most " + n + " characters"); } };
   const times = (...ks) => { for (const k of ks) if (a[k] !== undefined && a[k] !== null && a[k] !== "") { out[k] = localTime(a[k]); if (!out[k]) return k + " is a local time like 2026-12-26T09:00"; } return ""; };
   if (thing === "calendar") {
     if (!["see", "add", "change", "delete"].includes(o)) return no("op is see, add, change or delete");
