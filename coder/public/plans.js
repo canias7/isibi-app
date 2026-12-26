@@ -43,6 +43,9 @@
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
   window.addEventListener('focus', () => { if (st.until > Date.now()) check(); else if (v && v.on) stale(); });
 
+  // (Back from the payment page, a browser may show this page as it was left: its buttons work again.)
+  window.addEventListener('pageshow', (e) => { if (e.persisted && st.busy) { st.busy = ''; draw(); load(true); } });
+
   // ── BUYING ── On the website the payment page takes this tab's place and comes back to /plans?paid=…; from the desktop app it opens
   // in the computer's browser, and this looks for the plan until it is there.
   async function act(what, path, body) {
