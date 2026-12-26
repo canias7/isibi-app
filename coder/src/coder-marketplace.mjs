@@ -242,16 +242,21 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   const uc = cleanUserConfig(manifest.userConfig);
   if (Object.keys(uc).length) plugin.userConfig = uc;
   const okName = (n) => /^[a-z0-9][\w:-]{0,127}$/i.test(n);
+  // (WHAT IS OVER THE MOST A PLUGIN MAY HAVE IS SAID, not dropped or cut without a word. 2026-12-26.)
+  const PART_CHARS = 20_000, over = {}, more = (k, n) => { over[k] = over[k] || { n, left: 0 }; over[k].left++; };
+  const whole = (t, what) => { if (t.length > PART_CHARS) skipped.push(clip(what, 80) + ": only its first " + PART_CHARS.toLocaleString("en-US") + " of " + t.length.toLocaleString("en-US") + " characters"); return clip(t, PART_CHARS); };
   const addSkill = async (e, nm, dir) => {
-    if (plugin.skills.length >= 50 || plugin.skills.some((s) => s.name === nm)) return;
+    if (plugin.skills.some((s) => s.name === nm)) return;
+    if (plugin.skills.length >= 50) return more("skills", 50);
     const f = frontmatter(await text(e));
     const own = String(f.fields.name || ""), short = own.toLowerCase().startsWith(name.toLowerCase() + ":") ? own.slice(name.length + 1) : own;
-    plugin.skills.push({ name: clip(short || nm, 64), description: clip(f.fields.description, 250), body: clip(f.body.trim(), 20_000), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
+    plugin.skills.push({ name: clip(short || nm, 64), description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
   };
   const addCommand = async (nm, body, description, extra = {}) => {
-    if (plugin.commands.length >= 50 || plugin.commands.some((s) => s.name === nm)) return;
+    if (plugin.commands.some((s) => s.name === nm)) return;
+    if (plugin.commands.length >= 50) return more("commands", 50);
     const f = frontmatter(body);
-    plugin.commands.push({ name: clip(nm, 128), description: clip(description || f.fields.description, 250), body: clip(f.body.trim(), 20_000), ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}), ...extra });
+    plugin.commands.push({ name: clip(nm, 128), description: clip(description || f.fields.description, 250), body: whole(f.body.trim(), "command " + nm), ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}), ...extra });
   };
   const below = (dir) => under.filter((e) => { const r = relOf(e); return dir === "" ? true : r.startsWith(dir + "/"); });
   // SKILLS: the default skills/ folder, then each folder the manifest adds.
@@ -279,13 +284,15 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
     }
   } else for (const e of below("commands")) if (relOf(e).endsWith(".md")) await addCommand(cmdName(relOf(e), "commands"), await text(e));
   // AGENTS: the manifest's files (named without subfolders), else agents/**.md (subfolders part of the name).
-  if (manifest.agents !== undefined) {
-    for (const p of asList(manifest.agents)) { const q = insidePath(p); const e = q && q.endsWith(".md") && find(q); if (e && plugin.agents.length < 30) plugin.agents.push({ file: clip(q.split("/").pop(), 120), text: clip(await text(e), 20_000) }); else skipped.push("agents: " + clip(p, 80)); }
+  const readAgents = async (ma) => {
+  if (ma !== undefined) {
+    for (const p of asList(ma)) { const q = insidePath(p); const e = q && q.endsWith(".md") && find(q); if (e && plugin.agents.length >= 30) more("agents", 30); else if (e) plugin.agents.push({ file: clip(q.split("/").pop(), 120), text: whole(await text(e), "agent " + q.split("/").pop()) }); else skipped.push("agents: " + clip(p, 80)); }
   } else for (const e of below("agents")) {
     const r = relOf(e).slice("agents/".length);
-    if (!r.endsWith(".md") || plugin.agents.length >= 30) continue;
+    if (!r.endsWith(".md")) continue;
+    if (plugin.agents.length >= 30) { more("agents", 30); continue; }
     const sub = r.split("/").slice(0, -1).join(":");
-    plugin.agents.push({ file: clip(r.split("/").pop(), 120), text: clip(await text(e), 20_000), ...(sub ? { sub: clip(sub, 120) } : {}) });
+    plugin.agents.push({ file: clip(r.split("/").pop(), 120), text: whole(await text(e), "agent " + r), ...(sub ? { sub: clip(sub, 120) } : {}) });
   }
   // HOOKS: hooks/hooks.json, then the manifest's, merged event by event. A hooks FILE wraps its events in a top-level
   // "hooks" key ("a file that contains only the event map, without that wrapper, fails to load"); an inline object is the
@@ -304,7 +311,7 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   if (Object.keys(hooks).length) plugin.hooks = hooks;
   // MCP SERVERS: .mcp.json, then the manifest's; a later name replaces an earlier one.
   const servers = {};
-  const addServers = (m) => { const map = m && typeof m.mcpServers === "object" && m.mcpServers ? m.mcpServers : m; for (const [k, v] of Object.entries(map || {}).slice(0, 20)) if (/^[\w.-]{1,64}$/.test(k) && v && typeof v === "object" && !Array.isArray(v)) servers[k] = JSON.parse(JSON.stringify(v)); };
+  const addServers = (m) => { const map = m && typeof m.mcpServers === "object" && m.mcpServers ? m.mcpServers : m; for (const [k, v] of Object.entries(map || {})) if (/^[\w.-]{1,64}$/.test(k) && v && typeof v === "object" && !Array.isArray(v)) if (!Object.hasOwn(servers, k) && Object.keys(servers).length >= 20) more("connectors", 20); else servers[k] = JSON.parse(JSON.stringify(v)); };
   const mj = find(".mcp.json");
   if (mj) { try { addServers(JSON.parse(await text(mj))); } catch { skipped.push(".mcp.json"); } }
   for (const m of asList(manifest.mcpServers)) {
@@ -325,6 +332,7 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   if (lsp.size) plugin.lspServers = [...lsp].slice(0, 30);
   plugin.skills = plugin.skills.filter((s) => s.body && /^[a-z0-9][\w-]{0,63}$/i.test(s.name));
   plugin.commands = plugin.commands.filter((s) => s.body && okName(s.name));
+  for (const [k, v] of Object.entries(over)) skipped.unshift(k + ": the first " + v.n + " of " + (v.n + v.left));
   if (skipped.length) plugin.skipped = skipped.slice(0, 20);
   if (!plugin.description) plugin.description = "Plugin " + name;
   return { ok: true, plugin, base };
