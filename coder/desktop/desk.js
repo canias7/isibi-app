@@ -227,6 +227,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
   // PREVIEW: the dev servers of .claude/launch.json, one per folder and name.
   const servers = new Map();
   const key = (folder, name) => folder + "\0" + name;
+  const starting = new Map(); // (a server on its way up: a second start waits for it, never starts another beside it. 2026-12-26.)
   function previewList({ folder }) {
     folder = trusted(folder);
     const l = readLaunch(folder, read);
@@ -261,12 +262,19 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     const c = readLaunch(folder, read).configurations.find((x) => x.name === name);
     if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .coder/launch.json.");
     const k = key(folder, name);
+    if (starting.has(k)) await starting.get(k);
     // (Already running: never started again; `already` says so, so the Browser pane says "Opened", not "Started". 2026-12-17.)
     if (servers.has(k)) { const s = servers.get(k); return open ? { ...(await show(s.url, folder)), port: s.port, already: true } : { ok: true, url: s.url, port: s.port, already: true }; }
     // ATTACH: a url and no command is a server you already run.
     if (!c.runtimeExecutable && !c.program) return open ? show(c.url, folder) : { ok: true, url: c.url };
     const cwd = c.cwd ? path.resolve(folder, c.cwd.replace(/\$\{workspaceFolder\}/g, folder)) : folder;
     if (path.relative(folder, cwd) && !isInside(folder, cwd)) throw new Error(name + ": cwd must be inside the folder.");
+    const p = bringUp({ c, k, folder, name, cwd, attach, by });
+    starting.set(k, p);
+    let up; try { up = await p; } finally { if (starting.get(k) === p) starting.delete(k); }
+    return up.already || !open ? up : { ...(await show(up.url, folder)), port: up.port };
+  }
+  async function bringUp({ c, k, folder, name, cwd, attach, by }) {
     let port = c.port;
     if (await busy(port)) {
       if (attach) return { ok: true, url: c.url || "http://localhost:" + port, port, already: true };
@@ -303,7 +311,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
       const why = lastWords(s.log);
       if (s.ended !== null) { if (servers.get(k) === s) servers.delete(k); throw new Error(name + " stopped before it answered on port " + port + (s.ended === "error" || s.ended === 0 ? "" : typeof s.ended === "number" ? " (exit code " + s.ended + ")" : " (" + s.ended + ")") + (why ? ": " + why : ".")); }
       if (servers.get(k) === s) { servers.delete(k); kill(child); } throw new Error(name + " did not start on port " + port + (why ? ": " + why : ".")); }
-    return open ? { ...(await show(url, folder)), port } : { ok: true, url, port, moved: port !== c.port };
+    return { ok: true, url, port, moved: port !== c.port };
   }
   /** The configuration a localhost address belongs to (its port, or its url's origin), for a navigate that starts it. */
   function configFor(folder, url) {
