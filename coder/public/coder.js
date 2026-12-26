@@ -6024,15 +6024,32 @@
     const keep = (html) => '\u0000' + (links.push(html) - 1) + '\u0000';
     // (2026-12-18: NUL marks where a link or `code` was set aside, so the text's own NULs are dropped and a bare address
     // stops at one: "https://example.com/api`v2`" keeps its `v2`.)
+    // (`code` FIRST, 2026-12-26: a link written inside `code` was drawn as a link, and `code` as a link's words kept its marks.)
+    // (A LINK'S ADDRESS, 2026-12-26: one with ( ) in it was cut at the first ), and a bare one took the quote mark, the > or the full stop
+    // of another alphabet after it along, so it opened the wrong page. `addr` gives such an ending back to the words.)
+    const bold = (t) => t.replace(/\*\*(?=[^\s*])((?:[^*\n]|\*(?!\*(?!\*)))+)\*\*(?!\*)/g, '<b>$1</b>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    const a = (u, words) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + words + '</a>');
+    const addr = (m) => {
+      const cut = m.search(/&(?:quot|lt|gt);|[。，、；！？）】」』》“”]/);
+      let n = cut < 0 ? m.length : cut, open = m.slice(0, n).split('(').length - m.slice(0, n).split(')').length;
+      for (;; n--) {
+        const c = m[n - 1];
+        if (c === ';' && m.startsWith('&#39;', n - 5)) n -= 4;
+        else if (c === ')' && open < 0) open++;
+        else if (!'.,:!?\''.includes(c) && (c !== ';' || m.startsWith('&amp;', n - 5))) break;
+      }
+      const u = m.slice(0, n);
+      return /:\/\/[^\s/]/.test(u) ? a(u, u) + m.slice(u.length) : m;
+    };
     let h = esc(String(s == null ? '' : s).replace(/\u0000/g, ''))
-      .replace(/\[\[(\d{1,2})\]\]\((https:\/\/[^\s)]+)\)/g, (_, n, u) => keep('<a class="cd-cite" href="' + u + '" target="_blank" rel="noopener">' + n + '</a>'))
-      .replace(/!?\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s)]*)?)\)/g, (_, txt, u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>'))
       .replace(/(``+) ?([^\n]*?[^`\n]) ?\1(?!`)/g, (_, q, c) => keep('<code>' + c + '</code>'))
       .replace(/`([^`\n]+)`/g, (_, c) => keep('<code>' + c + '</code>'))
-      .replace(/(https:\/\/[^\s<*\u0000]+[^\s<.,;:!?)*\u0000])/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
+      .replace(/\[\[(\d{1,2})\]\]\((https:\/\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])+)\)/g, (_, n, u) => keep('<a class="cd-cite" href="' + u + '" target="_blank" rel="noopener">' + n + '</a>'))
+      .replace(/!?\[([^\]\n]{1,200})\]\((https:\/\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])*)?)(?: +&quot;[^\n]*?&quot;)?\)/g, (_, txt, u) => a(u, bold(txt)))
+      .replace(/https:\/\/[^\s<*\u0000]+/g, addr)
       // (Your own computer's pages too, http://localhost:3000. 2026-12-22.)
-      .replace(/(http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s<*\u0000]*[^\s<.,;:!?)*\u0000]|\/)?)(?![\w-]|[.:]\w)/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
-      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?![\w-]|[.:]\w)(?:\/[^\s<*\u0000]*)?/g, addr);
+    h = bold(h)
       // (*italic*, _italic_ and ~~struck~~, 2026-12-22: they showed with their marks. Never inside a word or a sum, 2*3*4.)
       .replace(/(^|[^\w*])\*(?=\S)([^*\n]*[^*\s])\*(?![\w*])/g, '$1<i>$2</i>')
       .replace(/(^|[\s(])_(?=[^\s_])([^_\n]*[^_\s])_(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
@@ -6071,7 +6088,8 @@
     // is cut into words, table, words in one pass, with no call into itself (many tiny tables once overflowed the stack),
     // and a table shows at most 200 rows, then "… N more rows", as in the reference app.
     const pieces = [];
-    for (const block of String(text).trim().split(/\n{2,}/)) {
+    // (The first line keeps its step in, 2026-12-26: after a code block inside a list, the second item was drawn inside the first.)
+    for (const block of String(text).replace(/^(?:[^\S\n]*\n)+/, '').trimEnd().split(/\n{2,}/)) {
       const lines = block.split('\n');
       let from = 0, k = 0;
       while (k < lines.length) {
@@ -6123,7 +6141,7 @@
         subDone();
         if (!k) { items[items.length - 1] += '<br>' + inline(l.trim()); continue; }
         if (k !== kind) { if (items.length) list(kind, items, from); kind = k; items = []; from = k === 'ol' ? parseInt(num.exec(l)[1], 10) : 1; }
-        if (!items.length) base = inOf(l);
+        base = items.length ? Math.min(base, inOf(l)) : inOf(l);
         items.push(inline(todo(l.replace(k === 'ol' ? num : bullet, ''))));
       }
       subDone();
