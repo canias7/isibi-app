@@ -2947,7 +2947,7 @@ Findings of medium severity or worse show as a plain warning line after the
 answer ("Possible security issue: login.js:40, ... Want me to fix it?"), are
 saved with the chat (`after: true` on local-save: only the step is added), and
 are told to Coder with the next message; nothing is changed. A clean review
-shows nothing; a failed call is only logged. A project adds plain-words checks
+shows nothing, unless files were left out of it: how many is said then, and with findings too; a failed call is only logged. A project adds plain-words checks
 in `.coder/coder-security-guidance.md` (or `.local.md`, or
 `~/.coder/coder-security-guidance.md`), 8 KB in all. Differences from Claude
 Code: off by default, the person decides on a fix (Claude Code has Claude fix the

@@ -29,7 +29,7 @@ import { setMcpTokensPref, withLocalResources } from "./coder-resources.mjs";
 import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut, memoryFilesBase } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync, execFile } from "node:child_process";
-import { snapshotTree, runReview as runSecReview, findingsNote, findingsForCoder, findingsIn, gitRunner as secGitRunner } from "./coder-secreview.mjs";
+import { snapshotTree, runReview as runSecReview, findingsNote, leftNote, findingsForCoder, findingsIn, gitRunner as secGitRunner } from "./coder-secreview.mjs";
 import { createHash, randomUUID, randomBytes, randomInt } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, stat, chown, open, unlink, rm, lstat, realpath, lchown, chmod, rename, rmdir, symlink } from "node:fs/promises";
 import { constants, renameSync } from "node:fs";
@@ -9435,7 +9435,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // background, so Claude's reply is not delayed"): the turn's code changes, from the work tree as it was when the
         // turn began (secBaseP) to now, go to one call to the chat's model, after the answer. Its findings are shown as a
         // note in the chat (on the ended turn, or the one running by then) and told to Coder with the next message
-        // (secNewsTake); a clean review shows nothing; a failed one is only logged. A new turn never cuts it off.
+        // (secNewsTake); a clean review shows nothing, unless files were left out of it; a failed one is only logged. A new turn never cuts it off.
         // coder-secreview.mjs.
         ...(secOn ? { secReviewLater: (ask) => {
           const job = { at: Date.now() };
@@ -9448,12 +9448,16 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           secBaseP.then((base) => runSecReview({ base, dir, ask: asked, run: secGit, home: LOCAL.home || "", log }).finally(() => (base ? base.done() : null))).catch((e) => { log("it stopped: " + String((e && e.message) || e).slice(0, 200)); return { status: "failed", findings: [] }; }).then((r) => {
             { const on = SEC_RUNNING.get(project); if (on) { on.delete(job); if (!on.size) SEC_RUNNING.delete(project); } }
             if (r.status === "issues") {
-              const ev = { at: Date.now(), type: "note", warn: true, secReview: r.findings.map((f) => ({ file: scrub(f.file), line: f.line, category: scrub(f.category), issue: scrub(f.issue), fix: scrub(f.fix), severity: f.severity })), text: scrub(findingsNote(r.findings)) };
+              const ev = { at: Date.now(), type: "note", warn: true, secReview: r.findings.map((f) => ({ file: scrub(f.file), line: f.line, category: scrub(f.category), issue: scrub(f.issue), fix: scrub(f.fix), severity: f.severity })), text: scrub(findingsNote(r.findings, r)) };
               const cur = turns.get(project) || t;
               cur.events.push(ev);
               SEC_NEWS.set(project, [...(SEC_NEWS.get(project) || []), ...r.findings].slice(-20));
             } else if (r.status === "skipped") log("skipped (" + (r.why || "nothing to review") + ")");
-            else if (r.status === "clean") log("no issues in " + r.files.length + " file" + (r.files.length === 1 ? "" : "s"));
+            else if (r.status === "clean") {
+              log("no issues in " + r.files.length + " file" + (r.files.length === 1 ? "" : "s"));
+              // (Nothing found, but not everything was read: said, or silence would read as "all of it is fine". 2026-12-26.)
+              if (leftNote(r)) (turns.get(project) || t).events.push({ at: Date.now(), type: "note", secReview: [], text: leftNote(r) });
+            }
           });
         } } : {}),
         // Gloopy's browser, through this service (its own user); the sign-in's filling is never the AI's.
