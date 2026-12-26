@@ -46,7 +46,7 @@ test("BG1201d-c their Stop that asks first is kept in the page, parked", () => {
   assert.match(page, /'<div class="cd-bgp-note">Stop this\? <button type="button" class="cd-bgp-link" data-bg-xyes="' \+ esc\(b\.id\) \+ '">Yes<\/button> <button type="button" class="cd-bgp-link" data-bg-xno="1">No<\/button><\/div>'/);
   assert.match(page, /async function stopSched\(rowId\)/);
   assert.match(page, /JSON\.stringify\(row\.sched === 'wake' \? \{ stopWake: true \} : \{ cancel: row\.cronId \}\)/);
-  assert.match(page, /'\/goal', \{ method: 'POST', body: JSON\.stringify\(\{ clear: true \}\) \}\); if \(r && r\.status === 200/);
+  assert.match(page, /row\.sched === 'goal'\) \{ r = await goalAsk\(id, \{ clear: true \}\); if \(r && r\.status === 200/);
 });
 
 test("BG1201d-d Earlier in this session: listed in the panel with View transcript and Message, and a link when nothing runs", () => {
