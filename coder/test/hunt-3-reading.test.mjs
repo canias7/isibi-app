@@ -14,6 +14,6 @@ test("the last 2,000 lines of a chat are shown; when there are more, it says so"
 test("told to wait until a day that is none: only that they wait", async () => {
   const w = world(); try {
     const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id; await w.join(t, ana, leo);
-    for (const [until, want] of [[1e300, 0], [-5, 0], ["soon", 0], [8.65e15, 0], [w.clock() + 86400000, 1]]) { w.forward(86400001); await leo.post(url + "/ask"); assert.equal((await ana.post(url + "/wait", { uid: leo.id, until })).status, 200); const a = (await leo.get("/team")).d.teams[0].ask; assert.equal(a.answer, "wait"); assert.equal(!!a.until, !!want, String(until)); }
+    for (const [day, want] of [[1e300, 0], [-5, 0], ["soon", 0], [8.65e15, 0], [-1, 1]]) { w.forward(86400001); const until = want ? w.clock() + 86400000 : day; await leo.post(url + "/ask"); assert.equal((await ana.post(url + "/wait", { uid: leo.id, until })).status, 200); const a = (await leo.get("/team")).d.teams[0].ask; assert.equal(a.answer, "wait"); assert.equal(!!a.until, !!want, String(until)); }
   } finally { w.end(); }
 });
