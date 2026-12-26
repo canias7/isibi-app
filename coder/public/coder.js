@@ -19364,7 +19364,7 @@
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
-    const m = {};
+    const m = Object.create(null);
     if (!S.desk.chg || !S.desk.chg.data) return m;
     for (const f of deskChgFiles()) { let l = null; m[f.path] = { add: f.add, get lines() { return l || (l = new Set(f.rows.filter((r) => r[0] === 'add').map((r) => r[1]))); } }; }
     return m;
@@ -19381,8 +19381,8 @@
       return hits.length ? hits.map((f) => row(f, 1, false) .replace('</span>', '</span>' + (f.includes('/') ? '<span class="cd-ft-d">' + esc(f.slice(0, f.lastIndexOf('/'))) + '</span>' : ''))).join('') : '<p class="cd-sp-empty">No files match.</p>';
     }
     // (A tree: folders first, then files, each sorted; a folder opens and closes.)
-    const tree = { d: {}, f: [] };
-    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: {}, f: [] }; n.f.push(f); }
+    const tree = { d: Object.create(null), f: [] }; // (no prototype: a folder named "constructor" stopped the whole pane)
+    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: Object.create(null), f: [] }; n.f.push(f); }
     const out = [];
     const walk = (n, pre, depth) => {
       for (const k of Object.keys(n.d).sort()) { const path = pre ? pre + '/' + k : k, open = !!F.dirs[path]; out.push(row(path, depth, true, open)); if (open) walk(n.d[k], path, depth + 1); }
