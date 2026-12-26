@@ -4422,7 +4422,10 @@ scan that holds the command and asks.
   `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files.
   `git push`: every commit being pushed (`git log -p <upstream>..<ref>`, or `<ref> --not --remotes` with no upstream; a
   named branch is used as the ref; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
-  and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files.
+  and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files;
+  past any of them, or with the check cut off, the same card asks "This change is too large to check fully for keys" with what
+  was not read (Continue / Don't commit). Where no one can answer, the command runs and its result says so. A cloud save reads
+  each file up to 2 MB and names the larger text files in the chat ("Not checked for keys").
 - **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
   other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
   the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),

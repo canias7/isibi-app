@@ -12317,6 +12317,7 @@
     if (e.tool === 'browser_password') return [['yes', 'Yes'], ['no', 'No']];
     // (A POSSIBLE SECRET IN A COMMIT OR A PUSH, owner-approved 2026-12-19: "It's fine, continue" runs this one command once;
     // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
+    if (e.tool === 'secret_scan' && secretNone(e)) return [['yes', 'Continue'], ['no', 'Don\u2019t ' + String(e.action || 'commit')]];
     if (e.tool === 'secret_scan') return [['yes', 'It\u2019s fine, continue'], ['no', 'Remove it']];
     // (COMPUTER CONTROL'S LIMITED QUESTION, owner 2026-12-17: "Coder wants to use Excel. Allow?" Both allows are for this chat
     // only and never change the Limited list: Allow once lasts until this turn ends. Since 2026-12-19 a chat never uses the
@@ -12436,6 +12437,9 @@
   function permHome(f) { return String(f || '').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, '~'); }
   const SECRET_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   /** The secret card's places: "src/app.js:12 · GitHub PAT · ghp_••••", one per line; "and N more" past the card's 8. */
+  /** Nothing was found, but the change is too large to read whole: what was not read (`left`) is asked about instead. */
+  const secretNone = (e) => !(Array.isArray(e.hits) && e.hits.length) && Array.isArray(e.left) && e.left.length > 0;
+  const secretLeft = (e) => (Array.isArray(e.left) && e.left.length ? 'Not checked: ' + e.left.map(String).join('; ') + '.' : '');
   function secretHitsHTML(e) {
     const hits = Array.isArray(e.hits) ? e.hits.filter((h) => h && typeof h.file === 'string') : [];
     if (!hits.length) return '';
@@ -12513,7 +12517,8 @@
     if (e.tool === 'computer_app') return { icon: MONITOR_IC, verb: 'Computer control', obj: e.app || '', file: true, wf: true, br: true, count: 'on your screen', ask: (e.shell || e.manual) && e.what ? e.what : 'Coder wants to use ' + (e.app || 'this app') + '. Allow?', detail: (e.shell || e.manual) && e.why ? [e.why] : [] };
     // (The secret card: "Possible secret in this commit", how many places, a short question, then each place: the file and
     // line, the kind of secret and the value masked, its first 4 characters then ••••. The value itself never reaches the page.)
-    if (e.tool === 'secret_scan') { const n = (Array.isArray(e.hits) ? e.hits.length : 0) + (Number(e.more) > 0 ? Number(e.more) : 0); return { icon: SECRET_IC, verb: 'Possible secret in this ' + String(e.action || 'commit'), obj: '', file: true, count: n + (n === 1 ? ' place' : ' places'), ask: 'It would leave this computer. Remove it first?', detail: [], list: secretHitsHTML(e) }; }
+    if (e.tool === 'secret_scan' && secretNone(e)) return { icon: SECRET_IC, verb: 'This change is too large to check fully for keys', obj: '', file: true, count: '', ask: secretLeft(e) + ' ' + String(e.action || 'commit').replace(/^./, (x) => x.toUpperCase()) + ' it anyway?', detail: [] };
+    if (e.tool === 'secret_scan') { const n = (Array.isArray(e.hits) ? e.hits.length : 0) + (Number(e.more) > 0 ? Number(e.more) : 0); return { icon: SECRET_IC, verb: 'Possible secret in this ' + String(e.action || 'commit'), obj: '', file: true, count: n + (n === 1 ? ' place' : ' places'), ask: 'It would leave this computer. Remove it first?' + (secretLeft(e) ? ' This change is also too large to check fully. ' + secretLeft(e) : ''), detail: [], list: secretHitsHTML(e) }; }
     // (A file put on a page, 2026-12-22: the site and the files by name; nothing leaves before Allow once.)
     if (e.tool === 'browser_risk' && e.risk === 'upload') return { icon: PL_ICON.globe, verb: 'Upload to', obj: (e.site || 'the page in Coder\u2019s browser') + '?', detail: (Array.isArray(e.files) ? e.files : [e.what || '']).filter(Boolean) };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: [(e.risk === 'download' && /^Download /.test(e.what || '') ? 'Saved in your Downloads folder \u00b7 ' : '') + 'Asks even on an allowed site'] };
@@ -12581,7 +12586,7 @@
     if (e.tool === 'gloopy' && c === 'yes') return '<span class="cd-perm-ok">' + (e.kind === 'step' || e.kind === 'saved' ? 'Allowed once' : 'Done') + '</span>' + said;
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
-    if (e.tool === 'secret_scan' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Continued once</span> · you said the ' + esc(String(e.action || 'commit')) + ' is fine' + said : '<span class="cd-perm-no cd-perm-rej">Not run · remove it</span>' + said;
+    if (e.tool === 'secret_scan' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Continued once</span> · you said the ' + esc(String(e.action || 'commit')) + ' is fine' + said : '<span class="cd-perm-no cd-perm-rej">Not run' + (secretNone(e) ? '' : ' · remove it') + '</span>' + said;
     if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
     if (c === 'yes' && e.tool === 'connector_file') return '<span class="cd-perm-ok">Sent</span> · ' + esc(e.app || '') + ' won\u2019t ask again on this computer' + said;
     if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
@@ -18147,7 +18152,7 @@
     return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !goneCard(e) && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
       let opts = []; try { opts = cardChoices(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
-      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), ...(e.desc ? { desc: String(e.desc).slice(0, 300) } : {}), ...(Array.isArray(e.lines) && e.lines.length ? { cmd: e.lines.filter((x) => typeof x === 'string').join(' ').replace(/\s+/g, ' ').trim().slice(0, 400) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts, ...(e.change && typeof e.change === 'object' && (e.change.add || e.change.del) ? { change: { add: Number(e.change.add) || 0, del: Number(e.change.del) || 0 } } : {}) };
+      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), ...(e.desc ? { desc: String(e.desc).slice(0, 300) } : {}), ...(Array.isArray(e.lines) && e.lines.length ? { cmd: e.lines.filter((x) => typeof x === 'string').join(' ').replace(/\s+/g, ' ').trim().slice(0, 400) } : {}), what: String(e.tool === 'secret_scan' ? secretNone(e) ? e.why || '' : 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts, ...(e.change && typeof e.change === 'object' && (e.change.add || e.change.del) ? { change: { add: Number(e.change.add) || 0, del: Number(e.change.del) || 0 } } : {}) };
     });
   }
   /**

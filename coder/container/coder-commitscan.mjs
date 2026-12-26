@@ -22,7 +22,7 @@ import { SECRET_RULES, secretLabel, privateKeyIn, hiddenChar } from "./coder-sec
 
 /** The most hits shown on a card (the rest are counted). */
 export const SHOW_MAX = 8;
-/** What is read of a diff at most (bytes, through `head -c`): a very large diff is scanned only this far. */
+/** What is read of a diff at most (bytes, through `head -c`). What is past any of these limits is never passed over in silence: `left`. */
 export const DIFF_MAX = 8_000_000;
 /** The most commits a push's scan reads, and the most untracked files a commit's. */
 export const COMMITS_MAX = 500;
@@ -65,7 +65,10 @@ export function gitActionOf(command) {
 /** The diff flags every scan uses: no colour, no outside diff program, no context lines, plain paths. */
 const DF = "--no-color --no-ext-diff -U0";
 const G = "git -c core.quotepath=off";
-const untrackedCmd = () => G + " ls-files --others --exclude-standard -- :/ | head -n " + UNTRACKED_MAX + " | while IFS= read -r f; do " + G + " diff " + DF + " --no-index -- /dev/null \"$f\"; done";
+// THE SCAN'S OWN LINES (2026-12-26): one before it starts, one once everything was printed, and how many files or commits were past
+// the most. No file can hold one of them: every line of a diff's content starts with +, - or a space.
+const MARK = { start: "coder-scan-start", files: "coder-scan-files", commits: "coder-scan-commits", end: "coder-scan-end" };
+const untrackedCmd = () => G + " ls-files --others --exclude-standard -- :/ | { n=0; while IFS= read -r f; do n=$((n+1)); [ $n -gt " + UNTRACKED_MAX + " ] || " + G + " diff " + DF + " --no-index -- /dev/null \"$f\"; done; [ $n -le " + UNTRACKED_MAX + " ] || echo " + MARK.files + " $((n-" + UNTRACKED_MAX + ")); }";
 /** Shell text that prints the diff a commit (and/or push) would send: the parts above, each cut at DIFF_MAX. */
 export function scanShell(a, { builtIn = false } = {}) {
   if (!a) return "";
@@ -78,12 +81,13 @@ export function scanShell(a, { builtIn = false } = {}) {
   if ((a.push && !a.del) || builtIn) {
     const ref = a.ref && a.ref !== "HEAD" ? a.ref : "HEAD";
     const up = ref === "HEAD" ? "@{u}" : ref + "@{u}";
-    const log = (range) => G + " log -p " + DF + " --format='commit %H' --max-count=" + COMMITS_MAX + " " + range;
+    const log = (range) => G + " log -p " + DF + " --format='commit %H' --max-count=" + COMMITS_MAX + " " + range + "; __n=$(" + G + " rev-list --count " + range + "); [ \"${__n:-0}\" -le " + COMMITS_MAX + " ] || echo " + MARK.commits + " $((__n-" + COMMITS_MAX + "))";
     parts.push("if __u=$(" + G + " rev-parse --abbrev-ref --symbolic-full-name " + q(up) + " 2>/dev/null); then " + log("\"$__u\".." + q(ref)) + "; else " + log(q(ref) + " --not --remotes") + "; fi");
   }
   if (!parts.length) return "";
-  const body = "{ " + parts.join("; ") + "; } 2>/dev/null | head -c " + DIFF_MAX;
-  return a.dir ? "cd " + q(a.dir) + " 2>/dev/null && " + body : body;
+  const body = "{ echo " + MARK.start + "; " + parts.join("; ") + "; echo " + MARK.end + "; } 2>/dev/null | head -c " + DIFF_MAX;
+  // (A folder in the person's home, `cd ~/app`: inside quotes the ~ stayed a letter, and nothing was looked at.)
+  return a.dir ? "cd " + (/^~(?=\/|$)/.test(a.dir) ? "\"$HOME\"" + q(a.dir.slice(1)) : q(a.dir)) + " 2>/dev/null && " + body : body;
 }
 
 /** The added lines of a unified diff (git diff, git log -p): [{ file, line, text, commit }]. */
@@ -206,15 +210,35 @@ export function scanAdded(lines) {
   return hits;
 }
 
-/** Scan what a command would commit or push. `run(shell)` returns its output. → { action, hits } or null when no git action. */
+/** What a scan's output says it did not read, in plain words; [] when it read everything. */
+export function leftUnread(out) {
+  const s = String(out || ""), left = [];
+  if (!new RegExp("^" + MARK.start + "$", "m").test(s)) return left; // (it never ran: no repository there)
+  const n = (k) => Number((new RegExp("^" + k + " (\\d+)$", "m").exec(s) || [])[1]) || 0, files = n(MARK.files), commits = n(MARK.commits);
+  if (files) left.push(files + " more new file" + (files === 1 ? "" : "s"));
+  if (commits) left.push(commits + " older commit" + (commits === 1 ? "" : "s"));
+  if (!new RegExp("^" + MARK.end + "$", "m").test(s)) left.push(new TextEncoder().encode(s).length >= DIFF_MAX * 0.99 ? "everything past the first " + DIFF_MAX / 1_000_000 + " MB" : "what was left when the check was cut off");
+  return left;
+}
+/** "This change is too large to check fully for keys. Not checked: 3 more new files.", or "". */
+export const unreadWords = (left) => (Array.isArray(left) && left.length ? "This change is too large to check fully for keys. Not checked: " + left.join("; ") + "." : "");
+/** A cloud save's files too large to be read for keys (server.mjs stagedSecrets), named; "" for none. */
+export function unreadNote(list) {
+  const l = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.path === "string" && x.path);
+  return l.length ? "Not checked for keys (over 2 MB): " + l.slice(0, 8).map((x) => x.path.replace(/[\u0000-\u001f`]/g, "").slice(0, 120) + (x.repo ? " (" + x.repo + ")" : "")).join(", ") + (l.length > 8 ? " and " + (l.length - 8) + " more" : "") + "." : "";
+}
+/** Those files in every repository of a save's answer. */
+export const unreadIn = (p) => [...((p && Array.isArray(p.unread) && p.unread) || []), ...(p && Array.isArray(p.extra) ? p.extra : []).flatMap((x) => (x && Array.isArray(x.unread) ? x.unread.map((f) => ({ ...f, repo: x.repo })) : []))];
+
+/** Scan what a command would commit or push. `run(shell)` returns its output. → { action, hits, left } or null when no git action. */
 export async function scanCommand(command, run, { builtIn = false } = {}) {
   const a = builtIn ? { commit: true, push: true, all: true, adds: true, dir: "", ref: "HEAD", remote: "", del: false } : gitActionOf(command);
   if (!a) return null;
   const shell = scanShell(a, { builtIn });
-  if (!shell) return { action: a, hits: [] };
+  if (!shell) return { action: a, hits: [], left: [] };
   let out = "";
   try { out = String((await run(shell)) || ""); } catch { out = ""; }
-  return { action: a, hits: scanAdded(addedLines(out)) };
+  return { action: a, hits: scanAdded(addedLines(out)), left: leftUnread(out) };
 }
 
 /** The action's word: "commit", "push" or "commit and push". */
@@ -224,17 +248,21 @@ const where = (h) => h.file + " line " + h.line + (h.commit ? " (commit " + h.co
 export const hitLines = (hits) => hits.map((h) => where(h) + ": " + h.kind + ", " + h.masked);
 
 /** The card: tool secret_scan, its hits (masked), what would run. Always asks: no rule, mode or hook answers it. */
-export function secretCard(id, hits, action, what) {
+export function secretCard(id, hits, action, what, left = []) {
   const word = typeof action === "string" ? action : actionWord(action);
   return {
     tool: "secret_scan", id, action: word, what: String(what || "").slice(0, 300),
     hits: hits.slice(0, SHOW_MAX).map((h) => ({ file: String(h.file).slice(0, 300), line: h.line, kind: h.kind, masked: h.masked, ...(h.commit ? { commit: h.commit } : {}) })),
     ...(hits.length > SHOW_MAX ? { more: hits.length - SHOW_MAX } : {}),
-    why: "This " + word + " adds what looks like " + (hits.length === 1 ? "a secret" : hits.length + " secrets") + ". Secrets that leave this computer always ask first.",
+    // (Nothing found, but not everything was read: asked too, with what was not read.)
+    ...(left.length ? { left } : {}),
+    why: !hits.length ? unreadWords(left) : "This " + word + " adds what looks like " + (hits.length === 1 ? "a secret" : hits.length + " secrets") + ". Secrets that leave this computer always ask first." + (left.length ? " " + unreadWords(left) : ""),
     strict: true, hooksMayAllow: false,
   };
 }
 
+/** What Coder is told when the person says no to a change too large to check. */
+export const tooLargeTold = (left, word) => "Not run: " + unreadWords(left) + " The owner was asked and said not to " + word + " it. " + (/push/.test(word) ? "Push fewer commits at a time" : "Commit it in smaller parts") + ", or leave out what does not belong in the repository (build output, installed packages, data files) with .gitignore.";
 /** What Coder is told when the person picks "Remove it". */
 export function removeTold(hits, action) {
   const word = typeof action === "string" ? action : actionWord(action);

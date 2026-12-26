@@ -33,6 +33,8 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { unreadNote, unreadIn } from "../container/coder-commitscan.mjs";
+export { unreadNote };
 import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { isBranch } from "../container/coder-branch.mjs";
@@ -560,7 +562,8 @@ export async function pushChat(env, bucket, uid, id, meta, post, { note = true, 
   next.unpushedSince = all ? cur.unpushedSince || Date.now() : 0;
   await saveMeta(bucket, uid, next);
   if (typeof mark === "function") await Promise.resolve(mark(all)).catch(() => {});
-  const text = (p.pushed ? pushedNote(meta, null) : "Nothing new to push: GitHub already has the branch " + meta.branch) + (bad.length ? " · not pushed in " + bad.join("; ") : "");
+  const unread = unreadNote(unreadIn(p));
+  const text = (p.pushed ? pushedNote(meta, null) : "Nothing new to push: GitHub already has the branch " + meta.branch) + (bad.length ? " · not pushed in " + bad.join("; ") : "") + (unread ? " · " + unread : "");
   if (note && p.pushed && cur.status !== "running") {
     const ev = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     await putJson(bucket, keyOf(uid, id, "events.json"), [...ev, { at: Date.now(), type: "github", text }].slice(-MAX_EVENTS));
@@ -4040,7 +4043,7 @@ export async function handleCoder(request, env, ctx, deps) {
           }
         }
         // What the save left out, even when nothing else changed (the audit, 2026-11-06).
-        const lo = leftOutNote(p.left);
+        const lo = [leftOutNote(p.left), unreadNote(unreadIn(p))].filter(Boolean).join(" ");
         if (lo) pushNote = (pushNote ? pushNote + " · " : "") + lo;
       }
       // UNDO, ASKED FOR IN THE CHAT (owner, 2026-11-06: Coder calls it itself):

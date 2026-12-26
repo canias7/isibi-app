@@ -148,7 +148,7 @@ RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
 import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs";
-import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
+import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord, tooLargeTold, unreadWords, unreadNote, unreadIn } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields, GLOOPY_CHATS_MAX, SHAPES } from "./gloopy-chats.mjs";
 import { checkSchedule, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
@@ -6555,7 +6555,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // EACH REPOSITORY NAMED (the owner's two-repo test, 2026-11-17: only the first was, so Coder tried git by hand in the
     // second): Claude Code pushes each repository itself and sees each push's own result.
     const good = (Array.isArray(p.extra) ? p.extra : []).filter((x) => x.ok).map((x) => x.repo + ": " + (x.pushed ? "pushed" + (x.sha ? " (commit " + String(x.sha).slice(0, 7) + ")" : "") : "nothing new to push"));
-    const text = (p.pushed ? "ok: pushed to GitHub now" + (p.sha ? " (commit " + String(p.sha).slice(0, 7) + ")" : "") : "ok: nothing new to push; GitHub already has the branch") + (good.length ? "; " + good.join("; ") : "") + (bad.length ? "; not pushed in " + bad.join("; ") : "") + ".";
+    const unread = unreadNote(unreadIn(p));
+    const text = (p.pushed ? "ok: pushed to GitHub now" + (p.sha ? " (commit " + String(p.sha).slice(0, 7) + ")" : "") : "ok: nothing new to push; GitHub already has the branch") + (good.length ? "; " + good.join("; ") : "") + (bad.length ? "; not pushed in " + bad.join("; ") : "") + "." + (unread ? " " + unread : "");
     if (!forPr) emit({ type: "result", id, code: 0, output: text.slice(3) });
     return { ok: true, text, branch: typeof p.branch === "string" ? p.branch.slice(0, 250) : "", pushed: p.pushed === true };
   };
@@ -6614,15 +6615,19 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   /** → { go: true } or { go: false, why, shown, outcome? } (outcome "stop" or "time" when the turn ends there). */
   const secretGate = async (id, sc, what, word = "") => {
     const w = word || actionWord(sc.action);
-    const shown = heldShown(sc.hits, w);
-    if (!canAsk() || turnScheduled) return { go: false, why: noOneTold(sc.hits, w), shown: shown + " · no one was here to answer" };
+    const left = Array.isArray(sc.left) ? sc.left : [], none = !sc.hits.length, more = !none && left.length ? "\n" + unreadWords(left) : "";
+    // (TOO LARGE TO READ WHOLE, 2026-12-26, nothing found in what was read: asked too; where no one can answer it runs, and its
+    // result says what was not checked.)
+    if (none && (!canAsk() || turnScheduled)) return { go: true, note: unreadWords(left) };
+    const shown = none ? "Not run \u00b7 " + unreadWords(left) : heldShown(sc.hits, w);
+    if (!canAsk() || turnScheduled) return { go: false, why: noOneTold(sc.hits, w) + more, shown: shown + " · no one was here to answer" };
     let a = null;
-    try { a = await askOwner(secretCard(id, sc.hits, w, scrub(String(what || ""))), { hooks: false }); } catch (e) { if (e instanceof RoundClosing) throw e; a = null; }
+    try { a = await askOwner(secretCard(id, sc.hits, w, scrub(String(what || "")), left), { hooks: false }); } catch (e) { if (e instanceof RoundClosing) throw e; a = null; }
     const o = a ? answerOutcome(a) : "no";
     if (o === "go") return { go: true };
     if (o === "stop") return { go: false, outcome: "stop", why: "stopped", shown: "Not run: stopped." };
     if (o === "time") return { go: false, outcome: "time", why: "not run: Coder ran out of time waiting for the owner's answer", shown: "Not run: no answer before Coder's time limit." };
-    return { go: false, why: removeTold(sc.hits, w) + (o === "said" && a && a.comment ? "\nThe owner also said: " + String(a.comment).slice(0, 2000) : ""), shown: shown + " · you chose Remove it" };
+    return { go: false, why: (none ? tooLargeTold(left, w) : removeTold(sc.hits, w) + more) + (o === "said" && a && a.comment ? "\nThe owner also said: " + String(a.comment).slice(0, 2000) : ""), shown: none ? shown : shown + " · you chose Remove it" };
   };
   /** The rule of the person's that holds for a GitHub tool by the command it stands for (GH12): { verdict, rule, command }, or null. */
   const ghCommandRule = (name, args) => {
@@ -9263,13 +9268,17 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // (Local chats: the cloud's paused chats are left as they were.)
         if (onLocal && !c.rerun && !c.monitor && !gloopyRun && !localGloopy) {
           const sc = await secretScan(command);
-          if (sc && sc.hits.length) {
+          if (sc && (sc.hits.length || (sc.left || []).length)) {
             const g = await secretGate(c.id, sc, command);
             if (g.outcome === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
             if (g.outcome === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer before Coder's time limit." }); reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
             if (!g.go) { emit({ type: "result", id: c.id, code: -1, ran: false, output: String(g.shown || g.why).slice(0, 600) }); reply(g.why); continue; }
-            if (ask && ask.kind === "push") ask = null;
-            if (dec.verdict === "ask" && !dec.byRule) dec = { verdict: "allow", why: "", suggest: null };
+            // (Not asked: every other question this command has still stands.)
+            if (g.note) c.keyNote = g.note;
+            else {
+              if (ask && ask.kind === "push") ask = null;
+              if (dec.verdict === "ask" && !dec.byRule) dec = { verdict: "allow", why: "", suggest: null };
+            }
           }
         }
         // PROTECTED-PATH WRITES IN AUTO, AND IN PLAN WHERE THE CHECKER REVIEWS COMMANDS (Bash docs pass 8; Claude Code's
@@ -9538,6 +9547,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // The folder's note goes after the output; alone when the command printed nothing (Claude Code, tried: a `cd /tmp`
         // answers only "Shell cwd was reset to /home/user").
         if (cwdSaid) text = /^\((Bash|PowerShell) completed with no output\)$/.test(text) ? cwdSaid : text + "\n" + cwdSaid;
+        if (c.keyNote) text += "\n\n" + c.keyNote;
         if (!bg && ghRateLimited(command, r && r.output)) text += "\n\n(Note from Coder's app: " + GH_RATE_HINT + ")";
         if (r && typeof r.netNote === "string" && r.netNote) text += "\n\n" + r.netNote;
         // (A foreground timeout over the most, cut to it and said: timeoutCutNote.)

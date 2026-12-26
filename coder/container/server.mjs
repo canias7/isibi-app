@@ -4226,14 +4226,18 @@ export function crashedConvo(now, given) {
   return out;
 }
 
-/** The files a save is about to add or change that hold a potential secret: `[{ path, labels }]` (only the first 20). */
-export async function stagedSecrets(dir, o) {
+/** Whether a file is text by its first bytes (no zero byte): a picture or a program holds no key anyone could read here. */
+const startsAsText = async (path) => { let h = null; try { h = await open(path, "r"); const b = Buffer.alloc(8192), { bytesRead } = await h.read(b, 0, b.length, 0); return !b.subarray(0, bytesRead).includes(0); } catch { return true; } finally { if (h) await h.close().catch(() => {}); } };
+/** The files a save is about to add or change that hold a potential secret: `[{ path, labels }]` (only the first 20). Text files too
+ * large to be read go in `unread`, so the save can name them. */
+export async function stagedSecrets(dir, o, unread = []) {
   const l = await gitIn(dir, ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"], o);
   if (l.code !== 0) return [];
   const out = [];
   for (const path of String(l.stdout ?? l.output).split("\0").filter(Boolean)) {
     let st = null; try { st = await lstat(join(dir, path)); } catch { continue; }
-    if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
+    if (!st.isFile()) continue;
+    if (st.size > 2 * 1024 * 1024) { if (await startsAsText(join(dir, path))) unread.push({ path, size: st.size }); continue; }
     const text = await readFile(join(dir, path), "utf8").catch(() => "");
     if (!text || text.includes("\0")) continue;
     const labels = secretsIn(text);
@@ -4295,7 +4299,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
   if (!k.ok) return { ok: false, pushed: false, why: k.why };
   // A filled submodule's new commit is read first (plain reads of its .git), before its .git is set aside.
   const left = await saveSubmodules(dir, k, o);
-  const told = left.length ? { left } : {};
+  const told = left.length ? { left } : {}, unread = [];
   const saved = await nestedAway(dir, o.gitDir, async () => {
     const a = await gitIn(dir, ["add", "-A", ...k.pathspec], o);
     // Nothing is committed when git could not take the changes in (the final check, 2026-11-06).
@@ -4305,7 +4309,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
     // Claude Code's cloud stops a commit or push that holds a detected secret and says so. The files this save adds or changes
     // are scanned with Coder's secret patterns (coder-secretscan.mjs); a hit takes them all back out of the save, commits
     // nothing, and names each file, never the secret.
-    const hits = await stagedSecrets(dir, o);
+    const hits = await stagedSecrets(dir, o, unread);
     if (hits.length) { await gitIn(dir, ["reset", "-q"], o); return { why: secretSaveRefused(hits), secretFiles: hits.map((h) => h.path) }; }
     const st = await gitIn(dir, ["status", "--porcelain", "--ignore-submodules=all", ...k.pathspec], o);
     // That status hides a staged change to a submodule (its folder removed, or
@@ -4320,6 +4324,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
   if (saved.why) return { ok: false, pushed: false, why: saved.why, ...(saved.secretFiles ? { secretFiles: saved.secretFiles } : {}), ...told };
   const committed = saved.committed;
   // A READ-ONLY REPOSITORY (owner item 5): the work is committed here, on the chat's branch, and never pushed.
+  if (committed && unread.length) told.unread = unread.slice(0, 200);
   if (noPush) {
     const sha = committed ? (await gitIn(dir, ["rev-parse", "HEAD"], o)).stdout.trim() : "";
     return { ok: true, pushed: false, kept: true, changed: committed, ...(sha ? { sha } : {}), ...(committed ? await commitFiles(dir, o) : {}), ...told };

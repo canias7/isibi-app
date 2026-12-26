@@ -267,7 +267,7 @@ const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => '
 const CID = "0123456789abcdef0123456789abcdef";
 const FOLDER = "/Users/ana/work/shop-front";
 const CARD = { type: "permission", pid: "p1", tool: "secret_scan", id: "b1", action: "commit", what: 'git commit -m "Add the payments config"', hits: [{ file: "src/config/payments.js", line: 14, kind: "Stripe Access Token", masked: "sk_l••••" }, { file: ".env", line: 3, kind: "GitHub PAT", masked: "ghp_••••" }], why: "This commit adds what looks like 2 secrets. Secrets that leave this computer always ask first.", strict: true };
-const bridge = () => `(() => { window.__calls = [];
+const bridge = (CARD) => `(() => { window.__calls = [];
   let ev = [], last = null, stage = 0, ans = {}, done = false, n = 0;
   const push = (...xs) => { for (const x of xs) ev.push(Object.assign({ at: Date.now() + (n++) }, x)); };
   const step = () => {
@@ -295,9 +295,9 @@ const bridge = () => `(() => { window.__calls = [];
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-sc1", name: "shop-front", repo: "", title: "Payments config", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "auto", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser) {
+async function site(browser, card = CARD) {
   const ctx = await browser.newContext({ viewport: { width: 1180, height: 760 }, serviceWorkers: "block", deviceScaleFactor: 1 });
-  await ctx.addInitScript(bridge());
+  await ctx.addInitScript(bridge(card));
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -355,6 +355,21 @@ test("SC6 browser: the secret card floats in the chat with its places, the value
     const ans = await p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").map((c) => c[2].choice));
     assert.deepEqual(ans, ["no"], "Remove it is a plain No (no box to type in)");
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("SC8 browser: a change too large to check whole asks on the same card, with what was not read", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser, { ...CARD, hits: [], left: ["3 more new files"], why: "This change is too large to check fully for keys. Not checked: 3 more new files." });
+    await p.fill("#cdIn", "commit it"); await p.press("#cdIn", "Enter");
+    const card = p.locator(".cd-pl.is-live"); await card.waitFor({ timeout: 15000 });
+    assert.deepEqual(await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim())), ["yes=Continue\u21b5", "no=Don\u2019t commitesc"]);
+    const text = await card.textContent(); assert.match(text, /This change is too large to check fully for keys/); assert.match(text, /Not checked: 3 more new files\. Commit it anyway\?/); assert.doesNotMatch(text, /Possible secret|0 places/);
+    if (process.env.SECRET_CARD_SHOT) await p.screenshot({ path: process.env.SECRET_CARD_SHOT });
+    await p.click('.cd-pl.is-live [data-perm-choice="no"]');
+    await p.waitForFunction(() => document.querySelector("#cdLog").textContent.includes("Answered no."), null, { timeout: 10000 });
+    assert.doesNotMatch(await p.locator("#cdLog").textContent(), /remove it/i); assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
