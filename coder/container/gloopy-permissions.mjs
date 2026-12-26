@@ -118,9 +118,35 @@ export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
  * writes one of Mate's own notes files.
  */
 export function toolPermission(name, args = null, { memory = false } = {}) {
+  // (A change with no words to replace makes the file: Create files, 2026-12-26.)
+  if (name === "edit" && !memory && args && typeof args === "object" && args.old_string === "") name = "write";
   const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name));
   if (args && typeof args === "object" && mine.some((p) => p.free && p.free(args, name))) return null;
   return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] && !(args && mine[0].when) ? mine[0] : null);
+}
+/**
+ * What a call is for, in its own words, for the card that asks (2026-12-26): "Send you a file" doesn't say which, and a No to one was a No
+ * to every other. Commands, files, schedules, calls and the phone say theirs where they are read.
+ */
+export function askedFor(name, args) {
+  const a = args && typeof args === "object" ? args : {}, s = (...l) => l.map((k) => (typeof a[k] === "string" ? a[k].trim() : "")).filter(Boolean), two = (...l) => s(...l).join(": ");
+  if (name === "files") return a.action === "send" ? s("name", "path")[0] || "" : "";
+  if (name === "browser") return a.action === "upload" ? two("path") : "";
+  if (name === "page") return a.action === "list" ? "only the list of its pages" : s("title", "path")[0] || "";
+  if (name === "create_image" || name === "create_video") return two("prompt");
+  if (name === "notify") return two("message");
+  if (name === "watch") return [a.action && a.action !== "add" ? a.action + " " + (s("name", "id")[0] || "") : s("name")[0], s("task", "url").join(" · ")].filter(Boolean).join(": ");
+  if (name === "vault") return [s("what", "site", "username", "card", "contact").join(" "), s("nickname", "hint", "name", "line1", "line2", "city", "region", "postal", "country", "phone", "email").join(", ")].filter(Boolean).join(": ");
+  if (name === "request_secret") return two("host", "reason");
+  if (name === "handoff") return two("task");
+  if (name === "ask_user") return (Array.isArray(a.questions) ? a.questions : []).map((q) => String((q && q.question) || "")).filter(Boolean).join(" ");
+  if (name === "helpers") return (Array.isArray(a.tasks) ? a.tasks : []).map((t) => (t && (t.name || t.task)) || "").filter((t) => typeof t === "string" && t).join(", ");
+  if (name === "new_gloopy") return two("name", "job");
+  if (name === "hand_over") return two("to", "message");
+  if (name === "stop_job") return s("task_id", "shell_id", "job")[0] || "";
+  if (name === "suggest_routine") return two("name", "task");
+  if (name === "react") return s("emoji", "quote").join(" ");
+  return "";
 }
 /** A row's choice with the row it is part of: Never in either stops it; else its own Ask, or the other's. { mode, by } */
 export function modeOf(row, perms) {

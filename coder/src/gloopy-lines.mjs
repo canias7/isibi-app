@@ -68,6 +68,8 @@ const readLines = async (bucket, x) => linesOf(await getJson(bucket, textKey(x.u
 const patch = async (bucket, x, set) => (await updateJson(bucket, recKey(x.uid, x.mate, x.id), (d) => { if (!d) return undefined; const s = typeof set === "function" ? set(d) : set; return s ? { ...d, ...s } : undefined; }, { tries: 8 })).value;
 const today = (now) => new Date(now).toISOString().slice(0, 10);
 const dayOf = (d, now) => { const x = d && typeof d === "object" ? d : {}; return x.day === today(now) ? x : { ...x, day: today(now), calls: 0, meets: 0, to: {} }; };
+/** Whether the Permissions page never allows calls, or meetings, here. */
+const neverHere = async (bucket, uid, kind) => (await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", {})))[kind === "call" ? "t_call" : "t_meet"] === "deny";
 const forgetOpen = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => (d && Array.isArray(d.open) && d.open.some((x) => x.id === id) ? { ...d, open: d.open.filter((x) => x.id !== id) } : undefined));
 
 // (A meeting every week has one link for all its days: only the same day's is the same meeting. One planned weeks ahead stays on the list till it is over.)
@@ -112,7 +114,7 @@ export async function askedOfLines(L, { who, mate, here = false, turn = 0, from 
   }
   if (a.op === "end") return endLine(L, { uid, mate, id: a.id }, now);
   if (!p || !p.allowed(who)) return { error: NOT_SET[kind].replace(/\.$/, "") + " here. Tell the owner, and offer another way" };
-  if ((await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", {})))[kind === "call" ? "t_call" : "t_meet"] === "deny") return { error: "the owner's Permissions page never allows this" };
+  if (await neverHere(bucket, uid, kind)) return { error: "the owner's Permissions page never allows this" };
   const name = line((await getJson(bucket, meKey(uid), {}) || {}).name, 40), id = newId(kind), x = { uid, mate, id, key: newKey() };
   if (!here && from) { const done = ((await getJson(bucket, listKey(uid), null)) || {}).chain || {}; if (done[mate] && done[mate].from === from && done[mate].n >= LINE_CHAIN_MAX) return { error: "you have made " + LINE_CHAIN_MAX + " calls or meetings since the owner last wrote: say where things stand and wait for them" }; }
   const rec = { ...x, email: who.email, kind, here, at: now, turn, lang: a.lang, name };
@@ -174,8 +176,9 @@ async function lookMeeting(L, r, now, every) {
   }
   if (r.joinAt > now + 2 * MIN) return r;
   // (Booked before, and the plan is used up now: it is called off, and its chat says why.)
+  // (Or Join meetings was set to Never since. 2026-12-26.)
   if (r.state === "planned" && !r.due) {
-    const why = await lineDue(L.env, r, now);
+    const why = (await neverHere(L.bucket, r.uid, "meeting")) ? "Join meetings is set to Never on your Permissions page." : await lineDue(L.env, r, now);
     if (why) return (await guestLeaves(m, L.fetchFn, r.ref, true)) ? patch(L.bucket, r, { state: "failed", endedAt: now, why }) : r;
     await patch(L.bucket, r, { due: true });
   }

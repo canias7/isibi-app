@@ -95,7 +95,7 @@ test("MM4 the Permissions page: Never makes nothing, Ask shows a card first; the
     r.steps.push(tool("create_image", { prompt: "A fox" }), say("It is set to Never.")); await r.send(G, "Draw a fox"); await r.until(G);
     assert.match(r.told()[0], /never allows this tool \(Create pictures\)/); assert.equal(r.ai.asked.length, 0);
     r.steps.push(tool("create_video", { prompt: "A fox runs" })); await r.send(G, "A video then"); await r.until(G);
-    assert.ok(r.events(G).some((e) => e.type === "approval" && e.step === "Create a video")); assert.equal(r.ai.asked.length, 0);
+    assert.ok(r.events(G).some((e) => e.type === "approval" && e.step === "Create a video: A fox runs")); assert.equal(r.ai.asked.length, 0);
     for (const b of [{ do: "image", prompt: "x" }]) assert.equal((await r.json("gloopy-media", { method: "POST", body: b })).status, 403);
   } finally { r.stop(); }
 });
