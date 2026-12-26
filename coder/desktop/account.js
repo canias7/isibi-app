@@ -135,6 +135,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
       set(n, "in");
       return { ok: true };
     } catch (err) {
+      if (err && err.status === 409 && session) { set({ ...session, mfa: false }, "in"); return { ok: true }; } // (turned off elsewhere meanwhile: no code is needed)
       if (err && err.status === 401) set(null, "out"); // (the session itself ended: sign in again)
       return fail(err);
     }

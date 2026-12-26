@@ -40,3 +40,6 @@ test("the session is over: back to the start; out of reach: still waiting", asyn
   const r = await a.mfaVerify("123456"); assert.ok(r.error); assert.ok(!r.restart); assert.equal(a.mfaPending(), true, "not signed out for a lost connection");
   S.offline = false; S.dead = true; assert.equal((await a.mfaVerify("123456")).restart, true); assert.equal(a.mfaPending(), false); assert.equal(a.signedIn(), false);
 });
+test("two-factor turned off elsewhere meanwhile: in", async (t) => {
+  const { S, a, seen, begin } = setup(t); await begin(); S.on = false; assert.deepEqual(await a.mfaVerify("123456"), { ok: true }); assert.equal(a.signedIn(), true); assert.equal(seen.at(-1), "in");
+});

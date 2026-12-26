@@ -201,6 +201,7 @@ const Auth = (() => {
       const t = session.access_token;
       try { r = await post('mfa/verify', { code, ...(d ? { trust: { key: d.pub } } : {}) }, t, session.proof); }
       catch (e) {
+        if (e.status === 409 && session) { save({ ...session, mfa: false }); return session; } // (turned off elsewhere meanwhile: no code is needed)
         if (e.status !== 401) throw e;
         const n = i ? null : await refresh(t);
         if (i || !session) throw over();

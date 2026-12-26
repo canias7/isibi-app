@@ -70,3 +70,7 @@ test("the session over while the step waited: back to the email; the server out 
   S.stale = S.offline = true; await type(p, "123456"); await said(p); assert.equal(await p.isVisible("#gfStep3"), true); assert.equal(await p.evaluate(() => window.Auth.mfaPending()), true);
   S.offline = false; S.dead = true; await type(p, "123456"); await p.waitForSelector("#gfStep1:not([hidden])", { timeout: 20000 }); assert.equal(await said(p), "Sign in again."); assert.equal(await p.evaluate(() => window.Auth.mfaPending()), false);
 });
+
+test("two-factor turned off elsewhere while the step waited: in, not stuck", opts, async (t) => {
+  const S = { two: true }, w = await site(t, S), p = await w.open(); await w.byCode(p); await atStep3(p); S.two = false; await type(p, "123456"); await inApp(p);
+});
