@@ -115,7 +115,7 @@ import { commandRows } from "./mate-commands.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems } from "./gloopy-shop.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
-import { asText, asNumber, checklistFrom } from "./coder-text.mjs";
+import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
@@ -544,19 +544,9 @@ export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at",
  * instructions. A file that is not there (a package name like @types/node, say) is left alone. At most MENTIONS_MAX
  * files a message, and MENTIONS_CHARS of them in all (one read's worth).
  */
-export const MENTIONS_MAX = 100, MENTIONS_CHARS = READ_CHARS;
-/** The paths a message @-mentions: the Worker's fileMentions finds the same ones (and names them in a note). */
-export function mentionedPaths(text) {
-  // Letters, digits and . _ - / plus the ( ) [ ] + ~ @ , that real paths have (Next.js's app/(auth)/page.tsx, pages/[id].tsx).
-  const found = [...String(text || "").matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1]));
-  return [...new Set(found.filter((p) => p && !p.split("/").includes("..")))].slice(0, MENTIONS_MAX);
-}
-/** A path's end without the full stop, comma or unmatched bracket of the sentence around it ("(and @lib/)"). */
-export function tidyPath(p) {
-  p = String(p).replace(/[.,]+$/, "");
-  for (const [o, c] of [["(", ")"], ["[", "]"]]) while (p.endsWith(c) && p.split(c).length > p.split(o).length) p = p.slice(0, -1).replace(/[.,]+$/, "");
-  return p;
-}
+export { MENTIONS_MAX } from "./coder-text.mjs";
+export const MENTIONS_CHARS = READ_CHARS;
+export { mentionedPaths, tidyPath } from "./coder-text.mjs";
 /** AFTER A SUMMARY, the files the job was working on are read again, like Claude Code ("up to five", "the most recently
  * modified first"; a file over 5,000 tokens comes back as its path, a "Referenced file"). */
 export const REREAD_FILES = 5, REREAD_ONE = 20_000;
