@@ -534,7 +534,10 @@ export function dangerousRm(command, { cwd = "/", home = "/home/dev", workdirs =
     // together whose last letter takes a value. The owner, 2026-11-13, "Yes all 7": `sudo -nu root rm -rf /` and
     // `env -iu FOO rm -rf ~` were read as running `root` and `FOO`, so this check never saw the rm, and in Auto they ran.)
     const ww = unwrapped(c.words, { wide: true });
-    for (const v of ww.length !== w.length || ww.some((x, k) => x !== w[k]) ? [w, ww] : [w]) {
+    // (After a variable that may be empty or `sudo`, as scripts write it: `$SUDO rm -rf ~` runs rm.)
+    const past = [];
+    for (let v = w; v.length > 1 && /^(?:\$[A-Za-z_]\w*|\$\{[^{}]*\})+$/.test(v[0].raw || "");) past.push(v = unwrapped(v.slice(1)));
+    for (const v of [...(ww.length !== w.length || ww.some((x, k) => x !== w[k]) ? [w, ww] : [w]), ...past]) {
       const why = rmWhy(v, c, at);
       if (why) return why;
     }
@@ -695,9 +698,17 @@ const GH_PR_TOOL = {
   review: "pr_comments (findings on the pull request's lines)",
 };
 const ghWords = (text) => (String(text).match(/"[^"]*"|'[^']*'|\S+/g) || []).map((w) => w.replace(/^["']|["']$/g, ""));
+// (The lines a here-document gives to `cat`, `tee` or git are a file's or a message's text, not commands, unless a shell reads them.)
+function noFileText(command) {
+  const r = parseShell(command);
+  if (!r.ok || r.commands.some((c) => /^(?:\S*\/)?(?:(?:ba|z|da|k)?sh|eval|source|\.|xargs|sudo|env|command)$/.test((c.words[0] && c.words[0].text) || ""))) return command;
+  let text = String(command);
+  for (const c of r.commands) if (/^(?:cat|tee|git)$/.test((c.words[0] && c.words[0].text) || "")) for (const x of c.redirects || []) if (x.heredoc && x.body) text = text.replace("\n" + x.body, () => "\n");
+  return text;
+}
 /** "" when the command makes no change to GitHub with gh; else Claude-Code-style words pointing to Coder's GitHub tool. */
 export function ghWriteBlocked(command) {
-  for (const part of topTexts(command)) {
+  for (const part of topTexts(noFileText(command))) {
     let w = ghWords(part);
     while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
     if (w[0] === "command" || w[0] === "env") w = w.slice(1);

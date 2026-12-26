@@ -1047,6 +1047,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     wakeTimer = setInterval(() => { try { S.checkJobs(); S.wakeIdle(fetchWake); } catch { /* next time */ } }, Math.max(50, Number(wakeMs) || LOCAL_WAKE_MS));
     if (typeof wakeTimer.unref === "function") wakeTimer.unref();
   }
+  // (A running monitor's lines, every 200 ms, as on the cloud machine: read only at each look or step, a busy one's lines came
+  // as one event cut at 3,000 characters, and one that printed without end was never stopped.)
+  const monitorTimer = setInterval(() => { try { S.readMonitors(); } catch { /* next time */ } }, S.MONITOR_BATCH_MS);
+  if (typeof monitorTimer.unref === "function") monitorTimer.unref();
   // (The optional sandbox for the AI's shell commands, off unless the person's settings turn it on: coder-local-sandbox.mjs.)
   // (The chat's own added folders are writable inside it: "any directories you've added with `--add-dir`, `/add-dir`". 2026-12-05.)
   // (A SAVED ENVIRONMENT'S NETWORK ACCESS, 2026-12-14: Limited or None turns the sandbox on for this chat with only its sites,
@@ -1071,7 +1075,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
-    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
+    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; clearInterval(monitorTimer); box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
     endCommands() { try { return S.endAllCommands("SIGKILL"); } catch { return 0; } },
