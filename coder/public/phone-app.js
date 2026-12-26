@@ -130,7 +130,8 @@
     const m = /^data:([^;,]*)((?:;[^;,]*)*),([\s\S]*)$/.exec(String(href)); if (!m) return null;
     try { return { type: m[1] || 'text/plain', data: /;base64$/i.test(m[2]) ? decodeURIComponent(m[3]).replace(/\s+/g, '') : b64(decodeURIComponent(m[3])) }; } catch (e) { return null; }
   }
-  const cleanName = (n) => String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '').slice(-120) || 'file';
+  // (Its end is kept, for the ending. Phones take at most 255 bytes, and one letter can be four.)
+  const cleanName = (n) => { const l = [...String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '')].slice(-120); while (new TextEncoder().encode(l.join('')).length > 240) l.shift(); return l.join('') || 'file'; };
   const FOLDER = 'shared';
   async function share(name, x) {
     const w = await run('Filesystem', 'writeFile', { path: FOLDER + '/' + name, data: x.data, directory: 'CACHE', recursive: true });
