@@ -123,6 +123,7 @@ async function letIn(env, id, args, fetchFn) {
     if (paid.why === "busy") await new Promise((ok) => setTimeout(ok, 700)); else if (paid.why) break;
     r = await team(env, id, "sso.in", args);
   }
+  if (r.why === "seat") r = await team(env, id, "sso.in", { ...args, last: true }); // (refused for good: on the Owner's list)
   if (r.ok) await pushSeats(env, id, r.uid).catch(() => {});
   return r;
 }
@@ -171,7 +172,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
       return back(t.why === "domain" ? "testdomain" : t.why === "old" ? "testold" : "test", t.ok);
     }
     if (await accountDeleted(env, me.uid)) return back("removed");
-    if (!openToEmail(env, me.email)) return back("invite");
+    if (me.email && !openToEmail(env, me.email)) return back("invite"); // (no address sent: the team says so, and lists it)
     const sid = f.link ? f.link.sid : await sidHash(sessionIdOf(s.access_token));
     const r = await letIn(env, f.team, { ...me, provider: f.provider, sid, link: f.link ? { uid: f.link.uid, email: f.link.email } : null, place: newPlace(f.team) }, fetchFn);
     if (!r.ok) return back(r.why);
