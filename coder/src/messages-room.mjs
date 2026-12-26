@@ -147,7 +147,11 @@ export class MessagesRoom {
           this.sql.exec("UPDATE inchat SET out = 0 WHERE uid = ? AND chat IN (SELECT id FROM chats WHERE kind = 'dm')", p.uid);
         }
         if (!x.here && (!had || had.here)) {
-          if (!r.deleted) this.sql.exec("UPDATE inchat SET out = 1 WHERE uid = ?", p.uid);
+          if (!r.deleted) {
+            this.sql.exec("UPDATE inchat SET out = 1 WHERE uid = ?", p.uid);
+            // (A group they made is looked after by somebody still in it, as when they leave it themselves.)
+            for (const c of this.rows("SELECT id FROM chats WHERE kind = 'group' AND by = ?", p.uid)) { const left = this.inside(c.id)[0]; if (left) this.sql.exec("UPDATE chats SET by = ? WHERE id = ?", left.uid, c.id); }
+          }
           // (What they had asked a Mate for is looked at at once, and ends there: never a bubble that says "working" for good.)
           this.sql.exec("UPDATE jobs SET next = 0 WHERE uid = ?", p.uid);
           out.push(p.uid);

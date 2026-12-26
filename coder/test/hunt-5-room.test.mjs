@@ -25,3 +25,9 @@ run("a Mate at work for somebody who leaves the group, or is taken out of the te
   assert.equal((await ana.post("/team/" + t.id + "/remove", { uid: leo.id })).status, 200); await w.pass(t, 6000);
   assert.equal((await ai(A, all)).ai.state, "failed"); assert.equal(w.room(t).it.rows("SELECT * FROM jobs").length, 0);
 });
+run("whoever made a group is taken out of the team: somebody in it can look after it", async (w) => {
+  const { t, L, I, ana, leo, mia } = await shop(w), tom = w.as("tom"); await w.join(t, ana, tom);
+  const g = await L.group("Website", mia, tom); assert.equal((await I.post("/out", { chat: g, uid: tom.id })).status, 403);
+  await ana.post("/team/" + t.id + "/remove", { uid: leo.id }); assert.equal((await I.start()).chats.find((c) => c.id === g).by, mia.id);
+  assert.equal((await I.post("/out", { chat: g, uid: tom.id })).status, 200);
+});
