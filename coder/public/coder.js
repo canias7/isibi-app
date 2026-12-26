@@ -83,6 +83,11 @@
     window.CoderTip = set;
     return set;
   })();
+  // ENTER, ESC, TAB AND THE ARROWS THAT PICK A WORD WHILE JAPANESE, CHINESE OR KOREAN IS TYPED are the keyboard's own (2026-12-26): a name was
+  // saved, a comment added and a search opened with the word half written. (Safari says so only with the key's number, 229.)
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', (e) => {
+    if ((e.isComposing || e.keyCode === 229) && /^(Enter|Escape|Tab|Arrow\w+)$/.test(e.key)) e.stopImmediatePropagation();
+  }, true);
   // (The system's "reduce motion": nothing glides.)
   const CALM = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   // A SHORTCUT'S LETTER (2026-12-22), the one the key types, whatever its place: on a French keyboard Ctrl+Z is where W is, and
