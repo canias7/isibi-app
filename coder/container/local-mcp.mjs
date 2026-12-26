@@ -371,7 +371,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     helperKept.set(row.key, { at: now(), cmd, headers: h.headers });
     return { headers: { ...h.headers } };
   }
-  const withHelper = (row, h) => (h && h.headers ? { ...row, config: { ...row.config, headers: { ...obj(row.config.headers), ...h.headers } } } : row);
+  const withHelper = (row, h) => (h && h.headers ? { ...row, config: { ...row.config, headers: { ...Object.fromEntries(Object.entries(obj(row.config.headers)).filter(([k]) => !Object.hasOwn(h.headers, k.toLowerCase()))), ...h.headers } } } : row);
   // STAYING SIGNED IN (2026-12-15; Claude Code's mcp.md "Authenticate with remote MCP servers"): a signed-in web server's
   // requests carry its newest token (refreshed when it runs out). "When an OAuth server you already signed in to rejects your
   // stored token with 401 Unauthorized": with a refresh token, "it refreshes the token, reconnects, and retries the request
