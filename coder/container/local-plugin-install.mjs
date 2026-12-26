@@ -377,11 +377,11 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
      * Installs `<name>@<marketplace>` and the plugins it depends on (`dependencies`, then `optionalDependencies`, which may
      * fail). → { ok, id, version, autoInstalled: [ids], skipped, warnings } or { error }.
      */
-    async installPlugin(id, { requiredBy = "", range = "", optional = false, parentOn = true, keepSwitch = false, _seen = new Set() } = {}) {
+    async installPlugin(id, { requiredBy = "", range = "", optional = false, parentOn = true, keepSwitch = false, _seen = [], _from = null } = {}) {
       const [name0, mkName] = String(id).split("@");
       if (!mkName) return { error: "Name the marketplace: <plugin>@<marketplace>" };
-      if (_seen.has(id)) return { error: "Dependency cycle at " + id };
-      _seen.add(id);
+      // (The plugins this one is being installed for, not every one seen: two that need the same third are no cycle. 2026-12-26.)
+      if (_seen.includes(id)) return { error: "Dependency cycle at " + id };
       const rec = known()[mkName];
       if (!rec) return { error: "Marketplace \"" + mkName + "\" not found" };
       const nameErr = marketplaceLoadError(mkName, rec.source);
@@ -469,7 +469,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
             undo();
             return { error: msg };
           }
-          const r = await api.installPlugin(dName + "@" + dMk, { requiredBy: fullId, range: typeof d === "object" ? String(obj(d).version || "") : "", optional: opt, parentOn: startsOn, _seen });
+          const r = await api.installPlugin(dName + "@" + dMk, { requiredBy: fullId, range: typeof d === "object" ? String(obj(d).version || "") : "", optional: opt, parentOn: startsOn, _seen: [..._seen, id] });
           if (r.error) { if (opt) { warnings.push("Optional dependency " + dName + ": " + r.error); continue; } undo(); return { error: "Dependency " + dName + "@" + dMk + ": " + r.error }; }
           if (!r.already) auto.push(r.id, ...(r.autoInstalled || []));
         }
