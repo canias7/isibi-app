@@ -203,10 +203,11 @@ export class MessagesRoom {
     if (e.ai) { const { chat, needs, error, pages = [], ...a } = e.ai; out.ai = m.uid === uid ? { ...a, chat, needs, error, pages } : { ...a, state: ["needs", "wait"].includes(a.state) ? "working" : a.state, pages: pages.filter((p) => p.shared && p.link) }; }
     return out;
   }
+  unread(cid, uid, me) { return this.one("SELECT count(*) AS k FROM (SELECT 1 FROM msgs WHERE chat = ? AND n > ? AND (uid <> ? OR kind = 'ai') AND deleted = 0 AND kind <> 'note' LIMIT 100)", cid, Math.max(me.seen, me.since), uid).k; }
   async chatFor(cid, uid) {
     const c = this.one(PRESENT, cid), people = this.inside(cid), me = people.find((p) => p.uid === uid), last = this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", cid, me.since);
     if (c.kind === "dm" && !last && c.by && c.by !== uid) return null;
-    const unread = this.one("SELECT count(*) AS k FROM (SELECT 1 FROM msgs WHERE chat = ? AND n > ? AND (uid <> ? OR kind = 'ai') AND deleted = 0 AND kind <> 'note' LIMIT 100)", cid, Math.max(me.seen, me.since), uid).k;
+    const unread = this.unread(cid, uid, me);
     return { id: cid, kind: c.kind, name: await this.chatName(c), pic: c.pic, by: c.by, at: c.at, ver: c.ver, unread, notify: me.notify || (c.kind === "dm" ? "all" : "me"), archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? await this.look(last, uid, me.since) : null };
   }
   async chats(uid) { return (await Promise.all(this.rows("SELECT chat FROM inchat WHERE uid = ? AND out = 0", uid).map((c) => this.chatFor(c.chat, uid)))).filter(Boolean).sort((a, b) => (b.last ? b.last.n : 0) - (a.last ? a.last.n : 0)); }
@@ -240,7 +241,7 @@ export class MessagesRoom {
   async out(mid, tell = null) {
     // (With the message's own `rev`: whoever loses their line between two of them is not told that they had both.)
     const m = this.msg(mid), rev = m.rev;
-    for (const p of this.inside(m.chat)) if (m.n > p.since && this.state.getWebSockets(p.uid).length) this.say(p.uid, { t: "msg", rev, m: await this.look(m, p.uid, p.since), ...(tell && tell.has(p.uid) ? { tell: true } : {}) });
+    for (const p of this.inside(m.chat)) if (m.n > p.since && this.state.getWebSockets(p.uid).length) this.say(p.uid, { t: "msg", rev, m: await this.look(m, p.uid, p.since), unread: this.unread(m.chat, p.uid, p), ...(tell && tell.has(p.uid) ? { tell: true } : {}) });
   }
   presence(uid, was) { const on = this.hereNow().has(uid); if (on !== was) for (const { ws, a } of this.lines()) if (a.uid !== uid) { try { ws.send(JSON.stringify({ t: "here", uid, on })); } catch { /* closing */ } } }
   connect(request) {

@@ -75,7 +75,8 @@
   const from = (m) => (m.ai ? m.ai.name : nameOf(m.uid)), fromLong = (m) => (m.ai ? m.ai.name + ' · ' + (m.uid === A.me ? 'Your Mate' : P(m.uid).name + '’s Mate') : nameOf(m.uid));
 
   // ── WHAT COMES IN: kept by id, the newest `rev` wins, shown by `n` ──
-  function take(m) {
+  /** `n`: how many are unread in its chat, by the server's count (with a message that came by the line). */
+  function take(m, n) {
     const l = box(m.chat), c = chatOf(m.chat);
     if (m.nonce) { const n = A.pend.length; A.pend = A.pend.filter((p) => p.nonce !== m.nonce); if (n !== A.pend.length) keepPend(); }
     if (l && l.loaded) { const had = l.by.get(m.id), max = l.cut ? Math.max(...[...l.by.values()].map((x) => x.n)) : Infinity; if (had ? m.rev >= had.rev : m.n <= max && (m.n >= l.low || !l.more)) l.by.set(m.id, m); }
@@ -83,6 +84,8 @@
       if (m.kind !== 'note' && !m.deleted && (m.uid !== A.me || m.ai) && m.n > Math.max(c.last ? c.last.n : 0, c.seen[A.me] || 0)) c.unread++;
       c.last = m;
     }
+    // (What was read here a moment ago, and is not known there yet, stays read.)
+    if (c && n !== undefined && m.n > (c.seen[A.me] || 0)) c.unread = n;
     const t = A.typing.get(m.chat); if (t && !m.ai) t.delete(m.uid);
   }
   function lists(d) {
@@ -131,7 +134,7 @@
       return fresh(d);
     }
     if (d.t === 'lists') { lists(d); read(); return draw(); }
-    if (d.t === 'msg') { take(d.m); A.rev = Math.max(A.rev, d.rev); if (d.tell && !looking(d.m.chat)) ring(d.m); read(); return draw(); }
+    if (d.t === 'msg') { take(d.m, d.unread); A.rev = Math.max(A.rev, d.rev); if (d.tell && !looking(d.m.chat)) ring(d.m); read(); return draw(); }
     if (d.t === 'read') { const c = chatOf(d.chat); A.rev = Math.max(A.rev, d.rev); if (c) { c.seen[d.uid] = Math.max(c.seen[d.uid] || 0, d.n); if (d.uid === A.me && (!c.last || d.n >= c.last.n)) c.unread = 0; draw(); } return; }
     if (d.t === 'here') { const p = A.people.get(d.uid); if (p) { p.here = d.on; draw(); } return; }
     if (d.t === 'typing') { const m = A.typing.get(d.chat) || new Map(); m.set(d.uid, Date.now() + 5000); A.typing.set(d.chat, m); drawTyping(); setTimeout(drawTyping, 5100); }

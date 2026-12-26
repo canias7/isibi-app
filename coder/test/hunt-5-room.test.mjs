@@ -68,3 +68,8 @@ run("a message in the phone apps too: once for each phone, and a phone that is g
   assert.equal(sent.filter((m) => m.token[0] === "a").length, 1); assert.match(JSON.stringify(sent[0]), /hello/); assert.match(JSON.stringify(sent[0]), /messages\?team=1/);
   assert.deepEqual((await readPush(env, w.bucket, mia.id)).subs.map((s) => s.token[0]), ["a"]);
 });
+run("the number of unread comes with each message: a Mate’s answer counts once, a deleted message no longer", async (w) => {
+  const { t, al, A, L } = await shop(w), all = await A.all(); await w.ai.mate(al.place, ROSA, "Rosa"); const a = await A.line(), n = () => a.of("msg").at(-1).unread;
+  await L.say(all, "@Rosa look"); assert.equal(n(), 2); await w.pass(t, 1000); await w.ai.turn(al.place, ROSA, "done", "Here"); await w.pass(t, 6000); assert.equal(n(), 2);
+  const m = (await L.say(all, "oops")).d.m; assert.equal(n(), 3); await L.post("/delete", { id: m.id }); assert.equal(n(), 2);
+});
