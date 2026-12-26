@@ -136,7 +136,7 @@ test("NT5 the server could not say at first which notifications are off: it is a
 
 test("NT6 Settings: quick clicks end on the last one, a failed save goes back, the app's own switch turns all off and on", skip, inBrowser(async (b) => {
   const saves = []; let fail = false;
-  const s = await desk(b, { start: "/settings/general", api: async (key, body) => { if (key !== "POST /api/coder/push/settings") return undefined; saves.push(body); const bad = fail === true || (fail === "first" && saves.length === 1); await new Promise((r) => setTimeout(r, bad ? 300 : 500)); return bad ? [500, { error: "The server is busy." }] : { ok: true, ...body }; } });
+  const s = await desk(b, { start: "/settings/notifications", api: async (key, body) => { if (key !== "POST /api/coder/push/settings") return undefined; saves.push(body); const bad = fail === true || (fail === "first" && saves.length === 1); await new Promise((r) => setTimeout(r, bad ? 300 : 500)); return bad ? [500, { error: "The server is busy." }] : { ok: true, ...body }; } });
   const p = s.page, sw = "#cdPushDecides", on = () => p.isChecked(sw);
   await p.waitForSelector(sw);
   const twice = () => p.evaluate((q) => { const el = document.querySelector(q); el.click(); el.click(); }, sw);
@@ -164,7 +164,7 @@ test("NT6 Settings: quick clicks end on the last one, a failed save goes back, t
 }));
 
 test("NT7 Keep computer awake: a computer that would not take it, a choice that was not kept and one that could not be read are said", skip, inBrowser(async (b) => {
-  const s = await desk(b, { start: "/settings/general", init: "window.__awakeSet = async (v) => ({ on: v, holding: false, saved: true });" }), p = s.page;
+  const s = await desk(b, { start: "/settings/coder", init: "window.__awakeSet = async (v) => ({ on: v, holding: false, saved: true });" }), p = s.page;
   await p.click("#cdSetAwake"); await p.waitForSelector(".cd-set-err", { timeout: 4000 });
   assert.match(await p.textContent(".cd-set-err"), /can still go to sleep/);
   await p.evaluate(() => { window.__awakeSet = async (v) => ({ on: v, holding: v, saved: false }); });
@@ -174,7 +174,7 @@ test("NT7 Keep computer awake: a computer that would not take it, a choice that 
   assert.equal(await p.isChecked("#cdSetAwake"), true);
   await p.evaluate(() => { window.__awakeSet = async () => { throw new Error("gone"); }; });
   await p.click("#cdSetAwake"); await p.waitForSelector(".cd-set-err"); assert.equal(await p.isChecked("#cdSetAwake"), true, "a change that failed goes back");
-  const r = await desk(b, { start: "/settings/general", init: "window.__awakeGet = 1;" });
+  const r = await desk(b, { start: "/settings/coder", init: "window.__awakeGet = 1;" });
   await r.page.waitForSelector(".cd-set-err", { timeout: 4000 });
   assert.deepEqual([...s.errors, ...r.errors], []);
 }));

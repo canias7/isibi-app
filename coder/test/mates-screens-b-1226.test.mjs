@@ -42,12 +42,12 @@ test("SB2 what is in it, as drawn: the two lines, the name and +, the main Mate 
   await p.click("#glsMain"); await x.on(false); await p.waitForFunction(() => /The file is in this chat/.test(document.querySelector("#gfGloopyApp").innerText)); await x.end();
 });
 
-test("SB3 the profile in a team: the person, the team with a check and Personal, each with its first letter; long names, dark, small", skip, async () => {
+test("SB3 the profile in a team: the name opens Business, with the team and one's own seat, and Personal; long names, dark, small", skip, async () => {
   for (const o of [{}, { dark: true, width: 320, height: 568 }]) {
     const name = o.dark ? "The Very Long Name Of A Shop By The Sea" : "Sunny Shop", x = await open({ ...o, who: "u", init: inTeam, api: { answer: (k) => (k === "GET /team" ? { ...TEAM, teams: [{ ...TEAM.teams[0], name }] } : undefined) } }), { p } = x; await p.click("#gfTabYou");
-    await p.waitForFunction((n) => (document.querySelector("#phYou .ph-card button span") || {}).textContent === n, name); assert.equal(await p.innerText("#phYou h1"), "Ana Silva");
-    assert.deepEqual(await p.$$eval("#phYou .ph-card >> nth=0 >> button", (l) => l.map((b) => [b.querySelector(".ph-ltr").textContent, b.getAttribute("aria-current")])), [[o.dark ? "T" : "S", "true"], ["A", null]]);
-    assert.deepEqual(await p.$$eval("#phYou .ph-card >> nth=1 >> button", (l) => l.map((b) => b.textContent.trim())), ["You and this team"], "a Standard seat has no team page"); const m = await misfits(p); assert.deepEqual([m.wide, m.out, m.small], [0, [], []]); await x.end();
+    await p.waitForSelector("#phYou .ph-name[data-y]"); assert.equal(await p.innerText("#phYou h1"), "Ana Silva"); await p.click("#phYou .ph-name"); await p.waitForSelector(".ac-sheet");
+    await p.waitForFunction((n) => document.querySelector(".ac-sheet").innerText.includes(n), name); assert.deepEqual(await p.$$eval('.ac-sheet [role="tab"]', (l) => l.map((b) => [b.textContent, b.getAttribute("aria-selected")])), [["Business", "true"], ["Personal", "false"]]);
+    assert.match((await p.innerText(".ac-sheet")).replace(/\s+/g, " "), /Ana Silva Standard/, "one's own seat"); assert.doesNotMatch(await p.innerText(".ac-sheet"), /Add a seat|Admin/); const m = await misfits(p); assert.deepEqual([m.wide, m.out, m.small], [0, [], []]); await x.end();
   }
 });
 

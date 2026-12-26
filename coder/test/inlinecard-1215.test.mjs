@@ -50,7 +50,7 @@ test("IC1 the page: no window pieces left (cover, blur, focus trap, page-hide ru
   assert.match(JS, /on\('\.cd-perm\.is-live', 'keydown', \(e\) => \{\n[^\n]*\n[^\n]*\n\s*if \(pageOverChat\(\)\) return;/);
   assert.match(JS, /if \(liveCard && S\.permFocus !== liveCard\.dataset\.perm && !pageOverChat\(\)\) \{/);
   // (Cmd/Ctrl+, opens Settings.)
-  assert.match(JS, /e\.key !== ','\) return;[^]{0,400}detail: 'settings'/);
+  assert.match(JS, /e\.key !== ','\) return;[^]{0,600}CoderPage\.open\('set'\)/);
   // (A saved choice reaches the waiting cards: Never answers No with the row's name; the running chats get the choices.)
   assert.match(JS, /if \(row\) permChoiceChanged\(row, value, list, cmds\)/);
   assert.match(JS, /if \(value === 'deny'\) \{/);

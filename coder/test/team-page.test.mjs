@@ -59,7 +59,7 @@ for (const [where, dark] of LOOKS) {
     await p.goto("https://gofarther.test/team/person?who=" + s.ana.id); await see("Nobody in the team can read the owner’s chats", ".tm-page"); assert.equal(await p.locator('[data-do^="read:"]').count(), 0);
     for (const k of ["usage", "settings", "permissions", "security", "activity", "billing", "shared"]) { await p.goto("https://gofarther.test/team/" + k); await p.waitForFunction(() => window.CoderPage && window.CoderPage.cur && !window.CoderPage.cur.wait && document.querySelector(".cd-set-body").innerText.trim()); assert.doesNotMatch(await p.innerText(".cd-set-main"), /What the team can use|Company sign-in|next bill|% used|Transfer ownership/, k); }
     const m = await page(s.mia, { where, dark, team: s.t, at: "/team/you" }); await m.see("Leo opened “Orders page”", ".tm-page"); await m.see("Ana and Leo", ".tm-page"); await shot(m.p, "you-" + tag);
-    assert.ok(!(await m.p.innerText(".cd-set-nav")).includes("Team"), "no Team in a Standard seat's Settings"); await m.p.goto("https://gofarther.test/team/people"); await m.see("You and this team", ".tm-page");
+    assert.ok(!(await m.p.innerText(".cd-set-nav")).includes("Team"), "no Team in a Standard seat's Settings"); await m.p.goto("https://gofarther.test/team/people"); await m.see("You and this team", ".cd-set-title");
   });
   run("the yes is asked before anything, and names who can read: " + tag, shop, async (s, page) => {
     const x = await page(s.mia, { where, dark, team: s.t }); await x.see("Premium seats can read your AI chats here"); await x.see("Ana and Leo can read what you ask Coder and Mate in Sunny Shop, from now on."); await shot(x.p, "agree-" + tag);

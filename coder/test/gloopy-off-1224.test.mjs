@@ -80,6 +80,8 @@ test("OF4 Plugins shows the account's own lists; a change from here says so and 
 test("OF5 the gear and its keys open the app's own Settings, and closing it is Mate's place again", { skip }, async () => {
   const { p, end } = await open();
   await p.click("#glsSched"); await p.waitForSelector(".gls-page");
+  // (Out of Settings, the page they were opened from is there again: 2026-12-26.)
+  const at = new URL(p.url()).pathname; await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(".cd-set-back"); await p.waitForSelector(".gls-page"); assert.equal(await p.locator(".cd-set-page").count(), 0); assert.equal(new URL(p.url()).pathname, at); await p.click(".gls-page .gls-back, .gls-page .cd-page-back, .cd-page-back"); await p.waitForSelector(G + "#cdForm");
   for (const [press, page] of [["#gfGear", "general"], ["keys", "general"]]) {
     if (press === "keys") await p.keyboard.press("Control+,"); else await p.click(press);
     await p.waitForSelector('.cd-set-page[data-page="' + page + '"]'); assert.equal(await p.isVisible(".cd-set-page"), true); await p.click(".cd-set-back");

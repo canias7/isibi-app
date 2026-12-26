@@ -79,9 +79,9 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
   }
 });
 
-test("O4 the sidebar has no More (Permissions is in the row over it); Settings has General and Help; the squares stay on top of it and lead out", { skip }, async () => {
+test("O4 the sidebar has More, with Permissions; Settings has General and Help; the squares stay on top of it and lead out", { skip }, async () => {
   const { p, ctx, errors } = await site({ open: "c1" });
-  assert.deepEqual(await p.$$eval("#gfColTools .gf-nav", (b) => b.map((x) => x.textContent.trim())), ["New chat", "Pages", "Schedule", "Plugins", "Memory"]);
+  assert.deepEqual(await p.$$eval("#gfColTools .gf-nav", (b) => b.map((x) => x.textContent.trim())), ["New chat", "Pages", "Schedule", "Plugins", "Memory", "More"]); // (as on the website since 2026-12-26: Settings has no Permissions page any more)
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page");
   assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Help", "Sign out"]);
   for (const k of ["help", "activity", "profile", "settings"]) {
@@ -217,7 +217,7 @@ test("O10 the voice's options: small pills over the box; every voice with its sa
     await p.click("#gfCvOpt"); await p.waitForSelector("#gfCvPop"); await p.click("#cdIn"); assert.equal(await p.$("#gfCvPop"), null);
     // The same set in Coder's Settings.
     await p.evaluate(() => { Object.assign(window.__one.set, { voice: "leo", speed: 1.2 }); });
-    if (width > 760) { await p.click("#gfGear"); await p.waitForFunction(() => { const s = document.querySelector("#cdSetVmVoice"); return s && s.value === "leo"; }); assert.equal(await p.inputValue("#cdSetVmSpeed"), "1.2"); assert.equal(await p.inputValue("#cdSetVmVolume"), "35"); await p.selectOption("#cdSetVmVoice", "rex"); assert.deepEqual((await p.evaluate(() => window.__one.calls)).pop(), ["save", { voice: "rex" }]); }
+    if (width > 760) { await p.click("#gfGear"); await p.click('.ac-row[data-ac="voice"]'); await p.waitForFunction(() => { const s = document.querySelector("#cdSetVmVoice"); return s && s.value === "leo"; }); assert.equal(await p.inputValue("#cdSetVmSpeed"), "1.2"); assert.equal(await p.inputValue("#cdSetVmVolume"), "35"); await p.selectOption("#cdSetVmVoice", "rex"); assert.deepEqual((await p.evaluate(() => window.__one.calls)).pop(), ["save", { voice: "rex" }]); }
     assert.deepEqual(errors, []);
     await ctx.close();
   }

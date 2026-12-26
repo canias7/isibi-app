@@ -18,7 +18,7 @@ html[data-theme="dark"] { --ac-bg: #1f1f1f; --ac-side: #242424; --ac-ln: #353535
 .cd-set-hd, .cd-set-body { max-width: 640px; margin: 0 auto; } .cd-set-hd { position: relative; display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
 :is(#gfApp, #gfGloopyApp) h1.cd-set-title { margin: 0; font-size: 26px; font-weight: 650; line-height: 1.25; letter-spacing: -.01em; color: var(--ac-tx); }
 .cd-set-up { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin: 0 2px 0 -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ac-tx); cursor: pointer; } .cd-set-up:hover { background: var(--ac-pill); }
-#gfApp .cd-set-body .cd-set-card { background: var(--ac-box); } .cd-set-body .pl-btn { border-radius: 999px; }
+#gfApp .cd-set-body .cd-set-card { background: var(--ac-box); } #gfApp .cd-set-body .cd-set-card .cd-set-fact { color: var(--ac-dm); } .cd-set-body .pl-btn { border-radius: 999px; }
 :is(#gfApp, #gfGloopyApp) .cd-set-body .cd-sure.cd-in-page { padding: 0 !important; }
 :is(#gfApp, #gfGloopyApp) .cd-set-body .cd-in-page > .cd-sure-box { max-width: none !important; margin: 0; background: none !important; color: inherit; outline: 0; }
 :is(#gfApp, #gfGloopyApp) .cd-set-body .cd-in-page > .cd-sure-box > .cd-sure-title:first-child, .cd-set-body .tm-page > .tm-head h1, .cd-set-body .tm-page > .tm-head .tm-sub:empty { display: none; }

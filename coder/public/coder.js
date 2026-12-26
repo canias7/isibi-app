@@ -4592,7 +4592,7 @@
     if (into && !(acct && into.isConnected)) return;
     if (!into && window.CoderPage && window.CoderPage.hash() !== 'mate-settings') return;
     // (Its Permissions are the sidebar's, once there are several Mates.)
-    if (!into && GLS() && !S.glOff) PAGES.splice(0, PAGES.length, ...PAGES.filter(([k]) => k !== 'perms'));
+    if (!into && typeof GLS === 'function' && GLS() && !S.glOff) PAGES.splice(0, PAGES.length, ...PAGES.filter(([k]) => k !== 'perms'));
     if (!PAGES.length) { note(((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.'); return; }
     const st = {
       perms: (acct && pr.data.permissions) || {}, permList: (acct && pr.data.list) || [], permModes: (acct && pr.data.modes) || ['ask', 'allow', 'deny'],
@@ -4793,6 +4793,7 @@
       // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
       { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.msp-purchases'), c = box.querySelector('.msp-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
+      if (!same) { const m = box.closest('.cd-set-main'), g = box.closest('.cd-set-page'); if (m) m.scrollTop = 0; if (g) g.scrollTop = 0; } // (in Settings the page itself scrolls)
       // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
       { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }

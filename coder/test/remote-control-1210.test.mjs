@@ -306,11 +306,11 @@ test("RC12 browser (desktop): a failed connection shows its reason in red on the
   } finally { await browser.close(); }
 });
 
-test("RC12b browser (desktop): Open at login is in Settings, General, on its own while Remote Control is hidden, and is saved; not in a plain browser", skip, async () => {
+test("RC12b browser (desktop): Open at login is in Settings, Coder settings, on its own while Remote Control is hidden, and is saved; not in a plain browser", skip, async () => {
   const browser = await chromium.launch();
   try {
     const kept = desktopBridge(true) + ";(() => { let st = { never: false, openAtLogin: false }; const d = window.gofartherDesktop; d.remote.settings = async () => st; d.remote.save = async (o) => { window.__rc.push(['set', o]); st = { ...st, ...o }; return st; }; d.awake = { get: async () => ({ on: false }), set: async (on) => ({ on, holding: on, saved: true }) }; })();";
-    const { p, errors } = await site(browser, { init: kept, shown: false, start: "/settings/general" });
+    const { p, errors } = await site(browser, { init: kept, shown: false, start: "/settings/coder" });
     await p.waitForSelector("#cdSetRcLogin");
     assert.deepEqual(await p.$$eval("#cdSetRc, #cdSetRcNever, #cdSetRcKeep, #cdSetRcLauncher", (l) => l.length), 0);
     assert.equal(await p.$eval("#cdSetRcLogin", (e) => e.closest("label").innerText.replace(/\s+/g, " ").trim()), "Open at login Starts the app hidden when you sign in to this computer.");
@@ -318,7 +318,7 @@ test("RC12b browser (desktop): Open at login is in Settings, General, on its own
     await p.click("#cdSetRcLogin"); await p.waitForFunction(() => document.querySelector("#cdSetRcLogin").checked);
     assert.deepEqual(await p.evaluate(() => window.__rc.filter((x) => x[0] === "set")), [["set", { openAtLogin: true }]]);
     await p.click("#cdSetRcLogin"); await p.waitForFunction(() => !document.querySelector("#cdSetRcLogin").checked);
-    const web = await site(browser, { shown: false, start: "/settings/general" }); await web.p.waitForSelector(".cd-set-page");
+    const web = await site(browser, { shown: false, start: "/settings/coder" }); await web.p.waitForSelector(".cd-set-page #cdSetStop");
     assert.equal(await web.p.locator("#cdSetRcLogin").count(), 0);
     assert.deepEqual([...errors, ...web.errors], []);
     if (process.env.RUNS_SHOTS) for (const c of ["light", "dark"]) { await p.evaluate((d) => localStorage.setItem("gf_theme", d), c); await p.reload(); await p.waitForSelector("#cdSetRcLogin"); await p.locator("#cdSetRcLogin").scrollIntoViewIfNeeded(); await p.waitForTimeout(400); await p.screenshot({ path: process.env.RUNS_SHOTS + "/open-at-login-" + c + ".png" }); }

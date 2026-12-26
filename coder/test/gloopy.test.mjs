@@ -5189,7 +5189,7 @@ test("GL105 (2026-11-10) the owner: \"all of it\": your choice for each site (Al
   // On the page: the Settings button and its screen; a card a site's setting asked for says so.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /\(S\.project \? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' \+ ICON\.sliders \+ 'Settings<\/button>' : ''\)/);
-  assert.match(ui, /on\('#cdGset', 'click', \(\) => \{ showGloopySettings\(\); \}\);/);
+  assert.match(ui, /on\('#cdGset', 'click', \(\) => \{ PAGE\.open\('mate-settings'\); \}\);/);
   assert.match(ui, /const \[pr, rr, sr, or, gr, cr, kr, yr\] = await Promise\.all\(\[call\(base \+ '\/permissions'\), call\(base \+ '\/rules'\), call\(base \+ '\/sites'\), call\(base \+ '\/options'\), call\(base \+ '\/signins'\), call\(base \+ '\/cards'\), call\(base \+ '\/contacts'\), here \? \{ status: 0 \} : call\(base \+ '\/secret'\)\]\);/);
   // (Since 2026-11-12, GL133: rules sit under their kind, each with its own Add rule, as Grok Bot's.)
   for (const words of ["What Mate may do on its own", "Your rules", "When Mate wants to", "Add rule", "Save rule", "Sites", "Add site", "No sites yet."]) assert.ok(ui.includes(words), words);
@@ -7992,20 +7992,14 @@ test("GL146 (2026-11-13) found while checking what was left to test of paying (o
 test("GL147 (2026-11-13) found live (test.gofarther.dev, while testing the order notification): opened straight into Mate, the menu's Notifications did nothing, as only Coder's view listened for it. It now opens from the tab that's showing, in that tab's words (\"Mate tells you…\", \"Push when Mate decides\")", async () => {
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  // Each view listens (Coder's and Gloopy's); only the one showing opens it.
-  const hook = /if \(!S\.notifyHook\) \{ S\.notifyHook = true; window\.addEventListener\('gf:notify', \(\) => \{ (if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\)) showNotifications\(\); \}\); \}/.exec(ui);
-  assert.ok(hook, "both views listen");
-  assert.ok(!/if \(!S\.notifyHook && !GLOOPY\)/.test(ui), "not Coder's only any more");
-  const opens = (root) => new Function("S", "return !!(" + hook[1].slice(4, -1) + ");")({ root });
-  assert.equal(opens({ isConnected: true, getClientRects: () => [{}] }), true, "the tab that's showing");
-  assert.equal(opens({ isConnected: true, getClientRects: () => [] }), false, "the hidden one");
-  assert.equal(opens({ isConnected: false, getClientRects: () => [{}] }), false);
-  assert.equal(opens(null), false, "a view not drawn yet");
+  // (Since 2026-12-26 the page itself listens, once, whichever view shows: Notifications are one page of Settings.)
+  assert.equal(ui.split("window.addEventListener('gf:notify', () => P.open('notifications'));").length, 2);
+  assert.doesNotMatch(ui, /notifyHook/, "no view listens by itself any more");
   // Its words are the tab's.
   // Its words are the tab's (since 2026-12-13 a section of General: notifyLoad, notifyRowsHTML, notifyWire).
   const a = ui.indexOf("  async function notifyLoad() {"), b = ui.indexOf("  // APPEARANCE, A SECTION OF GENERAL", a);
   const dialog = ui.slice(a, b);
-  assert.ok(dialog.includes("who: GLOOPY ? 'Mate' : 'Coder'"));
+  assert.ok(dialog.includes("who: notifyWho()")); // (one page for both since 2026-12-26: "Go Farther" where there are Mates, else Coder)
   for (const bit of ["who + ' tells you when", "<b>When ' + who + ' needs you</b>", "' + who + ' asks you something", "st.note = 'On. ' + who + ' will notify this device.';", "title: who, body: 'Notifications are on in this app.'"]) assert.ok(dialog.includes(bit), bit);
   assert.ok(!/Coder tells you|Coder needs you|On\. Coder will notify/.test(dialog), "no fixed Coder words left");
 });

@@ -123,7 +123,7 @@ test("PA7 the status bar's letters follow the look, also when it is changed; a t
 test("PA8 notifications: no word of them until they can work; on, off and a refused phone in Settings; asked for once, after the first message; a tap opens the chat; signing out stops them", skip, async () => {
   let ready = false, devices = 0; const push = { ok: true, key: "B".repeat(87), decides: true, actions: true };
   const api = (k) => (k === "GET /api/coder/push" ? { ...push, devices, native: { ios: ready, android: ready } } : k === "POST /api/coder/push/subscribe" ? { ok: true, devices: (devices = 1) } : k === "POST /api/coder/push/unsubscribe" ? { ok: true, devices: (devices = 0) } : /POST .*\/message$/.test(k) ? { ok: true } : undefined);
-  const settings = async (p) => { await p.goto(ORIGIN + "/settings/general"); await p.waitForSelector("#cdPushDecides"); };
+  const settings = async (p) => { await p.goto(ORIGIN + "/settings/notifications"); await p.waitForSelector("#cdPushDecides"); };
   let a = await app({ api }); await settings(a.p); assert.equal(await a.p.locator("#cdNotifyDev").count(), 0);
   await a.p.evaluate(() => window.gfPhone.messageSent()); assert.equal((await a.calls("PushNotifications.requestPermissions")).length, 0); await a.ctx.close();
   ready = true;

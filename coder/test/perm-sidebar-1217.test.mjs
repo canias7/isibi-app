@@ -26,11 +26,10 @@ const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 
 // ── THE CODE ──────────────────────────────────────────────────────────────────────────────
 test("PS1 Permissions is out of Settings' menu, has /permissions, is in the sidebar's More menu; no text says Settings, then Permissions", () => {
-  const menu = /const SET_MENU = \[([\s\S]*?)\n    \];/.exec(JS)[1];
-  // (The app's new layout has no More: only there Permissions is in Settings; one-view-1222.)
-  assert.doesNotMatch(menu.replace(/\/\/.*$/gm, "").replace(/\.\.\.\(typeof window[^\n]*?window\.gfOne \? [^:]* : \[\]\)/, ""), /'permissions'/, "Settings keeps Profile and General only");
-  assert.match(menu, /\['profile', 'Profile', 'profile'\]/);
-  assert.match(menu, /\['settings', 'General', 'general'\]/);
+  const menu = /const SETS = \{([\s\S]*?)\n    \};/.exec(JS)[1];
+  // (The same everywhere since 2026-12-26: Settings has no Permissions page, the sidebar has it.)
+  assert.doesNotMatch(menu, /permissions/i, "no Permissions among Settings' pages");
+  assert.match(menu, /general: \['General', 'general', 'set'\]/);
   assert.match(JS, /permissions: '\/permissions', 'mate-permissions': '\/permissions' \}/, "its own address");
   assert.match(JS, /'\/settings\/permissions': 'permissions'/, "the old Settings address opens it");
   for (const old of ["/tools", "/permission-rules", "/settings/tools"]) assert.ok(JS.includes("'" + old + "': 'permissions'"), old);
@@ -45,11 +44,11 @@ test("PS1 Permissions is out of Settings' menu, has /permissions, is in the side
     const t = readFileSync(join(ROOT, f), "utf8");
     assert.ok(!/Settings, then Permissions|Settings, Permissions|Settings<\/b>, <b>Permissions|Settings > Permissions/.test(t), f);
   }
-  assert.match(JS, /files outside your folders: Permissions \((?:' \+ \(window\.gfOne \? 'in this menu' : 'in the sidebar, under More'\) \+ '|in the sidebar, under More)\)\./);
+  assert.match(JS, /files outside your folders: Permissions \(in the sidebar, under More\)\./);
   // (The Help screen's link and the chat's own links still land on the page.)
   assert.match(JS, /if \(w === 'tools'\) showSetTools\(\);/);
   assert.match(JS, /tools: showSetTools, permissions: showSetTools,/);
-  assert.match(readFileSync(join(PUB, "docs.html"), "utf8"), /<b>Permissions<\/b> \(in Settings, or type <code>\/permissions<\/code>; on the website, in the sidebar under <b>More<\/b>\)/);
+  assert.match(readFileSync(join(PUB, "docs.html"), "utf8"), /<b>Permissions<\/b> \(in the sidebar, under <b>More<\/b>, or type <code>\/permissions<\/code>\)/);
 });
 
 test("PS2 the groups in the page's order; only the layout moved: every row keeps its id, choices and defaults", () => {

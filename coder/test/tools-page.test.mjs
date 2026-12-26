@@ -214,7 +214,7 @@ test("side menu: Plugins is one item that opens Skills (settings screen, 2026-12
 test("pages save on change, with no Done button; Tools shows a short Saved note (owner, 2026-11-29)", { skip: !chromium && "playwright not installed" }, async () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8") + readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
   for (const id of ["cdSetDone", "cdNotifyDone", "cdSetHooksSave", 'data-pp="done"', 'data-sk="done"', "data-close>Done"]) assert.ok(!js.includes(id), id);
-  assert.match(js, /\$\('cdSetHooks'\)\.onchange = \(\) => save\('hooks', hooksDraft\);/);
+  assert.match(js, /on\('cdSetHooks'\)\.onchange = \(\) => save\('hooks', hooksDraft\);/);
   const browser = await chromium.launch();
   try {
     const store = { choices: {}, posts: [] };

@@ -156,7 +156,7 @@ test("profile page: Edit name and Change photo update the Profile page and the s
   try {
     const { page, errors, store } = await openApp(browser, { scale: SHOTS ? 2 : 1 });
     assert.equal((await page.textContent("#gfMeAv")).trim(), "A");
-    await page.click("#gfGear");
+    await page.click("#gfEmail"); await page.click('#acCard [data-ac="profile"]'); // (the card, 2026-12-26)
     await page.waitForSelector(".cd-set-profile #cdSetNameEd");
     await shot(page, "profile-before");
     assert.equal(await page.textContent("#cdSetName"), "Ana Silva");
@@ -197,7 +197,7 @@ test("profile page: Edit name and Change photo update the Profile page and the s
     await page.evaluate(() => { document.querySelector("#gfMeAv img").src = "data:image/png;base64,AAAA"; });
     await page.waitForFunction(() => document.querySelector("#gfMeAv").textContent === "A" && !document.querySelector("#gfMeAv img"));
     // REMOVE PHOTO.
-    await page.click("#gfGear");
+    await page.click("#gfEmail"); await page.click('#acCard [data-ac="profile"]'); // (the card, 2026-12-26)
     await page.waitForSelector("#cdSetPhotoRm:not([hidden])");
     await page.click("#cdSetPhotoRm");
     await page.waitForFunction(() => !document.querySelector(".cd-set-av img") && document.querySelector(".cd-set-profile .cd-set-av").textContent === "A");
@@ -212,7 +212,7 @@ test("profile page: a refused photo goes back and says why inline; phone and dar
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openApp(browser, { failPhoto: true });
-    await page.click("#gfGear");
+    await page.click("#gfEmail"); await page.click('#acCard [data-ac="profile"]'); // (the card, 2026-12-26)
     await page.waitForSelector("#cdSetPhotoIn", { state: "attached" });
     const b64 = await fakePhoto(page);
     await page.setInputFiles("#cdSetPhotoIn", { name: "me.png", mimeType: "image/png", buffer: Buffer.from(b64, "base64") });
@@ -225,7 +225,7 @@ test("profile page: a refused photo goes back and says why inline; phone and dar
     assert.deepEqual(errors, []);
     // PHONE: the links wrap under the name, nothing spills sideways.
     const phone = await openApp(browser, { width: 390, height: 800, theme: "dark" });
-    await phone.page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
+    await phone.page.evaluate(() => window.CoderPage.open("profile"));
     await phone.page.waitForSelector(".cd-set-profile #cdSetNameEd");
     assert.ok(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await phone.page.click("#cdSetNameEd");

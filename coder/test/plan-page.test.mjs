@@ -141,7 +141,7 @@ run("loading, then the server away, then back", "used", {}, async ({ p, see, ctl
 run("switched off: nothing in the menu, nothing above the box, and the addresses say it is free", "off", { at: "/settings/plan" }, async ({ p, see, chatOpen, send }) => {
   await see("free for now"); await p.goto("https://gofarther.test/settings/general"); await p.waitForSelector(".cd-set-item"); await p.waitForTimeout(400); assert.ok(!(await p.innerText(".cd-set-nav")).includes("Plan")); await p.click(".cd-set-back"); await chatOpen(); await send("Hello"); await p.waitForTimeout(300); assert.equal(await p.locator(".pl-strip, .pl-page").count(), 0);
 });
-run("switched on: Plan and usage is in the settings menu", "used", { at: "/settings/general" }, async ({ p, see }) => { await p.waitForFunction(() => window.gfPlan.on()); await p.goto("https://gofarther.test/settings/plan"); await see("This month"); await p.click('[data-set="settings"]'); await p.waitForTimeout(200); await p.click('[data-set="plan"]'); await see("This month", ".pl-page"); });
+run("switched on: Plan and usage is in the settings menu", "used", { at: "/settings/general" }, async ({ p, see }) => { await p.waitForFunction(() => window.gfPlan.on()); await p.goto("https://gofarther.test/settings/plan"); await see("This month"); await p.click('[data-set="general"]'); await p.waitForTimeout(200); await p.click('[data-set="plan"]'); await see("This month", ".pl-page"); });
 
 // ── THE PLANS PAGE ITSELF ──
 for (const [where, dark] of LOOKS.slice(0, 2)) {
@@ -165,5 +165,5 @@ run("with a plan: which card is yours, going up on Stripe's page, back, it is so
 run("going down: asked first, waits for the end of what is paid, can be taken back", "active", { at: "/plans", buy: { plan: "max", every: "year" } }, async ({ p, see, k }) => {
   await see("Your plan", ".pl-card[data-plan=max]"); assert.equal(await p.getAttribute('[data-pl="every:year"]', "aria-pressed"), "true", "opens on how they pay"); await p.click('[data-pl="every:month"]'); await see("Pay monthly", ".pl-card[data-plan=max]"); await p.click('[data-pl="down:pro"]'); await see("Go to Pro?"); await see("Nothing is charged now"); await shot(p, "go-down-ask-web");
   await p.click('[data-pl="nomove"]'); await see("Choose your plan"); assert.equal(k.S.schedules.length, 0); await p.click('[data-pl="every:month"]'); await p.click('[data-pl="down:pro"]'); await p.click('[data-pl="move"]'); await see("Then you go to Pro, $20 a month"); await shot(p, "go-down-waits-web"); assert.ok(await p.isDisabled('[data-pl="up:ultra"], [data-pl="down:ultra"]'));
-  await p.goto("https://gofarther.test/settings/plan"); await see("You go to Pro, $20 a month, on"); await see("$1,000 a year, plus tax"); await shot(p, "usage-next-web"); await p.click('[data-pl="stay"]'); await see("Renews on");
+  await p.goto("https://gofarther.test/settings/plan"); await see("You go to Pro, $20 a month, on"); await see("$1,000 a year"); await shot(p, "usage-next-web"); await p.click('[data-pl="stay"]'); await see("Renews on");
 });

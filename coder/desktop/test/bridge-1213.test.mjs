@@ -130,7 +130,7 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   for (const m of page.matchAll(/PAGE\.mount\(\w+, '([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/PAGE\.mount\(\w+, \w+ \? '([a-z-]+)' : '([a-z-]+)'/g)) { keys.add(m[1]); keys.add(m[2]); }
   for (const m of page.matchAll(/\blistPage\('([a-z-]+)'/g)) keys.add(m[1]);
-  for (const m of page.matchAll(/\bfbDialog\('([a-z-]+)'/g)) keys.add(m[1]);
+  for (const m of page.matchAll(/\bfbDialog\((?:page \|\| )?'([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/\bsideList\('([A-Za-z-]+)'/g)) keys.add(m[1].toLowerCase());
   for (const k of ["remote", "feedback-write", "connectors", "permissions", "memory", "pages", "schedule", "skills"]) assert.ok(keys.has(k), "found in the page: " + k);
   // (Every PAGE.mount in the page is one of the shapes read above: a new shape must be added here.)
