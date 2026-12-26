@@ -1191,7 +1191,10 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
   old shape. A use is counted from a cloud turn's steps, or by `{ mateSkillUsed: id }`; a private chat's is not counted.
 - **A team's skill** is read from the team each time (`team-<name>`), can be switched off for oneself, and is changed only by the team's admin.
 - **In a Mate's share link** (`src/mate-share.mjs`) a skill goes as words, without its files; an unchanged Marketplace one is added from there, files too.
-- Tests: `mate-skills-1226`, `mate-share-1225` (SH1b).
+- **When an answer is lost:** a write of the list that fails is looked at again before its files are touched, so a skill never loses them. The same
+  new skill sent again within ten minutes is the one already saved. A `SKILL.md` whose settings are over 16,000 characters is taken as an
+  ordinary file.
+- Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-share-1225` (SH1b).
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The

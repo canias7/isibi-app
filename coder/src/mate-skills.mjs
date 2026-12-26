@@ -44,9 +44,20 @@ const io = async (code, key, p) => { try { return await p; } catch (e) { throw e
 
 // ── THE LIST ──
 const list = (v) => (Array.isArray(v) ? v : []);
-const docOf = (v) => { const d = v && typeof v === "object" && !Array.isArray(v) ? v : {}; return { ...d, skills: list(d.skills).filter((s) => s && typeof s.id === "string" && typeof s.name === "string").map((s) => ({ ...s, files: list(s.files) })), teamOff: list(d.teamOff), counted: list(d.counted) }; };
+const docOf = (v) => { const d = v && typeof v === "object" && !Array.isArray(v) ? v : {}; return { ...d, skills: list(d.skills).filter((s) => s && typeof s.id === "string" && typeof s.name === "string").map((s) => ({ ...s, files: list(s.files).filter((f) => f && typeof f.id === "string" && typeof f.name === "string") })), teamOff: list(d.teamOff), counted: list(d.counted) }; };
 const readDoc = async (bucket, uid) => docOf(await getJson(bucket, skillsKey(uid), null));
 const changeDoc = (bucket, uid, fn) => updateJson(bucket, skillsKey(uid), (v) => fn(docOf(v)), { fallback: null, tries: 12 });
+/**
+ * The same, for a change that comes with files. A write can be kept though its answer was lost, so when one fails the list is looked at again:
+ * `landed(doc)` says whether the change is there. If not it throws, with `unsure` when the list could not be looked at either.
+ */
+async function changeWithFiles(bucket, uid, fn, landed) {
+  try { await changeDoc(bucket, uid, fn); } catch (e) {
+    if (!(e instanceof StoreError) || e.code !== "write") throw e;
+    const doc = await readDoc(bucket, uid).catch(() => null); if (doc && landed(doc)) return;
+    e.unsure = !doc; throw e;
+  }
+}
 const readUsed = async (bucket, uid) => { const v = await getJson(bucket, usedKey(uid), null); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 const teamId = (name) => TEAM_PRE + String(name).toLowerCase();
 /** The skills the team shares with everybody in it: [{ id, name, when, text }]. */
@@ -102,6 +113,8 @@ async function stage(bucket, uid, files, now) {
 
 // ── CHANGES ──
 const GONE = "That skill isn’t there any more.", FULL = "You have " + SKILLS_MAX + " skills, the most there can be. Delete one first.", TEAMS = "Your team’s admin looks after this skill.", FILE_GONE = "One of the files isn’t there any more. Add it again.";
+/** How long the same new skill, sent again, is the first one's answer that was lost. */
+const AGAIN_MS = 10 * 60_000;
 const sameName = (doc, name, but = "") => doc.skills.find((s) => s.id !== but && nameKey(s.name) === nameKey(name));
 const taken = (s) => fail("You already have a skill called " + s.name + ". Pick another name.", 409, { field: "name", exists: true });
 
@@ -116,7 +129,7 @@ export async function saveSkill(bucket, uid, id, b, now = Date.now()) {
   const waiting = new Map(), before = await readDoc(bucket, uid), held = new Set(before.skills.flatMap((s) => s.files.map((x) => x.id)));
   for (const x of (wanted || []).filter((x) => FILE_ID.test(x) && !held.has(x) && now - madeAt(x) <= STAGED_MS)) { const r = await getJson(bucket, stagedKey(uid, x), null); if (r && r.id === x && r.sha256) waiting.set(x, { id: x, name: r.name, size: r.size, sha256: r.sha256 }); }
   let out = null, gone = [];
-  await changeDoc(bucket, uid, (doc) => {
+  await changeWithFiles(bucket, uid, (doc) => {
     gone = []; const stop = (r) => { out = r; return undefined; };
     const was = id ? doc.skills.find((s) => s.id === id) : null; if (id && !was) return stop(fail(GONE, 404));
     const mine = new Map((was ? was.files : []).map((x) => [x.id, x])), elsewhere = new Set(doc.skills.filter((s) => s !== was).flatMap((s) => s.files.map((x) => x.id)));
@@ -124,6 +137,7 @@ export async function saveSkill(bucket, uid, id, b, now = Date.now()) {
     const same = was && was.name === f.name && was.when === f.when && was.text === f.text && !files.includes(undefined) && files.length === was.files.length && files.every((x, i) => x && x.id === was.files[i].id);
     // (Pressed again because the first answer was lost: it is saved as asked.)
     if (same && (rev === was.rev || rev + 1 === was.rev)) return stop({ skill: was });
+    if (!was) { const t = doc.skills.find((s) => s.name === f.name && s.when === f.when && s.text === f.text && !s.from && s.rev === 1 && Math.abs(now - s.at) <= AGAIN_MS && s.files.length === (wanted || []).length && s.files.every((x, i) => x.id === wanted[i])); if (t) return stop({ skill: t }); }
     if (was && rev !== was.rev) return stop(fail("This skill was changed somewhere else since you opened it.", 409, { changed: true }));
     if (files.some((x) => !x)) return stop(fail(FILE_GONE, 400, { field: "files" }));
     const other = sameName(doc, f.name, id); if (other) return stop(taken(other));
@@ -133,7 +147,7 @@ export async function saveSkill(bucket, uid, id, b, now = Date.now()) {
     const next = was ? { ...was, ...f, files, ...(was.from ? { edited: true } : {}), editedAt: now, rev: was.rev + 1 } : { id: "sk-" + random(), ...f, files, on: true, at: now, editedAt: 0, rev: 1 };
     gone = was ? was.files.filter((x) => !files.some((y) => y.id === x.id)) : []; out = { skill: next };
     return { ...doc, skills: was ? doc.skills.map((s) => (s === was ? next : s)) : [...doc.skills, next] };
-  });
+  }, (doc) => !!(out && out.skill) && doc.skills.some((s) => JSON.stringify(s) === JSON.stringify(out.skill)));
   if (out.skill) { for (const x of waiting.keys()) await bucket.delete(stagedKey(uid, x)).catch(() => {}); await dropFiles(bucket, uid, gone, now); }
   return out;
 }
@@ -146,7 +160,7 @@ export async function setOn(bucket, uid, id, on) {
 }
 export async function removeSkill(bucket, uid, id) {
   let files = null;
-  await changeDoc(bucket, uid, (d) => { const s = d.skills.find((x) => x.id === id); files = s ? s.files : null; return s ? { ...d, skills: d.skills.filter((x) => x !== s) } : undefined; });
+  await changeWithFiles(bucket, uid, (d) => { const s = d.skills.find((x) => x.id === id); files = s ? s.files : null; return s ? { ...d, skills: d.skills.filter((x) => x !== s) } : undefined; }, (d) => !d.skills.some((x) => x.id === id));
   if (!files) return false;
   await dropFiles(bucket, uid, files);
   await updateJson(bucket, usedKey(uid), (u) => { if (!u || !Object.hasOwn(u, id)) return undefined; const { [id]: _g, ...rest } = u; return rest; }).catch(() => {});
@@ -165,7 +179,7 @@ async function countAdd(bucket, id, now) {
 }
 /** { <skill>: { adds, week } }: added ever, and in these seven days. */
 export async function readAdds(bucket, now = Date.now()) {
-  const from = dayOf(now - 6 * DAY), out = {}, at = (id) => (out[id] ||= { adds: 0, week: 0 });
+  const from = dayOf(now - 6 * DAY), out = Object.create(null), at = (id) => (out[id] ||= { adds: 0, week: 0 });
   // (A record that is damaged is left out; one that can't be read now is trouble, never a smaller number.)
   for (const v of await Promise.all(Array.from({ length: SHARDS }, (_, n) => getJson(bucket, addsKey(n), {}).catch((e) => { if (e.code === "bad") return {}; throw e; })))) {
     for (const [id, n] of Object.entries(record(record(v).adds))) at(id).adds += Number(n) || 0;
@@ -181,7 +195,7 @@ export async function addFromMarket(bucket, uid, id, now = Date.now()) {
   const enc = new TextEncoder(), put = await stage(bucket, uid, m.files.map((f) => ({ name: f.name, bytes: enc.encode(f.text) })), now); if (put.error) return put;
   let out = null, first = false;
   try {
-    await changeDoc(bucket, uid, (doc) => {
+    await changeWithFiles(bucket, uid, (doc) => {
       first = false; const there = doc.skills.find((s) => s.from === id), other = sameName(doc, m.name);
       if (there) { out = { skill: there, already: true }; return undefined; }
       if (other) { out = fail("You already have a skill called " + other.name + ". Rename or delete it, then add this one.", 409, { exists: true }); return undefined; }
@@ -189,8 +203,9 @@ export async function addFromMarket(bucket, uid, id, now = Date.now()) {
       const s = { id: "sk-" + random(), name: m.name, when: m.when, text: m.text, files: put.files, from: id, by: MAKER, edited: false, on: true, at: now, editedAt: 0, rev: 1 };
       out = { skill: s }; first = !doc.counted.includes(id);
       return { ...doc, skills: [...doc.skills, s], ...(first ? { counted: [...doc.counted, id].slice(-1000) } : {}) };
-    });
-  } catch (e) { await dropFiles(bucket, uid, put.files, now); throw e; }
+    }, (doc) => !!(out && out.skill) && doc.skills.some((s) => s.id === out.skill.id));
+    // (Not known whether it was kept: its files stay, and are cleaned in a day if no skill has them.)
+  } catch (e) { if (!e.unsure) await dropFiles(bucket, uid, put.files, now); throw e; }
   if (!out.skill || out.already) await dropFiles(bucket, uid, put.files, now); else for (const f of put.files) await bucket.delete(stagedKey(uid, f.id)).catch(() => {});
   // (One person counts once, however often they take it off and add it again.)
   if (first) await countAdd(bucket, id, now);
