@@ -401,7 +401,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       const fullId = name + "@" + mkName;
       // (Already here: a dependency's range is checked against what is installed.)
       const have = installed().plugins[fullId];
-      if (have && requiredBy) {
+      if (have && requiredBy && !_from) {
         const e = (Array.isArray(have) ? have : [have])[0] || {};
         if (range && !satisfies(e.version, range)) return { error: "Requires \"" + fullId + "\" " + range + ", installed " + (e.version || "unknown") };
         const all = installed(); const ent = (Array.isArray(all.plugins[fullId]) ? all.plugins[fullId] : [all.plugins[fullId]])[0];
@@ -437,13 +437,24 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       if (meng) { rmSync(work, { recursive: true, force: true }); return { error: meng }; }
       const version = String(manifest.version || entry.version || (commit ? commit.slice(0, 12) : "") || "unknown");
       if (range && !satisfies(version, range)) { rmSync(work, { recursive: true, force: true }); return { error: "Requires \"" + fullId + "\" " + range + ", found " + version }; }
+      // (An update keeps within what the plugins here that need this one ask for: the reference's "skips the update when that
+      // copy's version falls outside any installed plugin's range". 2026-12-26.)
+      const held = _from ? api.rangesOn(_from.id).find((x) => !satisfies(version, x.range)) : null;
+      if (held) { rmSync(work, { recursive: true, force: true }); return { error: "Not updated: " + held.by + " needs \"" + fullId + "\" " + held.range + ", and the newest version is " + version }; }
       const dest = join(base, "cache", seg(mkName), seg(name), seg(version));
-      rmSync(dest, { recursive: true, force: true });
+      // (WHAT WAS HERE IS KEPT UNTIL THE NEW COPY IS IN, and put back when it can't be: its files, its record and its switch were
+      // lost by an update that failed. 2026-12-26.)
+      const before = installed().plugins[fullId] ? { rec: installed().plugins[fullId], on: enabledMap()[fullId] } : null, aside = existsSync(dest) ? join(base, "tmp", seg(fullId) + "-was-" + now()) : "";
+      if (aside) { rmSync(aside, { recursive: true, force: true }); mkdirSync(dirname(aside), { recursive: true }); require_rename(dest, aside); }
+      const putBack = () => {
+        if (aside) { rmSync(dest, { recursive: true, force: true }); require_rename(aside, dest); }
+        if (before) { const a = installed(); a.plugins[fullId] = before.rec; writeJson(installedF, a); setEnabled(fullId, typeof before.on === "boolean" ? before.on : null); }
+      };
       let copied;
-      try { copied = copyPluginTree(from, dest); } catch (e) { rmSync(work, { recursive: true, force: true }); return { error: "Plugin \"" + name + "\": could not copy its files: " + String(e.message || e).slice(0, 200) }; }
+      try { copied = copyPluginTree(from, dest); } catch (e) { rmSync(work, { recursive: true, force: true }); rmSync(dest, { recursive: true, force: true }); putBack(); return { error: "Plugin \"" + name + "\": could not copy its files: " + String(e.message || e).slice(0, 200) }; }
       rmSync(work, { recursive: true, force: true });
       const all = installed();
-      all.plugins[fullId] = [{ scope: "user", installPath: dest, version, installedAt: new Date(now()).toISOString(), ...(commit ? { gitCommitSha: commit } : {}), ...(requiredBy ? { autoInstalled: true, requiredBy: [requiredBy] } : {}), ...(copied.skipped.length ? { skipped: copied.skipped } : {}), ...(entry.lspServers !== undefined ? { lspServers: entry.lspServers } : {}) }];
+      all.plugins[fullId] = [{ scope: "user", installPath: dest, version, installedAt: new Date(now()).toISOString(), ...(commit ? { gitCommitSha: commit } : {}), ...(_from ? (_from.rec.autoInstalled ? { autoInstalled: true, requiredBy: _from.rec.requiredBy || [] } : {}) : requiredBy ? { autoInstalled: true, requiredBy: [requiredBy] } : {}), ...(Object.keys(parts).length ? { entry: parts } : {}), ...(copied.skipped.length ? { skipped: copied.skipped } : {}), ...(entry.lspServers !== undefined ? { lspServers: entry.lspServers } : {}) }];
       writeJson(installedF, all);
       // (defaultEnabled, manifest-reference.md "defaultEnabled", 2026-12-15: "Whether the plugin starts enabled when the user
       // hasn't set it in enabledPlugins. Defaults to true. The same field in the marketplace entry overrides this one"; "When a
@@ -451,14 +462,14 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       // when those plugins set this field to false"; "Once a user's enabledPlugins entry is written, it persists across plugin
       // updates". Off by default means no entry is written: the plugin is installed and stays off until it is turned on.)
       const defOn = typeof entry.defaultEnabled === "boolean" ? entry.defaultEnabled : manifest.defaultEnabled !== false;
-      const was = enabledMap()[fullId];
+      const was = enabledMap()[_from ? _from.id : fullId];
       const startsOn = keepSwitch && typeof was === "boolean" ? was : (requiredBy && parentOn) || defOn || was === true;
       if (startsOn && was !== true) setEnabled(fullId, true);
       if (name !== name0) warnings.push("\"" + name0 + "\" is now \"" + name + "\"");
       // (Dependencies: the same marketplace unless named; a needed one that fails undoes this install.)
       const auto = [];
-      const undo = () => { for (const x of [fullId, ...auto]) api.removePlugin(x, { force: true, keepData: true }); };
-      for (const [list, opt] of [[manifest.dependencies, false], [manifest.optionalDependencies, true], [entry.dependencies, false]]) {
+      const undo = () => { for (const x of [fullId, ...auto]) api.removePlugin(x, { force: true, keepData: true }); putBack(); };
+      for (const [list, opt] of [[manifest.dependencies, false], [manifest.optionalDependencies, true]]) {
         for (const d of Array.isArray(list) ? list : []) {
           const dn = typeof d === "string" ? d : obj(d).name;
           if (typeof dn !== "string") continue;
@@ -474,17 +485,22 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
           if (!r.already) auto.push(r.id, ...(r.autoInstalled || []));
         }
       }
+      if (aside) rmSync(aside, { recursive: true, force: true });
       return { ok: true, id: fullId, version, autoInstalled: auto, skipped: copied.skipped, warnings, ...(optional ? { optional: true } : {}), ...(startsOn ? {} : { enabled: false }) };
     },
+    /** The version ranges the installed plugins ask of `id`: [{ by, range }]. */
+    rangesOn(id) { return api.dependentsOf(id, true); },
     /** Which installed plugins need `id` (their dependencies name it). */
-    dependentsOf(id) {
+    dependentsOf(id, ranges = false) {
       const [n, mk] = id.split("@"), out = [];
       for (const [other, v] of Object.entries(installed().plugins)) {
         if (other === id) continue;
         const e = (Array.isArray(v) ? v : [v])[0] || {};
-        const m = readJson(join(String(e.installPath || ""), ".coder-plugin", "plugin.json")) || readJson(join(String(e.installPath || ""), ".claude-plugin", "plugin.json")) || {};
-        const deps = (Array.isArray(m.dependencies) ? m.dependencies : []).map((d) => (typeof d === "string" ? d : obj(d).name)).filter((x) => typeof x === "string");
-        if (deps.some((d) => { const [dn, dm] = d.split("@"); return dn === n && (dm || other.split("@")[1]) === mk; })) out.push(other);
+        const own = readJson(join(String(e.installPath || ""), ".coder-plugin", "plugin.json")) || readJson(join(String(e.installPath || ""), ".claude-plugin", "plugin.json"));
+        const m = obj(manifestWithEntry(own || {}, !!own, e.entry).manifest);
+        const deps = (Array.isArray(m.dependencies) ? m.dependencies : []).map((d) => (typeof d === "string" ? { name: d } : obj(d))).filter((x) => typeof x.name === "string");
+        const hit = deps.filter((d) => { const [dn, dm] = d.name.split("@"); return dn === n && (dm || d.marketplace || other.split("@")[1]) === mk; });
+        if (ranges) { for (const d of hit) if (typeof d.version === "string" && d.version) out.push({ by: other, range: d.version }); } else if (hit.length) out.push(other);
       }
       return out;
     },
@@ -535,12 +551,9 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       const rec = known()[mk], cat = readCatalog(mk, rec);
       const rn = cat.error ? null : resolveRename(cat, n);
       if (rn && rn.removed) return { error: "Plugin \"" + n + "\" was removed from " + mk + "; remove it here too" };
-      const was = installed();
-      delete was.plugins[id];
-      writeJson(installedF, was);
-      const r = await api.installPlugin((rn && rn.name ? rn.name : n) + "@" + mk, { keepSwitch: true, ...(e.autoInstalled && e.requiredBy && e.requiredBy[0] ? { requiredBy: e.requiredBy[0] } : {}) });
-      if (r.error) { const back = installed(); back.plugins[id] = had; writeJson(installedF, back); return r; }
-      if (r.id !== id) { setEnabled(id, null); }
+      const r = await api.installPlugin((rn && rn.name ? rn.name : n) + "@" + mk, { keepSwitch: true, _from: { id, rec: e } });
+      if (r.error) return r;
+      if (r.id !== id) { const was = installed(); delete was.plugins[id]; writeJson(installedF, was); setEnabled(id, null); }
       if (e.installPath && e.installPath !== installed().plugins[r.id][0].installPath && String(e.installPath).startsWith(join(base, "cache") + sep)) rmSync(e.installPath, { recursive: true, force: true });
       return { ...r, from: e.version || "" };
     },

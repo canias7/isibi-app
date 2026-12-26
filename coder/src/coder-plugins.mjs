@@ -427,6 +427,8 @@ export async function updatePlugin(bucket, uid, id, { fetchFn = fetch, now = Dat
   const got = await downloadPlugin(mk, entry, { fetchFn });
   if (got.error) return { error: got.error };
   if (got.version === p.version && got.version !== "unknown") return { ok: true, same: true, version: got.version, note: pluginId(p) + " is already at the latest version (" + got.version + ")." };
+  // (An update keeps within what the plugins here that need this one ask for, as on this computer. 2026-12-26.)
+  for (const x of list) for (const d of dependenciesOf(x)) if (x !== p && d.id === pluginId(p) && d.version && !satisfies(got.version, d.version)) return { error: "Not updated: " + pluginId(x) + " needs " + d.id + " " + d.version + ", and the newest version is " + got.version + "." };
   const done = await installFromMarketplace(bucket, uid, p.name, p.marketplace, { fetchFn, now, update: true });
   return done.ok ? { ...done, updated: true, from: p.version || "", note: "Plugin updated: " + pluginId(p) + " · " + (p.version || "?") + " → " + done.version } : done;
 }
