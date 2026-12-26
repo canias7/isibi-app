@@ -74,3 +74,9 @@ test("the session over while the step waited: back to the email; the server out 
 test("two-factor turned off elsewhere while the step waited: in, not stuck", opts, async (t) => {
   const S = { two: true }, w = await site(t, S), p = await w.open(); await w.byCode(p); await atStep3(p); S.two = false; await type(p, "123456"); await inApp(p);
 });
+
+test("a trusted browser's pass comes while the session is renewed: the renewed one is kept", opts, async (t) => {
+  const S = { two: true }, w = await site(t, S), p = await w.open(); await w.byCode(p); await atStep3(p); await p.evaluate(() => { document.getElementById("gfTrust").checked = true; }); await type(p, "123456"); await inApp(p);
+  const [went, kept] = await p.evaluate(async () => { const at = () => JSON.parse(localStorage.getItem("gf_session_v1")), was = at(), pass = window.Auth.needMfa(); await new Promise((r) => setTimeout(r, 200)); const n = await window.Auth.refresh(was.access_token); const ok = await pass; return [ok, at().refresh_token === n.refresh_token && at().refresh_token !== was.refresh_token && at().proof]; });
+  assert.deepEqual([went, kept], [true, "P.pass"]);
+});

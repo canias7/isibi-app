@@ -220,9 +220,11 @@ const Auth = (() => {
     const s = session;
     if (!s) return false;
     if (s.mfa) { if (stepLate) location.reload(); return false; }
-    const p = await useTrust(s);
-    if (p) { save({ ...s, proof: p }); return true; }
-    save({ ...s, mfa: true });
+    const p = await useTrust(s), now = session;
+    // (Renewed, signed out or signed in anew while that was asked: what is kept now is never put back to the older one.)
+    if (!now || sidOf(now.access_token) !== sidOf(s.access_token)) return !!now;
+    if (p) { save({ ...now, proof: p }); return true; }
+    save({ ...now, mfa: true });
     location.reload();
     return false;
   }
