@@ -250,5 +250,5 @@
     try { const a = new URLSearchParams(location.search); a.delete('paid'); a.delete('who'); if (key === 'team-person') { const who = new URLSearchParams(q).get('who'); if (who) a.set('who', who); } const t = a.toString(); history.replaceState(history.state, '', location.pathname + (t ? '?' + t : '')); } catch (e) { /* stays */ }
     box.addEventListener('click', click); box.addEventListener('change', change); box.addEventListener('input', (e) => { if (e.target.id === 'tmAppQ') { S.q = e.target.value; draw(); } }); S.page = box; draw(); load(); return true;
   }
-  T.pages = { show, draw, ranOut, fresh: () => { if (on()) load(); } };
+  T.pages = { show, draw, ranOut, sent, fresh: () => { if (on()) load(); } };
 })();
