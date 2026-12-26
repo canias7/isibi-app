@@ -2191,22 +2191,11 @@ export function connectorTools(list) {
       parameters: t.parameters && typeof t.parameters === "object" && !Array.isArray(t.parameters) && t.parameters.type === "object" ? t.parameters : { type: "object", properties: {} } }));
 }
 /**
- * GLOOPY'S CONNECTOR TOOLS, AS BEFORE (Gloopy stays as it was): the first 40 of each connector (by `server`, else by its
- * name's mcp__<server>__ part), at most 80 in all, descriptions up to 16,384 characters, as the Worker gave them until
- * 2026-11-14.
+ * GLOOPY'S CONNECTOR TOOLS: every one its owner connected, descriptions up to 16,384 characters. More than GLOOPY_TOOLS_UPFRONT are
+ * found by connector_search. (Until 2026-12-26 only the first 40 of each connector and 80 in all: the rest were missing, with no word of it.)
  */
-export const GLOOPY_TOOLS_PER_CONNECTOR = 40, GLOOPY_TOOLS_MAX = 80;
-export function gloopyConnectorTools(list) {
-  const per = new Map(), out = [];
-  for (const t of Array.isArray(list) ? list : []) {
-    if (out.length >= GLOOPY_TOOLS_MAX) break;
-    const k = t.server || (mcpParts(t.name) || {}).server || "";
-    if ((per.get(k) || 0) >= GLOOPY_TOOLS_PER_CONNECTOR) continue;
-    per.set(k, (per.get(k) || 0) + 1);
-    out.push({ ...t, description: String(t.description).slice(0, CONNECTOR_DESC_FOUND) });
-  }
-  return out;
-}
+export const GLOOPY_TOOLS_UPFRONT = 80;
+export const gloopyConnectorTools = (list) => (Array.isArray(list) ? list : []).map((t) => ({ ...t, description: String(t.description).slice(0, CONNECTOR_DESC_FOUND) }));
 /**
  * A connector tool call through the Worker (the job's AI pass; the Worker adds the sign-in): { text, isError }. With
  * `opts.ask` (a connector's questions for the owner, MCP elicitation: coder-elicit.mjs) the call comes as a stream, its
@@ -2302,15 +2291,18 @@ export const connectorFits = (r) => (r && Array.isArray(r.fit) ? r.fit : []).fil
 /** What Coder is told with the card. */
 export const connectorFitNote = (list) => "The owner now sees a Suggested connectors card with " + list.map((x) => x.name + (x.for ? " (it reaches " + x.for.join(", ") + ")" : "")).join(", ") + ", which " + (list.length === 1 ? "is" : "are") + " not connected yet, so you can't use " + (list.length === 1 ? "it" : "them") + " now. If the request needs it, tell the owner in a sentence they can connect it from the card; otherwise carry on. Do not ask for keys.";
 export function searchTool(tools) {
+  const names = []; let long = 0;
+  for (const t of tools) { const l = t.name + " (" + t.label + ")"; if ((long += l.length + 1) > 12_000) break; names.push(l); }
+  const more = tools.length - names.length;
   return { type: "function", function: { name: "connector_search",
-    description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + tools.map((t) => t.name + " (" + t.label + ")").join("\n").slice(0, 8000) + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
+    description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + names.join("\n") + (more ? "\n(and " + more + " more: look for them by words)" : "") + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
     parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } };
 }
 /** The connector tools a query finds: "select:a,b" for exact names, or the best word matches, at most SEARCH_RESULTS_MAX. */
 export function findConnectorTools(tools, query) {
   const q = String(query || "").trim();
   if (/^select:/i.test(q)) { const want = q.slice(7).split(",").map((x) => x.trim()).filter(Boolean); return tools.filter((t) => want.includes(t.name)).slice(0, SEARCH_RESULTS_MAX * 2); }
-  const words = q.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
   if (!words.length) return [];
   const score = (t) => { const name = t.name.toLowerCase(), text = (t.label + " " + t.description).toLowerCase(); return words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0); };
   return tools.map((t) => [score(t), t]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, SEARCH_RESULTS_MAX).map(([, t]) => t);
@@ -5599,7 +5591,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const descUp = descMax || CONNECTOR_DESC_UPFRONT, descFound = descMax || CONNECTOR_DESC_FOUND;
   const asFn = (t, found = false) => ({ type: "function", function: { name: t.name, description: String(t.description).slice(0, found ? descFound : descUp), parameters: t.parameters } });
   // (Gloopy's connector_search only: Coder's own chats have Claude Code's tool search instead, tsOn below. 2026-11-14.)
-  const mcpDeferred = !!offered && !subagent && mcpTools.length > 0 && deferConnectors(mcpTools);
+  const mcpDeferred = !!offered && !subagent && mcpTools.length > 0 && (mcpTools.length > GLOOPY_TOOLS_UPFRONT || deferConnectors(mcpTools));
   // (A tool its server marks `_meta["anthropic/alwaysLoad"]` is loaded at the start even with tool search.)
   const mcpUpfront = mcpDeferred ? mcpTools.filter((t) => t.alwaysLoad) : mcpTools;
   const mcpLoaded = new Set(mcpUpfront.map((t) => t.name));

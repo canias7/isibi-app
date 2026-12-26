@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mediaAsk } from "../container/gloopy-media.mjs";
 import { makeMedia, madeKey, MEDIA_API } from "../src/gloopy-media.mjs";
 import { bucketOf } from "./fixtures/mate-rig.mjs";
-import { runCoder, connectorTools } from "../container/coder-agent.mjs";
+import { runCoder, connectorTools, searchTool } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText } from "../container/gloopy-agent.mjs";
 import { mateWords } from "../container/mate-core.mjs";
 import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
@@ -158,4 +158,12 @@ test("TC11 a page with every field filled, live and id null, is published", asyn
   const deps = { exec: async () => ({ code: 0, output: JSON.stringify({ html: "<p>Hi</p>", size: 9, path: "pages/a.html" }) }) };
   const t = await job([use("page", { action: "publish", path: "pages/a.html", title: "Plan 📋 計画", id: null, note: null, live: null }), say("ok")], deps);
   assert.match(t.reply(), /^published: “Plan 📋 計画”/); assert.equal(t.last("page").note, undefined); assert.equal(t.out.pageRequests[0].live, undefined);
+});
+
+test("TC12 every tool of every connected app can be used, also with many: found by its name or by words, none missing in silence", async () => {
+  const apps = connectorTools(["crm", "mail", "books"].flatMap((a) => Array.from({ length: 60 }, (_, i) => ({ name: "mcp__" + a + "__do_" + i, label: a + ": do_" + i, server: a, readOnly: true, perm: "allow", description: a === "books" && i === 59 ? "Compta facture émise" : "Does thing " + i })))), ran = [];
+  const t = await job([use("connector_search", { query: "émise" }, "s1"), use("mcp__books__do_59", {}), say("ok")], { mcp: async (n) => { ran.push(n); return { text: "fine", isError: false }; } }, { connectors: apps });
+  assert.deepEqual(ran, ["mcp__books__do_59"], t.reply()); assert.ok(t.asked[0].tools.length < 100, "their full definitions wait until they are found");
+  const said = t.asked[0].tools.find((x) => x.function.name === "connector_search").function.description, names = (said.match(/mcp__\w+/g) || []).length; assert.equal(names, 180);
+  assert.match(searchTool(Array.from({ length: 900 }, (_, i) => ({ name: "mcp__a__tool_" + i, label: "A: tool_" + i }))).function.description, /\(and \d+ more: look for them by words\)/);
 });
