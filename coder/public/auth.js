@@ -189,10 +189,24 @@ const Auth = (() => {
   /** The six digits from the authenticator app (and the trust switch) → signed in. */
   async function mfaVerify(code, trust) {
     if (APP) { await appDo('mfaVerify', { code, trust }); return appLoads(); }
+    const over = () => { save(null); const e = new Error('Sign in again.'); e.restart = true; return e; };
     const s = session;
-    if (!s || !s.mfa) throw new Error('Sign in again.');
+    if (!s || !s.mfa) throw over();
     const d = trust ? await deviceKey() : null;
-    const r = await post('mfa/verify', { code, ...(d ? { trust: { key: d.pub } } : {}) }, s.access_token, s.proof);
+    // (The step may have waited for hours: its token is renewed first, and once more when it is refused. Only a session that
+    //  really ended goes back to the email.)
+    let r = null;
+    for (let i = 0; !r; i++) {
+      if (!(await accessToken())) throw over();
+      const t = session.access_token;
+      try { r = await post('mfa/verify', { code, ...(d ? { trust: { key: d.pub } } : {}) }, t, session.proof); }
+      catch (e) {
+        if (e.status !== 401) throw e;
+        const n = i ? null : await refresh(t);
+        if (i || !session) throw over();
+        if (!n) throw new Error('Sign-in could not be checked. Try again in a minute.');
+      }
+    }
     if (d && typeof r.trust === 'string' && r.trust) keepTrust(s.user.id, r.trust);
     save({ ...r.session, proof: r.proof });
     if (!session) throw new Error('Sign-in did not finish. Try again.');

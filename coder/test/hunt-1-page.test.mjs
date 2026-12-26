@@ -57,3 +57,16 @@ test("two tabs at the two-factor step: the code in one opens the other too", opt
   await w.byCode(a); await atStep3(a); await atStep3(b);
   await type(a, "123456"); await inApp(a); await inApp(b);
 });
+
+test("the two-factor step left open until its token ran out: the code still works", opts, async (t) => {
+  for (const how of [{ life: 30e3 }, { stale: true }]) {
+    const S = { two: true }, w = await site(t, S), p = await w.open(); S.life = how.life; await w.byCode(p); await atStep3(p); S.stale = how.stale || !!how.life;
+    await type(p, "123456"); await inApp(p);
+  }
+});
+
+test("the session over while the step waited: back to the email; the server out of reach: still at the step", opts, async (t) => {
+  const S = { two: true }, w = await site(t, S), p = await w.open(); await w.byCode(p); await atStep3(p);
+  S.stale = S.offline = true; await type(p, "123456"); await said(p); assert.equal(await p.isVisible("#gfStep3"), true); assert.equal(await p.evaluate(() => window.Auth.mfaPending()), true);
+  S.offline = false; S.dead = true; await type(p, "123456"); await p.waitForSelector("#gfStep1:not([hidden])", { timeout: 20000 }); assert.equal(await said(p), "Sign in again."); assert.equal(await p.evaluate(() => window.Auth.mfaPending()), false);
+});
