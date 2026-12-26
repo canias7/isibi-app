@@ -46,8 +46,11 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   if (tooLong(task)) throw new Error(tooLong(task));
   if (!task) throw new Error("Say what it should do.");
   const o = { kind, task }, all = KINDS[kind].on.map((e) => e[0]);
-  const on = (Array.isArray(pick("on")) ? pick("on") : pick("on") ? [pick("on")] : []).map(String), bad = on.find((e) => !all.includes(e));
+  const on = (Array.isArray(pick("on")) ? pick("on") : pick("on") ? [pick("on")] : []).flatMap((e) => String(e).toLowerCase().split(/[\s,;"[\]]+/)).filter(Boolean), bad = on.find((e) => !all.includes(e));
   if (bad !== undefined) throw new Error("for " + kind + ", on is " + (kind === "github" ? "one or more" : "one") + " of " + all.join(", "));
+  // (A page is watched for one thing; "changed" of the others is what is new too.)
+  if (kind === "page" && new Set(on).size > 1) throw new Error("for page, on is one of " + all.join(", ") + ": set another watch for the other");
+  if (kind !== "github" && on.includes("changed")) on.splice(0, on.length, "changed");
   o.on = on.length ? (kind === "github" ? all.filter((e) => on.includes(e)) : [on[0]]) : kind === "github" ? ["pr_opened"] : kind === "page" ? [one(pick("text"), 200) ? "appears" : "changed"] : ["new"];
   for (const [k, n] of [["text", 200], ["from", 120], ["subject", 200], ["by", 60], ["branch", 120]]) { const v = one(pick(k), n); if (v) o[k] = v; }
   if (kind === "page") {
@@ -72,7 +75,9 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   if (!Number.isFinite(until) || until <= now) throw new Error("Choose an end that is still to come.");
   o.until = Math.min(until, (was ? was.at : now) + DAYS_MAX * DAY);
   // (Words on a page are asked about once ("tell me when it is back"); the others go on.)
-  const again = pick("again"); o.again = typeof again === "boolean" ? again : !(kind === "page" && o.on[0] !== "changed");
+  // (Changed from words to anything, or back: that kind's own way again, unless said.)
+  const other = was && kind === "page" && (was.on[0] === "changed") !== (o.on[0] === "changed"), said = other ? x.again : pick("again"), again = /^(true|false)$/i.test(String(said)) ? /^true$/i.test(String(said)) : null;
+  o.again = again !== null ? again : !(kind === "page" && o.on[0] !== "changed");
   const called = (t) => one(String(t).split("\n")[0], 60);
   o.name = one(x.name, 60) || (was && was.name !== called(was.task) ? was.name : "") || called(task);
   return o;
@@ -90,20 +95,31 @@ export function watchWords(w) {
 export const everyWords = (m) => (!m ? "" : m % 1440 === 0 ? "once a day" : m % 60 === 0 ? (m === 60 ? "every hour" : "every " + m / 60 + " hours") : "every " + m + " minutes");
 
 // ── TWO LOOKS COMPARED ──
+/** Accents and signs written as names (&eacute;), in their order from U+00A1. */
+const SIGNS = "iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml".split(" ");
+/** A page's bytes as words, in the letters it says it is written in (its header, else its own <meta>); UTF-8 when it says nothing known. */
+export function pageText(bytes, type = "") {
+  const said = (t) => (/charset\s*=\s*["']?\s*([\w-]{2,40})/i.exec(t) || [])[1], of = said(type) || said((/<meta\b[^>]*charset[^>]*>/i.exec(new TextDecoder("latin1").decode(bytes.subarray(0, 4096))) || [""])[0]);
+  try { return new TextDecoder(of || "utf-8").decode(bytes); } catch { return new TextDecoder().decode(bytes); }
+}
+/** Words as they are compared: capitals, curly or straight quotes, kinds of dash and space, and how an accent is written make no difference. */
+const flat = (t) => String(t).normalize("NFC").toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2014]/g, "-").replace(/\s+/g, " ");
 /** A page's words, one line each: no code, no markup, the same text every time for the same page. */
 export function pageLines(html) {
   const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", euro: "€", pound: "£", copy: "©" };
   const t = String(html || "").replace(/<!--[\s\S]*?(-->|$)/g, " ").replace(/<(script|style|noscript|template|svg|iframe|head)\b[\s\S]*?(<\/\1\s*>|$)/gi, "\n")
     .replace(/<\/?(?:p|div|li|ul|ol|tr|td|th|table|h[1-6]|section|article|header|footer|main|nav|aside|br|hr|button|form|option|dt|dd|label|figcaption)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "")
-    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (m, e) => { if (e[0] !== "#") return named[e.toLowerCase()] ?? m; const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 31 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : " "; });
+    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{1,7});/gi, (m, e) => { if (e[0] !== "#") { const at = SIGNS.indexOf(e); return at >= 0 ? String.fromCharCode(161 + at) : named[e.toLowerCase()] ?? m; } const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 31 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : " "; });
   return [...new Set(t.split("\n").map((l) => one(l, 500)).filter(Boolean))].slice(0, 3000);
 }
 /** A line without what changes by itself: clock times, "3 minutes ago", long numbers and codes. Prices and dates stay. */
 export const steady = (l) => l.toLowerCase().replace(/\b\d{1,2}:\d{2}(:\d{2})?(\s?[ap]\.?m\.?)?\b/g, "·").replace(/\b(\d+|an?|one|few)\s+(second|sec|minute|min|hour|hr|day)s?\s+ago\b/g, "·").replace(/\bjust now\b/g, "·").replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b/g, "·").replace(/\s+/g, " ").trim();
-export const hasWords = (lines, text) => lines.join(" ").toLowerCase().replace(/\s+/g, " ").includes(String(text).toLowerCase().replace(/\s+/g, " ").trim());
+export const hasWords = (lines, text) => flat(lines.join(" ")).includes(flat(text).trim());
+/** The line of a page that says them, or -1. */
+export const lineWith = (lines, text) => { const t = flat(text).trim(); return lines.findIndex((l) => flat(l).includes(t)); };
 /** What is new between two looks at a page: { added, gone } lines, only those with `text` when it is given. */
 export function pageDiff(was, is, text = "") {
-  const about = (l) => !text || l.toLowerCase().includes(text.toLowerCase()), a = new Set(was.map(steady)), b = new Set(is.map(steady));
+  const about = (l) => !text || hasWords([l], text), a = new Set(was.map(steady)), b = new Set(is.map(steady));
   return { added: is.filter((l) => about(l) && steady(l) !== "·" && !a.has(steady(l))), gone: was.filter((l) => about(l) && steady(l) !== "·" && !b.has(steady(l))) };
 }
 
@@ -142,7 +158,7 @@ export function itemsOf(answer) {
 }
 /** Whether an item is one the watch is about: its words, its sender, its subject. */
 export function itemFits(w, item) {
-  const t = item.text.toLowerCase(), has = (v) => !v || t.includes(String(v).toLowerCase());
+  const has = (v) => !v || hasWords([item.text], v);
   return has(w.text) && has(w.from) && has(w.subject);
 }
 /**

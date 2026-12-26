@@ -64,6 +64,34 @@ export const tooLong = (task) => (String(task == null ? "" : task).trim().length
 const realDay = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
 const minute = (ms) => Math.ceil(ms / MIN) * MIN;
 
+/** The days as asked for: a list, or one line ("mon, thu"). A word that is no day is said, never left out without a word. */
+function daysOf(v) {
+  const words = (Array.isArray(v) ? v : [v]).flatMap((d) => String(d == null ? "" : d).toLowerCase().split(/[^\p{L}-]+/u)).filter((d) => d && d !== "and");
+  return [...new Set(words.map((w) => {
+    const d = w.length >= 3 ? DAY_NAMES.findIndex((n) => (n + "s").toLowerCase().startsWith(w)) : -1;
+    if (d < 0) throw new Error("days: “" + w.slice(0, 20) + "” is not a day; name each one, like [\"mon\", \"thu\"]");
+    return DAYS[d];
+  }))];
+}
+const given = (v) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
+/** What was given with a kind of repeating it does nothing for, in words ("" when all of it counts): a day left out in silence would run on the wrong ones. */
+export function notUsed(x) {
+  const once = given(x.at) || given(x.in_minutes), every = String(x.every || "");
+  if (given(x.at) && given(x.in_minutes)) return "give at or in_minutes, not both";
+  if (once && every) return "give either once (at or in_minutes) or repeating (every), not both";
+  if (once || !EVERY.includes(every)) return "";
+  if (given(x.days) && every !== "week") return "days goes with every: week";
+  if (given(x.day) && every !== "month") return "day (of the month) goes with every: month" + (every === "week" ? "; the days of the week go in days" : "");
+  if (given(x.hours) && every !== "hours") return "hours goes with every: hours";
+  return given(x.time) && every === "hours" ? "every: hours counts from when it is set and takes no time; for a set time use every: day" : "";
+}
+/** A change to when `it` repeats (as shownSchedule has it): what is not named stays, and new days, a day of the month or hours alone say how it repeats. */
+export function whenKept(it, a) {
+  if (!it || !it.every || given(a.at) || given(a.in_minutes)) return a;
+  const every = a.every || (given(a.days) ? "week" : given(a.day) ? "month" : given(a.hours) ? "hours" : it.every), from = (k, on) => (on && !given(a[k]) && given(it[k]) ? { [k]: it[k] } : {});
+  return { ...a, every, ...from("time", every !== "hours"), ...from("days", every === "week"), ...from("day", every === "month"), ...from("hours", every === "hours"), ...from("until", true) };
+}
+
 /**
  * WHAT GLOOPY ASKED FOR, CHECKED (its `schedule` tool's add): { name, task, time_zone } with either `in_minutes` or `at`
  * ("YYYY-MM-DD HH:MM", the owner's time) for once, or `every` with `time` ("HH:MM"), `days` (week), `day` (month) or
@@ -97,8 +125,8 @@ export function checkSchedule(raw, now = Date.now()) {
   if (!EVERY.includes(every)) throw new Error("give in_minutes or at (once), or every: hours, day, weekday, week or month");
   out.every = every;
   if (every === "hours") {
-    const n = Math.round(Number(x.hours));
-    if (!(n >= 1 && n <= 12)) throw new Error("hours: every 1 to 12 hours");
+    const n = Number(x.hours);
+    if (!(Number.isInteger(n) && n >= 1 && n <= 12)) throw new Error("hours: every 1 to 12 hours, a whole number");
     out.hours = n;
     out.anchor = minute(now);
   } else {
@@ -106,17 +134,17 @@ export function checkSchedule(raw, now = Date.now()) {
     if (!t) throw new Error("give time: the owner's local time, like 08:00");
     out.time = t[1].padStart(2, "0") + ":" + t[2];
     if (every === "week") {
-      const days = [...new Set((Array.isArray(x.days) ? x.days : [x.days]).map((d) => String(d || "").slice(0, 3).toLowerCase()).filter((d) => DAYS.includes(d)))];
+      const days = daysOf(x.days);
       if (!days.length) throw new Error("give days: which days of the week, like [\"mon\", \"thu\"]");
       out.days = DAYS.filter((d) => days.includes(d));
     }
     if (every === "month") {
-      const d = Math.round(Number(x.day));
-      if (!(d >= 1 && d <= 28)) throw new Error("give day: the day of the month, 1 to 28");
+      const d = Number(x.day);
+      if (!(Number.isInteger(d) && d >= 1 && d <= 28)) throw new Error("give day: the day of the month, 1 to 28");
       out.day = d;
     }
   }
-  if (x.until) {
+  if (x.until && !/^(none|never)$/i.test(String(x.until).trim())) {
     const u = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x.until).trim());
     if (!u) throw new Error("until: the last day, like 2026-12-31");
     if (!realDay(Number(u[1]), Number(u[2]), Number(u[3]))) throw new Error("until: there is no such day: " + u[0]);
@@ -193,10 +221,18 @@ export function whenWords(s) {
   return w + (s.every === "hours" ? "" : " (" + s.tz + ")") + until;
 }
 
+/** A schedule as its Mate is told of it, with the parts of when it runs: a change that names only a new time keeps the rest. */
+export function shownSchedule(s) {
+  const u = Number.isFinite(s.until) ? localParts(s.until, s.tz) : null, two = (n) => String(n).padStart(2, "0");
+  return { id: s.id, name: s.name, when: whenWords(s), nextLocal: s.next ? whenLocal(s.next, s.tz) : "", task: s.task, tz: s.tz, ...(Number.isFinite(s.once) ? { once: true } : {}), ...(s.self ? { self: true } : {}), ...(s.paused ? { paused: true } : {}), ...(s.every ? { every: s.every } : {}), ...(s.time ? { time: s.time } : {}), ...(Array.isArray(s.days) ? { days: s.days } : {}), ...(Number.isInteger(s.day) ? { day: s.day } : {}), ...(Number.isInteger(s.hours) ? { hours: s.hours } : {}), ...(u ? { until: u.y + "-" + two(u.m) + "-" + two(u.d) } : {}) };
+}
+
+/** One line of a task, cut where it says so. */
+const taskLine = (t, max) => { const l = [...String(t || "").replace(/\s+/g, " ")]; return l.length > max ? l.slice(0, max).join("") + "…" : l.join(""); };
 /** One of Gloopy's schedules in a line: "- s1a2b3 · Morning news · every weekday at 08:00 (Europe/Lisbon) · next Tue 10 Nov, 08:00 · task: …". */
-export function scheduleLine(x) {
+export function scheduleLine(x, max = 200) {
   const s = x && typeof x === "object" ? x : {};
-  return "- " + [String(s.id || ""), String(s.name || ""), String(s.when || ""), s.other ? "another Mate's" : "", s.paused ? "paused by the owner" : s.nextLocal ? "next " + s.nextLocal : "", s.task ? "task: " + String(s.task).replace(/\s+/g, " ").slice(0, 200) : ""].filter(Boolean).join(" · ");
+  return "- " + [String(s.id || ""), String(s.name || ""), String(s.when || ""), s.other ? "another Mate's" : "", s.paused ? "paused by the owner" : s.nextLocal ? "next " + s.nextLocal : "", s.task ? "task: " + taskLine(s.task, max) : ""].filter(Boolean).join(" · ");
 }
 
 // ── WEBHOOKS: STARTING WORK FROM EVENTS (owner, 2026-11-09: "2"; Grok Bot's routines started by a call to their web
@@ -213,12 +249,12 @@ export const HOOK_ID = /^h[a-z0-9]{20}$/;
 /** A webhook as Gloopy asked for it, checked: { name, task }, or null. */
 export function cleanWebhook(w) {
   if (!w || typeof w !== "object") return null;
-  const name = plainText(w.name, 60), task = String(w.task || "").trim().slice(0, 2000);
+  const name = plainText(w.name, 60), task = taskText(w.task).slice(0, TASK_MAX);
   return name && task ? { name, task } : null;
 }
 
 /** One line for Gloopy's list: its id, name, address and how often it was called. */
 export function webhookLine(w) {
   const calls = Number(w.calls) || 0;
-  return "- " + w.id + " · " + plainText(w.name, 60) + " · " + String(w.url || "") + " · " + (calls ? "called " + calls + " time" + (calls === 1 ? "" : "s") + (w.last ? ", last " + new Date(w.last).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "") : "not called yet") + " · task: " + String(w.task || "").replace(/\s+/g, " ").slice(0, 160);
+  return "- " + w.id + " · " + plainText(w.name, 60) + " · " + String(w.url || "") + " · " + (calls ? "called " + calls + " time" + (calls === 1 ? "" : "s") + (w.last ? ", last " + new Date(w.last).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "") : "not called yet") + " · task: " + taskLine(w.task, 160);
 }

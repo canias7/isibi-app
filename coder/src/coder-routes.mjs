@@ -377,7 +377,7 @@ import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
 import { vaultAnswer, gloopyLocalSetup, hereOn as mateHereOn } from "./gloopy-desktop.mjs";
 import { readLogins, saveLogin, editLogin, importLogins, removeLogin, loginList, loginFor, loginSite, LOGINS_MAX, readCards, saveCard, editCard, removeCard, cardList, cardLabel, cardBrand, checkCard, cardFor, cardsForTurn, CARDS_MAX, readContacts, saveContact, editContact, removeContact, contactList, CONTACTS_MAX } from "./gloopy-vault.mjs";
-import { cleanSchedule, checkSchedule, SCHEDULES_MAX, whenLocal, whenWords, cleanWebhook, HOOK_ID, okZone } from "../container/gloopy-schedule.mjs";
+import { cleanSchedule, checkSchedule, shownSchedule, SCHEDULES_MAX, SCHEDULES_SHOWN, whenLocal, whenWords, cleanWebhook, HOOK_ID, okZone } from "../container/gloopy-schedule.mjs";
 import { summarize, compactHistory, marksAfter, COMPACT_HISTORY_AT, CODER_COMPACT_SAFETY, sideAnswer, BTW_KEEP, BTW_QUESTION_MAX } from "./coder-summary.mjs";
 import { summaryMessage, filesTouched, tooShortToCompact, TOO_SHORT_TO_COMPACT, compactSettings } from "../container/coder-compact.mjs";
 import { egressPass, machineKeyRules, EGRESS_PATH, sendHeld, dropHeld } from "./coder-egress.mjs";
@@ -5564,8 +5564,8 @@ async function gloopyState(g) {
     // Schedules Gloopy paused or set going again, and changed, when the owner asked (the audit, 2026-11-10): a change kept
     // only as the owner's settings, as kept here, allow it (Change or remove schedules: Always allow, or Ask and they said yes to it
     // for this run); going again, or changed, not while the kind itself is on Never.
-    const pauses = Array.isArray(s.result.schedulePauses) ? s.result.schedulePauses.filter((x) => x && typeof x.id === "string").slice(0, 20) : [];
-    const edits = change === "allow" && Array.isArray(s.result.scheduleEdits) ? s.result.scheduleEdits.filter((x) => x && typeof x.id === "string").slice(0, 10) : [];
+    const pauses = Array.isArray(s.result.schedulePauses) ? s.result.schedulePauses.filter((x) => x && typeof x.id === "string").slice(0, SCHEDULES_SHOWN) : [];
+    const edits = change === "allow" && Array.isArray(s.result.scheduleEdits) ? s.result.scheduleEdits.filter((x) => x && typeof x.id === "string").slice(0, SCHEDULES_SHOWN) : [];
     if (stopped.length || wakes.length || pauses.length || edits.length) {
       const perms = await readPermissions(bucket, uid), at = Date.now(), modeOf = (once) => (once ? perms.wake : perms.schedule);
       await changeSchedules(bucket, uid, user.email, (sd) => {
@@ -6083,7 +6083,7 @@ async function gloopySchedules(g) {
         if (to !== chatOf(it) && d.items.filter((x) => !x.event && chatOf(x) === to).length >= SCHEDULES_MAX) throw new Error("That Mate has " + SCHEDULES_MAX + " schedules already. Delete one of them first.");
         // The words checked as the schedule tool checks them (a name, a task); the times only when they are changed.
         const words = checkSchedule({ name: name || it.name, task: task || it.task, time_zone: it.tz, in_minutes: 5 }, now);
-        const spec = timing ? checkSchedule({ name: words.name, task: words.task, time_zone: e.time_zone || it.tz, every: e.every, time: e.time, days: e.days, day: e.day, hours: e.hours, until: e.until, at: e.at, in_minutes: e.in_minutes }, now) : null;
+        const spec = timing ? checkSchedule({ name: words.name, task: words.task, time_zone: e.time_zone || it.tz, every: e.every, time: e.time, days: e.days, day: e.day, hours: e.hours, until: e.until === undefined && e.every ? shownSchedule(it).until : e.until, at: e.at, in_minutes: e.in_minutes }, now) : null;
         editSchedule(d, it.id, { name: words.name, task: words.task, spec }, now);
         if (to === GLOOPY_ID) delete it.chat; else it.chat = to;
         return true;

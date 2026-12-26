@@ -1085,7 +1085,7 @@ test("GL29 (2026-11-09) schedule times, in the owner's time zone: once (in N min
   const plan = (raw, now = MON_2130) => { const s = checkSchedule({ name: "News", task: "Send me the news", ...raw }, now); const a = nextRun(s, now), b = a && nextRun(s, a); return [whenWords(s), a && whenLocal(a, s.tz), b && whenLocal(b, s.tz)]; };
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "weekday", time: "8:00" }), ["every weekday at 08:00 (Europe/Lisbon)", "Tue 10 Nov, 08:00", "Wed 11 Nov, 08:00"]);
   assert.deepEqual(plan({ time_zone: "America/New_York", every: "day", time: "07:30" }), ["every day at 07:30 (America/New_York)", "Tue 10 Nov, 07:30", "Wed 11 Nov, 07:30"]);
-  assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "week", days: ["thu", "Mon", "nope"], time: "18:30" }), ["every Monday and Thursday at 18:30 (Europe/Lisbon)", "Thu 12 Nov, 18:30", "Mon 16 Nov, 18:30"]);
+  assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "week", days: ["thu", "Mon"], time: "18:30" }), ["every Monday and Thursday at 18:30 (Europe/Lisbon)", "Thu 12 Nov, 18:30", "Mon 16 Nov, 18:30"]);
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "month", day: 1, time: "09:00", until: "2027-03-31" }), ["on the 1st of every month at 09:00 (Europe/Lisbon), until Wed 31 Mar", "Tue 1 Dec, 09:00", "Fri 1 Jan, 09:00"]);
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "hours", hours: 3 }), ["every 3 hours", "Tue 10 Nov, 00:30", "Tue 10 Nov, 03:30"]);
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", in_minutes: 30 }), ["once, on Mon 9 Nov at 22:00 (Europe/Lisbon)", "Mon 9 Nov, 22:00", null]);
@@ -3364,7 +3364,7 @@ test("GL72 (2026-11-10) schedules paused, changed and kept in a history: one sch
   kept.items[0].runs = 4; kept.items[0].paused = true;
   S2.editSchedule(kept, news.id, { name: "Morning briefing", task: "Send me the news and the weather." }, twoDays);
   assert.deepEqual([kept.items[0].id, kept.items[0].name, kept.items[0].task, kept.items[0].runs, kept.items[0].paused, kept.items[0].time], [news.id, "Morning briefing", "Send me the news and the weather.", 4, true, "08:00"]);
-  S2.editSchedule(kept, news.id, { spec: SCHED.checkSchedule({ name: "x", task: "y", time_zone: "Europe/Lisbon", every: "weekday", time: "07:30" }, twoDays) }, twoDays);
+  S2.editSchedule(kept, news.id, { name: "x", task: "y", spec: SCHED.checkSchedule({ name: "x", task: "y", time_zone: "Europe/Lisbon", every: "weekday", time: "07:30" }, twoDays) }, twoDays);
   assert.deepEqual([kept.items[0].name, kept.items[0].task, kept.items[0].every, kept.items[0].time, kept.items[0].next], ["x", "y", "weekday", "07:30", Date.UTC(2026, 10, 13, 7, 30)]);
   assert.throws(() => S2.editSchedule(kept, "snope", { name: "z" }, twoDays), /No schedule has that id/);
   // The history: the last 20 of each.
@@ -3465,11 +3465,11 @@ test("GL74 (2026-11-10) Mate's schedule tool, when the owner asks: pause and res
   assert.match(out.messages.find((m) => m.tool_call_id === "p3").content, /^not done: the owner's Permissions page never allows this tool \(Change or remove schedules\)/);
   // A change, allowed: kept when the turn ends.
   ({ out } = await job([call("schedule", { action: "edit", id: "sabc12345", every: "weekday", time: "07:30" }, "e1")]));
-  assert.deepEqual(out.scheduleEdits.map((x) => [x.id, x.name, x.task, x.spec.every, x.spec.time]), [["sabc12345", "Morning news", "Send me the news.", "weekday", "07:30"]]);
+  assert.deepEqual(out.scheduleEdits.map((x) => [x.id, x.name, x.task, x.spec.every, x.spec.time]), [["sabc12345", "", "", "weekday", "07:30"]], "only what changes: the name and the task stay as they are kept");
   assert.equal(out.messages.find((m) => m.tool_call_id === "e1").content, "changed (the owner's settings allow it): Change “Morning news” to run every weekday at 07:30 (UTC). Tell the owner in a line.");
   // On Ask: a card; its turn ends there.
   const r2 = await job([call("schedule", { action: "edit", id: "sabc12345", task: "Send me the news and the weather." }, "e2")], { permissions: { schedule: "ask" } });
-  assert.deepEqual([r2.out.approvalRequest.kind, r2.out.approvalRequest.edit, r2.out.approvalRequest.step], ["schedule", { id: "sabc12345", name: "Morning news", task: "Send me the news and the weather." }, "Change “Morning news” with a new task"]);
+  assert.deepEqual([r2.out.approvalRequest.kind, r2.out.approvalRequest.edit, r2.out.approvalRequest.step], ["schedule", { id: "sabc12345", name: "", task: "Send me the news and the weather." }, "Change “Morning news” with a new task"]);
   assert.equal(r2.ev.find((e) => e.type === "approval").detail, "Send me the news and the weather.");
   ({ out } = await job([call("schedule", { action: "edit", id: "sabc12345" }, "e3"), call("schedule", { action: "edit", id: "snope" }, "e4")]));
   assert.equal(out.messages.find((m) => m.tool_call_id === "e3").content, "error: give what changes: name, task, or the whole when (as for add)");

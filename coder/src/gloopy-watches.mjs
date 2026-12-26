@@ -13,7 +13,7 @@ import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
-import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, hasWords, pageDiff, itemsOf, newItems, findTool, argsFor } from "../container/gloopy-watch.mjs";
+import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, newItems, findTool, argsFor } from "../container/gloopy-watch.mjs";
 import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent, cardHolds, noteInChat } from "./gloopy-schedules.mjs";
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
 import { keysUnder, some } from "./host-cloud.mjs";
@@ -71,7 +71,7 @@ export async function readPage(url, fetchFn) {
       const parts = []; let n = 0;
       if (r.body) for (const rd = r.body.getReader(); ;) { const { done, value } = await rd.read(); if (done) break; n += value.length; parts.push(value); if (n > PAGE_BYTES) { await rd.cancel().catch(() => {}); break; } }
       const all = new Uint8Array(n); let k = 0; for (const p of parts) { all.set(p, k); k += p.length; }
-      const lines = pageLines(new TextDecoder().decode(all));
+      const lines = pageLines(pageText(all, type));
       return lines.join("").length < 20 ? { trouble: "The page shows nothing to read without a browser." } : { lines };
     }
     return { trouble: "The page keeps moving to another address." };
@@ -106,7 +106,7 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false }) {
   const items = itemsOf(r.text), got = newItems(w, items, first ? null : w.seen || {});
   return { set: { seen: got.seen, app: f.c.name }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
 }
-const near = (lines, text) => { const t = text.toLowerCase(), i = Math.max(0, lines.findIndex((l) => l.toLowerCase().includes(t))); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };
+const near = (lines, text) => { const i = Math.max(0, lineWith(lines, text)); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };
 
 // ── STARTING ITS JOB ──
 /** What it brought, fenced as data (gloopy-webhooks.mjs callData). */
@@ -265,6 +265,8 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
     await change(bucket, uid, email, (l) => { const i = l.findIndex((w) => w.id === was.id); if (i < 0) return false; l.splice(i, 1); }, now);
     await bucket.delete(pageKey(uid, was.id)).catch(() => {}); return { ok: true, watch: shownWatch(was) };
   }
+  if (b.action === "pause" && was.ended) return no("“" + was.name + "” has ended already. resume starts it again, remove takes it off the list.");
+  if (b.action === "resume" && going(was)) return { ok: true, watch: shownWatch(was) };
   if (b.action === "pause") { await change(bucket, uid, email, (l) => { const w = l.find((x) => x.id === was.id); if (!w || w.ended) return false; w.paused = true; }, now); return { ok: true, watch: shownWatch({ ...was, paused: true }) }; }
   if ((await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null)))[PERM] === "deny") return no("“Watch for changes” is set to Never on the Permissions page.");
   if (!["add", "edit", "resume"].includes(b.action)) return no("action is add, list, edit, pause, resume or remove");
@@ -272,6 +274,8 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   try { w = b.action === "resume" ? { ...was, until: was.until > now ? was.until : now + 30 * DAY } : checkWatch(b, { now, okHost, was }); } catch (e) { return no(String((e && e.message) || e)); }
   if (was) w = { ...w, id: was.id, chat: page && b.chat ? b.chat : was.chat, at: was.at, times: was.times, found: was.found };
   else w = { ...w, id: "w" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), chat, at: now };
+  // ONLY ITS WORDS, ITS TASK OR HOW OFTEN CHANGED (2026-12-26): it goes on from its last look. Looked at afresh, what came since would count as seen.
+  const ABOUT = ["url", "text", "on", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "args"], goesOn = b.action === "edit" && going(was) && ABOUT.every((k) => JSON.stringify(w[k]) === JSON.stringify(was[k]));
   const off = b.action === "edit" && was.paused === true && !was.ended; // (Changed while it is off: it stays off.)
   for (const k of ["paused", "ended", "endedAt", "trouble", "fails", "ready"]) delete w[k];
   // (Going on after a pause: what is there now counts as seen, as when it was made.)
@@ -282,7 +286,8 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
     return w.kind === "page" && others.filter((x) => x.kind === "page").length >= PAGES_MAX ? "At most " + PAGES_MAX + " pages are watched. Stop one first." : "";
   };
   if (full(all)) return no(full(all));
-  if (w.kind === "github") {
+  if (goesOn) { /* nothing to look at: below, onto how it is now */ }
+  else if (w.kind === "github") {
     if (!(await seesRepo(env, bucket, uid, w.repo, fetchFn))) return no("Coder can't see " + w.repo + " with your GitHub. Connect GitHub in Plugins, and give Coder's app that repository.");
     await updateJson(bucket, ghKey(w.repo), (d) => [...(Array.isArray(d) ? d : []).filter((x) => x.uid !== uid), { uid, email: String(email || "") }].slice(-200));
   } else {
@@ -295,7 +300,7 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   }
   // (The limits once more in the write itself: two set at the same moment can't both be the last one.)
   let bad = "";
-  await change(bucket, uid, email, (l) => { const i = l.findIndex((x) => x.id === w.id); bad = full(l) || (was && i < 0 ? "Nothing here has that id." : ""); if (bad) return false; if (i >= 0) l[i] = w; else l.push(w); }, now);
+  await change(bucket, uid, email, (l) => { const i = l.findIndex((x) => x.id === w.id); bad = full(l) || (was && i < 0 ? "Nothing here has that id." : ""); if (bad) return false; if (goesOn) { const { name, task, minutes, again, until, chat } = w; l[i] = { ...l[i], name, task, again, until, chat, ...(minutes ? { minutes, next: Math.min(l[i].next, now + minutes * MIN) } : {}) }; w = l[i]; } else if (i >= 0) l[i] = w; else l.push(w); }, now);
   if (bad) { if (!was) await bucket.delete(pageKey(uid, w.id)).catch(() => {}); return no(bad); }
   return { ok: true, watch: shownWatch(w) };
 }

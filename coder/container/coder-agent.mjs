@@ -149,7 +149,7 @@ import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields } from "./gloopy-chats.mjs";
-import { checkSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
+import { checkSchedule, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
 // THE TOOLS (owner, 2026-11-05: "you can add all of this"): besides bash, the
 // file and web tools of Claude Code. They run through the same exec as bash
@@ -6951,6 +6951,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // Gloopy's schedules it stopped in this turn, and the wake-ups it set (the Worker keeps the schedules; it applies these
   // when the turn ends).
   const scheduleRemovals = [], scheduleAdds = [];
+  // (Its schedules and web addresses as they will be when the turn ends: what it changed in this turn is in them. 2026-12-26.)
+  let schedNow = null, hooksNow = null, schedNew = 0;
   // Schedules Gloopy changed, paused or set going again when the owner asked (the audit, 2026-11-10; applied when the turn
   // ends, the changes as the owner's settings allow them there).
   const scheduleEdits = [], schedulePauses = [];
@@ -10561,7 +10563,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // a card, as their settings say); its address is shown here, its key only to the owner, never to Gloopy.
         const args = c.args || {};
         const act = ["add", "list", "remove"].includes(args.action) ? args.action : "";
-        const mine = (Array.isArray(webhooks) ? webhooks : []).filter((x) => x && HOOK_ID.test(String(x.id || "")));
+        const mine = (hooksNow = hooksNow || (Array.isArray(webhooks) ? webhooks : []).filter((x) => x && HOOK_ID.test(String(x.id || ""))));
         emit({ type: "bash", id: c.id, tool: "webhook", verb: act === "add" ? "Set up a webhook" : act === "remove" ? "Stopped a webhook" : "Looked at webhooks", command: act === "add" ? plain(String(args.name || "")).slice(0, 60) : act === "remove" ? plain(String(args.id || "")).slice(0, 30) : "" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!act) { no("error: action is add, list or remove"); continue; }
@@ -10569,7 +10571,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (act === "remove") {
           const it = mine.find((x) => x.id === String(args.id || ""));
           if (!it) { no("error: no webhook has that id (webhook list shows them)"); continue; }
-          if (!webhookRemovals.includes(it.id)) webhookRemovals.push(it.id);
+          const added = webhookAdds.findIndex((x) => x.id === it.id);
+          if (added >= 0) webhookAdds.splice(added, 1); else webhookRemovals.push(it.id);
+          mine.splice(mine.indexOf(it), 1);
           const m = "stopped: " + plain(String(it.name || "")) + "; its address no longer starts anything";
           emit({ type: "result", id: c.id, code: 0, output: m, label: "Stopped the webhook “" + plain(String(it.name || "")).slice(0, 60) + "”" });
           reply(m);
@@ -10579,7 +10583,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const w = cleanWebhook(args);
         if (tooLong(args.task)) { no("error: " + tooLong(args.task)); continue; }
         if (!w) { no("error: give name (a few words) and task (what you will do each time it is called)"); continue; }
-        if (mine.length - webhookRemovals.length + webhookAdds.length >= WEBHOOKS_MAX) { no("error: you have " + WEBHOOKS_MAX + " webhooks already: stop one first (webhook list shows them)"); continue; }
+        if (mine.length >= WEBHOOKS_MAX) { no("error: you have " + WEBHOOKS_MAX + " webhooks already: stop one first (webhook list shows them)"); continue; }
         const hook = "h" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
         const url = String(hookBase || "") + hook;
         const looked = perms.events === "allow" ? await automationCheck("Set up a webhook “" + w.name + "” that starts a run whenever its web address is called", w.task) : { d: "" };
@@ -10596,6 +10600,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           return end("done", { summary: lastSaid || "asked the owner to allow the webhook " + w.name });
         }
         webhookAdds.push({ id: hook, ...w });
+        mine.push({ id: hook, ...w, url });
         emit({ type: "result", id: c.id, code: 0, output: "Set up “" + w.name + "”: it starts when " + url + " is called.", label: "Set up the webhook “" + w.name + "”" });
         emit({ type: "hook", id: hook, name: w.name, task: w.task.slice(0, 300), url });
         reply("kept (the owner's settings allow webhooks): “" + w.name + "” starts whenever its address is called: " + url + ". The owner gets the address and its key on a card in the chat (you never see the key). Tell them to paste both into the service that should call it: the address, and the key as the header Authorization: Bearer <key>; for a GitHub webhook, the address as the Payload URL, content type application/json, and the key as the Secret.");
@@ -10683,7 +10688,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // is taken off when the turn ends (stopping costs nothing, so it needs no OK).
         const args = c.args || {};
         const act = ["add", "list", "remove", "edit", "pause", "resume"].includes(args.action) ? args.action : "";
-        const mine = (Array.isArray(schedules) ? schedules : []).filter((x) => x && typeof x.id === "string" && x.id);
+        const mine = (schedNow = schedNow || (Array.isArray(schedules) ? schedules : []).filter((x) => x && typeof x.id === "string" && x.id).map((x) => ({ ...x })));
+        const keepNew = (spec) => { scheduleAdds.push(spec); mine.push({ ...shownSchedule({ ...spec, next: nextRun(spec, now()) }), id: "new" + ++schedNew, spec, ...(Number.isFinite(spec.once) ? { self: true } : {}) }); };
         const wake = act === "add" && ((args.in_minutes !== undefined && args.in_minutes !== null && args.in_minutes !== "") || !!args.at);
         emit({ type: "bash", id: c.id, tool: "schedule", verb: wake ? "Will come back" : act === "add" ? "Scheduled" : act === "remove" ? "Stopped" : act === "edit" ? "Changed a schedule" : act === "pause" ? "Paused a schedule" : act === "resume" ? "Resumed a schedule" : "Looked at schedules", command: act === "add" ? plain(String(args.name || "")).slice(0, 80) : ["remove", "edit", "pause", "resume"].includes(act) ? plain(String(args.id || "")).slice(0, 40) : "" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
@@ -10694,7 +10700,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const it = mine.find((x) => x.id === String(args.id || ""));
           if (!it) { no("error: no schedule has that id (schedule list shows them)"); continue; }
           if (act === "resume" && (it.once ? perms.wake : perms.schedule) === "deny") { no("not done: the owner's settings never allow " + (it.once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
+          if (it.spec) { no("error: that one is kept when your turn ends: remove it instead, or pause it in a later message"); continue; }
           schedulePauses.push({ id: it.id, paused: act === "pause" });
+          if (act === "pause") it.paused = true; else delete it.paused;
           const m = act === "pause" ? "paused: “" + it.name + "” won't run until it is resumed" : "resumed: “" + it.name + "” runs again from now on (" + it.when + ")";
           emit({ type: "result", id: c.id, code: 0, output: m, label: (act === "pause" ? "Paused “" : "Resumed “") + plain(it.name).slice(0, 60) + "”" });
           reply(m);
@@ -10705,27 +10713,31 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (act === "edit") {
           const it = mine.find((x) => x.id === String(args.id || ""));
           if (!it) { no("error: no schedule has that id (schedule list shows them)"); continue; }
+          if (it.spec) { no("error: that one is kept when your turn ends: remove it and add it again as it should be"); continue; }
           const given = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined && v !== null && v !== ""));
-          const timing = ["every", "time", "days", "day", "hours", "until", "at", "in_minutes"].some((k) => k in given);
+          const timing = ["every", "time", "days", "day", "hours", "until", "at", "in_minutes"].some((k) => k in given) || (typeof given.time_zone === "string" && given.time_zone.trim() !== it.tz);
           // ONLY A NEW TIME, OR NEW DAYS (live test, 2026-11-10: "make it 8:00 AM instead" came as a time alone): the rest
           // of when it repeats is kept from the schedule as it is.
-          const kept = timing && !("every" in given) && !("at" in given) && !("in_minutes" in given) && it.every ? { every: it.every, ...(it.time ? { time: it.time } : {}), ...(Array.isArray(it.days) ? { days: it.days } : {}), ...(Number.isInteger(it.day) ? { day: it.day } : {}), ...(Number.isInteger(it.hours) ? { hours: it.hours } : {}) } : {};
+          const when = whenKept(it, given), wrong = timing ? notUsed(when) : "";
+          if (wrong) { no("error: " + wrong); continue; }
           let words, spec = null;
           try {
             words = checkSchedule({ name: args.name || it.name, task: args.task || it.task, time_zone: it.tz || args.time_zone, in_minutes: 5 }, now());
-            if (timing) spec = checkSchedule({ ...kept, ...given, name: words.name, task: words.task, time_zone: args.time_zone || it.tz }, now());
+            if (timing) spec = checkSchedule({ ...when, name: words.name, task: words.task, time_zone: args.time_zone || it.tz }, now());
           } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
           if (!timing && words.name === it.name && words.task === it.task) { no("error: give what changes: name, task, or the whole when (as for add)"); continue; }
           const once = spec ? Number.isFinite(spec.once) : it.once === true;
           const mode = once ? perms.wake : perms.schedule;
           if (mode === "deny") { no("not done: the owner's settings never allow " + (once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
-          const change = { id: it.id, name: words.name, task: words.task, ...(spec ? { spec } : {}) };
+          const change = { id: it.id, name: given.name ? words.name : "", task: given.task ? words.task : "", ...(spec ? { spec } : {}) };
           const step = "Change “" + it.name + "”" + [spec ? " to run " + whenWords(spec) : "", words.name !== it.name ? " (now named “" + words.name + "”)" : "", words.task !== it.task ? " with a new task" : ""].join("");
           // (Whether it asks is its own row's: Change or remove schedules, looked at above.)
           const looked = toolMode(c) === "ask" ? { d: "ask", why: "" } : once ? { d: "allow" } : await automationCheck(step, words.task);
           if (looked.d === "deny") { no("not done: the check stopped this change (" + looked.why + "). Don't change it another way; tell the owner."); continue; }
           if (looked.d === "allow") {
             scheduleEdits.push(change);
+            const next = spec && nextRun(spec, now()), { id, other, paused, self } = it;
+            mine[mine.indexOf(it)] = spec ? { ...shownSchedule({ ...spec, id, next }), ...(other ? { other } : {}), ...(paused ? { paused } : {}), ...(self && once ? { self } : {}), name: words.name, task: words.task } : { ...it, name: words.name, task: words.task };
             emit({ type: "result", id: c.id, code: 0, output: step, label: step });
             reply("changed (the owner's settings allow it): " + step + ". Tell the owner in a line.");
             continue;
@@ -10738,19 +10750,25 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           approvalRequest = { id, kind: "schedule", edit: change, step, site: "", url: "" };
           return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
         }
-        if (act === "list") { const out = mine.length ? mine.map(scheduleLine).join("\n") : "no schedules yet"; emit({ type: "result", id: c.id, code: 0, output: out }); reply(out); continue; }
+        if (act === "list") {
+          const one = args.id ? mine.find((x) => x.id === String(args.id)) : null;
+          if (args.id && !one) { no("error: no schedule has that id (schedule list shows them)"); continue; }
+          const out = one ? scheduleLine(one, 3000) : mine.length ? mine.map((x) => scheduleLine(x)).join("\n") : "no schedules yet"; emit({ type: "result", id: c.id, code: 0, output: out }); reply(out); continue; }
         if (act === "remove") {
           const it = mine.find((x) => x.id === String(args.id || ""));
           if (!it) { no("error: no schedule has that id (schedule list shows them)"); continue; }
-          if (!scheduleRemovals.includes(it.id)) scheduleRemovals.push(it.id);
+          if (it.spec) scheduleAdds.splice(scheduleAdds.indexOf(it.spec), 1); else scheduleRemovals.push(it.id);
+          mine.splice(mine.indexOf(it), 1);
           const m = "stopped: " + it.name + " (" + it.when + "); it will not run again";
           emit({ type: "result", id: c.id, code: 0, output: m, label: "Stopped “" + plain(it.name).slice(0, 60) + "”" });
           reply(m);
           continue;
         }
         let spec;
+        { const wrong = notUsed(args); if (wrong) { no("error: " + wrong); continue; } }
         try { spec = checkSchedule(args, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
-        if (mine.filter((x) => !x.other && !scheduleRemovals.includes(x.id)).length + scheduleAdds.length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
+        if (mine.filter((x) => !x.other).length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
+        { const same = mine.find((x) => !x.other && !x.paused && (x.spec || !x.once) && x.task === spec.task && x.when === whenWords(spec)); if (same) { no("error: you have that one already (" + same.id + ", “" + same.name + "”): nothing was added"); continue; } }
         const first = nextRun(spec, now());
         if (first === null) { no("error: that schedule would never run (its last day has passed)"); continue; }
         // The owner's settings (2026-11-09): wake-ups and repeating schedules are each Always allow, Ask or Deny.
@@ -10761,9 +10779,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           // continue"): kept with no card, at least WAKE_MIN_MINUTES ahead, at most WAKEUPS_MAX waiting.
           if (first - now() < WAKE_MIN_MINUTES * 60_000 - 1000) { no("error: come back at least " + WAKE_MIN_MINUTES + " minutes from now"); continue; }
           // (Its own ones: a one-time job the owner OKed, or another Mate's wake-up, is not one of them.)
-          const waiting = mine.filter((x) => x.once === true && x.self === true && !x.other && !scheduleRemovals.includes(x.id)).length + scheduleAdds.filter((x) => Number.isFinite(x.once)).length;
+          const waiting = mine.filter((x) => x.once === true && x.self === true && !x.other).length;
           if (waiting >= WAKEUPS_MAX) { no("error: you have " + WAKEUPS_MAX + " wake-ups waiting already: let one run first, or stop one (schedule list shows them)"); continue; }
-          scheduleAdds.push(spec);
+          keepNew(spec);
           const at = whenLocal(first, spec.tz);
           emit({ type: "result", id: c.id, code: 0, output: "Coming back " + at + " (" + spec.tz + "): " + spec.task.slice(0, 300), label: "Will come back " + at.replace(", ", " at ") + ": " + spec.name });
           reply("kept (no card needed): at " + at + " (" + spec.tz + ") a message with this task comes to you, and you work on it on your own. Say in your answer when you will be back.");
@@ -10774,7 +10792,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (!Number.isFinite(spec.once) && mode === "allow" && looked.d === "allow") {
           // A REPEATING SCHEDULE THE OWNER'S SETTINGS ALLOW: kept with no card (the testing default, 2026-11-09), once the
           // check finds it is what the owner asked for (the docs, 2026-11-10).
-          scheduleAdds.push(spec);
+          keepNew(spec);
           emit({ type: "result", id: c.id, code: 0, output: "Scheduled: " + whenWords(spec) + ". First run: " + whenLocal(first, spec.tz) + ".", label: "Scheduled “" + spec.name + "” " + whenWords(spec) });
           reply("kept (the owner's settings allow repeating schedules): “" + spec.name + "” runs " + whenWords(spec) + ", first on " + whenLocal(first, spec.tz) + ". Tell the owner, and that they can ask you to stop it any time.");
           continue;
