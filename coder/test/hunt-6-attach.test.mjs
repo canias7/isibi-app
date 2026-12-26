@@ -6,6 +6,7 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { isAppPath } from "../src/coder-page.mjs";
+import { mentionedPaths } from "../container/coder-text.mjs";
 
 const require = createRequire(import.meta.url);
 let chromium = null;
@@ -21,7 +22,7 @@ const BRIDGE = `(() => { window.__hold = 0; const real = FileReader.prototype.re
   window.gofartherDesktop = { local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin' }), recent: async () => [{ path: '${SHOP}', label: '~/projects/shop', name: 'shop', trusted: true }],
     choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }),
     signin: async () => ({ ok: true, computerId: '${CID}' }), start: async () => ({ ok: true }), stop: async () => ({ ok: true, stopped: true }),
-    call: async (o) => (o.path.startsWith('/state') ? { status: 200, body: { running: false, events: [], next: 0 } } : { status: 200, body: { ok: true } }) } }; })();`;
+    call: async (o) => (o.path.startsWith('/state?files=1') ? { status: 200, body: { ok: true, files: ['src/cart.js', 'docs/cart design.md', 'レポート.md'] } } : o.path.startsWith('/state') ? { status: 200, body: { running: false, events: [], next: 0 } } : { status: 200, body: { ok: true } }) } }; })();`;
 const chat = (id, title) => ({ id, name: "shop", repo: "", title, base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: SHOP, mode: "default", turn: 1, at: Date.now(), status: "idle" });
 const CHATS = [chat("local-shop1", "Fix the cart"), chat("local-shop2", "Write the tests")];
 
@@ -105,6 +106,23 @@ test("a message's files are 300 MB together at most in a local chat, said before
     await p.evaluate(() => { const dt = new DataTransfer(), l = Array.from({ length: 13 }, (_, i) => { const f = new File(["x"], "f" + i + ".zip", { type: "application/zip" }); Object.defineProperty(f, "size", { value: 25 * 1048576 }); return f; }); const e = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }); Object.defineProperty(e, "clipboardData", { value: { files: l, getData: () => "" } }); document.querySelector("#cdIn").dispatchEvent(e); });
     await p.waitForFunction(() => document.body.textContent.includes("Files with one message can be 300 MB together."));
     assert.equal(await p.locator("#cdForm .cd-file-chip:not(.is-up)").count(), 12);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("@ picks a file with a space or other letters in its name, in quotes where they are needed, and marks the whole of it", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser);
+    await p.click("#cdIn"); await p.keyboard.type("See @design");
+    await p.waitForSelector('.cd-mention [data-file="docs/cart design.md"]'); await p.keyboard.press("Enter");
+    assert.equal(await p.inputValue("#cdIn"), 'See @"docs/cart design.md" ');
+    await p.keyboard.type("and @レポ");
+    await p.waitForSelector('.cd-mention [data-file="レポート.md"]'); await p.keyboard.press("Enter");
+    const said = await p.inputValue("#cdIn");
+    assert.deepEqual(mentionedPaths(said), ["docs/cart design.md", "レポート.md"]);
+    assert.deepEqual(await p.$$eval(".cd-in-hl mark", (m) => m.map((x) => x.textContent))
+      .then((l) => l[0]), '@"docs/cart design.md"');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
