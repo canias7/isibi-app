@@ -163,22 +163,23 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls .cd-compose:focus-within { border-color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-compose > * { order: 2; }
 #gfGloopyApp.gls .cd-compose > .cd-boxatt { order: 0; flex: 1 0 100%; }
-/* (What goes with the message, there and in a group's box: square tiles in one row that moves sideways. A picture fills its tile; a file
+/* (What goes with the message, there, in Coder's box and in a group's: square tiles in one row that moves sideways. A picture fills its tile; a file
    has its icon and, under it, its name; a ring turns while it is on its way. 2026-12-26.) */
-#gfGloopyApp.gls .cd-boxatt, .mg-files.mg-files:not(:empty) { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; margin: -2px -4px 4px; padding: 0; overflow: auto hidden; overscroll-behavior-x: contain; border-radius: 18px; scrollbar-width: thin; scrollbar-color: var(--gl-rl) transparent; }
-#gfGloopyApp.gls .cd-boxatt { flex: 1 0 calc(100% + 8px); max-width: calc(100% + 8px); } .mg-files.mg-files:not(:empty) { flex: 1 0 calc(100% + 8px); max-width: calc(100% + 8px); }
-@media (pointer: coarse) { #gfGloopyApp.gls .cd-boxatt, .mg-files.mg-files { scrollbar-width: none; } }
-#gfGloopyApp.gls .cd-boxatt :is(.cd-pics, .cd-attach-list) { display: contents; }
-#gfGloopyApp.gls .cd-boxatt :is(.cd-pic, .cd-file-chip), .mg-files.mg-files > span { position: relative; flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; width: 84px; height: 84px; max-width: none; padding: 10px; border: 0; border-radius: 18px; background: var(--gl-it); color: var(--gl-tx); box-shadow: none; transform: none; opacity: 1; overflow: hidden; white-space: normal; text-align: left; }
-#gfGloopyApp.gls .cd-boxatt .cd-pic, .mg-files.mg-files > .is-pic { padding: 0; }
-#gfGloopyApp.gls .cd-boxatt .cd-pic img, .mg-files > .is-pic img { display: block; width: 84px; height: 84px; border-radius: 0; object-fit: cover; }
-#gfGloopyApp.gls .cd-boxatt .cd-file-chip > svg, .mg-files > span > svg { flex: none; width: 19px; height: 19px; color: var(--gl-tx); }
-#gfGloopyApp.gls .cd-boxatt .cd-file-n, .mg-files > span > em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; font: 500 12.5px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; }
-#gfGloopyApp.gls .cd-boxatt .cd-file-chip small { display: none; }
-#gfGloopyApp.gls .cd-boxatt :is(.cd-pic, .cd-file-chip) > button, .mg-files.mg-files button { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: #1e1e1e; color: #fff; font: 17px/1 system-ui, sans-serif; box-shadow: none; cursor: pointer; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt, .mg-files.mg-files:not(:empty) { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; margin: -2px -4px 4px; padding: 0; overflow: auto hidden; overscroll-behavior-x: contain; border-radius: 18px; scrollbar-width: thin; scrollbar-color: var(--gl-rl) transparent; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt { flex: 1 0 calc(100% + 8px); max-width: calc(100% + 8px); } .mg-files.mg-files:not(:empty) { flex: 1 0 calc(100% + 8px); max-width: calc(100% + 8px); }
+@media (pointer: coarse) { :is(#gfGloopyApp.gls, #gfApp) .cd-boxatt, .mg-files.mg-files { scrollbar-width: none; } }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt :is(.cd-pics, .cd-attach-list) { display: contents; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt :is(.cd-pic, .cd-file-chip), .mg-files.mg-files > span { position: relative; flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; width: 84px; height: 84px; max-width: none; padding: 10px; border: 0; border-radius: 18px; background: var(--gl-it); color: var(--gl-tx); box-shadow: none; transform: none; opacity: 1; overflow: hidden; white-space: normal; text-align: left; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt .cd-pic, .mg-files.mg-files > .is-pic { padding: 0; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt .cd-pic img, .mg-files > .is-pic img { display: block; width: 84px; height: 84px; border-radius: 0; object-fit: cover; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt .cd-file-chip > svg, .mg-files > span > svg { flex: none; width: 19px; height: 19px; color: var(--gl-tx); }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt .cd-file-n, .mg-files > span > em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; font: 500 12.5px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt .cd-file-chip small { display: none; }
+#gfApp .cd-boxatt .cd-ext { font-style: normal; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt :is(.cd-pic, .cd-file-chip) > button, .mg-files.mg-files button { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: #1e1e1e; color: #fff; font: 17px/1 system-ui, sans-serif; box-shadow: none; cursor: pointer; }
 /* (Easy to press with a finger.) */
-#gfGloopyApp.gls .cd-boxatt :is(.cd-pic, .cd-file-chip) > button::before, .mg-files button::before { content: ""; position: absolute; inset: -6px -6px -10px -10px; }
-#gfGloopyApp.gls .cd-boxatt .cd-file-chip.is-up::after, .mg-files > .is-up::after { content: ""; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; box-sizing: border-box; border: 2.500px solid var(--gl-rl); border-top-color: var(--gl-tx); border-radius: 50%; animation: gls-turn .8s linear infinite; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt :is(.cd-pic, .cd-file-chip) > button::before, .mg-files button::before { content: ""; position: absolute; inset: -6px -6px -10px -10px; }
+:is(#gfGloopyApp.gls, #gfApp) .cd-boxatt .cd-file-chip.is-up::after, .mg-files > .is-up::after { content: ""; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; box-sizing: border-box; border: 2.500px solid var(--gl-rl); border-top-color: var(--gl-tx); border-radius: 50%; animation: gls-turn .8s linear infinite; }
 .mg-files.mg-files > .is-up button { display: none; }
 @keyframes gls-turn { to { transform: rotate(1turn); } }
 #gfGloopyApp.gls .cd-compose > .cd-attach { order: 1; position: static; width: 32px; height: 32px; padding: 0; margin: 0; display: grid; place-items: center; border: 0; background: none; color: var(--gl-dm); }

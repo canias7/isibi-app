@@ -1,4 +1,4 @@
-// THE + IN A MATE'S CHAT BOX, AND IN A GROUP'S (2026-12-26): a small menu over it with Camera, Photos and Files; each opens the
+// THE + IN A CHAT BOX: A MATE'S, A GROUP'S AND CODER'S (2026-12-26): a small menu over it with Camera, Photos and Files; each opens the
 // device's own picker for it. Camera is there on phones and tablets only: a computer's file window has none.
 (function () {
   'use strict';
@@ -20,7 +20,9 @@
     if (!menu) return; if (!from.isConnected) return close();
     const p = menu.firstChild, at = from.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
     p.style.left = Math.max(12, Math.min(at.left - 6, innerWidth - w - 12)) + 'px';
-    p.style.top = Math.max(12, at.top - h - 12) + 'px';
+    // (Coder's box has its words above the +: the menu opens above the box and the running tasks' line, not on them.)
+    const box = from.closest('#gfApp .cd-compose'), line = box && document.querySelector('#gfApp .cd-bglink'), top = Math.min(at.top, ...[box, line].map((e) => (e ? e.getBoundingClientRect() : null)).filter((r) => r && r.height).map((r) => r.top));
+    p.style.top = Math.max(12, top - h - (box ? 6 : 12)) + 'px';
   }
   // (The input keeps its own list of kinds; each row changes it for its one press. An iPhone asked for pictures and files together
   // shows a menu of its own, so Files there asks for no pictures: its Photos row has those.)

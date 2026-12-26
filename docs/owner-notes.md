@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: The same + and tiles in Coder's chat box (not live yet)
+
+- **The + in Coder's box** opens the same small menu as in a Mate's: Camera, Photos and Files on a phone, Photos and Files on a computer. It opens above the box and the running tasks' line.
+- **What is picked shows as the same square tiles** in one row: photos, files and a long paste. In Coder a file keeps its ending, because `checkout.ts` and `checkout.css` are two files.
+- Android's own second menu is gone from Coder's box too.
+- The last full test run ended: 4 failures, all put right already.
+
 ## 2026-12-26: The + in a Mate's chat box, and how photos and files look there (not live yet)
 
 The + opens a small menu over the box: Camera, Photos and Files, each with its icon. Computers show Photos and Files, because their file window has no camera. It is the same in a group chat.

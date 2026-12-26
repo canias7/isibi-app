@@ -9538,8 +9538,8 @@
   // file said "1 KB".)
   const sizeWords = (n) => { n = Math.max(0, Number(n) || 0); return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n < 1024 ? n + ' B' : n < 10240 ? (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB' : Math.round(n / 1024) + ' KB'; };
   const readB64 = (f) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
-  // (Mate's row of tiles moves sideways: the one just added is brought into view.)
-  const boxSee = (q) => { const l = GLOOPY && S.root ? S.root.querySelectorAll('.cd-boxatt ' + q) : [], row = l.length && l[0].closest('.cd-boxatt'); if (row) row.scrollLeft += l[l.length - 1].getBoundingClientRect().right - row.getBoundingClientRect().right; };
+  // (The row of tiles moves sideways: the one just added is brought into view.)
+  const boxSee = (q) => { const l = S.root ? S.root.querySelectorAll('.cd-boxatt ' + q) : [], row = l.length && l[0].closest('.cd-boxatt'); if (row) row.scrollLeft += l[l.length - 1].getBoundingClientRect().right - row.getBoundingClientRect().right; };
   async function addFiles(files) {
     // (THE CHAT THE FILES WERE ATTACHED IN, R3: with another chat opened while they are read, they all land in their own chat's
     // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft. It was asked again for
@@ -9580,12 +9580,12 @@
   const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|ya?ml|html?|css|m?js|cjs|ts|tsx|jsx|py|rb|go|rs|java|c|h|cpp|sh|log|ini|toml|env|sql|ics|vcf|ipynb)$/i;
   // What a chip says under its name: a PDF's pages when known, else its size.
   const chipSub = (f) => (f.up ? 'attaching…' : isPdf(f) && f.pages ? f.pages + ' page' + (f.pages > 1 ? 's' : '') : sizeWords(Number(f.size) || 0));
-  const chipIcon = (f) => (isPdf(f) && !GLOOPY ? '<b class="cd-pdf-tag">PDF</b>' : ICON.doc);
+  const chipIcon = () => ICON.doc;
   const PASTE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
   function attachHTML() {
     const files = S.attach || [], pastes = S.pastes || [];
     if (!files.length && !pastes.length) return '';
-    return '<div class="cd-attach-list">' + files.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '"' + (f.up ? '' : ' data-peek="file:' + i + '" data-tip="Show ' + esc(f.name) + '"') + '>' + chipIcon(f) + '<span class="cd-file-n">' + esc(GLOOPY ? f.name.replace(/(.)\.[A-Za-z0-9]{1,8}$/, '$1') : f.name) + '</span><small>' + chipSub(f) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') +
+    return '<div class="cd-attach-list">' + files.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '"' + (f.up ? '' : ' data-peek="file:' + i + '" data-tip="Show ' + esc(f.name) + '"') + '>' + chipIcon(f) + '<span class="cd-file-n">' + (GLOOPY ? esc(f.name.replace(/(.)\.[A-Za-z0-9]{1,8}$/, '$1')) : esc(f.name).replace(/(.)(\.[A-Za-z0-9]{1,8})$/, '$1<wbr><i class="cd-ext">$2</i>')) + '</span><small>' + chipSub(f) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') +
       pastes.map((x, i) => '<span class="cd-file-chip cd-paste-chip" data-peek="paste:' + i + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">' + esc(x.label || 'Pasted text') + '</span><small>' + x.lines + ' line' + (x.lines > 1 ? 's' : '') + '</small><button type="button" data-unpaste="' + i + '" aria-label="Remove the pasted text">×</button></span>').join('') + '</div>';
   }
   function boxAttHTML() { const h = picsHTML() + attachHTML(); return h ? '<div class="cd-boxatt">' + h + '</div>' : ''; }
@@ -21214,7 +21214,7 @@
     // (A click away saves; a redraw that replaces the box, e.g. while Coder works, is not a click away: the old box is gone then.)
     on('#cdTitleIn', 'blur', (e) => { const el = e.currentTarget; setTimeout(() => { if (el.isConnected && document.activeElement !== el) saveTitle(el.value); }, 0); });
     const pickFile = () => { if (S.glOff) return GL.offSay(); const f = root.querySelector('#cdFile'); if (f) f.click(); };
-    on('#cdAttach', 'click', (e) => { if (GLOOPY && window.gfPlus && !S.glOff) window.gfPlus.open(e.currentTarget, () => root.querySelector('#cdFile')); else pickFile(); });
+    on('#cdAttach', 'click', (e) => { if (window.gfPlus && !S.glOff) window.gfPlus.open(e.currentTarget, () => root.querySelector('#cdFile')); else pickFile(); });
     on('#cdDirChip', 'click', (e) => {
       e.stopPropagation(); S.dirMenu = !S.dirMenu; draw();
       if (S.dirMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdDirMenu, #cdDirChip')) return; document.removeEventListener('click', off, true); if (S.dirMenu) { S.dirMenu = false; draw(); } }; document.addEventListener('click', off, true); }

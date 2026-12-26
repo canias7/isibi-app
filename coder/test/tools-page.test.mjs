@@ -233,18 +233,27 @@ test("pages save on change, with no Done button; Tools shows a short Saved note 
   } finally { await browser.close(); }
 });
 
-test("the + opens the file picker straight away: no menu, no Connectors item; no Connectors chip under the box (owner, 2026-12-13)", { skip: !chromium && "playwright not installed" }, async () => {
+test("the + opens Photos and Files, no Connectors item; what is picked shows as square tiles; no Connectors chip under the box (owner, 2026-12-13)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const conns = { connectors: [{ id: "notion", name: "Notion", on: true, tools: [] }] };
-    const { page, errors } = await open(browser, { choices: {}, posts: [] }, { scale: 2, extra: { "GET /api/coder/projects/c1/connectors": conns } });
+    const { page, errors } = await open(browser, { choices: {}, posts: [] }, { scale: 2, extra: { "GET /api/coder/projects/c1/connectors": conns, "PUT /api/coder/projects/c1/files": { ok: true, file: { id: "f1", name: "index.ts", size: 1 } } } });
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector("#cdAttach");
     assert.equal(await page.$("#cdConnChip"), null);
+    // (The + opens Photos and Files, 2026-12-26: plus-menu.js.)
+    await page.click("#cdAttach"); assert.deepEqual((await page.$$eval(".plus-menu button", (b) => b.map((x) => x.textContent.trim()))), ["Photos", "Files"]);
     const fc = page.waitForEvent("filechooser", { timeout: 5000 });
-    await page.click("#cdAttach");
+    await page.click('.plus-menu [data-k="files"]');
     const chooser = await fc;
     assert.equal(chooser.isMultiple(), true, "several files at once");
+    // (What is picked: square tiles in one row, the ending kept: index.ts and index.css are two files. 2026-12-26.)
+    await chooser.setFiles([{ name: "index.ts", mimeType: "text/plain", buffer: Buffer.from("1") }, { name: "index.css", mimeType: "text/css", buffer: Buffer.from("a{}") }]);
+    await page.waitForFunction(() => document.querySelectorAll("#cdForm .cd-file-chip").length === 2);
+    const tiles = await page.$$eval("#cdForm .cd-file-chip", (l) => l.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.top)]; }));
+    assert.deepEqual(tiles.map((t) => t.slice(0, 2)), [[84, 84], [84, 84]]); assert.equal(tiles[0][2], tiles[1][2], "one row");
+    // (The menu opens above the box, not over its words.)
+    await page.click("#cdAttach"); assert.ok(await page.evaluate(() => document.querySelector(".plus-menu").getBoundingClientRect().bottom <= document.querySelector("#cdForm").getBoundingClientRect().top)); await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
     assert.equal(await page.$("#cdAttachMenu, #cdAttachFile, #cdAttachConn"), null, "no one-item menu, no Connectors");
     assert.equal(await page.$$eval("#cdForm button", (b) => b.filter((x) => /Connectors/.test(x.textContent)).length), 0);

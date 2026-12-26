@@ -177,7 +177,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Mate's has neither; ea
     await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfApp #cdPlanSw"), 1, "Coder's Plan switch");
     assert.equal(await shown("#gfApp #cdConnChip"), 0, "no connectors chip under the box (in the 📎 menu since 2026-11-29)");
-    { const fc = page.waitForEvent("filechooser", { timeout: 5000 }); await page.click("#gfApp #cdAttach"); await fc; } assert.equal(await page.$("#gfApp #cdAttachConn, #gfApp #cdAttachMenu"), null, "the + opens the file picker, no Connectors (owner, 2026-12-13)"); await page.click("#gfApp #cdIn");
+    { const fc = page.waitForEvent("filechooser", { timeout: 5000 }); await page.click("#gfApp #cdAttach"); await page.click('.plus-menu [data-k="files"]'); await fc; } assert.equal(await page.$("#gfApp #cdAttachConn, #gfApp #cdAttachMenu"), null, "the + opens Photos and Files (2026-12-26), no Connectors (owner, 2026-12-13)"); await page.click("#gfApp #cdIn");
     await page.evaluate(() => { document.querySelector('.gf-tab[data-agent="gloopy"]').hidden = false; }); /* the tab is hidden while cloud is off (2026-12-03) */ await page.click('.gf-tab[data-agent="gloopy"]');
     await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfGloopyApp #cdPlanSw"), 0, "no mode chip in Mate's chat");

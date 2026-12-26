@@ -86,18 +86,18 @@ test("PA4 a file a chat made: into Downloads on Android with Share beside it, th
   }
 });
 
-test("PA5 attaching on Android asks camera or files first, and the camera's photo lands in the box; the iPhone's own menu does it there", skip, async () => {
+test("PA5 the + on a phone opens Camera, Photos and Files, and the camera's photo lands in the box; no second menu on Android or iPhone", skip, async () => {
   const a = await app(), { p } = a, png = { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") };
-  await p.waitForSelector("#cdAttach"); await p.click("#cdAttach"); await p.waitForSelector(".gf-ph-ask");
+  await p.waitForSelector("#cdAttach"); await p.click("#cdAttach"); await p.waitForSelector(".plus-menu"); assert.equal(await p.locator(".gf-ph-ask").count(), 0);
   assert.deepEqual((await misfits(p)).out, []);
-  await p.evaluate(() => window.gfPhone.back()); assert.equal(await p.locator(".gf-ph-ask").count(), 0, "the back button closes it");
-  await p.click("#cdAttach"); const [f] = await Promise.all([p.waitForEvent("filechooser"), p.click('.gf-ph-ask [data-k="camera"]')]);
+  await p.evaluate(() => window.gfPhone.back()); assert.equal(await p.locator(".plus-menu").count(), 0, "the back button closes it");
+  await p.click("#cdAttach"); const [f] = await Promise.all([p.waitForEvent("filechooser"), p.click('.plus-menu [data-k="camera"]')]);
   assert.equal(f.isMultiple(), false); assert.deepEqual(await f.element().evaluate((i) => [i.getAttribute("capture"), i.accept]), ["environment", "image/*"]);
   await f.setFiles(png); await p.waitForSelector(".cd-pic, .cd-att, .cd-atts"); await p.waitForTimeout(600);
   assert.deepEqual(await p.evaluate(() => { const i = document.querySelector("#cdFile"); return [i.hasAttribute("capture"), i.multiple]; }), [false, true]);
-  await p.click("#cdAttach"); const [g] = await Promise.all([p.waitForEvent("filechooser"), p.click('.gf-ph-ask [data-k="files"]')]); assert.equal(g.isMultiple(), true);
+  await p.click("#cdAttach"); const [g] = await Promise.all([p.waitForEvent("filechooser"), p.click('.plus-menu [data-k="files"]')]); assert.equal(g.isMultiple(), true);
   assert.deepEqual(a.errors, []); await a.ctx.close();
-  const i = await app({ ios: true }); await i.p.waitForSelector("#cdAttach"); await Promise.all([i.p.waitForEvent("filechooser"), i.p.click("#cdAttach")]); assert.equal(await i.p.locator(".gf-ph-ask").count(), 0); await i.ctx.close();
+  const i = await app({ ios: true }); await i.p.waitForSelector("#cdAttach"); await i.p.click("#cdAttach"); await Promise.all([i.p.waitForEvent("filechooser"), i.p.click('.plus-menu [data-k="files"]')]); assert.equal(await i.p.locator(".gf-ph-ask").count(), 0); await i.ctx.close();
 });
 
 test("PA6 Android's back button closes one thing at a time, then leaves the app in the background; it never stops a job", skip, async () => {

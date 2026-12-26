@@ -16,7 +16,7 @@ walk("MTP1 a file still going up when another Mate is opened stays with its own;
   await p.setInputFiles("#gfGloopyApp #cdFile", file("trip plan 😀.txt")); await p.waitForSelector("#gfGloopyApp .cd-file-chip.is-up");
   await p.click('.gls-bot:has-text("Rosa")'); await p.waitForFunction(() => document.querySelector(".gls-me b").textContent === "Rosa"); assert.deepEqual(await chips(p), []);
   free(); await p.waitForResponse((q) => q.request().method() === "PUT" && /\/files$/.test(q.url())); await p.waitForTimeout(500); assert.deepEqual(await chips(p), [], "not in Rosa's box");
-  await p.click('.gls-bot:has-text("Leo")'); await rest(p, 1); assert.match((await chips(p))[0], /trip plan 😀\.txt/); await shot(p, "mtp1-chip");
+  await p.click('.gls-bot:has-text("Leo")'); await rest(p, 1); assert.match((await chips(p))[0], /trip plan 😀(?!\.txt)/); await shot(p, "mtp1-chip");
   // One over the most of a message, and one too big.
   await p.setInputFiles("#gfGloopyApp #cdFile", [file("big.txt", 25 * 1048576 + 1)]); await x.see("big.txt is over 25 MB.");
   await p.setInputFiles("#gfGloopyApp #cdFile", Array.from({ length: 20 }, (_, i) => file("doc " + i + ".txt"))); await x.see("At most 20 files with one message."); await rest(p, 20); await shot(p, "mtp1-twenty");
