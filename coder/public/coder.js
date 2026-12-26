@@ -232,6 +232,9 @@
       try { if (location.pathname + location.search !== from) history[PH() ? 'replaceState' : 'pushState'](null, '', from); } catch (e) {}
       const h = P.hash(); if (!h && PH()) PH().pageClosed(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); if (h === 'messages' && PH()) PH().pageClosed(true);
     };
+    /** What the open page holds that is not saved, or null (mate-skills.js): `ask(text)` asks the person, → true to leave without it; `drop()`
+     *  lets it go; `hush()` takes the question away. For what leaves the page by itself: the app's place, a team, another account. */
+    P.unsaved = () => (P.cur && P.cur.unsaved && P.cur.unsaved()) || null;
     P.isSet = isSet;
     P.setKeys = SET_KEYS;
     // (A second page under the open one: Permissions holds its lists, then the Rules.)

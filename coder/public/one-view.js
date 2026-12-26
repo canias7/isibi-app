@@ -48,9 +48,19 @@
     tellSquares();
   }
   const shutPage = () => { if (window.CoderPage && window.CoderPage.cur) { if (window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(); } };
+  // (The app itself changes the place: a chat's notification, coming back from Screen control. With something unsaved on the page that
+  //  would close, the person is asked first; the last place asked for is the one that counts, and staying tells the app so.)
+  let held = '';
+  function hold(id, u) {
+    const first = !held; held = id; if (!first) return;
+    u.ask().then((y) => { const to = held; held = ''; if (!to) return; if (y) { u.drop(); show(to); } else Promise.resolve(one.go(now)).catch(() => {}); });
+  }
   /** The window shows this place. */
   function show(id) {
     const p = known(id); if (!p || p.away) return;
+    const G = window.CoderPage, u = (id !== now || held) && G && G.unsaved ? G.unsaved() : null;
+    if (u && id !== now) return hold(id, u);
+    if (held) { held = ''; if (u) u.hush(); } // (back where the person is: nothing to ask any more)
     if (id === now) { if (id === 'assistant' && !gloopy) gloopyLook(); return; } // (pressed again: it may be there by now)
     if (!sided(p) || gloopy) shutPage(); // (a page or Settings open over Coder closes, as going to another chat does)
     now = id; draw();

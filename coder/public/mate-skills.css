@@ -79,6 +79,8 @@ html.ph .mks-top { padding: 4px; } html.ph .mks-top button { font-size: 14.5px; 
 .mks-c { display: block; margin: 5px 4px 0; text-align: end; font-size: 12.5px; color: var(--mks-d); } .mks-c[hidden] { display: none; } .mks-c.is-bad { color: var(--mks-red); }
 .mks-files.is-edit { gap: 14px 30px; } .mks-fl { display: contents; }
 .mks-fx { position: absolute; left: 21px; top: -7px; display: grid; place-items: center; box-sizing: content-box; width: 19px; height: 19px; padding: 0; border: 2px solid var(--mks-pg); border-radius: 50%; background: var(--mks-k); } :is(.mks-body, .mks-box) .mks-fx { color: var(--mks-kt); } .mks-fx::before { content: ''; position: absolute; inset: -9px; } .mks-box .mks-fx { border-color: var(--mks-bx); }
+/* Files held over it, about to be dropped. */
+.mks-drop { outline: 2px dashed var(--mks-da); outline-offset: 8px; } .mks-box.mks-drop { outline-offset: -8px; } .mks-body .mks-drop { border-radius: 18px; } .mks-drop .mks-af { border-color: var(--mks-t); }
 .mks-body .mks-af > .mks-fi { box-sizing: border-box; border: 1.5px dashed var(--mks-da); background: none; }
 .mks-end { display: flex; justify-content: flex-end; gap: 9px; margin-top: 22px; } .mks-gap { flex: 1; }
 

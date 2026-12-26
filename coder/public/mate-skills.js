@@ -32,7 +32,7 @@
   };
   const phone = () => !!(window.gfPhoneUI && window.gfPhoneUI.on());
   const long = (t) => [...String(t || '')].length, com = (n) => Number(n).toLocaleString('en-US');
-  const why = (r, or) => (r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Coder (?=could not be reached)/, 'Mate ')) || or || 'That did not work. Try again.';
+  const why = (r, or) => (r && r.status === 401 ? 'You are not signed in to this account any more. Copy what you want to keep before you leave.' : r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Coder (?=could not be reached)/, 'Mate ')) || or || 'That did not work. Try again.';
   const mb = (n) => (n < 1024 ? num(n) + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (Math.ceil(n / 104857.6) / 10) + ' MB');
   const quoted = (t) => '“\u2068' + t + '\u2069”'; // (kept apart from the sentence, whichever way it is written)
 
@@ -72,8 +72,8 @@
   /** A question whose answer no longer matters goes, as if it was answered no. */
   const hush = () => [...open].forEach((L) => { if (L.box.getAttribute('role') === 'alertdialog') L.close(true); });
   let toastT = 0;
-  /** A word at the bottom, for two seconds. */
-  function toast(t) { D.querySelectorAll('.mks-toast').forEach((x) => x.remove()); const e = D.createElement('div'); e.className = 'mks-toast'; e.setAttribute('role', 'status'); D.body.append(e); e.innerHTML = svg(I.ok, 17, 2.2) + '<span>' + esc(t) + '</span>'; clearTimeout(toastT); toastT = setTimeout(() => e.remove(), 2000); }
+  /** A word at the bottom, for two seconds; `no`: about something that was not done, a little longer. */
+  function toast(t, no) { D.querySelectorAll('.mks-toast').forEach((x) => x.remove()); const e = D.createElement('div'); e.className = 'mks-toast'; e.setAttribute('role', 'status'); D.body.append(e); e.innerHTML = (no ? '' : svg(I.ok, 17, 2.2)) + '<span>' + esc(t) + '</span>'; clearTimeout(toastT); toastT = setTimeout(() => e.remove(), no ? 5000 : 2000); }
 
   function hub({ X, tab, note }) {
     const P = window.CoderPage, call = (p, i) => X.call('/mate-skills' + p, i), at1 = (id, market) => '/' + (market ? 'market/' : '') + encodeURIComponent(id);
@@ -110,7 +110,9 @@
     const unstep = (to) => { while (late.length && DEEP[late[late.length - 1].at] > to) late.pop(); const n = late.length ? 0 : deep() - going - to; if (n > 0) { skip++; want = to; going += n; history.go(-n); } };
     const same = (a, b) => a.name === b.name && a.when === b.when && a.text === b.text && a.files.map((f) => f.id || f.key).join() === b.files.map((f) => f.id || f.key).join();
     const dirty = () => (pop ? pop.typed() : !!V.edit && !same(V.edit.now, V.edit.was));
-    const leave = () => ask('Leave without saving?', pop ? 'What you typed will be lost.' : 'Your changes will be lost.', 'Leave', 'Keep editing', true);
+    // (One question at a time, whoever asks: its answer goes to all of them.)
+    let asked = null; const leave = (t) => (asked = asked || ask('Leave without saving?', t || (pop ? 'What you typed will be lost.' : 'Your changes will be lost.'), 'Leave', 'Keep editing', true).then((y) => { asked = null; return y; }));
+    cur.unsaved = () => (dirty() ? { ask: leave, drop: forget, hush } : null);
     const forget = () => { hush(); if (V.edit) { V.edit.files.stop(); V.edit = null; } if (pop) { const p = pop; pop = null; p.files.stop(); p.L.close(true); } if (seen) { const L = seen; seen = null; L.close(true); } };
     const mates = (p) => /^\/gloopy(\/|$)/.test(p);
     function popped(e) {
@@ -130,19 +132,35 @@
     // (Whatever else on the page leads away from what is not saved: asked first, then pressed again.)
     let again = false;
     function pressed(e) {
-      const t = e.target; if (again || !t.closest || page.contains(t) || t.closest('.mks-veil, .mks-pick') || !dirty()) return;
-      const b = t.closest('button, a, [role="button"], [data-chat]'); if (!b || b.getAttribute('aria-haspopup') === 'menu') return;
-      e.preventDefault(); e.stopImmediatePropagation(); const own = b.id ? '#' + CSS.escape(b.id) : b.dataset.gl ? '[data-gl="' + CSS.escape(b.dataset.gl) + '"]' : b.dataset.chat ? '[data-chat="' + CSS.escape(b.dataset.chat) + '"]' : '';
-      leave().then((y) => { if (!y) return; if (V.edit && b === arrow) return stopEdit(); forget(); const x = b.isConnected ? b : own && D.querySelector(own); if (x) { again = true; try { x.click(); } finally { again = false; } } });
+      const t = e.target; if (again || !t.closest || page.contains(t) || t.closest('.mks-veil, .mks-pick, .tm-over') || !dirty()) return;
+      // (A team's window asks by itself too: goTo. The account's card: its tabs lead nowhere, and going to a team or to Personal asks by itself, auth.js goTo. It closes under the question.)
+      const card = t.closest('.ac-card, .ac-sheet'); if (card && t.closest('[data-tab], [data-sw^="team:"], [data-sw="own"]')) return;
+      const b = t.closest('button, a, [role="button"], [data-chat]'); if (!b || b.getAttribute('aria-haspopup') === 'menu' || (/^gf(Email|MeAv)$/.test(b.id) && window.gfAccount && !phone())) return; // (the name opens the account's card, over the page)
+      e.preventDefault(); e.stopImmediatePropagation(); if (card && window.gfAccount) window.gfAccount.close(); const own = b.id ? '#' + CSS.escape(b.id) : b.dataset.gl ? '[data-gl="' + CSS.escape(b.dataset.gl) + '"]' : b.dataset.chat ? '[data-chat="' + CSS.escape(b.dataset.chat) + '"]' : '';
+      leave().then((y) => { if (!y) return; if (V.edit && b === arrow) return stopEdit(); forget(); const x = b.isConnected || card ? b : own && D.querySelector(own); if (x) { again = true; try { x.click(); } finally { again = false; } } });
     }
     // (Settings by its keys, Ctrl or Cmd and a comma, leads away as well.)
     const byKeys = (e) => { if (e.key !== ',' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !dirty()) return; e.preventDefault(); e.stopImmediatePropagation(); if (!open.some((L) => L.box.getAttribute('role') === 'alertdialog')) leave().then((y) => { if (y) { forget(); P.open('set'); } }); };
-    const unload = (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } };
+    // (Not in the desktop app: it asks nothing for this, and the window would only refuse to close or to load again.)
+    const unload = (e) => { if (dirty() && !window.gofartherDesktop) { e.preventDefault(); e.returnValue = ''; } };
     const tip = () => $('.mks-rev.is-open'), noTip = () => { const r = tip(); if (r) { r.classList.remove('is-open'); r.querySelector('.mks-i').setAttribute('aria-expanded', 'false'); } };
     const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented || e.isComposing) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); };
     const outside = (e) => { if (V.menu && !(e.target.closest && e.target.closest('.mks-sort'))) shutMenu(); const r = tip(); if (r && !r.contains(e.target)) noTip(); };
     window.addEventListener('popstate', popped, true); window.addEventListener('keydown', byKeys, true); D.addEventListener('click', pressed, true); window.addEventListener('beforeunload', unload); D.addEventListener('keydown', keys); D.addEventListener('pointerdown', outside, true);
-    function off() { late = []; going = 0; window.removeEventListener('popstate', popped, true); window.removeEventListener('keydown', byKeys, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); forget(); }
+    // ── FILES DROPPED ── anywhere over New skill's window, or on the page while it is edited: added, as Add files does. Anywhere else a word says
+    // where they go. (The browser never opens one in the page's place.)
+    const DRAG = ['dragenter', 'dragover', 'drop']; let dragT = 0; const mark = (e) => { D.querySelectorAll('.mks-drop').forEach((x) => { if (x !== e) x.classList.remove('mks-drop'); }); if (e) e.classList.add('mks-drop'); clearTimeout(dragT); if (e) dragT = setTimeout(mark, 900); };
+    function dragged(e) {
+      const d = e.dataTransfer; if (!d || ![...(d.types || [])].includes('Files')) return; e.preventDefault(); e.stopImmediatePropagation();
+      const top = open[open.length - 1], E = V.edit, on = pop && top === pop.L ? pop.L.box : E && !top && cur.page.contains(e.target) ? $('.mks-form') : null, wait = pop ? pop.wait() : E && E.busy;
+      if (e.type !== 'drop') { d.dropEffect = 'copy'; return mark(wait ? null : on); }
+      mark(); if (!on) return toast(pop || E ? (top && top !== (pop && pop.L) ? 'Answer the question first, then drop the files again.' : 'Drop the files on the skill you are editing.') : 'To add files to a skill, open New skill or edit one of yours.', true);
+      if (wait) return toast('One moment. Drop the files again when it is done.', true);
+      const said = [], l = []; [...(d.items || [])].filter((i) => i.kind === 'file').forEach((i) => { const f = i.getAsFile(), dir = i.webkitGetAsEntry && i.webkitGetAsEntry(); if (dir && dir.isDirectory) said.push(quoted(dir.name) + ' was not added: it is a folder.'); else if (f) l.push(f); });
+      if (l.length || said.length) (pop ? pop.take : E.files.add)(l, said);
+    }
+    DRAG.forEach((k) => window.addEventListener(k, dragged, true));
+    function off() { late = []; going = 0; window.removeEventListener('popstate', popped, true); window.removeEventListener('keydown', byKeys, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); DRAG.forEach((k) => window.removeEventListener(k, dragged, true)); mark(); forget(); }
     /** The arrow over an opened skill, and the phone's Back (phone-app.js): true while there is a step inside the page. */
     cur.step = () => { if (V.menu) shutMenu(true); else if (V.edit) cancel(); else if (V.at) goList(); else return false; return true; };
     arrow.onclick = () => { if (!((V.at || phone()) && cur.step())) P.close(); };
@@ -353,10 +371,10 @@
     /** New skill: a window over the page, a sheet from the bottom on a phone. */
     function fresh() {
       if (pop) return; const f0 = full(); if (f0) return say(f0); say(''); step({ at: 'new' });
-      const now = { name: '', when: '', text: '' }, list = []; let busy = false, reading = null, tell = () => {};
+      const now = { name: '', when: '', text: '' }, list = [], came = new Set(); let busy = false, reading = null, tell = () => {};
       const L = layer('is-new', 'New skill', '<div class="mks-dh"><h2>New skill</h2><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 18) + '</button></div><div class="mks-form">' + boxes(now, true) + '<div class="mks-files is-edit"></div><p class="mks-err mks-ferr" role="alert" hidden></p></div><div class="mks-end"><button type="button" class="mks-b mks-af" data-addf>' + svg(I.plus, 16) + '<span>Add files</span></button><span class="mks-gap"></span><button type="button" class="mks-b is-k" data-save>Save</button></div>', { esc: () => shut() });
       const box = L.box, q = (s) => box.querySelector(s), put = () => { q('.mks-files').innerHTML = filesHTML(list); }, addB = q('[data-addf] span'), files = filesOf(list, put, (l) => tell(l));
-      const me = pop = { L, files: { stop: () => { files.stop(); if (reading) reading.abort(); } }, typed: () => !!(busy || reading || now.name.trim() || now.when.trim() || now.text.trim() || list.length) };
+      const me = pop = { L, wait: () => !!(busy || reading), take: (l, said) => take(l, said), files: { stop: () => { files.stop(); if (reading) reading.abort(); } }, typed: () => !!(busy || reading || now.name.trim() || now.when.trim() || now.text.trim() || list.length) };
       const end = () => { if (pop !== me) return; pop = null; hush(); me.files.stop(); L.close(); unstep(0); };
       const shut = async () => { if (busy) return; if (!me.typed() || await leave()) end(); };
       const go = q('[data-save]'), save1 = async () => {
@@ -367,9 +385,9 @@
         V.n++; if (V.skills) V.skills = [s, ...V.skills.filter((x) => x.id !== s.id)]; V.fresh = s.id; if (!alive()) return; order(); if (pop !== me) return fill();
         V.tab = 'yours'; V.q.yours = ''; end(); draw(); cur.page.scrollTop = 0; const n = rowOf(s.id); (n ? n.querySelector('.mks-n') : $('.mks-new')).focus({ preventScroll: true }); toast('Skill saved'); if (V.err) load();
       };
-      /** Files that were picked: one that is a whole skill fills in the boxes; every other one becomes a file of this skill. */
-      const take = async (l) => {
-        const plain = [], said = [];
+      /** Files that were picked or dropped: one that is a whole skill fills in the boxes; every other one becomes a file of this skill. */
+      const take = async (l, no0) => {
+        const plain = [], said = [...(no0 || [])];
         for (const f of l) {
           if (!/\.(md|txt|zip|skill)$/i.test(f.name)) { plain.push(f); continue; }
           const no = files.no(f, /\.(zip|skill)$/i.test(f.name) ? MAX.all : MAX.file); if (no) { said.push(no); continue; }
@@ -379,12 +397,14 @@
           if ((now.name.trim() || now.when.trim() || now.text.trim()) && !(await ask('Fill in from ' + quoted(f.name) + '?', 'This file is a whole skill. It replaces the name, when to use it and the instructions you typed.', 'Replace', 'Keep mine'))) { if (pop === me) plain.push(f); continue; }
           if (pop !== me) return;
           for (const k of ['name', 'when', 'text']) { now[k] = String(r.data[k] || ''); const e = q('[data-f="' + k + '"]'); e.value = now[k]; grow(e); count(e); }
-          for (const x of Array.isArray(r.data.files) ? r.data.files : []) { const i = list.findIndex((y) => y.name.toLowerCase() === x.name.toLowerCase()); if (i >= 0) { if (list[i].ctl) list[i].ctl.abort(); list.splice(i, 1); } const w = files.no(x); if (w) said.push(w); else list.push(x); }
+          // (The files of the skill whose words went go with them; those the person added stay.)
+          list.splice(0, list.length, ...list.filter((x) => !came.has(x))); came.clear();
+          for (const x of Array.isArray(r.data.files) ? r.data.files : []) { const w = files.no(x); if (w) said.push(w); else { list.push(x); came.add(x); } }
           put();
         }
         if (pop === me) await files.add(plain, said);
       };
-      tell = wire(q('.mks-form'), now, () => files, save1); go.onclick = save1; q('[data-x]').onclick = shut; q('[data-addf]').onclick = () => { if (!reading && !busy) pickFiles(take); };
+      tell = wire(q('.mks-form'), now, () => files, save1); go.onclick = save1; q('[data-x]').onclick = shut; q('[data-addf]').onclick = () => { if (!reading && !busy) pickFiles((l) => take(l)); };
       if (phone()) box.focus({ preventScroll: true }); else q('#mks-name').focus();
     }
 

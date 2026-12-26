@@ -53,7 +53,12 @@
   // (In the desktop app's new layout its place says, not the address: one-view.js, 2026-12-24.)
   let placed = '';
   const agentNow = () => placed || (/^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
-  window.gfPick = (agent) => { if (agentNow() !== agent && window.CoderPage) window.CoderPage.close(true); placed = agent; pick(agent, false); };
+  // (With something unsaved on the page that would close, the person is asked first: they may stay.)
+  window.gfPick = (agent) => {
+    const P = window.CoderPage, other = agentNow() !== agent, u = other && P && P.unsaved ? P.unsaved() : null, go = () => { if (agentNow() !== agent && P) P.close(true); placed = agent; pick(agent, false); };
+    if (!u) return go();
+    return u.ask().then((y) => { if (y) { u.drop(); go(); } });
+  };
   let coderMounted = false, gloopyMounted = false;
   // (Settings are drawn by Coder's part of the page, Mate's own by Mate's: that part shows while they are open, and the place the person is in stays as
   // it was. coder.js PAGE.open, 2026-12-26. → whether this part starts now)
