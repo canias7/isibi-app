@@ -58,7 +58,7 @@ run("2. in the desktop app the bar is the same one, and the picked place is whit
 
 run("3. the + opens a panel under it: grey while open, arrows, Escape gives the focus back, pressed again it closes", async (b) => {
   const x = await open(b), { p } = x; await p.click("#glsNew");
-  const m = await box(p, ".mg-new"); assert.deepEqual(m.slice(0, 2), [217, 69]); assert.equal(await p.getAttribute("#glsNew", "aria-expanded"), "true"); assert.equal(await css(p, "#glsNew", "backgroundColor"), "rgb(236, 236, 236)");
+  const m = await box(p, ".mg-new"); assert.deepEqual(m.slice(0, 2), [217, 69]); assert.equal(await p.getAttribute("#glsNew", "aria-expanded"), "true"); await p.waitForFunction(() => getComputedStyle(document.querySelector("#glsNew")).backgroundColor === "rgb(236, 236, 236)", null, { timeout: 5000 }); // (it fades to grey)
   assert.deepEqual(await p.$$eval(".mg-new button", (l) => l.map((e) => e.innerText.replace(/\n+/g, " / "))), ["New Mate / Its own name and job", "New group / 2 to 6 Mates in one chat"]);
   assert.equal(await p.evaluate(() => document.activeElement.dataset.new), "mate"); await p.keyboard.press("ArrowDown"); assert.equal(await p.evaluate(() => document.activeElement.dataset.new), "group");
   await p.keyboard.press("Escape"); assert.equal(await p.locator(".mg-new").count(), 0); assert.equal(await p.evaluate(() => document.activeElement.id), "glsNew");
