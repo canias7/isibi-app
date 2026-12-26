@@ -121,12 +121,14 @@
    */
   function recorder(onLevel, o) {
     const opt = o || {};
-    let stream = null, rec = null, ctx = null, raf = 0, chunks = [], t0 = 0, peak = 0, meterOk = false, done = null, type = '', stopT = 0;
+    let stream = null, rec = null, ctx = null, raf = 0, chunks = [], t0 = 0, peak = 0, meterOk = false, done = null, type = '', stopT = 0, ended = null;
     const close = () => {
       if (raf) cancelAnimationFrame(raf); raf = 0;
       if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
       if (ctx) { try { ctx.close(); } catch (e) { /* closed */ } } ctx = null;
     };
+    // (Never more than the ten minutes it may be: a sleeping tab stops it late, and the whole of it was refused. 2026-12-26.)
+    const secs = () => Math.min(MAX_MS / 1000, Math.max(1, Math.ceil((Date.now() - t0) / 1000)));
     const mime = () => ((rec && rec.mimeType) || type || 'audio/webm').split(';')[0];
     const finish = () => {
       clearTimeout(stopT);
@@ -162,6 +164,7 @@
       },
       stop() {
         return new Promise((res) => {
+          if (ended) { const r = ended; ended = null; return res(r); }
           if (!rec || rec.state === 'inactive') { close(); return res(null); }
           done = res;
           // (A recorder that never says it stopped: what was recorded is used after 3 seconds, so the box never sticks.)

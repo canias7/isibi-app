@@ -13746,7 +13746,7 @@
     const rid = VOICE.recId();
     S.voice = { phase: 'rec', via, place: voicePlace(), err: '', kept: S.voice.kept, before: String(S.draft || ''), at, rid, live: '', line: via === 'tap' ? '● REC · tap to send' : via === 'hold' ? 'listening…' : '' };
     voiceLevel = 0; voiceBars = new Array(VBARS).fill(0);
-    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } } });
+    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } }, onEnded: () => { if (voiceRec === rec) voiceStop({ why: 'dictation stopped: the microphone was disconnected' }); } });
     voiceRec = rec; voicePaint();
     try { await rec.start(); } catch (e) { if (voiceRec === rec) voiceFail(String(e.message || e)); return; }
     if (voiceRec !== rec) { rec.cancel(); return; }
