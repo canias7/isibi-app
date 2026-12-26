@@ -112,6 +112,10 @@ export function reactIn(g, { at = 0, by = "you", emoji }, now = Date.now()) {
 export const passOver = (g, who, text, now = Date.now()) => (g.now && g.now.to === who ? { ...put(g, { at: tick(g, now), type: "error", by: who, text }), now: null } : g);
 /** What a waiting card or question is, in the group's words. */
 export const needWords = (name, kind) => name + (kind === "question" ? " has a question for you." : kind === "signin" ? " needs you to sign in." : kind === "pay" || kind === "card" ? " needs a card for a payment." : kind === "key" ? " needs a key from you." : kind === "handoff" ? " needs you to do a step." : " needs your OK.");
+/** An answer longer than a group keeps ends by saying where it is whole. (2026-12-26: it was cut there without a word.) */
+const whole = (t, name) => { if (t.length <= TEXT_MAX) return t; const end = "…\n\nThe rest is in " + name + "’s own chat."; return t.slice(0, TEXT_MAX - end.length).replace(/[\uD800-\uDBFF]$/, "") + end; };
+/** All of what a turn answered: its result holds only the beginning (4,000 characters), its last words among its `events` are whole. */
+export const answerOf = (summary, events) => { const s = String(summary || "").trim(), e = [...(events || [])].reverse().find((x) => x && (x.type === "done" || x.type === "text")), t = String((e && e.text) || "").trim(); return !s || (t.length > s.length && t.startsWith(s)) ? t : s; };
 /**
  * A MEMBER'S TURN ENDED. `r`: { who, name, turn, state: "done" | "stopped" | "failed", text, need: kind | "", hands: [{ to, ask }] }.
  * A hand-over goes to the front, before whoever else was to speak. Told once for each turn.
@@ -119,7 +123,7 @@ export const needWords = (name, kind) => name + (kind === "question" ? " has a q
 export function memberDone(g, r, now = Date.now()) {
   const key = r.who + ":" + r.turn;
   if (g.events.some((e) => e.key === key)) return g;
-  const evs = [], at = tick(g, now), text = String(r.text || "").trim().slice(0, TEXT_MAX);
+  const evs = [], at = tick(g, now), text = whole(String(r.text || "").trim(), r.name);
   const waits = { ...g.waits }; delete waits[r.who];
   let queue = g.queue;
   if (r.state === "stopped") { evs.push({ at, type: "note", key, text: r.name + " was stopped." }); queue = []; }
