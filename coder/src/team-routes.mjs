@@ -267,7 +267,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         if (change) return { ...d, [list]: d[list].map((x) => (x.name.toLowerCase() === name ? { ...x, on: b.on } : x)) };
         const rest = d[list].filter((x) => x.name.toLowerCase() !== one.name.toLowerCase());
         full = rest.length >= SHARED_MAX;
-        return full ? d : { ...d, [list]: [...rest, { ...one, on: true, by: me.name }] };
+        // (A skill with new words stays as it was switched.)
+        const was = kind === "skill" && d[list].find((x) => x.name.toLowerCase() === one.name.toLowerCase());
+        return full ? d : { ...d, [list]: [...rest, { ...one, on: !(was && was.on === false), by: me.name }] };
       });
       if (!full) await team(env, id, "note", { by, what: b.remove === true ? "unshared" : change ? (b.on ? "shared on" : "shared off") : "shared", detail: one ? one.name : String(b.name || "") }, now);
       return full ? json({ error: "A team shares at most " + SHARED_MAX + " of these." }, 409) : json(await sharedOut(id, boss));
