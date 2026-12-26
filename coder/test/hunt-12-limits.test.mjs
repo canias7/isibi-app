@@ -158,4 +158,3 @@ on("LM10 a publish that cut something says so in its result", async (s) => {
   assert.equal(r.ok, true); assert.match(r.text, /bullets has 13 entries: only the first 12 were kept/);
   assert.ok(!/were kept/.test((await as(s, "ana", { op: "publish", id: r.id, title: "Again", force: true })).text));
 });
-
