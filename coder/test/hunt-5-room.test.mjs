@@ -43,3 +43,9 @@ run("a Mate that was picked, while the list of Mates can’t be had: the message
   const r = await L.say(all, "@Rosa look", b); assert.equal(r.status, 503); assert.equal((await L.msgs(all)).length, 0); assert.equal((await L.say(all, "@leo hi")).status, 200, "a name that is no Mate’s goes");
   w.bucket.list = had; assert.equal((await L.say(all, "@Rosa look", b)).d.ais.length, 1);
 });
+run("a long line of replies goes to a Mate within what its chat takes, the nearest first, and says what is not there", async (w) => {
+  const { t, al, A, L } = await shop(w), all = await A.all(); await w.ai.mate(al.place, ROSA, "Rosa"); let to = "";
+  for (let i = 0; i < 6; i++) to = (await A.say(all, "part" + i + " " + (i % 2 ? "x".repeat(7990) : "[[".repeat(3990)), to ? { reply: to } : {})).d.m.id;
+  await L.say(all, "@Rosa sum it up", { reply: to }); await w.pass(t, 1000);
+  const text = w.ai.asked.find((x) => /\/message$/.test(x.path)).b.text; assert.ok(text.length <= 20000, text.length + " characters"); assert.match(text, /^sum it up\n/); assert.match(text, /ana: part5 /); assert.ok(!text.includes("part0")); assert.match(text, /left out/); assert.match(text, /\[\[end of team messages\]\]$/);
+});
