@@ -32,7 +32,8 @@ export const RESULT_CHARS_CEILING = 500_000;
 /** An unset tool time limit for an MCP task followed to its end: about 28 hours, as local-mcp.mjs TOOL_MS_DEFAULT. */
 const TASK_MS_DEFAULT = 28 * 60 * 60 * 1000;
 /** A JSON-RPC error answer as an Error, its code and data kept (the probe reads -32022's). */
-const rpcError = (method, m) => { const x = new Error(String((m.error && m.error.message) || "error")); if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
+// (`answered`: the server's own words over a connection that works, whatever they say. 2026-12-26.)
+const rpcError = (method, m) => { const x = new Error(String((m.error && m.error.message) || "error")); x.answered = true; if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
 const NOT_FOUND = (id) => ({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
 
@@ -238,7 +239,7 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
 const lostSession = (status, words) => status === 400 && /(?:session[\s_-]*id|session)\b.*\b(?:not found|invalid|expired|unknown|no valid|missing|required)|\b(?:invalid|expired|unknown|no valid|missing)\b.*\bsession/i.test(String(words || ""));
 const LOST = /has ended|the server exited|stream ended|socket closed|fetch failed|ECONNREFUSED|ECONNRESET|EPIPE|got HTTP 404/i;
 /** Whether a failure is its connection's: made again, the request may work (local-mcp.mjs). */
-export const lostError = (e) => { const m = String((e && e.message) || e || ""); return LOST.test(m) || !!(e && e.unsent) || lostSession(Number((/got HTTP (\d+)/.exec(m) || [])[1]), m); };
+export const lostError = (e) => { if (e && e.answered) return false; const m = String((e && e.message) || e || ""); return LOST.test(m) || !!(e && e.unsent) || lostSession(Number((/got HTTP (\d+)/.exec(m) || [])[1]), m); };
 /** initialize, tools/list (every page), and the tools as Coder's: { tools, call, close } (throws when the server fails). */
 export const PROMPTS_MAX = 500, PIC_B64_MAX = 7_000_000, PICS_MAX = 5, FILES_MAX = 50;
 /**
