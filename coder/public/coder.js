@@ -15743,11 +15743,13 @@
     }
     return out;
   }
+  // (Every day, however it is written: "*", "*/1", "1-31".)
+  const lcAll = (f, lo, hi) => { const s = new Set([...lcField(f, lo, hi === 6 ? 7 : hi)].map((d) => (hi === 6 ? d % 7 : d))); return s.size === hi - lo + 1; };
   function lcParse(expr) {
     const p = String(expr || '').trim().split(/\s+/);
     if (p.length !== 5) throw new Error('give 5 fields');
     const dow = lcField(p[4], 0, 7); if (dow.has(7)) dow.add(0);
-    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: p[2] === '*', dowAll: p[4] === '*' };
+    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: lcAll(p[2], 1, 31), dowAll: lcAll(p[4], 0, 6) };
   }
   // (The first local time the cron matches strictly after `after`, or null within a year and a day.)
   function lcNext(expr, after) {

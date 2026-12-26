@@ -84,12 +84,13 @@ function field(text, [label, lo, hi, names]) {
   return out;
 }
 
+// (A day field that names every day, "*", "*/1" or "1-31", limits nothing: domAll, dowAll.)
 /** A 5-field cron expression (minute hour day-of-month month day-of-week; *, lists, ranges, steps, names), parsed, or throws with what is wrong. */
 export function parseCron(expr) {
   const parts = String(expr == null ? "" : expr).trim().split(/\s+/).filter(Boolean);
   if (parts.length !== 5) throw new Error("cron: give 5 fields (minute hour day-of-month month day-of-week), like “*/5 * * * *”");
   const [min, hour, dom, month, dow] = parts.map((p, i) => field(p, FIELDS[i]));
-  return { min, hour, dom, month, dow, domAll: parts[2] === "*", dowAll: parts[4] === "*", text: parts.join(" ") };
+  return { min, hour, dom, month, dow, domAll: dom.size === 31, dowAll: dow.size === 7, text: parts.join(" ") };
 }
 
 /** The first time the cron matches strictly after `after` (in `tz`, UTC by default), or null within a year and a day. */

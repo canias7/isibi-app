@@ -98,8 +98,9 @@ function field(s, lo, hi) {
 function parseCron(expr) {
   const f = String(expr || "").trim().split(/\s+/);
   if (f.length !== 5) return null;
-  const c = { min: field(f[0], 0, 59), hour: field(f[1], 0, 23), dom: field(f[2], 1, 31), mon: field(f[3], 1, 12), dow: field(f[4], 0, 6), domAll: f[2] === "*", dowAll: f[4] === "*" };
-  return c.min && c.hour && c.dom && c.mon && c.dow ? c : null;
+  const c = { min: field(f[0], 0, 59), hour: field(f[1], 0, 23), dom: field(f[2], 1, 31), mon: field(f[3], 1, 12), dow: field(f[4], 0, 6) };
+  // (A day field that names every day, "*", "*/1" or "1-31", limits nothing.)
+  return c.min && c.hour && c.dom && c.mon && c.dow ? { ...c, domAll: c.dom.size === 31, dowAll: c.dow.size === 7 } : null;
 }
 const dayOk = (c, d) => c.mon.has(d.getMonth() + 1) && (c.domAll || c.dowAll ? c.dom.has(d.getDate()) && c.dow.has(d.getDay()) : c.dom.has(d.getDate()) || c.dow.has(d.getDay()));
 /**

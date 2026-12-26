@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bucketOf } from "./fixtures/cloud-rig.mjs";
-import { cronState, cronTool, cronResult } from "../container/coder-schedule.mjs";
+import { cronState, cronTool, cronResult, nextCron } from "../container/coder-schedule.mjs";
 import { applyCronTurn, readCrons } from "../src/coder-schedules.mjs";
 import { addWakeups } from "../src/gloopy-schedules.mjs";
 import { checkSchedule } from "../container/gloopy-schedule.mjs";
@@ -22,7 +22,7 @@ function page(now) {
     const ltBgTurn = async (id, o) => { env.bg.push({ id, ...o }); return env.bgOk; };
     const note = () => {}, esc = (s) => String(s), draw = () => {}, setInterval = () => 1, clearInterval = () => {};
     ${PAGE.slice(from, to)}
-    return { LCRON, lcApply, lcTick };`);
+    return { LCRON, lcApply, lcTick, lcNext };`);
   return { ...f(env, clock), env, clock };
 }
 const settle = () => new Promise((ok) => setTimeout(ok, 5));
@@ -62,4 +62,13 @@ test("HT3 a Mate's wake-up whose minute passes while the turn that set it still 
   const now = Date.UTC(2026, 11, 7, 10, 5, 20), at = now - 4 * MIN, data = { items: [], day: "", runs: 0 };
   const w = checkSchedule({ name: "Look again", task: "Look at the page.", time_zone: "Europe/Lisbon", in_minutes: 2 }, at);
   assert.equal(addWakeups(data, [w], now), 1); assert.ok(data.items[0].next > now && data.items[0].next <= now + 2 * MIN); assert.equal(data.items[0].self, true);
+});
+
+test("HT4 a day of the month of */1 or 1-31 names every day, so with a weekday it is that weekday, the same in a chat, in the cloud and on the page", () => {
+  const P = page(0), from = new Date(2026, 11, 15, 12, 0).getTime(), monday = new Date(2026, 11, 21, 9, 0).getTime(), friday = new Date(2026, 11, 25, 9, 0).getTime();
+  for (const f of [(c) => nextCron(c, from, ZONE), (c) => P.lcNext(c, from)]) {
+    for (const c of ["0 9 * * 1", "0 9 */1 * 1", "0 9 1-31 * 1"]) assert.equal(f(c), monday, c);
+    for (const c of ["0 9 25 * *", "0 9 25 * */1", "0 9 25 * 0-6", "0 9 25 * 1-7"]) assert.equal(f(c), friday, c);
+    assert.equal(f("0 9 18 * 1"), new Date(2026, 11, 18, 9, 0).getTime(), "both limited: either one");
+  }
 });
