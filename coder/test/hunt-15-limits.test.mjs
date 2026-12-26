@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { rig, say } from "./fixtures/mate-rig.mjs";
-import { memberDone, begun, newGroup, personSays, takeNext, TEXT_MAX } from "../container/mate-core.mjs";
+import { memberDone, begun, newGroup, personSays, takeNext, TEXT_MAX, factsOf } from "../container/mate-core.mjs";
 const P = (r, p, body, user) => r.json(p, { method: "POST", body, user });
 async function pair(r) { await r.json("gloopy"); const ids = []; for (const name of ["Rosa", "Money"]) ids.push((await P(r, "gloopy/chats", { name })).project.id); return ids; }
 
@@ -38,4 +38,7 @@ test("HL4: names, jobs, memories, groups and links at their limits and one past 
     const at = "gloopy/groups/" + (await r.json("gloopy/groups")).groups[0].id; for (const [b, s] of [[{ text: "" }, 400], [{ text: 5 }, 400], [{ text: "a".repeat(20001) }, 413], [{ text: "x", files: ["no"] }, 400], [{ text: "x", files: ["1", "2", "3", "4", "5"] }, 400], [{ text: "a".repeat(20000) }, 200]]) assert.equal(await st(at + "/message", b), s);
     for (let n = (await r.json("gloopy/chats")).chats.length; n < 50; n++) assert.equal(await st("gloopy/chats", { name: "m" }), 200); assert.equal(await st("gloopy/chats", { name: "m" }), 409); await r.settle();
   } finally { r.stop(); }
+});
+test("HL5: a memory brought over: a line longer than one can be is counted, so the page can say it was shortened", () => {
+  assert.equal(factsOf("- " + "a".repeat(400)).cut, 0); const f = factsOf("- " + "a".repeat(401) + "\n- Has a cat"); assert.equal(f.cut, 1); assert.deepEqual(f.facts, ["a".repeat(400), "Has a cat"]);
 });

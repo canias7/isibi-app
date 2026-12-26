@@ -84,4 +84,8 @@ test("H15-9: files for a group: 25 MB and 4 of them are taken; one that is not i
   await pick([big("just.txt", 25 * 1048576)]); await chips(2); assert.equal(await p.locator(".mg .gls-err").count(), 0);
   await pick(txt("3", "4", "5", "6")); await chips(4); assert.match(await p.innerText(".mg .gls-err"), /At most 4 files with one message/); await end();
 });
+test("H15-10: a memory brought from another assistant: a line that was shortened is said before anything is kept", { skip }, async () => {
+  const { p, g, end } = await open(); await settings(p, "memory"); await p.click("[data-bring]"); await p.fill("#msIn", "- " + "a".repeat(500) + "\n- Has a cat"); await p.click('.msh-dlg [type="submit"]');
+  await p.waitForSelector(".msh-facts"); assert.match(await p.innerText(".msh-dlg"), /1 line was shortened: each can be 400 characters\./); assert.equal(g.notes, "Lives in Austin."); await end();
+});
 async function settings(p, page) { await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b, .gls-head b")?.textContent === "Travel"); await p.click("#gfGear"); await p.click('[data-gs-page="' + page + '"]'); await p.waitForSelector(".gls-set"); }

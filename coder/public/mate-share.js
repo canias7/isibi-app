@@ -102,7 +102,7 @@
         e.preventDefault(); if (busy) return;
         if (!facts) {
           text = body.querySelector('#msIn').value; const f = M.factsOf(text); if (!f.facts.length) return d.err(f.secrets ? 'Every line looks like it holds a password or a key, so nothing is kept.' : 'Paste the answer first.');
-          facts = f.facts; left = [f.secrets ? f.secrets + (f.secrets > 1 ? ' lines were' : ' line was') + ' left out: they look like passwords or keys.'.replace('they look like passwords or keys', f.secrets > 1 ? 'they look like passwords or keys' : 'it looks like a password or a key') : '', f.more ? 'Only the first ' + facts.length + ' lines are taken.' : ''].filter(Boolean).join(' '); second(); body.querySelector('[type="submit"]').focus({ preventScroll: true }); return;
+          facts = f.facts; left = [f.secrets ? f.secrets + (f.secrets > 1 ? ' lines were' : ' line was') + ' left out: they look like passwords or keys.'.replace('they look like passwords or keys', f.secrets > 1 ? 'they look like passwords or keys' : 'it looks like a password or a key') : '', f.more ? 'Only the first ' + facts.length + ' lines are taken.' : '', f.cut ? (f.cut > 1 ? f.cut + ' lines were' : '1 line was') + ' shortened: each can be ' + M.FACT_MAX + ' characters.' : ''].filter(Boolean).join(' '); second(); body.querySelector('[type="submit"]').focus({ preventScroll: true }); return;
         }
         busy = true; const go = body.querySelector('[type="submit"]'); go.disabled = true; d.err('');
         const was = await read(), n = typeof was === 'string' ? M.notesWith(was, facts) : null, r = n && n.text.length > 25000 ? { error: 'That is more than your Mates can remember. Take some lines off.' } : n ? (n.added ? await save(n.text) : { ok: true }) : null;
