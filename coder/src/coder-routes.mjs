@@ -729,7 +729,7 @@ function tidyPath(p) {
 /** @path mentions in a message, as a note for Coder. */
 export function fileMentions(text) {
   // The same paths Coder's machine reads into the message (mentionedPaths in container/coder-agent.mjs); "@src/" is a folder.
-  const paths = [...new Set([...String(text).matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1])).filter((p) => p && !p.split("/").includes("..")))].slice(0, 100);
+  const paths = [...new Set([...String(text).matchAll(/(?:^|\s)@(?:"([^"\n]{0,500}[./][^"\n]{0,500})"|([\p{L}\p{M}\p{N}_.()\[\]+~@,/-]+\.\w+|[\p{L}\p{M}\p{N}_()\[\]+~@,-]+\/[\p{L}\p{M}\p{N}_.()\[\]+~@,/-]*))/gu)].map((m) => (m[1] !== undefined ? m[1].trim() : tidyPath(m[2]))).filter((p) => p && !p.split("/").includes("..")))].slice(0, 100);
   return paths.length ? "\n\n(The owner pointed at these files: " + paths.join(", ") + ".)" : "";
 }
 // SEVERAL CHATS AT ONCE (owner, 2026-11-05: "no limit"): each chat has its own

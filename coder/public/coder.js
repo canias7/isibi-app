@@ -11231,6 +11231,8 @@
     const end = at + 1 + S.mention.q.length;
     // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
     if (path && typeof path === 'object') path = path.resource ? path.resource : path.chat ? '"' + path.title + ' (chat)"' : '"' + path.agent + ' (agent)"';
+    // (A name with a space goes in quotes: without them only its first word was the file. 2026-12-26.)
+    else if (/\s/.test(path)) path = '"' + path + '"';
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -21098,7 +21100,7 @@
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
-        const m = GLOOPY ? null : /(^|\s)@([\w./:-]*)$/.exec(before);
+        const m = GLOOPY ? null : /(^|\s)@([\p{L}\p{M}\p{N}_./:-]*)$/u.exec(before); // (Names in every language: 2026-12-26.)
         // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
         // (WHAT IS ON SCREEN, not what the new text would draw: S.draft is already the new text here, so asking slashHTML()
@@ -21118,7 +21120,7 @@
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
         utBind(input, ut);
-        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;[^\n]+?&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));

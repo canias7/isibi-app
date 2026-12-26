@@ -547,8 +547,9 @@ export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at",
 export const MENTIONS_MAX = 100, MENTIONS_CHARS = READ_CHARS;
 /** The paths a message @-mentions: the Worker's fileMentions finds the same ones (and names them in a note). */
 export function mentionedPaths(text) {
+  // (Letters of every language, and @"a name with spaces.md", 2026-12-26: such a file was never read into the message.)
   // Letters, digits and . _ - / plus the ( ) [ ] + ~ @ , that real paths have (Next.js's app/(auth)/page.tsx, pages/[id].tsx).
-  const found = [...String(text || "").matchAll(/(?:^|\s)@([\w.()\[\]+~@,/-]+\.\w+|[\w()\[\]+~@,-]+\/[\w.()\[\]+~@,/-]*)/g)].map((m) => tidyPath(m[1]));
+  const found = [...String(text || "").matchAll(/(?:^|\s)@(?:"([^"\n]{0,500}[./][^"\n]{0,500})"|([\p{L}\p{M}\p{N}_.()\[\]+~@,/-]+\.\w+|[\p{L}\p{M}\p{N}_()\[\]+~@,-]+\/[\p{L}\p{M}\p{N}_.()\[\]+~@,/-]*))/gu)].map((m) => (m[1] !== undefined ? m[1].trim() : tidyPath(m[2])));
   return [...new Set(found.filter((p) => p && !p.split("/").includes("..")))].slice(0, MENTIONS_MAX);
 }
 /** A path's end without the full stop, comma or unmatched bracket of the sentence around it ("(and @lib/)"). */
