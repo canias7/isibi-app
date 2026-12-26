@@ -13,14 +13,14 @@
 // leaves in a chosen folder with other bytes; and, on Windows, which has no wall, a path a program makes up as it goes. Such a command
 // is an ordinary one, under Mate's ordinary permissions and checks.
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localAddressKind, makeLocalSandbox, nestedRepos, protectedPaths, worktreeSandboxPaths } from "./coder-local-sandbox.mjs";
-import { folderToAllow, neverInCommand, neverPlaceOf, neverSaid } from "./gloopy-local.mjs";
+import { folderToAllow, macName, neverInCommand, neverPlaceOf, neverSaid, stillThere } from "./gloopy-local.mjs";
 import { TASK_MARK } from "./coder-freeze.mjs";
 import { NOTE_FILE, findSkill, sameName } from "./mate-skills.mjs";
 
@@ -141,7 +141,7 @@ export function pathsInArg(arg, { cwd = "/", home = "", platform = process.platf
 const LINUX_OPEN = new Set(["bin", "sbin", "lib", "lib32", "lib64", "libx32", "libexec", "usr", "etc", "opt", "nix", "gnu", "snap", "proc", "dev", "sys"]);
 const MAC_HIDDEN = ["/Users", "/Volumes", "/Network", "/cores", "/home", "/net", "/Library/Keychains", "/private/tmp", "/private/var/tmp", "/private/var/folders", "/private/var/root", "/private/var/mail", "/private/var/spool", "/private/var/log", "/private/var/db/dslocal", "/private/var/db/SystemKey", "/private/var/vm", "/private/var/agentx", "/opt/homebrew/var", "/usr/local/var"];
 // (A Mac's own second name for what is on its disk: "/System/Volumes/Data/Users/ana" is "/Users/ana".)
-const MAC_DATA = "/System/Volumes/Data", macName = (p, platform) => (platform === "darwin" ? String(p).replace(/^\/System\/Volumes\/Data(?=\/|$)/i, "") || "/" : p);
+const MAC_DATA = "/System/Volumes/Data";
 /** The folders the box hides, before the ones it opens again. */
 export function hiddenPlaces({ home = homedir(), platform = process.platform, places = [], top = null } = {}) {
   const homes = [...new Set([home, real(home)].filter(Boolean))];
@@ -203,8 +203,6 @@ export const publicOnly = (lookupFn = lookup, told = () => {}) => async (h, o) =
 };
 /** What the way out needs of Coder's own program when that is in a hidden place: an app's own files, or the folder it is in. */
 const nodeNeeds = (node, home) => { const app = /^(.+?\.app\/Contents)\//.exec(node); if (app) return [app[1]]; const d = dirname(node), homes = [home, real(home)]; return homes.includes(d) || homes.some((h) => h && under(h, d)) ? [node] : [d]; };
-/** Whether a folder the person chose is still where it was then (it was kept by its real place): not a link now, nor in a folder that is one. */
-const stillThere = (p, platform) => { const n = (x) => (platform === "darwin" ? macName(x, platform).toLowerCase() : x), r = real(p); return !r || n(r) === n(p.replace(/(.)\/+$/, "$1")); };
 /** Whether a link on the way to `p` lies in one of `dirs`, which a script can change: it may have put it there. */
 export function linkedInside(p, dirs) {
   const ds = withReal(dirs); let at = "/", left = String(p).split("/").filter(Boolean);
@@ -222,13 +220,66 @@ const linkOf = (p) => { try { return readlinkSync(p); } catch { return ""; } };
  * settings, shells' start-up files, Coder's settings. Git's only where it has a folder there, in the folders up to two levels down too.
  */
 export function guardedIn(dir) {
-  const d = real(dir) || dir, out = worktreeSandboxPaths(d).protect.filter((p) => !p.startsWith(join(d, ".git") + "/")), git = (g) => { if (isDir(g)) out.push(join(g, "hooks"), join(g, "config")); };
+  const d = real(dir) || dir, out = worktreeSandboxPaths(d).protect.filter((p) => !p.startsWith(join(d, ".git") + "/")), git = (g) => { if (isDir(g)) for (const x of [g, ...(gitDirsIn([join(g, "modules")], 5000) || [])]) out.push(join(x, "hooks"), join(x, "config")); }; // (and its submodules' own)
   if (!isDir(d)) return [];
   git(join(d, ".git")); for (const r of nestedRepos(d).slice(0, 300)) git(join(r, ".git"));
   // (The folder is git's own, or in it; or a repository with no other files.)
   const up = d.split("/"), i = up.indexOf(".git"); if (i > 0) { const g = up.slice(0, i + 1).join("/"); for (const n of ["hooks", "config"]) out.push(under(d, join(g, n)) ? d : join(g, n)); }
   if (lst(join(d, "HEAD"))?.isFile() && isDir(join(d, "objects"))) out.push(join(d, "hooks"), join(d, "config"));
   return [...new Set(out)];
+}
+/**
+ * GIT'S FOLDERS THAT A RUN MADE, in the folders it could change: whatever is in them came from the script, so what makes git start a
+ * program (its hooks; its settings, but for the plain ones below) is put aside when the run ends, under another name. Nothing is deleted.
+ * One is a folder named .git, or one that has git's own `objects` and `refs` (a bare one, a submodule's, one that another names).
+ */
+export const GIT_DIRS_MAX = 60_000;
+const PLAIN_GIT = /^(?:core\.(?:repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol)|extensions\.(?:objectformat|refstorage)|init\.defaultbranch|user\.(?:name|email)|remote\.(?:url|pushurl|fetch|tagopt)|branch\.(?:remote|merge|rebase)|submodule\.(?:active|url))$/;
+/** The plain settings of a config file, each line as it was; `all`: there was nothing else in it. `tree(value)`: whether its files may be there. */
+export function plainGitConfig(text, tree = () => false) {
+  const out = []; let sec = "", all = true;
+  for (const l of String(text).split("\n")) {
+    if (/^\s*(?:[#;].*)?$/.test(l) && !/\\/.test(l)) continue;
+    const h = /^\s*\[(core|extensions|init|user|remote|branch|submodule)(?: "([\w./ -]+)")?\]\s*$/.exec(l); if (h) { sec = h[1]; out.push(l); continue; }
+    const k = /^\s*([A-Za-z]+)\s*=\s*([^\\"#;\x00-\x1f\x7f]*)$/.exec(l);
+    const key = k && sec + "." + k[1].toLowerCase(); if (!sec || !k || !(PLAIN_GIT.test(key) || (key === "core.worktree" && tree(k[2].trim()))) || /::/.test(k[2])) { all = false; if (/^\s*\[/.test(l)) sec = ""; continue; }
+    out.push(l);
+  }
+  return { text: out.length ? out.join("\n") + "\n" : "", all };
+}
+/** Every one of git's folders in `dirs`, no link followed; null when there are too many folders to look at. */
+export function gitDirsIn(dirs, max = GIT_DIRS_MAX) {
+  const out = new Set(), line = [...new Set(dirs.map((d) => real(d)).filter((d) => d && isDir(d)))], seen = new Set();
+  while (line.length) {
+    const d = line.pop(); if (seen.has(d)) continue; seen.add(d); if (seen.size > max) return null;
+    let es; try { es = readdirSync(d, { withFileTypes: true }); } catch { continue; }
+    const ns = es.map((e) => e.name.toLowerCase()); if (basename(d).toLowerCase() === ".git" || (ns.includes("objects") && ns.includes("refs"))) out.add(d);
+    for (const e of es) if (e.isDirectory()) line.push(join(d, e.name));
+  }
+  return out;
+}
+/** Puts aside what would start a program from one of them: the names of what was put aside. */
+export function quietGit(dir) {
+  const put = (n) => { for (let i = 1; i < 100; i++) { const to = n + "-off" + (i > 1 ? "-" + i : ""); if (lst(join(dir, to))) continue; renameSync(join(dir, n), join(dir, to)); return to; } throw new Error("no name left"); };
+  const did = [], hooks = lst(join(dir, "hooks")), conf = lst(join(dir, "config"));
+  if (hooks) { let ns = null; try { ns = hooks.isDirectory() ? readdirSync(join(dir, "hooks")) : null; } catch { ns = null; } if (!ns || ns.some((n) => !/\.sample$/i.test(n))) { put("hooks"); did.push("hooks"); } }
+  if (conf) {
+    let t = null; try { t = conf.isFile() && conf.nlink === 1 && conf.size < 1_000_000 ? readFileSync(join(dir, "config"), "utf8") : null; } catch { t = null; }
+    const top = dir.split("/").indexOf(".git"), own = top > 0 ? dir.split("/").slice(0, top).join("/") : ""; // (a submodule's files: in the repository it is part of)
+    const p = plainGitConfig(t ?? "", (v) => !!own && basename(dir) !== ".git" && !v.startsWith("/") && under(join(dir, v), own) && !under(join(dir, v), join(own, ".git")));
+    if (t === null || !p.all) { put("config"); writeFileSync(join(dir, "config"), p.text || "[core]\n\trepositoryformatversion = 0\n", { flag: "wx" }); did.push("settings"); }
+  }
+  return did;
+}
+/** The person's name and email from their own git settings, for a script's commits: { name, email }, each "" when it isn't said there. */
+export function gitPerson(home) {
+  const out = { name: "", email: "" };
+  for (const f of [join(home, ".config", "git", "config"), join(home, ".gitconfig")]) {
+    let t = ""; try { if (statSync(f).size < 1_000_000) t = readFileSync(f, "utf8"); } catch { continue; }
+    let on = false;
+    for (const l of t.split(/\r?\n/)) { const h = /^\s*\[\s*([^\]"]*?)\s*(".*")?\s*\]/.exec(l); if (h) { on = h[1].toLowerCase() === "user" && !h[2]; continue; } const k = on && /^\s*(name|email)\s*=\s*("?)([^"\\\x00-\x1f]*)\2\s*$/i.exec(l); if (k) out[k[1].toLowerCase()] = (k[2] ? k[3] : k[3].replace(/\s+[#;].*$/, "")).trim().slice(0, 200); }
+  }
+  return out;
 }
 /**
  * THE BOX FOR ONE RUN: { ok, why, build(command, env) → what to start, after() → what it was stopped from doing, close() }.
@@ -248,13 +299,25 @@ export async function skillBox({ folder, home, platform = process.platform, dirs
     protectExtra: [folder, ...open].flatMap(guardedIn), worktreeDirs: [...new Set(open.map((p) => real(p) || p))].filter((d) => isDir(d)),
     denyWrite: [...reads, ...places].filter((r) => write.some((w) => under(r, w))), // (its own skill, and saved keys kept in a chosen folder: not written blindly either)
   };
+  // (Git's own settings in the home folder are shut. For a script that commits: the person's name and email from them, and nothing else; and the
+  // box's empty stand-ins, where a file that isn't there must not be made, are none of a repository's files, or `git add -A` stops at them.)
+  const by = gitPerson(home), gitOwn = join(tmp, "gitconfig"), qs = (s) => "\"" + s.replace(/[\\"]/g, "\\$&") + "\"", own = by.name || by.email ? ["[user]", ...(by.name ? ["name = " + qs(by.name)] : []), ...(by.email ? ["email = " + qs(by.email)] : [])] : [];
+  try {
+    [...new Set([folder, ...open].map((d) => real(d) || d))].filter((d) => isDir(join(d, ".git"))).forEach((d, i) => {
+      const gone = new Set(); for (const p of [...protectedPaths(d, home), ...guardedIn(d)]) { if (!under(p, d) || p === d || under(p, join(d, ".git"))) continue; let at = d; for (const n of p.slice(d.length + 1).split("/")) { at = join(at, n); if (!lst(at)) { gone.add(at.slice(d.length)); break; } } }
+      if (!gone.size) return;
+      const f = join(tmp, "git-stand-ins-" + i); writeFileSync(f, [...gone].map((x) => x.replace(/[\\*?[\]]/g, "\\$&")).join("\n") + "\n"); writeFileSync(f + ".config", "[core]\nexcludesFile = " + qs(f) + "\n");
+      own.push("[includeIf " + qs("gitdir:" + join(d, ".git").replace(/[*?[\]]/g, "\\$&")) + "]", "path = " + qs(f + ".config"));
+    });
+    if (own.length) writeFileSync(gitOwn, own.join("\n") + "\n");
+  } catch { own.length = 0; }
   const near = new Set(), box = makeLocalSandbox({ folder, home, platform, env, cmdEnv: env, node, config: () => cfg, tmpDir: tmp, lookupFn: publicOnly(lookupFn, (h) => near.add(h)), macProfile: "strict", ...(probe ? { probe } : {}), ...(exists ? { exists } : {}) });
   const ck = box.check();
   if (!ck.ok) { box.close(); return { ok: false, why: ck.why || "", close() {} }; }
   if (internet) box.onHost = async ({ host }) => { if (!ownAddress(host)) return "allow"; near.add(host); return "deny"; };
   const w = await box.wrap("", { shell: shell && /(^|\/)(bash|zsh)$/.test(shell) ? shell : "bash", cwd: folder });
   if (!w.sandboxed || typeof w.build !== "function") { box.close(); return { ok: false, why: String(w.refused || w.detail || w.why || ""), close() {} }; }
-  return { ok: true, why: "", build: (c, e) => w.build(c, scriptEnv(e, { XDG_CACHE_HOME: join(tmp, "cache"), MPLCONFIGDIR: join(tmp, "cache"), NPM_CONFIG_CACHE: join(tmp, "cache") })), after: async () => (await w.after()).violations || [], near: () => [...near], close: () => box.close() };
+  return { ok: true, why: "", build: (c, e) => w.build(c, scriptEnv(e, { XDG_CACHE_HOME: join(tmp, "cache"), MPLCONFIGDIR: join(tmp, "cache"), NPM_CONFIG_CACHE: join(tmp, "cache"), ...(own.length ? { GIT_CONFIG_GLOBAL: gitOwn } : {}) })), after: async () => (await w.after()).violations || [], near: () => [...near], close: () => box.close() };
 }
 
 /** The paths outside that a run's output says it could not open, each once: from the usual words of Python, Node, a shell and the system. */
@@ -457,9 +520,20 @@ export async function runSkillScript(a, x) {
   // (What is there now, before the script first gets to a folder: the ones allowed while it ran are added as they are.)
   const boxOwn = () => new Set([x.folder, ...chosen(), ...allowed].flatMap((d) => [...protectedPaths(d, home), ...guardedIn(d)]).flatMap((p) => [p, trueAt(p, P)]));
   const watch = (dirs) => { const more = dirs.filter((d) => !keepers.some((k) => k.has(d))); if (more.length) { const own = win ? new Set() : boxOwn(); keepers.push(keepBefore(more, { ours: (p) => own.has(p) })); } };
+  // GIT'S FOLDERS IT MADE (quietGit): the ones there before are the person's, and are never touched. (None in git's own box-made places.)
+  const gits = new Set(); let gitsLeft = false; const gitTops = [];
+  const lookGits = (dirs) => { const more = dirs.map((d) => real(d)).filter((d) => d && !gitTops.some((t) => under(d, t))); if (!more.length) return; gitTops.push(...more); const l = gitDirsIn(more); if (l) for (const g of l) gits.add(g); else gitsLeft = true; };
+  const quiet = () => {
+    const now = gitTops.length && !gitsLeft ? gitDirsIn(gitTops.filter((d) => real(d) === d)) : gitTops.length ? null : new Set(), did = [], not = [];
+    for (const g of now || []) if (!gits.has(g)) try { if (quietGit(g).length) did.push(g); } catch { not.push(g); }
+    if (did.length) notes.push("In " + list(did.slice(0, 5)) + (did.length > 5 ? " and " + (did.length - 5) + " more" : "") + ", which it made, git's hooks and the settings that could start a program were put aside (hooks-off, config-off): git does not use them. Tell the owner if they are needed.");
+    if (not.length) notes.push("Don't use git in " + list(not.slice(0, 5)) + ", which it made: its hooks and settings could not be put aside. Tell the owner.");
+    if (!now) notes.push("There are too many folders to look at for ones git would use: before using git in a folder it made, look at that folder's .git/hooks and .git/config.");
+  };
   // WHAT IT CHANGED, kept so the chat's undo can put it back: once, however the run ends.
   const settle = async () => {
     if (settled) return settled; settled = [];
+    if (box && box.ok && !going) quiet();
     // (An empty file that only stands where a boxed script may not write is the box's own, there while one runs.)
     const own = box && box.ok ? boxOwn() : new Set(), stand = (c) => own.has(c.path) && (c.kind === "create" ? (() => { const st = lst(c.path); return !st || st.size === 0; })() : c.kind === "delete" && !!c.before && !!c.before.buf && !c.before.buf.length);
     const seen = new Set(); for (const k of keepers) for (const c of k.changed()) if (!seen.has(c.path) && !stand(c)) { seen.add(c.path); settled.push(c); }
@@ -502,7 +576,7 @@ export async function runSkillScript(a, x) {
     }
     if (kind === "cmd" && !cmdLine(file, given.args)) return no("error: a .bat or .cmd script can't be given these signs: \" % ! ^ & | < > or a new line. Put the text in a file and give it that file.");
 
-    watch([...chosen(), ...allowedNow()]);
+    watch([...chosen(), ...allowedNow()]); if (box.ok) lookGits([...chosen(), ...allowedNow()]);
     const words = startWords(kind, by.program, (["bash", "sh", "zsh"].includes(kind) && unixCopy(root, file, tmp)) || file, given.args), command = words.map(shq).join(" ");
     let r = null, stops = [];
     for (let round = 0; ; round++) {
@@ -519,7 +593,7 @@ export async function runSkillScript(a, x) {
       if (ans.end !== undefined) return ans;
       if (ans.no) { r = { ...r, output: seen + "\n\n(It was stopped from opening " + list(stops) + ". " + ans.no + ")" }; break; }
       if (!ans.yes) break;
-      watch(allowedNow()); b.close(); box = await makeBox();
+      watch(allowedNow()); lookGits(allowedNow()); b.close(); box = await makeBox();
       if (!box.ok) { r = { ...r, output: seen + "\n\n(The script could not be started again: " + box.why + ")" }; break; }
     }
     const changed = await settle();
@@ -529,7 +603,7 @@ export async function runSkillScript(a, x) {
     await settle().catch(() => {}); for (const k of keepers) k.close();
     const tidy = () => { if (box) box.close(); try { rmSync(tmp, { recursive: true, force: true }); } catch { /* the system's own tidy-up */ } };
     // (One still running keeps its box and its temporary folder until it ends; the app closed meanwhile, sweepSkillTemp takes the folder on another day.)
-    if (!going) tidy(); else whenGone(ran.pid, () => { (box && box.ok ? box.after() : Promise.resolve()).catch(() => {}).finally(tidy); });
+    if (!going) tidy(); else whenGone(ran.pid, () => { (box && box.ok ? box.after().then(quiet) : Promise.resolve()).catch(() => {}).finally(tidy); });
   }
 }
 /** The temporary folders of scripts that went on in the background, or whose app was closed: gone after a day. */

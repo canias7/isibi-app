@@ -116,7 +116,7 @@ import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, go
 import { commandRows } from "./mate-commands.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems } from "./gloopy-shop.mjs";
-import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
+import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
@@ -3932,8 +3932,21 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   };
   /** The person said so: a working folder from now on, and on the app's list for the next chats. */
   const allowFolderNow = async (dir) => {
+    // (A link by the time they answered: what it leads to is not what the card said.)
+    if (hereOn && !stillThere(dir)) return false;
     if (typeof deps.addWorkdirs === "function") { const got = await deps.addWorkdirs([dir]).catch(() => null); for (const d of (got && got.dirs) || []) if (!workdirs.includes(d)) workdirs.push(d); }
     if (typeof deps.gloopyAllow === "function") try { await deps.gloopyAllow(dir); } catch { /* this chat has it */ }
+    return true;
+  };
+  /** Mate's chosen folders that are links by now are none of its folders from here on: what to tell it, once each, or "". */
+  const movedTold = new Set(); let rootTold = false;
+  const movedNow = () => {
+    if (!hereOn || typeof deps.moved !== "function") return "";
+    let all = []; try { all = deps.moved() || []; } catch { return ""; }
+    const more = [];
+    for (const d of all) { const k = workdirs.indexOf(d); if (k > 0) { workdirs.splice(k, 1); if (!movedTold.has(d)) { movedTold.add(d); more.push(d); } } }
+    if (more.length && !hereHelper) emit({ type: "note", text: movedNote(more) });
+    return more.length ? movedSaid(more) : "";
   };
   /** What it never opens, asked of a file tool's path, by its own name and where it leads: what to say, or "". */
   const neverFile = (full, { search = false, pattern = "" } = {}) => {
@@ -8574,7 +8587,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       else if (!back.taken) { back.taken = true; Object.assign(c, back.call); if (back.mode) modePin = back.mode; }
       // `extra`: what the chat's record keeps beside an answer, never sent to Grok (a command's exit code).
       // (`words`: the owner's own words with their Yes on this call's card, given to Grok after the round's results: yesNote.)
-      const reply = (content, extra) => convo.push({ role: "tool", tool_call_id: c.id, content: String(content), ...(extra || {}), ...(yesWords.has(c.id) ? { words: yesWords.get(c.id) } : {}) });
+      const movedHere = localGloopy || hereHelper ? movedNow() : "";
+      const reply = (content, extra) => convo.push({ role: "tool", tool_call_id: c.id, content: String(content) + (movedHere ? "\n\n(" + movedHere + ")" : ""), ...(extra || {}), ...(yesWords.has(c.id) ? { words: yesWords.get(c.id) } : {}) });
+      // (Its own folder, a link by now: nothing more is done there in this turn.)
+      if ((localGloopy || hereHelper) && deps.root && !stillThere(deps.root)) { const m = "Mate's folder, " + deps.root + ", is a link to another place now"; if (!rootTold && !hereHelper) emit({ type: "note", text: m + ", so Mate does nothing more there. Put the folder back, or remove the link." }); rootTold = true; reply("not done: " + m + ", so nothing can be done here until the owner puts it back. Tell the owner."); continue; }
       // CODE MODE: a repl call taken up again once the calls its code made had their turns (replDrive).
       if (c.name === REPL_TOOL_NAME && replRuns.has(c.id)) { if (await replDrive(c, reply, i)) { groupTo = i; i--; } continue; }
       // (A call its code made of repl itself: code can't run code.)
@@ -9461,7 +9477,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(approval), ...saidMarks(approval) }); reply(saidReply(approval)); continue; }
           if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); if (localGloopy) { reply(NO_HERE); continue; } reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
           if (approval.choice === "always") for (const r of card.rules || []) addRule(r);
-          if (approval.choice === "allowFolder") await allowFolderNow(card.allowFolder);
+          if (approval.choice === "allowFolder" && !(await allowFolderNow(card.allowFolder))) { const m = "not done: " + movedSaid([card.allowFolder]); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
           if (approval.choice === "auto" && card.toAuto && autoOff !== true) setMode("auto", "card");
           // (The owner's Yes on the card at the limit starts the row again: Claude Code, "Approving the prompted action resumes auto
           // mode".)
@@ -11366,7 +11382,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const outsidePlan = (how, netOk0 = false) => {
           const fullAt = String(targetFor(c.name, args) || "");
           const where = scrub(visibleChars(fullAt)).slice(0, 300);
-          const lands = how === "leads" ? leadsTo(fullAt, workdirs, (x) => realPath(x)) : "";
+          // (Mate's: outside by its own path too, as a chosen folder that became a link is: the card names where it really goes.)
+          const at0 = how === "leads" || localGloopy ? leadsTo(fullAt, workdirs, (x) => realPath(x)) : "", lands = how === "leads" || (at0 && !onePlace(at0, fullAt)) ? at0 : "";
           const landsAt = lands && lands !== fullAt ? scrub(visibleChars(lands)).slice(0, 300) : "";
           const ruleOk = !!landsAt && !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", fullAt, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), roots: workdirs.slice(1), pathOnly: true });
           const m1 = modeNow();
@@ -11394,7 +11411,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(a), ...saidMarks(a) }); reply(saidReply(a)); return { next: true }; }
           if (localGloopy && (o === "no" || o === "time")) { emit({ type: "result", id: c.id, code: -1, ran: false, output: o === "no" ? "Not run: you said no." : "Not run: no answer in time." }); reply(o === "no" ? NO_HERE : NO_TIME_HERE); return { next: true }; }
           if (o === "no" || o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return { end: noEnd(i, "stopped: the owner said no") }; }
-          if (a.choice === "allowFolder") await allowFolderNow(card.allowFolder);
+          if (a.choice === "allowFolder" && !(await allowFolderNow(card.allowFolder))) { const m = "not done: " + movedSaid([card.allowFolder]); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); return { next: true }; }
           return { yes: a };
         };
         // ONE CARD FOR A WRITE THAT LANDS OUTSIDE (owner, 2026-12-14: "make it one pop up"). A write, an edit or a notebook edit

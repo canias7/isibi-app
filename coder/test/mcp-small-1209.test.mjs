@@ -225,6 +225,9 @@ test("MS5 the Connectors page: Import from another app's settings", skip, async 
         assert.match(t, /files/); assert.match(t, /docs/); assert.match(t, /my server/); assert.match(t, /letters, numbers/);
         assert.doesNotMatch(await p.textContent("body"), /Claude|Anthropic/);
         assert.ok(await p.$('.cx-lmimp [data-imp="2"][disabled]'), "a name that can't be imported can't be ticked");
+        // (Its Import button was plain white: the window opened outside the app's own styles. 2026-12-26.)
+        const look = await p.$eval(".cx-lmimp [type=submit]", (e) => getComputedStyle(e).backgroundColor), no = await p.$eval(".cx-lmimp .cd-sure-no", (e) => getComputedStyle(e).backgroundColor);
+        assert.notEqual(look, no, "Import stands out from Cancel");
         await shot(p, "mcp-import-1209-" + (dark ? "dark" : "light") + ".png", ".cx-lmimp");
         if (!dark) {
           await p.uncheck('.cx-lmimp [data-imp="1"]');

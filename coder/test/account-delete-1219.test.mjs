@@ -12,6 +12,9 @@ import { personKey } from "../src/coder-artifact-share.mjs";
 import { planFor, names, without, TRIES_MAX } from "../src/coder-account-delete.mjs";
 import { accountDeleted, deletedKey, PERSON_DIRS } from "../src/coder-account-scope.mjs";
 import { plan as planAll, classify } from "../delete-accounts.mjs";
+import { listKey, settingsKeyOf, authNotesKey } from "../src/coder-mcp.mjs";
+import { mfaCountKeyOf } from "../src/coder-auth.mjs";
+import { seal } from "../src/coder-github.mjs";
 import { handleLegal } from "../src/coder-legal.mjs";
 
 const A = "11111111-aaaa-4aaa-8aaa-111111111111", B = "22222222-bbbb-4bbb-8bbb-222222222222";
@@ -221,4 +224,29 @@ test("AD10 the Privacy page: delete it yourself from Profile → Delete account,
   assert.match(html, /<h2>Deleting your account<\/h2>\n<p>You can delete your account yourself: in the Go Farther app, open Profile, then Delete account, and type DELETE to confirm\./);
   assert.match(html, /Chats, memory and files on your computer aren't touched; Delete data on this computer, in Profile, removes the chats and memory there\. You can also email us/);
   assert.match(html, /Last updated: 2026-12-26/);
+});
+
+/** What Coder keeps for one account outside its folder and by no name inside: its connectors, its two-step count, its code reviews. */
+async function outside(env, uid, repo) {
+  const b = env.CODER_BUCKET, own = [listKey(uid), settingsKeyOf(uid), authNotesKey(uid), "connectors/pending/state-of-" + repo + "-000000000.json", await mfaCountKeyOf(env, uid), "coder/review/repos/" + repo + ".json", "coder/review/prs/" + repo + "__7.json", "coder/review/jobs/" + repo + "__7.json"];
+  put(b, own[0], [{ id: "c1", name: "Acme", url: "https://mcp.acme.com/mcp" }]); put(b, own[1], { allOff: true }); put(b, own[2], [{ type: "auth_success" }]);
+  put(b, own[3], { box: await seal(env, { uid, id: "c1", until: 1 }) }); put(b, own[4], { n: 1, since: 1 });
+  put(b, own[5], { repo: repo.replace("__", "/"), uid, runs: "every" }); put(b, own[6], { running: null, last: { findings: [{ title: "x" }] } }); put(b, own[7], { repo: repo.replace("__", "/"), number: 7, uid });
+  return own;
+}
+test("AD10 deleting an account also deletes its connector list, that list's settings and notes, a sign-in it began, its two-step count and its pull requests' reviews; nobody else's", async () => {
+  const env = envFor(); await seed(env); const b = env.CODER_BUCKET, mine = await outside(env, A, "octa__r"), theirs = await outside(env, B, "octb__r");
+  // (An id that begins like this one's, a repository whose name does, and what can't be read or isn't a connector's: kept.)
+  const near = ["connectors/" + A + "0.json", "connectors/" + A + "0/auth-notes.json", "connectors/" + A + "0-settings.json", "coder/review/prs/octa__r__two__7.json", "connectors/pending/not-readable-000000000000.json", "connectors/readme.txt"];
+  for (const k of near) put(b, k, { box: { iv: "AAAA", ct: "AAAA" } });
+  const kept = new Map([...theirs, ...near].map((k) => [k, b.m.get(k)]));
+  assert.equal((await call(env, "account/delete", { body: { confirm: "DELETE" } })).status, 200);
+  assert.deepEqual(mine.filter((k) => b.m.has(k)), []);
+  for (const [k, v] of kept) assert.equal(b.m.get(k), v, k);
+});
+test("AD11 a connector saved while the account was being deleted goes too", async () => {
+  const env = envFor(); await seed(env); const b = env.CODER_BUCKET, put0 = b.put;
+  b.put = async (k, v) => { if (k === deletedKey(A)) { b.m.set(listKey(A), "[]"); b.m.set("coder/" + A + "/late.json", "{}"); } return put0(k, v); };
+  await call(env, "account/delete", { body: { confirm: "DELETE" } });
+  assert.deepEqual([...b.m.keys()].filter((k) => k.includes(A)), [deletedKey(A)]);
 });

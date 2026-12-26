@@ -61,7 +61,7 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   for (const n of REMOVED) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n) && !CATALOG_LATER.some((k) => k.name === n), n);
   for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
   const routes = read("src/coder-routes.mjs");
-  assert.match(routes, /connectors: \(await readConnectors\(bucket, uid\)\)\.map\(connectorOut\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
+  assert.match(routes, /connectors: mine\.map\(\(c\) => connectorOut\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, uid\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
   assert.doesNotMatch(routes, /CATALOG_LATER/);
 });
 
@@ -103,7 +103,7 @@ test("CT3 suggested connectors: one per company, its logo; an added connector's 
   assert.equal(connectorOut({ id: "x", name: "My CF", url: "https://bindings.mcp.cloudflare.com/mcp", tools: [] }).logo, "cloudflare.svg");
   assert.equal(connectorOut({ id: "y", name: "Mine", url: "https://mcp.example.com/mcp", tools: [] }).logo, undefined);
   assert.equal(catalogEntryOf("https://mcp.linear.app/mcp").company, "Linear");
-  assert.match(read("src/coder-routes.mjs"), /connectors: list\.map\(\(c\) => \(\{ id: c\.id, name: c\.name, \.\.\.\(logoOf\(c\.url\) \? \{ logo: logoOf\(c\.url\) \}/);
+  assert.match(read("src/coder-routes.mjs"), /connectors: list\.map\(\(c\) => \(\{ id: c\.id, name: c\.name, \.\.\.badgeOf\(uid, c\),/);
 });
 
 const env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://jessica.gofarther.dev" };
@@ -148,7 +148,7 @@ test("CT5 the page's code: Discover by company, search, group chips, a card's pa
   assert.match(js, /hay: \(c\.co \+ ' ' \+ c\.group \+ ' ' \+ c\.parts\.map\(\(k\) => k\.name \+ ' ' \+ \(k\.part \|\| ''\) \+ ' ' \+ k\.about\)\.join\(' '\)\)\.toLowerCase\(\)/);
   assert.match(js, /const dTicks = \(c\) => \{ if \(!st\.ticks\[c\.co\]\) st\.ticks\[c\.co\] = new Set\(\[c\.main\.url\]\);/, "the main part ticked by default");
   assert.match(js, /JSON\.stringify\(\{ name: k\.name, url: k\.url, later: true \}\)/, "the other parts wait for their sign-in");
-  for (const call of ["cxBadge(c.name, c.logo)", "cxBadge(name, c ? c.logo : k.logo)", "cxBadge(c.co, c.logo)"]) assert.ok(js.includes(call), call);
+  for (const call of ["cxBadge(c.name, c.logo, c.custom)", "cxBadge(name, c ? c.logo : k.logo, c && c.custom)", "cxBadge(c.co, c.logo)"]) assert.ok(js.includes(call), call);
   assert.match(css, /\.cx-chips \{ display: flex; gap: 6px; overflow-x: auto;/);
   assert.match(css, /@media \(--gf-dark\) \{ \.cx-badge\.cx-logo \{ background: #efefef;/, "dark: a logo keeps a light tile");
   assert.match(read("public/docs.html"), /Each company is one connector: Cloudflare, for example, is its whole account through one server\./);

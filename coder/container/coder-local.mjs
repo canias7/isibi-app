@@ -14,7 +14,7 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
-import { neverPlaces, neverRules, makeGloopyBrowser } from "./gloopy-local.mjs";
+import { neverPlaces, neverRules, makeGloopyBrowser, stillThere } from "./gloopy-local.mjs";
 import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync, rmSync, constants } from "node:fs";
 import { saveWorkflowScript, agentsView } from "./coder-agents.mjs";
 import { gifRecorder } from "./coder-gif.mjs";
@@ -910,6 +910,9 @@ export function gloopyTurn(b, { dirs: dirs0 = [], places = [], home = "", platfo
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
 export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, readOnly = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere, gloopy = null, gloopyAllow = null, tmp = tmpdir() } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
+  // (A MATE'S OWN FOLDER, kept by its real place, that is a link by now: whoever put it there chose what it leads to, not the person.)
+  const mateMoved = () => (gloopy && typeof gloopy === "object" && !stillThere(folder, platform) ? "Mate's folder, " + folder + ", is a link to another place now, so Mate was not started. Put the folder back, or remove the link, then send your message again." : "");
+  if (mateMoved()) throw new Error(mateMoved());
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
   // (A saved environment's other folders: extra folders Coder may use, like additionalDirectories.)
@@ -1265,6 +1268,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // never open is refused by Coder's own rules, whatever the settings. Whatever the page said about any of it is dropped.)
         delete b.gloopyHere;
         delete b.mateSkills; delete b.mateSkillsDown;
+        if (mateMoved()) return { status: 400, body: { ok: false, error: mateMoved() } };
         if (mateLook) await withinMs(mateLook, RELOAD_WAIT_MS);
         if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept; else if (mateSkills && mateSkills.down) b.mateSkillsDown = true;
         if (gl) Object.assign(b, gloopyTurn(b, { ...gl, places: glPlaces, home: realHome, platform, folder: real }));

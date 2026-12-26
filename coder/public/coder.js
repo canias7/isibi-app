@@ -324,6 +324,8 @@
     }
     return P;
   })();
+  // (Logos that could not be shown, so their letter is drawn at once from then on.)
+  const CX_BROKEN = new Set();
   function makeView(KIND) {
   const GLOOPY = KIND === 'gloopy';
   const API = '/api/coder';
@@ -3987,7 +3989,11 @@
   // added connector whose address is a catalog one. The names below are for the rest, as before.)
   const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk', 'render', 'redis'];
   const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w + '.svg' : ''; };
-  const cxBadge = (name, logo) => { const lg = /^[a-z0-9-]+\.(svg|png)$/.test(String(logo || '')) ? logo : cxLogo(name); if (lg) return '<span class="cx-badge cx-logo"><img src="/logos/' + lg + '" alt="" width="18" height="18" loading="lazy"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
+  // (A CUSTOM CONNECTOR'S OWN LOGO, 2026-12-26: our copy of the one the server found, src/connector-logo.mjs. `own`: a custom one
+  // never gets a company's logo for being called like it. One that can't be shown gives way to the letter.)
+  const cxOwn = (logo) => /^\/api\/coder\/connector-logo\/[\w-]{1,80}\/[\w-]{32}$/.test(String(logo || ''));
+  const cxBadge = (name, logo, own) => { const lg = cxOwn(logo) ? logo : /^[a-z0-9-]+\.(svg|png)$/.test(String(logo || '')) ? '/logos/' + logo : !own && cxLogo(name) ? '/logos/' + cxLogo(name) : ''; if (lg && !CX_BROKEN.has(lg)) return '<span class="cx-badge cx-logo" data-n="' + esc(name) + '"><img src="' + lg + '" alt="" width="18" height="18" loading="lazy"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
+  document.addEventListener('error', (e) => { const i = e.target, b = i && i.tagName === 'IMG' && i.isConnected ? i.closest('.cx-badge.cx-logo') : null; if (!b) return; CX_BROKEN.add(i.getAttribute('src')); b.outerHTML = cxBadge(b.dataset.n || '', '', true); }, true);
   // THE BUILT-IN GITHUB CONNECTOR (the owner, 2026-11-24, approved mockup): Coder's GitHub tools as a connector, "github",
   // the way the reference app gets GitHub through its GitHub MCP server. Its row is there once GitHub is signed in; its tools'
   // choices are kept with the Tools page's (/tool-choices, ids "github:<tool>"; container/coder-toolchoices.mjs GITHUB_ROWS).
@@ -4117,7 +4123,7 @@
       const lrows = st.tab === 'yours' ? lmRows().map((x, i) => [x, i]).filter(([x]) => match({ name: x.name, url: x.shown || '' })).map(([x, i]) => '<div class="cx-row cx-click cx-lrow" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(lmWhere(x)) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Local</span></div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + lmStatus(x, i) + '</div></div>').join('') : '';
       const lnote = st.tab === 'yours' && st.lm.p ? (st.lm.err ? '<div class="cx-empty cx-lmnote">' + esc(st.lm.err) + '</div>' : !st.lm.servers ? '<div class="cx-empty cx-lmnote">Reading this computer’s connectors…</div>' : '') : '';
       const rows = ghRow + (st.tab === 'yours'
-        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name, c.logo) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
+        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name, c.logo, c.custom) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
         : discoverRows());
       const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : (st.q ? 'No connector in Discover matches “' + st.q + '”. + Add takes any MCP server’s address.' : 'Nothing more to add here. + Add takes any MCP server’s address.');
       if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0) + lmRows().length);
@@ -4139,7 +4145,8 @@
       const why = localWhy();
       const item = (act, b, small) => '<button type="button" role="menuitem" class="cd-mdd-row" data-act="' + act + '"' + (why && act !== 'addweb' ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + esc(why && act !== 'addweb' ? why : small) + '</small></span></button>';
       return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('addweb', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('addlocal', 'Local connector', 'A program or address on this computer') +
-        '<div class="cd-mdd-sep" role="separator"></div>' + item('limport', 'Import from another app', 'Copy connectors from another app’s settings') + '</div>';
+        // (Not in Mates: the owner's decision, 2026-12-26. Coder keeps it.)
+        (hub && hub.gloopy ? '' : '<div class="cd-mdd-sep" role="separator"></div>' + item('limport', 'Import from another app', 'Copy connectors from another app’s settings')) + '</div>';
     };
     const menuShut = (focusAdd) => { if (!st.menu) return; st.menu = false; paint(); if (focusAdd) { const a = page.querySelector('.cx-add'); if (a) a.focus(); } };
     const outside = (e) => { if (!page.isConnected) return document.removeEventListener('mousedown', outside, true); if (st.menu && !e.target.closest('.cx-addwrap')) menuShut(false); };
@@ -4225,7 +4232,7 @@
         (shut ? '' : tools.map((t) => permRow(c, t)).join('')) + '</div>';
     };
     const detailView = (c) => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-      '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(c.name, c.logo) + '<span>' + esc(c.name) + '</span></div><div class="cx-dacts">' +
+      '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(c.name, c.logo, c.custom) + '<span>' + esc(c.name) + '</span></div><div class="cx-dacts">' +
       '<button type="button" class="cx-btn" data-act="toggle" data-id="' + esc(c.id) + '">' + (c.disabled ? 'Turn on' : 'Turn off') + '</button>' +
       (c.disabled ? '' : '<button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">' + (c.status === 'ok' ? 'Check again' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
       '<button type="button" class="cx-btn" data-act="remove" data-id="' + esc(c.id) + '">Disconnect</button></div></div>' +
@@ -4340,6 +4347,23 @@
       if (x.status === 200) list = list.map((y) => (y.id === c.id ? x.data.connector : y)); else st.note = (x.data && x.data.error) || 'Not saved.';
       paint();
     };
+    // (A CUSTOM CONNECTOR'S LOGO is found a few seconds after it is added: looked for again a few times, and put in its place without
+    // drawing the page anew. 2026-12-26.)
+    const logoSoon = (n = 0) => {
+      if (st.soon && !n) return;
+      st.soon = n < 4 && list.some((c) => c.logoSoon);
+      if (st.soon) setTimeout(async () => {
+        const x = page.isConnected ? await call('/connectors') : null;
+        if (!x || !page.isConnected) { st.soon = false; return; }
+        for (const y of (x.status === 200 && x.data && x.data.connectors) || []) {
+          const c = list.find((z) => z.id === y.id); if (!c || !c.logoSoon) continue;
+          c.logoSoon = y.logoSoon; if (!y.logo) continue;
+          c.logo = y.logo;
+          for (const b of page.querySelectorAll('[data-row="' + CSS.escape(c.id) + '"] .cx-badge' + (st.open === c.id ? ', .cx-dname .cx-badge' : ''))) b.outerHTML = cxBadge(c.name, c.logo, c.custom);
+        }
+        logoSoon(n + 1);
+      }, [2000, 3000, 5000, 8000][n]);
+    };
     const done = (x) => {
       st.busy = '';
       if (x.status !== 200) { st.note = (x.data && x.data.error) || 'It could not be connected.'; return paint(); }
@@ -4347,6 +4371,7 @@
       const c = x.data.connector;
       list = [...list.filter((y) => y.id !== c.id), c];
       st.tab = 'yours';
+      logoSoon();
       st.note = c.status === 'ok' ? c.name + ' is connected: ' + c.tools.length + ' tool' + (c.tools.length === 1 ? '' : 's') + '.' : c.name + ': ' + (c.error || 'not working');
       paint();
     };
@@ -4477,6 +4502,7 @@
     };
     paint();
     lmLoad();
+    logoSoon();
   }
   // THIS CHAT'S CONNECTORS (the reference app: "enable connectors for individual conversations", and "disable any tools that aren't
   // relevant to the current conversation"): each connector on or off here, each of its tools too; from the next message on.
@@ -10441,7 +10467,7 @@
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmimp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import from another app’s settings');
     box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Reading the connectors saved in another desktop app on ' + esc(p.computer || 'this computer') + '…</div>';
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); cxHost().append(wrap);
     // (Escape closes it, as every other connector box: 2026-12-22.)
     const esc1 = (e) => { if (!wrap.isConnected) return document.removeEventListener('keydown', esc1); if (e.key === 'Escape') { e.preventDefault(); end(); } };
     const end = () => { document.removeEventListener('keydown', esc1); wrap.remove(); };
@@ -13048,7 +13074,7 @@
       const st = c ? sgState(c) : 'connect', name = c ? c.name : k.name;
       const small = st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</span>' : k && Array.isArray(k.for) && k.for.length ? '<span class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</span>' : '';
       const id = c ? c.id : k.id, press = id ? st + '" data-sg-id="' + esc(id) : 'add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(name);
-      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
+      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo, c && c.custom) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
         (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + press + '">' + btn[st] + '</button>') + '</div>';
     };
     return '<div class="cd-sg"><div class="cd-sg-head"><b>Suggested connectors</b></div>' + (wait || (!rows.length && none ? '<div class="cd-sg-wait">' + none + '</div>' : '') + rows.map(row).join('')) +

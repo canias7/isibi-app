@@ -17,6 +17,7 @@ import { seal, unseal } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
+import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
@@ -108,8 +109,12 @@ export const writeConnectors = (bucket, uid, list) => putJson(bucket, listKey(ui
  * two added at once left one, and checking a connector again put back the sign-in a refresh had just replaced.
  */
 export async function changeConnectors(bucket, uid, fn) {
-  const r = await updateJson(bucket, listKey(uid), (v) => { const list = goodList(v), x = fn(list); return x === false ? undefined : (Array.isArray(x) ? x : list).slice(0, CONNECTORS_MAX); }, { fallback: [], tries: 10 });
-  return goodList(r.value);
+  // (A connector that goes, or gets a new logo, takes our copy of the old one with it: whoever took it off the list.)
+  let logos = [];
+  const r = await updateJson(bucket, listKey(uid), (v) => { const list = goodList(v); logos = list.map((c) => c.logoName).filter(Boolean); const x = fn(list); return x === false ? undefined : (Array.isArray(x) ? x : list).slice(0, CONNECTORS_MAX); }, { fallback: [], tries: 10 });
+  const now = goodList(r.value);
+  for (const n of logos) if (!now.some((c) => c.logoName === n)) await dropLogo(bucket, uid, n);
+  return now;
 }
 /** One connector changed on the list as it is now; the connector, or null when it is no longer there (or `fn` gave false). */
 export async function changeConnector(bucket, uid, id, fn) {
@@ -161,8 +166,9 @@ export function cardKeyOf(k, catalog = CATALOG) {
 /** The catalog entry for a connector's address (the same server written two ways counts), or null. */
 /** A connector's logo: its catalog entry's, else (one added from a company's server the catalog no longer lists, like a
  * Cloudflare part before 2026-12-16) the logo of the catalog entry on the same site, e.g. bindings.mcp.cloudflare.com. */
-const siteOf = (u) => { try { return new URL(u).hostname.toLowerCase().split(".").slice(-2).join("."); } catch { return ""; } };
-export const logoOf = (url) => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const s = siteOf(url); const m = s && CATALOG.find((x) => x.logo && siteOf(x.url) === s); return m ? m.logo : ""; };
+export const logoOf = (url) => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const m = url && CATALOG.find((x) => x.logo && sameSite(x.url, url)); return m ? m.logo : ""; };
+/** What the page shows for a connector on the list: { logo } from the catalog, else our copy of its own (connector-logo.mjs); { custom } for one the catalog doesn't have. */
+export const badgeOf = (uid, c) => { const logo = logoOf(c.url) || logoAddress(uid, c); return { ...(logo ? { logo } : {}), ...(catalogEntryOf(c.url) ? {} : { custom: true }) }; };
 export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null : null);
 /**
  * ON THE OWNER'S LIST BUT NOT CONNECTABLE YET (tried 2026-11-11): Postmark, Aikido and Redis have no official hosted MCP
@@ -235,9 +241,9 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 }
 
 /** What the page is shown of a connector: never its sign-in. */
-export function connectorOut(c) {
+export function connectorOut(c, uid = "", now = Date.now()) {
   const k = catalogEntryOf(c.url);
-  return { id: c.id, name: c.name, url: c.url, ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(logoOf(c.url) ? { logo: logoOf(c.url) } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -916,6 +922,8 @@ export async function listTools(url, token, opts = {}) {
   const list = tools;
   list.instructions = instructions;
   list.era = era;
+  // (Its own icons, for its logo: not kept with the list, an icon can be hundreds of kilobytes. 2026-12-26.)
+  list.icons = serverIcons(firstInit);
   // THE SERVER'S PROMPTS AND RESOURCES (Claude Code: prompts as slash commands, resources with @), when it has them.
   list.prompts = [];
   list.resources = [];
@@ -1165,7 +1173,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   catch (e) { await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
   if (!saved) throw new Error("that connector was removed");
   await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
-  return { uid: p.uid, id: c.id };
+  return { uid: p.uid, id: c.id, ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };
 }
 /** The owner's recent sign-in outcomes (the newest 10), for Notification hooks (coder-hookfacts.mjs). */
 export const authNotesKey = (uid) => "connectors/" + uid + "/auth-notes.json";
@@ -1375,7 +1383,8 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
  * read again (for the next job), and a call to a tool the server no longer has re-reads its list at once.
  */
 export const TOOLS_FRESH_MS = 60 * 60 * 1000;
-export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Date.now(), only = "", force = false } = {}) {
+// (`logos`: said by the callers nobody waits for; a connector read again is then looked at for its logo, lookLogo.)
+export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Date.now(), only = "", force = false, logos = false } = {}) {
   const list = await readConnectors(bucket, uid);
   // (The ones read again here: their connection's protocol is the newest; any other's is as saved now, a call's included.)
   const reread = new Set();
@@ -1393,7 +1402,48 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
     // The latest of each (a refreshed login saved meanwhile is kept).
     await changeConnectors(bucket, uid, (fresh) => { for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } } });
   }
+  if (logos) for (const c of list) if (reread.has(c.id)) await lookLogo(bucket, uid, c.id, { icons: c.tools.icons, fetchFn, now });
   return changed;
+}
+
+/**
+ * A CUSTOM CONNECTOR'S LOGO (2026-12-26, connector-logo.mjs), looked for after the answer has gone: never thrown, never waited for.
+ * ONCE for each connector, then again only when its server says it has other icons (signed in at last, or changed: at most once a
+ * day), when it is LOGO_OLD_MS old, or when the person checks one that has none again (`again`). `icons`: the server's, or null when
+ * it hasn't said (it asks for a sign-in first). A look that finds nothing leaves the logo there is. → true when it changed.
+ */
+export const LOGO_SOON_MS = 2 * 60_000, LOGO_DAY_MS = 24 * 60 * 60_000, LOGO_OLD_MS = 30 * LOGO_DAY_MS;
+export async function lookLogo(bucket, uid, id, { icons = null, again = false, fetchFn = fetch, now = Date.now() } = {}) {
+  try {
+    const c = (await readConnectors(bucket, uid)).find((x) => x.id === id);
+    if (!c || logoOf(c.url)) return false;
+    const was = c.logoLook || null, said = Array.isArray(icons) ? (icons.length ? await sumOf(JSON.stringify(icons.map((x) => x.src))) : "") : was ? was.said : "", age = was ? now - was.at : 0;
+    if (was && !(said !== was.said && (!was.said || age >= LOGO_DAY_MS)) && !(age >= LOGO_OLD_MS) && !(again && !c.logoName && age >= 60_000)) return false;
+    const got = await findLogo({ url: c.url, icons: icons || [], fetchFn }), sum = got ? await sumOf(got.bytes) : "", same = !!got && !!c.logoName && was && was.sum === sum;
+    const name = got && !same ? await keepLogo(bucket, uid, got) : "";
+    let kept = false;
+    // (Removed, or its address changed, meanwhile: our copy goes again.)
+    try { kept = !!(await changeConnector(bucket, uid, id, (x) => { if (x.url !== c.url) return false; delete x.logoAsk; x.logoLook = { at: now, said, sum: sum || (was && x.logoName ? was.sum : "") }; if (name) x.logoName = name; return undefined; })); }
+    finally { if (name && !kept) await dropLogo(bucket, uid, name); }
+    return kept && !!name;
+  } catch (e) { console.log("connector logo: " + String((e && e.message) || e).slice(0, 120)); return false; }
+}
+
+/**
+ * THE CUSTOM ONES NOBODY EVER LOOKED FOR (on the list since before logos; 2026-12-26): looked for once when their person opens the
+ * list, LOOKS_MAX at an opening and LANES at a time (each look has findLogo's own limits; the Worker has half a minute after its
+ * answer). `unlooked`: which, for the answer to say so; `lookUnlooked`: after it. `logoAsk` is written on each before its look, so
+ * the page asking again, or another one opened, starts no second; one that never finished may be looked for again LOGO_AGAIN_MS later.
+ */
+export const LOOKS_MAX = 6, LOGO_AGAIN_MS = 60 * 60_000, LANES = 3;
+const neverLooked = (c, now) => !c.logoLook && !catalogEntryOf(c.url) && !logoOf(c.url) && now - (Number(c.at) || 0) >= LOGO_SOON_MS && now - (Number(c.logoAsk) || 0) >= LOGO_AGAIN_MS;
+export const unlooked = (list, now = Date.now()) => list.filter((c) => neverLooked(c, now)).slice(0, LOOKS_MAX).map((c) => c.id);
+export async function lookUnlooked(bucket, uid, ids, { fetchFn = fetch, now = Date.now() } = {}) {
+  try {
+    let mine = [];
+    await changeConnectors(bucket, uid, (list) => { const l = list.filter((c) => ids.includes(c.id) && neverLooked(c, now)); for (const c of l) c.logoAsk = now; mine = l.map((c) => c.id); return l.length ? undefined : false; });
+    await Promise.all(Array.from({ length: LANES }, async () => { for (let id; (id = mine.shift());) await lookLogo(bucket, uid, id, { fetchFn, now }); }));
+  } catch (e) { console.log("connector logos: " + String((e && e.message) || e).slice(0, 120)); }
 }
 
 export async function removeConnector(bucket, uid, id) {

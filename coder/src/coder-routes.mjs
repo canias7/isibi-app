@@ -58,6 +58,7 @@ import { GLOOPY_ID, GLOOPY_CHAT_ID, GLOOPY_CHATS_MAX, newGloopyChatId, gloopyFie
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileInPlace } from "./team-profile.mjs";
 import { profileRoute } from "./coder-profile.mjs";
+import { serveLogo } from "./connector-logo.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
 import { metered, gate, startsWork } from "./plan-meter.mjs";
 import { mateVoiceRoute, cleanLines, keepLines, landLines, voiceRefusal } from "./gloopy-voice.mjs";
@@ -390,7 +391,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
@@ -2111,6 +2112,9 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, unescaped(parts[1]), parts[2], url, Date.now(), { range: request.headers.get("range") || "" });
   // ── A RESULT'S PICTURE, and a payment account's return (2026-12-25; gloopy-purchases.mjs, gloopy-wallets.mjs): plain visits. ──
   if (parts[0] === "gloopy-pic" && parts.length === 3 && request.method === "GET") return servePic(env, parts[1], parts[2], { fetchFn });
+  // ── A CUSTOM CONNECTOR'S LOGO (2026-12-26; connector-logo.mjs), and looking for one: after the answer, never waited for. ──
+  if (parts[0] === "connector-logo" && parts.length === 3 && request.method === "GET") return serveLogo(env, bucket, parts[1], parts[2]);
+  const logoLater = (who, id, o) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(lookLogo(bucket, who, id, { ...o, fetchFn })); };
   if (parts[0] === "gloopy-pay" && parts[1] === "callback" && request.method === "GET") {
     if (await walletFromApp(env, url.searchParams.get("state"))) return backToApp({ pay: url.searchParams.get("code") ? "finish" : "failed", code: url.searchParams.get("code"), state: url.searchParams.get("state") });
     const c = String(request.headers.get("cookie") || "").split(/;\s*/).find((x) => x.startsWith(WALLET_COOKIE + "=")), done = await walletBack(env, bucket, url, c ? decodeURIComponent(c.slice(WALLET_COOKIE.length + 1)) : "", { fetchFn });
@@ -2205,7 +2209,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Started in the phone app: finished there, as GitHub's above.)
     if (isAppNonce(await signInNonce(env, bucket, url.searchParams.get("state")))) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed", 302);
-    try { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); }
+    try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); logoLater(d.uid, d.id, { icons: d.icons || [] }); }
     catch { return Response.redirect(back + "?connector=failed", 302); }
     return Response.redirect(back + "?connector=connected", 302);
   }
@@ -2372,11 +2376,15 @@ export async function handleCoder(request, env, ctx, deps) {
     const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
-    if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    if (!cid && request.method === "GET") {
+      const mine = await readConnectors(bucket, uid), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
+      if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
+      return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: mine.map((c) => connectorOut(soon.includes(c.id) ? { ...c, logoAsk: now } : c, uid)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    }
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
-      try { await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); }
+      try { const d = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch { return json({ error: "The sign-in did not finish. Try again." }, 400); }
       return json({ ok: true });
     }
@@ -2391,18 +2399,19 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (cid && parts[2] === "state") {
       const c = await setConnectorState(bucket, uid, cid, { disabled: typeof body.disabled === "boolean" ? body.disabled : undefined, seen: body.seen === true });
-      return c ? json({ ok: true, connector: connectorOut(c) }) : json({ error: "no such connector" }, 404);
+      return c ? json({ ok: true, connector: connectorOut(c, uid) }) : json({ error: "no such connector" }, 404);
     }
     if (cid && parts[2] === "perms") {
       const c = await setPerms(bucket, uid, cid, { tool: String(body.tool || ""), group: String(body.group || ""), perm: body.perm });
-      return c ? json({ ok: true, connector: connectorOut(c) }) : json({ error: "not changed" }, 400);
+      return c ? json({ ok: true, connector: connectorOut(c, uid) }) : json({ error: "not changed" }, 400);
     }
     const nonce = fromApp(request) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, later: body.later === true, clientId: typeof body.clientId === "string" ? body.clientId : "", clientSecret: typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
     catch (e) { if (e instanceof StoreError) throw e; return json({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
-    const res = json({ ok: true, connector: connectorOut(r.connector), ...(r.signIn ? { signIn: r.signIn } : {}) });
+    logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
+    const res = json({ ok: true, connector: connectorOut(r.connector, uid), ...(r.signIn ? { signIn: r.signIn } : {}) });
     if (r.signIn) {
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", MCP_COOKIE + "=" + nonce + "; Path=/api/coder/connectors; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
@@ -3635,7 +3644,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const connOn = await connP;
       const connectors = connOn.connectors || [];
       // Lists older than an hour are read again in the background, for the next job (coder-mcp.mjs, refreshTools).
-      if (connectors.length && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn }).catch(() => {}));
+      if (connectors.length && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn, logos: true }).catch(() => {}));
       // THE CHAT KNOWS THE JOB HAS STARTED BEFORE THE MACHINE IS ASKED (2026-11-06):
       // the machine sets up first (the clone, the setup script), which can take
       // minutes, and Cloudflare stops a request whose tab has closed; the watch
@@ -3756,7 +3765,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const off = Array.isArray(meta.connectorsOff) ? meta.connectorsOff : [], toolsOff = Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
     // (With ?q=, the Suggested connectors card's query: which of them, and which of the catalog's others, match it.)
     const q = request.method === "GET" ? String(url.searchParams.get("q") || "").slice(0, 100) : "";
-    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, ...(logoOf(c.url) ? { logo: logoOf(c.url) } : {}), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
+    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
       tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", on: !toolsOff.includes(c.id + ":" + t.name), blocked: (c.perms || {})[t.name] === "block" })) })) });
   }
   // THE OWNER'S ANSWER ON A CARD A STEP WAITS ON (Claude Code's permission prompt; a plan's approval), for the running job.
@@ -5326,7 +5335,7 @@ async function startGloopy(g) {
   // jobConnectors): every connector that is on, its tools but those Blocked, and their servers' instructions; each call goes
   // through this Worker with this job's pass, which adds the sign-in. Lists older than an hour are read again afterwards.
   const connOn = await jobConnectors(bucket, uid, id, next.turn, next, false);
-  if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch }).catch(() => {}));
+  if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true }).catch(() => {}));
   let r;
   try {
     r = await post("/turn", { agent: "gloopy", ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });

@@ -109,3 +109,16 @@ test("(2026-12-18) the public log: no full uid, page link, invite token or share
   assert.equal(maskKey("coder/" + uid + "/repo-aaaa1111bbbb/events/x.json"), "coder/abcdefgh…/repo-aaa…/events/x.json");
   assert.equal(maskKey("coder-shared/voice-samples/v1/eve.mp3"), "coder-shared/voice-samples/v1/…");
 });
+
+test("(2026-12-26) every account's connectors go too: the list, its settings, its notes and the sign-ins begun; nothing else under connectors/", async () => {
+  const uid = "11111111-aaaa-4aaa-8aaa-111111111111", place = "22222222-bbbb-8bbb-8bbb-222222222222";
+  const go = ["connectors/" + uid + ".json", "connectors/" + uid + "-settings.json", "connectors/" + uid + "/auth-notes.json", "connectors/" + place + ".json", "connectors/pending/STATESECRET0000000000000.json", "coder/mfa-tries/HASHSECRET.json"];
+  const keep = ["connectors/readme.txt", "connectors/a.json", "connectors/logos/x/y.svg", "connectorsx/" + uid + ".json"];
+  for (const k of go.slice(0, 5)) assert.equal(classify(k).category, "connectors", k);
+  assert.deepEqual(classify(go[5]), { category: "coder/mfa-tries" });
+  const b = fakeBucket([...go, ...keep]), out = [];
+  await run(b, "list", "", (s) => out.push(s)); assert.equal(b.m.size, go.length + keep.length);
+  const stuck = { ...b, remove: async () => false }; await run(stuck, "delete", "DELETE", (s) => out.push(s));
+  for (const secret of [uid, place, "STATESECRET", "HASHSECRET"]) assert.ok(!out.join("\n").includes(secret), secret);
+  assert.equal((await run(b, "delete", "DELETE", () => {})).deleted, go.length); assert.deepEqual([...b.m.keys()].sort(), keep.sort());
+});

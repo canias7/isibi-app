@@ -29,6 +29,7 @@ import net, { isIP, BlockList } from "node:net";
 import { asText, fitName } from "./coder-text.mjs";
 import { isMain, dropOwnNodeEnv } from "./coder-own.mjs";
 import { workflowStep } from "./coder-agents.mjs";
+import { stillThere } from "./gloopy-local.mjs";
 
 // HOW MUCH ONE READ GIVES (tool-by-tool comparison with Claude Code, 2026-11-08: Coder's read gave 400 lines and
 // its answer was then cut to 12,000 characters, the middle dropped, so the middle of a long file could be missed;
@@ -65,7 +66,8 @@ const BASE = (() => { const c = process.env.CODER_CWD; return c && isAbsolute(c)
 class ToolError extends Error {}
 const fail = (m) => { throw new ToolError(m); };
 /** The owner's additional working folders, as Coder's machine names them (CODER_WORK_DIRS, full paths, ":" between). */
-export const workDirs = () => String(process.env.CODER_WORK_DIRS || "").split(delimiter).filter((x) => x && isAbsolute(x) && !x.includes("\0")).map((x) => resolve(x));
+// (A Mate's, CODER_DIRS_AS_CHOSEN: one that is a link by the time a file is opened is none of them. stillThere, gloopy-local.mjs. 2026-12-26.)
+export const workDirs = () => String(process.env.CODER_WORK_DIRS || "").split(delimiter).filter((x) => x && isAbsolute(x) && !x.includes("\0") && (process.env.CODER_DIRS_AS_CHOSEN !== "1" || stillThere(x))).map((x) => resolve(x));
 
 /** A path inside the project, or an error. Links that lead outside are refused too. */
 /**
