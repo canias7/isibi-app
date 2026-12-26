@@ -40,3 +40,13 @@ test("H13-21 cells copied from a spreadsheet go in as text, not as the picture t
     assert.deepEqual(errors, []);
   });
 });
+
+test("H13-22 a file dropped anywhere on the chat goes in the box once, and never opens in place of the page; dragged words are left alone", opt, async () => {
+  await withChat(() => say("ok"), async ({ p, errors }) => {
+    await openChat(p, "shop", "Fixed");
+    const drop = (sel, words) => p.evaluate(([sel, words]) => { const dt = new DataTransfer(); if (words) dt.setData("text/plain", "x"); else dt.items.add(new File(["x"], "a.txt", { type: "text/plain" })); return ["dragover", "drop"].map((k) => document.querySelector(sel).dispatchEvent(new DragEvent(k, { dataTransfer: dt, bubbles: true, cancelable: true }))); }, [sel, words]);
+    for (const [sel, n] of [["#cdTitleBar", 1], ["#cdSideNew", 2], ["#cdIn", 3]]) { assert.deepEqual(await drop(sel), [false, false], sel); await p.waitForFunction((n) => document.querySelectorAll(".cd-file-chip").length === n, n); }
+    assert.deepEqual(await drop("#cdTitleBar", true), [true, true]);
+    await p.click("#cdSideNew"); await p.locator("#cdNlIn").waitFor(); assert.deepEqual(await drop("#cdSideNew"), [false, false]); await sleep(400); assert.equal(await p.locator(".cd-file-chip").count(), 1); assert.deepEqual(errors, []);
+  });
+});

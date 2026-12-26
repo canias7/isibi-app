@@ -88,6 +88,14 @@
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', (e) => {
     if ((e.isComposing || e.keyCode === 229) && /^(Enter|Escape|Tab|Arrow\w+)$/.test(e.key)) e.stopImmediatePropagation();
   }, true);
+  // A FILE DROPPED BESIDE THE MESSAGE BOX (2026-12-26): the browser opened it in place of the page. It goes to the box on screen, or nowhere.
+  if (typeof window !== 'undefined' && window.addEventListener) for (const ev of ['dragover', 'drop']) window.addEventListener(ev, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files') || (e.target && e.target.matches && e.target.matches('input[type=file]'))) return;
+    e.preventDefault();
+    if (ev !== 'drop' || document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]')) return;
+    const box = [...document.querySelectorAll('#cdIn, #cdNlIn')].find((x) => x.offsetWidth > 0), form = box && box.closest('form');
+    if (form) form.dispatchEvent(new DragEvent('drop', { dataTransfer: e.dataTransfer, cancelable: true }));
+  });
   // (The system's "reduce motion": nothing glides.)
   const CALM = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   // A SHORTCUT'S LETTER (2026-12-22), the one the key types, whatever its place: on a French keyboard Ctrl+Z is where W is, and
