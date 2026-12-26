@@ -246,7 +246,9 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
     const sub = segs.join(":");
     if (text === null || p.agents.some((a) => a.file === basename(f) && (a.sub || "") === sub)) return;
     if (p.agents.length >= 30) { if (!issues.includes(AGENTS_WHY)) issues.push(AGENTS_WHY); return; }
-    p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), ...(sub ? { sub } : {}), text: withVars(text, root, data, opts).slice(0, 20_000) });
+    const whole = withVars(text, root, data, opts);
+    if (whole.length > 20_000) issues.push("agent " + basename(f) + " is " + whole.length.toLocaleString("en-US") + " characters: only its first 20,000 are used");
+    p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), ...(sub ? { sub } : {}), text: whole.slice(0, 20_000) });
   };
   const readAgents = (ma, added) => {
   if (ma === undefined || ma === null) for (const x of walkMd(join(root, "agents"), 31)) addAgent(x.file, x.segs);

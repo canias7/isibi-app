@@ -161,5 +161,7 @@ test("the 31st plugin, the 31st agent and the 101st command are said, not left o
     const r = join(s.home, "big");
     for (const [n, want] of [[100, []], [101, ["only its first 100 commands are used"]]]) { rmSync(r, { recursive: true, force: true }); mkdirSync(join(r, "commands"), { recursive: true }); for (const [f, t] of Object.entries(many(n, "c", "x"))) writeFileSync(join(r, "commands", f), t); assert.deepEqual(readPlugin(s.home, "big@shop", r).issues, want); }
     for (const [n, want] of [[30, []], [31, ["only the first 30 agents are used"]]]) { rmSync(r, { recursive: true, force: true }); mkdirSync(join(r, "agents"), { recursive: true }); for (const [f, t] of Object.entries(many(n, "a", agent))) writeFileSync(join(r, "agents", f), t); assert.deepEqual(readPlugin(s.home, "big@shop", r).issues, want); }
+    writeFileSync(join(r, "agents", "a0.md"), agent + "y".repeat(20_001 - agent.length)); rmSync(join(r, "agents", "a1.md"));
+    assert.deepEqual(readPlugin(s.home, "big@shop", r).issues, ["agent a0.md is 20,001 characters: only its first 20,000 are used"]);
   } finally { s.done(); }
 });

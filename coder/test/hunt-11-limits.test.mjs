@@ -10,6 +10,9 @@ import { parseRule } from "../container/coder-perms.mjs";
 import { contentFrom, elicitResultProblem } from "../container/coder-elicit.mjs";
 import { checkToolSearchInput, runToolSearch } from "../container/coder-toolsearch.mjs";
 import { addConnector, expandConnectorRefs, readConnectors, resourceCall } from "../src/coder-mcp.mjs";
+import { pluginMonitorsOf } from "../container/coder-pluginmonitors.mjs";
+import { pluginLspServers } from "../container/coder-lsp-plugins.mjs";
+import { skillFrom } from "../container/coder-skills.mjs";
 import { computer, httpMcp, local, read } from "./hunt-11-kit.mjs";
 import { join } from "node:path";
 
@@ -166,4 +169,17 @@ test("the 51st connector of a folder is named with the reason, and a resource in
     assert.equal(k.resources[0].uri, long);
     assert.match((await expandConnectorRefs(env, b, "u1", "/docs:p59", { fetchFn })).text, /said p59/);
   } finally { await mcp.close(); h.close(); d.done(); }
+});
+
+test("a plugin's monitors and language servers, and a skill's tool lists: at the limit all are used, one over is said", () => {
+  const mon = (n, command = "x") => pluginMonitorsOf("/p", { monitors: Array.from({ length: n }, (_, i) => ({ name: "m" + i, command, description: "d" })) }, () => null, "p");
+  assert.deepEqual([mon(20).monitors.length, mon(20).errors], [20, []]);
+  assert.deepEqual([mon(21).monitors.length, mon(21).errors], [20, ["only its first 20 monitors are used"]]);
+  assert.equal(mon(1, "c".repeat(10_000)).monitors[0].command.length, 10_000);
+  assert.deepEqual(mon(1, "c".repeat(10_001)), { monitors: [], errors: ["monitor \"m0\" is not used: its command is over 10,000 characters"] });
+  const lsp = (n) => pluginLspServers("/p", { entry: Object.fromEntries(Array.from({ length: n }, (_, i) => ["l" + i, { command: "x", extensionToLanguage: { [".e" + i]: "t" } }])) });
+  assert.deepEqual([Object.keys(lsp(30).servers).length, lsp(30).errors.length], [30, 0]);
+  assert.match(lsp(31).errors.join(), /only the first 30 language servers/);
+  const sk = skillFrom("---\ndescription: d\ndisallowed-tools: " + Array.from({ length: 80 }, (_, i) => "T" + i).join(", ") + "\n---\nx", "s", "/s");
+  assert.equal(sk.disallowed.length, 80, "a tool the skill shuts out stays out, however long the list");
 });

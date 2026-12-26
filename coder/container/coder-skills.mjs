@@ -128,7 +128,7 @@ export function skillFrom(text, fallbackName, dir, { command = false, plugin = f
   const sk = {
     name, description, ...(whenToUse ? { whenToUse } : {}), ...(hint ? { argHint: hint.slice(0, 200) } : {}),
     argNames: listOf(meta.arguments).filter((n) => /^[A-Za-z_]\w*$/.test(n) && n.length <= ARG_NAME_CHARS).slice(0, ARG_NAMES_MAX),
-    allowed: listOf(meta["allowed-tools"]).slice(0, 50), disallowed: listOf(meta["disallowed-tools"]).slice(0, 50),
+    allowed: listOf(meta["allowed-tools"]).slice(0, 1000), disallowed: listOf(meta["disallowed-tools"]).slice(0, 1000),
     modelName: str(meta.model), effort: EFFORTS.includes(effort) ? effort : "",
     fork: str(meta.context).toLowerCase() === "fork", agent: str(meta.agent), background: boolOf(meta.background, true),
     paths: command ? [] : listOf(meta.paths, { spaces: false }).slice(0, 100), shell: str(meta.shell).toLowerCase() === "powershell" ? "powershell" : "bash",
