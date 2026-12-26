@@ -65,7 +65,7 @@ export function oauthOf({ clientId, callbackPort, scopes } = {}) {
 export function checkServer({ name, kind, url, command, args, keys, transport, clientId, callbackPort, scopes } = {}) {
   const n = String(name || "").trim();
   if (!NAME_RE.test(n)) return { error: "A name uses letters, digits, - and _ only (up to 48)." };
-  if (RESERVED_NAMES.some((r) => r.toLowerCase() === n.toLowerCase())) return { error: "\"" + n + "\" is a reserved name: pick another." };
+  if (n === "__proto__" || RESERVED_NAMES.some((r) => r.toLowerCase() === n.toLowerCase())) return { error: "\"" + n + "\" is a reserved name: pick another." };
   const k = obj(keys);
   if (kind === "web") {
     const u = String(url || "").trim();
@@ -98,7 +98,7 @@ export function addServer({ home = "", folder = "", scope = "local", name, confi
   if (!j) return { ok: false, why: file + " could not be read as JSON: fix it first." };
   const holder = scope === "local" ? (j.projects = obj(j.projects), j.projects[folder] = obj(j.projects[folder])) : j;
   holder.mcpServers = obj(holder.mcpServers);
-  if (holder.mcpServers[name] && !replace) return { ok: false, why: "A connector named " + name + " is already saved there. Remove it first, or pick another name." };
+  if (Object.hasOwn(holder.mcpServers, name) && !replace) return { ok: false, why: "A connector named " + name + " is already saved there. Remove it first, or pick another name." };
   holder.mcpServers[name] = config;
   try { writeObj(file, j, scope === "project" ? 0o644 : 0o600); } catch (e) { return { ok: false, why: "It could not be saved: " + String((e && e.message) || e) }; }
   return { ok: true, file };
