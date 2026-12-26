@@ -271,7 +271,7 @@ async function assetsOp(request, bucket, a, op, args, now) {
   const mine = (l) => (Array.isArray(l) ? l : []).filter((x) => x && /^f[a-z0-9]{10}$/.test(String(x.id)));
   const list = mine(await getJson(bucket, idx, []));
   if (op === "list") return json({ ok: true, value: { assets: list.map(({ by, ...x }) => x), usage: { count: list.length, bytes: list.reduce((n, x) => n + x.size, 0) } } });
-  if (op === "get") { const x = list.find((y) => y.id === args.id); return x ? json({ ok: true, value: { ...x, url: "asset/" + x.id } }) : err("not_found", "That file is not there any more.", 404); }
+  if (op === "get") { const x = list.find((y) => y.id === args.id); const { by, ...shown } = x || {}; return x ? json({ ok: true, value: { ...shown, url: "asset/" + x.id } }) : err("not_found", "That file is not there any more.", 404); }
   const may = a.user && (roleAtLeast(a.role, "editor") || (a.caps.assets.upload === "interact" && roleAtLeast(a.role, "commenter")));
   if (op === "upload") {
     if (!may) return err("not_granted", "Only people who can edit this page can add files to it.", 403);
