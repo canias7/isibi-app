@@ -95,3 +95,9 @@ run("files attached, a look at another chat, and back: they are still there, eac
   await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); assert.equal(await p.locator(".ms-att").count(), 0); await row(p, "Orders").click(); await x.see("plan.txt", ".ms-att"); await p.click(".ms-send"); await until(async () => (await s.m.leo.msgs(s.g)).some((m) => (m.files || [])[0]?.name === "plan.txt"), "sent");
   assert.equal(await p.locator(".ms-att").count(), 0); await row(p, "Leo").click(); await row(p, "Orders").click(); assert.equal(await p.locator(".ms-att").count(), 0, "sent: not there again");
 });
+run("a reply to a Mate that stopped is not called a file; who leaves a group is not told that they were put out", shop, async (s) => {
+  await s.m.ana.say(s.g, "@Rosa look"); await s.w.pass(s.t, 1000); await s.w.ai.turn(s.t.place, ROSA, "error", "It broke"); await s.w.pass(s.t, 6000); const b = (await s.m.ana.msgs(s.g)).find((m) => m.ai);
+  const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); await s.m.leo.say(s.g, "Try again?", { reply: b.id }); await x.see("Try again?", ".ms-log");
+  const q = await p.locator(".ms-m", { hasText: "Try again?" }).locator(".ms-q").innerText(); assert.match(q, /Rosa/); assert.ok(!/File/.test(q), q);
+  await p.click(".ms-who"); await p.click("[data-leave]"); await p.click("[data-leave]"); await until(async () => !(await s.m.ana.start()).chats.some((c) => c.id === s.g), "left"); await p.waitForSelector(".ms-pop", { state: "detached" }); assert.ok(!(await p.innerText("body")).includes("You are not in that chat any more")); assert.equal(await row(p, "Orders").count(), 0);
+});

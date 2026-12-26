@@ -93,9 +93,10 @@
     if (c && n !== undefined && m.n > (c.seen[A.me] || 0)) c.unread = n;
     const t = A.typing.get(m.chat); if (t && !m.ai) t.delete(m.uid);
   }
+  let leaving = ''; // (the group they are leaving themselves)
   function lists(d) {
     A.me = d.me; A.people = new Map(d.people.map((p) => [p.uid, p])); A.chats = d.chats; A.quiet = d.quiet; A.loaded = true; A.error = '';
-    if (A.open && !chatOf(A.open)) { A.lists.delete(A.open); A.open = ''; A.reply = A.edit = null; if (shown()) { toast('You are not in that chat any more.'); address(true); } }
+    if (A.open && !chatOf(A.open)) { const was = A.open; A.lists.delete(A.open); A.open = ''; A.reply = A.edit = null; if (shown()) { if (leaving !== was) toast('You are not in that chat any more.'); address(true); } }
     for (const id of [...A.lists.keys()]) if (!chatOf(id)) A.lists.delete(id);
   }
   /** Everything as it is now, with what changed since the last look. */
@@ -298,7 +299,7 @@
   }
   function drawState() { const el = $('.ms-state'); if (el) set(el, !L.up && L.tries > 1 && A.loaded ? '<span class="ms-off">' + (navigator.onLine === false ? 'You are offline. What you write is sent when you are back.' : 'Connecting…') + '</span>' : ''); }
   function drawTyping() { const el = $('.ms-typing'), t = typists(A.open), stick = atEnd(); if (el) { set(el, t.length ? '<span class="ms-dots" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(t.length > 2 ? 'Several people are typing' : list(t) + (t.length > 1 ? ' are' : ' is') + ' typing') : ''); if (stick) toEnd(); } if (shown()) drawSide(); }
-  function quoteHTML(q) { const who = q.ai || (q.uid ? nameOf(q.uid) : ''), t = q.gone === 'early' ? 'From before you were here' : q.gone ? 'A deleted message' : cut(plain(q.text), 140) || 'File'; return '<button type="button" class="ms-q"' + (q.id && !q.gone ? ' data-jump="' + esc(q.id) + '"' : ' disabled') + '>' + (who && !q.gone ? '<b>' + esc(who) + '</b>' : '') + '<span>' + esc(t) + '</span></button>'; }
+  function quoteHTML(q) { const who = q.ai || (q.uid ? nameOf(q.uid) : ''), t = q.gone === 'early' ? 'From before you were here' : q.gone ? 'A deleted message' : cut(plain(q.text), 140) || (q.ai ? '' : 'File'); return '<button type="button" class="ms-q"' + (q.id && !q.gone ? ' data-jump="' + esc(q.id) + '"' : ' disabled') + '>' + (who && !q.gone ? '<b>' + esc(who) + '</b>' : '') + '<span>' + esc(t) + '</span></button>'; }
   function filesHTML(l) {
     return (l || []).map((f) => {
       const p = url('/files/' + f.id); if (!/^image\//.test(f.type)) return '<button type="button" class="ms-file" data-save="' + esc(f.id) + '" data-name="' + esc(f.name) + '">' + svg(I.file, 20) + '<span><b>' + esc(f.name) + '</b><small>' + size(f.size) + '</small></span></button>';
@@ -466,7 +467,7 @@
       if (x.notify) return save('/own', { chat: id, notify: x.notify }); if (x.all !== undefined) { p.shut(); return settings(); }
       if (x.adding !== undefined) { adding = { sel: new Set() }; return d(); } if (x.u && adding) { if (adding.sel.has(x.u)) adding.sel.delete(x.u); else adding.sel.add(x.u); return adding.d(); }
       if (x.add !== undefined && adding) { const l = [...adding.sel]; if (l.length) { adding = null; save('/add', { chat: id, people: l }); } return; }
-      if (x.out || x.leave !== undefined) { if (!x.sure) { x.sure = '1'; b.textContent = x.out ? 'Take out?' : 'Leave for good?'; return; } const r = await save('/out', { chat: id, uid: x.out || A.me }); if (r && !x.out) { p.shut(); A.chats = A.chats.filter((c) => c.id !== id); A.open = ''; address(true); drawAll(); } else if (r && !L.up) look(); }
+      if (x.out || x.leave !== undefined) { if (!x.sure) { x.sure = '1'; b.textContent = x.out ? 'Take out?' : 'Leave for good?'; return; } if (!x.out) leaving = id; const r = await save('/out', { chat: id, uid: x.out || A.me }); leaving = ''; if (r && !x.out) { p.shut(); A.chats = A.chats.filter((c) => c.id !== id); A.open = ''; address(true); drawAll(); } else if (r && !L.up) look(); }
     });
   }
   function settings() {
