@@ -77,7 +77,8 @@ export function readable(events) {
       out.push({ type: "step", text: secret ? "Used a saved login or detail (never shown)" : clip(String(e.verb || "Ran") + " " + String(e.command || e.tool || "").split("\n")[0], 200) });
     }
   }
-  return out.slice(-2000);
+  // (Very long: its last lines, and it says so.)
+  return out.length > 2000 ? [{ type: "step", text: "The start of this chat is not shown here: it is very long" }, ...out.slice(-2000)] : out;
 }
 /**
  * A chat's words for somebody who is not its person. In one that Mate handed to Coder, Mate's task and the answers may repeat what an

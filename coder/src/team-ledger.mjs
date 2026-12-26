@@ -20,7 +20,7 @@ export const can = (p, what) => !!p && CAN[kindOf(p)].includes(what);
 const LOG_KEPT = 500, LOG_SHOWN = 100, CHATS_KEPT = 30, OPENS_KEPT = 1000, OPENS_SHOWN = 200, INVITES_KEPT = 300;
 const text = (v, max) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 export const cleanEmail = (v) => { const e = String(v || "").trim().toLowerCase(); return e.length <= 254 && /^[^\s@<>()[\]\\,;:"]+@[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(e) ? e : ""; };
-export const cleanTeamName = (v) => text(v, 60);
+export const cleanTeamName = (v) => (typeof v === "string" ? text(v, 60) : "");
 
 export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], sent: { day: "", n: 0 }, opens: [], log: [], more: { on: false, cap: 20 * PLAN.packCents, each: 10 * PLAN.packCents }, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, month: null, grantN: 0 });
 
@@ -61,7 +61,8 @@ export function roll(s, now) {
   const had = s.paid && s.paid.start === p.start ? s.paid.n : null, n = { ...p.paid }, m = useMonth(p, now), up = s.bill.up;
   s.paid = { start: p.start, end: p.end, n };
   // (A new paid month or year: who was to go to the other kind goes, if its seat is there.)
-  if (!had) for (const x of active(s)) if (x.next && active(s).filter((y) => y.kind === x.next).length < n[x.next]) { x.kind = x.next; delete x.next; if (isRead(x)) down(x); }
+  // (Again after each one: the seat one of them leaves may be the one another waits for.)
+  if (!had) for (let x; (x = active(s).find((y) => y.next && active(s).filter((z) => z.kind === y.next).length < n[y.next]));) { x.kind = x.next; delete x.next; if (isRead(x)) down(x); }
   // (Somebody's seat made Premium: paid for just now.)
   let moved = null;
   if (had && up && n[up.to] === had[up.to] + 1 && n[up.from] === had[up.from] - 1) {
@@ -294,7 +295,7 @@ export function hand(s, { by, uid }, now) {
   me.role = "member"; p.role = "owner";
   // (Everybody is told who reads now, and asked again; what they wrote before is not for the new Owner.)
   for (const x of active(s)) if (x !== p) askAgain(x);
-  delete p.next; delete me.next;
+  delete p.next; delete me.next; delete s.asks[p.uid];
   return { ok: true };
 }
 export function setTeam(s, { by, name, more }, now) {
@@ -434,7 +435,7 @@ const OPS = {
   look_kind: (s, a, now) => setKind(structuredClone(s), { ...a, left: 0 }, now), hand, set: setTeam, agree, chat: openChat, did, view, seats, apply: applyBill, buy, bought,
   // "ASK FOR MORE": the Owner is told once a day at most (`tell`), and the person sees what came of it.
   ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (!!a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
-  wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = when(until); return { ok: true }; },
+  wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = until > now && until < 8.64e15 ? when(until) : 0; return { ok: true }; },
   // THEIR OWN NAME, PICTURE AND WHAT THEY DO, as the team sees them (team-profile.mjs); the Owner can only take one away.
   profile: (s, a) => { const p = who(s, a.uid); if (!p) return no("gone"); p.name = text(a.name, 60); p.pic = when(a.pic); if (a.does !== undefined) p.does = text(a.does, 60); return { ok: true, does: p.does || "" }; },
   clear: (s, { by, uid, what }, now) => { const me = who(s, by), p = who(s, uid); if (!can(me, "run") || !p || p === me) return no("role"); if (what === "photo") p.pic = 0; else if (what === "name") { p.name = ""; p.does = ""; } else return no("gone"); note(s, now, by, what + " cleared", uid); return { ok: true, place: p.place }; },
@@ -459,7 +460,7 @@ const OPS = {
   // (A person deleted their own account: the team keeps the work, not who they were.)
   forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) { const was = p.email; Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); if (was) { s.invites = s.invites.filter((i) => i.email !== was); for (const x of s.log) if (x.to === was) x.to = p.uid; } } return { ok: true }; },
   who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), here: taken(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "" }; },
-  customer: (s, a) => { if (!s.bill.customer) s.bill.customer = String(a.id || ""); return { ok: true, customer: s.bill.customer }; },
+  customer: (s, a) => { if (!s.bill.customer || (a.was && a.was === s.bill.customer)) s.bill.customer = String(a.id || ""); return { ok: true, customer: s.bill.customer }; },
   seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),
   // (One change of the paid seats at a time.)
   lock: (s, a, now) => { if (s.bill.lock && now - s.bill.lock < 60_000 && !a.off) return no("busy"); s.bill.lock = a.off ? 0 : now; return { ok: true }; },
