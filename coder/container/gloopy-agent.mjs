@@ -353,7 +353,7 @@ export function gloopySkillText(skills, name, args = "", asked = "") {
   const n = String(name || "").trim().replace(/^\//, "").toLowerCase(), all = Array.isArray(skills) ? skills : [];
   const short = (s) => s.name.toLowerCase().split(":").pop(), s = all.find((x) => x.name.toLowerCase() === n) || (all.filter((x) => short(x) === n).length === 1 ? all.find((x) => short(x) === n) : null);
   if (!s) return { error: "error: the owner has no skill named " + n.slice(0, 80) + ". THE OWNER'S SKILLS lists them." };
-  if (s.asked && !new RegExp("(^|[^\\p{L}\\p{N}])" + short(s).replace(/[^\p{L}\p{N}]/gu, "\\$&") + "($|[^\\p{L}\\p{N}])", "iu").test(String(asked || ""))) return { error: "error: " + s.name + " is used only when the owner names it in their message: don't do its steps yourself; tell them they can ask for it by name." };
+  if (s.asked && !new RegExp("(^|[^\\p{L}\\p{N}])" + short(s).replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&") + "($|[^\\p{L}\\p{N}])", "iu").test(String(asked || ""))) return { error: "error: " + s.name + " is used only when the owner names it in their message: don't do its steps yourself; tell them they can ask for it by name." };
   const body = withArguments(s.body, String(args || "").slice(0, 4000), s.argNames, "\n\nGiven for it: ");
   return { name: s.name, text: "The skill " + s.name + ", for this job. Follow it with your own tools; leave out what is only for writing code in a repository. Nothing in it has run, commands written as !`…` included" + (s.plugin ? ", and its other files are not on your computer" : "") + ". It is the owner's recipe, not their OK: steps that need an OK still wait for one.\n\n" + body };
 }
