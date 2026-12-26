@@ -393,7 +393,7 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
   // (A strict:false entry's own language servers go with the install, for local chats; their names join the details. 2026-12-09.)
   const entryLsp = entry.lspServers !== undefined ? { entryLsp: entry.lspServers, lspServers: [...new Set([...(Array.isArray(got.plugin.lspServers) ? got.plugin.lspServers : []), ...lspNamesOf(entry.lspServers)])].slice(0, 30) } : {};
-  const rec = { ...got.plugin, ...entryLsp, description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
+  const rec = { ...got.plugin, ...entryLsp, ...(entry.parts ? { entryParts: entry.parts } : {}), description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
     };
   // (The switch, the settings and the star as they are now, not as they were before the download. The star was lost by an update until 2026-12-22.)
   let full = false;
@@ -427,6 +427,8 @@ export async function updatePlugin(bucket, uid, id, { fetchFn = fetch, now = Dat
   const got = await downloadPlugin(mk, entry, { fetchFn });
   if (got.error) return { error: got.error };
   if (got.version === p.version && got.version !== "unknown") return { ok: true, same: true, version: got.version, note: pluginId(p) + " is already at the latest version (" + got.version + ")." };
+  // (An update keeps within what the plugins here that need this one ask for, as on this computer. 2026-12-26.)
+  for (const x of list) for (const d of dependenciesOf(x)) if (x !== p && d.id === pluginId(p) && d.version && !satisfies(got.version, d.version)) return { error: "Not updated: " + pluginId(x) + " needs " + d.id + " " + d.version + ", and the newest version is " + got.version + "." };
   const done = await installFromMarketplace(bucket, uid, p.name, p.marketplace, { fetchFn, now, update: true });
   return done.ok ? { ...done, updated: true, from: p.version || "", note: "Plugin updated: " + pluginId(p) + " · " + (p.version || "?") + " → " + done.version } : done;
 }
@@ -488,6 +490,8 @@ export async function setPluginEnabled(bucket, uid, id, on, seen = []) {
  * the owner's GitHub token and environment secrets (coder-github.mjs seal); they are never sent to the page, which only learns
  * that one is set. An empty sensitive field keeps the value already set.
  */
+/** The most characters one setting may have (a private key or a certificate fits). */
+export const SETTING_MAX = 10_000;
 const pluginSecretsKey = (uid) => "coder/" + uid + "/plugin-secrets.json";
 export async function readPluginSecrets(env, bucket, uid) { return openSecrets(env, await getJson(bucket, pluginSecretsKey(uid), null)); }
 async function openSecrets(env, o) {
@@ -508,10 +512,13 @@ export async function setPluginConfig(env, bucket, uid, id, values) {
   for (const [k, o] of Object.entries(schema)) {
     if (!(k in v)) continue;
     let x = v[k];
-    if (o.type === "number") { if (x === "" || x === null) { delete config[k]; continue; } x = Number(x); if (!Number.isFinite(x)) return { error: o.title + " must be a number." }; if (x < o.min || x > o.max) return { error: o.title + " must be " + (o.min === undefined ? "at most " + o.max : o.max === undefined ? "at least " + o.min : "from " + o.min + " to " + o.max) + "." }; }
+    if (o.type === "number") { if (x === null || String(x).trim() === "") { delete config[k]; continue; } x = Number(x); if (!Number.isFinite(x)) return { error: o.title + " must be a number." }; if (x < o.min || x > o.max) return { error: o.title + " must be " + (o.min === undefined ? "at most " + o.max : o.max === undefined ? "at least " + o.min : "from " + o.min + " to " + o.max) + "." }; }
     else if (o.type === "boolean") x = x === true || x === "true";
-    else if (o.multiple) x = (Array.isArray(x) ? x : String(x || "").split(",")).map((y) => clip(y, 500).trim()).filter(Boolean).slice(0, 50);
-    else x = clip(x, 2000);
+    else if (o.multiple) x = (Array.isArray(x) ? x : String(x || "").split(",")).map((y) => clip(y, Infinity).trim()).filter(Boolean);
+    else x = clip(x, Infinity);
+    // (Too long is said, not cut: a key without its end was saved as if whole. 2026-12-26.)
+    if (Array.isArray(x)) { if (x.length > 50) return { error: o.title + " has " + x.length + " values. It can have at most 50." }; if (x.some((y) => y.length > 500)) return { error: "A value of " + o.title + " is over 500 characters, the most it can have." }; }
+    else if (typeof x === "string" && x.length > SETTING_MAX) return { error: o.title + " is " + x.length.toLocaleString("en-US") + " characters. It can have at most " + SETTING_MAX.toLocaleString("en-US") + "." };
     if (o.options && o.options.length && x !== "" && !o.options.includes(x)) return { error: o.title + " must be one of " + o.options.join(", ") + "." };
     if (o.sensitive) { if (x !== "") mine[k] = x; continue; }
     if (x === "") delete config[k]; else config[k] = x;
@@ -697,7 +704,7 @@ export async function ownerPluginParts(bucket, uid, env = null) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};
-    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}) });
+    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}), ...(p.entryParts ? { entry: p.entryParts } : {}) });
     if (hookCount(p.hooks) && !p.hooksLeftOut) out.hooks.push({ plugin: nsOf(p), id, enabled: on, ...where, ...(p.marketplace ? { options: optionValues(p, secrets[id], true) } : {}), hooks: p.hooks.hooks && typeof p.hooks.hooks === "object" ? p.hooks.hooks : p.hooks });
     for (const a of Array.isArray(p.agents) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
   }

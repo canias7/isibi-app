@@ -754,5 +754,5 @@ test("CD-MP an owner's mode pick outranks the repository's defaultMode (the desk
   const page = (await import("node:fs")).readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /modePicked: modePickedFor\(p, on\)/);
   assert.match(page, /const modePickedFor = \(p, on\) => !!\(chatPlanKept\(p\) \|\| schedModeOf\(p\) \|\| \(on && \(\(S\.project && S\.project\.localModeSet\) \|\| folderMode\(\)\)\)\);/);
-  assert.match(page, /if \(picked && S\.project && S\.project\.where === 'local'\) S\.project = \{ \.\.\.S\.project, localModeSet: true \};/);
+  assert.match(page, /if \(n\.picks\.nlPicked\) S\.project = \{ \.\.\.S\.project, localModeSet: true \};/);
 });

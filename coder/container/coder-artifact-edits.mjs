@@ -157,12 +157,13 @@ const extOf = (type) => { const t = String(type || "").split(";")[0].trim().toLo
  */
 export async function groupACall(action, id, args, h, done, card, { rowAsk = false, rowWhy = "" } = {}) {
   const { deps } = h;
+  const ref = /^p[a-z0-9]{10}$/.test(id) ? { id } : { link: id }; // (someone else's page: by its link)
   if (action === "pin" || action === "unpin") {
-    const r = await ask(deps, { action: "artifact", op: action, id });
+    const r = await ask(deps, { action: "artifact", op: action, ...ref });
     return done(r.ok ? 0 : 1, said(r), r.ok ? { label: action === "pin" ? "Pinned" : "Unpinned" } : {});
   }
   if (action === "list" && (args.scope === "files" || args.scope === "assets")) {
-    const r = await ask(deps, { action: "artifact", op: args.scope, id, ...(args.after !== undefined ? { after: args.after } : {}) });
+    const r = await ask(deps, { action: "artifact", op: args.scope, ...ref, ...(args.after !== undefined ? { after: args.after } : {}) });
     return done(r.ok ? 0 : 1, said(r), r.ok ? { label: "Listed " + (r.files || r.assets || []).length + " " + (args.scope === "files" ? "file" : "asset") + ((r.files || r.assets || []).length === 1 ? "" : "s") } : {});
   }
   if (action === "read" && (args.path !== undefined || args.paths !== undefined)) {
@@ -177,7 +178,7 @@ export async function groupACall(action, id, args, h, done, card, { rowAsk = fal
       if (e !== undefined) return e;
     }
     for (const p of paths) {
-      const r = await ask(deps, { action: "artifact", op: "file", id, path: p, ...(args.ver !== undefined ? { ver: args.ver } : {}) });
+      const r = await ask(deps, { action: "artifact", op: "file", ...ref, path: p, ...(args.ver !== undefined ? { ver: args.ver } : {}) });
       if (!r.ok) { out.push({ path: p, error: said(r) }); continue; }
       if (dir) {
         const ext = r.asset ? (String(r.name || "").match(/\.[A-Za-z0-9]{1,8}$/) || [""])[0] || extOf(r.type) : "";
@@ -196,19 +197,19 @@ export async function groupACall(action, id, args, h, done, card, { rowAsk = fal
   if (action === "delete" && args.path !== undefined) {
     const e = await card("Remove the asset " + args.path + " from the page " + id + " permanently", "Coder wants to delete an uploaded asset.");
     if (e !== undefined) return e;
-    const r = await ask(deps, { action: "artifact", op: "asset_delete", id, asset: args.path });
+    const r = await ask(deps, { action: "artifact", op: "asset_delete", ...ref, asset: args.path });
     return done(r.ok ? 0 : 1, said(r), r.ok ? { label: "Removed an asset" } : {});
   }
   if (action === "publish" && args.asset === true) {
     if (args.from_url !== undefined) {
       // (2026-12-02, changelog 2.1.325: "Fixed some subagents changing an artifact that people outside your organization can
       // see, or uploading files to it, without asking first": a copy into a public page asks each time.)
-      const g = await ask(deps, { action: "artifact", op: "get", id });
+      const g = await ask(deps, { action: "artifact", op: "get", ...ref });
       // (And with Pages on Ask on the Permissions page, any copy: this is its one card, like an upload's. 2026-12-22.)
       const open = !!(g && g.ok && g.public === true);
       if (open || rowAsk) { const e = await card("Copy " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") + " into the " + (open ? "public " : "") + "page " + id, open ? "Coder wants to upload files into a page anyone can open." : rowWhy); if (e !== undefined) return e; }
       const from = (/(p[a-z0-9]{10})/.exec(String(args.from_url)) || [])[1] || "";
-      const r = await ask(deps, { action: "artifact", op: "asset_copy", id, from, asset_ids: args.asset_ids });
+      const r = await ask(deps, { action: "artifact", op: "asset_copy", ...ref, from, asset_ids: args.asset_ids });
       return done(r.ok ? 0 : 1, said(r), r.ok ? { label: "Copied " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") } : {});
     }
     const paths = args.file_paths || [args.file_path];
@@ -218,7 +219,7 @@ export async function groupACall(action, id, args, h, done, card, { rowAsk = fal
     for (const p of paths) {
       const f = await h.readFile(deps, p, { max: 32 * 1024 * 1024 }); // (32 MiB, 2026-12-07: Claude Code "asset uploads ... up to 32 MiB, up from 20 MiB")
       if (f.error) { out.push({ file: p, error: f.error }); continue; }
-      const r = await ask(deps, { action: "artifact", op: "asset_upload", id, name: f.name || p, data: f.data });
+      const r = await ask(deps, { action: "artifact", op: "asset_upload", ...ref, name: f.name || p, data: f.data });
       out.push(r.ok ? { file: p, id: r.id, url: r.url, sizeBytes: r.sizeBytes, contentType: r.contentType } : { file: p, error: said(r) });
     }
     const ok = out.filter((x) => !x.error).length;

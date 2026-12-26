@@ -12,7 +12,7 @@ export const docs = {
   capabilities: { db: {}, downloads: {} },
   instructions: [
     "The document's data file is JSON: { \"title\": \"…\", \"markdown\": \"…\" }. `markdown` is the first text of the document (at most 200,000 characters): # and ## headings, paragraphs, - lists, 1. lists, > quotes, **bold**, *italic*, `code` and [links](https://…).",
-    "Once published, anyone who opens the page can edit it in place; the edits are kept in the page's database (collection \"doc\", document \"main\", field `markdown`), which then wins over the data file. To change a document someone has edited, read that document from the database and write it back there rather than publishing the data file again.",
+    "Once published, the owner and the people given edit access change it in place, and everyone else reads it; the edits are kept in the page's database (collection \"doc\", document \"main\", field `markdown`), which then wins over the data file. To change a document someone has edited, read that document from the database and write it back there rather than publishing the data file again.",
     "Write it as a document people will keep: a clear title, short sections with headings, plain words.",
   ].join("\n"),
   sample: { title: "Project plan", markdown: "# Project plan\n\nA short plan for the next month.\n\n## Goals\n\n- Ship the **phone app**\n- Make sign-in take two steps\n\n## Open questions\n\n> Who owns the launch email?\n\nWrite answers right here: this page saves as you type." },
@@ -54,14 +54,14 @@ export const MD_JS = "function mdToDom(md,root){root.textContent='';var L=String
   "function domToMd(root){var out=[];root.childNodes.forEach(function(c){if(c.nodeType===3){if(c.nodeValue.trim())out.push(c.nodeValue.trim());return}if(c.nodeType!==1)return;var t=c.tagName;" +
   "if(/^H[1-6]$/.test(t)){var lv=Math.min(3,+t[1]);out.push('#'.repeat(lv)+' '+inlMd(c).trim())}else if(t==='UL'||t==='OL'){var k=0;c.querySelectorAll(':scope > li').forEach(function(li){k++;out.push((t==='OL'?k+'. ':'- ')+inlMd(li).trim())});out.push('')}" +
   "else if(t==='BLOCKQUOTE'){out.push('> '+inlMd(c).trim())}else{var s=inlMd(c).trim();if(s)out.push(s)}if(t!=='UL'&&t!=='OL')out.push('')});return out.join('\\n').replace(/\\n{3,}/g,'\\n\\n').trim()+'\\n'}";
-const SCRIPT = "var doc=document.getElementById('doc'),timer=null,last='';" +
+const SCRIPT = "var doc=document.getElementById('doc'),timer=null,last='',ready=!DB;doc.contentEditable=String(ready);" +
   "function title(){var h=doc.querySelector('h1');return (h&&h.textContent.trim())||DATA.title||'document'}" +
-  "function save(){var md=domToMd(doc);if(md===last)return;last=md;if(!DB){status('Edits are kept only in this window');return}status('Saving…');DB.set('doc','main',{markdown:md,updated:new Date().toISOString()}).then(function(){status('Saved')}).catch(function(e){status('Not saved: '+e.message)})}" +
+  "function save(){var md=domToMd(doc);if(md===last||!ready)return;last=md;if(!DB){status('Edits are kept only in this window');return}status('Saving…');DB.set('doc','main',{markdown:md,updated:new Date().toISOString()}).then(function(){status('Saved')}).catch(function(e){last='';unsaved(e)})}" +
   "doc.addEventListener('input',function(){status('Editing…');clearTimeout(timer);timer=setTimeout(save,700)});" +
   "document.querySelectorAll('[data-cmd]').forEach(function(b){b.addEventListener('mousedown',function(e){e.preventDefault()});b.onclick=function(){document.execCommand(b.dataset.cmd);save()}});" +
   "document.querySelectorAll('[data-block]').forEach(function(b){b.addEventListener('mousedown',function(e){e.preventDefault()});b.onclick=function(){document.execCommand('formatBlock',false,b.dataset.block);save()}});" +
   "var lk=document.getElementById('link');lk.addEventListener('mousedown',function(e){e.preventDefault()});lk.onclick=function(){var sel=window.getSelection();if(!sel||sel.isCollapsed){status('Select some words first, then Link');return}var box=document.createElement('input');box.placeholder='https://…';box.className='tb-btn';box.style.minWidth='220px';var r=sel.getRangeAt(0);lk.after(box);box.focus();box.onkeydown=function(e){if(e.key==='Enter'){var v=box.value.trim();box.remove();if(/^https?:\\/\\//.test(v)){sel.removeAllRanges();sel.addRange(r);document.execCommand('createLink',false,v);save()}else status('A link starts with https://')}else if(e.key==='Escape')box.remove()}};" +
   "document.getElementById('md').onclick=function(){var name=title().replace(/[^\\w .-]+/g,'').trim().slice(0,60)||'document';dl(name+'.md',domToMd(doc),'text/markdown')};" +
   "function load(md){mdToDom(md,doc);last=domToMd(doc)}" +
-  "load(DATA.markdown);if(DB){status('Loading…');DB.get('doc','main').then(function(d){if(d&&typeof d.markdown==='string')load(d.markdown);status('Saved')}).catch(function(){status('Could not read the saved copy')})}else status('Edits are kept only in this window');" +
+  "load(DATA.markdown);if(DB){status('Loading…');DB.get('doc','main').then(function(d){if(d&&typeof d.markdown==='string')load(d.markdown);ready=true;doc.contentEditable='true';status('Saved')}).catch(function(){status('Could not read the saved copy. Reload the page to edit it.')})}else status('Edits are kept only in this window');" +
   "window.__doc={md:function(){return domToMd(doc)},load:load};";

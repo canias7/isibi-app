@@ -183,7 +183,7 @@ test("CF9 Activity on the website shows the cloud chats' lines, and a card says 
   } finally { R.stop(); }
 });
 
-for (const phone of [false, true]) test("CF10 two-factor in Profile on the " + (phone ? "phone" : "website") + ": on with a scanned code, off with the current one, and the new sign-in is kept", skip, async () => {
+for (const phone of [false, true]) test("CF10 two-step sign-in in Settings on the " + (phone ? "phone" : "website") + ": on with a scanned code, off with the current one, and the new sign-in is kept", skip, async () => {
   const R = await world({ connected: false }); try {
     const user = { id: "u1", email: "me@x.y", app_metadata: { provider: "email" }, user_metadata: {} }, ses = (n) => ({ access_token: "a" + n, refresh_token: "r" + n, expires_at: Date.now() + 3600000, user });
     let on = false, n = 1; const seen = [];
@@ -192,14 +192,14 @@ for (const phone of [false, true]) test("CF10 two-factor in Profile on the " + (
       if (x[1] === "enroll") return { body: { factorId: "f1", secret: "ABCDEFGHIJKLMNOP", qr: "data:image/svg+xml;utf-8,<svg xmlns='http://www.w3.org/2000/svg'/>" } };
       if (body.code !== "123456") return { status: 400, body: { error: "That code didn't work. Enter the newest code from your authenticator app." } };
       on = x[1] === "enable"; return { body: { session: ses(++n), proof: "p" + n } }; };
-    const o = await openPage(await browser(), R, { phone, at: "/settings/profile", session: { ...ses(1), proof: "p1" }, over }), { p } = o;
+    const o = await openPage(await browser(), R, { phone, at: "/settings/two-step", session: { ...ses(1), proof: "p1" }, over }), { p } = o;
     // (Opened before the server has said on or off: the code to scan still comes, asked for once.)
     await p.click("#cdSetTfOpen"); await p.waitForSelector("#cdSetTfKey"); assert.equal(await p.innerText("#cdSetTfKey"), "ABCD EFGH IJKL MNOP"); assert.equal(seen.filter((x) => x === "enroll").length, 1);
     await p.fill("#cdSetTfIn", "12"); await p.click("#cdSetTfGo"); await o.see("Enter the 6-digit code from your authenticator app."); assert.ok(!seen.includes("enable"));
     await p.fill("#cdSetTfIn", "000000"); await p.click("#cdSetTfGo"); await o.see("That code didn't work.");
-    await p.fill("#cdSetTfIn", "123456"); await p.click("#cdSetTfGo"); await p.waitForFunction(() => /Two-factor\s*On/.test(document.querySelector("#cdSetTf").innerText));
+    await p.fill("#cdSetTfIn", "123456"); await p.click("#cdSetTfGo"); await p.waitForFunction(() => /Two-step sign-in\s*On/.test(document.querySelector("#cdSetTf").innerText));
     const kept = () => p.evaluate(() => JSON.parse(localStorage.getItem("gf_session_v1"))); assert.deepEqual([(await kept()).access_token, (await kept()).proof], ["a2", "p2"]);
-    await p.click("#cdSetTfOpen"); await p.fill("#cdSetTfIn", "123456"); await p.click("#cdSetTfGo"); await p.waitForFunction(() => /Two-factor\s*Off/.test(document.querySelector("#cdSetTf").innerText)); assert.equal((await kept()).access_token, "a3");
+    await p.click("#cdSetTfOpen"); await p.fill("#cdSetTfIn", "123456"); await p.click("#cdSetTfGo"); await p.waitForFunction(() => /Two-step sign-in\s*Off/.test(document.querySelector("#cdSetTf").innerText)); assert.equal((await kept()).access_token, "a3");
     assert.deepEqual(o.errors, []); await o.ctx.close();
   } finally { R.stop(); }
 });
@@ -207,7 +207,7 @@ for (const phone of [false, true]) test("CF10 two-factor in Profile on the " + (
 test("CF11 Notifications say \"On for this phone\" on a phone, \"On for this computer\" on a computer", skip, async () => {
   const R = await world({ connected: false }); try {
     for (const phone of [true, false]) {
-      const o = await openPage(await browser(), R, { phone, at: "/settings/general", init: "Object.defineProperty(window, 'PushManager', { value: function () {} })" });
+      const o = await openPage(await browser(), R, { phone, at: "/settings/notifications", init: "Object.defineProperty(window, 'PushManager', { value: function () {} })" });
       await o.p.waitForFunction(() => /for this (phone|computer)/.test(document.body.innerText)); const t = await o.p.evaluate(() => document.body.innerText);
       assert.match(t, phone ? /for this phone/ : /for this computer/); assert.doesNotMatch(t, phone ? /for this computer/ : /for this phone/); await o.ctx.close();
     }

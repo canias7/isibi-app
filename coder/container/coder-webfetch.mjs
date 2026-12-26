@@ -17,6 +17,7 @@ import https from "node:https";
 import tls from "node:tls";
 import { gateStream } from "./coder-gatestream.mjs";
 import zlib from "node:zlib";
+import { Transform } from "node:stream";
 import { isIP } from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -952,6 +953,20 @@ export function htmlToMarkdown(html) {
 export const isHtmlType = (contentType) => String(contentType || "").toLowerCase().includes("text/html");
 /** A content type that is Markdown, whatever its capitals. */
 export const isMarkdownType = (contentType) => String(contentType || "").toLowerCase().includes("text/markdown");
+/**
+ * A BODY AS TEXT, in the encoding it is in (2026-12-26): a UTF-16 mark at its start, else the content type's charset, else what an HTML
+ * or XML page names in its first 4,096 bytes; UTF-8 with none, or with one that is not known.
+ */
+export function bodyText(body, contentType = "") {
+  const b = Buffer.isBuffer(body) ? body : Buffer.from(body || "");
+  const head = /html|xml/i.test(contentType) ? b.subarray(0, 4096).toString("latin1") : "";
+  const named = (/charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType) || [])[1];
+  const inside = named ? "" : (/<meta\b[^>]*?charset\s*=\s*["']?([\w.:-]+)/i.exec(head) || /^\s*<\?xml\b[^>]*?encoding\s*=\s*["']([\w.:-]+)/i.exec(head) || [])[1] || "";
+  // (A page whose own first bytes name UTF-16 could not be read that far in it: UTF-8, as browsers take it.)
+  const label = b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : b[0] === 0xfe && b[1] === 0xff ? "utf-16be" : named || (/^utf-?16/i.test(inside) ? "" : inside);
+  if (label && !/^utf-?8$/i.test(label)) { try { return new TextDecoder(label).decode(b); } catch { /* not known: UTF-8 */ } }
+  return b.toString("utf-8");
+}
 export function binaryType(contentType) {
   if (!contentType) return false;
   const n = String(contentType).split(";")[0].trim().toLowerCase();
@@ -1065,9 +1080,10 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
       const enc = String(res.headers["content-encoding"] || "").trim().toLowerCase();
       let stream = res;
       try {
-        if (enc === "gzip" || enc === "x-gzip") stream = res.pipe(zlib.createGunzip());
-        else if (enc === "deflate") stream = res.pipe(zlib.createInflate());
-        else if (enc === "br") stream = res.pipe(zlib.createBrotliDecompress());
+        if (enc === "gzip" || enc === "x-gzip") stream = res.pipe(zlib.createGunzip({ finishFlush: zlib.constants.Z_SYNC_FLUSH }));
+        // (Some servers send deflate without its header: one is put in front, and the missing checksum let pass. 2026-12-26.)
+        else if (enc === "deflate") { let first = true; stream = res.pipe(new Transform({ transform(c, _e, cb) { if (first && c.length) { first = false; if ((c[0] & 15) !== 8) this.push(Buffer.from([0x78, 0x9c])); } cb(null, c); } })).pipe(zlib.createInflate({ finishFlush: zlib.constants.Z_SYNC_FLUSH })); }
+        else if (enc === "br") stream = res.pipe(zlib.createBrotliDecompress({ finishFlush: zlib.constants.BROTLI_OPERATION_FLUSH }));
       } catch { stream = res; }
       const chunks = [];
       let size = 0;
@@ -1159,7 +1175,7 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
         }
         // (A PDF's TEXT, a picture or other binary kind named, never its bytes as text: the owner's O3, 2026-12-21; binaryText.)
         const bin = binary ? await binaryText({ contentType, size: body.length, path: persistedPath, readPdf }) : null;
-        const raw = bin ? bin.text : body.toString("utf-8");
+        const raw = bin ? bin.text : bodyText(body, contentType);
         // (A content type in capitals, "TEXT/HTML", is HTML too: finding WF1, Claude Code 2.1.334.)
         const html = isHtmlType(contentType);
         let text = html ? htmlToMarkdown(raw) : raw;

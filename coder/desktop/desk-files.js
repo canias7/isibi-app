@@ -56,7 +56,7 @@ function makeDeskFiles({ trusted, git = gitRun }) {
   const inside = (folder, file) => {
     const full = path.resolve(folder, String(file || ""));
     const rel = path.relative(folder, full);
-    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Only a file inside the chat's folder can be shown.");
+    if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) throw new Error("Only a file inside the chat's folder can be shown.");
     return { full, rel: rel.split(path.sep).join("/") };
   };
 
@@ -70,11 +70,11 @@ function makeDeskFiles({ trusted, git = gitRun }) {
       try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       ents.sort((a, b) => a.name.localeCompare(b.name));
       for (const e of ents) {
-        if (files.length >= MAX_FILES) { cut = true; return; }
+        if (cut) return;
         if (SKIP.has(e.name) || e.isSymbolicLink()) continue;
         const rel = pre ? pre + "/" + e.name : e.name;
         if (e.isDirectory()) walk(path.join(dir, e.name), rel);
-        else if (e.isFile()) files.push(rel);
+        else if (e.isFile()) { if (files.length >= MAX_FILES) { cut = true; return; } files.push(rel); } // (cut only when a file is left out)
       }
     };
     walk(folder, "");
@@ -95,13 +95,17 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     const stamp = st.mtimeMs + ":" + st.size;
     if (have && have === stamp) return { ok: true, file: rel, same: true };
     const picture = { kind, size: st.size, stamp, ...pictureOf(root, full, kind, st) };
-    return { ...(kind === "svg" ? fileText({ folder, file }) : { ok: true, file: rel, binary: true }), picture };
+    return { ...(kind === "svg" && !linksOut(root, full) ? fileText({ folder, file }) : { ok: true, file: rel, binary: true }), picture };
+  }
+  /** Whether a file leads, through a link on the way, to something outside the chat's folder. */
+  function linksOut(folder, full) {
+    let rr = ""; try { rr = path.relative(fs.realpathSync(folder), fs.realpathSync(full)); } catch { rr = ""; }
+    return !rr || rr === ".." || rr.startsWith(".." + path.sep) || path.isAbsolute(rr);
   }
   /** A picture's address to show it at, or why not. */
   function pictureOf(folder, full, kind, st) {
     // (A link, or a folder on the way that is one, to something outside the chat's folder.)
-    let rr = ""; try { rr = path.relative(fs.realpathSync(folder), fs.realpathSync(full)); } catch { rr = ""; }
-    if (!rr || rr === ".." || rr.startsWith(".." + path.sep) || path.isAbsolute(rr)) return { why: "This is a link to a file outside the chat’s folder, so it isn’t shown." };
+    if (linksOut(folder, full)) return { why: "This is a link to a file outside the chat’s folder, so it isn’t shown." };
     if (!st.size) return { why: "This file is empty." };
     if (st.size > PIC_MAX) return { why: "This picture is " + Math.ceil(st.size / 1048576) + " MB. Files shows pictures up to " + PIC_MAX / 1048576 + " MB." };
     let buf; try { buf = fs.readFileSync(full); } catch { return { why: "This file couldn’t be read." }; }
@@ -119,6 +123,8 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     let st;
     try { st = fs.statSync(full); } catch { throw new Error("There is no file " + rel + "."); }
     if (!st.isFile()) throw new Error("There is no file " + rel + ".");
+    // (As a picture is: pictureOf.)
+    if (linksOut(folder, full)) throw new Error("This is a link to a file outside the chat’s folder, so it isn’t shown.");
     const fd = fs.openSync(full, "r");
     let buf;
     try { buf = Buffer.alloc(Math.min(st.size, MAX_BYTES)); fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
@@ -205,17 +211,18 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     try { st = fs.lstatSync(full); } catch { throw new Error("There is no file " + rel + "."); }
     if (!st.isFile()) throw new Error("Only a file inside the chat's folder can be saved.");
     // (A folder on the way that links outside the chat's folder: refused.)
-    const realRoot = fs.realpathSync(folder), real = fs.realpathSync(full), rr = path.relative(realRoot, real);
-    if (!rr || rr.startsWith("..") || path.isAbsolute(rr)) throw new Error("Only a file inside the chat's folder can be saved.");
+    if (linksOut(folder, full)) throw new Error("Only a file inside the chat's folder can be saved.");
     const now = fs.readFileSync(full);
     if (isBinary(now)) throw new Error("Only text can be saved.");
     if (!isUtf8(now)) throw new Error("This file isn't UTF-8 text, so it can't be saved here. Open it in an editor.");
     if (!force && expect != null) {
-      const plain = (t) => String(t).replace(/\r\n?/g, "\n").replace(/\n$/, "");
-      if (plain(now.toString("utf8")) !== plain(expect)) return { ok: false, changed: true, file: rel };
+      // (The text shown is the file's without its last line end, one only: a file ending in an empty line was always "changed on disk".)
+      const plain = (t) => String(t).replace(/\r\n?/g, "\n"), shown = plain(now.toString("utf8")).replace(/\n$/, "");
+      if (shown !== plain(expect) && shown !== plain(expect).replace(/\n$/, "")) return { ok: false, changed: true, file: rel };
     }
     let out = text;
-    if (now.length && now[now.length - 1] === 10 && !out.endsWith("\n")) out += "\n";
+    // (Its last line end back, which the text shown is without, also when that text ends in an empty line of its own.)
+    if (now.length && now[now.length - 1] === 10) out += "\n";
     out = keepEndings(now.toString("utf8"), out);
     // (A full disk in the middle of the write must not leave half a file: what was there goes back.)
     try { fs.writeFileSync(full, out); }

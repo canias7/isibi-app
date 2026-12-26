@@ -68,8 +68,7 @@ test("MS2 browser: Memory in the sidebar opens its own page; Settings has no Mem
     if (SHOT) await page.screenshot({ path: SHOT });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector(".cd-set-page .cd-set-nav");
-    assert.deepEqual(await page.$$eval(".cd-set-nav .cd-set-item", (x) => x.map((b) => b.textContent)), ["Profile", "General", "Activity"]); // (Activity 2026-12-19) (Permissions moved to the sidebar's More, 2026-12-17)
-    assert.deepEqual(await page.$$eval(".cd-set-nav .cd-set-group", (x) => x.map((b) => b.textContent)), ["Account", "App"]);
+    assert.deepEqual(await page.$$eval(".cd-set-nav .cd-set-item", (x) => x.map((b) => b.textContent)), ["General", "Help", "Sign out"]); // (Settings' own list, 2026-12-26) (Permissions moved to the sidebar's More, 2026-12-17)
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await browser.close(); }

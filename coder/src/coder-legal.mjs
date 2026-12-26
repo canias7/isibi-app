@@ -1,5 +1,5 @@
 import { FONT, FONT_FACE } from "./page-font.mjs";
-import { PLAN, PLANS, TEAM, YEAR_PAYS, money, priceOf, seatBy } from "./plan-config.mjs";
+import { PLAN, PLANS, TEAM, YEAR_PAYS, money, priceOf, teamStart } from "./plan-config.mjs";
 /**
  * THE PRIVACY POLICY AND TERMS OF SERVICE (2026-12-13): two plain public pages, /privacy and /terms, that Google's
  * sign-in consent screen links to. No sign-in, no scripts, the app's light look.
@@ -7,8 +7,8 @@ import { PLAN, PLANS, TEAM, YEAR_PAYS, money, priceOf, seatBy } from "./plan-con
 export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
-/** When each page last changed (2026-12-25: the copies of cloud computers, and that they go with the account, what Mate uses on a phone, and a team's Messages). */
-const UPDATED = { privacy: "Last updated: 2026-12-25", terms: "Last updated: 2026-12-24" };
+/** When each page last changed (2026-12-25: the copies of cloud computers, and that they go with the account, what Mate uses on a phone, and a team's Messages; 2026-12-26: what a team's admin can view, and that a plan's use is counted by the month). */
+const UPDATED = { privacy: "Last updated: 2026-12-26", terms: "Last updated: 2026-12-26" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
 function page(title, body, updated) {
@@ -45,7 +45,7 @@ const PRIVACY = page("Privacy Policy", `
 <h2>Connectors</h2>
 <p>Your connectors' sign-ins are kept with your account, encrypted. The questions Coder and Mate send to a connector, and its answers, pass through our server, for chats on your computer and in the cloud. A connector you set up to run on your own computer talks to its service from there.</p>
 <h2>How long we keep chats</h2>
-<p>You choose in Settings, General, Keep chats for. It starts at 30 days without activity. Older chats are deleted when you open the app, once you have answered the question it asks the first time. You can also delete a chat yourself at any time. A private chat's words and steps are not saved on our servers.</p>
+<p>You choose in Settings, General, Coder settings, Keep chats for. It starts at 30 days without activity. Older chats are deleted when you open the app, once you have answered the question it asks the first time. You can also delete a chat yourself at any time. A private chat's words and steps are not saved on our servers.</p>
 <h2>Feedback reports</h2>
 <p>A feedback report is sent only when you press Send. We then store what you wrote, your account id, the time, your app version, system and AI model, and the conversation if you chose to add it; the Go Farther team may also get the report by email, without the conversation. Deleting your account deletes the stored report, but not an email already sent.</p>
 <h2>The AI model</h2>
@@ -96,7 +96,7 @@ const PAID = {
 <p>If you buy a plan, you pay on a page run by Stripe. Your card number goes to Stripe and never reaches us. We send Stripe your email address and an account number, and get back what you bought, when it renews and whether it was paid. We keep that, and how much of your plan you have used, while you have an account. We don't keep what you typed as part of this count. Stripe keeps its own records of payments as the law requires; see <a href="https://stripe.com/privacy">Stripe's privacy policy</a>.</p>
 `,
   terms: `<h2 id="plans">Plans and payment</h2>
-<p>The plans for one person are ${PLANS.map((p) => p.name + " (" + money(p.cents) + " a month, or " + money(priceOf(p.id, "year")) + " a year)").join(", ").replace(/, (?=[^,]*$)/, " and ")}, plus tax where it applies. They have the same features; the amount of use is different. The use is given each month, with a part for each week, also when you pay by the year. It is shown in Settings, under Plan and usage. When it is used up, new work waits until it starts again, or until you buy more. We never charge you for going over.</p>
+<p>The plans for one person are ${PLANS.map((p) => p.name + " (" + money(p.cents) + " a month, or " + money(priceOf(p.id, "year")) + " a year)").join(", ").replace(/, (?=[^,]*$)/, " and ")}, plus tax where it applies. They have the same features; the amount of use is different. The use is given each month, also when you pay by the year. It is shown in Settings, under Plan and usage. When it is used up, new work waits until it starts again, or until you buy more. We never charge you for going over.</p>
 <p><b>Renewal.</b> A plan renews by itself, every month or every year as you chose, and your card is charged its full price plus tax each time, until you cancel. A yearly plan is paid for the whole year at once: ${YEAR_PAYS} months' price for 12 months. You get an email well before a yearly plan renews, with the date, the price and how to cancel.</p>
 <p><b>Changing your plan.</b> When you go to a bigger plan, or from paying monthly to yearly, it starts at once: you are shown what it costs first, and what is left of your old plan is taken off it. When you go to a smaller plan, or from yearly to monthly, it starts when what you have paid for ends.</p>
 <p><b>Cancelling.</b> You can cancel any time in Settings, under Plan and usage, with no call and no questions. The plan then runs to the end of the month or the year you paid for and doesn't renew. Cancelling doesn't by itself pay back what you paid; see Refunds. Deleting your account cancels it at once.</p>
@@ -114,20 +114,21 @@ const PAID = {
  */
 const TEAMS = {
   privacy: `<h2 id="teams">Teams</h2>
-<p>If you join a team, you have a place in it that is apart from your Personal one. The team's work is kept for the team, and the person who owns the team decides about it.</p>
-<p><b>Who can read your AI chats in a team.</b> The team's owner can read what people with a Premium or a Standard seat ask Coder and Mate in the team's cloud chats, and the answers. People with a Premium seat can read the same of people with a Standard seat. Nobody can read the owner's. Before the first message you are told who can read, by name, and nothing can be written or read until you press "I agree". If you don't, you can use your Personal place. You are asked again when that changes. You can see each time somebody opened a chat of yours, and who.</p>
-<p><b>What nobody in the team can read:</b> your Personal place, chats that run on your own computer, messages between people, passwords, saved logins and your Vault. (Messages are read by the people in that chat.) The team can see that a chat on your computer exists and when, not its words. We hide keys and passwords we recognise in a chat, but don't write one in a chat that others can read.</p>
-<p><b>What the team sees about you:</b> the name, picture and "what you do" you choose for the team, your email address, your seat, when you last worked, the names of your chats, and to the owner how much of your use is gone.</p>
-<p><b>If you leave or are removed,</b> you lose the team's place at once and the chats made there stay with the team. You can save a copy of your chats before that. If the owner deletes the team, its chats and files are deleted for good after 14 days.</p>
+<p>If you join a team, you have a place in it that is apart from your Personal one. The team's work is kept for the team, and its admin, the person who pays for the team, decides about it.</p>
+<p><b>Your team's admin can view your work and messages in this team.</b> That is your cloud chats with Coder and with Mates there, and the team's messages you can see yourself. They can only look: nothing can be sent, changed or deleted for you. The admin can also let people with a Premium seat view the same of people with a Standard seat; this is off until the admin turns it on. Nobody can view the admin's. You are told this before you join, nothing is shared before you press "Join" or "I agree", and you are asked again when more people could view it than you agreed to. Each time somebody opens your work it is written down, and you can see when a chat or your messages were opened, and by whom.</p>
+<p><b>What is not shown to them:</b> your personal account, your passwords, saved logins and Vault, the sign-ins of your connectors, and chats on your own computer. The team can see that a chat on your computer exists and when, not its words. We hide keys and passwords we recognise in a chat, but don't write one in a chat that others can read.</p>
+<p><b>What the team sees about you:</b> the name, picture and "what you do" you choose for the team, your email address, your seat, when you last worked, the names of your chats, and to the admin how much of your use is gone.</p>
+<p><b>If you leave or are removed,</b> you lose the team's place at once and the chats made there stay with the team. You can save a copy of your chats before that. If the admin deletes the team, its chats and files are deleted for good after 14 days.</p>
 <p><b>If your company runs the team,</b> it decides why and how people's work in it is looked at, and we handle that data for it. It must have a lawful reason, tell the people who work for it before they start, and ask them where the law says so. In parts of the United States an employer must give written notice before it monitors electronic work, for example in New York, Connecticut and Delaware. Our question in the app doesn't take the place of that.</p>
 `,
   terms: `<h2 id="teams">Teams</h2>
-<p><b>The owner.</b> The person who buys a team owns it: they pay for it, invite and remove people, choose their seats, and set what the team shares and can use. They can hand it to somebody with a Premium seat, who then has all of that.</p>
-<p><b>Paying.</b> A team starts at ${money(seatBy(TEAM.owner).cents)} a month, with the owner's own seat in it. Each person who joins is added to the bill from that day, for the days that are left, and then with each renewal: ${TEAM.seats.map((x, i) => money(x.cents) + " a month for a " + x.name + " seat" + (i > 1 ? " with more use" : "")).join(", ").replace(/, (?=[^,]*$)/, " or ")}. A year costs ${YEAR_PAYS} months' price. Plus tax where it applies. A seat of somebody who leaves can be given to somebody else until the paid time ends, and then comes off the bill; it isn't paid back. A team is up to ${TEAM.maxPeople} people.</p>
-<p><b>Use.</b> Each seat has its own amount of use each month. When it is used up, that person's new work waits. Only the owner can give more, and sees the price first; nothing is charged by itself.</p>
+<p><b>The admin.</b> The person who buys a team is its admin: they pay for it, invite and remove people, choose their seats, and set what the team shares and can use. They can hand it to somebody with a Premium seat, who then has all of that. A person can be in one team at a time, and can have a personal plan beside it, paid for separately.</p>
+<p><b>Paying.</b> A team starts at ${money(teamStart("month"))} a month: the admin's Premium seat and one Standard seat. Each person who joins is added to the bill from that day, for the days that are left, and then with each renewal: ${TEAM.seats.map((x, i) => money(x.cents) + " a month for a " + x.name + " seat").join(", ").replace(/, (?=[^,]*$)/, " or ")}. A year costs ${YEAR_PAYS} months' price. Plus tax where it applies. A seat of somebody who leaves can be given to somebody else until the paid time ends, and then comes off the bill; it isn't paid back. A team is up to ${TEAM.maxPeople} people.</p>
+<p><b>Use.</b> Each seat has its own amount of use each month. When it is used up, that person's new work waits. Only the admin can give more, and sees the price first; nothing is charged by itself.</p>
 <p><b>If a payment fails or the plan ends.</b> The team works for ${PLAN.graceDays} days more after a failed payment, then it is read only until it is paid. After a cancelled plan's last day it is read only, and people can save a copy of their chats.</p>
 <p><b>Work belongs to the team.</b> Between you and the team, what is made in the team's place is the team's, unless you agreed otherwise with it.</p>
-<p><b>If you own a team,</b> you promise that you may read what its people write to the AI, that you tell them so before they use it, in writing where the law asks for that, and that you ask for their agreement where it is needed. You don't use it to look into things you have no right to know, such as health, a union or private life.</p>
+<p><b>What the admin can view.</b> The team's admin can view your work and messages in the team, as the <a href="/privacy#teams">Privacy Policy</a> says. By joining, you agree to that.</p>
+<p><b>If you are a team's admin,</b> you promise that you may look at what its people write to the AI and to each other there, that you tell them so before they use it, in writing where the law asks for that, and that you ask for their agreement where it is needed. You don't use it to look into things you have no right to know, such as health, a union or private life.</p>
 `,
 };
 /**
@@ -137,7 +138,7 @@ const TEAMS = {
 const MESSAGES = {
   privacy: `<h2 id="messages">Messages in a team</h2>
 <p>What people in a team write to each other, and the files, pictures and chats they put there, is encrypted before we store it. Who is in a chat, when something was written and how big a file is are stored as they are.</p>
-<p><b>Who can read them.</b> In the app, only the people in that chat. The team's owner and people with a Premium seat can't read a chat they are not in.</p>
+<p><b>Who can read them.</b> The people in that chat, and your team's admin, who can view your messages in this team without being in the chat. If the admin has turned it on, people with a Premium seat can view the messages of people with a Standard seat too, but not a private chat with somebody whose work they may not view. Looking marks nothing as read, and is written down in the team's activity.</p>
 <p><b>They are not end-to-end encrypted.</b> We hold the key, so we are technically able to open them. We don't look at them unless the law makes us, or somebody reports abuse.</p>
 <p><b>If somebody calls their Mate with @,</b> that message with its files, and the messages it replies to with the names of who wrote them, go to their Mate and to the AI model provider. They are also kept in that person's own chat with the Mate, like anything else asked there. Mates get nothing else from Messages.</p>
 <p>What you wrote stays for the others in the chat when you leave the team or delete your account, without your name once the account is deleted. You can delete a message of yours before that.</p>

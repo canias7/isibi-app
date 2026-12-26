@@ -196,7 +196,7 @@ test("MR8 the @ list: connected connectors' resources after the files, matched b
   assert.deepEqual(resourceMentions("docs:").map((x) => x.resource), ["docs:docs://guide", "docs:docs://faq"]);
   assert.deepEqual(resourceMentions("faq"), [{ resource: "docs:docs://faq", name: "FAQ", server: "Docs" }]);
   assert.match(ui, /return \[\.\.\.\(S\.files \? rankMentions\(S\.files\.list, S\.mention\.q\) : \[\]\), \.\.\.resourceMentions\(S\.mention\.q\), \.\.\.agentMentions\(S\.mention\.q\), \.\.\.chatMentions\(S\.mention\.q\)\];/, "files first (then the other chats, 2026-12-14)");
-  assert.match(ui, /const m = GLOOPY \? null : \/\(\^\|\\s\)@\(\[\\w\.\/:-\]\*\)\$\/\.exec\(before\);/, "the query takes server:proto://");
+  assert.match(ui, /const m = GLOOPY \? null : \/\(\^\|\\s\)@\(\[\\p\{L\}\\p\{N\}\\p\{M\}_\.\/:-\]\*\)\$\/u\.exec\(before\);/, "the query takes server:proto://");
   assert.match(ui, /data-resource="' \+ esc\(p\.resource\) \+ '"/);
   assert.match(ui, /path = path\.resource \? path\.resource : path\.chat \? '"' \+ path\.title \+ ' \(chat\)"' : '"' \+ path\.agent \+ ' \(agent\)"';/);
   assert.match(ui, /if \(e\.currentTarget\.dataset\.resource\) return pickMention\(\{ resource: e\.currentTarget\.dataset\.resource \}\);/);

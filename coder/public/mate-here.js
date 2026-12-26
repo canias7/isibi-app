@@ -71,7 +71,7 @@
   async function ended(p, result, { events = [], stopped = false, why = '' } = {}) {
     await ready; if (!M || !H) return; const t = turns.get(p.id), r = result || {}, name = p.gloopy.name; turns.delete(p.id);
     if (t && t.group) {
-      const said = [...events].reverse().find((e) => e && (e.type === 'done' || e.type === 'text')), text = r.summary || (said && said.text) || '';
+      const text = M.answerOf(r.summary, events);
       setGroup(t.group, (g) => (g.now && g.now.mid === t.mid ? M.memberDone(r.reacted ? M.reactIn(g, { by: p.id, emoji: r.reacted }) : g, { who: p.id, name, turn: g.now.turn || g.now.at, state: stopped ? 'stopped' : why || !result ? 'failed' : 'done', text: why || text, hands: r.handOvers || [] }) : g));
       setTimeout(() => move(t.group), 0); return;
     }

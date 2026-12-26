@@ -5,7 +5,7 @@
 //   hand_over         a piece of work to another Mate: in a group, the next to speak; outside, a message in that Mate's own chat
 //   suggest_routine   a card that offers to do something again by itself, which the person adds or dismisses
 //   react             an emoji on the person's last message, or some words of theirs quoted above the answer
-import { cleanSchedule, whenWords, daysOf } from "./gloopy-schedule.mjs";
+import { cleanSchedule, whenWords, daysOf, tooLong } from "./gloopy-schedule.mjs";
 import { HANDS_MAX, TURNS_MAX, TEXT_MAX, oneLine, oneEmoji, sameIdea, looksSecret } from "./mate-core.mjs";
 
 const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
@@ -55,6 +55,7 @@ export function socialTools({ self = {}, zone = "", said = [], now = () => Date.
     suggest_routine(a) {
       if (rt.off) return no("the owner's Permissions page never allows repeating schedules: don't offer one");
       if (rt.open || routine) return no("a suggestion is open already: only one at a time");
+      if (tooLong(a.task)) return no(tooLong(a.task));
       let days = []; try { if (a.every === "week") days = daysOf(a.days); } catch (e) { return no(e.message); }
       const s = cleanSchedule({ name: a.name, task: a.task, tz: zone || "UTC", every: a.every, time: String(a.time ?? "").trim().replace(/^\d:/, "0$&"), ...(a.every === "week" ? { days } : {}), ...(a.every === "month" ? { day: a.day } : {}) }, now());
       if (!s) return no("give name, task, every (day, weekday, week with days, month with day) and time (HH:MM)");

@@ -99,10 +99,11 @@ test("PH6 typing: the keyboard up with a long message keeps the box and its row 
   assert.deepEqual(s.errors, []);
 }));
 
-test("PH7 Settings, General opens at its top, on a phone and on a computer (it opened half-way down)", skip, inBrowser(async (b) => {
+test("PH7 Settings, General and Coder settings open at their top, on a phone and on a computer (it opened half-way down)", skip, inBrowser(async (b) => {
   for (const o of [{ ua: PHONE_UA }, { width: 1280, height: 800, touch: false }]) {
-    const s = await site(b, { ...o, start: "/settings/general" }); await s.page.waitForSelector("#cdSetBg"); await s.page.waitForTimeout(400); await shot(s.page, "general-" + (o.width || 390));
-    assert.equal(await s.page.evaluate(() => Math.max(...[...document.querySelectorAll(".cd-page, .cd-page *")].map((n) => n.scrollTop))), 0); await s.ctx.close();
+    for (const [at, el] of [["general", ".ac-row"], ["coder", "#cdSetBg"]]) {
+    const s = await site(b, { ...o, start: "/settings/" + at }); await s.page.waitForSelector(el); await s.page.waitForTimeout(400); await shot(s.page, at + "-" + (o.width || 390));
+    assert.equal(await s.page.evaluate(() => Math.max(...[...document.querySelectorAll(".cd-page, .cd-page *")].map((n) => n.scrollTop))), 0, at); await s.ctx.close(); }
   }
 }));
 

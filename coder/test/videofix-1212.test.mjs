@@ -91,11 +91,11 @@ test("V9 the new-chat box takes attachments", () => {
   assert.match(nl, /id="cdAttach"/);
   assert.match(nl, /id="cdFile"/);
   assert.match(PAGE, /on\('#cdNlIn', 'paste'/);
-  assert.match(PAGE, /if \(!S\.project \|\| S\.project\.where === 'local'\) \{\n\s*const data = await readB64\(f\);/);
+  assert.match(PAGE, /chat = S\.phase === 'pick' \? null : S\.project,[\s\S]*?if \(!chat \|\| chat\.where === 'local'\) \{\n\s*const data = await readB64\(f\);/);
   assert.match(PAGE, /on\('#cdAttach', 'click', \(\) => pickFile\(\)\);/);
   const send = grab("  async function nlSend(", "  // TRUST THIS FOLDER?");
   assert.match(send, /boxText\(/);
-  assert.match(send, /const carry = \{ pics: S\.pics \|\| \[\], attach: S\.attach \|\| \[\] \}[,;]/);
+  assert.match(PAGE, /S\.nlPending = \{ text, at: Date\.now\(\), pics: S\.pics \|\| \[\], attach: S\.attach \|\| \[\],/);
   assert.match(CSS, /#gfApp \.cd-nl-form > \.cd-boxatt/);
 });
 

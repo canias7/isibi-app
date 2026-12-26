@@ -591,7 +591,7 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   await shot(p, "6a-tools-page");
   await p.click(".cd-page-back"); await first(p); // (its own page since 2026-12-17, not a Settings section)
   // Settings.
-  await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+  await p.goto("https://gofarther.test/settings/coder", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSetStop", { timeout: 20000 });
   const set = await p.evaluate(() => document.querySelector("#cdSetStop").closest(".cd-sure-box, .cd-settings, body").textContent);
   assert.doesNotMatch(set, /2 hours|Longest one may run/);

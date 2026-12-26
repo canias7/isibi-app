@@ -10,8 +10,7 @@
 // starts, dropping what Claude Code drops and moving each recurring job's next run past the time the app was closed. One
 // JSON file in the app's own data folder; nothing in it is a secret (a job's id, cron, prompt and times).
 "use strict";
-const fs = require("fs");
-const path = require("path");
+const { writeWhole, readKept } = require("./keep-file.js");
 
 const MAX_CHATS = 500, MAX_JOBS = 50, PROMPT_MAX = 4000;
 // (A private chat, local.js PRIVATE_CHAT, leaves nothing on the disk: its timers are never kept. 2026-12-22.)
@@ -38,16 +37,10 @@ function cleanJob(j) {
 
 function makeSessionCrons({ file }) {
   const read = () => {
-    try {
-      const x = JSON.parse(fs.readFileSync(file, "utf8"));
-      return x && typeof x === "object" && x.chats && typeof x.chats === "object" && !Array.isArray(x.chats) ? x : { chats: {} };
-    } catch { return { chats: {} }; }
+    return readKept(file, (x) => !!x && typeof x === "object" && !!x.chats && typeof x.chats === "object" && !Array.isArray(x.chats)) || { chats: {} };
   };
   const write = (x) => {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = file + ".tmp-" + process.pid;
-    fs.writeFileSync(tmp, JSON.stringify(x), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeWhole(file, JSON.stringify(x), { mode: 0o600 });
   };
   /** Every chat's kept jobs: { chat: [job, ...] }. */
   function load() {
@@ -66,7 +59,7 @@ function makeSessionCrons({ file }) {
     if (PRIVATE_CHAT.test(id)) return { ok: true, kept: 0 };
     const x = read();
     const list = (Array.isArray(jobs) ? jobs : []).map(cleanJob).filter(Boolean).slice(0, MAX_JOBS);
-    if (list.length) x.chats[id] = list; else delete x.chats[id];
+    delete x.chats[id]; if (list.length) x.chats[id] = list; // (Last in the file, so past MAX_CHATS the one changed longest ago goes, never this one.)
     const ids = Object.keys(x.chats);
     if (ids.length > MAX_CHATS) for (const k of ids.slice(0, ids.length - MAX_CHATS)) delete x.chats[k];
     write(x);

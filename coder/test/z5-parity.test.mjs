@@ -83,7 +83,7 @@ test("Z5-3 /goal: impossible clears it; no tool use three checks in a row stops 
   // The Worker: the goal route, the job is sent the goal, /clear removes it.
   const src = readFileSync(HERE("src/coder-routes.mjs"), "utf8");
   assert.match(src, /action === "goal" && request\.method === "POST"/);
-  assert.match(src, /clearOn\.goal = \{ condition: meta\.goal\.condition \}/);
+  assert.match(src, /clearOn\.goal = \{ condition: meta\.goal\.condition, at: /);
   assert.match(src, /context: null, goal: null, at: Date\.now\(\)/);
   assert.match(src, /\.\.\.goalAfter\(meta\.goal, s\.result\.goal\)/);
   const page = readFileSync(HERE("public/coder.js"), "utf8");

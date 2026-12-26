@@ -1,7 +1,7 @@
 // THE CHATS OF A TEAM'S PLACES (2026-12-25): that work is being done (which chat, when, never its words), the mark that says which
 // yes a chat was made under, and what a reader is shown when they open one.
 //
-// WHO CAN BE READ (the rule is team-ledger.mjs's, `openChat`): by the Owner, everybody's, and by a Premium seat, a Standard seat's; chats made after that person agreed
+// WHO CAN BE READ (the rule is team-ledger.mjs's, `entry` and `opensTo`): somebody in the team now, by the Owner, and a Standard seat's by a Premium one while the Owner has that on; chats made after that person agreed
 // (`teamRead`, put on the chat by this server when it is made, so a chat from before has none, whatever is said in it later), and only
 // chats that run here: a chat on a person's own computer keeps its words there, and nothing here asks for them.
 import { getJson, putJson } from "./coder-store.mjs";
@@ -77,7 +77,8 @@ export function readable(events) {
       out.push({ type: "step", text: secret ? "Used a saved login or detail (never shown)" : clip(String(e.verb || "Ran") + " " + String(e.command || e.tool || "").split("\n")[0], 200) });
     }
   }
-  return out.slice(-2000);
+  // (Very long: its last lines, and it says so.)
+  return out.length > 2000 ? [{ type: "step", text: "The start of this chat is not shown here: it is very long" }, ...out.slice(-2000)] : out;
 }
 /**
  * A chat's words for somebody who is not its person. In one that Mate handed to Coder, Mate's task and the answers may repeat what an

@@ -61,8 +61,9 @@ const Auth = (() => {
   }
 
   const usable = (s) => (s && typeof s.access_token === 'string' && s.access_token && typeof s.proof === 'string' && s.proof ? s : null);
+  let wasIn = false, leaving = false; // (signed in when this page opened, or since; signing out: see end() and signOut())
   function load() { if (DESK) return session; try { session = usable(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')); } catch (e) { session = null; } return session; }
-  function save(s) { session = usable(s); if (DESK) return; try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+  function save(s) { session = usable(s); if (session) { wasIn = true; leaving = false; } if (DESK) return; try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
 
   async function post(action, body, token, proof) {
     let r;
@@ -188,23 +189,42 @@ const Auth = (() => {
   /** The six digits from the authenticator app (and the trust switch) → signed in. */
   async function mfaVerify(code, trust) {
     if (APP) { await appDo('mfaVerify', { code, trust }); return appLoads(); }
+    const over = () => { save(null); const e = new Error('Sign in again.'); e.restart = true; return e; };
     const s = session;
-    if (!s || !s.mfa) throw new Error('Sign in again.');
+    if (!s || !s.mfa) throw over();
     const d = trust ? await deviceKey() : null;
-    const r = await post('mfa/verify', { code, ...(d ? { trust: { key: d.pub } } : {}) }, s.access_token, s.proof);
+    // (The step may have waited for hours: its token is renewed first, and once more when it is refused. Only a session that
+    //  really ended goes back to the email.)
+    let r = null;
+    for (let i = 0; !r; i++) {
+      if (!(await accessToken())) throw over();
+      const t = session.access_token;
+      try { r = await post('mfa/verify', { code, ...(d ? { trust: { key: d.pub } } : {}) }, t, session.proof); }
+      catch (e) {
+        if (e.status === 409 && session) { save({ ...session, mfa: false }); return session; } // (turned off elsewhere meanwhile: no code is needed)
+        if (e.status !== 401) throw e;
+        const n = i ? null : await refresh(t);
+        if (i || !session) throw over();
+        if (!n) throw new Error('Sign-in could not be checked. Try again in a minute.');
+      }
+    }
     if (d && typeof r.trust === 'string' && r.trust) keepTrust(s.user.id, r.trust);
     save({ ...r.session, proof: r.proof });
     if (!session) throw new Error('Sign-in did not finish. Try again.');
     return session;
   }
+  let stepLate = false; // (another tab found that the code is needed, while this one shows Coder)
   /** Coder refused this session for two-factor: a trusted browser's pass, or back to the code step. → true when it may go on. */
   async function needMfa() {
     if (DESK) { try { return (await DESK.mfa()) === true; } catch (e) { return false; } }
     const s = session;
-    if (!s || s.mfa) return false;
-    const p = await useTrust(s);
-    if (p) { save({ ...s, proof: p }); return true; }
-    save({ ...s, mfa: true });
+    if (!s) return false;
+    if (s.mfa) { if (stepLate) location.reload(); return false; }
+    const p = await useTrust(s), now = session;
+    // (Renewed, signed out or signed in anew while that was asked: what is kept now is never put back to the older one.)
+    if (!now || sidOf(now.access_token) !== sidOf(s.access_token)) return !!now;
+    if (p) { save({ ...now, proof: p }); return true; }
+    save({ ...now, mfa: true });
     location.reload();
     return false;
   }
@@ -306,7 +326,6 @@ const Auth = (() => {
   }
   // (L-server-16: an old token is renewed first, so the logout really ends the session; the answer is read and tried
   // again once. Answers false when the server did not confirm, so the page can say so.)
-  let leaving = false;
   async function signOut() {
     // (In the desktop app: signed out everywhere, by the app; its voice view shows its sign-in card again.)
     if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; appWaits = false; return r !== false; }
@@ -340,7 +359,7 @@ const Auth = (() => {
     if (kept) return; // this browser would bring it back after a reload: no reload
     // A page opened signed out already shows the sign-in card: reloading it would only open it signed out again, and a
     // call made there without a token would end it again, a loop (2026-12-10, about four reloads a second). No reload.
-    if (!startedIn) return;
+    if (!wasIn) { ending = false; return; }
     try { sessionStorage.setItem(AGAIN_KEY, '1'); } catch (e) {}
     location.reload();
   }
@@ -353,10 +372,13 @@ const Auth = (() => {
   const who = () => (session ? String((session.user && session.user.id) || 'yes') : '');
   window.addEventListener('storage', (e) => {
     if (DESK || e.key !== SESSION_KEY) return;
-    const had = who();
+    const had = who(), waited = !!session && !!session.mfa;
     try { session = usable(e.newValue ? JSON.parse(e.newValue) : null); } catch (err) { session = null; }
-    if (had !== who()) location.reload();
+    // (The two-factor code entered in another tab opens this one too. Asked for there, this one goes to the step at its next call.)
+    if (session && !waited && session.mfa) stepLate = true;
+    if (had !== who() || (waited && session && !session.mfa)) location.reload();
   });
+
 
   load();
   // (The desktop app's session, asked for once at the start; app.js waits for it. Then every change: a renewed token is kept;
@@ -376,7 +398,7 @@ const Auth = (() => {
     // (Signed out with the sign-in card here: at the page's start, not at the Settings or chat that was open.)
     DESK.onChange((s) => { const had = who(); session = usable(s); if (had === who()) return; if (APP && !session) location.href = '/'; else location.reload(); });
   }
-  const startedIn = !!session; // (signed in when this page opened: see end())
+  if (session) wasIn = true;
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is
   // removed, not just ignored. A tab still open on the old page then reloads into
   // this one at once, instead of renewing the session without a proof later and

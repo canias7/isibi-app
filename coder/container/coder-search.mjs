@@ -431,9 +431,11 @@ export async function searchRoot(e, { base, checked }) {
  * the file it was given (/proc/self/fd/3, or its real path) as the path asked for. A line of content ("path\0N:text") and a
  * count ("path:N") keep the rest.
  */
-export function askedPath(line, root) {
-  const r = root.lexical.endsWith(sep) ? root.lexical : root.lexical + sep;
-  if (root.relativeOutput) return line.startsWith("./") ? r + line.slice(2) : line;
+export function askedPath(line, root, slash = sep) {
+  const r = root.lexical.endsWith(slash) ? root.lexical : root.lexical + slash;
+  // (Windows' ripgrep writes ".\src\a.js": left as it was, a search in a sub folder named its files as if from the folder worked in,
+  // and Read's deny rules did not know them.)
+  if (root.relativeOutput) return line.startsWith("./") || line.startsWith("." + slash) ? r + line.slice(2) : line;
   for (const s of [root.target, root.canonical]) {
     const h = s.endsWith(sep) ? s : s + sep;
     if (line.startsWith(h)) return r + line.slice(h.length);

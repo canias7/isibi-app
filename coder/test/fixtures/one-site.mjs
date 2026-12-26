@@ -10,7 +10,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const CID = "0123456789abcdef0123456789abcdef";
 const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
 const VOICES = createRequire(import.meta.url)("../../desktop/voice-logic.js").VOICES.map((v) => ({ id: v.toLowerCase(), name: v }));
-const bridge = (o) => `(() => {
+export const bridge = (o) => `(() => {
   const F = [{ path: '/Users/sam/my-shop', label: '~/my-shop', name: 'my-shop', trusted: true }];
   window.__one = { calls: [], place: null, at: null, live: null, set: { alwaysConnected: false, voice: 'ara', speed: 1.5, volume: 80, voiceModel: 'm1'${o.on ? ", voices: " + JSON.stringify(VOICES) + ", speeds: [0.7, 1.5], voiceModels: [{ id: 'm1', name: 'Grok Voice' }]" : ""} } };
   const W = window.__one, no = async () => ({});

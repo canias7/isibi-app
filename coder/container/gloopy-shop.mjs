@@ -3,6 +3,7 @@
 // chosen. Shared by Mate's machine (container/gloopy-buying.mjs) and Coder's Worker (src/gloopy-purchases.mjs), so both read money
 // the same way. Only what Cloudflare's Workers have: no Node APIs.
 
+import { visible } from "./mate-core.mjs";
 const DOLLARS = ["USD", "CAD", "AUD", "NZD", "HKD", "SGD", "MXN", "TWD"];
 const SIGNS = [["US$", "USD"], ["CA$", "CAD"], ["C$", "CAD"], ["AU$", "AUD"], ["A$", "AUD"], ["NZ$", "NZD"], ["HK$", "HKD"], ["S$", "SGD"], ["MX$", "MXN"], ["NT$", "TWD"], ["R$", "BRL"], ["CN¥", "CNY"], ["$", "USD"], ["€", "EUR"], ["£", "GBP"], ["¥", "JPY"], ["₹", "INR"], ["₩", "KRW"], ["₺", "TRY"], ["₽", "RUB"], ["₴", "UAH"], ["₪", "ILS"], ["₱", "PHP"], ["₫", "VND"], ["฿", "THB"], ["zł", "PLN"], ["Kč", "CZK"], ["Ft", "HUF"]];
 /** The currencies read by their three letters. */
@@ -115,7 +116,7 @@ export function totalTrouble(text, total) {
 // ── RESULTS TO CHOOSE FROM (the tool `options`) ──
 export const OPTIONS_MAX = 12, OPTION_ID = /^o[a-z0-9]{8}$/;
 export const OPTION_KINDS = Object.freeze(["product", "hotel", "flight", "table", "ticket", "other"]);
-const line = (t, n) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const line = (t, n) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const web = (u) => { try { const x = new URL(String(u || "").trim()); return x.protocol === "https:" && x.hostname.includes(".") && !x.username && !x.password && x.href.length <= 2000 ? x.href : ""; } catch { return ""; } };
 export const newOptionId = () => "o" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 /** A list, also when the AI gave the one thing itself. */

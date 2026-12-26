@@ -18,9 +18,8 @@ html[data-theme="dark"] .ms-spot { color: #efefef; }
 .gf-tab .ms-dot, .gf-place .ms-dot { top: 3px; right: auto; left: calc(50% + 6px); opacity: 1; }
 
 /* While it shows: the sidebar is its list, with the person's line under it as everywhere; Coder's page stays laid out under it, not shown. */
-html.gf-msg .gf-col > :not(#gfMsgSide, #gfUpd, .gf-me, .gf-colbrand, #gfTeamNav) { display: none !important; }
+html.gf-msg .gf-col > :not(#gfMsgSide, #gfUpd, .gf-me, .gf-colbrand) { display: none !important; }
 html:not(.gf-msg) #gfMsgSide { display: none; }
-html.gf-msg:not(.ph) .gf-col > #gfTeamNav { display: none !important; }
 html.gf-msg body:not(.cd-set-open) .gf-shell > .gf-app:not(#gfMessages), html.gf-msg #gfSplit { visibility: hidden; flex: 0 0 0; width: 0; max-width: 0; overflow: hidden; }
 html.gf-msg body.cd-set-open #gfMessages { display: none; }
 

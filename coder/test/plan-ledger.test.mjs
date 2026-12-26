@@ -1,10 +1,10 @@
-// ONE ACCOUNT'S PLAN AND USE (2026-12-25): the month, the week, the packs, and what may finish.
+// ONE ACCOUNT'S PLAN AND USE (2026-12-25): the month, the packs, whose use it was, and what may finish.
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as L from "../src/plan-ledger.mjs";
-import { PLAN, PLANS, MARGIN, YEAR_PAYS, yearSave, seatMonthOf, monthOf, packOf, priceOf, moveOf, money, dollars, DAY_MS, WEEK_MS } from "../src/plan-config.mjs";
+import { PLAN, PLANS, MARGIN, YEAR_PAYS, yearSave, seatMonthOf, monthOf, packOf, priceOf, moveOf, money, dollars, DAY_MS } from "../src/plan-config.mjs";
 
-const T = Date.UTC(2027, 0, 1), END = T + 31 * DAY_MS, M = monthOf("pro"), W = M * PLAN.weekShare, PACK = packOf();
+const T = Date.UTC(2027, 0, 1), END = T + 31 * DAY_MS, M = monthOf("pro"), W = M * 0.4, PACK = packOf();
 const member = (status = "active", more = {}) => { const s = L.fresh(); s.customer = "cus"; L.apply(s, { seq: 1, customer: "cus", sub: { id: "s", status, plan: "pro", every: "month", start: T, end: END, ...more } }, T); return s; };
 let k = 0;
 const use = (s, ticks, now, o = {}) => { const id = "c" + k++; const r = L.open(s, { id, est: 1, ...o }, now); if (r.ok) L.close(s, { id, ticks }, now); return r; };
@@ -19,12 +19,29 @@ test("a plan that ends while work is under way: it finishes, within the same bou
   const s = member("ending"); use(s, 1, END - 1000, { turn: "a" });
   assert.ok(use(s, PLAN.finishOver, END + 1, { turn: "a" }).ok); assert.ok(!use(s, 1, END + 2, { turn: "a" }).ok);
 });
-test("a week holds its part of the month, starts again after seven days, and the month ends the rest", () => {
+test("only the month counts: all of it may go in one day, and then it is over till the next", () => {
   const s = member();
-  use(s, W, T);
-  const r = use(s, 1, T + DAY_MS); assert.equal(r.stop.which, "week"); assert.equal(r.stop.resetsAt, T + WEEK_MS); assert.equal(r.stop.more, true);
-  assert.ok(use(s, W, T + WEEK_MS).ok); assert.ok(use(s, M - 2 * W, T + 2 * WEEK_MS).ok);
-  const e = use(s, 1, T + 3 * WEEK_MS); assert.equal(e.stop.which, "month"); assert.equal(e.stop.resetsAt, END);
+  assert.ok(use(s, M - 1, T).ok); assert.ok(use(s, 1, T + DAY_MS).ok);
+  const e = use(s, 1, T + 21 * DAY_MS); assert.equal(e.stop.which, "month"); assert.equal(e.stop.resetsAt, END); assert.equal(e.stop.more, true);
+  assert.ok(use(s, 1, END + 1).ok); assert.ok(!/week/.test(JSON.stringify([L.view(s, END + 2), s])));
+});
+test("a record from before, with its week: the week is dropped, and used up it no longer stops anything", () => {
+  const s = member(); use(s, W, T); s.week = { start: T, used: W }; delete s.month.mates;
+  assert.ok(use(s, 5, T + DAY_MS).ok); assert.equal(s.week, undefined); assert.equal(s.month.used, W + 5);
+});
+test("each side's part of the month: Mates' own calls, voice and pictures; Coder's; they add up to what is shown", () => {
+  const s = member(), pc = (x) => Math.round(M * x / 100);
+  use(s, pc(10), T, { who: "coder" }); use(s, pc(5), T, { who: "mate" }); use(s, pc(3), T, { who: "voice" }); use(s, pc(2), T, { who: "media" }); use(s, pc(1), T, { who: "lines" }); use(s, pc(4), T, { who: "media", side: "coder" });
+  assert.equal(L.view(s, T).month.used, 25); assert.deepEqual(L.view(s, T).split, { mates: 11, coder: 14 });
+  for (let i = 0; i < 60; i++) { use(s, pc(1) / 3 + i, T + i, { who: i % 3 ? "mate" : "coder" }); const v = L.view(s, T + i); assert.equal(v.split.mates + v.split.coder, v.month.used); }
+  assert.deepEqual(L.view(s, END + 1).split, { mates: 0, coder: 0 }); assert.deepEqual(L.view(member(), T).split, { mates: 0, coder: 0 });
+  // (A chat known to be a Mate's, asked for under Coder's name.)
+  const t = member(); t.mates = ["gloopy-1"]; use(t, pc(8), T, { who: "coder", turn: "gloopy-1" }); assert.deepEqual(L.view(t, T).split, { mates: 8, coder: 0 });
+});
+test("a month begun before the two were counted apart is split by what its days say", () => {
+  const s = member(); use(s, M * 0.3, T, { who: "coder" }); use(s, M * 0.1, T + DAY_MS, { who: "mate" }); use(s, M * 0.1, T + 2 * DAY_MS, { who: "voice" }); delete s.month.mates;
+  assert.deepEqual(L.view(s, T + 3 * DAY_MS).split, { mates: 20, coder: 30 });
+  const t = member(); use(t, M / 10, T); t.days = {}; delete t.month.mates; assert.deepEqual(L.view(t, T).split, { mates: 0, coder: 10 }, "nothing known: Coder's");
 });
 test("a new month starts everything again, also when the news of the payment is late, but not for ever", () => {
   const s = member(); use(s, W, T + 29 * DAY_MS);
@@ -36,7 +53,7 @@ test("a new month starts everything again, also when the news of the payment is 
 });
 test("work under way when the limit is reached finishes; new work does not start; finishing has an end", () => {
   const s = member();
-  use(s, W - 1, T, { turn: "a" }); use(s, 1, T, { turn: "a" });
+  use(s, M - 1, T, { turn: "a" }); use(s, 1, T, { turn: "a" });
   assert.ok(use(s, 10, T + 60_000, { turn: "a" }).ok);
   assert.ok(!use(s, 10, T + 60_000, { turn: "b" }).ok); assert.ok(!L.may(s, {}, T + 60_000).ok);
   assert.ok(!use(s, 10, T + PLAN.finishMs, { turn: "a" }).ok, "half an hour later");
@@ -46,7 +63,7 @@ test("work under way when the limit is reached finishes; new work does not start
 test("packs come after what is included, oldest first, and don't end with the month", () => {
   const s = member(); const pack = (id, at, gone) => ({ id, session: "x" + id, cents: 1000, at, gone });
   L.apply(s, { seq: 2, customer: "cus", sub: s.sub, packs: [pack("p2", T + 2), pack("p1", T + 1)] }, T);
-  use(s, W + 7, T); assert.equal(s.packs[0].id, "p1"); assert.equal(s.packs[0].left, PACK - 7); assert.equal(s.week.used, W);
+  use(s, M + 7, T); assert.equal(s.packs[0].id, "p1"); assert.equal(s.packs[0].left, PACK - 7); assert.equal(s.month.used, M);
   L.apply(s, { seq: 3, customer: "cus", sub: s.sub, packs: [pack("p1", T + 1, true), pack("p2", T + 2)] }, T);
   assert.equal(L.room(s, T).left, PACK, "one given back holds nothing, the other is not filled again");
   L.apply(s, { seq: 4, customer: "cus", sub: null, packs: [pack("p2", T + 2)] }, T);
@@ -79,15 +96,15 @@ test("buying: off until switched on, never over the person's own monthly limit, 
 });
 test("the page is told shares and times, never what the AI costs", () => {
   const s = member(); use(s, W / 2, T, { who: "mate" }); use(s, W / 2, T, { who: "coder" });
-  const v = L.view(s, T); assert.deepEqual(v.month, { used: 40, resetsAt: END }); assert.equal(v.week.used, 100); assert.deepEqual(v.parts, { mate: 50, coder: 50 });
+  const v = L.view(s, T); assert.deepEqual(v.month, { used: 40, resetsAt: END }); assert.deepEqual(v.split, { mates: 20, coder: 20 }); assert.deepEqual(v.parts, { mate: 50, coder: 50 });
   assert.ok(!JSON.stringify(v).includes(String(W)));
   const t = member(); use(t, 5, T); assert.equal(L.view(t, T).month.used, 1, "a little used is not nothing");
 });
 
-test("the numbers: at cost while there is no margin, five and ten times the use, a year for ten months' price", () => {
-  assert.equal(MARGIN, 0); assert.deepEqual(PLANS.map((p) => monthOf(p.id)), [dollars(20), dollars(100), dollars(200)]); assert.equal(PACK, dollars(10)); assert.equal(monthOf("max", 0.25), dollars(75));
-  assert.equal(seatMonthOf("standard"), dollars(30)); assert.equal(seatMonthOf("premium"), dollars(100)); assert.equal(seatMonthOf("premium_plus"), dollars(200));
-  assert.equal(YEAR_PAYS, 10); assert.equal(yearSave(), 17); assert.deepEqual(PLANS.map((p) => money(priceOf(p.id, "year"))), ["$200", "$1,000", "$2,000"]);
+test("the numbers: at cost while there is no margin, five, ten and twenty-five times the use, a year for ten months' price", () => {
+  assert.equal(MARGIN, 0); assert.deepEqual(PLANS.map((p) => monthOf(p.id)), [dollars(20), dollars(100), dollars(200), dollars(500)]); assert.equal(PACK, dollars(10)); assert.equal(monthOf("max", 0.25), dollars(75));
+  assert.equal(seatMonthOf("standard"), dollars(20), "the use of Pro"); assert.equal(seatMonthOf("premium"), dollars(100), "the use of Max"); assert.equal(seatMonthOf("premium_plus"), dollars(200));
+  assert.equal(YEAR_PAYS, 10); assert.equal(yearSave(), 17); assert.deepEqual(PLANS.map((p) => money(priceOf(p.id, "year"))), ["$200", "$1,000", "$2,000", "$5,000"]);
 });
 test("which changes are made at once and which wait for the end of what is paid", () => {
   const x = (a, b) => { const [p, e] = a.split("-"), [q, f] = b.split("-"); return moveOf({ plan: p, every: e }, { plan: q, every: f }); };
@@ -97,7 +114,7 @@ test("which changes are made at once and which wait for the end of what is paid"
 });
 test("a bigger plan in the middle of a month holds the difference for the days left, as its price does; the next month all of it", () => {
   const s = member(), half = T + 15.5 * DAY_MS; use(s, W, T); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, half);
-  assert.equal(s.month.max, dollars(60)); assert.equal(s.month.used, W); L.roll(s, half + DAY_MS); assert.equal(s.month.max, dollars(60), "added once"); assert.equal(L.room(s, half).left, Math.min(dollars(60) - W, dollars(40)));
+  assert.equal(s.month.max, dollars(60)); assert.equal(s.month.used, W); L.roll(s, half + DAY_MS); assert.equal(s.month.max, dollars(60), "added once"); assert.equal(L.room(s, half).left, dollars(60) - W);
   L.roll(s, END + 1); assert.equal(s.month.max, dollars(100));
 });
 test("a margin changed later counts from the next month, not in the middle", () => {
@@ -117,13 +134,13 @@ test("from the month to the year in the middle: a new month starts; what was use
   const q = member(); use(q, 5, T); L.apply(q, { seq: 2, customer: "cus", sub: year }, day10); assert.equal(q.month.used, 0);
 });
 test("not paid yet: a renewal holds little whatever the plan, a bigger plan isn't given, a payment that fails in the middle has its own days", () => {
-  const s = member("past_due", { plan: "ultra" }); assert.equal(L.room(s, T).left, PLAN.graceMost); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, status: "active" } }, T); assert.equal(L.room(s, T).left, dollars(80));
+  const s = member("past_due", { plan: "ultra" }); assert.equal(L.room(s, T).left, PLAN.graceMost); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, status: "active" } }, T); assert.equal(L.room(s, T).left, dollars(200));
   const t = member(), at = T + 20 * DAY_MS; L.apply(t, { seq: 2, customer: "cus", sub: { ...t.sub, status: "past_due", plan: "ultra" } }, at); assert.equal(t.sub.plan, "pro"); assert.equal(L.view(t, at).state, "past_due"); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS);
   L.apply(t, { seq: 3, customer: "cus", sub: { ...t.sub, status: "past_due" } }, at + DAY_MS); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS, "asked again, it doesn't start again");
 });
 test("a dear call starts only when all of what it will cost is left, also side by side, and is told so", () => {
-  const s = member(); use(s, W - dollars(1), T, { turn: "a" }); const dear = (id, c) => L.open(s, { id, est: dollars(c), whole: true, turn: "a" }, T);
-  assert.ok(dear("v1", 0.8).ok); const no = dear("v2", 0.8); assert.equal(no.ok, false); assert.equal(no.stop.short, true); assert.equal(no.stop.which, "week"); assert.ok(L.open(s, { id: "w", est: dollars(3) }, T).ok, "an answer's guess is only a guess");
+  const s = member(); use(s, M - dollars(1), T, { turn: "a" }); const dear = (id, c) => L.open(s, { id, est: dollars(c), whole: true, turn: "a" }, T);
+  assert.ok(dear("v1", 0.8).ok); const no = dear("v2", 0.8); assert.equal(no.ok, false); assert.equal(no.stop.short, true); assert.equal(no.stop.which, "month"); assert.ok(L.open(s, { id: "w", est: dollars(3) }, T).ok, "an answer's guess is only a guess");
   const f = L.fresh(); assert.ok(L.open(f, { id: "x", est: dollars(9), whole: true, free: true }, T).ok); assert.ok(L.open(L.fresh(), { id: "x", est: dollars(9), whole: true, quiet: true }, T).ok);
 });
 test("the record is the payer's; how much each person used is beside it", () => {
@@ -132,8 +149,8 @@ test("the record is the payer's; how much each person used is beside it", () => 
 });
 
 test("more for one month, given once: the same gift twice adds once, it ends with its month, and a late one gives nothing", () => {
-  const s = member(); use(s, W, T); assert.equal(L.may(s, {}, T).ok, false); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T), { ok: true, had: false }); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T + 5), { ok: true, had: true });
+  const s = member(); use(s, M, T); assert.equal(L.may(s, {}, T).ok, false); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T), { ok: true, had: false }); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T + 5), { ok: true, had: true });
   assert.equal(L.room(s, T).left, dollars(5)); use(s, dollars(5), T); assert.equal(L.may(s, {}, T).ok, false); L.give(s, { key: "ask-2", ticks: dollars(3), who: "p2" }, T); assert.equal(L.extraOf(s, "p2"), dollars(3)); assert.equal(L.room(s, T).left, 0, "one person's is not everybody's");
-  L.roll(s, END + 1); assert.equal(L.room(s, END + 1).left, W); assert.equal(L.extraOf(s, "p2"), 0); assert.equal(L.give(s, { key: "ask-3", ticks: 5, month: T }, END + 1).why, "month"); assert.equal(L.give(s, { key: "ask-1", ticks: 5 }, END + 1).had, true);
+  L.roll(s, END + 1); assert.equal(L.room(s, END + 1).left, M); assert.equal(L.extraOf(s, "p2"), 0); assert.equal(L.give(s, { key: "ask-3", ticks: 5, month: T }, END + 1).why, "month"); assert.equal(L.give(s, { key: "ask-1", ticks: 5 }, END + 1).had, true);
   for (const bad of [{ ticks: 5 }, { key: "x" }, { key: "x", ticks: -5 }]) assert.equal(L.give(s, bad, END + 1).why, "bad"); assert.equal(L.give(L.fresh(), { key: "x", ticks: 5 }, T).why, "none");
 });

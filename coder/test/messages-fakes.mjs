@@ -80,6 +80,8 @@ export function scripted(bucket) {
 export function talk({ real = false, messages = "on", ...o } = {}) {
   installSockets();
   const w = world({ ...o, more: { CODER_MESSAGES: messages, GLOOPY_ON: "on", GLOOPY_USERS: "everyone", GLOOPY_HOST_URL: "http://127.0.0.1:1", GLOOPY_HOST_SECRET: "test-only-".repeat(8), ...(o.more || {}) } });
+  // (They press Join, which says that the admin can view what they write: src/team-ledger.mjs accept.)
+  const join = w.join; w.join = (t, by, p, x = {}) => join(t, by, p, { agree: "admin", ...x });
   w.ai = scripted(w.bucket);
   w.env.TEAM_ROOM = rooms((state) => (real ? new TeamRoom(state, w.env) : new MessagesRoom(state, w.env, { coder: w.ai.coder })));
   w.room = (t) => w.env.TEAM_ROOM.all.get(t.id);

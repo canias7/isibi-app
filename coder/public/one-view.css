@@ -4,7 +4,7 @@
 html.gf-one { --o-in: 0px; --o-top: calc(78px + var(--o-in)); --o-w: 276px; --o-side: #f7f7f7; --o-line: #e6e6e6; --o-text: #1e1e1e; --o-dim: #676767; --o-sq: #fcfcfc; --o-on: #e9e9e9; --o-hov: #dedede; --o-pick: #ffffff; }
 html.gf-one[data-theme="dark"] { --o-side: #262626; --o-line: #3d3d3d; --o-text: #efefef; --o-dim: #9c9c9c; --o-sq: #2d2d2d; --o-on: #3c3c3c; --o-hov: #474747; --o-pick: #525252; }
 
-/* The places' tabs: over the sidebar's top row, left of its +; not part of it (Settings, over the whole window, shows them too). */
+/* The places' tabs: over the sidebar's top row, left of its +; not part of it (Settings, over the whole window, has none). */
 html.gf-one .gf-shell { position: relative; }
 .gf-places { display: none; }
 html.gf-one .gf-places { display: flex; position: absolute; z-index: 45; left: 16px; top: calc(16px + var(--o-in)); width: calc(var(--o-w) - 88px); border-radius: 24px; background: var(--o-on); pointer-events: none; }
@@ -23,9 +23,10 @@ html.gf-one body .gf-sidewrap .gf-rail { display: none; }
 html.gf-one body .gf-sidewrap .gf-col { margin-top: 70px; }
 html.gf-one .gf-sidetop { top: calc(16px + var(--o-in)); }
 
-/* Settings (over the whole window) has the same tabs above its own menu. */
-html.gf-one body.cd-set-open .gf-places { z-index: 61; }
-html.gf-one #gfApp .cd-set-page .cd-set-nav { width: var(--o-w); border-top: var(--o-top) solid var(--o-side); background: var(--o-side); }
+/* Settings takes the whole window: its own back arrow and list are at the top, with no tabs over them (2026-12-26). */
+html.gf-one body.cd-set-open { --o-top: var(--o-in); }
+html.gf-one body.cd-set-open .gf-places { visibility: hidden; }
+html.gf-one .cd-set-page .cd-set-nav { width: var(--o-w); border-top: var(--o-top) solid var(--ac-side); }
 
 /* The Assistant's side: a sidebar with only the profile and Settings, which are the whole app's, "Coming soon" at the right (until the server has said whether Gloopy is on).
    Coder's page stays laid out, only not shown (Settings, which is drawn in it, is). */
@@ -106,7 +107,6 @@ html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #
   html.gf-one body .gf-sidewrap .gf-col { margin-top: 0; }
   html.gf-one .gf-sidetop { position: relative; top: 0; justify-content: flex-end; }
   html.gf-one :is(#gfApp, #gfGloopyApp) { padding-top: var(--o-top); box-sizing: border-box; }
-  html.gf-one #gfApp .cd-set-page .cd-set-nav { width: auto; border-top: 0; }
   html.gf-one :is(#gfApp, #gfGloopyApp) .cd-page { top: var(--o-top); }
   html.gf-one .gf-soon { left: 0; }
   html.gf-one.gf-one-away body .gf-sidewrap { top: auto; margin: 0; transform: none; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: 3; }

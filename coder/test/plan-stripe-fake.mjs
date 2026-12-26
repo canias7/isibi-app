@@ -1,7 +1,7 @@
 // A pretend Stripe for the tests: customers, checkout pages, subscriptions, charges and disputes in memory, answering the same
 // addresses in the same shapes (docs.stripe.com/api). `pay(id)` is a person paying on a checkout page. No network, no key.
 import { KEYS } from "./plan-fakes.mjs";
-const CENTS = { pro: 2000, max: 10000, ultra: 20000 };
+const CENTS = { pro: 2000, max: 10000, ultra: 20000, ultramax: 50000 };
 export function fakeStripe({ now = () => Date.now() } = {}) {
   const S = { customers: {}, sessions: [], subs: [], charges: [], disputes: [], keys: {}, asked: [], down: false, n: 0, schedules: [], configs: [], confirms: [], prices: { price_pack: { id: "price_pack", product: "prod_pack", currency: "usd", unit_amount: 1000, recurring: null } } };
   for (const [p, c] of Object.entries(CENTS)) for (const e of ["month", "year"]) { const x = "price_" + p + "_" + e; S.prices[x] = { id: x, product: "prod_" + p, currency: "usd", unit_amount: e === "year" ? c * 10 : c, recurring: { interval: e, interval_count: 1 } }; }
@@ -21,7 +21,7 @@ export function fakeStripe({ now = () => Date.now() } = {}) {
     if ((x = /^\/prices\/(.+)$/.exec(path))) return S.prices[x[1]] ? Response.json(S.prices[x[1]]) : no(404, "resource_missing");
     if (path === "/customers" && m === "POST") { const c = { id: id("cus"), object: "customer", email: b.email, metadata: b.metadata || {} }; S.customers[c.id] = c; return done(c); }
     if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path)) && m === "POST") { const c = S.customers[x[1]]; if (!c) return no(404, "resource_missing"); c.left = (c.left || 0) + Number(b.amount); return done({ id: id("cbtxn") }); }
-    if ((x = /^\/customers\/(\w+)$/.exec(path)) && b.expand && S.customers[x[1]]) return Response.json({ ...S.customers[x[1]], invoice_credit_balance: S.customers[x[1]].left ? { usd: S.customers[x[1]].left } : {} });
+    if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path))) { const c = S.customers[x[1]]; return c ? Response.json(page(c.left ? [{ id: "cbtxn_sum", amount: c.left, currency: "usd" }] : [])) : no(404, "resource_missing"); }
     if ((x = /^\/customers\/(.+)$/.exec(path))) return S.customers[x[1]] ? Response.json(S.customers[x[1]]) : no(404, "resource_missing");
     if (path === "/checkout/sessions" && m === "POST") { const s = { id: id("cs"), object: "checkout.session", mode: b.mode, customer: b.customer, metadata: b.metadata, status: "open", payment_status: "unpaid", payment_intent: null, created: sec(), expires_at: Number(b.expires_at), price: b.line_items[0].price, sub_meta: b.subscription_data && b.subscription_data.metadata, asked: b }; s.url = "https://checkout.stripe.com/c/" + s.id; S.sessions.push(s); return done(s); }
     if (path === "/checkout/sessions") return Response.json(page(S.sessions.filter((s) => s.customer === b.customer && (!b.status || s.status === b.status)).map((s) => ({ ...s, payment_intent: s.payment_intent ? { id: s.payment_intent } : null }))));

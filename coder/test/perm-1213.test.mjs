@@ -148,7 +148,7 @@ test("PR3 the old More is gone; Permissions is one page, in the sidebar's new Mo
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.doesNotMatch(js, /gf-sidemore|gf-more-sub|gf-more-item|moreOpen|setMoreOpen|gf_side_more/);
   assert.doesNotMatch(css, /gf-more-item/);
-  assert.match(js, /\['App', \[\['settings', 'General', 'general'\](?:, \.\.\.\(typeof window[^\n]*?window\.gfOne \? \[\['permissions', 'Permissions', 'permissions'\]\] : \[\]\))?(?:, \['activity', 'Activity', 'activity'\])?(?:, \['plan', 'Plan and usage', 'plan'\])?\]\],/); // (Plan and usage, 2026-12-25) // (Activity joined App, 2026-12-19) // (Memory left Settings for the sidebar, 2026-12-13; Permissions 2026-12-17)
+  assert.doesNotMatch(/const SETS = \{([\s\S]*?)\n    \};/.exec(js)[1], /permissions/i); // (Settings' pages, 2026-12-26: Permissions is the sidebar's)
   assert.match(js, /const SIDE_MORE = \[\['permissions', 'Permissions', 'shield', \(\) => showSetTools\(\)\]\];/);
   assert.doesNotMatch(js, /'Tools & permissions'/);
   assert.match(js, /const OLD = \{ '\/tools': 'permissions', '\/permission-rules': 'permissions', '\/settings\/tools': 'permissions', '\/settings\/permissions': 'permissions',/);

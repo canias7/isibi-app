@@ -8,7 +8,7 @@
 "use strict";
 
 const fs = require("node:fs");
-const path = require("node:path");
+const { writeWhole } = require("./keep-file.js");
 
 /** `blocker`: Electron's powerSaveBlocker (start(type) → id, stop(id), isStarted(id)). */
 function makeAwake({ file, blocker }) {
@@ -27,7 +27,7 @@ function makeAwake({ file, blocker }) {
     get: state,
     set(v) {
       on = v === true;
-      try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ on })); saved = true; } catch { saved = false; /* this run only */ }
+      try { writeWhole(file, JSON.stringify({ on })); saved = true; } catch { saved = false; /* this run only */ }
       apply();
       return state();
     },

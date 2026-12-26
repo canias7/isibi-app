@@ -21,6 +21,7 @@ import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
 import { queueStart } from "./coder-mentions.mjs";
 import { isOwnText } from "./coder-github.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { bodyUpTo } from "./host-cloud.mjs";
 import { gate } from "./plan-meter.mjs";
 import { readNews } from "./coder-push.mjs";
 import { listEnvs, envListOut } from "./coder-environments.mjs";
@@ -186,8 +187,9 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
     for (const raw of adds) {
       const c = cleanCron(raw);
       if (!c || d.items.length >= L.max || d.items.some((x) => x.id === c.id)) continue;
-      // (Its next run from now, as the Worker reckons it.)
-      const next = nextCron(c.cron, now, c.tz);
+      // (Its next run, as the Worker reckons it, from when it was asked for: a time that passed while the turn still ran is due now,
+      // as one that comes while Coder works. A one-shot went a year on.)
+      const next = nextCron(c.cron, Math.min(now, Math.max(c.at || now, now - 86400000)), c.tz);
       if (next === null) continue;
       const kept = cleanCron({ ...c, next, at: now, ...(c.recurring ? { expires: Math.min(Number(c.expires) || Infinity, now + RECURRING_DAYS * 86400000) } : {}) });
       if (kept) d.items.push(kept);
@@ -242,7 +244,7 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
         if (!it) continue;
         await dropTriggerHooks(bucket, it);
         t.items = t.items.filter((x) => x !== it); out.triggers++;
-      } else if (o.op === "run" && t.items.some((x) => x.id === id)) out.runs.push({ id, text: typeof o.text === "string" ? o.text.slice(0, 4000) : "" });
+      } else if (o.op === "run" && t.items.some((x) => x.id === id)) out.runs.push({ id, text: givenText(o.text) });
     }
     await writeTriggers(bucket, uid, email, t);
   }
@@ -493,6 +495,8 @@ const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status,
  * Authorization: Bearer <token> and an optional JSON body { text }, handed to the run as a literal string. It starts a run
  * as a scheduled one does: a new chat, at the task's effort, within its 30 an hour (runNowBlocked); at most one a minute a task.
  */
+/** The text given with a run: whole up to 4,000 characters; past it, the run is told that it was cut. */
+const givenText = (t) => typeof t !== "string" ? "" : t.length > 4000 ? t.slice(0, 4000) + "\n… (cut here: " + t.length.toLocaleString("en-US") + " characters in all)" : t;
 export async function triggerHookCall(request, env, deps, hook, now = Date.now()) {
   const bucket = env.CODER_BUCKET;
   const no = (status, message) => reply({ error: { message } }, status);
@@ -501,8 +505,10 @@ export async function triggerHookCall(request, env, deps, hook, now = Date.now()
   if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid) || (await placeShut(env, rec.uid))) return no(404, "There is no scheduled task at this address.");
   // (`deps.cloud`: the task's account must still be one the cloud is open to.)
   if (deps.cloud && !deps.cloud.allowed({ email: rec.email })) return cloudTasksStopped();
-  const raw = await request.text();
-  if (raw.length > TRIGGER_HOOK_BODY_MAX) return no(413, "The call's body is over 64 KB.");
+  // (Read only as far as its limit: nobody has shown the token yet.)
+  const sent = await bodyUpTo(request, TRIGGER_HOOK_BODY_MAX);
+  if (!sent) return no(413, "The call's body is over 64 KB.");
+  const raw = new TextDecoder().decode(sent);
   const token = /^Bearer\s+(\S+)$/i.exec(String(request.headers.get("authorization") || ""));
   if (!rec.hash || !token || !sameHex(await sha256(token[1]), rec.hash)) return no(401, "The token is missing or wrong: send it as Authorization: Bearer <token> (the owner makes it on gofarther.dev, Schedules).");
   const t = await triggersFor(bucket, rec.uid, rec.email, deps);
@@ -517,7 +523,7 @@ export async function triggerHookCall(request, env, deps, hook, now = Date.now()
   let text = "";
   if (raw.trim()) { try { const b = JSON.parse(raw); text = b && typeof b.text === "string" ? b.text : raw; } catch { text = raw; } }
   h.calls = (h.calls || 0) + 1;
-  const chat = await startTrigger(env, bucket, deps, rec, t, it, cronLimits(env), now, true, { via: "webhook", text: text.slice(0, 4000) });
+  const chat = await startTrigger(env, bucket, deps, rec, t, it, cronLimits(env), now, true, { via: "webhook", text: givenText(text) });
   return chat ? reply({ type: "routine_fire", claude_code_session_id: chat, claude_code_session_url: publicBase(env) + "/?chat=" + chat }) : no(502, "The run could not start; see the task's runs on gofarther.dev.");
 }
 
@@ -603,7 +609,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     if (!deps) return reply({ error: "runs can't start from here" }, 503);
     const blocked = runNowBlocked(t0, t0.items.find((x) => x.id === b.trigger), "run", L, now);
     if (blocked) return reply({ error: blocked }, 429);
-    await runTriggersNow(env, bucket, deps, uid, email, [{ id: b.trigger, text: typeof b.text === "string" ? b.text.slice(0, 4000) : "" }], now);
+    await runTriggersNow(env, bucket, deps, uid, email, [{ id: b.trigger, text: givenText(b.text) }], now);
     return reply(await view());
   }
   // ADD A GITHUB EVENT OR A WEB ADDRESS FROM THE PAGE (routines.md, "To add a trigger, click + in the Trigger row"):
@@ -664,6 +670,8 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     // (routines.md: "you turn it back on after reconnecting GitHub": it starts its 72 hours afresh.)
     if (b.enabled && it.ended === "github_disconnected") { it.ended = undefined; delete it.ghOff; }
     if (b.enabled && it.ended) return reply({ error: "“" + it.name + "” already ran its one run; give it a new time first." }, 409);
+    // (A one-time task paused until its time had passed ran at once; as on a computer, it asks for a new time.)
+    if (b.enabled && !it.enabled && Number.isFinite(it.once) && it.once <= now) return reply({ error: "“" + it.name + "”: its time has passed; give it a new time first." }, 409);
     it.enabled = b.enabled; it.next = triggerNext(it, now);
   }
   await writeTriggers(bucket, uid, email, t);

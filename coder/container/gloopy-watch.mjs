@@ -52,7 +52,7 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   if (kind === "page" && new Set(on).size > 1) throw new Error("for page, on is one of " + all.join(", ") + ": set another watch for the other");
   if (kind !== "github" && on.includes("changed")) on.splice(0, on.length, "changed");
   o.on = on.length ? (kind === "github" ? all.filter((e) => on.includes(e)) : [on[0]]) : kind === "github" ? ["pr_opened"] : kind === "page" ? [one(pick("text"), 200) ? "appears" : "changed"] : ["new"];
-  for (const [k, n] of [["text", 200], ["from", 120], ["subject", 200], ["by", 60], ["branch", 120]]) { const v = one(pick(k), n); if (v) o[k] = v; }
+  for (const [k, n] of [["text", 200], ["from", 120], ["subject", 200], ["by", 60], ["branch", 120]]) { const v = one(pick(k), 100_000); if (v.length > n) throw new Error(k + " is over " + n + " characters: say it shorter"); if (v) o[k] = v; }
   if (kind === "page") {
     o.url = pageAddress(pick("url"), okHost); if (!o.url) throw new Error("Give the page’s whole address. It must start with https:// and be open to anyone.");
     if (o.on[0] !== "changed" && !o.text) throw new Error("Say which words to look for.");
@@ -71,9 +71,10 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   const least = kind === "page" ? PAGE_MINUTES : APP_MINUTES, m = Number(pick("minutes")) || least;
   if (kind !== "github") o.minutes = Math.min(EVERY_MAX, Math.max(least, Math.round(m)));
   // (It ends by itself: `until`, a day, or `days` from now.)
+  if (x.days !== undefined && x.days !== null && x.days !== "" && !(Number(x.days) > 0)) throw new Error("days is how many days from now, up to " + DAYS_MAX);
   const until = x.until !== undefined && x.until !== null && x.until !== "" ? (typeof x.until === "number" ? x.until : Date.parse(/^\d{4}-\d\d-\d\d$/.test(String(x.until)) ? x.until + "T23:59:59Z" : x.until)) : Number(x.days) > 0 ? now + Math.round(Number(x.days) * DAY) : was ? was.until : now + DAYS_START * DAY;
   if (!Number.isFinite(until) || until <= now) throw new Error("Choose an end that is still to come.");
-  o.until = Math.min(until, (was ? was.at : now) + DAYS_MAX * DAY);
+  o.until = Math.min(until, now + DAYS_MAX * DAY);
   // (Words on a page are asked about once ("tell me when it is back"); the others go on.)
   // (Changed from words to anything, or back: that kind's own way again, unless said.)
   const other = was && kind === "page" && (was.on[0] === "changed") !== (o.on[0] === "changed"), said = other ? x.again : pick("again"), again = /^(true|false)$/i.test(String(said)) ? /^true$/i.test(String(said)) : null;

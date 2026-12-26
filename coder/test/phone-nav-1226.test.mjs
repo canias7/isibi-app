@@ -15,8 +15,8 @@ async function phone({ api: o = {}, start = "/gloopy", seen = null, init = "", .
   p.setDefaultTimeout(15000); await p.waitForSelector(".gf-app:not([hidden]) #cdMenu, .gf-app:not([hidden]) .cd-page");
   const is = (want) => p.waitForFunction((w) => { const c = document.body.classList, P = window.CoderPage; return w === (c.contains("ph-you") ? "you" : P && P.cur ? "page" : c.contains("gf-side-open") ? "list" : "chat"); }, want);
   const lit = () => p.$$eval('.gf-rail .gf-tab[aria-current="page"]', (l) => l.map((e) => e.id === "gfTabYou" ? "you" : e.dataset.agent)), tab = (a) => p.tap(a === "you" ? "#gfTabYou" : '.gf-tab[data-agent="' + a + '"]');
-  const row = (t) => p.locator("#phYou .ph-card button", { hasText: new RegExp("^" + t + "$") }), native = () => p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true }));
-  return { ...x, p, st, is, lit, tab, row, native, tabs: () => p.isVisible("#gfTabYou"), end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
+  const row = (t) => p.locator(".cd-set-page .ac-row", { hasText: new RegExp("^" + t + "$") }), set = () => p.tap("#phYou .ph-gear"), native = () => p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true }));
+  return { ...x, p, st, is, lit, tab, row, set, native, tabs: () => p.isVisible("#gfTabYou"), end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
 const fits = async (p, what) => { const m = await misfits(p); assert.deepEqual({ wide: m.wide, out: m.out, small: m.small }, { wide: 0, out: [], small: [] }, what); };
 
@@ -38,21 +38,23 @@ test("PN2 the tabs are on the list, in a chat, on a page and on the profile, wit
   await p.evaluate(() => document.querySelector("#gfGloopyApp").classList.add("mv-on")); await p.waitForFunction(() => !document.querySelector("#gfTabYou").checkVisibility({ checkVisibilityCSS: true })); await x.end();
 });
 
-test("PN3 the profile: who one is, Edit profile, General, Mate settings, Help and Sign out; nothing of a team or a plan that is off; each page opens from it and closes to it, by its arrow and by Back", skip, async () => {
+test("PN3 the profile: who one is, Edit profile and the gear; Settings has General, Help and Sign out; nothing of a team or a plan that is off; each page closes to the one it was opened from, by its arrow and by Back", skip, async () => {
   const x = await phone(), { p } = x; await x.tab("you"); await x.is("you");
-  assert.equal(await p.locator("#phYou h1").innerText(), "Ana Silva"); assert.deepEqual((await p.locator("#phYou button").allInnerTexts()).map((t) => t.trim()), ["Edit profile", "General", "Mate settings", "Help", "Sign out"]); await fits(p, "profile");
+  assert.equal(await p.locator("#phYou h1").innerText(), "Ana Silva"); assert.deepEqual((await p.locator("#phYou button").allInnerTexts()).map((t) => t.trim()), ["", "Edit profile"]); assert.equal(await p.getAttribute("#phYou .ph-gear", "aria-label"), "Settings"); await fits(p, "profile");
   assert.deepEqual(await p.evaluate(() => ["gfApp", "gfGloopyApp"].map((i) => document.getElementById(i).inert)), [true, true], "what is under it is not read out");
-  for (const [name, at] of [["Edit profile", "/settings/profile"], ["General", "/settings/general"], ["Mate settings", ""]]) for (const how of ["arrow", "back"]) {
-    if (name === "Edit profile") await p.tap("#phYou .ph-edit"); else await x.row(name).tap(); await x.is("page"); assert.deepEqual(await x.lit(), ["you"], name); if (at) assert.equal(new URL(p.url()).pathname, at);
-    if (how === "back") await p.goBack(); else await p.locator(".cd-page-back:visible, .cd-set-back:visible").first().tap(); await x.is("you");
+  const at = (k) => p.waitForFunction((q) => window.CoderPage.cur && window.CoderPage.cur.hash === q && !window.CoderPage.cur.wait, k), up = async (how) => { if (how === "back") await p.goBack(); else await p.locator(".cd-set-back:visible").tap(); };
+  for (const how of ["arrow", "back"]) {
+    await p.tap("#phYou .ph-edit"); await at("profile"); assert.equal(new URL(p.url()).pathname, "/settings/profile"); assert.deepEqual(await x.lit(), ["you"]); await up(how); await x.is("you");
+    await x.set(); await at("set"); assert.equal(new URL(p.url()).pathname, "/settings"); assert.deepEqual((await p.locator(".cd-set-page .ac-row").allInnerTexts()).map((t) => t.trim()), ["General", "Help", "Sign out"]); assert.deepEqual(await x.lit(), ["you"]);
+    await x.row("General").tap(); await at("general"); await x.row("Mate settings").tap(); await at("mate-settings"); assert.deepEqual(await x.lit(), ["you"]); await up(how); await at("general"); await up(how); await at("set"); await up(how); await x.is("you");
   }
   await p.goBack(); await x.is("chat"); assert.deepEqual(await x.lit(), ["gloopy"]);
-  await x.tab("you"); await x.is("you"); await p.evaluate(() => { window.__out = 0; window.gfSignOut = () => { window.__out++; }; }); await x.row("Sign out").tap(); assert.equal(await p.evaluate(() => window.__out), 1); await x.end();
+  await x.tab("you"); await x.is("you"); await p.evaluate(() => { window.__out = 0; window.gfSignOut = () => { window.__out++; }; }); await x.set(); await x.row("Sign out").tap(); assert.equal(await p.evaluate(() => window.__out), 1); await x.end();
 });
 
 test("PN4 the phone's own Back: page to profile, profile to list, chat to list, and the list leaves the app; loaded again, the list and the profile stay", skip, async () => {
   const x = await phone({ ua: ANDROID_UA, init: shell() }), { p } = x, away = () => p.evaluate(() => window.__native.of("App.minimizeApp").length);
-  await x.tab("gloopy"); await x.is("list"); await x.tab("you"); await x.is("you"); await x.row("General").tap(); await x.is("page"); await x.native(); await x.is("you"); await x.native(); await x.is("list"); assert.equal(await away(), 0);
+  await x.tab("gloopy"); await x.is("list"); await x.tab("you"); await x.is("you"); await x.set(); await x.row("General").tap(); await p.waitForSelector('.cd-set-page[data-page="general"]'); await x.native(); await p.waitForSelector('.cd-set-page[data-page="set"]'); await x.native(); await x.is("you"); await x.native(); await x.is("list"); assert.equal(await away(), 0);
   await p.tap('[data-gl="gloopy-inbox"]'); await x.is("chat"); await x.native(); await x.is("list"); await p.waitForTimeout(200); await x.native(); await p.waitForFunction(() => window.__native.of("App.minimizeApp").length === 1);
   await p.reload(); await p.waitForSelector("#gfTabYou"); await x.is("list"); await x.tab("you"); await x.is("you"); await p.reload(); await p.waitForSelector("#phYou .ph-edit"); await x.is("you"); await p.goBack(); await x.is("list"); await x.end();
 });
@@ -75,6 +77,6 @@ test("PN6 no Mates yet: the list's own bar over their page, its popup and the ta
 test("PN7 list, popup and profile fit a small phone, one on its side, big words, and the dark look with a notch", skip, async () => {
   for (const [n, o] of [["small", { width: 320, height: 568 }], ["sideways", { width: 740, height: 360 }], ["dark", { dark: true, ua: IOS_UA, init: shell() }], ["big words", { width: 360, height: 740, init: "document.addEventListener('DOMContentLoaded',()=>{document.documentElement.style.zoom=1.3});" }]]) {
     const x = await phone({ reduced: true, ...o }), { p } = x; await x.tab("gloopy"); await x.is("list"); await p.tap("#gfSideBtn"); await p.waitForSelector(".ph-pop"); if (n !== "big words") await fits(p, n + " popup"); await p.keyboard.press("Escape"); await x.tab("you"); await x.is("you"); if (n !== "big words") await fits(p, n + " profile");
-    await x.row("Sign out").scrollIntoViewIfNeeded(); assert.ok(await p.evaluate(() => { const b = [...document.querySelectorAll("#phYou button")].pop().getBoundingClientRect(), t = document.querySelector("#gfTabYou").getBoundingClientRect(); return b.bottom <= t.top + 1; }), n + ": Sign out can be scrolled clear of the tabs"); await x.end();
+    await x.set(); await x.row("Sign out").scrollIntoViewIfNeeded(); assert.ok(await p.evaluate(() => { const b = [...document.querySelectorAll(".cd-set-page .ac-row")].pop().getBoundingClientRect(), t = document.querySelector("#gfTabYou").getBoundingClientRect(); return b.bottom <= t.top + 1; }), n + ": Sign out can be scrolled clear of the tabs"); await x.end();
   }
 });

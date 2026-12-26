@@ -29,7 +29,7 @@ export const PARTS = [
   { key: "plugins", label: "Plugins people install", hint: "From any marketplace. Skills you share go on working" },
   { key: "custom", label: "Connectors by address", hint: "Ones that aren’t in the list and you didn’t share" },
 ];
-export const TEAM_OFF = "Turned off by your team’s owner.";
+export const TEAM_OFF = "Turned off by your team’s admin.";
 const NONE = Object.freeze({ connectors: [] });
 export const offHere = async (bucket, uid) => (isPlace(uid) ? (await readShared(bucket, teamOf(uid))).off : NONE);
 const sameAt = (a, b) => { const k = (x) => String(x || "").toLowerCase().replace(/\/+$/, ""); return k(a) === k(b); };
@@ -48,7 +48,7 @@ export async function partStop(bucket, uid, method, parts) {
   return key && (await offHere(bucket, uid))[key] === true ? Response.json({ error: TEAM_OFF, teamOff: key }, { status: 403, headers: { "cache-control": "no-store" } }) : null;
 }
 export async function setPart(bucket, teamId, { key, url, on }) {
-  if (typeof on !== "boolean" || !(url ? /^https:\/\/\S{3,300}$/.test(String(url)) : PARTS.some((p) => p.key === key))) return null;
+  if (typeof on !== "boolean" || !(url ? /^https:\/\/\S{3,492}$/.test(String(url)) : PARTS.some((p) => p.key === key))) return null;
   return changeShared(bucket, teamId, (d) => { const off = { connectors: [], ...(d.off || {}) }; if (url) { off.connectors = off.connectors.filter((x) => !sameAt(x, url)); if (!on && off.connectors.length < 500) off.connectors.push(String(url)); } else if (on) delete off[key]; else off[key] = true; return { ...d, off }; });
 }
 export const sharedFor = async (bucket, uid) => (isPlace(uid) ? readShared(bucket, teamOf(uid)) : null);

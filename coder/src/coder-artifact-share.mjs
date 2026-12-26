@@ -89,19 +89,25 @@ export async function roleOf(bucket, owner, id, uid) {
 export async function setPerson(env, bucket, owner, id, who, role, now = Date.now()) {
   if (role && !ROLES.includes(role)) return { error: "A role is viewer, commenter or editor." };
   const p = await findPerson(env, bucket, who);
-  if (p.error) return p;
   if (p.uid === owner) return { error: "That is you: you own this page." };
-  let next = [], full = false;
+  // (THE PEOPLE ALREADY ON IT GO BY THEIR EMAIL TOO, 2026-12-26: whoever took an invite from their place in a team, or whose account was
+  // made again or can't be found now, was told "removed" to the owner, or refused, and stayed.)
+  const email = String(p.email || who || "").trim().toLowerCase(), isThem = (x) => x.uid === p.uid || (email.includes("@") && x.email === email);
+  let next = [], full = false, hit = [];
   await updateJson(bucket, shareKey(owner, id), (v) => {
-    const people = peopleOf(v), had = people.find((x) => x.uid === p.uid);
-    full = false;
-    if (!role) next = people.filter((x) => x.uid !== p.uid);
-    else if (had) next = people.map((x) => (x.uid === p.uid ? { ...x, role } : x));
-    else { if (people.length >= SHARE_MAX) { full = true; return undefined; } next = [...people, { uid: p.uid, email: p.email, name: p.name, role, at: now }]; }
+    const people = peopleOf(v);
+    full = false; hit = people.filter(isThem).map((x) => x.uid);
+    if (p.error && !hit.length) return undefined;
+    if (!role) next = people.filter((x) => !isThem(x));
+    else {
+      next = people.map((x) => (isThem(x) ? { ...x, role } : x));
+      if (p.uid && !hit.includes(p.uid)) { if (people.length >= SHARE_MAX) { full = true; return undefined; } hit.push(p.uid); next = [...next, { uid: p.uid, email: p.email, name: p.name, role, at: now }]; }
+    }
     return { ...(v || {}), people: next };
   }, TRIES);
   if (full) return { error: "A page can be shared with at most " + SHARE_MAX + " people." };
-  await noteMine(bucket, p.uid, owner, id, !!role, now);
+  if (p.error && !hit.length) return { error: p.error };
+  for (const uid of new Set(role || !p.uid ? hit : [...hit, p.uid])) await noteMine(bucket, uid, owner, id, !!role, now);
   return { ok: true, people: next };
 }
 /** Someone's "Shared with you" list: the page put first, or (`on` false) taken off. */
@@ -135,10 +141,10 @@ export async function readInvites(bucket, owner, id) {
 /** A new invite link for the page with `role`: -> { ok, token } | { error }. */
 export async function makeInvite(bucket, owner, id, role, now = Date.now()) {
   if (!ROLES.includes(role)) return { error: "A role is viewer, commenter or editor." };
-  if ((await readInvites(bucket, owner, id)).length >= INVITES_MAX) return { error: "A page can have at most " + INVITES_MAX + " invite links. Turn one off first." };
-  const token = newToken();
+  // (Counted as it is added: several made at the same moment never go past the limit.)
+  const token = newToken(), r = await updateJson(bucket, shareKey(owner, id), (v) => { const l = invitesOf(v); return l.length >= INVITES_MAX ? undefined : { ...(v || {}), invites: [...l, { token, role, at: now }] }; }, TRIES);
+  if (!r.wrote) return { error: "A page can have at most " + INVITES_MAX + " invite links. Turn one off first." };
   await putJson(bucket, inviteKey(token), { owner, id, role, at: now });
-  await updateJson(bucket, shareKey(owner, id), (v) => ({ ...(v || {}), invites: [...invitesOf(v), { token, role, at: now }] }), TRIES);
   return { ok: true, token };
 }
 /** Turns an invite link off: -> true when it was the page's. */

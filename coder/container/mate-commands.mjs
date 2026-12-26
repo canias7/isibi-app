@@ -4,11 +4,11 @@
 // programs it names: what a script does inside is not seen here (Mate is told Never means not another way either).
 import { parseShell, progName, unwrapped } from "./coder-shell.mjs";
 
-const READS = new Set(["cat", "tac", "nl", "head", "tail", "less", "more", "bat", "batcat", "xxd", "od", "hexdump", "strings", "sed", "awk", "gawk", "cut", "sort", "uniq", "wc", "diff", "base64", "pdftotext"]);
+const READS = new Set(["cat", "tac", "nl", "head", "tail", "less", "more", "bat", "batcat", "xxd", "od", "hexdump", "strings", "sed", "awk", "gawk", "cut", "sort", "uniq", "wc", "diff", "base64", "pdftotext", "markitdown", "docx2txt", "pandoc", "jq", "yq", "zcat", "gzcat", "bzcat", "xzcat", "zless", "paste", "comm", "column", "rev", "fold", "fmt"]);
 /** These take words first (a script, a pattern), then the files. */
-const WORDS_FIRST = new Set(["sed", "awk", "gawk", "grep", "egrep", "fgrep"]);
+const WORDS_FIRST = new Set(["sed", "awk", "gawk", "grep", "egrep", "fgrep", "jq", "yq"]);
 /** The options whose value is the next word, so it isn't read as a file. */
-const VALUE = { head: /^-[nc]$/, tail: /^-[ncs]$/, awk: /^-[Fvf]$/, gawk: /^-[Fvf]$/, cut: /^-[dfcb]$/, sort: /^-[ktoST]$/, uniq: /^-[fsw]$/, grep: /^-[efABCm]$/, egrep: /^-[efABCm]$/, fgrep: /^-[efABCm]$/, sed: /^-[efl]$/, xxd: /^-[lscgo]$/, od: /^-[AtNjw]$/, hexdump: /^-[ensf]$/, strings: /^-[net]$/, base64: /^-w$/, bat: /^-[lrH]$/, less: /^-[pPx]$/, nl: /^-[bwsn]$/, curl: /^-[oHdXuAeFbcmTwxrKyYzEQ]$|^--(?:output|header|data(?:-\w+)?|request|user|user-agent|referer|form|cookie|cookie-jar|max-time|connect-timeout|retry|write-out|proxy)$/, wget: /^-[OoPUtTaBe]$/, tee: /^$/ };
+const VALUE = { markitdown: /^(?:-[oxmcdep]|--(?:output|extension|mime-type|charset))$/, pandoc: /^(?:-[ofrtwVMHBAcL]|--(?:output|from|to|read|write|metadata|variable|css|template|pdf-engine|reference-doc|resource-path))$/, jq: /^--(?:indent|tab)$/, paste: /^-d$/, column: /^-[sNco]$/, fold: /^-w$/, fmt: /^-w$/, unzip: /^-[dPx]$/, head: /^-[nc]$/, tail: /^-[ncs]$/, awk: /^-[Fvf]$/, gawk: /^-[Fvf]$/, cut: /^-[dfcb]$/, sort: /^-[ktoST]$/, uniq: /^-[fsw]$/, grep: /^-[efABCm]$/, egrep: /^-[efABCm]$/, fgrep: /^-[efABCm]$/, sed: /^-[efl]$/, xxd: /^-[lscgo]$/, od: /^-[AtNjw]$/, hexdump: /^-[ensf]$/, strings: /^-[net]$/, base64: /^-w$/, bat: /^-[lrH]$/, less: /^-[pPx]$/, nl: /^-[bwsn]$/, curl: /^-[oHdXuAeFbcmTwxrKyYzEQ]$|^--(?:output|header|data(?:-\w+)?|request|user|user-agent|referer|form|cookie|cookie-jar|max-time|connect-timeout|retry|write-out|proxy)$/, wget: /^-[OoPUtTaBe]$/, tee: /^$/ };
 const MAKES = new Set(["touch", "tee", "cp", "mv", "install", "ln", "scp", "rsync", "unzip"]);
 const FINDS = new Set(["rg", "ag", "ack", "find", "fd", "fdfind", "locate"]), GREPS = new Set(["grep", "egrep", "fgrep"]);
 const WEB = new Set(["curl", "wget", "http", "https", "lynx", "w3m", "links"]);
@@ -27,7 +27,7 @@ function bashRows(command) {
     // (nohup and the like are looked for in front, where they are taken off to read the command itself.)
     if ((c.words || []).some((w, i) => !w.quoted && STAYS.has(progName(w.text)) && (i === 0 || !(c.words[i - 1].text || "").startsWith("-")) && i < 4)) out.add("t_bg");
     const w = unwrapped(c.words || []), prog = w[0] ? progName(w[0].text) : "", args = w.slice(1).map((x) => x.text), takes = VALUE[prog];
-    const named = args.filter((a, i) => a && a !== "-" && !a.startsWith("-") && !(takes && i > 0 && takes.test(args[i - 1])));
+    const named = args.filter((a, i) => a && a !== "-" && !a.startsWith("-") && !(takes && i > 0 && takes.test(args[i - 1])) && !(prog === "jq" && [1, 2].some((n) => /^--(?:arg|argjson)$/.test(args[i - n]))));
     const last = named[named.length - 1] || "", scripted = args.some((a) => /^(?:-[ef]|--expression|--regexp|--file)/.test(a));
     if ((prog === "sed" && args.some((a) => /^-[a-zA-Z]*i/.test(a) || /^--in-place(=|$)/.test(a))) || (prog === "perl" && args.some((a) => /^-[a-zA-Z0-9]*i/.test(a))) || ["patch", "truncate", "ed"].includes(prog)) { out.add("t_edit"); continue; }
     const files = named.slice(WORDS_FIRST.has(prog) && !scripted ? 1 : 0).filter((a) => !NO_FILE.test(a));
@@ -39,9 +39,13 @@ function bashRows(command) {
       if (prog === "wget" ? !args.includes("--spider") && !args.some((a) => /^-[a-zA-Z]*O-$/.test(a)) && !(args.some((a) => /^-[a-zA-Z]*O$/.test(a)) && NO_FILE.test(into)) : prog === "curl" && (args.some((a) => /^-[a-zA-Z]*O$/.test(a) || a === "--remote-name") || (args.some((a) => /^(?:-[a-zA-Z]*o|--output)$/.test(a)) && !NO_FILE.test(into)))) out.add("t_write");
     }
     if (ENDS.has(prog) && !args.includes("-0") && !args.includes("-l")) out.add("t_stop");
+    if (["markitdown", "pandoc"].includes(prog) && args.some((a, i) => (/^(?:-o|--output)$/.test(a) && !NO_FILE.test(args[i + 1] || "-")) || /^(?:-o|--output=)[^-=\s]/.test(a))) out.add("t_write");
+    if (prog === "docx2txt" && files.length > 1) out.add("t_write");
+    // (unzip that only lists, tries or prints what is inside makes nothing: it reads.)
+    if (prog === "unzip" && args.some((a) => /^-[a-zA-Z]*[lptvZz]/.test(a))) { if (named.length) out.add("t_read"); continue; }
     if (MAKES.has(prog) && named.length) out.add(NO_FILE.test(last) ? (prog === "tee" ? "" : "t_read") : "t_write");
     if (prog === "dd") for (const a of args) { if (/^of=/.test(a) && !NO_FILE.test(a.slice(3))) out.add("t_write"); if (/^if=/.test(a) && !/^if=\/dev\//.test(a)) out.add("t_read"); }
-    if (["tar", "bsdtar"].includes(prog) && /^-?[a-zA-Z]*[cx]|^--(?:create|extract)/.test(args[0] || "")) out.add("t_write");
+    if (["tar", "bsdtar"].includes(prog) && (/^-?[a-zA-Z]*[cx]/.test(args[0] || "") || args.some((a) => /^-[a-zA-Z]*[cx]|^--(?:create|extract|get)$/.test(a)))) out.add("t_write");
   }
   out.delete("");
   return out;

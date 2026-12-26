@@ -9,6 +9,36 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-26: A deep check of the whole platform (built and tested, not live yet)
+
+The first message of a new chat now shows the moment you press Send, with "Thinking" under it. Before, the screen waited one to nine seconds. It works in Coder's local and cloud chats and with Mates. If the chat can't be made, or you press Stop first, your message is back in the box. You can type the next one or open another chat meanwhile. A file added to a new cloud chat no longer ends up in the chat that was open before.
+
+Helpers also went through the platform one area at a time, with odd values and at every limit, and fixed what they found:
+
+- **Chats and typing:** links in answers open the right page. Typing Japanese, Chinese or Korean no longer sends half a word. Spreadsheet cells paste as text. A message that fails comes back whole. Files stay in the chat they were added to.
+- **The @ list:** names with spaces, in any alphabet or with no ending work, and a folder goes in without quotes.
+- **Files and pictures:** see-through pictures no longer turn black. An edit always saves in its own chat's folder. A local message takes up to 300 MB of files.
+- **Commands:** Auto no longer refuses ordinary commands it couldn't read. A command that moves to the background keeps every line it printed. When a time limit is cut, Coder says so.
+- **Stop, goals and helpers:** Stop ends a turn at once. A goal changed while Coder works counts straight away. Helpers' reports are no longer lost.
+- **Web, browser and preview:** pages in other alphabets read correctly. The browser reads every article on a page. An app started twice runs once.
+- **Plugins and connectors:** signing in is more reliable, a moment offline no longer removes connectors, and a failed update puts the old version back.
+- **Pages:** long documents can be saved again, a failed save keeps the change, and going back to an old version brings its data back. When something is too big, the page says what was left out.
+- **Schedule:** nothing is lost when its minute passes while something is running or the window is closed. Clock changes and dates that don't exist are handled.
+- **Mates' tools:** too long is said, never cut in silence. Coming back later is always at least 5 minutes ahead. Work handed from one Mate to another waits when there is no room.
+- **Voice and dictation:** words are kept when the microphone is unplugged or the internet drops, and an answer that was cut off is told again.
+- **Sign-in:** a session ended on another device always goes back to sign-in, and the two-step screen can stay open for hours.
+- **Phones:** a photo a Mate asks for arrives, Android's Back works in more places, and big text fits better. One Android calendar fix needs a new app build.
+- **Desktop apps:** a chat stopped and started again keeps working, settings files survive a crash or a full disk, and Sign out no longer hangs on a bad connection. These, Coder's voice, the Files pane and the preview need the next app version.
+- **Cloud computers:** work finished just as a computer is put away is not lost, and nightly backups say when one is missing. The host needs its own update.
+
+**Profile and Settings, new screens.** Clicking your name at the bottom left opens a card with your photo, your team's seats, your personal account and this month's use, with Mates and Coder apart. The gear opens Settings as a full page: Team (for the admin), Plan and usage, General and Help. On the phone, the profile page has your name at the top, your photo and Edit profile; everything else is in Settings. Team is no longer in the left sidebar. Tapping your name switches between Business and Personal, and the admin can press a teammate's seat to see their work. The phone apps never show a price or a way to buy. Also fixed: Mate settings never opened before the first Mate was made. The parts about plans and teams stay hidden while those are off.
+
+**Memberships, teams and team messages (still off).** New prices: Pro $20, Max $100, Ultra $200, Ultra Max $500; a team starts at $150 with one Premium and one Standard seat. There is no weekly limit. A person can have one team and one personal plan, paid separately. The team's admin can open a teammate's place to look: Mates, cloud chats and # messages, never the personal account, passwords or chats on a computer. Each time is in the activity log, and the join screen, Privacy, Terms and the guide say it. Payments, bills, invites, company sign-in and messages were checked too and many small problems fixed.
+
+Not tried yet: real payments, a real company sign-in, real phones and headsets, and the Windows and Mac test runs.
+
+Tests: the `hunt-*` files in `coder/test/` and `coder/desktop/test/`, with the older tests that changed.
+
 ## 2026-12-26: Mates' new look, everywhere
 
 **Computers (website, Mac, Windows).** The tabs sit in one grey bar with the round + beside it, and Screen control is a mouse cursor. The + opens a small panel: New Mate or New group. New group shows the picked Mates' big figures and a grid to pick from. Mates opens on your latest chat; with no Mates yet it says "Create your first Mate", and the empty starting Mate is not listed (if you ever wrote to it, it stays). Press a Mate's name at the top to change it: share, look and delete in one row, then name and job. Its voice is no longer in that window; what you had chosen is kept. Share has the new look and still shows everything a link holds before you make it.

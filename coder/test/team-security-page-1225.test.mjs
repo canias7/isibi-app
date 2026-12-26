@@ -20,7 +20,7 @@ let B = null;
 test.after(async () => { if (B) await B.close(); });
 
 /** The page in one place, signed in as `who` (or not). `as`: who signs in at the company, or null: it says no. */
-async function open(w, { who = null, where = "web", dark = false, at = "/team/settings", as = null, app = "1.2.0", init = null } = {}) {
+async function open(w, { who = null, where = "web", dark = false, at = "/team/security", as = null, app = "1.2.0", init = null } = {}) {
   B = B || await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined, args: ["--no-sandbox"] });
   const phone = where === "phone", errors = [], ctl = { as, down: false, hold: null, asked: [] };
   const ctx = await B.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, userAgent: "Mozilla/5.0 " + (phone ? "(iPhone) GoFartherApp/" + app : "(Macintosh)"), locale: "en-US" });
@@ -80,7 +80,7 @@ for (const [where, dark] of LOOKS) run("set up from nothing to on, " + where + (
   await see("Connected to idp.sunny-shop.com"); await shot("07-test"); await press("Test sign-in");
   // (The phone app and the desktop app open the company's page beside them; the website goes there and comes back to this page.)
   if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); const r = await w.call(w.company(url, { email: "ana@sunny-shop.com" })); assert.match(r.raw, /All done/); const back = /gofarther:\/\/back\?n=[\w-]+/.exec(r.raw)[0]; await p.evaluate((u) => window.appLink(u), back); }
-  await see("It works"); await see("ana@sunny-shop.com", ".ts-dlg"); await shot("08-works"); await fits(); assert.equal(new URL(p.url()).pathname + new URL(p.url()).hash, "/team/settings");
+  await see("It works"); await see("ana@sunny-shop.com", ".ts-dlg"); await shot("08-works"); await fits(); assert.equal(new URL(p.url()).pathname + new URL(p.url()).hash, "/team/security");
   await press("Turn on"); await see("Everyone uses it"); await shot("09-manage"); await fits();
   await x.flip("Everyone uses company sign-in"); await see("the team closes for them"); await see("sam@freelance.dev", ".ts-dlg"); await shot("10-need"); await press("Turn on"); await p.waitForSelector('[data-ts="need"][aria-checked="true"]');
   await x.flip("New people join by themselves"); await see("without an invite"); await shot("11-join"); await press("Turn on"); await p.waitForSelector('[data-ts="join"][aria-checked="true"]');
@@ -117,7 +117,7 @@ for (const [where, dark] of LOOKS) run("signing in through the company, " + wher
 run("signing in: the company's own link, a refusal, and an app from before", async (w, go) => {
   const t = await w.withSso();
   const a = await go({ at: "/?company=sunny-shop.com", as: { email: "new@sunny-shop.com" } }); await a.see("People at sunny-shop.com"); assert.equal(await a.p.locator("#gfCoMail").isHidden(), true); assert.equal(new URL(a.p.url()).search, "");
-  await a.p.click("#gfGo"); await a.see("You are not in this team yet. Ask your team’s owner to invite you.", "#gfMsg"); await a.shot("32-refused");
+  await a.p.click("#gfGo"); await a.see("You are not in this team yet. Ask your team’s admin to invite you.", "#gfMsg"); await a.shot("32-refused");
   const b = await go({ at: "/?company=sunny-shop.com", as: null }); await b.see("People at"); await b.p.click("#gfGo"); await b.see("Your company’s sign-in did not let you in.", "#gfMsg");
   const c = await go({ at: "/?company=sunny-shop.com", where: "phone", app: "0.1.0" }); await c.see("People at"); await c.p.click("#gfGo"); await c.see("Update the Go Farther app", "#gfMsg"); assert.deepEqual(await c.p.evaluate(() => window.sheet), []);
   assert.ok(t.id);

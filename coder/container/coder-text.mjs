@@ -38,3 +38,21 @@ export function checklistFrom(args, scrub = (s) => s) {
   const notes = [good.length < all.length ? (all.length - good.length) + " without text left out" : "", good.length > TODO_MOST ? "only the first " + TODO_MOST + " of " + good.length + ": put steps together" : "", good.slice(0, TODO_MOST).some((x) => [...x.text].length > TODO_CHARS) ? "steps longer than " + TODO_CHARS + " characters are cut" : ""].filter(Boolean);
   return { items: good.slice(0, TODO_MOST).map((x) => ({ ...x, text: [...x.text].slice(0, TODO_CHARS).join("") })), said: (good.length ? "ok: the owner sees the checklist" : "ok: the checklist is empty now") + (notes.length ? " (" + notes.join("; ") + ")" : "") };
 }
+
+export const MENTIONS_MAX = 100;
+/** The paths a message @-mentions: for the agent, which reads them into the message, and the Worker's fileMentions, which names them in a note; at most MENTIONS_MAX. */
+export function mentionedPaths(text) {
+  // Letters (of any language), digits and . _ - / plus the ( ) [ ] + ~ @ , that real paths have (Next.js's app/(auth)/page.tsx,
+  // pages/[id].tsx). Any other path, one with a space or a file such as Makefile, in quotes: @"docs/cart design.md", as the page's
+  // @ list writes it (before, picking one from that list read nothing, and said nothing). A helper's or a chat's name is no path.
+  const W = "\\p{L}\\p{N}\\p{M}_", C = "()\\[\\]+~@,";
+  const re = new RegExp('(?:^|\\s)@(?:"([^"\\n]{1,1000})"|([' + W + "." + C + "\\/\\-]+\\.[" + W + "]+|[" + W + C + "\\-]+\\/[" + W + "." + C + "\\/\\-]*))", "gu");
+  const found = [...String(text || "").matchAll(re)].map((m) => (m[1] === undefined ? tidyPath(m[2]) : / \((?:agent|chat)\)$/.test(m[1]) ? "" : m[1].trim()));
+  return [...new Set(found.filter((p) => p && !p.split("/").includes("..")))].slice(0, MENTIONS_MAX);
+}
+/** A path's end without the full stop, comma or unmatched bracket of the sentence around it ("(and @lib/)"). */
+export function tidyPath(p) {
+  p = String(p).replace(/[.,]+$/, "");
+  for (const [o, c] of [["(", ")"], ["[", "]"]]) while (p.endsWith(c) && p.split(c).length > p.split(o).length) p = p.slice(0, -1).replace(/[.,]+$/, "");
+  return p;
+}

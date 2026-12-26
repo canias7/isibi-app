@@ -19,7 +19,7 @@
  */
 import { frontmatterOf } from "../container/coder-yaml.mjs";
 import { gitUrlError } from "../container/plugin-git-safety.mjs";
-import { marketplaceNameError } from "../container/plugin-rules.mjs";
+import { entryPartsOf, manifestWithEntry, marketplaceNameError } from "../container/plugin-rules.mjs";
 
 export const MARKETPLACE_JSON_MAX = 5 * 1024 * 1024, MARKETPLACE_JSON_MS = 10_000;
 export const ARCHIVE_MAX = 256 * 1024 * 1024, ARCHIVE_MS = 120_000, ARCHIVE_REDIRECTS = 5;
@@ -207,7 +207,7 @@ export function cleanUserConfig(raw) {
  *   - userConfig, version, defaultEnabled, displayName, homepage.
  * A component path that leaves the plugin folder is left out (Claude Code's "path escapes plugin directory").
  */
-export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
+export async function pluginFromZip(bytes, { root, name: wantName = "", parts = null } = {}) {
   const entries = zipEntries(bytes);
   if (entries.error) return entries;
   const files = entries.filter((e) => !e.name.endsWith("/"));
@@ -228,9 +228,13 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   const mf = find(".coder-plugin/plugin.json") || find(".claude-plugin/plugin.json");
   if (mf) { try { manifest = JSON.parse(noBom(await text(mf))); } catch { return { error: "the plugin's manifest (plugin.json) is not valid JSON" }; } }
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) manifest = {};
+  // (Its marketplace entry's own parts: plugin-rules.mjs manifestWithEntry. 2026-12-26.)
+  const merged = manifestWithEntry(manifest, !!mf, parts, wantName);
+  if (merged.error) return merged;
+  manifest = merged.manifest;
   const name = String(manifest.name || wantName || "").trim().toLowerCase();
   if (!NAME_RE.test(name)) return { error: "the plugin has no valid name (its manifest's name)" };
-  const skipped = [];
+  const skipped = merged.issues.map((x) => clip(x, 160));
   const plugin = { name, manifestName: name, description: clip(manifest.description, 300), category: clip(manifest.category, 40), skills: [], commands: [], agents: [], connectors: [], files: all.length,
     ...(typeof manifest.version === "string" && manifest.version.trim() ? { manifestVersion: clip(manifest.version.trim(), 64) } : {}),
     ...(typeof manifest.defaultEnabled === "boolean" ? { defaultEnabled: manifest.defaultEnabled } : {}),
@@ -242,20 +246,25 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   const uc = cleanUserConfig(manifest.userConfig);
   if (Object.keys(uc).length) plugin.userConfig = uc;
   const okName = (n) => /^[a-z0-9][\w:-]{0,127}$/i.test(n);
+  // (WHAT IS OVER THE MOST A PLUGIN MAY HAVE IS SAID, not dropped or cut without a word. 2026-12-26.)
+  const PART_CHARS = 20_000, over = {}, more = (k, n) => { over[k] = over[k] || { n, left: 0 }; over[k].left++; };
+  const whole = (t, what) => { if (t.length > PART_CHARS) skipped.push(clip(what, 80) + ": only its first " + PART_CHARS.toLocaleString("en-US") + " of " + t.length.toLocaleString("en-US") + " characters"); return clip(t, PART_CHARS); };
   const addSkill = async (e, nm, dir) => {
-    if (plugin.skills.length >= 50 || plugin.skills.some((s) => s.name === nm)) return;
+    if (plugin.skills.some((s) => s.name === nm)) return;
+    if (plugin.skills.length >= 50) return more("skills", 50);
     const f = frontmatter(await text(e));
     const own = String(f.fields.name || ""), short = own.toLowerCase().startsWith(name.toLowerCase() + ":") ? own.slice(name.length + 1) : own;
-    plugin.skills.push({ name: clip(short || nm, 64), description: clip(f.fields.description, 250), body: clip(f.body.trim(), 20_000), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
+    plugin.skills.push({ name: clip(short || nm, 64), description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
   };
   const addCommand = async (nm, body, description, extra = {}) => {
-    if (plugin.commands.length >= 50 || plugin.commands.some((s) => s.name === nm)) return;
+    if (plugin.commands.some((s) => s.name === nm)) return;
+    if (plugin.commands.length >= 50) return more("commands", 50);
     const f = frontmatter(body);
-    plugin.commands.push({ name: clip(nm, 128), description: clip(description || f.fields.description, 250), body: clip(f.body.trim(), 20_000), ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}), ...extra });
+    plugin.commands.push({ name: clip(nm, 128), description: clip(description || f.fields.description, 250), body: whole(f.body.trim(), "command " + nm), ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}), ...extra });
   };
   const below = (dir) => under.filter((e) => { const r = relOf(e); return dir === "" ? true : r.startsWith(dir + "/"); });
   // SKILLS: the default skills/ folder, then each folder the manifest adds.
-  const skillDirs = ["skills", ...asList(manifest.skills).map((p) => { const q = insidePath(p); if (q === null) skipped.push("skills: " + clip(p, 80)); return q; }).filter((q) => q !== null)];
+  const skillDirs = [...(merged.onlySkills ? [] : ["skills"]), ...[...asList(manifest.skills), ...asList(merged.extra.skills)].map((p) => { const q = insidePath(p); if (q === null) skipped.push("skills: " + clip(p, 80)); return q; }).filter((q) => q !== null)];
   for (const d of skillDirs) {
     const own = find((d ? d + "/" : "") + "SKILL.md");
     if (own && d !== "skills") { await addSkill(own, d.split("/").pop() || name, d); continue; }
@@ -263,14 +272,15 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   }
   // COMMANDS: the manifest's (which replace the default scan), else commands/**.md.
   const cmdName = (rel, dir) => rel.slice(dir ? dir.length + 1 : 0).replace(/\.md$/, "").split("/").join(":");
-  if (manifest.commands && typeof manifest.commands === "object" && !Array.isArray(manifest.commands)) {
-    for (const [k, v] of Object.entries(manifest.commands).slice(0, 50)) {
+  const readCommands = async (mc) => {
+  if (mc && typeof mc === "object" && !Array.isArray(mc)) {
+    for (const [k, v] of Object.entries(mc)) {
       if (!v || typeof v !== "object" || !okName(k)) continue;
       if (typeof v.content === "string" && typeof v.source !== "string") await addCommand(k, v.content, v.description);
       else if (typeof v.source === "string" && typeof v.content !== "string") { const q = insidePath(v.source); const e = q && find(q); if (e) await addCommand(k, await text(e), v.description); else skipped.push("commands: " + clip(v.source, 80)); }
     }
-  } else if (manifest.commands !== undefined) {
-    for (const p of asList(manifest.commands)) {
+  } else if (mc !== undefined) {
+    for (const p of asList(mc)) {
       const q = insidePath(p);
       if (q === null) { skipped.push("commands: " + clip(p, 80)); continue; }
       const one = find(q);
@@ -278,15 +288,23 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
       else for (const e of below(q)) if (relOf(e).endsWith(".md")) await addCommand(cmdName(relOf(e), q), await text(e));
     }
   } else for (const e of below("commands")) if (relOf(e).endsWith(".md")) await addCommand(cmdName(relOf(e), "commands"), await text(e));
+  };
+  await readCommands(manifest.commands);
+  if (merged.extra.commands !== undefined) await readCommands(merged.extra.commands);
   // AGENTS: the manifest's files (named without subfolders), else agents/**.md (subfolders part of the name).
-  if (manifest.agents !== undefined) {
-    for (const p of asList(manifest.agents)) { const q = insidePath(p); const e = q && q.endsWith(".md") && find(q); if (e && plugin.agents.length < 30) plugin.agents.push({ file: clip(q.split("/").pop(), 120), text: clip(await text(e), 20_000) }); else skipped.push("agents: " + clip(p, 80)); }
+  const readAgents = async (ma) => {
+  if (ma !== undefined) {
+    for (const p of asList(ma)) { const q = insidePath(p); const e = q && q.endsWith(".md") && find(q); if (e && plugin.agents.length >= 30) more("agents", 30); else if (e) plugin.agents.push({ file: clip(q.split("/").pop(), 120), text: whole(await text(e), "agent " + q.split("/").pop()) }); else skipped.push("agents: " + clip(p, 80)); }
   } else for (const e of below("agents")) {
     const r = relOf(e).slice("agents/".length);
-    if (!r.endsWith(".md") || plugin.agents.length >= 30) continue;
+    if (!r.endsWith(".md")) continue;
+    if (plugin.agents.length >= 30) { more("agents", 30); continue; }
     const sub = r.split("/").slice(0, -1).join(":");
-    plugin.agents.push({ file: clip(r.split("/").pop(), 120), text: clip(await text(e), 20_000), ...(sub ? { sub: clip(sub, 120) } : {}) });
+    plugin.agents.push({ file: clip(r.split("/").pop(), 120), text: whole(await text(e), "agent " + r), ...(sub ? { sub: clip(sub, 120) } : {}) });
   }
+  };
+  await readAgents(manifest.agents);
+  if (merged.extra.agents !== undefined) await readAgents(merged.extra.agents);
   // HOOKS: hooks/hooks.json, then the manifest's, merged event by event. A hooks FILE wraps its events in a top-level
   // "hooks" key ("a file that contains only the event map, without that wrapper, fails to load"); an inline object is the
   // event map itself (manifest-reference.md "hooks"). So a mod's hooks.json, { "modules": [...] }, gives only what it has
@@ -301,10 +319,11 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   }
   const hooks = {};
   for (const m of hookParts) { for (const [ev, groups] of Object.entries(m || {})) if (Array.isArray(groups)) hooks[ev] = [...(hooks[ev] || []), ...groups]; }
+  for (const [ev, groups] of Object.entries(merged.hooks || {})) if (Array.isArray(groups)) hooks[ev] = groups;
   if (Object.keys(hooks).length) plugin.hooks = hooks;
   // MCP SERVERS: .mcp.json, then the manifest's; a later name replaces an earlier one.
   const servers = {};
-  const addServers = (m) => { const map = m && typeof m.mcpServers === "object" && m.mcpServers ? m.mcpServers : m; for (const [k, v] of Object.entries(map || {}).slice(0, 20)) if (/^[\w.-]{1,64}$/.test(k) && v && typeof v === "object" && !Array.isArray(v)) servers[k] = JSON.parse(JSON.stringify(v)); };
+  const addServers = (m) => { const map = m && typeof m.mcpServers === "object" && m.mcpServers ? m.mcpServers : m; for (const [k, v] of Object.entries(map || {})) if (/^[\w.-]{1,64}$/.test(k) && v && typeof v === "object" && !Array.isArray(v)) if (!Object.hasOwn(servers, k) && Object.keys(servers).length >= 20) more("connectors", 20); else servers[k] = JSON.parse(JSON.stringify(v)); };
   const mj = find(".mcp.json");
   if (mj) { try { addServers(JSON.parse(await text(mj))); } catch { skipped.push(".mcp.json"); } }
   for (const m of asList(manifest.mcpServers)) {
@@ -325,6 +344,7 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   if (lsp.size) plugin.lspServers = [...lsp].slice(0, 30);
   plugin.skills = plugin.skills.filter((s) => s.body && /^[a-z0-9][\w-]{0,63}$/i.test(s.name));
   plugin.commands = plugin.commands.filter((s) => s.body && okName(s.name));
+  for (const [k, v] of Object.entries(over)) skipped.unshift(k + ": the first " + v.n + " of " + (v.n + v.left));
   if (skipped.length) plugin.skipped = skipped.slice(0, 20);
   if (!plugin.description) plugin.description = "Plugin " + name;
   return { ok: true, plugin, base };
@@ -369,7 +389,7 @@ function dependenciesIn(manifest) {
 /** What the owner typed, as a marketplace source: { kind: "github", repo, ref } | { kind: "url", url } | { error }. */
 export function parseSource(raw) {
   const s = String(raw || "").trim();
-  let m = /^([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?(?:#([\w./-]{1,100}))?$/.exec(s);
+  let m = /^([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?(?:[#@]([\w./-]{1,100}))?$/.exec(s);
   if (m) return { kind: "github", repo: m[1] + "/" + m[2], ref: m[3] || "" };
   m = /^(?:https:\/\/|git@)github\.com[/:]([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?\/?(?:#([\w./-]{1,100}))?$/.exec(s);
   if (m) return { kind: "github", repo: m[1] + "/" + m[2], ref: m[3] || "" };
@@ -412,6 +432,7 @@ export function entryLspOf(p) {
 }
 /** The most plugins one marketplace.json lists that Coder reads (our own lists 316). */
 export const MARKETPLACE_PLUGINS_MAX = 1000;
+const partsIn = (p) => { const e = entryPartsOf(p); return e.error ? { partsError: e.error } : Object.keys(e).length ? { parts: e } : {}; };
 /** A marketplace.json read and checked: { name, owner, plugins: [{ name, description, category, source }] } or { error }. */
 export function readMarketplace(text) {
   let j; try { j = JSON.parse(noBom(text)); } catch { return { error: "marketplace.json is not valid JSON" }; }
@@ -433,7 +454,7 @@ export function readMarketplace(text) {
   }
   const plugins = good.map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}),
     ...(typeof p.repository === "string" && /^https:\/\//.test(p.repository) ? { repository: clip(p.repository, 300) } : {}), ...(typeof p.displayName === "string" && p.displayName.trim() ? { displayName: clip(p.displayName.trim(), 80) } : {}),
-    ...(typeof p.lastUpdated === "string" && !Number.isNaN(Date.parse(p.lastUpdated)) ? { lastUpdated: clip(p.lastUpdated, 40) } : {}), ...(Object.keys(declaredOf(p)).length ? { declared: declaredOf(p) } : {}), ...entryLspOf(p) }));
+    ...(typeof p.lastUpdated === "string" && !Number.isNaN(Date.parse(p.lastUpdated)) ? { lastUpdated: clip(p.lastUpdated, 40) } : {}), ...(Object.keys(declaredOf(p)).length ? { declared: declaredOf(p) } : {}), ...entryLspOf(p), ...partsIn(p) }));
   return { name: name.toLowerCase(), owner: clip(j.owner && j.owner.name, 100), plugins, ...(leftOut.length ? { leftOut: { count: leftOut.length, first: leftOut.slice(0, 5) } } : {}) };
 }
 
@@ -534,6 +555,7 @@ export function entryDownload(mk, entry) {
  * it, and the version Claude Code would compute) or { error }.
  */
 export async function downloadPlugin(mk, entry, { fetchFn = fetch } = {}) {
+  if (entry.partsError) return { error: "Plugin " + entry.name + ": " + entry.partsError };
   const d = entryDownload(mk, entry);
   if (d.error) return { error: "Plugin " + entry.name + ": " + d.error };
   const got = await fetchLimited(d.url, { maxBytes: ARCHIVE_MAX, timeoutMs: ARCHIVE_MS, maxRedirects: ARCHIVE_REDIRECTS, what: "the plugin's archive", fetchFn });
@@ -549,8 +571,9 @@ export async function downloadPlugin(mk, entry, { fetchFn = fetch } = {}) {
     if (d.sha && commit && commit !== d.sha) return { error: "Plugin " + entry.name + ": The checked-out commit " + commit + " is not the pinned " + d.sha };
     root = top + "/" + (d.root ? d.root + "/" : "");
   }
-  const r = await pluginFromZip(got.bytes, { ...(root !== undefined ? { root } : {}), name: entry.name });
+  const r = await pluginFromZip(got.bytes, { ...(root !== undefined ? { root } : {}), name: entry.name, parts: entry.parts });
   if (r.error) return { error: "Plugin " + entry.name + ": " + r.error };
+
   const version = computeVersion({ manifestVersion: r.plugin.manifestVersion, entryVersion: entry.version, commit: d.top ? zipCommit(got.bytes) : "", sha256: d.top ? "" : digest });
   const defaultEnabled = typeof entry.defaultEnabled === "boolean" ? entry.defaultEnabled : r.plugin.defaultEnabled !== false;
   return { ok: true, bytes: got.bytes, base: r.base, version, plugin: { ...r.plugin, name: entry.name, description: r.plugin.description.startsWith("Plugin ") && entry.description ? entry.description : r.plugin.description, marketplace: mk.name, version, defaultEnabled, ...(entry.homepage && !r.plugin.homepage ? { homepage: entry.homepage } : {}) } };

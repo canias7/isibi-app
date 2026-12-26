@@ -137,7 +137,7 @@ test("TW3 it moves only while it types (cl-run), only by transforms and opacity,
   assert.match(css, /\.cl-once \{ --cl-n: 1; \}/);
   assert.match(js, /const WHEN = \{ working: true, hover: true, click: true \};/, "when it types: easy to change");
   // Only Coder's view says whether Coder is working (Gloopy's chat never makes it type), each time it draws.
-  assert.match(ui, /function draw\(scroll\) \{\n\s+const root = S\.root;\n\s+if \(!root \|\| !root\.isConnected\) return;\n(?:\s+[^\n]*\n){0,2}?\s+menuClosers\(\);\n\s+\/\/ CODER'S LOGO TYPES WHILE CODER WORKS[^\n]*\n\s+if \(!GLOOPY && window\.coderLogo\) window\.coderLogo\.busy\(S\.phase === 'chat' && S\.running\);/);
+  assert.match(ui, /function draw0\(root, scroll\) \{\n(?:\s+[^\n]*\n){0,2}?\s+menuClosers\(\);\n\s+\/\/ CODER'S LOGO TYPES WHILE CODER WORKS[^\n]*\n\s+if \(!GLOOPY && window\.coderLogo\) window\.coderLogo\.busy\(S\.phase === 'chat' && S\.running\);/);
   assert.equal(ui.match(/coderLogo\.busy\(/g).length, 1);
 });
 
@@ -216,16 +216,16 @@ test("TW5 in a real browser: a line of typing ends as it began (every part where
   }
 });
 
-test("TW6 (2026-12-12) in a real browser, the page: Coder's tab shows the </_ logo at 24 px, its chat's bar at 26 and its empty chat at 120, the sidebar's top-left the same tile; none moves on a hover or a click; while Coder works the tiles wave (2026-12-12, the owner's pick), never the typewriter", async (t) => {
+test("TW6 (2026-12-12) in a real browser, the page: Coder's tab shows its own small figure, its chat's bar the </_ logo at 26 px and its empty chat at 120, the sidebar's top-left the same tile; none moves on a hover or a click; while Coder works the tiles wave (2026-12-12, the owner's pick), never the typewriter", async (t) => {
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   const { chromium } = createRequire(import.meta.url)("playwright");
   const browser = await chromium.launch();
   try {
     const { page, st, errors, logos } = await openPage(browser);
-    assert.deepEqual((await logos()).map((x) => [x.where, x.w, x.h, x.run, x.moving]), [["tab", 24, 24, false, 0], ["bar", 26, 26, false, 0], ["empty", 120, 120, false, 0]]);
+    assert.deepEqual((await logos()).map((x) => [x.where, x.w, x.h, x.run, x.moving]), [["bar", 26, 26, false, 0], ["empty", 120, 120, false, 0]]);
     assert.equal(await page.locator("svg.cl-logo:not(.cl-mark)").count(), 0, "no typewriter as the logo");
-    assert.equal((await page.textContent('.gf-tab[data-agent="coder"]')).trim(), "", "no emoji in the tab");
+    assert.equal((await page.textContent('.gf-tab[data-agent="coder"]')).trim(), "", "no emoji in the tab"); assert.equal(await page.locator("#gfTabCoder svg").count(), 1, "its figure");
     assert.equal(await page.locator(".gf-colbrand .gf-logo svg .cl-tile").count(), 1, "the sidebar's top-left logo is the tile");
     assert.doesNotMatch(await page.textContent(".gf-colbrand .gf-logo"), /GF/);
     await page.mouse.move(700, 700);

@@ -206,7 +206,7 @@ test("KC6 Settings, General: Keep chats for, its five choices, 30 days by defaul
   try {
     const b = account({ keepChatsAsked: true });
     const { p, errors, posts } = await site(browser, b);
-    await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+    await p.goto("https://gofarther.test/settings/coder", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cdSetKeep", { timeout: 40000 });
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     assert.deepEqual(await p.$$eval("#cdSetKeep option", (o) => o.map((x) => x.textContent)), ["7 days", "30 days (default)", "90 days", "1 year", "Forever"]);

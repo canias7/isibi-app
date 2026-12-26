@@ -58,7 +58,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     let x;
     if ((x = /^\/prices\/price_(.+)$/.exec(path))) return PRICES[x[1]] ? Response.json({ id: "price_" + x[1], product: "prod_" + x[1], currency: "usd", unit_amount: PRICES[x[1]], recurring: x[1] === "pack" ? null : { interval: everyOf(x[1]), interval_count: 1 } }) : no(404, "resource_missing");
     if (path === "/customers" && m === "POST") { const c = { id: id("cus"), object: "customer", currency: "usd", balance: 0, email: b.email, metadata: b.metadata || {} }; S.customers[c.id] = c; return done(c); }
-    if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path))) { const c = S.customers[x[1]]; c.balance = (c.balance || 0) + Number(b.amount); return done({ id: id("cbtxn") }); }
+    if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path))) { const c = S.customers[x[1]]; if (m === "GET") return Response.json({ data: c.balance ? [{ id: "cbtxn_sum", amount: c.balance, currency: "usd" }] : [], has_more: false }); c.balance = (c.balance || 0) + Number(b.amount); return done({ id: id("cbtxn") }); }
     if ((x = /^\/customers\/(.+)$/.exec(path))) return S.customers[x[1]] ? Response.json(S.customers[x[1]]) : no(404, "resource_missing");
     if (path === "/checkout/sessions" && m === "POST") { const s = { id: id("cs"), mode: b.mode, customer: b.customer, metadata: b.metadata, status: "open", payment_status: "unpaid", payment_intent: null, created: sec(), expires_at: Number(b.expires_at), asked: b }; s.url = "https://checkout.stripe.com/c/" + s.id; S.sessions.push(s); return done(s); }
     if (path === "/checkout/sessions") return Response.json(page(S.sessions.filter((s) => s.customer === b.customer && (!b.status || s.status === b.status))));

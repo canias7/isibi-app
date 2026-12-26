@@ -82,32 +82,40 @@ plugin format other people publish; `.coder-plugin/` is read first), the page ru
 `window.claude` API, and the hook/plugin variables `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT`,
 `CLAUDE_PLUGIN_DATA`, `CLAUDE_ENV_FILE` that third-party hooks and plugins expect.
 
-## The settings screen (2026-12-11, as of 2026-12-13)
+## The account card and Settings (2026-12-26)
 
-The gear, the avatar and the name at the bottom of the sidebar open a full-page settings screen (`PAGE.mountSet` in
-`public/coder.js`). While it is open, `body.cd-set-open` hides the sidebar and the screen's own left menu takes its place.
-It has three sections (`SET_MENU`): **Profile** (`showProfile`, `/settings/profile`), **General** (`showSettings()`,
-`/settings/general`: notifications, appearance, and the app's other settings, Remote Control among them) and
-**Permissions** (`showTools()` with `showRules()` appended under a heading by `PAGE.appendNext`, `/settings/permissions`).
-Each address is served by `APP_PATHS` in `src/coder-page.mjs`. "Back to app" and Escape return to the address the screen
-was opened from. The theme (Light, Dark) is `window.gfTheme` in `public/app.js`, saved in the browser's `gf_theme`.
+**A computer.** The name at the bottom left opens a card above it (`gfAccount.card`, `public/account.js`): photo, name, email, Edit
+profile; with teams on, the tabs Business and Personal with everyone's seats and Add a seat; with plans on, the month's use at the
+bottom. The gear opens Settings, a page over the whole window (`PAGE.mountSet` in `public/coder.js`, `body.cd-set-open`): its list on
+the left (Team for a team's Owner, Plan and usage with plans on, General, Help, Sign out at the bottom), the picked page on the
+right, 640px wide. The arrow goes back to the chat it was opened from, a page under another has its own arrow, and Escape goes one
+step back.
 
-What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
-- Notifications and Appearance are inside General (2026-12-13): `/notifications`, `/settings/notifications`,
-  `/appearance` and `/settings/appearance` open General.
-- Memory is its own page in the sidebar (2026-12-13, owner: "put memory in left side bar instead of settings"):
-  `/memory`; `/settings/memory` opens it.
-- Connectors live only on the Plugins page's Connectors tab (2026-12-12): `/plugins/connectors`; `/connectors` and
-  `/settings/connectors` open it.
-- GitHub left Settings (2026-12-13): Code review and Auto-fix are on Plugins, Connectors, GitHub; `/settings/github`
-  opens Connectors.
-- `/tools`, `/permissions`, `/permission-rules` and `/settings/tools` open Permissions; `/settings` opens Profile.
-- In the desktop app (2026-12-19, voice first stage 3) there is no Profile section (`NO_PROFILE`, when the page has the
-  desktop's voice bridge): Settings opens on General, and `/settings` and `/settings/profile` open General. Profile is the
-  voice view's Profile panel. The website keeps it.
+**A phone.** The last tab is the profile (`who()` in `public/phone-view.js`): the name at the top, the gear, the photo and Edit
+profile. With teams on the name opens Business and Personal from the bottom (`gfAccount.sheet`). The gear opens the same list and
+the same pages, each a screen of its own. With plans on a short bar under the tabs says the month's use (`#acUse`).
 
-The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
-`HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
+The pages are in one table, `SETS` in `PAGE` (its key, title, address and the page above it), and each address is in the three
+lists that a test keeps the same (`APP_PATHS` in `src/coder-page.mjs`, `desktop/preload.js`, `desktop/links.js`):
+
+| Page | Drawn by | Address |
+|---|---|---|
+| Settings' list (a phone's), General, Help | `account.js` | `/settings`, `/settings/general`, `/settings/help` |
+| Team, and what it leads to | `team-pages.js` | `/settings/team`, `/team/...` |
+| Plan and usage | `plans.js` | `/settings/plan` |
+| Notifications, Appearance, Voice, Coder settings | `showSettings(part)` in `coder.js` | `/settings/notifications`, `.../appearance`, `.../voice`, `.../coder` |
+| Mate settings | `showGloopySettings` in `coder.js` | `/gloopy/settings` |
+| Edit profile, Two-step sign-in, Delete account | `showProfile(part)` in `coder.js` | `/settings/profile`, `.../two-step`, `.../delete-account` |
+| Report a problem | `feedbackForm` in `coder.js` | `/settings/report` |
+
+`/config` and `/settings` typed in a chat open Coder settings; Cmd+, opens Settings. Permissions is not in Settings: it is in the
+sidebar (behind the two lines on a phone), and Mates' own rules are at the end of it. The addresses of before still lead somewhere
+(`OLD` in `PAGE`): `/settings/memory`, `/settings/connectors`, `/settings/github`, `/settings/permissions`, `/notifications`, `/team/settings`.
+
+**Contact support** shows in Help only once `SUPPORT_ADDRESS` at the top of `public/account.js` has an address. **The month's use for
+Mates and Coder apart** shows once the plan's answer (`/api/coder/plan`) has `split: { mates, coder }`, each a percent of the month's
+amount. `gfAccount.openSeat(uid)` is where a press on somebody else's seat arrives; it opens nothing yet. Tests:
+`test/account-1226.test.mjs`, `test/settings-screen-1211.test.mjs`.
 
 ## Where a local chat's history is kept: on its computer (2026-12-24)
 
@@ -5011,15 +5019,16 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 
 ## Memberships (2026-12-25, off)
 
-**Personal**: Pro ($20 a month), Max ($100) and Ultra ($200), for one person. They have the same features; only the use differs (1x, 5x, 10x).
-**Business**: Team (its card shows the prices and "Coming soon" until `TEAM.open`) and Custom (a form that arrives as a feedback report with the
+**Personal**: Pro ($20 a month), Max ($100), Ultra ($200) and Ultra Max ($500), for one person. They have the same features; only the use differs (1x, 5x,
+10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro); each more
+person is one more seat, up to 100 people (its card shows the prices and "Coming soon" until it can be sold) and Custom (a form that arrives as a feedback report with the
 area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. **All of it is off** until the
 Worker variable `CODER_PLANS` says otherwise, and while it is off the product is as it was: free, no limit, nothing counted.
 
 `CODER_PLANS` (in `wrangler.jsonc`): `off`; `count` (each AI call's cost is counted for its account, nobody is limited, no screen shows
 it); `on` (using the AI needs a plan). `on` without the three payment secrets, or with a price missing, does what `count` does.
 
-**The numbers** (plans, names, prices, what a year costs, included use, the margin, the seats of a team, week's share, packs, the notice, grace days)
+**The numbers** (plans, names, prices, what a year costs, included use, the margin, the seats of a team, packs, the notice, grace days)
 are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; when one is not, it is not sold. `MARGIN` is what we keep of a price:
 0 while testing, so a $20 plan holds $20 of real cost. A change counts from each person's next month. **No feature may depend on the plan.**
 
@@ -5036,19 +5045,21 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   `test/plan-paths.test.mjs`, which fails until you do.
 - **Counting:** the cost the AI's answer states, else its tokens at the published price (over 200,000 the higher one). An answer that is
   cut off is counted at what had come, or at the guess. Counted once, whatever comes back twice.
-- **Limits:** the month's included use, and at most 40% of it in any week. A notice at 80%. At the end, what is already working finishes
+- **Limits:** the month's included use, and nothing shorter: no day's or week's part. A notice at 80%. At the end, what is already working finishes
   (30 minutes at most), then new work is refused with when it starts again. A picture, a video, a call or a meeting starts only when all it can cost
   is left. Nothing is charged for going over. Packs are off until the person turns on Buy more, never bought by themselves, and never past the
   monthly limit the person set. Schedules wait, say so once and run once.
+- **Whose use it was:** the answer has `split: { mates, coder }`, each one's part of the month's limit in percent, rounded so that the two make the total
+  shown, and when it starts again. Mates' is what Mate asked, its voice, calls, pictures and videos (dictation too); Coder's is the rest. What was counted
+  before the parts were kept is put by the day's records (pictures and videos with Mates), and by Coder where those say nothing (`splitOf`).
 - **By the year** the use still comes month by month, from the day the year started.
 - **Another plan:** more, or from the month to the year, at once: Stripe's page shows the difference and takes it (`change()` in `plan-stripe.mjs`).
   Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
 - **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
   `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
   `giveOnce()` in `plan-ledger.mjs` (more for one person for one month, never twice
-  for the same key), `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
-  moved as credit to the team's own Stripe customer (`to`), for its next bill, unless
-  `TEAM.endsPersonal` is false), and the page calls `window.gfTeam.create({ every, note })` (`note`: that, in words, to show before paying); `/plans?for=business` or
+  for the same key). Somebody's own plan and their team seat are two things, paid for apart, under one sign-in: paying for a team leaves the personal
+  plan as it is (`TEAM.endsPersonal` is false). The page calls `window.gfTeam.create({ every, go })` (`go`: straight to the payment page); `/plans?for=business` or
   `gfPlan.show('plans', 'business')` opens the Business side.
 - **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
@@ -5060,14 +5071,13 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
-seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); three products,
-Pro, Max and Ultra, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
+seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
+Pro, Max, Ultra and Ultra Max, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
 tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
-`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
+`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
-`pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…`; a team adds `team_standard_month`,
-`team_standard_year`, `team_premium_month`, `team_premium_year`,
-`team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
+`pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, ultramax_month=…, ultramax_year=…, pack=price_…`; a team adds `team_standard_month`,
+`team_standard_year`, `team_premium_month`, `team_premium_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
 
@@ -5075,8 +5085,8 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 
 A company's own place in Go Farther. **All of it is off** until `CODER_TEAMS` in `wrangler.jsonc` is `on`; while it is off the Plans page says
 "Coming soon", and the page and the apps are as they were. It is sold only while `CODER_PLANS` is `on` too and `STRIPE_PRICES` has the team's prices
-(`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`, `team_premium_plus_month`, `team_premium_plus_year`). With
-plans off, the accounts on the free list can make a free team to try it.
+(`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`). A third, bigger kind of seat is not sold any more
+(`TEAM.old`); a team that still has one keeps it as it is, and can only go to the two others. With plans off, the accounts on the free list can make a free team to try it.
 
 **A place of its own.** Everything Coder and Mate keep is kept under an account's id. A person in a team has one more id there, their *place* (a UUID
 version 8 whose first twelve letters are the team's), so every record, chat, memory, connector, schedule, machine and page of the team is apart from
@@ -5084,15 +5094,29 @@ Personal without any feature knowing about teams. The page says which place it i
 asks the team, on every request, whether this person is in it: `memberNow` in `src/team-place.mjs` is **the one check**; a sign-in rule for a team
 (SAML SSO, two steps) goes there, as a `PlaceStop`. What was signed earlier (links, webhooks, machines' passes, voice) asks `placeShut`.
 
-**Owner, Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`. The Owner reads the cloud chats of Premium and Standard
-seats, a Premium seat those of Standard ones, nobody the Owner's; only chats begun after their person pressed "I agree" to being read by those people
-(`teamRead` on the chat), never a local one's words, and each opening is listed for that person.
+**One team for each person.** Who is in a team can't make or join another: they leave first, or use another email address (`src/team-one.mjs`; asked when
+making, joining, coming in with a company's sign-in and bringing a deleted team back; two at the same moment are kept apart by a note in `teams.json`).
+
+**Premium (Admin), Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`; the code calls the admin `owner`. `mayRead` there is
+the one place that says who may look at whose work: the admin at everybody's; a Premium seat at Standard ones only while the admin's switch `premiumSees` is
+on (off at first); nobody at the admin's. Only cloud chats begun after their person said yes to those people (`teamRead` on the chat) and Messages from then on,
+never a chat on their computer, and nobody who has left; each opening is listed for that person. Every page asks through the same `entry`. Switching `premiumSees` on asks the Standard seats anew first.
+
+**Looking at a seat** (`src/team-view.mjs`, `public/seat-view.js`: `gfSeat.open(uid)`, `.leave()`, `.now()`). Every call from that view carries the header
+`x-coder-seat` with whose place it is. The header gives nothing: it takes away. `worker.js` refuses any call that has it (403, `place: "view"`) unless it is a
+`GET`, no live line, at one of `/team/<team>/person`, `read`, `talks`, `talk`, `talkfile`, `photo` or `logo`, for that same person; a new address is
+refused until it is listed in `seatPassOk`. Then the team is asked, every time, so nobody is let in by an old page. Looking marks nothing as read, wakes no
+computer and asks no AI. The first look of a sitting (ten minutes) is written in the team's activity. Vaults, connectors and settings have no address there.
+
+**Joining and setting up.** An invite's link opens one screen: who can view the work, and Join, which is the yes to it (`agree` with the join; when more people
+can look by then than the screen said, they are asked again). A team is paid for without a name; its admin is then asked once for name and logo (`setup`,
+`src/team-logo.mjs`: a PNG, JPEG or WebP of at most 200 KB, for the people in the team).
 
 **Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
 are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. Seats are paid for when somebody joins; fewer count from the next renewal.
-"Give more once" is a paid pack for one person and one month, inside the monthly most the Owner set for the team and for each person.
+"Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
 
-**What the team can use.** Owner's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
+**What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
 by address, plugins people install, Mates' computer use, voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
 a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person's own computer from their own files is out of the Worker's reach.
 
@@ -5130,9 +5154,11 @@ teams' one check (`memberNow`) and then the room's own: is this person in this c
 next `rev`; a page that was away asks for what came after the last one it has. Without a line the page asks every 8 seconds.
 
 **Signing in still counts.** An open line carries nothing after ten minutes: the page takes a new one, and so passes the teams' check again. When
-the Owner changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
+the admin changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
 
-**In the app nobody reads what they are not in**, the Owner included; there is no address for it. Someone added to a group sees what is written from then on.
+**Who reads what.** In Messages themselves, only the people in a chat; somebody added to a group sees what is written from then on. Looking at a seat (Teams,
+above) also shows that person's chats here, read only, through operations of the room that write nothing (`seat.chats`, `seat.chat`, `seat.file`): only what was
+written since they agreed, and for a Premium seat not a private chat with somebody they may not look at. Nobody writes here before they agreed.
 
 **Stored encrypted, not end-to-end** (`src/messages-seal.mjs`). The room and the Worker seal everything people write or put there before it is kept, and
 open it for the people in that chat. AES-256-GCM with a key for each team, made (HKDF-SHA256) from the secret `CODER_TOKEN_KEY`; each value has its own
@@ -5158,7 +5184,7 @@ of 1 MB, so any stretch can be asked for (`Range`).
 - **A search** opens messages one by one, at most 10,000 (or 8 MB) for one question; the page asks on from `next`.
 
 **@ calls the writer's own Mates only**, by the names they gave them; `@Coder` is only text. The Mate gets the message and those before it in its chain
-of replies (at most 20), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
+of replies (at most 20, and at most `askMax` characters: the start is left out and that is said; at most three Mates for one message), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
 chat. In that Mate chat, a Premium reader sees "Part of a private conversation" in place of the others' lines (`withoutLines`).
 
 | File | What it does |
@@ -5171,7 +5197,7 @@ chat. In that Mate chat, a Premium reader sees "Part of a private conversation" 
 | `src/messages-notify.mjs` | who is told of what; do not disturb |
 | `public/messages.js`, `public/messages.css` | the place, its list, the chat |
 
-Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs` (scripted answers, no AI call). The guide's part is in
+Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs`, `test/hunt-5-*.test.mjs` (every limit, and what was found on 2026-12-26; scripted answers, no AI call). The guide's part is in
 `docs.html` in a comment, to be shown when it is turned on.
 
 **What it costs in a month**, by Cloudflare's price pages read on 2026-12-25

@@ -74,7 +74,7 @@ for (const t of [old, now, nxt]) {
 // (Who asked for a switch of the open chat: written down in this run's own copies, never in the product.)
 if (wants("stay") && ONLY.length) {
   const put = (f, a, b) => { const t = readFileSync(f, "utf8"); if (t.search(a) < 0) throw new Error("the copy has no " + a); writeFileSync(f, t.replace(a, b)); };
-  put(join(now.pub, "coder.js"), /\n    navMark\((own)?\);\n    stopPoll\(\);\n    keepDraft\(S, id\);/, (m) => "\n    (window.__sw = window.__sw || []).push([Date.now(), id, String(new Error().stack).split('\\n').slice(2, 5).map((x) => x.trim().replace(/https:.*coder\\.js[^:]*/, '')).join(' < ')]);" + m);
+  put(join(now.pub, "coder.js"), /\n    stopPoll\(\);\n    keepDraft\(S, id\);/, (m) => "\n    (window.__sw = window.__sw || []).push([Date.now(), id, String(new Error().stack).split('\\n').slice(2, 5).map((x) => x.trim().replace(/https:.*coder\\.js[^:]*/, '')).join(' < ')]);" + m);
   put(join(now.pub, "coder.js"), /const op = String\(\(c && c\.op\) \|\| ''\);/, () => "const op = String((c && c.op) || ''); if (op !== 'auth' && op !== 'history') (window.__sw = window.__sw || []).push([Date.now(), 'app asks ' + op, String(a.chat || '')]);");
 }
 const git = (...a) => execFileSync("git", ["-C", proj, "-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" });

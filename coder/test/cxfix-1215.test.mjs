@@ -57,7 +57,7 @@ test("CX1 a command connector that exits at start: the end of what it printed is
 
 test("CX1 the runner pipes a command connector's error output, and the failure under 'Not working', in Manage and in /mcp, carries it", () => {
   const src = readFileSync(new URL("../container/local-mcp.mjs", import.meta.url), "utf8");
-  assert.match(src, /windowsHide: true, stdio: \["pipe", "pipe", "pipe"\] \}\);/);
+  assert.match(src, /windowsHide: true, [^\n]*stdio: \["pipe", "pipe", "pipe"\] \}\);/);
   assert.match(src, /if \(s\.error && s\.printed\) s\.error \+= "\\n\\nWhat it printed:\\n" \+ s\.printed;/);
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /detached: true, stdio: \["pipe", "pipe", "pipe"\] \};/);

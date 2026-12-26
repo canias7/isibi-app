@@ -12,16 +12,16 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const D = window.gofartherDesktop, PHONE = /GoFartherApp\//.test(navigator.userAgent), FROM = D ? 'desktop' : PHONE ? 'phone' : 'web';
   const WORDS = {
-    domain: 'Your company signed you in with an address outside the domains your team has proved. Ask your team’s owner.',
-    other: 'This company account is not the one your team knows you by. Ask your team’s owner to let the new one in.',
-    removed: 'You are not in this team any more. Ask your team’s owner to invite you again.',
-    invite: 'You are not in this team yet. Ask your team’s owner to invite you.',
-    seat: 'Your team has no free place, and one could not be added. Ask your team’s owner.',
-    full: 'Your team is full. Ask your team’s owner.',
-    unpaid: 'Your team is read only until its owner pays, so nobody new can join just now.',
+    domain: 'Your company signed you in with an address outside the domains your team has proved. Ask your team’s admin.',
+    other: 'This company account is not the one your team knows you by. Ask your team’s admin to let the new one in.',
+    removed: 'You are not in this team any more. Ask your team’s admin to invite you again.',
+    invite: 'You are not in this team yet. Ask your team’s admin to invite you.',
+    seat: 'Your team has no free place, and one could not be added. Ask your team’s admin.',
+    full: 'Your team is full. Ask your team’s admin.',
+    unpaid: 'Your team is read only until its admin pays, so nobody new can join just now.',
     ssooff: 'Company sign-in is switched off for this team. Use an email code instead.',
     gone: 'Company sign-in is switched off for this team. Use an email code instead.',
-    refused: 'Your company’s sign-in did not let you in. Try again, or ask your team’s owner.',
+    refused: 'Your company’s sign-in did not let you in. Try again, or ask your team’s admin.',
     failed: 'Sign-in didn’t finish. Try again.',
     test: 'The test didn’t finish. Check the values on your company’s side, then try again.',
     testdomain: 'It works, but the address it sent is outside the domains your team has proved. Check which email your company’s side sends.',
@@ -156,7 +156,7 @@
     sso_on_1: (e) => e.by + ' turned on company sign-in', sso_on_0: (e) => e.by + ' turned off company sign-in', sso_need_1: (e) => e.by + ' made everyone use company sign-in', sso_need_0: (e) => e.by + ' made company sign-in a choice', sso_join_1: (e) => e.by + ' let people join by themselves', sso_join_0: (e) => e.by + ' went back to invited people only',
     sso_gone: (e) => e.by + ' disconnected company sign-in', linked: (e) => e.to + ' signed in through the company for the first time', joined: (e) => e.to + ' joined through the company', mailed: (e) => e.to + ' signed in with an email code again', unlink: (e) => e.by + ' let a new company account in for ' + e.to,
     reset_ask: (e) => e.by + ' asked to turn off ' + e.to + '’s second step', reset_stop: (e) => e.to + '’s second step stays on' + (e.by && e.by !== e.to ? ' (' + e.by + ')' : ''), reset_done: (e) => e.to + '’s second step was turned off',
-    no_domain: (e) => 'Refused: ' + (e.d || 'an address') + ' is outside your domains', no_other: (e) => 'Refused: ' + e.d + ' came with another company account than ' + (e.to || 'before'), no_removed: (e) => 'Refused: ' + e.d + ' was removed from the team', no_invite: (e) => 'Refused: ' + e.d + ' was not invited', no_seat: (e) => 'Refused: no free seat for ' + e.d, no_full: (e) => 'Refused: the team is full, for ' + e.d,
+    no_domain: (e) => 'Refused: ' + (e.d || 'an address') + ' is outside your domains', no_other: (e) => 'Refused: ' + e.d + ' came with another company account than ' + (e.to || 'before'), no_removed: (e) => 'Refused: ' + e.d + ' was removed from the team', no_invite: (e) => 'Refused: ' + e.d + ' was not invited', no_seat: (e) => 'Refused: no free seat for ' + e.d, no_full: (e) => 'Refused: the team is full, for ' + e.d, no_unpaid: (e) => 'Refused: the team is read only, for ' + e.d,
   };
   const said = (e) => (EV[e.k] ? EV[e.k]({ ...e, by: e.by || 'Somebody', to: e.to || '' }) : 'Something changed');
 
@@ -223,7 +223,7 @@
     if (stop.place === 'sso') return show(n + ' uses company sign-in', '<p>Sign in through your company to open the team. It lasts 12 hours.</p><p class="ts-dm">Your Personal place stays open.</p>' + (st.wait ? '<p class="ts-dm" role="status">Finish in your browser, then come back here.</p>' : ''), (st.wait ? bt('s_again', 'I’m done', 'is-main') + bt('s_sso', 'Open it again') : bt('s_sso', 'Continue to your company', 'is-main')) + (personal() || bt('s_out', 'Sign out')), { stuck: true });
     if (stop.place !== 'mfa') return show(stop.place === 'personal' ? 'This is for your Personal place' : 'Company sign-in is off', '<p>' + esc(stop.error) + '</p>', (stop.place === 'personal' && window.gfTeam ? bt('s_team', 'Back to the team', 'is-main') + bt('s_out', 'Sign out') : bt('s_out', 'Sign out', 'is-main')) + (stop.place === 'personal' ? '' : personal()), { stuck: true });
     const t = TF();
-    if (!t || !tf) return show(n + ' asks for two-step sign-in', '<p>When you sign in, you also enter a code from an app on your phone. Set it up once to open the team.</p><p class="ts-dm">You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password. Your Personal place stays open.</p>', (t ? bt('s_tf', 'Set it up', 'is-main') : '<p class="ts-dm">Set it up under Settings, Profile.</p>') + (personal() || bt('s_out', 'Sign out')), { stuck: true });
+    if (!t || !tf) return show(n + ' asks for two-step sign-in', '<p>When you sign in, you also enter a code from an app on your phone. Set it up once to open the team.</p><p class="ts-dm">You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password. Your Personal place stays open.</p>', (t ? bt('s_tf', 'Set it up', 'is-main') : '<p class="ts-dm">Set it up under Settings, Two-step sign-in.</p>') + (personal() || bt('s_out', 'Sign out')), { stuck: true });
     show('Scan this with your authenticator app', '<img class="ts-qr" alt="The code to scan" src="' + esc(tf.qr) + '">' + copy('Or type this key', tf.secret) + '<label class="ts-lb">The 6-digit code it shows<input class="ts-in" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" value="' + esc(st.form.code || '') + '"></label>', bt('s_code', 'Turn on', 'is-main') + bt('s_nottf', 'Back'), { stuck: true });
   }
   VIEWS.stop = drawStop;

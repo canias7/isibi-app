@@ -293,14 +293,14 @@ test("EVP1 the form: what is typed stays through every redraw; a line that is no
 test("EVP2 a disk that can't be written: the save and the delete say so, and nothing typed is lost", skip, () => withBrowser(async (b) => {
   const { p, s, errors, close } = await open(b);
   await newEnv(p); await envFill(p, s, { vars: "A=1" });
-  mkdirSync(path.join(s.top, "local-envs.json.tmp")); // (a folder where the file is written: no write works)
+  mkdirSync(path.join(s.top, "local-envs.json.part")); // (a folder where the file is written: no write works)
   await p.click("#cdEnvSave");
   assert.ok(await until(async () => /could not be saved/.test(await p.textContent("#cdEnvDlg").catch(() => "")), 3000), "said");
   assert.equal(await p.inputValue("#cdEnvVars"), "A=1");
-  rmSync(path.join(s.top, "local-envs.json.tmp"), { recursive: true });
+  rmSync(path.join(s.top, "local-envs.json.part"), { recursive: true });
   await p.click("#cdEnvSave"); await p.waitForSelector("#cdEnvDlg", { state: "detached" });
   await p.click("#cdNlEnv"); await p.hover("[data-nl-env]"); await p.click("[data-nl-envgear]"); await p.click("#cdEnvDel");
-  mkdirSync(path.join(s.top, "local-envs.json.tmp"));
+  mkdirSync(path.join(s.top, "local-envs.json.part"));
   await p.click("#cdEnvDelYes");
   assert.ok(await until(async () => /could not be deleted/.test(await p.textContent("#cdEnvDlg").catch(() => "")), 3000), "said");
   assert.equal(s.envs.list().length, 1);

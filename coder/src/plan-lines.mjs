@@ -22,7 +22,7 @@ export async function lineStart(env, r, seconds, now = Date.now()) {
 /** A meeting booked before, about to be joined: "" or why it isn't now. */
 export async function lineDue(env, r, now = Date.now()) {
   if (plansMode(env) !== "on") return "";
-  const x = await usage(env, r.uid, "may", { free: freeHere(env, r.uid, r.email) }, now).catch(() => ({ ok: true }));
+  const x = await usage(env, r.uid, "due", { id: name(r.id), est: guess(r, 0), free: freeHere(env, r.uid, r.email) }, now).catch(() => ({ ok: true }));
   return x.ok ? "" : stopWords(x.stop);
 }
 /** What one that is over came to, in the billing unit. (A call abroad: its phone part isn't in the record's cost, so it is added here.) */

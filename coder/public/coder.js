@@ -83,6 +83,19 @@
     window.CoderTip = set;
     return set;
   })();
+  // ENTER, ESC, TAB AND THE ARROWS THAT PICK A WORD WHILE JAPANESE, CHINESE OR KOREAN IS TYPED are the keyboard's own (2026-12-26): a name was
+  // saved, a comment added and a search opened with the word half written. (Safari says so only with the key's number, 229.)
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', (e) => {
+    if ((e.isComposing || e.keyCode === 229) && /^(Enter|Escape|Tab|Arrow\w+)$/.test(e.key)) e.stopImmediatePropagation();
+  }, true);
+  // A FILE DROPPED BESIDE THE MESSAGE BOX (2026-12-26): the browser opened it in place of the page. It goes to the box on screen, or nowhere.
+  if (typeof window !== 'undefined' && window.addEventListener) for (const ev of ['dragover', 'drop']) window.addEventListener(ev, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files') || (e.target && e.target.matches && e.target.matches('input[type=file]'))) return;
+    e.preventDefault();
+    if (ev !== 'drop' || document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]')) return;
+    const box = [...document.querySelectorAll('#cdIn, #cdNlIn')].find((x) => x.offsetWidth > 0), form = box && box.closest('form');
+    if (form) form.dispatchEvent(new DragEvent('drop', { dataTransfer: e.dataTransfer, cancelable: true }));
+  });
   // (The system's "reduce motion": nothing glides.)
   const CALM = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   // A SHORTCUT'S LETTER (2026-12-22), the one the key types, whatever its place: on a French keyboard Ctrl+Z is where W is, and
@@ -123,42 +136,45 @@
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
     const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
-    ['', '/people', '/person', '/usage', '/shared', '/billing', '/settings', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
+    ['', '/people', '/person', '/usage', '/shared', '/billing', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
     PATHS.messages = '/messages'; // (the team's Messages: messages.js, 2026-12-25)
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
     PATHS.pconnectors = '/plugins/connectors';
-    // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
-    // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
-    // (THE DESKTOP APP HAS NO PROFILE HERE, owner 2026-12-19: it moved to the voice view's Profile panel; Settings opens on
-    // General there. The website keeps it.)
-    const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice); // (in the new layout, one-view.js, it is here again)
-    const SET_MENU = [
-      // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
-      ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
-      // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
-      // (THE NEW LAYOUT, on in the app since 2026-12-23, one-view.js: Permissions is here, as its sidebar has no More.)
-      ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity'], ['plan', 'Plan and usage', 'plan']]],
-      // (PLAN AND USAGE, 2026-12-25, plans.js: listed only once plans are switched on.)
-      // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
-      // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
-      // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
-      // (GitHub left Settings on 2026-12-13, owner: Code review and Auto-fix are on Plugins > Connectors > GitHub; /settings/github opens Connectors.)
-    ];
+    // THE SETTINGS SCREEN (2026-12-11; one list for the whole app since 2026-12-26, account.js): a full page in place of the app, its own list at
+    // the left on a computer, each page at /settings/<name>. A phone has the list as a page of its own (`set`). Each: name, address, the one it is under.
+    // (THE DESKTOP APP BEFORE THE NEW LAYOUT has the profile, two-step sign-in and the deletions in its voice view: 2026-12-19.)
+    const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
+    const SETS = {
+      set: ['Settings', '', ''], 'set-team': ['Team', 'team', 'set'], plan: ['Plan and usage', 'plan', 'set'], general: ['General', 'general', 'set'], help: ['Help', 'help', 'set'],
+      notifications: ['Notifications', 'notifications', 'general'], appearance: ['Appearance', 'appearance', 'general'], voice: ['Voice', 'voice', 'general'],
+      settings: ['Coder settings', 'coder', 'general'], activity: ['Activity', 'activity', 'settings'], 'mate-settings': ['Mate settings', 'mate', 'general'],
+      ...(NO_PROFILE ? {} : { profile: ['Edit profile', 'profile', ''], 'two-step': ['Two-step sign-in', 'two-step', 'general'], 'delete-account': ['Delete account', 'delete-account', 'general'] }),
+      report: ['Report a problem', 'report', 'help'],
+    };
     const SET_KEYS = {};
-    SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
-    // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': NO_PROFILE ? 'settings' : 'profile', ...(NO_PROFILE ? { '/settings/profile': 'settings' } : {}), '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
+    Object.keys(SETS).forEach((k) => { SET_KEYS[k] = SETS[k][0]; PATHS[k] = '/settings' + (SETS[k][1] ? '/' + SETS[k][1] : ''); });
+    PATHS['mate-settings'] = '/gloopy/settings'; // (drawn by Mate's own part of the page)
+    // (A team's own pages are Settings' too, under Team: team-pages.js.)
+    Object.entries({ team: 'Overview', 'team-people': 'People', 'team-person': 'People', 'team-usage': 'Usage by person', 'team-shared': 'Shared with the team', 'team-perms': 'Team permissions', 'team-security': 'Sign-in and security', 'team-log': 'Activity log', 'team-billing': 'Billing', 'team-you': 'You and this team' }).forEach(([k, n]) => { SET_KEYS[k] = n; });
+    Object.assign(PATHS, { 'team-perms': '/team/permissions', 'team-security': '/team/security', 'team-log': '/team/activity' });
+    const boss = () => { const m = window.gfTeam && window.gfTeam.mine && window.gfTeam.mine(); return !!m && !m.stop && m.role === 'owner'; };
+    const planOn = () => !!(window.gfPlan && window.gfPlan.on());
+    /** The settings page a page is under: where its arrow leads; '' leads out of Settings. */
+    const under = (k) => (SETS[k] ? SETS[k][2] : k === 'team-person' ? 'team-people' : !boss() ? (k === 'team-you' ? 'general' : 'team-you') : k === 'team-you' ? 'general' : /-(usage|billing)$/.test(k) && planOn() ? 'plan' : 'set-team');
+    // (The old addresses lead to their pages: /tools, /memory, /connectors, /permission-rules, /notifications, a team's Settings.)
+    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', ...(NO_PROFILE ? { '/settings/profile': 'general' } : {}), '/notifications': 'notifications', '/appearance': 'appearance', '/settings/mate': 'mate-settings', '/team/settings': 'team-security',
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
-    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h);
+    const isSet = (h) => Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
-    const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
-    const setHash = (h) => {
+    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (PATHS[h] || '/' + h);
+    // (`how`: 'up', a page under the one that shows, so its arrow is one step back; 'replace', in the place of the one that shows.)
+    const setHash = (h, how) => {
       const base = gl() ? '/gloopy' : '/';
       const want = h ? pathOf(h) : base;
       if (location.pathname === want) return;
-      try { if (h) history.pushState(null, '', want + location.search); else history[PH() ? 'replaceState' : 'pushState'](null, '', base + location.search); } catch (e) {}
+      try { if (h) history[how === 'replace' ? 'replaceState' : 'pushState'](how === 'up' ? { up: 1 } : null, '', want + location.search); else history[PH() ? 'replaceState' : 'pushState'](null, '', base + location.search); } catch (e) {}
     };
     const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
     // (A PHONE, 2026-12-25, phone-view.js: a page opened from the list closes to it, and is then not in the way back any more.)
@@ -174,12 +190,38 @@
       if (c.wrap.isConnected) c.wrap.remove();
       c.page.remove();
       if (c.set) setOpen(false);
-      if (!keepHash) { if (c.set) P.back(); else { setHash(''); if (PH()) PH().pageClosed(); } }
+      if (!keepHash) { if (c.set) P.back(); else gone(); } else if (!opening) ret = '';
     };
-    // ("‹ Back to app" and Escape: the chat or page the settings were opened from.)
+    // (A page opened from Settings, the plans say, closes to the settings page it was opened from.)
+    let ret = '', opening = false;
+    const gone = () => { if (ret) { const k = ret; ret = ''; return P.open(k, 'replace', true); } setHash(''); if (PH()) PH().pageClosed(); };
+    // SETTINGS OPEN FROM ANYWHERE (2026-12-26): Coder's part of the page draws them, Mate's own part its settings. The part they need shows while they
+    // are open; closing them, the person is back in the chat or on the page they came from.
+    const shows = () => { const a = document.getElementById('gfApp'); return a && a.hidden ? 'gloopy' : 'coder'; };
+    const put = (a) => { const was = opening; opening = true; try { return window.gfShow(a); } finally { opening = was; } };
+    P.open = (key, how, keep) => {
+      if (key === 'set' && !PH()) key = 'general';
+      if (!isSet(key)) { setHash(key, how); window.dispatchEvent(new CustomEvent('gf:route', { detail: key })); return; }
+      const need = key === 'mate-settings' ? 'gloopy' : 'coder', c = !!(P.cur && P.cur.set), was = c ? P.cur.hash : '';
+      if (!c && !keep) { P.agent = shows(); P.from = isSet(P.hash()) ? (P.agent === 'gloopy' ? '/gloopy' : '/') : location.pathname + location.search; }
+      setHash(key, how || (c && under(key) === was ? 'up' : ''));
+      if (shows() === need || !window.gfShow) { window.dispatchEvent(new CustomEvent('gf:route', { detail: key })); return; }
+      const first = put(need), at = document.createElement('div'); at.className = 'cd-sure'; at.innerHTML = '<div class="cd-sure-box"><p class="cd-set-fact" role="status">Loading…</p></div>'; P.mountSet(at, key); P.cur.wait = true;
+      // (Mates are not on for this account: nothing to set, so General.)
+      if (key === 'mate-settings' && window.GloopyView && window.GloopyView.there) Promise.resolve(window.GloopyView.there()).then((y) => { if (!y && P.cur && P.cur.wait && P.hash() === key) P.open('general', 'replace'); }, () => {});
+      if (first) return; // (it looks at the address itself, once it is ready)
+      window.dispatchEvent(new CustomEvent('gf:route', { detail: key }));
+    };
+    /** The arrow over a settings page: the page it is under, or out of Settings. */
+    P.up = () => {
+      const to = P.cur ? under(P.cur.hash) : ''; if (!to || (to === 'set' && !PH())) return P.back();
+      if (history.state && history.state.up) history.back(); else P.open(to, 'replace');
+    };
+    // (Out of Settings, by their arrow or Escape: the chat or page they were opened from.)
     P.back = () => {
-      const from = P.from || (gl() ? '/gloopy' : '/'); P.from = '';
+      const ag = P.agent, from = P.from || (gl() || ag === 'gloopy' ? '/gloopy' : '/'); P.from = P.agent = ''; ret = '';
       if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); P.under(c.where, false); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
+      if (ag && ag !== shows() && window.gfShow) put(ag);
       try { if (location.pathname + location.search !== from) history[PH() ? 'replaceState' : 'pushState'](null, '', from); } catch (e) {}
       const h = P.hash(); if (!h && PH()) PH().pageClosed(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); if (h === 'messages' && PH()) PH().pageClosed(true);
     };
@@ -200,16 +242,16 @@
       }
       P.appendNext = false;
       if (hash === 'tools') hash = 'permissions';
-      // (Gloopy's own settings are its window's: Coder's settings menu beside them listed pages that aren't Gloopy's. 2026-12-24.)
-      if (isSet(hash) && !wrap.classList.contains('cd-gset-wrap')) return P.mountSet(wrap, hash, close);
-      P.close(true);
+      if (isSet(hash)) return P.mountSet(wrap, hash, close);
+      const from = P.cur && P.cur.set ? P.cur.hash : ret;
+      P.close(true); ret = from;
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
-      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back">' + (PH() ? PH_BACK() : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat') + '</button></div>';
+      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back">' + (PH() ? PH_BACK() : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>' + (from ? 'Back' : 'Back to chat')) + '</button></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const where = host(); page.append(wrap); where.append(page);
       const cur = { wrap, page, hash, where, body: page, extra: [], close: close || (() => wrap.remove()) };
-      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); P.under(where, false); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); setHash(''); if (PH()) PH().pageClosed(); } });
+      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); P.under(where, false); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); gone(); } });
       cur.obs.observe(page, { childList: true });
       P.cur = cur; P.under(where, true);
       page.querySelector('.cd-page-back').onclick = () => P.close();
@@ -217,43 +259,58 @@
     };
     // (The sidebar gives way while the settings screen is open.)
     const setOpen = (on) => { document.body.classList.toggle('cd-set-open', on); ['gfSideWrap', 'gfScrim'].forEach((id) => { const x = document.getElementById(id); if (x) x.style.display = on ? 'none' : ''; }); };
-    const SET_BACK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+    const SV = (d, n, w) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+    const ARROW = SV('<path d="M15 5l-7 7 7 7"/>', 20, 2.2);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    /** The list at the left: Team for its admin, Plan and usage once plans are on, General, Help; Sign out at the bottom. */
+    const listed = (hash) => {
+      let on = hash; while (on && under(on) && under(on) !== 'set') on = under(on);
+      const I = window.gfAccount ? window.gfAccount.icon : () => '';
+      return [...(boss() ? [['set-team', 'team']] : []), ...(planOn() || hash === 'plan' ? [['plan', 'use']] : []), ['general', 'gear'], ['help', 'help']].map(([k, i]) => '<button type="button" class="cd-set-item' + (k === on ? ' on' : '') + '" data-set="' + k + '"' + (k === on ? ' aria-current="page"' : '') + '>' + I(i, 19) + '<span>' + esc(SET_KEYS[k]) + '</span></button>').join('') +
+        (NO_PROFILE ? '' : '<span class="cd-set-gap"></span><button type="button" class="cd-set-item" id="cdSetOut">' + I('out', 19) + '<span>Sign out</span></button>');
+    };
+    const relist = () => { const c = P.cur; if (!c || !c.set || PH()) return; const l = c.page.querySelector('.cd-set-list'), h = listed(c.hash); if (l && l._h !== h) { l._h = h; l.innerHTML = h; } };
     P.mountSet = (wrap, hash, close) => {
-      const wasSet = !!(P.cur && P.cur.set);
-      if (!wasSet) { const p = location.pathname; const k = Object.keys(PATHS).find((x) => PATHS[x] === p || (gl() && '/gloopy' + PATHS[x] === p)); P.from = k && isSet(k) || OLD[p] ? (gl() ? '/gloopy' : '/') : p + location.search; }
-      P.close(true);
-      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-      const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
-      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + (PH() ? PH_BACK() : SET_BACK + 'Back to app') + '</button>' +
-        SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.filter(([k]) => k !== 'plan' || k === hash || (window.gfPlan && window.gfPlan.on())).map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
-        '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
+      if (!(P.cur && P.cur.set) && !P.agent) { P.agent = shows(); const p = location.pathname; P.from = isSet(P.hash()) ? (P.agent === 'gloopy' ? '/gloopy' : '/') : p + location.search; }
+      const was = opening; opening = true; P.close(true); opening = was; ret = '';
+      const page = document.createElement('div'), up = under(hash); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
+      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><div class="cd-set-top"><button type="button" class="cd-set-back" aria-label="Back">' + (PH() ? PH_BACK() : ARROW) + '</button>' + (PH() ? '' : '<b>Settings</b>') + '</div>' + (PH() ? '' : '<div class="cd-set-list"></div>') + '</nav>' +
+        '<div class="cd-set-main"><div class="cd-set-hd">' + (up && up !== 'set' && !PH() ? '<button type="button" class="cd-set-up" aria-label="Back to ' + esc(SET_KEYS[up]) + '">' + ARROW + '</button>' : '') + '<h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1></div><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const body = page.querySelector('.cd-set-body'); body.append(wrap);
       const where = host(); where.append(page);
       setOpen(true);
       const cur = { wrap, page, hash, where, body, set: true, extra: [], close: close || (() => wrap.remove()) };
-      cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) P.back(); });
+      cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) { if (hash === 'report') P.up(); else P.back(); } });
       cur.obs.observe(body, { childList: true });
-      P.cur = cur; P.under(where, true);
-      page.querySelector('.cd-set-back').onclick = () => P.back();
-      page.querySelectorAll('[data-set]').forEach((b) => { b.onclick = () => { const k = b.dataset.set; if (k === hash) return; setHash(k); window.dispatchEvent(new CustomEvent('gf:route', { detail: k })); }; });
+      P.cur = cur; P.under(where, true); relist(); if (PH()) PH().lit(); // (the profile's tab, also at a reload)
+      page.querySelector('.cd-set-back').onclick = () => (PH() ? P.up() : P.back());
+      const u = page.querySelector('.cd-set-up'); if (u) u.onclick = () => P.up();
+      page.querySelector('.cd-set-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-set], #cdSetOut'); if (!b) return; if (b.id === 'cdSetOut') { b.disabled = true; b.lastChild.textContent = 'Signing out…'; if (window.gfSignOut) window.gfSignOut(); } else if (b.dataset.set !== hash) P.open(b.dataset.set); });
       setHash(hash);
     };
+    P.signsOut = !NO_PROFILE;
     P.setHash = setHash;
     P.paths = PATHS;
     // (The page the address names, as its key: /plugins/skills → skills, /gloopy/settings → settings; '' for a chat.)
     P.hash = () => {
-      const p = location.pathname.replace(/^\/gloopy(?=\/|$)/, '').replace(/\/+$/, '') || '/'; const k = Object.keys(PATHS).find((x) => PATHS[x] === p);
+      const own = location.pathname.replace(/\/+$/, ''), p = own.replace(/^\/gloopy(?=\/|$)/, '') || '/'; if (own === PATHS['mate-settings']) return 'mate-settings';
+      let k = Object.keys(PATHS).find((x) => PATHS[x] === p); const fix = (x) => { try { history.replaceState(history.state, '', PATHS[x] + location.search + location.hash); } catch (e) {} return x; };
+      if (k === 'set' && !PH()) return fix('general'); // (a computer has the list beside every page)
+      if (k && isSet(k) && own !== PATHS[k]) return fix(k); // (settings have one address, also from Mate's)
       if (k) return k;
       // (An old address: its section, and the address made the new one.)
-      if (OLD[p] && !gl()) { try { history.replaceState(history.state, '', PATHS[OLD[p]] + location.search); } catch (e) {} return OLD[p]; }
-      if (gl() && OLD[p]) return OLD[p] === 'profile' ? 'settings' : OLD[p] === 'pconnectors' ? 'connectors' : OLD[p];
+      if (OLD[p] && (!gl() || isSet(OLD[p]))) return fix(OLD[p]);
+      if (gl() && OLD[p]) return OLD[p] === 'pconnectors' ? 'connectors' : OLD[p];
       return '';
     };
     if (typeof window !== 'undefined') {
       window.CoderPage = P;
-      window.addEventListener('popstate', () => { const h = P.hash(); if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); });
+      window.addEventListener('popstate', () => { const h = P.hash(), was = !!(P.cur && P.cur.set); if (was && !isSet(h)) { P.close(true); P.from = P.agent = ''; } if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) { if (isSet(h)) P.open(h, '', !!P.from); else window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); } });
+      window.addEventListener('gf:settings', () => P.open('set')); // (the gear)
+      window.addEventListener('gf:notify', () => P.open('notifications'));
+      window.addEventListener('gf:plan', relist);
     }
     return P;
   })();
@@ -354,7 +411,7 @@
     next: 0,
     running: false,
     sending: false,
-    draft: (() => { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); return a.slice(0, 4000); } catch (e) { return ''; } })(), // the landing page's ask, kept
+    draft: (() => { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); return a.slice(0, 1000000); } catch (e) { return ''; } })(), // the landing page's ask, or a message kept when the session ended (all of it, 2026-12-26: it was cut at 4,000 characters), kept
     unsent: '',       // a message on its way, kept if the session ends meanwhile
     drafts: {},       // each chat's own message box (text, pictures, line comments) while another chat is open
     open: {},         // which command outputs are opened
@@ -831,7 +888,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -1002,7 +1059,7 @@
   async function retentionAsk(ret) {
     S.retentionAsking = true;
     const n = Number(ret.pending) || 0, span = KEEP_CHATS_WORDS[ret.keep] || (ret.keep + ' days');
-    const pick = await askChoice('Delete old chats?', 'Coder now deletes chats with no activity for ' + span.toLowerCase() + ' (you can change this in Settings, General, Keep chats for). ' + n + ' chat' + (n === 1 ? ' is' : 's are') + ' older than that and would be deleted, here and on this computer. Nothing is deleted until you choose.', 'Delete them', 'Keep them (set to Forever)');
+    const pick = await askChoice('Delete old chats?', 'Coder now deletes chats with no activity for ' + span.toLowerCase() + ' (you can change this in Settings, General, Coder settings, Keep chats for). ' + n + ' chat' + (n === 1 ? ' is' : 's are') + ' older than that and would be deleted, here and on this computer. Nothing is deleted until you choose.', 'Delete them', 'Keep them (set to Forever)');
     S.retentionAsking = false;
     // (Closed without a choice: asked again the next time Coder opens, never deleted meanwhile.)
     if (pick === null) { S.retentionLater = true; return; }
@@ -1187,14 +1244,14 @@
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV,
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
   const mateNow = (id) => (S.gloopys || []).find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null);
   const MV = GL && window.makeMateVoice && window.MateVoiceLogic ? window.makeMateVoice({ S, call, esc, root: () => document.getElementById('gfGloopyApp'), name: (g) => GL.nameOf(mateNow(g.id) || g), fig: (h, g) => GL.fig(h, GL.shapeOf(mateNow(g.id) || g)), ask: (...a) => GL.ask(...a), fresh: (g) => mateNow(g.id) || g,
     // (One user of the microphone at a time: a dictation, here or in Coder's box, and Coder's own voice, end first.)
-    quiet: async () => { try { if (voiceActive()) await voiceStop({}); const d = window.gfDictation; if (d && d.active()) await d.stop(); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
+    quiet: async () => { const soon = (x) => Promise.race([x, new Promise((ok) => setTimeout(ok, 1500))]); /* (its words may come later) */ try { if (voiceActive()) await soon(voiceStop({})); const d = window.gfDictation; if (d && d.active()) await soon(d.stop()); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
     // (A talk's last lines stay in the chat while a job runs, which is read again only at its end.)
     keep: (id, l) => { if (l.length && S.project && S.project.id === id) { S.events = [...(S.events || []), ...l]; draw(); } },
     look: () => { if (S.root && !S.root.hidden) draw(); },
@@ -1296,7 +1353,7 @@
   // A NAVIGATION THE PERSON MADE (2026-12-16): counted, so the chat the page opens by itself as it loads never replaces it (load).
   // (`own`: the page's or the voice's doing, not the person's. `navAt`: when they last went somewhere themself; nothing asked for
   // before then moves them. 2026-12-22.)
-  function navMark(own) { S.navSeq = (S.navSeq || 0) + 1; if (own !== true) S.navAt = Date.now(); }
+  function navMark(own) { if (!GLOOPY && S.nlPending && !S.nlPending.own) nlLeave(); S.navSeq = (S.navSeq || 0) + 1; if (own !== true) S.navAt = Date.now(); }
   // WHERE YOU ARE AND WHAT YOU TYPED, KEPT FOR A RELOAD OR A CRASH OF THIS PAGE (2026-12-22): it came back on the newest chat, with the
   // words typed in another chat gone or in that one's box. In this window only (sessionStorage), never a private chat.
   // (Mate too since 2026-12-25: each Mate's words are back in its box; which one opens is Mate's own, gf_gloopy_last.)
@@ -1306,9 +1363,10 @@
     if (PANE || !S.who || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
     const priv = (id) => !!id && (isPrivateId(id) || (id === NEW_BOX && !!S.nlPrivate)), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
     if (S.phase === 'chat' && (!at || priv(at))) return;
-    const box = (d) => (String(d.draft || '').trim() ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
+    const box = (d) => (String(d.draft || '').trim() || (d.pastes || []).length ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
     for (const [id, d] of Object.entries(S.drafts || {})) { const b = priv(id) || !d ? null : box(d); if (b) boxes[id] = b; }
-    const here = (S.phase === 'pick' && S.nlPrivate) || priv(S.draftOf) ? null : box(S);
+    const n = S.nlPending; // (its first message is on its way: a page loaded again before it went has it back in the box)
+    const here = (S.phase === 'pick' && S.nlPrivate) || (n && n.private) || priv(S.draftOf) ? null : box(n ? { draft: [n.text, ...n.queue.map((q) => q.text), S.draft].filter((x) => String(x || '').trim()).join('\n\n'), pastes: S.pastes } : S);
     const t = JSON.stringify({ who: S.who, at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes });
     if (t === placeWas || t.length > PLACE_MAX) return;
     try { sessionStorage.setItem(PLACE_KEY, t); placeWas = t; } catch (e) { /* not kept */ }
@@ -1327,8 +1385,8 @@
     navMark(own);
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
     // that chat's. openProject's `seq`, and send's "chat still loading" that went by S.opening.)
-    S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.sendAfterOpen = null;
-    sureCloseAll(); S.lpr = null;
+    S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; mateBack(); S.sendAfterOpen = null;
+    sureCloseAll(); S.lpr = null; renameLeave();
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
     stopPoll(); keepDraft(S, NEW_BOX); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; sideShut(own); draw();
@@ -1472,7 +1530,7 @@
     e.preventDefault();
     let w = window;
     try { if (PANE && window.parent && window.parent !== window && window.parent.location.origin === location.origin) w = window.parent; } catch (er) { w = window; }
-    w.dispatchEvent(new w.CustomEvent('gf:route', { detail: 'settings' }));
+    w.CoderPage.open('set');
   });
   // (Ctrl+T hides or shows the task list, as the reference app's does. Batch 8 T5.)
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && KEY(e) === 't' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && todoToggle()) e.preventDefault(); });
@@ -1816,7 +1874,10 @@
             '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
           : !read ? '' : '<p class="cd-list-none" id="cdPgEmpty">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + '<p class="cd-list-none cd-pg-none" id="cdPgNone" hidden></p>' + sharedHtml());
       showFound();
-      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
+      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => {
+        const at = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)), some = (l) => Array.isArray(l) && l.length > 0;
+        if (window.GFShare) window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = at && all.find((x) => x.id === at.id); if (p && (!!p.public !== !!s.public || some(p.sharedWith) !== some(s.people))) { p.public = s.public; p.sharedWith = s.people; if (s.link) p.link = s.link; paint(); } } });
+      }));
       // (On the list itself: a card outlives a redraw, so its own listener would be added again at each.)
       body.onclick = (e) => {
         const c = e.target.closest('.cd-pgc');
@@ -2099,7 +2160,7 @@
       let r = { status: 200 };
       if (how.how === 'local') lcStop(id, how, true);
       else if (how.how === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: how.pageId, on: true }) }).catch(() => null);
-      else if (how.how === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }).catch(() => null); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+      else if (how.how === 'goal') { r = await goalAsk(id, { clear: true }).catch(() => null); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
       else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(how.how === 'wake' ? { stopWake: true } : { cancel: how.cronId }) }).catch(() => null);
       if (!r || r.status !== 200) ctErr = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'That could not be stopped.';
       ctAsk = ''; ctBusy = '';
@@ -2947,16 +3008,20 @@
     }
     await load();
   }
+  // GENERAL'S PAGES (one long page until 2026-12-26): Notifications, Appearance and Voice each on their own, everything only Coder has in Coder settings.
   async function showSettings(part) {
-    const r = await call('/settings');
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
+    const at = part || 'settings', name = PAGE.setKeys[at] || 'Settings', only = (k) => at === k, coder = only('settings');
+    const r = coder ? await call('/settings') : { status: 200, data: {} };
+    if (PAGE.hash() !== at) return; // (another page was opened meanwhile)
+    if (r.status !== 200) { const x = setSection(name, 'cd-settings'); x.box.innerHTML = '<p class="cd-set-fact" role="alert">' + esc((r.data && r.data.error) || 'Settings could not be opened.') + '</p>'; return PAGE.mount(x.wrap, at, x.close); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
-    const nst = await notifyLoad();
+    const nst = only('notifications') ? await notifyLoad() : null;
+    if (PAGE.hash() !== at) return;
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
-    wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', name); box.dataset.part = at; wireVoiceSet(box);
+    wrap.append(box); PAGE.mount(wrap, at, () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -2988,7 +3053,7 @@
       return saving;
     };
     const opt = (v, label, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>';
-    let advOpen = S.setAdv === true; S.setAdv = false;
+    const toHooks = coder && S.setAdv === true; let advOpen = toHooks; if (coder) S.setAdv = false;
     // THE SANDBOX'S SWITCHES (2026-12-05), the same as /sandbox's Mode and Overrides, for the open chat's folder: in the
     // desktop app only. On Windows they are shown and cannot be turned on. Each saves through the chat's runner.
     const sbxNot = DESKTOP_LOCAL ? sbxNotHere() : '';
@@ -3051,12 +3116,13 @@
       const typed = was && /^(INPUT|TEXTAREA)$/.test(was.tagName) && was.type !== 'checkbox' && was.id !== 'cdSetHooks' && was.value !== was.defaultValue ? was.value : null;
       // (And what is marked in it, 2026-12-25: a number marked to be typed over had the new one put before it, 25 over 100 made 25100.)
       const marked = was && /^(INPUT|TEXTAREA)$/.test(was.tagName) && was.type !== 'checkbox' && was.value && String(getSelection()) === was.value;
-      box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
+      box.innerHTML = '<div class="cd-sure-title">' + esc(name) + '</div>' +
+        (only('notifications') ? '<div class="cd-set-genpart">' + notifyRowsHTML(nst) + '</div>' : only('appearance') ? '<div class="cd-set-genpart">' + (appearRowsHTML() || '<p class="cd-set-fact">The colours are set in the command center’s own Settings.</p>') + '</div>'
+          : only('voice') ? '<div class="cd-set-genpart">' + voiceSetHTML() + vmodeSetHTML() + '</div>' :
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         '<div class="cd-set-genpart">' +
         // (FILES OUTSIDE YOUR FOLDERS moved to the Permissions page, Special permissions, 2026-12-15.)
-        (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         // KEEP CHATS FOR (owner-approved, 2026-12-19): chats with no activity for this long are deleted, on the server and on
         // this computer; 30 days by default. src/coder-retention.mjs.
         '<div class="cd-set-head">Chats</div>' +
@@ -3093,7 +3159,7 @@
         // (REFUSE INSTEAD OF ASKING is gone, the owner 2026-12-15: the Permissions page decides what asks. Reading from network
         // drives moved to Permissions, Folders.)
         '<div class="cd-set-head">Permissions</div>' +
-        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (' + (window.gfOne ? 'in this menu' : 'in the sidebar, under More') + ').</p>' +
+        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (in the sidebar, under More).</p>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
@@ -3129,7 +3195,6 @@
           '<select id="cdSetInsFiles" aria-label="Project instructions">' + [['or', 'CODER.md, or AGENTS.md when there is none (default)'], ['and', 'CODER.md and AGENTS.md'], ['only', 'CODER.md only']].map(([v, l]) => opt(v, l, insShort(prefs.instructionFiles) === v)).join('') + '</select></label>' +
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
-        voiceSetHTML() +
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in the reference app's settings.
         '<div class="cd-set-head">Hooks</div>' +
@@ -3137,11 +3202,11 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        deskAppSetHTML() + vmodeSetHTML() + rcSettingsHTML() + '</div>' +
+        deskAppSetHTML() + rcSettingsHTML() + '<div class="cd-set-head">History</div><div class="cd-set-row"><span><b>Activity</b><br>What ran in your chats, day by day.</span><button type="button" class="cd-set-mini" id="cdSetActivity">Open</button></div>' + '</div>') +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
-      const $ = (id) => box.querySelector('#' + id);
+      const $ = (id) => box.querySelector('#' + id), on = (id) => $(id) || {}; // (each page has some of the rows)
       setCards(box.querySelector('.cd-set-genpart'));
       if (nst) notifyWire(box, nst, paint);
       const now = wasId ? $(wasId) : null;
@@ -3151,32 +3216,34 @@
         if (marked) now.select();
       }
       if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); if (window.gfOne) window.gfOne.setLook({ theme: e.currentTarget.value }); paint(); };
-      $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
+      on('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
+      if ($('cdSetActivity')) $('cdSetActivity').onclick = () => PAGE.open('activity');
+      if (coder && window.gfOne) window.gfOne.profile(box, 'wipe'); // ("Delete data on this computer")
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
-      $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
+      on('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       deskAppSetWire(box, paint);
       vmodeSetWire(box, paint);
       rcSettingsWire(box, paint);
-      $('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
-      $('cdSetCheckin').onchange = (e) => save('checkinMin', Number(e.currentTarget.value));
-      $('cdSetPageWatch').onchange = (e) => save('pageWatchHours', Number(e.currentTarget.value));
-      $('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
-      $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
-      $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
+      on('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
+      on('cdSetCheckin').onchange = (e) => save('checkinMin', Number(e.currentTarget.value));
+      on('cdSetPageWatch').onchange = (e) => save('pageWatchHours', Number(e.currentTarget.value));
+      on('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
+      on('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
+      on('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       if ($('cdSetPlugSync')) $('cdSetPlugSync').onchange = (e) => plugSyncSet({ all: e.currentTarget.checked });
       box.querySelectorAll('[data-plug-sync]').forEach((b) => { b.onchange = () => plugSyncSet({ name: b.dataset.plugSync, on: b.checked }); });
       if ($('cdSetStyle')) $('cdSetStyle').onchange = async (e) => { const v = e.currentTarget.value; osv = { ...(osv || {}), busy: true }; paint(); const r = await styleCall(osvChat, v); if (r.ok) { osv = r; note = 'Saved for this folder. Coder uses it from your next message.'; err = ''; } else { osv = { ...(osv || {}), busy: false }; err = r.why || 'Not saved. Try again.'; note = ''; } paint(); };
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
       if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
-      $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
-      $('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
-      $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
-      $('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
-      $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
-      $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
-      $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
-      $('cdSetOwnNet').onchange = (e) => save('ownNetAsk', e.currentTarget.checked);
-      $('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
+      on('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
+      on('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
+      on('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
+      on('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
+      on('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
+      on('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
+      on('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
+      on('cdSetOwnNet').onchange = (e) => save('ownNetAsk', e.currentTarget.checked);
+      on('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
         // (A SHORTER TIME ASKS FIRST, 2026-12-22: it deleted the older chats the moment it was picked, and on Windows the arrow
         // keys pick each choice on the way to the next.)
         if (v !== 'forever' && (was === 'forever' || Number(v) < Number(was))) {
@@ -3185,11 +3252,11 @@
           if (!yes) { if (el.isConnected) { el.value = was; el.focus(); } return; }
         }
         await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
-      $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
-      $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
-      $('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
-      $('cdSetMcpTokens').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('mcpOutputTokens', n >= 1000 ? Math.min(n, 1000000) : 25000); };
-      $('cdSetSkillDesc').onchange =(e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
+      on('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
+      on('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
+      on('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
+      on('cdSetMcpTokens').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('mcpOutputTokens', n >= 1000 ? Math.min(n, 1000000) : 25000); };
+      on('cdSetSkillDesc').onchange =(e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
@@ -3197,6 +3264,8 @@
     // Commands window, so the page opened scrolled past its first sections.)
     // (The page itself takes the focus, without scrolling: left in the chat's box behind it, Esc and typing went there.)
     box.tabIndex = -1; box.style.outline = 'none'; box.focus({ preventScroll: true });
+    if (toHooks) { const h = box.querySelector('#cdSetHooks'); h.scrollIntoView({ block: 'center' }); h.focus(); }
+    if (!coder) return;
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
@@ -3218,20 +3287,23 @@
   const SET_PROVIDER = { email: 'Email', google: 'Google', github: 'GitHub', apple: 'Apple' };
   // CHANGE PHOTO AND EDIT NAME (owner, 2026-12-12): the avatar and name come from window.gfProfile (public/profile.js), the
   // one source the sidebar footer uses too; both change at once, before the account answers, and go back on an error.
-  async function showProfile() {
-    if (!ghKnown() || ghStale()) await ghEnsure().catch(() => {});
-    const { wrap, box, close } = setSection('Profile', 'cd-set-profile');
+  // (Its parts, each a page of its own since 2026-12-26: `profile`, `two-step`, `delete-account`.)
+  async function showProfile(part) {
+    const at = part || 'profile', who0 = at === 'profile';
+    if (who0) if (!ghKnown() || ghStale()) await ghEnsure().catch(() => {});
+    if (PAGE.hash() !== at) return;
+    const { wrap, box, close } = setSection(PAGE.setKeys[at], 'cd-set-profile');
     const P = window.gfProfile;
-    const onProf = () => { if (!wrap.isConnected) { removeEventListener('gf-profile', onProf); return; } if (!editing) paint(); else paintWho(); };
+    const onProf = () => { if (!wrap.isConnected) { removeEventListener('gf-profile', onProf); return; } if (!who0) return; if (!editing) paint(); else paintWho(); };
     addEventListener('gf-profile', onProf);
-    PAGE.mount(wrap, 'profile', () => { removeEventListener('gf-profile', onProf); close(); });
+    PAGE.mount(wrap, at, () => { removeEventListener('gf-profile', onProf); close(); });
     const A = window.Auth || {};
     const mail = (A.email && A.email()) || '';
     const signName = (A.name && A.name()) || mail.split('@')[0] || mail;
     const who = () => (P ? P.get() : { name: signName, photoUrl: '', letter: (signName[0] || mail[0] || '?').toUpperCase(), email: mail });
     const prov = (A.provider && A.provider()) || '';
     const gh = S.github && S.github.connected ? S.github.login || '' : null;
-    let out = false, editing = false, err = '', busy = '';
+    let editing = false, err = '', busy = '';
     // DELETE ACCOUNT ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the same steps, DELETE typed in first.
     const del = { open: false, busy: false, err: '', el: document.createElement('div') };
     del.el.className = 'cd-set-del'; del.el.id = 'cdSetDel';
@@ -3255,8 +3327,6 @@
         note(''); del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
       };
     };
-    // (The phone app has no page with these at its foot, and the stores want them inside it.)
-    const lawRow = () => { if (window.gfPhone) box.insertAdjacentHTML('beforeend', '<div class="cd-set-card cd-set-rows" id="cdSetLaw"><div class="cd-set-kv"><span>Privacy Policy</span><a class="cd-set-mini" href="/privacy" target="_blank" rel="noopener">Open</a></div><div class="cd-set-kv"><span>Terms of Service</span><a class="cd-set-mini" href="/terms" target="_blank" rel="noopener">Open</a></div></div>'); };
     // TWO-FACTOR ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the desktop app's row, words and steps
     // (one-view.js tfBody); auth.js asks the server, which does every check.
     const tf = { open: false, busy: false, err: '', now: null, setup: null, el: document.createElement('div') };
@@ -3277,7 +3347,7 @@
     };
     const tfDraw = (focus) => {
       const n = tf.now, on = !!(n && n.on);
-      tf.el.innerHTML = '<div class="cd-set-kv"><span>Two-factor' + (n && !n.error ? ' <b>' + (on ? 'On' : 'Off') + '</b>' : '') + '</span><button type="button" class="cd-set-mini" id="cdSetTfOpen" aria-expanded="' + tf.open + '"' + (tf.busy ? ' disabled' : '') + '>' + (tf.open ? 'Close' : on ? 'Turn off' : 'Turn on') + '</button></div>' +
+      tf.el.innerHTML = '<div class="cd-set-kv"><span>Two-step sign-in' + (n && !n.error ? ' <b>' + (on ? 'On' : 'Off') + '</b>' : '') + '</span><button type="button" class="cd-set-mini" id="cdSetTfOpen" aria-expanded="' + tf.open + '"' + (tf.busy ? ' disabled' : '') + '>' + (tf.open ? 'Close' : on ? 'Turn off' : 'Turn on') + '</button></div>' +
         (tf.open ? '<div class="cd-set-delbox">' + tfBody() + '</div>' : '');
       const g = (id) => tf.el.querySelector('#' + id), i = g('cdSetTfIn');
       if (i && focus) i.focus();
@@ -3306,18 +3376,20 @@
     };
     const tfLook = async () => { tf.now = await TFA.status().catch(() => ({ error: tfOops })); };
     const acct = document.createElement('div'); acct.className = 'cd-set-card cd-set-rows cd-set-acct';
-    const deleteRow = () => {
-      if (!del.el.firstChild) { deleteDraw(); if (TFA) { tfDraw(); acct.append(tf.el); tfLook().then(() => { tfDraw(); tfStart(); }); } acct.append(del.el); }
-      lawRow(); box.append(acct);
+    const rows = () => {
+      if (window.gfOne) return window.gfOne.profile(box, at === 'two-step' ? 'tf' : 'del'); // (the new layout: the app does them, one-view.js)
+      if (at === 'two-step') { if (!TFA) { acct.innerHTML = '<p class="cd-set-fact">This isn’t available here.</p>'; } else { tfDraw(); acct.append(tf.el); tfLook().then(() => { tfDraw(); tfStart(); }); } }
+      else { deleteDraw(); acct.append(del.el); }
+      box.append(acct);
     };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
       const rm = box.querySelector('#cdSetPhotoRm'); if (rm) rm.hidden = !who().photoUrl;
     };
-    // (The plan in use, once the server said; while there are none: free.)
-    const planName = () => (window.gfPlan && window.gfPlan.name && window.gfPlan.name()) || 'Free while testing';
-    const planTold = () => { if (!box.isConnected) return window.removeEventListener('gf:plan', planTold); const b = box.querySelector('#cdSetPlan'); if (b) b.textContent = planName(); };
+    // (The plan in use, once the server said; with none sold, no such row.)
+    const planName = () => (window.gfPlan && window.gfPlan.on() && window.gfPlan.name && window.gfPlan.name()) || '';
+    const planTold = () => { if (!box.isConnected) return window.removeEventListener('gf:plan', planTold); const b = box.querySelector('#cdSetPlan'); if (b) { b.textContent = planName(); b.parentNode.hidden = !planName(); } };
     window.addEventListener('gf:plan', planTold);
     const paint = () => {
       const w = who();
@@ -3336,12 +3408,8 @@
         '<div class="cd-set-card cd-set-rows">' +
           '<div class="cd-set-kv"><span>Signed in with</span><b id="cdSetProv">' + esc(SET_PROVIDER[prov] || 'Email') + '</b></div>' +
           '<div class="cd-set-kv"><span>GitHub</span>' + (gh !== null ? '<b class="cd-set-ok" id="cdSetGhLogin">Connected as ' + esc(gh) + '</b>' : '<b class="cd-set-no" id="cdSetGhLogin">Not connected</b>') + '</div>' +
-          '<div class="cd-set-kv"><span>Plan</span><b id="cdSetPlan">' + esc(planName()) + '</b></div>' +
-        '</div>' +
-        '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
-      if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
-      else if (!window.gofartherDesktop) deleteRow();
-      box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
+          '<div class="cd-set-kv"' + (planName() ? '' : ' hidden') + '><span>Plan</span><b id="cdSetPlan">' + esc(planName()) + '</b></div>' +
+        '</div>';
       if (!P) return;
       const $q = (id) => box.querySelector('#' + id);
       if ($q('cdSetNameEd')) $q('cdSetNameEd').onclick = () => { editing = true; err = ''; paint(); const i = $q('cdSetNameIn'); i.focus(); i.select(); };
@@ -3373,6 +3441,7 @@
         if (wrap.isConnected) paint();
       };
     };
+    if (!who0) return rows();
     paint();
     if (P) P.load();
   }
@@ -3945,7 +4014,7 @@
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
-    const TEAM_OFF = '<span class="pgx-st pgx-off">Turned off by your team’s owner</span>'; // (2026-12-25)
+    const TEAM_OFF = '<span class="pgx-st pgx-off">Turned off by your team’s admin</span>'; // (2026-12-25)
     const statusCell = (c) => c.teamOff ? TEAM_OFF : c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
       : c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
       : c.status === 'ok' ? '<span class="cx-ok" data-tip="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '')
@@ -4392,14 +4461,17 @@
   // NOTIFICATIONS, A SECTION OF GENERAL (owner's design "1", 2026-12-13): no page of their own any more. Anything that opened
   // the Notifications page opens General. Three rows: on for this computer (with Send a test), when a job finishes, when
   // Coder needs you. The same settings and calls as the old page (/push, /push/settings, /push/test, this device's push).
-  function showNotifications() { return GLOOPY ? showGloopySettings() : showSettings(); }
+  // (Who tells: Coder, or both once the account has Mates.)
+  const notifyWho = () => { const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); return (t && !t.hidden) || (window.gfOne && S.gloopyThere) ? 'Go Farther' : 'Coder'; };
   async function notifyLoad() {
     const r = await call('/push').catch(() => null);
-    if (!r || r.status !== 200 || !r.data) return { who: GLOOPY ? 'Mate' : 'Coder', info: null, sub: null, note: '' };
+    if (!r || r.status !== 200 || !r.data) return { who: notifyWho(), info: null, sub: null, note: '' };
     // (THE PHONE APP, 2026-12-25: its own switch, only when notifications are set up for it.)
-    if (window.gfPhone) { const set = await window.gfPhone.push.ready(r.data); return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: null, note: '', phone: set ? await window.gfPhone.push.state() : null }; }
-    return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: await deviceSub().catch(() => null), note: '' };
+    if (window.gfPhone) { const set = await window.gfPhone.push.ready(r.data); return { who: notifyWho(), info: r.data, sub: null, note: '', phone: set ? await window.gfPhone.push.state() : null }; }
+    return { who: notifyWho(), info: r.data, sub: await deviceSub().catch(() => null), note: '' };
   }
+  /** On or off here, as Settings' row says it: true, false, or null when it can't be read. */
+  if (!GLOOPY) window.gfNotifyOn = async () => { const st = await notifyLoad(); if (!st.info) return null; return window.gfPhone ? (st.phone ? !!st.phone.on : null) : DESKTOP_APP && 'Notification' in window ? Notification.permission === 'granted' && localNotifyOn() : !!st.sub; };
   const NOTIFY_SW = (id, on, off, name) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (name ? ' aria-label="' + esc(name) + '"' : '') + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
   function notifyRowsHTML(st) {
     const who = st.who, info = st.info;
@@ -4524,16 +4596,22 @@
   const GSET_RULE_HINTS = { ask: 'Mate stops and asks you when a step fits one of these.', allow: 'Mate goes ahead without asking when a step fits one of these.', deny: 'Mate never takes a step that fits one of these. Never always wins.', handoff: 'Mate leaves a step that fits one of these to you.', when_asked: 'Mate takes a step that fits one of these only when your own message asks for it.' };
   const GSET_RULE_EXAMPLES = { ask: 'buy anything over $50', allow: 'read pages on news sites', deny: 'delete anything in my email', handoff: 'pay for something', when_asked: 'post on social media' };
   const gsetWhen = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  async function showGloopySettings() {
+  // (`into`: only its Permissions part, at the foot of the Permissions page of several Mates: watching each run, and your own rules.)
+  async function showGloopySettings(into) {
     const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
-    if (!S.project && !H) return;
+    // (With no Mate made yet the account's own settings are still there: asked for as the first one's. 2026-12-26.)
+    if (!S.project && !H && !into && !(typeof GLS === 'function' && GLS())) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
     const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
     // (THIS COMPUTER, 2026-12-24: the folders of the Gloopys here, and going on with the window closed. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
     const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || k !== 'computer') : here ? GSET_PAGES.filter(([k]) => ['files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
-    if (!PAGES.length) { note(((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.'); return; }
+    if (into && !(acct && into.isConnected)) return;
+    if (!into && window.CoderPage && window.CoderPage.hash() !== 'mate-settings') return;
+    // (Its Permissions are the sidebar's, once there are several Mates.)
+    if (!into && typeof GLS === 'function' && GLS() && !S.glOff) PAGES.splice(0, PAGES.length, ...PAGES.filter(([k]) => k !== 'perms'));
+    if (!PAGES.length) { const w = ((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.', f = !into && window.CoderPage && window.CoderPage.cur && window.CoderPage.cur.wait ? document.querySelector('.cd-set-body .cd-set-fact, .cd-sure .cd-set-fact') : null; if (f) f.textContent = w; else note(w); return; }
     const st = {
       perms: (acct && pr.data.permissions) || {}, permList: (acct && pr.data.list) || [], permModes: (acct && pr.data.modes) || ['ask', 'allow', 'deny'],
       ...(({ data: r = {} }, { data: s = {} }, { data: o = {} }) => ({ rules: r.rules || [], ruleModes: r.modes || [], ruleWords: r.words || {}, ruleMax: r.max || 20, sites: s.sites || [], siteModes: s.modes || [], siteWords: s.words || {}, siteMax: s.max || 50, options: o.options || { monitor: true } }))(...(acct ? [rr, sr, or] : [{}, {}, {}])),
@@ -4556,13 +4634,14 @@
         tab: 'logins', card: { nick: '', hint: '', name: '', postal: '', def: false, forget: false }, ct: {} },
     };
     if (!PAGES.some(([k]) => k === st.page) || (H && S.gsetPage === 'here')) st.page = PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : PAGES[0][0];
+    if (into) st.page = 'rules';
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-gset-wrap';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-gset'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Mate’s settings'); wireVoiceSet(box);
-    wrap.append(box); if (window.CoderPage) window.CoderPage.mount(wrap, 'settings', () => close()); else document.body.append(wrap);
+    wrap.append(box); if (into) { wrap.className = 'cd-gset-in'; box.removeAttribute('role'); box.removeAttribute('aria-modal'); into.append(wrap); } else if (window.CoderPage) window.CoderPage.mount(wrap, 'mate-settings', () => close()); else document.body.append(wrap);
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !st.edit) close(); };
-    document.addEventListener('keydown', key);
-    wrap.onclick = (e) => { if (e.target === wrap) close(); };
+    if (!into) document.addEventListener('keydown', key);
+    wrap.onclick = (e) => { if (e.target === wrap && !into) close(); };
     const opts = (modes, words, cur) => modes.map((m) => '<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' + esc(words[m] || m) + '</option>').join('');
     // THE VAULT (owner, 2026-11-12: "do all 5 make sure you do similar frontend compare to grok bot"; Grok Bot's Settings
     // → Vault): New item (a login, or logins brought over from a password manager's export), Search Vault, the logins
@@ -4722,14 +4801,17 @@
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
         : st.page === 'phone' ? '<h2 class="cd-gset-pt">' + window.gfPhoneTools.title + '</h2><div class="gls-set"></div>'
         : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
+        : st.page === 'rules' ? sec.watch() + sec.rules()
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
-      box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + (window.gfPlan && window.gfPlan.on() ? '<button type="button" class="cd-gset-navb" data-pl="usage">' + GSET_ICON('<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/>') + '<span>Plan and usage</span></button>' : '') + '</nav>' +
+      if (into) box.innerHTML = '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>';
+      else box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
       { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own && st.page === 'phone') window.gfPhoneTools.settings(own, call); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
       // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
       { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.msp-purchases'), c = box.querySelector('.msp-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
+      if (!same) { const m = box.closest('.cd-set-main'), g = box.closest('.cd-set-page'); if (m) m.scrollTop = 0; if (g) g.scrollTop = 0; } // (in Settings the page itself scrolls)
       // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
       { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
@@ -5270,7 +5352,7 @@
     if (ghOwn) await Promise.resolve().then(() => DESKTOP_LOCAL.removeWorktree(id)).catch(() => null);
     if (rcIsOn(id)) rcToggle(id, false); // (Remote Control: a removed chat leaves the phone too.)
     S.projects = S.projects.filter((p) => p.id !== id);
-    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.attach = []; S.pastes = []; S.draftOf = null; return coderChats().length ? openProject(coderChats()[0].id) : showPicker('new'); }
+    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.attach = []; S.pastes = []; S.draftOf = null; const next = coderChats().find((x) => !x.archived && !x.empty && !x.removing); return next ? openProject(next.id) : showPicker('new'); } // (Never an archived one: 2026-12-26.)
     delete S.drafts[id]; if (S.draftOf === id) S.draftOf = null;
     draw();
   }
@@ -5297,6 +5379,8 @@
   }
 
   // A MESSAGE THAT COULD NOT GO OUT, in the reference app's words: "Connection lost" (nothing answered) or "Server error".
+  /** The comments on changes one message takes: the server reads no more (commentsText). */
+  const COMMENTS_MAX = 20;
   function sendFailText(r, back) {
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
@@ -5305,7 +5389,7 @@
     if (r.status === 507 && own) return own + tail;
     // (What the server said, when it is written for people: a code, a failure's own text or bare lower-case words are not.)
     if (r.status >= 500) return (/^[A-Z][^{}<>]*$/.test(own) && !/\b[45]\d\d\b|\w(?:Error|Exception)\b|HTTP/.test(own) ? own.replace(/([^.!?…])$/, '$1.') : 'Something went wrong on our side. Wait a moment, then send your message again.') + tail;
-    return (own || 'The message was not sent.') + tail;
+    return (own ? own[0].toUpperCase() + own.slice(1).replace(/([^.!?…])$/, '$1.') : 'The message was not sent.') + tail;
   }
 
   // THE MESSAGE BEING WORKED ON, AFTER A RELOAD (the frontend audit of 2026-11-24: reloading while Coder set up or worked lost
@@ -5357,11 +5441,16 @@
     if (last && last.text === text && Number(last.at || 0) >= at - 2000) return events;
     return events.concat([{ type: 'user', text, at, local: true, ...(a.text.length >= 4000 ? { cut: true } : {}), ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
-  async function openProject(id, own) {
+  /** A name being typed in the chat's bar when another chat or New chat is opened: saved, as with any click away. The box went along to the next chat. */
+  function renameLeave() { if (!S.renaming) return; const i = S.root && S.root.querySelector('#cdTitleIn'), id = S.project && S.project.id; S.renaming = false; if (i && id) saveChatTitle(id, i.value); }
+  // (`known`: a chat just made, and what the server would answer of it: it is not asked for again. 2026-12-26.)
+  async function openProject(id, own, known) {
     navMark(own);
+    // (One held for another chat is not this one's: back in that chat's box.)
+    if (S.sendAfterOpen && S.sendAfterOpen.id !== id) { mateBack(); S.sendAfterOpen = null; }
     stopPoll();
     keepDraft(S, id);
-    sureCloseAll();
+    sureCloseAll(); renameLeave();
     // (SPLIT VIEW, 2026-12-15: a chat already showing in the other pane gets that pane's focus instead: splitElsewhere.)
     if (!GLOOPY && splitElsewhere(id)) return;
     // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
@@ -5382,7 +5471,7 @@
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)
     if (!GLOOPY && splitPeer()) { await splitTake(id); if (seq !== S.openSeq) return; splitBoxTake(id); }
-    const r = await call('/projects/' + encodeURIComponent(id));
+    const r = known ? { status: 200, data: known } : await call('/projects/' + encodeURIComponent(id));
     // (Another chat was clicked meanwhile: this late answer is dropped, so a quick switch never shows the chat clicked before.
     // The frontend audit of 2026-11-24.)
     if (seq !== S.openSeq) return;
@@ -5390,8 +5479,7 @@
     S.chatSched = null; S.bgAsk = ''; loadChatSched(id); if (!GLOOPY) setTimeout(() => { if (S.project && S.project.id === id) bgFinishedNow(); }, 0);
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
-    if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
-    if (r.status !== 200 || !r.data || !r.data.project) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.openBefore = !!(r.data && r.data.before); S.error = S.openBefore ? '' : (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    if (r.status !== 200 || !r.data || !r.data.project) { mateBack(); S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.openBefore = !!(r.data && r.data.before); S.error = S.openBefore ? '' : (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
     // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
     if (DESKTOP_LOCAL && !GLOOPY && r.data && r.data.project && r.data.project.where === 'local') {
@@ -5411,7 +5499,7 @@
       if (REMOTE_SHOWN && IN_PHONE_APP && !localHere(S.project)) rcpAutoOpen(id).catch(() => {});
       // (Its title and saved conversation to its runner, when that is running: peerMetaGive.)
       if (localHere(S.project)) peerMetaGive(S.project, S.localMsgs);
-      localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
+      (known ? Promise.resolve() : localAttach(id)).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; afterSend(after); } });
       // (ITS "Sandboxed" MARK, from how the folder's sandbox is set now: sbxOpen.)
       if (!GLOOPY) sbxOpen(S.project, false).catch(() => {});
       // (Its skills as they are now, from its runner when it is running: refreshChatSkills.)
@@ -5422,7 +5510,32 @@
     draw(true);
     // A turn still running: its own steps come from the machine, after the saved ones.
     if (S.running) { S.next = 0; startPoll(); }
-    if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); }
+    if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; afterSend(after); }
+  }
+
+  /** The message held while its chat was read goes now, and those behind it wait for it as they do while it works. */
+  async function afterSend(a) {
+    if (!a.mate) return send(a.text, a.opts);
+    const id = a.id, box = { draft: S.draft, pastes: S.pastes, pics: S.pics };
+    Object.assign(S, { draft: '', pastes: [], pics: a.mate.pics });
+    const going = send(a.text, a.opts); Object.assign(S, box); draw();
+    for (const q of a.mate.queue) if (S.project && S.project.id === id) await send(q.text, { line: true });
+    return going;
+  }
+  /** A Mate's chat that could not be read, or was left before it was: what was sent to it is in its box again. */
+  function mateBack() {
+    const a = S.sendAfterOpen; if (!a || !a.mate) return;
+    const b = nlJoin(a.mate, S.draftOf === a.id ? nlBox() : { draft: '', pastes: [], pics: [], attach: [], ...(S.drafts[a.id] || {}) });
+    if (S.draftOf === a.id) Object.assign(S, b); else S.drafts[a.id] = { comments: [], ...b };
+  }
+  const mateShown = () => GLOOPY && S.phase === 'chat' && !S.project && !!(S.sendAfterOpen && S.sendAfterOpen.mate && S.opening === S.sendAfterOpen.id);
+  /** `f` with the page looking as that Mate's chat will once the message is on its way. */
+  function mateView(f) {
+    const { id, mate: m } = S.sendAfterOpen, look = { opening: '', sending: true, sendingFor: id, running: false, queue: m.queue.map((q, i) => ({ qid: 'w' + i, text: q.text })), project: { status: 'idle', ...((S.gloopys || []).find((g) => g.id === id) || {}), id },
+      events: [{ type: 'user', text: m.text, at: m.at, local: true, stay: true, ...(m.pics.length ? { images: m.pics.length, thumbs: m.pics.map((x) => x.url) } : {}) }] };
+    const was = {}; for (const k of Object.keys(look)) was[k] = S[k];
+    Object.assign(S, look);
+    try { return f(); } finally { Object.assign(S, was); }
   }
 
   // ── A MESSAGE, THEN FOLLOWING THE WORK ────────────────────────────────────
@@ -5461,6 +5574,7 @@
   async function send(text, opts) {
     if (S.glOff) return GL.offSay();
     text = String(text || '').trim();
+    if (nlShown()) return nlQueue(text);
     if (askLockPid()) return;
     bangHintGone();
     // (THE /agents VIEW CLOSES when the next message or command is sent: live test 2026-12-02, it stayed open over the chat.)
@@ -5491,6 +5605,7 @@
     if (!GLOOPY && text) S.rewindAfter = false;
     if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); showSetTools(); return; }
     if (!GLOOPY && pageCmd(text)) return;
+    { const long = GLOOPY ? '' : cmdTooLong(text); if (long) { S.error = long; return draw(); } } // (kept in the box)
     // /rename [name], THE REFERENCE APP'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
     // is renamed at once (no AI call); alone, the name box opens in the top bar, as Rename in its menu does.
     if (!GLOOPY && /^\/rename(?:\s|$)/i.test(text)) { boxEmpty(); renameCmd(text.replace(/^\/rename\s*/i, '')); return; }
@@ -5554,7 +5669,7 @@
     // WHILE CODER'S JOB RUNS, A MESSAGE TYPED IN THE BOX IS QUEUED AND THE CARD STAYS (live bug, 2026-12-01: "thanks" + Enter
     // answered the card as "Denied: thanks"). the reference app: "Type a message and press Enter while the reference app is working. the reference app
     // queues the message instead of interrupting the turn" (interactive mode); the card is answered only on the card.
-    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
+    { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w && text.length > 2000) { S.error = 'An answer to a card can be up to 2,000 characters. This one has ' + text.length.toLocaleString('en-US') + '.'; return draw(); } if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
     if (/^!\s*\S/.test(text)) rememberShell(text);
     // COMMENTS ON THE CHANGES go with the message; the server writes them in.
     const comments = S.comments.map((c) => ({ file: c.file, line: c.line, quote: c.quote, text: c.text }));
@@ -5564,6 +5679,15 @@
     // ENTER IN A CHAT STILL LOADING (live test, 2026-11-16: a new chat's first message, typed while the chat was being opened
     // just after its repository was picked, was dropped and stayed in the box): it goes out once the chat has loaded.
     if (!S.project && S.opening && text && !GLOOPY) { S.sendAfterOpen = { id: S.opening, text, opts }; S.draft = text; return; }
+    // (TO A MATE WHOSE CHAT IS STILL BEING READ, 2026-12-26: nothing happened at all. It shows at once with the working dots, and goes as the
+    // chat has come; the next ones wait behind it. mateView.)
+    if (GLOOPY && !S.project && S.opening && (text || pics.length)) {
+      const w = S.sendAfterOpen, m = { text: text || '(see the picture)', pics, attach: [] };
+      if (w && w.mate) { if (pics.length) { S.error = 'Mate is still working: send pictures once it is done.'; return draw(); } w.mate.queue.push(m); }
+      else S.sendAfterOpen = { id: S.opening, text, opts, mate: { ...m, at: Date.now(), queue: [] } };
+      boxEmpty(); S.pics = [];
+      return draw(true);
+    }
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (the reference app, 2026-12-02).
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
     if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
@@ -5592,7 +5716,7 @@
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
       S.queueSending = true; S.queueText = text; S.error = '';
       // (What is typed meanwhile stays: only the words that went are taken out of the box.)
-      const was = S.draft || '', sentOut = () => { if ((S.draft || '') === was) boxEmpty(); };
+      const line = !!(opts && opts.line), was = S.draft || '', sentOut = () => { if (!line && (S.draft || '') === was) boxEmpty(); }; // (`line`: it did not come from the box)
       const nextOne = () => { const x = S.sendNext; S.sendNext = null; if (x && S.project && S.project.id === x.id && S.draft === x.draft) send(x.text, x.opts); };
       const id = S.project.id;
       // (Its own id, so the same message is never started twice: 2026-11-15.)
@@ -5613,11 +5737,12 @@
       if (q.status === 200 && q.data && q.data.reload && q.data.project) { sentOut(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
       if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { sentOut(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
-      S.sendNext = null; if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
+      S.sendNext = null; if (line) S.draft = [text, S.draft].filter(Boolean).join('\n'); else if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
       S.error = lost(sendFailText(q, false));
       return draw();
     }
     if (GLOOPY) desktopRouteKick();
+    const lines = S.comments;
     S.comments = []; S.pics = []; S.attach = []; S.mention = null;
     // Your message hands Gloopy's browser back to it (its machine does so as the turn starts).
     if (S.web && S.web.control) S.web.control = false;
@@ -5631,7 +5756,7 @@
     // The owner's own command (shell mode) is shown as the machine will show it: "! " and the command.
     const shellText = /^!/.test(text) && !pics.length && !comments.length && text.replace(/^!\s*/, '') ? '! ' + text.replace(/^!\s*/, '') : '';
     S.replyTo = null;
-    S.events.push({ ...(replyTo ? { reply: { who: replyTo.who, text: replyTo.text } } : {}), type: 'user', text: shellText || text || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture)' : '(comments on the changes)'), ...(shellText ? { shell: true } : {}), at: Date.now(), local: true, ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: f.id, name: f.name, size: f.size })) } : {}) });
+    S.events.push({ ...(replyTo ? { reply: { who: replyTo.who, text: replyTo.text } } : {}), type: 'user', text: shellText || text || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture)' : '(comments on the changes)'), ...(shellText ? { shell: true } : {}), ...(!GLOOPY && S.nlPending ? { at: S.nlPending.at, stay: true } : { at: Date.now() }), local: true, ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: f.id, name: f.name, size: f.size })) } : {}) });
     draw(true);
     // A START THAT ENDS WHILE THE MESSAGE IS STILL BEING SENT (live test, 2026-11-15: a new chat's first message took the
     // machine's setup; the job was lost and freed with an error, but the page showed "…" until the chat was opened again):
@@ -5650,7 +5775,9 @@
     // box changes: a failed message goes back into its own chat's kept draft, with the error shown when that chat is opened.
     if (!S.project || S.project.id !== sent.id) {
       if (r.status !== 200) {
-        S.drafts[sent.id] = { draft: text, pics, comments };
+        // (Its files too, and what was typed there since stays, 2026-12-26: both were lost.)
+        const had = S.drafts[sent.id] || {}, since = String(had.draft || '');
+        S.drafts[sent.id] = { draft: since.trim() && since.trim() !== text ? text + '\n\n' + since : text, pics: [...pics, ...(had.pics || [])].slice(0, 4), comments: [...lines, ...(had.comments || [])], attach: [...att, ...(had.attach || [])], pastes: had.pastes || [] };
         S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true);
       } else if (r.data && r.data.project) {
         S.projects = (S.projects || []).map((p) => (p.id === sent.id ? { ...p, ...r.data.project, empty: false } : p));
@@ -5662,7 +5789,9 @@
     if (closed.length && S.project) S.project = { ...S.project, parked: null, waiting: null };
     if (r.status !== 200) {
       S.events = S.events.slice(0, base).concat(closed);
-      S.draft = text; S.pics = pics; S.attach = att; if (replyTo) S.replyTo = replyTo;
+      // (What was typed or added while it was on its way stays, and the comments on the changes come back too, 2026-12-26: they were lost.)
+      const since = String(S.draft || '');
+      S.draft = since.trim() && since.trim() !== text ? text + '\n\n' + since : text; S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; S.comments = [...lines, ...S.comments]; if (replyTo) S.replyTo = replyTo;
       S.error = lost(sendFailText(r, true));
       // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
@@ -5957,6 +6086,7 @@
     draw();
   }
   async function stop() {
+    if (nlShown()) return nlStop();
     if (!S.project || S.stopping) return;
     if (!GLOOPY && S.project.where === 'local') { if (localHere(S.project) && S.running) return localStop(false, STOP_HERE); return; }
     S.rewindAfter = false;
@@ -6024,15 +6154,32 @@
     const keep = (html) => '\u0000' + (links.push(html) - 1) + '\u0000';
     // (2026-12-18: NUL marks where a link or `code` was set aside, so the text's own NULs are dropped and a bare address
     // stops at one: "https://example.com/api`v2`" keeps its `v2`.)
+    // (`code` FIRST, 2026-12-26: a link written inside `code` was drawn as a link, and `code` as a link's words kept its marks.)
+    // (A LINK'S ADDRESS, 2026-12-26: one with ( ) in it was cut at the first ), and a bare one took the quote mark, the > or the full stop
+    // of another alphabet after it along, so it opened the wrong page. `addr` gives such an ending back to the words.)
+    const bold = (t) => t.replace(/\*\*(?=[^\s*])((?:[^*\n]|\*(?!\*(?!\*)))+)\*\*(?!\*)/g, '<b>$1</b>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    const a = (u, words) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + words + '</a>');
+    const addr = (m) => {
+      const cut = m.search(/&(?:quot|lt|gt);|[。，、；！？）】」』》“”]/);
+      let n = cut < 0 ? m.length : cut, open = m.slice(0, n).split('(').length - m.slice(0, n).split(')').length;
+      for (;; n--) {
+        const c = m[n - 1];
+        if (c === ';' && m.startsWith('&#39;', n - 5)) n -= 4;
+        else if (c === ')' && open < 0) open++;
+        else if (!'.,:!?\''.includes(c) && (c !== ';' || m.startsWith('&amp;', n - 5))) break;
+      }
+      const u = m.slice(0, n);
+      return /:\/\/[^\s/]/.test(u) ? a(u, u) + m.slice(u.length) : m;
+    };
     let h = esc(String(s == null ? '' : s).replace(/\u0000/g, ''))
-      .replace(/\[\[(\d{1,2})\]\]\((https:\/\/[^\s)]+)\)/g, (_, n, u) => keep('<a class="cd-cite" href="' + u + '" target="_blank" rel="noopener">' + n + '</a>'))
-      .replace(/!?\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s)]*)?)\)/g, (_, txt, u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>'))
       .replace(/(``+) ?([^\n]*?[^`\n]) ?\1(?!`)/g, (_, q, c) => keep('<code>' + c + '</code>'))
       .replace(/`([^`\n]+)`/g, (_, c) => keep('<code>' + c + '</code>'))
-      .replace(/(https:\/\/[^\s<*\u0000]+[^\s<.,;:!?)*\u0000])/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
+      .replace(/\[\[(\d{1,2})\]\]\((https:\/\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])+)\)/g, (_, n, u) => keep('<a class="cd-cite" href="' + u + '" target="_blank" rel="noopener">' + n + '</a>'))
+      .replace(/!?\[([^\]\n]{1,200})\]\((https:\/\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/(?:\([^\s()\u0000]*\)|[^\s)\u0000])*)?)(?: +&quot;[^\n]*?&quot;)?\)/g, (_, txt, u) => a(u, bold(txt)))
+      .replace(/https:\/\/[^\s<*\u0000]+/g, addr)
       // (Your own computer's pages too, http://localhost:3000. 2026-12-22.)
-      .replace(/(http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s<*\u0000]*[^\s<.,;:!?)*\u0000]|\/)?)(?![\w-]|[.:]\w)/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
-      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?![\w-]|[.:]\w)(?:\/[^\s<*\u0000]*)?/g, addr);
+    h = bold(h)
       // (*italic*, _italic_ and ~~struck~~, 2026-12-22: they showed with their marks. Never inside a word or a sum, 2*3*4.)
       .replace(/(^|[^\w*])\*(?=\S)([^*\n]*[^*\s])\*(?![\w*])/g, '$1<i>$2</i>')
       .replace(/(^|[\s(])_(?=[^\s_])([^_\n]*[^_\s])_(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
@@ -6071,7 +6218,8 @@
     // is cut into words, table, words in one pass, with no call into itself (many tiny tables once overflowed the stack),
     // and a table shows at most 200 rows, then "… N more rows", as in the reference app.
     const pieces = [];
-    for (const block of String(text).trim().split(/\n{2,}/)) {
+    // (The first line keeps its step in, 2026-12-26: after a code block inside a list, the second item was drawn inside the first.)
+    for (const block of String(text).replace(/^(?:[^\S\n]*\n)+/, '').trimEnd().split(/\n{2,}/)) {
       const lines = block.split('\n');
       let from = 0, k = 0;
       while (k < lines.length) {
@@ -6123,7 +6271,7 @@
         subDone();
         if (!k) { items[items.length - 1] += '<br>' + inline(l.trim()); continue; }
         if (k !== kind) { if (items.length) list(kind, items, from); kind = k; items = []; from = k === 'ol' ? parseInt(num.exec(l)[1], 10) : 1; }
-        if (!items.length) base = inOf(l);
+        base = items.length ? Math.min(base, inOf(l)) : inOf(l);
         items.push(inline(todo(l.replace(k === 'ol' ? num : bullet, ''))));
       }
       subDone();
@@ -8068,7 +8216,7 @@
     return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Mate' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
       // (A LOCAL CHAT'S OWN, 2026-12-22: every message, command and "!" command that waits, the same grey line. Before, only the
       // "!" commands showed: a message typed while Coder works left the box and was nowhere until Coder read it.)
-      (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
+      (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting(), ...nlWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
   }
   // EVERYTHING QUEUED GOES TO CODER NOW (Ctrl+Enter): its running command moves to the background, or the job stops and what
   // waits goes out next (the Worker's /queue {now}).
@@ -9025,9 +9173,8 @@
         '<button type="button" class="gf-nav" id="cdSideMemory"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.memory + 'Memory</button>' +
         // (MORE, a small menu after the other items, owner 2026-12-17: "there will be a more ... thing there like a dropdown
         // thing, and put it there, permissions, not in settings". Only Permissions in it for now; SIDE_MORE takes more later.)
-        (window.gfOne ? '' : '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
-          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>') +
-        '');
+        '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
+          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
     // listeners stay.)
@@ -9366,11 +9513,14 @@
       const fr = new FileReader();
       img.onload = () => {
         const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        let type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        let url = c.toDataURL(type, 0.85);
-        if (url.length > 1_900_000) { type = 'image/jpeg'; url = c.toDataURL(type, 0.7); }
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+        // (What is see-through stays so. A JPEG has no see-through parts: they came out black, a dark logo with them, so white is put behind.)
+        const clear = () => { const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return true; return false; };
+        let type = file.type === 'image/png' || (/webp|gif/.test(file.type) && clear()) ? 'image/png' : 'image/jpeg';
+        const jpeg = (q) => { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+        let url = type === 'image/jpeg' ? jpeg(0.85) : c.toDataURL(type);
+        if (url.length > 1_900_000) { type = 'image/jpeg'; url = jpeg(0.7); }
         done(url.length > 1_990_000 ? { error: 'size' } : { type, url, data: url.split(',')[1] });
       };
       img.onerror = () => done({ error: 'decode' });
@@ -9386,30 +9536,37 @@
   const sizeWords = (n) => { n = Math.max(0, Number(n) || 0); return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n < 1024 ? n + ' B' : n < 10240 ? (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB' : Math.round(n / 1024) + ' KB'; };
   const readB64 = (f) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
   async function addFiles(files) {
+    // (THE CHAT THE FILES WERE ATTACHED IN, R3: with another chat opened while they are read, they all land in their own chat's
+    // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft. It was asked again for
+    // each file, so the second of several went to the chat opened meanwhile.)
+    const owner = S.draftOf || null, chat = S.phase === 'pick' ? null : S.project, here = () => (S.draftOf || null) === owner;
+    const kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+    const has = () => (here() ? S.attach : kept() && kept().attach) || [];
+    const box = (fn) => { if (here()) S.attach = fn(S.attach || []); else if (kept()) kept().attach = fn(kept().attach || []); };
+    const note_ = (t) => { if (here()) note(t); };
     for (const f of files) {
-      if ((S.attach || []).length >= 20) { note('At most 20 files with one message.'); break; }
-      if (f.size > 25 * 1048576) { note(f.name + ' is over 25 MB.'); continue; }
+      if (!here() && !kept()) break;
+      if (has().length >= 20) { note_('At most 20 files with one message.'); break; }
+      if (f.size > 25 * 1048576) { note_(f.name + ' is over 25 MB.'); continue; }
       // (Mate keeps 300 MB in all: more than that at once would push out the first ones before the message is sent.)
-      if (GLOOPY && S.project && S.project.where !== 'local' && (S.attach || []).reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note('Files with one message can be 300 MB together.'); break; }
+      // (And what goes to this computer's Coder travels in one piece: about 380 MB of files could not, and it said Coder had stopped.)
+      if ((GLOOPY || !chat || chat.where === 'local') && has().reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note_('Files with one message can be 300 MB together.'); break; }
       const chip = { name: f.name, size: f.size, up: true };
-      // (THE CHAT THE FILE WAS ATTACHED IN, R3: a file still being read when another chat is opened lands in its own chat's
-      // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft.)
-      const owner = S.draftOf || null;
-      const box = (fn) => { if ((S.draftOf || null) === owner) S.attach = fn(S.attach || []); else if (owner && S.drafts && S.drafts[owner]) S.drafts[owner].attach = fn(S.drafts[owner].attach || []); };
-      S.attach = [...(S.attach || []), chip]; draw();
+      box((a) => [...a, chip]); draw();
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
-      if (!S.project || S.project.where === 'local') {
+      // (NEW CHAT: `chat` is none then, see above. A file picked there went to the chat open before.)
+      if (!chat || chat.where === 'local') {
         const data = await readB64(f);
         box((a) => a.filter((x) => x !== chip));
-        if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
+        if (data === null) note_(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
         draw(); continue;
       }
       const peekData = f.size <= 10 * 1048576 ? await readB64(f) : null;
       const pages = peekData ? peekRemember(f, peekData, f.type) : 0;
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files', { method: 'PUT', raw: f });
+      const r = await call('/projects/' + encodeURIComponent(chat.id) + '/files', { method: 'PUT', raw: f });
       box((a) => a.filter((x) => x !== chip));
-      if (r.status !== 200 || !r.data || !r.data.file) note((r.data && r.data.error) || f.name + ' could not be attached.');
+      if (r.status !== 200 || !r.data || !r.data.file) note_((r.data && r.data.error) || f.name + ' could not be attached.');
       else { if (peekData) peekRemember(r.data.file, peekData, f.type); box((a) => [...a, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size, type: f.type, ...(pages ? { pages } : {}) }]); }
       draw();
     }
@@ -9575,10 +9732,11 @@
     // audit M-d-14. Only PNG, JPEG, WebP and GIF are shown to Coder as pictures.)
     // (The new-chat box takes files too, read here for the chat it starts: 2026-12-12.)
     if (S.project || !GLOOPY) { const docs = [...files].filter((f) => !/^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (docs.length) addFiles(docs); }
+    const owner = S.draftOf || null; // (once, for all of them: asked again for each, the second picture went to a chat opened meanwhile)
     for (const f of [...files].filter((f) => (GLOOPY ? /^image\//.test(f.type) : /^image\/(png|jpeg|webp|gif)$/.test(f.type)))) {
       // (THE CHAT THE PICTURE WAS PUT IN, 2026-12-22, as addFiles does for a file: one still being made smaller when another chat is
       // opened lands in its own chat's box. It went into the box on screen, to be sent to the wrong chat.)
-      const owner = S.draftOf || null, here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
+      const here = () => (S.draftOf || null) === owner, kept = () => (owner && S.drafts && S.drafts[owner]) || null;
       const n = here() ? S.pics.length : kept() ? (kept().pics || []).length : 4;
       if (n >= 4) { if (here()) note('At most 4 pictures a message.'); break; }
       const p = await shrink(f);
@@ -10346,7 +10504,7 @@
   function mcpSplitCommand(line) {
     const m = /^\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))([\s\S]*)$/.exec(String(line || ''));
     if (!m) return { command: '', argsLine: '' };
-    return { command: m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2] !== undefined ? m[2] : m[3], argsLine: m[4].trim() };
+    return { command: m[1] !== undefined ? m[1].replace(/\\"/g, '"') : m[2] !== undefined ? m[2] : m[3], argsLine: m[4].trim() };
   }
   /** A local connector's name when none is typed: the address's host, or the command's package or program. Letters, digits, - and _. */
   function mcpGuessName(kind, value) {
@@ -10640,7 +10798,7 @@
       if (!g) return;
       close();
       const w = g.dataset.helpGo;
-      if (w === 'tools') showSetTools(); else if (w === 'settings') showSettings(); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
+      if (w === 'tools') showSetTools(); else if (w === 'settings') PAGE.open('set'); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
     });
     const host = document.getElementById('gfApp') || document.body;
     host.append(wrap);
@@ -10960,18 +11118,36 @@
     if (d && d.state === 'met') return 'No goal set. Achieved earlier: ' + d.condition + '\n' + goalAge(Number(d.ms) || 0) + ' · ' + (Number(d.turns) || 0) + ' turns · ' + (Number(d.tokens) || 0).toLocaleString('en-US') + ' tokens';
     return 'No goal set';
   }
+  // (Set, replaced or cleared while a local chat's turn runs: that turn is told too, so it checks the goal as it is now.)
+  async function goalAsk(id, body) {
+    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify(body) });
+    const g = r && r.status === 200 && r.data && r.data.project ? r.data.project.goal : undefined;
+    if (g !== undefined && /^local-/.test(id) && (LT.has(id) || (S.running && S.project && S.project.id === id))) await ltCall(id, 'POST', '/rules', { goal: g ? { condition: g.condition, at: g.at } : null }).catch(() => null);
+    return r;
+  }
+  /** A typed command whose words are over what it can take, said (they stay in the box), or ''. */
+  function cmdTooLong(t) {
+    const m = /^\/([\w-]+)\s+([\s\S]+)$/.exec(t), c = m ? m[1].toLowerCase() : '', n = m ? m[2].trim().length : 0;
+    if (ownShadows().has(c)) return '';
+    const max = c === 'goal' ? GOAL_MAX : c === 'loop' || c === 'proactive' ? 3000 : LOCAL_TURN_CMDS.test(t) ? 2000 : 0;
+    return max && n > max ? (c === 'goal' ? 'A goal condition' : 'What follows /' + c) + ' can be up to ' + max.toLocaleString('en-US') + ' characters (this one has ' + n.toLocaleString('en-US') + ').' : '';
+  }
   async function goalCmd(arg) {
     if (!S.project) return;
     const id = S.project.id, a = arg.trim();
     if (!a) return note(goalStatusText(S.project));
     if (GOAL_CLEAR.includes(a.toLowerCase())) {
-      const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) });
+      const r = await goalAsk(id, { clear: true });
       if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be cleared.');
       if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
       return note(r.data.cleared ? 'Goal cleared: ' + r.data.cleared : 'No goal set');
     }
+    // (A goal that was not taken is back in the box, 2026-12-26: a long one had to be written again.)
+    const back = () => { if (S.project && S.project.id === id && !String(S.draft || '').trim()) S.draft = '/goal ' + a; };
+    if (a.length > GOAL_MAX) back();
     if (a.length > GOAL_MAX) return note('A goal condition can be up to 4,000 characters (this one has ' + a.length.toLocaleString('en-US') + ').');
-    const r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ condition: a }) });
+    const r = await goalAsk(id, { condition: a });
+    if (r.status !== 200) back();
     if (r.status !== 200) return note((r.data && r.data.error) || 'The goal could not be set.');
     if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
@@ -11019,6 +11195,7 @@
     if (c === '/compact' || c === '/subtask' || c === '/fork' || c === '/btw' || c === '/autocompact' || c === '/model' || c === '/effort') { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn, #cdNlIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     // (On the new-chat screen, the command goes as that screen's message: nlSend. 2026-12-06. On the website and the phone too:
     // it went to send(), with no chat to take it, and was lost. 2026-12-24.)
+    if (nlShown()) return nlQueue(c);
     if (S.phase === 'pick' && !GLOOPY) { S.draft = ''; return nlSend(c); }
     S.draft = ''; draw(); send(c);
   }
@@ -11196,6 +11373,8 @@
       : p.chat ? (i === 0 || !list[i - 1].chat ? '<div class="cd-mention-h" role="presentation">Chats on this computer</div>' : '') + '<button type="button" class="cd-mention-i cd-mention-ag cd-mention-chat' + (i === sel ? ' on' : '') + '" data-mchat="' + esc(p.chat) + '" role="option"><b>' + esc(p.title) + '</b><em>' + (p.busy ? 'busy' : 'idle') + '</em></button>'
       : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
+  /** A file's path as @ takes it: in quotes when it has a space or another character a bare one can't have, or no ending ("Makefile"). (mentionedPaths in container/coder-agent.mjs reads them.) */
+  const atPath = (p) => (/^(?:[\p{L}\p{M}\p{N}_.()[\]+~@,/-]+\.[\p{L}\p{M}\p{N}_]+|[\p{L}\p{M}\p{N}_()[\]+~@,-]+\/[\p{L}\p{M}\p{N}_.()[\]+~@,/-]*[\p{L}\p{M}\p{N}_)\]/]|[\p{L}\p{M}\p{N}_()[\]+~@,-]+\/)$/u.test(p) || p.includes('"') ? p : '"' + p + '"');
   function pickMention(path) {
     const input = S.root && S.root.querySelector('#cdIn');
     const at = S.mention ? S.mention.at : -1;
@@ -11204,6 +11383,7 @@
     const end = at + 1 + S.mention.q.length;
     // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
     if (path && typeof path === 'object') path = path.resource ? path.resource : path.chat ? '"' + path.title + ' (chat)"' : '"' + path.agent + ' (agent)"';
+    else path = atPath(path);
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -11348,7 +11528,7 @@
     if (row.local) { lcStop(id, row); return draw(); }
     let r;
     if (row.sched === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: row.pageId, on: true }) });
-    else if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+    else if (row.sched === 'goal') { r = await goalAsk(id, { clear: true }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
     else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(row.sched === 'wake' ? { stopWake: true } : { cancel: row.cronId }) });
     if (!r || r.status !== 200) note((r && r.data && r.data.error) || 'That could not be stopped.');
     await loadChatSched(id); draw();
@@ -12637,7 +12817,7 @@
     const planText = !plan ? '' : ans && typeof ans.plan === 'string' ? ans.plan : (sent === 'auto' || sent === 'acceptEdits') && S.planEdits && typeof S.planEdits[e.pid] === 'string' ? S.planEdits[e.pid] : String(e.plan || '');
     if (plan && e.withheld) body = '<p class="cd-perm-desc">' + esc(e.withheld) + '</p>';
     else if (plan && !planText.trim()) body = '<p class="cd-perm-desc">Coder wants to exit plan mode</p>';
-    else if (planEditing) body = '<textarea class="cd-perm-note cd-plan-text" data-plan-text="' + esc(e.pid) + '" rows="14" spellcheck="false" aria-label="Edit the plan">' + esc(S.planEdits[e.pid]) + '</textarea>';
+    else if (planEditing) body = '<textarea class="cd-perm-note cd-plan-text" data-plan-text="' + esc(e.pid) + '" rows="14" maxlength="200000" spellcheck="false" aria-label="Edit the plan">' + esc(S.planEdits[e.pid]) + '</textarea>';
     else if (plan) body = '<div class="cd-plan-body">' + prose(planText.replace(/^(#{1,4}[ \t]+.*)$/gm, '\n$1\n')) + '</div>' + (live && !sent ? '<button type="button" class="cd-plan-edit" data-plan-edit="' + esc(e.pid) + '">Edit plan</button>' : '');
     else if (e.tool === 'bash' || e.tool === 'powershell') {
       const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
@@ -13746,7 +13926,7 @@
     const rid = VOICE.recId();
     S.voice = { phase: 'rec', via, place: voicePlace(), err: '', kept: S.voice.kept, before: String(S.draft || ''), at, rid, live: '', line: via === 'tap' ? '● REC · tap to send' : via === 'hold' ? 'listening…' : '' };
     voiceLevel = 0; voiceBars = new Array(VBARS).fill(0);
-    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } } });
+    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } }, onEnded: () => { if (voiceRec === rec) voiceStop({ why: 'dictation stopped: the microphone was disconnected' }); } });
     voiceRec = rec; voicePaint();
     try { await rec.start(); } catch (e) { if (voiceRec === rec) voiceFail(String(e.message || e)); return; }
     if (voiceRec !== rec) { rec.cancel(); return; }
@@ -13836,8 +14016,10 @@
     if (e.key !== ' ') return;
     const h = voiceHold; voiceHold = null;
     if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); return; }
-    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); voiceStop({ submit: voiceSet().autoSubmit }); }
+    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({ submit: voiceSet().autoSubmit }); } // (let go before the microphone opened: nothing was said)
   }
+  /** Another window came to the front while Space was held: its release is never heard here, so the recording ends now, unsent. */
+  function voiceAway() { voiceHold = null; if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); } else if (S.voice.phase === 'rec' && S.voice.via === 'hold') { if (voiceRec && !voiceRec.ms) voiceCancel(); else voiceStop({}); } }
   /** Typing in the box while tap mode records: "dictation stopped: the prompt changed" (the words so far are kept, unsent). */
   function voiceOnInput() {
     if (S.voice.phase === 'rec' && S.voice.via === 'tap') { S.voice.before = String(S.draft || ''); S.voice.at = [S.voice.before.length, S.voice.before.length]; voiceStop({ why: 'dictation stopped: the prompt changed' }); return; }
@@ -13880,7 +14062,7 @@
     });
   }
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
-  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
+  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; window.addEventListener('blur', voiceAway); document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
 
   // ULTRATHINK IN THE BOX (2026-12-15; the reference's "the word shows in rainbow colors when it can raise the turn"): where
   // the word counts, it is drawn in a rainbow over the box's own letters; sent, that turn runs at Extra high
@@ -14250,8 +14432,8 @@
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
         // (Voice mode here too in the new layout: its start_chat begins a chat from this screen.)
-        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>', false)
-        : micHTML() + (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>'))) +
+        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>', false)
+        : micHTML() + (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>'))) +
       '</form>' + voiceLine() +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
@@ -14429,68 +14611,204 @@
     CL().menu = ''; S.nlMenu = ''; S.mddOpen = '';
     if (S.phase === 'pick') draw();
   });
-  /** The first message of a cloud chat: the chat is made, then the message goes, with its pictures and files. */
+  /** The first message of a cloud chat: it shows, the chat is made, then it goes, with its pictures and files. */
   async function clSend(text) {
     const c = CL();
-    if (S.nlPending) return;
+    if (nlShown()) return;
     if (!S.cloudOn) { S.clErr = 'Cloud chats are not on yet.'; return draw(); }
-    // (One name for this new chat until it is made: a request sent again never makes a second one.)
+    const mode = nlModeNow(), want = { ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}), ...(c.more.length ? { repos: c.more.map((x) => ({ repo: x.repo, ...(x.branch ? { base: x.branch } : {}) })) } : {}) } : { scratch: true }), ...(window.gfCloudEnv ? { envId: window.gfCloudEnv.now(c.repo) || undefined } : {}), mode, ...(S.nlPicked ? { modePicked: true } : {}) };
+    // (One name for this new chat until it is made: a request sent again never makes a second one. Another choice is another chat.)
+    const key = JSON.stringify(want); if (c.cidFor !== key) { c.cid = ''; c.cidFor = key; }
     c.cid = c.cid || 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
-    const carry = { pics: S.pics || [], attach: S.attach || [], pastes: (S.pastes || []).slice() }, typed0 = S.draft, draftOf0 = S.draftOf || NEW_BOX, nav0 = S.navSeq || 0;
-    const pend = S.nlPending = { text, at: Date.now(), pastes: carry.pastes.slice() };
-    S.clErr = ''; c.menu = ''; draw();
-    const back = (why) => {
-      S.nlPending = null; keepDraft(S, draftOf0); S.draft = userPastes(text).text; S.pastes = carry.pastes.slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
-      S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
-      S.clErr = String(why || 'The chat could not be started.').replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
-      draw();
-    };
-    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}), ...(c.more.length ? { repos: c.more.map((x) => ({ repo: x.repo, ...(x.branch ? { base: x.branch } : {}) })) } : {}) } : { scratch: true }), ...(window.gfCloudEnv ? { envId: window.gfCloudEnv.now(c.repo) || undefined } : {}), mode: nlModeNow(), ...(S.nlPicked ? { modePicked: true } : {}), cid: c.cid }) });
-    if (pend.stopped) return draw(); // (Stop: the message is back in the box already, nlStop)
+    S.clErr = ''; c.menu = '';
+    const n = nlBegin(text, { cloud: true, cid: c.cid, mode, look: { name: c.repo || 'Start from scratch', repo: c.repo || '', scratch: !c.repo, base: c.branch || '', branch: '' } });
+    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...want, cid: n.cid }) });
+    if (n.stopped) return; // (The message is back in the box already, nlStop.)
     const p = r.status === 200 && r.data ? r.data.project : null;
     if (!p || !p.id) {
       if (r.data && r.data.connect && S.github) S.github = { ...S.github, connected: false };
-      return back(r.status === 0 ? 'Coder could not be reached.' : r.data && r.data.error);
+      return nlBack(n, r.status === 0 ? 'Coder could not be reached.' : (r.data && r.data.error) || 'The chat could not be started.');
     }
-    c.cid = '';
     S.projects = [entryOf(p), ...(S.projects || []).filter((x) => x.id !== p.id)];
-    // (Files read on the new-chat screen go to the chat's own storage now that it has one.)
-    const putFiles = async () => {
-      const up = [];
-      for (const f of carry.attach) {
-        if (f.id) { up.push(f); continue; }
-        let blob = null; try { const b = atob(String(f.data || '')); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); blob = new File([a], f.name, { type: f.type || '' }); } catch (e) { blob = null; }
-        const u = blob ? await call('/projects/' + encodeURIComponent(p.id) + '/files', { method: 'PUT', raw: blob }) : null;
-        if (u && u.status === 200 && u.data && u.data.file) up.push({ id: u.data.file.id, name: u.data.file.name, size: u.data.file.size, type: f.type, ...(f.pages ? { pages: f.pages } : {}) });
-        else note((u && u.data && u.data.error) || f.name + ' could not be attached.');
-      }
-      return up;
+    return nlGo(n, p, r.data.first && r.data.first.project ? r.data.first : null);
+  }
+  /** The files read on the new-chat screen, put in the chat's own storage now that it has one. */
+  async function nlPutFiles(n, id) {
+    const up = await Promise.all(n.attach.map(async (f) => {
+      if (f.id) return f;
+      let blob = null; try { const b = atob(String(f.data || '')); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); blob = new File([a], f.name, { type: f.type || '' }); } catch (e) { blob = null; }
+      const u = blob ? await call('/projects/' + encodeURIComponent(id) + '/files', { method: 'PUT', raw: blob }) : null;
+      if (u && u.status === 200 && u.data && u.data.file) return { id: u.data.file.id, name: u.data.file.name, size: u.data.file.size, type: f.type, ...(f.pages ? { pages: f.pages } : {}) };
+      note((u && u.data && u.data.error) || f.name + ' could not be attached.');
+      return null;
+    }));
+    return up.filter(Boolean);
+  }
+  // ── A NEW CHAT'S FIRST MESSAGE, FROM THE PRESS OF SEND (2026-12-26) ─────────────────────────────────────────────────────
+  // It showed nothing until the chat was made and its program started, about three seconds. Now the chat is on screen in the
+  // next frame: the message with its pictures and files, the working line, an empty box. `S.nlPending` is that message while its
+  // chat is made; the page is drawn as the running chat it becomes (nlAs), so nothing moves when the chat is really there. It
+  // comes back to the box when a step fails or Stop is pressed; what is typed meanwhile waits in line (`queue`); another chat, or
+  // New chat, pressed meanwhile stays, and this one goes on by itself (`away`).
+  const nlShown = () => !GLOOPY && !!S.nlPending && !S.nlPending.go && (S.phase === 'pick' || (S.phase === 'chat' && !!S.nlPending.made && !S.events.some((e) => e && e.type === 'user')));
+  /** The messages typed since, as the chat shows them. (`nlQ`: a cloud chat's, until its first message has arrived.) */
+  const nlWaiting = () => (GLOOPY ? [] : S.nlPending ? S.nlPending.queue : S.nlQ && S.project && S.nlQ.id === S.project.id ? S.nlQ.items : []);
+  const nlEvent = (text, at, n) => { const bang = localBang(text), pl = bang ? [] : userPastes(text).pastes.map((x) => x.length); return { type: 'user', at, text: bang && n.cloud ? '! ' + bang : text, pending: true, stay: true, ...(pl.length ? { pastes: pl } : {}), ...(bang ? { shell: true } : {}), ...(n.pics.length ? { images: n.pics.length, thumbs: n.pics.map((x) => x.url) } : {}), ...(n.attach.length ? { files: n.attach.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }; };
+  /** `f` with the page looking as the chat will once this message runs. Nothing outside `f` sees it. */
+  function nlAs(f) {
+    const n = S.nlPending, real = S.project && S.project.id === n.made ? S.project : null, info = (S.local && S.local.info) || {};
+    const look = { phase: 'chat', opening: '', openFailed: '', events: [nlEvent(n.text, n.at, n)], queue: [], running: !n.cloud, sending: n.cloud, sendingFor: n.cloud ? n.made || '' : null, ending: false, turnStartAt: 0, drafting: null, localTurnFrom: 0,
+      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, sentView: null, chatSched: null, lpr: null, replyTo: null, rewinding: false, queueSending: false,
+      project: { ...(n.cloud ? {} : { where: 'local', computer: info.computer || '', computerId: hereCid() || info.computerId || '', folder: n.folder, name: String(n.folder || '').split(/[\\/]/).filter(Boolean).pop() || '', kind: 'folder', localModeSet: true }), turn: 0, status: 'idle', at: n.at, ...n.look, ...(real || {}), id: n.made || (n.private ? 'priv-0000000000000000' : ''), title: (real && real.title) || firstTitle(n.text), mode: n.mode } };
+    const was = {}; for (const k of Object.keys(look)) was[k] = S[k];
+    Object.assign(S, look);
+    try { return f(); } finally { Object.assign(S, was); }
+  }
+  function nlBegin(text, more) {
+    const at = document.activeElement, typing = !!at && at.id === 'cdNlIn';
+    const n = S.nlPending = { text, at: Date.now(), pics: S.pics || [], attach: S.attach || [], draftOf: S.draftOf || NEW_BOX, queue: [], picks: { pick: (S.local && S.local.pick) || '', nlEnvId: S.nlEnvId || '', nlPrivate: !!S.nlPrivate, nlPlan: !!S.nlPlan, nlPicked: !!S.nlPicked, nlMode: S.nlMode || '' }, ...more };
+    S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; S.slashSel = 0; S.mention = null; S.nlMenu = ''; S.mddOpen = ''; S.error = '';
+    // (What was chosen went with this message: the next new chat starts afresh. The chat open before is not this one.)
+    if (S.local) { S.local.pick = ''; S.local.error = ''; }
+    S.nlEnvId = ''; S.nlPrivate = false; S.nlPlan = false; S.nlPicked = false; S.nlMode = '';
+    S.project = null; S.events = []; S.running = false;
+    draw(true);
+    if (typing && !TOUCH_ONLY) { const i = S.root.querySelector('#cdIn'); if (i) i.focus({ preventScroll: true }); }
+    return n;
+  }
+  const nlBox = () => ({ draft: S.draft || '', pastes: S.pastes || [], pics: S.pics || [], attach: S.attach || [] });
+  /** This message, those that waited behind it and what was being typed, as one box: `b` the words typed since. */
+  function nlJoin(n, b) {
+    const all = [n, ...n.queue], ups = all.map((q) => userPastes(q.text)), chip = (t) => ({ text: t, lines: t.replace(/\n$/, '').split('\n').length });
+    return { draft: [...ups.map((u) => u.text), b.draft].filter((t) => String(t || '').trim()).join('\n\n'), pastes: [...ups.flatMap((u) => u.pastes.map(chip)), ...b.pastes], pics: [...all.flatMap((q) => q.pics || []), ...b.pics].slice(0, 4), attach: [...all.flatMap((q) => q.attach || []), ...b.attach] };
+  }
+  /** The chat could not be made, or Stop was pressed (`why` empty): the new-chat screen as it was, with the message in its box. */
+  function nlBack(n, why) {
+    const say = !why ? '' : why === NO_FOLDER_TEXT ? why : String(why).replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
+    if (say && n.cloud) S.clErr = say; else if (say) { S.local = S.local || {}; S.local.error = say; }
+    if (n.away) {
+      // (Another place is on screen: New chat's box has it, under what is typed there now.)
+      const here = S.phase === 'pick' && !S.nlPending && (S.draftOf || NEW_BOX) === NEW_BOX, had = here ? S : (S.drafts || {})[NEW_BOX] || {};
+      const box = nlJoin(n, { draft: [n.typed.draft, had.draft].filter((t) => String(t || '').trim()).join('\n\n'), pastes: [...n.typed.pastes, ...(had.pastes || [])], pics: [...n.typed.pics, ...(had.pics || [])], attach: [...n.typed.attach, ...(had.attach || [])] });
+      if (here) Object.assign(S, box); else { S.drafts = S.drafts || {}; S.drafts[NEW_BOX] = { ...box, comments: had.comments || [] }; }
+      return draw();
+    }
+    const box = nlJoin(n, nlBox());
+    S.nlPending = null; S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.openFailed = ''; S.error = ''; stopPoll();
+    S.project = null; S.events = []; S.running = false; S.pickMode = 'new'; S.phase = 'pick'; S.draftOf = n.draftOf; Object.assign(S, box);
+    const { pick, ...picks } = n.picks; Object.assign(S, picks); if (S.local && !n.cloud) S.local.pick = pick;
+    const typing = document.activeElement && document.activeElement.id === 'cdIn';
+    draw();
+    if (typing || (!TOUCH_ONLY && document.activeElement === document.body)) { const i = S.root.querySelector('#cdNlIn'); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); } }
+  }
+  /** Another chat, or New chat, pressed while this one is made: that stays on screen, and this one goes on without it. */
+  function nlLeave() {
+    const n = S.nlPending; n.away = true; n.typed = nlBox();
+    // (The next new chat is another one, with the same repository too.)
+    if (n.cloud && CL().cid === n.cid) CL().cid = '';
+    S.nlPending = null; S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; S.draftOf = NEW_BOX;
+  }
+  /** A message typed while the first one's chat is made: it waits in line behind it, as one typed while Coder works. */
+  function nlQueue(text) {
+    const n = S.nlPending, pics = (S.pics || []).slice(), attach = (S.attach || []).slice();
+    if (attach.some((f) => f.up)) return note('Wait for the file to finish attaching.');
+    if (!text && !n.cloud && (pics.length || attach.length)) text = filesOnly(pics, attach);
+    if (n.cloud && (pics.length || attach.length || /^\//.test(text))) { S.error = 'Coder is still starting: send ' + (attach.length ? 'files' : pics.length ? 'pictures' : 'commands') + ' once it has started.'; return draw(); }
+    if (!text) return;
+    n.queue.push({ lid: localLid(), text, pics, attach, ...(/^!/.test(text) ? { shell: true } : /^\//.test(text) ? { cmd: true } : {}) });
+    boxEmpty(); S.pics = []; S.attach = []; S.error = '';
+    draw(true);
+  }
+  /** ✕ on one of those: back in the box. */
+  function nlTakeBack(lid) {
+    const list = nlWaiting(), i = list.findIndex((q) => q.lid === lid);
+    if (i < 0) return;
+    const [q] = list.splice(i, 1); Object.assign(S, nlJoin({ ...q, queue: [] }, nlBox())); draw();
+  }
+  /** The chat is made (`p`; `known`: all that is to know of it): it takes the page over in place, and its message goes. */
+  async function nlGo(n, p, known) {
+    n.made = p.id;
+    if (n.away) return nlAway(n, p);
+    // (What is being typed stays in the box: it is this chat's box from now on.)
+    S.draftOf = p.id;
+    n.own = true; const opened = openProject(p.id, true, known); n.own = false; await opened;
+    if (n.stopped) return;
+    if (n.away) return nlAway(n, p);
+    if (!(S.project && S.project.id === p.id)) return nlBack(n, S.error || 'The chat could not be started.');
+    if (n.cloud) { n.attach = await nlPutFiles(n, p.id); if (n.stopped) return; if (n.away) return nlAway(n, p); if (CL().cid === n.cid) CL().cid = ''; }
+    joinRecents(S.project, n.text);
+    if (!n.cloud) {
+      setChatMode(n.mode);
+      // (A pick on the new-chat screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
+      if (n.picks.nlPicked) S.project = { ...S.project, localModeSet: true };
+    }
+    const box = nlBox(), i0 = document.activeElement && document.activeElement.id === 'cdIn' ? document.activeElement : null, sel = i0 ? [i0.selectionStart, i0.selectionEnd] : null;
+    const say = (q) => { S.draft = ''; S.pastes = []; S.pics = q.pics; S.attach = q.attach; return send(q.text); };
+    n.go = true;
+    const going = say(n);
+    S.nlPending = null;
+    if (!n.cloud) for (const q of n.queue) say(q); else if (n.queue.length) S.nlQ = { id: p.id, items: n.queue };
+    Object.assign(S, box); draw();
+    if (sel) { const i = S.root.querySelector('#cdIn'); if (i && i === document.activeElement) i.setSelectionRange(sel[0], sel[1]); }
+    await going;
+    if (n.cloud) return nlCloudQueue(p.id);
+  }
+  /** A cloud chat's messages that waited for the first one: sent one after the other, on screen or not. */
+  async function nlCloudQueue(id) {
+    const w = S.nlQ && S.nlQ.id === id ? S.nlQ.items : null, on = () => !!(S.project && S.project.id === id && S.phase === 'chat');
+    if (!w) return;
+    // (The first one came back to the box: so do these, under it.)
+    let why = (on() && !S.running) || (S.sendFailed && S.sendFailed[id]) ? 'first' : '';
+    while (w.length && !why) {
+      const q = w[0], r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid || (q.mid = newMid()) }) });
+      if (!w.includes(q)) continue;
+      if (r.status !== 200) { why = sendFailText(r, true); break; }
+      w.shift();
+      if (!on()) continue;
+      if (r.data && r.data.queued) { S.queue = r.data.queue || []; draw(true); } else if (r.data && r.data.project) { S.project = r.data.project; syncEntry(); reloadChat(id); }
+    }
+    if (S.nlQ && S.nlQ.items === w) S.nlQ = null;
+    if (!w.length) return;
+    if (on()) { const b = nlBox(), b1 = nlJoin({ ...w[0], queue: w.slice(1) }, why === 'first' ? { ...b, draft: '' } : b); if (why === 'first') b1.draft = [b.draft, b1.draft].filter((t) => t.trim()).join('\n\n'); Object.assign(S, b1); if (why !== 'first') S.error = why; return draw(); }
+    nlKeepIn(id, { ...w[0], queue: w.slice(1) }, why === 'first' ? '' : why);
+  }
+  /** A message for a chat that is not on screen could not go: it waits in that chat's box, with why, for when it is opened. */
+  function nlKeepIn(id, n, why, typed) {
+    const had = (S.drafts = S.drafts || {})[id] || {}, t = typed || { draft: '', pastes: [], pics: [], attach: [] };
+    S.drafts[id] = { comments: [], ...nlJoin(n, { draft: [t.draft, had.draft].filter((x) => String(x || '').trim()).join('\n\n'), pastes: [...t.pastes, ...(had.pastes || [])], pics: [...t.pics, ...(had.pics || [])], attach: [...t.attach, ...(had.attach || [])] }) };
+    if (why) { S.sendFailed = S.sendFailed || {}; S.sendFailed[id] = why; }
+  }
+  /** The chat is made and the person is elsewhere: it shows in Recents, and its first message runs in it all the same. */
+  async function nlAway(n, p) {
+    const id = p.id, T = n.typed, on = () => !!(S.project && S.project.id === id && S.phase === 'chat'), typed = T.draft.trim() || T.pics.length || T.attach.length;
+    joinRecents(p, n.text); draw();
+    const failed = (why) => {
+      const say = String(why || 'The message was not sent.').replace(/\s*Your message is (back|still) in the box\.$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
+      if (on()) { Object.assign(S, nlJoin(n, nlBox())); S.error = say; } else nlKeepIn(id, n, say);
+      draw();
     };
-    // (Another chat opened while this one was being made: it stays, and the message waits in the new chat's box.)
-    const aside = async () => {
-      if (S.nlPending === pend) S.nlPending = null;
-      S.drafts = S.drafts || {}; S.drafts[p.id] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: [], pastes: carry.pastes.slice() };
-      if (S.phase === 'pick' && S.draft === typed0) { S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; }
-      else if (S.draftOf !== draftOf0 && S.drafts[draftOf0] && S.drafts[draftOf0].draft === typed0) delete S.drafts[draftOf0]; // (it is that chat's now, not New chat's)
-      joinRecents(p, text); draw();
-      const up = await putFiles(); if (!up.length) return;
-      if (S.draftOf === p.id) { S.attach = [...up, ...(S.attach || [])]; draw(); } else if (S.drafts[p.id]) S.drafts[p.id].attach = [...up, ...(S.drafts[p.id].attach || [])];
-    };
-    if ((S.navSeq || 0) !== nav0) return aside();
-    await openProject(p.id, true);
-    if (pend.stopped) return draw();
-    const here = () => !!(S.project && S.project.id === p.id);
-    if (!here()) return S.openFailed === p.id || S.phase === 'pick' ? back(S.error) : aside();
-    if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
-    const up = await putFiles();
-    if (pend.stopped) return draw();
-    if (!here()) return aside();
-    joinRecents(S.project, text);
-    S.pics = carry.pics; S.attach = up; S.nlPlan = false; S.nlPicked = false; S.nlMode = ''; S.draft = ''; S.pastes = [];
-    // (The chat shows the message itself from here on. Kept until the send's answer, it stayed under a message that waits or came
-    // back to the box, a second time, until something else drew the page. 2026-12-24.)
-    const going = send(text); if (S.nlPending === pend) S.nlPending = null;
-    return going;
+    if (typed) { if (on()) Object.assign(S, nlJoin({ text: '', queue: [], pics: T.pics, attach: T.attach }, { ...nlBox(), draft: [T.draft, S.draft].filter((x) => String(x || '').trim()).join('\n\n') })); else nlKeepIn(id, { text: '', queue: [] }, '', T); }
+    if (n.cloud) {
+      if (CL().cid === n.cid) CL().cid = '';
+      n.attach = await nlPutFiles(n, id);
+      const mid = newMid(), r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ mid, text: n.text, comments: [], images: n.pics.map((x) => ({ type: x.type, data: x.data })), ...(n.attach.length ? { files: n.attach.map((f) => f.id) } : {}), model: S.pick.model, effort: S.pick.effort, ...(S.modelVia ? { modelVia: S.modelVia } : {}), mode: n.mode, tz: deviceZone() }) });
+      if (r.status !== 200) return failed(sendFailText(r, true));
+      S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, ...((r.data && r.data.project && entryOf(r.data.project)) || {}), title: x.title, empty: false } : x));
+      if (on()) reloadChat(id); else draw();
+      if (n.queue.length) { S.nlQ = { id, items: n.queue }; return nlCloudQueue(id); }
+      return;
+    }
+    if (n.mode === 'plan') keepChatPlan(id, true, n.picks.nlMode); else if (n.mode !== closedLocalMode(p)) devSet(folderModeKey(p), n.mode);
+    const item = (q) => ({ id, qid: '', lid: q.lid || localLid(), text: q.text, ...(localBang(q.text) ? { shell: true } : /^\//.test(q.text) ? { cmd: true } : {}), ...((q.pics || []).length || (q.attach || []).length ? { pics: q.pics, att: q.attach } : {}) });
+    const first = item(n), o = { text: n.text, typed: true, items: [first], mode: n.mode };
+    LQ_OUT.set(id, [first]); S.localQ = [...(S.localQ || []), ...n.queue.map(item)];
+    const ok = await (first.cmd ? localCmdBg(id, n.text) : ltBgTurn(id, o)).catch(() => false);
+    LQ_OUT.delete(id);
+    if (ok) return on() ? draw() : undefined;
+    // (Opened meanwhile: it goes out there, as any message that waited.)
+    if (ltOn(id)) { S.localQ = [first, ...(S.localQ || [])]; return localQueueGo(id); }
+    S.localQ = (S.localQ || []).filter((q) => q.id !== id);
+    failed(o.why || 'Coder could not start on this computer.');
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend(typed) {
@@ -14499,7 +14817,7 @@
     S.local = S.local || {};
     if ((S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && ((S.attach || []).length || (S.pics || []).length)) text = (S.attach || []).length ? '(see the attached file' + (S.attach.length > 1 ? 's' : '') + ')' : '(see the picture' + (S.pics.length > 1 ? 's' : '') + ')';
-    if (!text || S.localStarting || S.nlFolderNow) return;
+    if (!text || nlShown()) return;
     voiceOnSend();
     // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
@@ -14513,81 +14831,27 @@
     }
     S.draft = text;
     if (runsCloud()) return clSend(text);
-    const env = nlEnvNow(), pickWas = S.local.pick || '';
+    const env = nlEnvNow();
     if (env) {
       const f = env.folders[0];
       if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
-      S.local.pick = f.path;
     }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
-    // (ENTER TWICE FAST, 2026-12-22: the second one ran again while this folder was still being made, and said "The chat could not be
-    // started" over the chat the first was starting.)
-    if (!S.local.pick) { S.nlFolderNow = true; let sf = null; try { sf = await scratchFolder(); } finally { S.nlFolderNow = false; } if (S.phase !== 'pick') return; if (sf) S.local.pick = sf.path; }
-    if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
-    const plan = !!S.nlPlan, picked = !!S.nlPicked, nlMode = nlModeNow();
-    // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
-    // made. Your message and the working line show now; the chat's own events take over once it is sent.)
-    S.nlPending = { text, at: (S.nlPending && S.nlPending.at) || Date.now(), pastes: (S.nlPending && S.nlPending.pastes) || (S.pastes || []).slice() }; draw();
-    const pend2 = S.nlPending;
-    // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
-    const carry = { pics: S.pics || [], attach: S.attach || [] }, typed0 = S.draft, nav1 = S.navSeq || 0;
-    const pick0 = { pick: S.local.pick }, draftOf0 = S.draftOf || NEW_BOX;
-    // (THE CHAT JUST MADE AND NO OTHER, 2026-12-22: when it could not be made, the chat that was open before was still the page's, and
-    // the new chat's first message went there, to another folder's Coder.)
-    const madeP = await startLocalChat({ env: env ? env.id : '', private: !!S.nlPrivate }), made = (madeP && madeP.id) || '';
-    const opened = () => !!(made && S.project && S.project.id === made && S.project.where === 'local');
-    // (Another chat clicked while this one was being made: it stays open, and the message waits in the new chat's box.)
-    const left = made && !opened() && S.phase === 'pick' && (S.navSeq || 0) !== nav1; // (New chat pressed again)
-    if (left && S.draft === typed0) { S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; }
-    if (left || made && !opened() && S.phase === 'chat' && (S.opening || (S.project && S.project.id)) && S.openFailed !== made && S.opening !== made) {
-      const pnd = S.nlPending; S.nlPending = null; S.nlPrivate = false;
-      if (!pend2.stopped) { S.drafts = S.drafts || {}; S.drafts[made] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: carry.attach, pastes: ((pnd && pnd.pastes) || pend2.pastes || []).slice() };
-        joinRecents(madeP, text); }
-      if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0] && S.drafts[draftOf0].draft === typed0) delete S.drafts[draftOf0]; // (it is no draft of the chat open before)
-      return draw();
-    }
-    // (The Private switch is off again for the next new chat: it is chosen for each chat.)
-    if (opened()) S.nlPrivate = false;
-    if (opened()) { S.pics = carry.pics; S.attach = carry.attach; }
-    // (The message was typed on the new-chat screen: opening the new chat filed it as the draft of the chat that was open
-    // before, where it then waited in the box. It is this new chat's first message, and nobody's draft.)
-    if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
-    // THE CHAT COULD NOT BE MADE OR OPENED (owner, 2026-12-13, from the real app with the network cut right after Enter: the
-    // message vanished, the box was empty, and the old cloud welcome showed under "Coder could not be reached"). The new-chat
-    // screen comes back as it was: your message in the box with its pasted texts, pictures and files, the folder still
-    // picked, and the reason in a line under it. Nothing is shown as sent.
-    if (!opened()) {
-      const pnd = S.nlPending; S.nlPending = null;
-      if (pend2.stopped) return draw();
-      const why = S.local.error || S.error || 'The chat could not be started.';
-      keepDraft(S, draftOf0); S.draft = userPastes(text).text; S.pastes = ((pnd && pnd.pastes) || pend2.pastes || []).slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
-      if (!S.local.pick) S.local.pick = pick0.pick;
-      // (An environment's folder is not a pick of yours: it stayed as one once "This computer" was chosen again. 2026-12-22.)
-      if (env) S.local.pick = pickWas === pick0.pick ? '' : pickWas;
-      S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
-      S.local.error = String(why).replace(/\s+$/, '') + ' Your message is back in the box.';
-      return draw();
-    }
-    // (IN RECENTS FROM THE SEND ON, live test 2026-12-12: it showed for a moment, then left until the turn ended.)
-    joinRecents(S.project, text);
-    if (pend2.stopped) { S.nlPending = null; return draw(); }
-    S.nlPlan = false; S.nlPicked = false; S.nlMode = '';
-    // (The mode picked on this screen, 2026-12-07: Plan, Auto, or Manual even where the folder last used Auto.)
-    await setChatMode(plan ? 'plan' : nlMode);
-    // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
-    if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
-    S.draft = ''; S.pastes = [];
-    try { return await send(text); } finally { S.nlPending = null; if (!S.events.some((e) => e && e.type === 'user')) draw(); }
+    const n = nlBegin(text, { env: env ? env.id : '', private: !!S.nlPrivate, mode: nlModeNow(), folder: env ? env.folders[0].path : S.local.pick || '' });
+    const p = await startLocalChat(n);
+    // (The chat could not be made: the message is back in the box, with the reason under it. Stopped: it is back already.)
+    if (n.stopped) return;
+    if (!p) return nlBack(n, n.why || 'The chat could not be started.');
+    return nlGo(n, p, { ok: true, project: p, events: [], messages: [], queue: [] });
   }
   /** Stop pressed while the first message's chat is still being made: nothing more is done, and the message goes back in the box. */
   function nlStop() {
-    const pnd = S.nlPending; if (!pnd) return;
-    pnd.stopped = true; S.nlPending = null;
+    const n = S.nlPending; if (!n) return;
+    n.stopped = true;
     // (Stopped while "Trust this folder?" is up: the question goes too, answered no.)
     if (S.local && S.local.trustAsk && typeof S.local.trustAsk.done === 'function') { const d = S.local.trustAsk.done; S.local.trustAsk = null; d(false); }
-    S.draft = userPastes(pnd.text).text; S.pastes = (pnd.pastes || []).slice();
-    draw();
+    nlBack(n, '');
   }
   // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
   // first time a folder is used, with its path. Cancel leaves it untrusted.
@@ -14870,44 +15134,50 @@
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : '';
     return { token: token || '', proof: window.Auth && typeof window.Auth.proof === 'function' ? window.Auth.proof() || '' : '' };
   }
-  async function startLocalChat(how) {
-    const L = S.local || {};
-    const at = (how && how.folder) || L.pick;
-    if (!DESKTOP_LOCAL || !at || !L.info || S.localStarting) return;
-    S.localStarting = true; L.error = ''; draw();
-    const nav0 = S.navSeq || 0;
-    try {
-      const a = await authPair();
-      const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
-      if (!si || !si.ok) { L.error = 'The desktop app could not be signed in for Local. Sign in again and retry.'; return; }
-      // (A PRIVATE CHAT, 2026-12-19: its record is made here and kept in this page's memory only; nothing is sent to the server.)
-      const priv = !!(how && how.private);
-      if (priv) { const meta = privateChatMeta({ folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: 'folder', env: how && how.env }); PRIV.set(meta.id, { meta, events: [], messages: [], saves: new Set() }); }
-      const r = priv ? { status: 200, data: { ok: true, project: [...PRIV.values()].pop().meta } } : await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: at, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
-      if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
-      L.info.computerId = L.info.computerId || si.computerId;
-      if (!(how && how.folder)) S.local.pick = '';
-      // (Its environment goes with the runner's first start; the desktop app remembers it for the chat. `worktree: false`, said
-      // outright: the app would otherwise take a saved environment's old Worktree default. 2026-12-05.)
-      S.localStartHow = { chat: r.data.project.id, env: (how && how.env) || '', worktree: false };
-      S.nlEnvId = '';
-      // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
-      // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
-      S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
-      if (!priv) refreshProjects().catch(() => {});
-      // (ANOTHER CHAT, OR NEW CHAT, PRESSED WHILE THIS ONE WAS BEING MADE STAYS, 2026-12-22: this one opened over it.)
-      if ((S.navSeq || 0) === nav0) await openProject(r.data.project.id);
-      return r.data.project;
-    } finally { S.localStarting = false; draw(); }
+  // THE DESKTOP APP SIGNED IN FOR LOCAL, ONCE (2026-12-26): asked for as the new-chat screen opens, so a first message does not
+  // wait for it, and not asked again for ten minutes while it holds. One that failed is asked for again by the message itself
+  // (`early`: by the screen only, at most once a minute then).
+  const LSIGN_MS = 600000;
+  let lsign = null, lsignBad = 0;
+  function localSignin(early) {
+    const who = S.who || '';
+    if (early === true && Date.now() - lsignBad < 60000) return null;
+    if (lsign && lsign.who === who && Date.now() - lsign.at < LSIGN_MS) return lsign.p;
+    const me = lsign = { who, at: Date.now(), p: authPair().then((a) => DESKTOP_LOCAL.signin(a)).catch(() => null).then((si) => { if (!(si && si.ok) && lsign === me) { lsign = null; lsignBad = Date.now(); } return si; }) };
+    return me.p;
+  }
+  /** The new chat of a first message (`n`, nlBegin): its folder, its record -> the chat, or null with `n.why`. Nothing runs in the folder yet. */
+  async function startLocalChat(n) {
+    if (!DESKTOP_LOCAL) return null;
+    const L = S.local = S.local || {}, no = (why) => { n.why = why; return null; };
+    // (What needs nothing of the others is asked for together. The app's own answer about itself may still be on its way, right after it opened.)
+    const [si, sf, info] = await Promise.all([localSignin(), n.folder ? null : scratchFolder(), L.info || Promise.resolve().then(() => DESKTOP_LOCAL.info()).catch(() => null)]);
+    if (n.stopped) return null;
+    if (!n.folder) { if (!sf) return no(NO_FOLDER_TEXT); n.folder = sf.path; }
+    if (!si || !si.ok || !info) return no('The desktop app could not be signed in for Local. Sign in again and retry.');
+    const at = { folder: n.folder, computer: info.computer || '', computerId: si.computerId || info.computerId || '', kind: 'folder', ...(n.env ? { env: n.env } : {}) };
+    let p = null;
+    // (A PRIVATE CHAT, 2026-12-19: its record is made here and kept in this page's memory only; nothing is sent to the server.)
+    if (n.private) { p = privateChatMeta(at); PRIV.set(p.id, { meta: p, events: [], messages: [], saves: new Set() }); }
+    else { const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', ...at }) }); p = r.status === 200 && r.data && r.data.project; if (!p) return no((r.data && r.data.error) || 'The chat could not be made.'); }
+    if (n.stopped) return null;
+    info.computerId = info.computerId || si.computerId;
+    // (Its environment goes with the runner's first start; the desktop app remembers it for the chat. `worktree: false`, said
+    // outright: the app would otherwise take a saved environment's old Worktree default. 2026-12-05.)
+    (S.localStartHow = S.localStartHow || new Map()).set(p.id, { env: n.env || '', worktree: false });
+    // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
+    // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
+    S.projects = [entryOf(p), ...(S.projects || []).filter((x) => x.id !== p.id)];
+    return p;
   }
   // The runner for this chat, started once (in its folder) before its first message here.
   async function localRunner(p) {
     const a = await authPair();
-    if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
-    const how = S.localStartHow && S.localStartHow.chat === p.id ? S.localStartHow : null;
+    if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await localSignin(); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
+    const how = (S.localStartHow && S.localStartHow.get(p.id)) || null;
     // (`archived`: a chat opened from the Archived list stays out of the other chats' reach: OC2 of 2026-12-21, desktop/local.js.)
     const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, archived: !!p.archived, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
-    if (how) S.localStartHow = null;
+    if (how) S.localStartHow.delete(p.id);
     if (st && st.worktree && st.worktree.path) { S.localWt = { ...(S.localWt || {}), [p.id]: st.worktree }; draw(); }
     if (!(st && st.again)) peerMetaGive(p, S.project && S.project.id === p.id ? S.localMsgs : null);
     return a;
@@ -14964,18 +15234,13 @@
     boxEmpty();
     const c = m[1].toLowerCase();
     if (c === 'help') showHelp();
-    else if (c === 'config' || c === 'settings') showSettings();
+    else if (c === 'config' || c === 'settings') PAGE.open('settings');
     else if (c === 'skills') { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); }
     else hooksCmd();
     return true;
   }
   // /hooks: Settings with Advanced open, the hooks box in view and ready to type in (the Hooks list's "Edit hooks" does the same).
-  async function hooksCmd() {
-    S.setAdv = true;
-    await showSettings();
-    const h = document.getElementById('cdSetHooks');
-    if (h) { h.scrollIntoView({ block: 'center' }); h.focus(); }
-  }
+  function hooksCmd() { S.setAdv = true; PAGE.open('settings'); }
   // /diff (the reference app's "Review the changes in your working tree"): the Changes card's diff view, or "No changes".
   async function diffCmd() {
     const p = S.project;
@@ -15013,8 +15278,8 @@
     wrap.onclick = (ev) => { if (ev.target === wrap) close(); };
     return { box, close };
   }
-  function feedbackForm(text, filled) {
-    const { box, close } = fbDialog('feedback-write', 'Write a feedback report');
+  function feedbackForm(text, filled, page) {
+    const { box, close } = fbDialog(page || 'feedback-write', 'Write a feedback report');
     const t = String(text || '').trim();
     const v = filled || { title: t.split('\n')[0].slice(0, 120), area: '', details: t }, st = { transcript: false, scope: 'chat' };
     let err = '';
@@ -15067,6 +15332,7 @@
     // (Typed names for buttons and pages, 2026-12-06: pageCmd, then the chat's own. None of them starts a turn, except /plan
     // with a task, which switches to Plan and sends the task; and /fork, which is /subtask by its reference name.)
     if (pageCmd(t)) return;
+    { const long = cmdTooLong(t); if (long) { S.error = long; return draw(); } } // (kept in the box)
     if (/^\/diff$/i.test(t)) { boxEmpty(); diffCmd(); return; }
     if (/^\/copy(?:\s|$)/i.test(t)) { boxEmpty(); copyCmd(t.replace(/^\/copy\s*/i, '')); return; }
     if (/^\/fork(?:\s|$)/i.test(t)) t = t.replace(/^\/fork/i, '/subtask');
@@ -15743,11 +16009,13 @@
     }
     return out;
   }
+  // (Every day, however it is written: "*", "*/1", "1-31".)
+  const lcAll = (f, lo, hi) => { const s = new Set([...lcField(f, lo, hi === 6 ? 7 : hi)].map((d) => (hi === 6 ? d % 7 : d))); return s.size === hi - lo + 1; };
   function lcParse(expr) {
     const p = String(expr || '').trim().split(/\s+/);
     if (p.length !== 5) throw new Error('give 5 fields');
     const dow = lcField(p[4], 0, 7); if (dow.has(7)) dow.add(0);
-    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: p[2] === '*', dowAll: p[4] === '*' };
+    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: lcAll(p[2], 1, 31), dowAll: lcAll(p[4], 0, 6) };
   }
   // (The first local time the cron matches strictly after `after`, or null within a year and a day.)
   function lcNext(expr, after) {
@@ -15801,7 +16069,8 @@
     if (gone.length) x.crons = x.crons.filter((c) => !gone.includes(c.id));
     for (const raw of (Array.isArray(result.cronAdds) ? result.cronAdds : []).slice(0, LC_MAX)) {
       if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || x.crons.length >= LC_MAX || x.crons.some((c) => c.id === raw.id)) continue;
-      const next = lcNext(String(raw.cron || ''), now), prompt = String(raw.prompt || '').slice(0, 4000);
+      // (From when it was asked for: a time that passed while the turn still ran is due now, as one that comes while Coder works. A one-shot went a year on.)
+      const next = lcNext(String(raw.cron || ''), Math.min(now, Math.max(Number(raw.at) || now, now - 86400000))), prompt = String(raw.prompt || '').slice(0, 4000);
       if (next === null || !prompt.trim()) continue;
       const recurring = raw.recurring !== false;
       const c = { id: raw.id, cron: String(raw.cron).trim().split(/\s+/).join(' '), prompt, recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: now, next, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, now + LC_DAYS_MS) } : {}), ...(fromLoop ? { loop: String(label).trim().slice(0, 300) } : {}) };
@@ -15969,7 +16238,8 @@
         const was = { ...c };
         const nx = c.recurring && now < c.expires ? lcNext(c.cron, Math.max(c.next, now)) : null;
         if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
-        undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
+        // (A repeating one has its next time already: this run is put back in its place, unless it was stopped meanwhile.)
+        undo = () => { const fire = Date.now() + 60000; if (nx === null) x.crons.push({ ...was, fire }); else if (x.crons.includes(c)) { c.next = was.next; c.fire = fire; } };
       }
       if (ltOn(id)) { localSend(text, { auto: true, nobody: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
@@ -16213,6 +16483,13 @@
     // goes back to wait for the turn that runs now.)
     if (text && S.running && waited && p) return requeue();
     if (!text || S.running) return;
+    // (IT SHOWS WHILE THE CHAT IS STILL LOOKED AT, 2026-12-26: a first message to a chat just opened was nowhere until its program had
+    // answered whether a turn runs there.)
+    let shown0 = null;
+    if (own && fromBox && p && (LT_LOOKING.has(p.id) || LT_ENDING.has(p.id) || lsMap().has(p.id) || (LT.get(p.id) || {}).answered)) {
+      shown0 = nlEvent(text, Date.now(), { pics, attach: att });
+      boxEmpty(); S.pics = []; S.attach = []; S.error = ''; S.sending = true; S.sendingFor = p.id; S.events = S.events.concat([shown0]); draw(true);
+    }
     // (A turn whose answer showed but whose record is still ending, ltPoll's `answered`, 2026-12-12: this message waits for
     // that end, so it goes with the conversation as that turn left it and the turn's end never touches this one.)
     if (p && LT.get(p.id) && LT.get(p.id).answered) { S.sending = true; draw(); for (let k = 0; k < 600 && LT.get(p.id) && LT.get(p.id).answered; k++) await new Promise((ok) => setTimeout(ok, 100)); S.sending = false; }
@@ -16220,14 +16497,20 @@
     if (p && LT_ENDING.has(p.id)) await LT_ENDING.get(p.id);
     // (A last answer of this chat that is not saved yet is saved first, so the saved chat keeps its order. 2026-12-13.)
     if (p && lsMap().has(p.id)) await lsRetry(p.id);
+    if (shown0) {
+      if (S.sendingFor === p.id) { S.sending = false; S.sendingFor = null; }
+      if (ltOn(p.id)) S.events = S.events.filter((e) => e !== shown0);
+      // (A turn was found running, or another chat is open by now: it waits in line there.)
+      if (S.running || !ltOn(p.id)) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', lid: localLid(), text, ...(localBang(text) ? { shell: true } : {}), ...(pics.length || att.length ? { pics, att } : {}) }]; if (ltOn(p.id)) draw(true); return localQueueGo(p.id); }
+    }
     if (S.running || !S.project || !p || S.project.id !== p.id) { if (waited && p) { requeue(); localQueueGo(p.id); } return; }
     // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. SHOWN AS TYPED,
     // 2026-12-05: "!echo x" showed as "! echo x", a space added. The runner is given what was typed as `shown`, beside the
     // command, and shows that.)
     const bang = opts && opts.typed === true && !pics.length && !att.length ? localBang(text) || '' : '';
     if (bang) { text = String(text).trim(); rememberShell(bang); }
-    if (fromBox) boxEmpty();
-    if (fromBox && (pics.length || att.length)) { S.pics = []; S.attach = []; }
+    if (fromBox && !shown0) boxEmpty();
+    if (fromBox && !shown0 && (pics.length || att.length)) { S.pics = []; S.attach = []; }
     if (S.lqHold === p.id) S.lqHold = '';
     S.localThumbs = pics.length ? { id: p.id, urls: pics.map((x) => x.url) } : null;
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
@@ -16253,7 +16536,7 @@
     // (ONE TIMER FROM THE SEND, live test 2026-12-12: the first message of a chat made on send counted from its clone's start
     // to 4s, then started again at 0s here. The message keeps the time it was sent at, nlSend's.)
     const nlp = S.nlPending && Number(S.nlPending.at) > 0 && Number(S.nlPending.at) <= Date.now() ? S.nlPending : null;
-    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: nlp ? Number(nlp.at) : Date.now(), text, bang: !!bang, sum: cmp !== null, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), parts, loop: (opts && opts.loop) || null };
+    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: nlp ? Number(nlp.at) : shown0 ? shown0.at : Date.now(), text, bang: !!bang, sum: cmp !== null, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), parts, loop: (opts && opts.loop) || null };
     LT_SENDING.set(p.id, me);
     // THE SEND BELONGS TO THE CHAT IT BEGAN IN (2026-12-13, the audit's "message to the wrong chat"). What follows waits for
     // the runner, Coder's server and the connectors, seconds in a new chat, and the person may open another chat meanwhile.
@@ -16273,16 +16556,18 @@
     // answer, half a second or more; and several that waited came back as one message. Each keeps its own bubble, in its place, and does not fade in again, `stay`.)
     const asTyped = String((opts && opts.cmdq) || (cmp !== null && !part ? text : me.shown));
     if (parts) S.events = S.events.concat(parts.map((x, k) => { const pl = userPastes(x).pastes.map((y) => y.length); return { at: me.at, type: 'user', text: x, pending: true, stay: true, ...(k ? { queued: true } : {}), ...(pl.length ? { pastes: pl } : {}) }; }));
-    else if (own || waited || fromBox) { S.events = S.events.concat([{ at: me.at, type: 'user', text: asTyped, pending: true, ...(nlp || waited ? { stay: true } : {}), ...(pasteLens.length ? { pastes: pasteLens } : {}), ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }]); S.nlPending = null; }
+    else if (own || waited || fromBox) { S.events = S.events.concat([{ at: me.at, type: 'user', text: asTyped, pending: true, ...(nlp || waited || shown0 ? { stay: true } : {}), ...(pasteLens.length ? { pastes: pasteLens } : {}), ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }]); S.nlPending = null; }
     me.stand = S.events.filter((e) => e && e.pending && e.type === 'user');
     draw(true);
     try {
       // (A message stopped just before this one is saved first: the saved chat keeps the order they were sent in.)
       if (LT_STOPSAVE.has(p.id)) await LT_STOPSAVE.get(p.id);
+      // (THE RUNNER AND THE CHAT'S SETUP AT THE SAME TIME, 2026-12-26: neither needs the other, and one waited for the other.)
+      const mq = !bang && !(opts && opts.slash) ? mentionQuery(text) : '';
+      const asked = localSetup(p.id, opts && opts.slash ? '?slash=' + encodeURIComponent(text) : mq ? '?mention=' + encodeURIComponent(mq) : '', () => me.stop);
       await localRunner(p);
       if (me.stop) return localSendStopped(me);
-      const mq = !bang && !(opts && opts.slash) ? mentionQuery(text) : '';
-      const setup = await localSetup(p.id, opts && opts.slash ? '?slash=' + encodeURIComponent(text) : mq ? '?mention=' + encodeURIComponent(mq) : '', () => me.stop);
+      const setup = await asked;
       if (me.stop) return localSendStopped(me);
       // NO SETUP, NO TURN (the reliability audit, 2026-12-13, R5): the setup carries your permission rules, the Permissions
       // page's choices, your hooks and your instructions. Before, a failed call counted as "none of them" and the turn ran
@@ -16591,7 +16876,7 @@
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
     // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
     const taskAllow = lscAllowedOf(schedTaskOf(p.id));
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...ghTurn(p, st), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition, at: Number(p.goal.at) || 0 } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...ghTurn(p, st), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -17676,7 +17961,7 @@
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
-    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) + (ans.length > 8000 ? '…' : '') : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(whole && ans.length > 8000 ? { cut: true } : {}), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
   // A PLAN APPROVED BY VOICE (2026-12-21, tool-by-tool O-PM1, option C): into the mode the person named ("approve in Auto":
   // approve_plan's `mode`, "auto" or "manual"); with none named, back to the mode the chat was in before planning (the one its
@@ -19271,7 +19556,7 @@
   function deskFiles(open, file) {
     const p = S.project; if (!deskOk(p)) return;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     F.open = open === undefined ? !F.open : !!open;
     if (F.open) {
       deskOnly('files');
@@ -19292,9 +19577,10 @@
     deskSidePaint();
     return list;
   }
-  async function deskFileShow(file) {
+  async function deskFileShow(file, drop) {
     const p = S.project, F = S.desk.fl; if (!F) return;
     if (F.ed && F.ed.timer) await feSave(); // (an edit waiting for Auto save is saved first)
+    if (!drop) feKeep(F);
     F.ed = null;
     F.file = file; F.view = null; F.menu = false; F.pic = null; F.asText = false; F.full = false;
     // (The file's folders open, so it shows in the tree.)
@@ -19305,7 +19591,7 @@
     if (F.file !== file || F.folder !== p.folder) return;
     F.view = got; picMake(F);
     // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
-    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
+    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { folder: p.folder, file, base: v.text, text: v.text, dirty: false, st: '', ...feKept(F, p.folder, file, v.text) } : null; deskSidePaint(); }
   }
   /** The file shown, read again after a turn (Coder may have changed it), unless you are in the middle of an edit. */
   async function deskFileAgain() {
@@ -19355,7 +19641,7 @@
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
-    const m = {};
+    const m = Object.create(null);
     if (!S.desk.chg || !S.desk.chg.data) return m;
     for (const f of deskChgFiles()) { let l = null; m[f.path] = { add: f.add, get lines() { return l || (l = new Set(f.rows.filter((r) => r[0] === 'add').map((r) => r[1]))); } }; }
     return m;
@@ -19372,8 +19658,8 @@
       return hits.length ? hits.map((f) => row(f, 1, false) .replace('</span>', '</span>' + (f.includes('/') ? '<span class="cd-ft-d">' + esc(f.slice(0, f.lastIndexOf('/'))) + '</span>' : ''))).join('') : '<p class="cd-sp-empty">No files match.</p>';
     }
     // (A tree: folders first, then files, each sorted; a folder opens and closes.)
-    const tree = { d: {}, f: [] };
-    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: {}, f: [] }; n.f.push(f); }
+    const tree = { d: Object.create(null), f: [] }; // (no prototype: a folder named "constructor" stopped the whole pane)
+    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: Object.create(null), f: [] }; n.f.push(f); }
     const out = [];
     const walk = (n, pre, depth) => {
       for (const k of Object.keys(n.d).sort()) { const path = pre ? pre + '/' + k : k, open = !!F.dirs[path]; out.push(row(path, depth, true, open)); if (open) walk(n.d[k], path, depth + 1); }
@@ -19439,7 +19725,7 @@
       if (a === 'fe-save') return feSave();
       if (a === 'fe-cancel') { if (F.ed) { F.ed.text = F.ed.base; F.ed.dirty = false; F.ed.st = ''; } return deskSidePaint(); }
       if (a === 'fe-over') return feSave(true);
-      if (a === 'fe-discard') return deskFileShow(F.file);
+      if (a === 'fe-discard') return deskFileShow(F.file, true);
       if (a === 'open-menu') { F.menu = !F.menu; deskSidePaint(); if (F.menu && !S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } deskSidePaint(); } return; }
       if (a === 'open-app') { F.menu = false; deskSidePaint(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.dkV, file: F.file }); } catch (x) { S.error = deskErr(x); draw(); } }
     });
@@ -19496,7 +19782,7 @@
   async function deskCodeFile(text) {
     const p = S.project; if (!deskOk(p)) return false;
     const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    if (F.folder !== p.folder) feFolder(F, p.folder);
     const list = F.list || await deskFilesLoad();
     const f = deskMatchFile(list, text);
     if (f) deskFiles(true, f);
@@ -19518,18 +19804,30 @@
     return '<div class="cd-fv-code cd-fe" style="min-height:' + (n * 24 + 14) + 'px"><div class="cd-fe-rows">' + feRowsHTML(E.text, ch) + '</div>' +
       '<textarea class="cd-fe-ta" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit ' + esc(nm) + '" style="height:' + (n * 24 + 14) + 'px">' + esc(E.text) + '</textarea></div>';
   }
-  async function feSave(force) {
-    const p = S.project, F = S.desk && S.desk.fl, E = F && F.ed; if (!E || !deskOk(p)) return;
+  // EDITS NOT SAVED YET ARE KEPT (this page's life) when another file or another chat's folder is shown: they were dropped without a
+  // word with Auto save off, or when the file had changed on disk. They are back in the editor when the file is opened again.
+  function feKeep(F) { const E = F.ed; if (E && E.dirty && !E.timer) (F.kept = F.kept || new Map()).set(E.folder + '\n' + E.file, { text: E.text, base: E.base }); }
+  function feKept(F, folder, file, now) {
+    const k = folder + '\n' + file, x = F.kept && F.kept.get(k); if (!x) return {};
+    F.kept.delete(k);
+    return x.text === now ? {} : { text: x.text, base: x.base, dirty: true, conflict: x.base !== now };
+  }
+  /** The Files pane goes to another chat's folder. (Its edit waiting for Auto save is still saved, in its own folder: feSave.) */
+  function feFolder(F, folder) { feKeep(F); Object.assign(F, { list: null, file: '', view: null, dirs: Object.create(null), q: '', ed: null }); F.folder = folder; }
+  // (`E`: the edit to save, in the folder its file was opened from. It was the open chat's folder, so an edit typed just before
+  // another chat was opened went to that chat's copy of the file, or nowhere.)
+  async function feSave(force, E = S.desk && S.desk.fl && S.desk.fl.ed) {
+    const F = S.desk && S.desk.fl; if (!E || !DESKTOP_DESK) return;
     clearTimeout(E.timer); E.timer = 0;
     if (!force && E.text === E.base) return;
     const text = E.text; E.st = 'Saving…'; feStatus();
     try {
-      const r = await DESKTOP_DESK.fileWrite({ folder: p.folder, file: E.file, text, expect: E.base, force: !!force });
-      if (r && r.changed) { E.conflict = true; E.st = ''; return deskSidePaint(); }
+      const r = await DESKTOP_DESK.fileWrite({ folder: E.folder, file: E.file, text, expect: E.base, force: !!force });
+      if (r && r.changed) { E.conflict = true; E.st = ''; if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); return deskSidePaint(); }
       E.base = text; E.conflict = false; E.st = 'Saved'; E.dirty = E.text !== E.base;
-      if (F.view && F.file === E.file) F.view = { ...F.view, text, lines: text.split('\n').length };
-      deskSidePaint(); deskChgLoad();
-    } catch (x) { E.st = deskErr(x); deskSidePaint(); }
+      if (F.view && F.ed === E) F.view = { ...F.view, text, lines: text.split('\n').length };
+      deskSidePaint(); if (deskOk(S.project)) deskChgLoad();
+    } catch (x) { E.st = deskErr(x); if (F.ed !== E) feKeep({ ed: E, kept: F.kept = F.kept || new Map() }); deskSidePaint(); }
   }
   function feStatus() { const s = document.querySelector('#cdSidePane .cd-fe-st'); if (s && S.desk.fl && S.desk.fl.ed) s.textContent = S.desk.fl.ed.st || ''; }
   function feInput(ta) {
@@ -19541,7 +19839,7 @@
       const rows = ta.parentNode.querySelector('.cd-fe-rows'); if (rows) rows.innerHTML = feRowsHTML(E.text, deskChangedMap()[F.file]);
       ta.style.height = (n * 24 + 14) + 'px'; ta.parentNode.style.minHeight = (n * 24 + 14) + 'px';
     }
-    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(), 800); feStatus(); }
+    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(false, E), 800); feStatus(); }
     else if (was !== E.dirty) deskSidePaint();
   }
 
@@ -19578,7 +19876,7 @@
     try {
       if (how === 'attach') {
         const input = document.getElementById('cdIn'); if (!input) return;
-        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + rel + ' '; S.draft = input.value;
+        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + atPath(rel) + ' '; S.draft = input.value;
         input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
         S.mention = null; return;
       }
@@ -19597,7 +19895,7 @@
     const code = t.closest('code');
     if (code && !code.closest('pre, .cd-compose, textarea, .cd-sp')) {
       const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
-      if (F.folder !== S.project.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = S.project.folder; }
+      if (F.folder !== S.project.folder) feFolder(F, S.project.folder);
       return deskMatchFile(F.list || await deskFilesLoad(), code.textContent);
     }
     return '';
@@ -19751,32 +20049,22 @@
   }
   function pickHTML() {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
-    // (ONE VIEW FROM THE SEND, live test 2026-12-12: the chat's own look, its head, your message where it stays, the steps line
-    // and the composer with Stop, while the repository clones and the chat is made; the chat then takes over in place.)
-    if (!GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML() + trustHTML();
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     // (THE WEBSITE AND THE PHONE, 2026-12-24: cloud chats only. On, the same new-chat screen, for a cloud chat; not on yet, it says
     // so before anything is typed.)
     if (S.cloudOn) return newLocalHTML();
     return cloudOffHTML();
   }
-  /** The first message of a chat still being made (nlSend), as its bubble will look. */
-  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(userPastes(S.nlPending.text).text) + '</div><div class="cd-meta cd-meta-u"><span class="cd-meta-t">✓ Just now</span></div>' + meAvatarHTML() + '</div>' : '';
-  // The composer while the first message's chat is made: the box (it waits), the turn's timer and Stop.
-  const nlPendComposerHTML = () => '<div class="cd-composewrap cd-nl-pendwrap">' +
-    '<form class="cd-compose" id="cdNlPendForm"><textarea class="cd-nl-pendin" rows="1" disabled placeholder="Queue another message…" aria-label="Message"></textarea>' +
-    '<button type="button" class="cd-attach" disabled aria-hidden="true" tabindex="-1">' + ICON.plus + '</button><button type="button" class="cd-send cd-stop" id="cdNlStop" aria-label="Stop">' + ICON.stop + '</button></form><div class="cd-picks cd-nl-pendpicks" aria-hidden="true"></div></div>';
   function chatHTML() {
     // chat
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
     // it asks "What should we work on?" (the owner, 2026-11-15: "fix"; it said "What should we work on in ?").
-    const pend = !GLOOPY && S.nlPending && !S.events.some((e) => e && e.type === 'user') ? nlPendingHTML() : '';
     // (A CHAT THAT COULD NOT BE OPENED, `openFail`, 2026-12-13: no chat is open, so the empty chat's welcome is not drawn.)
-    const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !pend && !(!!S.opening && !S.error && !S.nlPending);
-    const empty = !S.events.length && !S.running && !pend && !openFail && !keptAway(S.project);
+    const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !(!!S.opening && !S.error);
+    const empty = !S.events.length && !S.running && !openFail && !keptAway(S.project);
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
-    const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error && !S.nlPending;
+    const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error;
     return headHTML() +
       // (Reached with Tab, so the arrow keys and Page Up and Down scroll it. 2026-12-22.)
       '<div class="cd-log" id="cdLog" tabindex="0" role="region" aria-label="Conversation">' +
@@ -19791,10 +20079,10 @@
         openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and ' + (S.project && S.project.readOnly ? 'keeps its work there: you can only read this repository. Download it from See changes.</p>' : 'saves its work to its own branch. Ask it for a pull request when you’re ready.</p>')) +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
+        '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' +
       '</div>' +
       planOrErrorHTML() + lsNoticeHTML() +
-      (pend && !S.running ? nlPendComposerHTML() : composerHTML()) + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
+      composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : '') + (S.nlPending ? trustHTML() : '')); // ("Trust this folder?" shows over a first message too)
   }
 
   // A PRESS THAT A REDRAW CUT IN TWO (live test, 2026-11-16: while Coder works the page redraws every 300 ms to 1 s, and a
@@ -19941,6 +20229,14 @@
   function draw(scroll) {
     const root = S.root;
     if (!root || !root.isConnected) return;
+    if (mateShown()) return mateView(() => draw0(root, scroll));
+    if (!nlShown()) return draw0(root, scroll);
+    // (A new chat's first message whose chat is still being made: drawn as that chat, running. Its name, its place and its mode are
+    // only shown until there is a chat to change. nlAs.)
+    nlAs(() => draw0(root, scroll));
+    for (const x of root.querySelectorAll('.cd > .cd-head > :not(#cdMenu), .cd-picks')) x.inert = true;
+  }
+  function draw0(root, scroll) {
     // (The terminal and Browser panes follow the chat that is drawn: desk panes, 2026-12-03.)
     if (DESKTOP_DESK && S.desk) setTimeout(deskAfterDraw, 0); if (PANE && !GLOOPY) splitNotify();
     menuClosers();
@@ -20001,8 +20297,8 @@
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
-    for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
-    if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
+    for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
+    if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); if (PHU() || (S.web && S.web.mini)) setTimeout(phMini, 0); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
@@ -20165,7 +20461,6 @@
     on('#cdNlRepoQ', 'keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); const x = String(S.nlRepoQ || '').trim() && nlRepoList()[0]; if (x) clPick(x.repo); });
     on('#cdNlPickFolder', 'click', () => { S.nlMenu = ''; chooseFolder(); });
     on('#cdNlFolderX', 'click', (e) => { e.preventDefault(); e.stopPropagation(); nlClearPick(); });
-    on('#cdNlStop', 'click', nlStop);
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
     // (The mode dropdown, 2026-12-11: the button opens the menu; a row picks Plan or Auto.)
@@ -20193,6 +20488,8 @@
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); }
     });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
+    // (The desktop app is signed in while the message is typed, not after it: localSignin.)
+    if (DESKTOP_LOCAL && S.root.querySelector('#cdNlIn') && !runsCloud()) setTimeout(() => localSignin(true), 0);
     { const i = S.root.querySelector('#cdNlIn'); if (i) utBind(i, i.parentNode.querySelector('.cd-in-ut')); }
     // (A picture or a long paste in the new-chat box, as in a chat's: a picture chip, or a "Pasted text" chip. 2026-12-12.)
     on('#cdNlIn', 'paste', (e) => {
@@ -20307,7 +20604,7 @@
     on('[data-bg-show]', 'click', (e) => { bgShowSet(e.currentTarget.dataset.bgShow); S.bgMenu = false; draw(); bgFocus('[data-bg-showmenu]'); });
     on('[data-unqueue-local]', 'click', (e) => {
       const lid = e.currentTarget.dataset.unqueueLocal, w = localWaiting(), it = w.find((q) => q.lid === lid);
-      if (!it) return;
+      if (!it) return nlTakeBack(lid);
       if (it.shell && (String(S.draft || '').trim() || w.length > 1)) { S.error = SHELL_TAKEBACK; return draw(); }
       localTakeBack([it]);
     });
@@ -20487,7 +20784,7 @@
     on('#cdSentLb', 'click', (e) => { if (e.target === e.currentTarget) { S.sentView = null; draw(); } });
     on('#cdSentLbX', 'click', () => { S.sentView = null; draw(); });
     if (!S.sentEsc) { S.sentEsc = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sentView) { S.sentView = null; draw(); } }); }
-    on('#cdGset', 'click', () => { showGloopySettings(); });
+    on('#cdGset', 'click', () => { PAGE.open('mate-settings'); });
     on('[data-web-lane]', 'click', (e) => { const w = S.web; if (!w || w.control) return; const k = Number(e.currentTarget.dataset.webLane) || 0; if ((w.lane || 0) === k) return; w.lane = k; w.hash = ''; w.shot = ''; w.marking = false; w.touched = Date.now(); w.paused = false; if (S.webAbort) S.webAbort.abort(); draw(); webTick(); });
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
     on('[data-sched-pause]', 'click', (e) => schedCall({ pause: e.currentTarget.dataset.schedPause }, e.currentTarget));
@@ -20753,13 +21050,13 @@
       w.msg = ''; webKeySend({ credential: r.credential });
     });
     on('#cdWebKeyNo', 'click', () => webKeySend({ skip: true }));
-    // A file from your device, into the page that asked for it (at most 5 MB, as Gloopy's own uploads).
+    // A file from your device, into the page that asked for it (at most 5 MB, as Gloopy's own uploads; a long name keeps its ending, which pages look at).
     on('#cdWebFile', 'change', (e) => {
       const f = e.currentTarget.files && e.currentTarget.files[0];
       if (!f || !S.web) return;
       if (f.size > 5 * 1024 * 1024) { S.web.msg = 'That file is over 5 MB.'; return draw(); }
       const rd = new FileReader();
-      rd.onload = () => { const data = String(rd.result || '').replace(/^data:[^,]*,/, ''); webInput({ kind: 'file', name: f.name.slice(0, 120), data }); };
+      rd.onload = () => { const data = String(rd.result || '').replace(/^data:[^,]*,/, ''); const end = (/\.[^.\s]{1,15}$/.exec(f.name) || [''])[0]; webInput({ kind: 'file', name: f.name.length > 120 ? f.name.slice(0, 120 - end.length) + end : f.name, data }); };
       rd.readAsDataURL(f);
     });
     // THE KEY CARD (keyCardHTML; the reference app's request_credential form, the owner, 2026-11-14: "Do all the talk to you tools
@@ -20848,7 +21145,7 @@
     on('#cdStop', 'click', stop);
     on('.cd-file', 'toggle', (e) => { S.openFiles[e.currentTarget.dataset.path] = e.currentTarget.open; });
     on('.cd-dl', 'click', (e) => { const d = e.currentTarget.dataset; S.commenting = { file: d.file, line: Number(d.line) || 0, idx: Number(d.idx), quote: e.currentTarget.textContent.replace(/^[+ -]/, '').trim() }; draw(); const i = root.querySelector('#cdCommentIn'); if (i) i.focus(); });
-    const addComment = () => { const i = root.querySelector('#cdCommentIn'); const v = i && i.value.trim(); if (v && S.commenting) S.comments.push({ ...S.commenting, text: v }); S.commenting = null; draw(); };
+    const addComment = () => { const i = root.querySelector('#cdCommentIn'); const v = i && i.value.trim(); if (v && S.commenting && S.comments.length >= COMMENTS_MAX) { S.error = 'At most ' + COMMENTS_MAX + ' comments with one message. Send these first.'; return draw(); } if (v && S.commenting) S.comments.push({ ...S.commenting, text: v }); S.commenting = null; draw(); };
     on('#cdCommentAdd', 'click', addComment);
     on('#cdCommentIn', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addComment(); } if (e.key === 'Escape') { S.commenting = null; draw(); } });
     on('#cdCommentX', 'click', () => { S.commenting = null; draw(); });
@@ -21071,7 +21368,7 @@
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
-        const m = GLOOPY ? null : /(^|\s)@([\w./:-]*)$/.exec(before);
+        const m = GLOOPY ? null : /(^|\s)@([\p{L}\p{N}\p{M}_./:-]*)$/u.exec(before);
         // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
         // (WHAT IS ON SCREEN, not what the new text would draw: S.draft is already the new text here, so asking slashHTML()
@@ -21084,14 +21381,17 @@
         if (had || mentionMatches().length || slashHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       input.addEventListener('paste', (e) => {
-        const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); return; }
+        const files = [...(e.clipboardData && e.clipboardData.files || [])]; 
         const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        // (CELLS AND WORDS COPIED FROM AN OFFICE PROGRAM, 2026-12-26: they come with a picture of themselves, which went in instead of the text.)
+        const words = !!t.trim() && !!e.clipboardData.getData('text/html') && files.every((f) => /^image\//.test(f.type));
+        if (files.length && !words) { e.preventDefault(); addPics(files); return; }
         if (t && longPaste(t) && !/^[!/]/.test(input.value)) { e.preventDefault(); S.draft = input.value; S.pastes = [...(S.pastes || []), { text: t, lines: t.replace(/\n$/, '').split('\n').length }]; const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
         utBind(input, ut);
-        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
@@ -21126,6 +21426,7 @@
         // (AN OPEN SIDE QUESTION CLOSES FIRST, 2026-12-22, as the reference's: Esc dismisses its answer. With the keys in the message box Esc
         // stopped Coder instead and the panel stayed.)
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.btw && S.project && S.btw.id === S.project.id && !liveCardEl()) { e.preventDefault(); e.stopPropagation(); S.escAt = 0; S.btw = null; return draw(); }
+        if (e.key === 'Escape' && !e.isComposing && nlShown()) { e.preventDefault(); return nlStop(); }
         // (Esc stops a running turn, as the reference app's.)
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && S.running && !S.ending && !liveCardEl() && !S.mention) { e.preventDefault(); stop(); return; }
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && !liveCardEl()) {
@@ -21149,9 +21450,10 @@
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     if (/^team/.test(h) && window.gfTeam) return window.gfTeam.show(h);
-    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'), connectors: () => showConnectors(), notifications: showNotifications } : {
-      tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
-      profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
+    if (PAGE.isSet(h) && PAGE.hash() !== h) { PAGE.open(h); return true; } // (a page of Settings asked for from another page: its address first)
+    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), 'mate-settings': () => showGloopySettings(), plans: () => window.gfPlan.show('plans'), connectors: () => showConnectors() } : {
+      tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, ...Object.fromEntries(['settings', 'notifications', 'appearance', 'voice'].map((k) => [k, () => showSettings(k)])), ...Object.fromEntries(['profile', 'two-step', 'delete-account'].map((k) => [k, () => showProfile(k)])),
+      ...(window.gfAccount ? Object.fromEntries(['set', 'set-team', 'general', 'help'].map((k) => [k, () => window.gfAccount.show(k)])) : {}), report: () => feedbackForm('', null, 'report'), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
@@ -21535,14 +21837,6 @@
       if (!S.cardKeys) { S.cardKeys = true; document.addEventListener('keydown', (e) => cardKey(e), true); }
       // (Esc stops the running job, and nothing else: escStop. Bubbling, after each window's and menu's own Esc.)
       if (!S.escKeys && !GLOOPY) { S.escKeys = true; document.addEventListener('keydown', (e) => { escStop(e); }); }
-      // The notifications panel opens from the tab that's showing (live test, 2026-11-13: opened straight into Gloopy, the
-      // menu's Notifications did nothing, as only Coder's view listened). GitHub's return is Coder's.
-      if (!S.notifyHook) { S.notifyHook = true; window.addEventListener('gf:notify', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showNotifications(); }); }
-      // (Settings and Connectors open in the view that is showing: the page has Coder's and Gloopy's, each listening; merged 2026-11-13.)
-      // SETTINGS IN GLOOPY'S TAB ARE GLOOPY'S (owner, 2026-11-13: "fix 2"): the gear's Settings opens the same Settings as
-      // Gloopy's own button there; Coder's (its machine's background commands, disk and memory warnings, hooks, Auto mode)
-      // are in Coder's tab, as they do nothing for Gloopy.
-      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else if (DESKTOP_VOICE) showSettings(); else showProfile(); } }); }
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });
@@ -21567,7 +21861,7 @@
         return load();
       }
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
-      if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
+      if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 1000000); } catch (e) {} }
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
       if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { modesFromFile().then(draw); lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
       if (first) placeWatch();
@@ -21576,7 +21870,7 @@
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {
         const h = PAGE.hash();
-        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30)); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && !PAGE.cur && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
+        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30)); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && (!PAGE.cur || PAGE.cur.wait) && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
         return load();
       }
       draw();

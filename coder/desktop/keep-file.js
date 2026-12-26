@@ -26,4 +26,20 @@ function readKept(file, ok = (v) => !!v && typeof v === "object", { fsx = fs } =
   return null;
 }
 
-module.exports = { writeWhole, readKept };
+/** The person's own settings file (~/.coder/settings.json) → its settings, {} when there is none. Throws when it can't be read as settings,
+ *  so nothing in it is lost. (A byte mark at its start, as some Windows programs write, is passed over: the runner reads it too.) */
+function readSettings(file) {
+  if (!fs.existsSync(file)) return {};
+  let j = null;
+  try { j = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { j = null; }
+  if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("~/.coder/settings.json could not be read as settings: fix it first, so nothing in it is lost.");
+  return j;
+}
+/** Those settings written whole, where the file really is (one kept elsewhere and linked here stays a link), with the rights it had. */
+function writeSettings(file, j) {
+  let at = file, mode;
+  try { at = fs.realpathSync(file); mode = fs.statSync(at).mode & 0o777; } catch { /* a new one */ }
+  writeWhole(at, JSON.stringify(j, null, 2) + "\n", { mode });
+}
+
+module.exports = { writeWhole, readKept, readSettings, writeSettings };

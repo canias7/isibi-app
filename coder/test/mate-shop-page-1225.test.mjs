@@ -43,7 +43,7 @@ async function open(o = {}) {
   if (o.phone) await p.evaluate(() => window.gfPhoneUI && window.dispatchEvent(new CustomEvent("gf:side", { detail: false }))); // (a phone opens on the list)
   await openFirst(p, MAIN);
   const name = (o.phone ? "phone" : "desktop") + (o.dark ? "-dark" : "-light");
-  return { ...x, g, S, shot: async (n) => { if (!SHOTS) return; await p.waitForTimeout(300); await p.screenshot({ path: join(SHOTS, n + "-" + name + ".png") }); }, vault: async (tab) => { if (o.phone) { await p.click("#gfTabYou"); await p.click('#phYou button:has-text("Mate settings")'); } else await p.click("#gfGear"); await p.click('[data-gs-page="vault"]'); await p.click('[data-vault-tab="' + tab + '"]'); }, fits: async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "nothing wider than the screen"),
+  return { ...x, g, S, shot: async (n) => { if (!SHOTS) return; await p.waitForTimeout(300); await p.screenshot({ path: join(SHOTS, n + "-" + name + ".png") }); }, vault: async (tab) => { if (o.phone) { await p.click("#gfTabYou"); await p.click("#phYou .ph-gear"); await p.click('.ac-row[data-ac="general"]'); } else await p.click("#gfGear"); await p.click('.ac-row[data-ac="mate-settings"]'); await p.click('[data-gs-page="vault"]'); await p.click('[data-vault-tab="' + tab + '"]'); }, fits: async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "nothing wider than the screen"),
     end: async () => { assert.deepEqual(x.errors.filter((e) => !/404/.test(e)), []); await x.ctx.close(); } };
 }
 const chat = [{ type: "user", at, text: "Find me a desk lamp under $60" }, LAMPS, { type: "text", text: "I'd take the Arc: the best rated, and it's here Tuesday." }];
