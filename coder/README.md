@@ -32,7 +32,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `make-notices.mjs` | Writes the third-party notices for the desktop apps, the phone apps and the page from the lockfiles (`--check` only checks) |
 | `src/coder-legal.mjs` | The public Privacy Policy and Terms pages (`/privacy`, `/terms`) |
 | `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
-| `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Coder's plugins, saved skills and plugin marketplaces |
+| `src/coder-marketplace.mjs`, `src/coder-plugins.mjs`, `src/coder-fromgithub.mjs`, `src/plugin-github.mjs` | Coder's plugins, saved skills and plugin marketplaces; From GitHub, and reading a repository for it |
 | `src/coder-skills-page.mjs`, `src/coder-builtin-skills.json` | Coder's Skills page: Go Farther's 21 skills and the person's own, their switches and files; the texts it shows of the ones in `container/` (made by `make-builtin-skills.mjs`). See "Coder's skills" |
 | `src/mate-skills.mjs`, `src/mate-skill-read.mjs`, `src/mate-market.mjs` | The Mates' own skills: the list, their files and routes; the limits and reading a SKILL.md or a zip; the Marketplace's skills. See "The Mates' skills" |
 | `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (they answer "paused" while their switch is off) |
@@ -245,6 +245,24 @@ above `HUB_TABS` in `coder-plugins.js`.
 - Skills from a folder, from `~/.coder/skills` and inside a plugin are not on this page. They work with `/` as before.
 - Tests: `test/coder-skills-1227.test.mjs`, `test/coder-skills-page-1227.test.mjs`.
 
+### From GitHub (2026-12-27)
+
+The Plugins page's third place: plugins other people made. The page is `public/from-github.js` and `.css`; the server is `src/coder-fromgithub.mjs`
+(its routes, under `/api/coder/plugins/from-github`) and `src/plugin-github.mjs` (reading a repository).
+
+- **Yours** is what is installed, wherever it came from: `coder/<uid>/plugins.json`, as before. **Discover** is our own list
+  (`src/gofarther-marketplace.json`), which nobody has to add. A marketplace someone added is kept in `marketplaces.json` and its plugins work; it has
+  no screen, and `/plugin install <name>@<marketplace>` reaches it.
+- **Look, then install:** `POST look { link }` answers what is at a link (a plugin, a list of plugins, or lone skills), all of it readable, and installs
+  nothing. `POST install` takes `{ target }` from that answer, `{ name }` from our list, or `{ id }` (`name@marketplace`). `GET inside` reads one.
+- **Updates** are only ever put in by a press. `POST check` looks at most now and then, after the page is drawn. From our list, new means the list names
+  another exact version than the installed one; from a link, the repository's newest commit is another.
+- **Reading GitHub:** only github.com and its own download host, by redirects it follows itself; limits on size, files and time; paths that leave the
+  folder, links and odd names are left out. A private repository is read with the person's own GitHub sign-in, on the Worker alone: the token goes to
+  no other host, no log and no answer.
+- **Opening it from elsewhere:** `hub(chat, 'github', o)` in `coder-plugins.js`, `o` being `{ confirm, onDone }`, `{ add: link }`, `{ tab, q }` or `{ note }`.
+- Tests: `test/from-github-server-1227.test.mjs`, `test/from-github-page-1227.test.mjs` (pretend GitHub: `test/from-github-fakes.mjs`).
+
 ## Mates' skills, the agent's part (2026-12-26)
 
 A Mate has skills of its own, apart from Coder's: it gets none of Coder's saved skills and none of a plugin's, and Coder gets none of its. The
@@ -362,7 +380,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
 
    **Marketplaces, artifacts, feedback and commands, "z4"** (2026-11-23): plugin marketplaces added
    by Git URL (`src/coder-marketplace.mjs`: marketplace.json 5 MiB/10 s, archive zips 256 MiB/120 s/5
-   redirects, 100,000 entries, 512 MiB a file, 1 GiB, 50x ratio; Plugins ▸ Marketplaces tab); artifacts up
+   redirects, 100,000 entries, 512 MiB a file, 1 GiB, 50x ratio; their page is From GitHub since 2026-12-27); artifacts up
    to 32 MiB (16 until 2026-12-21) with the `db` capability (`window.claude.db`, `src/gloopy-pages.mjs`) and `contract` 1.0.0;
    the commands /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; /clear
    reopens a chat Coder ended. Tests: `test/cc-z4-parity.test.mjs`.
@@ -378,8 +396,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
    for the skill tool. A suggestion card shows at once in every mode (its button is the
    yes). After a tool search the Suggested connectors card shows only when a connector
    fits and isn't connected (`src/coder-connector-fit.mjs`: names and keywords, no
-   model call). The cards and the sidebar's Plugins ▸ Plugins and Skills panels
-   are `public/coder-plugins.js`. Since the second pass (2026-11-23): an installed
+   model call). The cards are `public/coder-plugins.js`; the page is `public/from-github.js`. Since the second pass (2026-11-23): an installed
    plugin's hooks join the owner's hooks (`hooksForTurn`), its agents (agents/<name>.md
    text) are subagents named `plugin:agent` (`coder-agents.mjs` `pluginAgentsFrom`),
    `/plugin:skill` runs its skill from the box, the list/search tools take Claude Code's
