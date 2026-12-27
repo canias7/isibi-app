@@ -1030,7 +1030,7 @@
    * Both give { root, at(), back(quiet), open(id, quiet), say(note), end(), word? }, all optional: `at()` is the id of what is opened in it ('' for its
    * list), `back()` goes one step back in it and says whether there was one (`quiet`: the address has moved already, so without ctx.unstep),
    * `word` is what the arrow says over what is opened (else the tab's name). ctx: { X, ui: { layer, ask, why, toast }, step({ at: 'cx', id }), unstep(depth),
-   * top() (the bar is drawn again: call it when at() changes), alive(), note, close(), popts, chat }. A pop-up is step({ at: 'cxnew' }).
+   * top() (the bar is drawn again: call it when at() changes), alive(), note, close(), popts, chat, changed() (a plugin came, went or changed) }. A thing inside an opened one is step({ at: 'cx2', id }). A pop-up is step({ at: 'cxnew' }).
    */
   const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors'], ['github', 'From GitHub', 'plugins']];
   function hub(chat, tab, popts, cnote, skill) {
@@ -1038,7 +1038,7 @@
     if (chat && chat.gloopy) return window.MateSkills.hub({ X, tab, note: cnote });
     const none = { at: () => '', back: () => false, open: () => {}, say: () => {}, end: () => {} };
     const pane = (k, x) => {
-      const ctx = { X, chat, popts: k === 'github' ? popts || {} : {}, ...x }, host = document.createElement('div'); host.className = 'pgx-pane'; host.dataset.hubPane = k;
+      const ctx = { X, chat, popts: k === 'github' ? popts || {} : {}, changed: () => { st.installed = null; }, ...x }, host = document.createElement('div'); host.className = 'pgx-pane'; host.dataset.hubPane = k;
       if (k === 'github') popts = null;
       const made = k === 'connectors' && window.CoderConnectors ? window.CoderConnectors.make(ctx) : k === 'github' && window.CoderFromGithub ? window.CoderFromGithub.panel(host, ctx) : null;
       if (made) return Object.assign(made, { ...none, root: host, ...made });

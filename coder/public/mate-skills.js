@@ -115,7 +115,7 @@
     // (A step taken while one back is on its way waits for it: pushed at once, the back would take that one away.)
     let late = []; const step = (x) => { if (skip) { late.push(x); return; } try { history[deep() >= DEEP[x.at] ? 'replaceState' : 'pushState']({ mks: x }, '', path); } catch (e) { /* none */ } };
     // (How deep an entry is: the list 0, an opened skill or New skill 1, editing or a file 2. After a reload or a Forward an entry can be deeper than what shows.)
-    const DEEP = { open: 1, new: 1, edit: 2, file: 2, cx: 1, cxnew: 1 }, deep = () => { const m = history.state && history.state.mks; return (m && DEEP[m.at]) || 0; };
+    const DEEP = { open: 1, new: 1, edit: 2, file: 2, cx: 1, cxnew: 1, cx2: 2 }, deep = () => { const m = history.state && history.state.mks; return (m && DEEP[m.at]) || 0; };
     let going = 0, want = 0; // (entries that are being gone back, and how deep that leads)
     const unstep = (to) => { while (late.length && DEEP[late[late.length - 1].at] > to) late.pop(); const n = late.length ? 0 : deep() - going - to; if (n > 0) { skip++; want = to; going += n; history.go(-n); } };
     const same = (a, b) => a.name === b.name && a.when === b.when && a.text === b.text && a.files.map((f) => f.id || f.key).join() === b.files.map((f) => f.id || f.key).join();
@@ -137,7 +137,7 @@
       const was = V.edit ? '[data-mks="edit"]' : seen ? '.mks-f[data-id="' + CSS.escape(seen.file) + '"]' : pop ? '.mks-new' : '', back = () => { const b = was && $(was); if (b) b.focus({ preventScroll: true }); }; e.stopImmediatePropagation(); shutMenu(); forget();
       const k = topOf(h); if (k !== V.top) { V.at = null; toTop(k); }
       const s = (history.state && history.state.mks) || null;
-      const cx = pane(); if (cx) { const id = s && s.at === 'cx' ? s.id : ''; if (cx.at() && cx.at() !== id) cx.back(true); else if (!id) cx.back(true); if (id && cx.at() !== id) cx.open(id, true); return; }
+      const cx = pane(); if (cx) { const id = s && /^cx2?$/.test(s.at) ? s.id : ''; if (cx.at() && cx.at() !== id) cx.back(true); else if (!id) cx.back(true); if (id && cx.at() !== id) cx.open(id, true); return; }
       if (s && s.id && k === 'skills') { if (V.at && V.at.id === s.id) { draw(); back(); } else show(s.id, s.market === true); } else if (V.at) closed(); else { draw(); back(); }
     }
     // (Whatever else on the page leads away from what is not saved: asked first, then pressed again.)
@@ -454,7 +454,7 @@
     // (Loaded again in an opened skill: it opens once more.)
     const s0 = V.top === 'skills' && history.state && history.state.mks;
     if (s0 && s0.id && !coder) { if (s0.market) V.tab = 'market'; show(s0.id, s0.market === true); } else draw();
-    if (pane()) { const h = history.state && history.state.mks; if (h && h.at === 'cx' && h.id) pane().open(h.id, true); else if (h) unstep(0); }
+    if (pane()) { const h = history.state && history.state.mks; if (h && /^cx2?$/.test(h.at) && h.id) pane().open(h.id, true); else if (h) unstep(0); }
     if (s0 && !pane()) unstep(s0.id ? 1 : 0); // (what was being written, or the file that was open, is not open again)
     if (!pane()) load();
     return page;
