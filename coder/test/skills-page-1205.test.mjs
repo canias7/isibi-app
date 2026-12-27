@@ -104,13 +104,13 @@ test("page in Chromium: Connectors without a sideways jump between its lists", {
     await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
     // Connectors: nothing moves sideways between a short Yours and a long Discover.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-    await page.waitForSelector(".cd-page[data-page='pconnectors'] .cx [data-tab='discover']");
-    const cl = () => page.$eval(".cd-page[data-page='pconnectors'] .cx-in", (e) => Math.round(e.getBoundingClientRect().left));
+    await page.waitForSelector(".cd-page[data-page='pconnectors'] [data-cx-tab='discover']");
+    const cl = () => page.$eval(".cd-page[data-page='pconnectors'] .cx-bar", (e) => Math.round(e.getBoundingClientRect().left));
     const c1 = await cl();
     await shot(page, "07-connectors-yours.png");
-    await page.click(".cx [data-tab='discover']");
-    await page.waitForSelector(".cx [data-act='connect']");
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll(".cd-page, .cd-page .cx")].some((e) => e.scrollHeight > e.clientHeight)), "Discover is long enough to scroll"); // (the Plugins page's Connectors tab since 2026-12-12)
+    await page.click("[data-cx-tab='discover']");
+    await page.waitForSelector(".mcx-t.is-found .mcx-row button");
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll(".cd-page, .cd-page *")].some((e) => e.scrollHeight > e.clientHeight)), "Discover is long enough to scroll"); // (the Plugins page's Connectors tab since 2026-12-12)
     assert.equal(await cl(), c1);
     await shot(page, "08-connectors-discover.png");
     assert.deepEqual(errors, []);

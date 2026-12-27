@@ -116,19 +116,19 @@ test("sidebar Plugins opens the Skills tab; Skills, Connectors and From GitHub a
     assert.doesNotMatch(txt, /Also in plugins|Claude|Anthropic/);
     // Connectors tab: status words and buttons.
     await p.click('[data-mks-top="connectors"]');
-    await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row[data-row="c2"]');
+    await p.waitForSelector('.mcx-row[data-row="c2"]');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
-    const st = (id) => p.textContent('.cx-row[data-row="' + id + '"] .cx-scol');
-    assert.equal(await st('c1'), 'ConnectedManage');
-    assert.equal(await st('c2'), 'Needs sign-inSign in');
-    assert.equal(await st('c4'), 'OffManage');
-    assert.match(await p.textContent('#cxGhRow'), /Connected\s*as ana/);
-    assert.ok(await p.$('#cxAllOff'));
+    const st = (id) => p.$eval('.mcx-row[data-row="' + id + '"]', (e) => e.querySelector('.mcx-st').textContent + '|' + e.querySelector('button').textContent);
+    assert.equal(await st('c1'), 'Connected|Manage');
+    assert.equal(await st('c2'), 'Needs sign-in|Sign in');
+    assert.equal(await st('c4'), 'Off|Manage');
+    assert.equal(await st('github'), 'Connected|Manage');
+    assert.ok(await p.$('[data-cx-all]'));
     // (2026-12-14: one list; this computer's connectors are Local rows in it, no "On this computer" section.)
-    assert.doesNotMatch(await p.textContent('.pgx-pane'), /On this computer/);
-    assert.equal(await p.locator('.pgx-pane .cx-add').count(), 1);
-    await p.click('.cx-row[data-row="c1"] [data-act="open"]');
-    await p.waitForSelector('[data-act="back"]');
+    assert.doesNotMatch(await p.textContent('.mcx'), /On this computer/);
+    assert.equal(await p.locator('.mcx .cx-add').count(), 1);
+    await p.click('.mcx-row[data-row="c1"] button');
+    await p.waitForSelector('.mcx-m');
     assert.deepEqual(errors, []);
   } finally { await b.close(); }
 });
@@ -139,21 +139,21 @@ test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins
     const { p, errors } = await site(b, []);
     await go(p, '/plugins/skills'); await p.waitForSelector('.mks-tabs');
     assert.match((await tabs(p)).find((x) => x[0] === '*'), /^\*Skills/);
-    await go(p, '/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
+    await go(p, '/connectors'); await p.waitForSelector('.mcx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
-    await go(p, '/plugins/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="github"]');
+    await go(p, '/plugins/plugins'); await p.waitForSelector('[data-mks-top="github"][aria-selected="true"]');
     assert.equal(await p.$('.pgx-pane[data-hub-pane="plugins"]'), null);
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="github"]');
+    await go(p, '/plugins'); await p.waitForSelector('[data-mks-top="github"][aria-selected="true"]');
     assert.equal(new URL(p.url()).pathname, '/plugins');
     // (Connectors left Settings, owner 2026-12-12: its old address opens the Plugins page's tab, and the menu has no item.)
     await go(p, '/settings/profile'); await p.waitForSelector('.cd-set-page');
     assert.equal(await p.$('.cd-set-item[data-set="connectors"]'), null);
-    await go(p, '/settings/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
+    await go(p, '/settings/connectors'); await p.waitForSelector('.mcx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
     // (Anything that opened the Connectors page now opens this tab.)
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="github"]');
+    await go(p, '/plugins'); await p.waitForSelector('[data-mks-top="github"][aria-selected="true"]');
     await p.evaluate(() => window.dispatchEvent(new Event('gf:connectors')));
-    await p.waitForFunction(() => location.pathname === '/plugins/connectors' && document.querySelector('.pgx-pane[data-hub-pane="connectors"] .cx-row'));
+    await p.waitForFunction(() => location.pathname === '/plugins/connectors' && document.querySelector('.mcx-row'));
     assert.deepEqual(errors, []);
   } finally { await b.close(); }
 });
