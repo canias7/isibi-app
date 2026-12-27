@@ -2,7 +2,7 @@
 // it): Yours, Discover, a plugin's page with what is inside it, and the Add window. The server's side is src/coder-fromgithub.mjs.
 //
 //   CoderFromGithub.panel(host, ctx)   ctx as in coder-plugins.js; ctx.popts: { confirm: 'name@marketplace', onDone(ok), add: a link ('' for the
-//                                      window as it is), tab: 'discover', q, note }
+//                                      window as it is; it is read at once, unless `look` is false), tab: 'discover', q, note }
 //   CoderFromGithub.returned()         whether a GitHub sign-in begun in the Add window just came back: { add: the link typed there } or null
 //
 // WHAT IS OPENED has an id: 'i:' and an installed one's id, 'l:' and a name in Discover, 'm:' and name@marketplace for one of a marketplace the
@@ -79,11 +79,11 @@
     const connHTML = (x) => {
       if (x.kind !== 'connector' || !x.address || !V.conn) return ''; const c = V.conn.get(X.mateConnectors.urlKey(x.address));
       if (c && c.status === 'ok') return '<span class="fg-ok">Connected</span>'; if (c && c.status === 'disabled') return '<span class="fg-k2">Off</span>'; if (c && c.teamOff) return '';
-      return '<button type="button" class="cx-btn" data-fg="connect" data-url="' + esc(x.address) + '" data-key="' + esc(x.key || x.name) + '" aria-label="Connect ' + esc(x.name) + '"' + (V.busy.has('c:' + x.address) ? ' disabled' : '') + '>' + (V.busy.has('c:' + x.address) ? 'Opening…' : 'Connect') + '</button>';
+      return '<button type="button" class="cx-btn" data-fg="connect" data-url="' + esc(x.address) + '" data-key="' + esc(x.key || x.name) + '" data-name="' + esc(x.name) + '" aria-label="Connect ' + esc(x.name) + '"' + (V.busy.has('c:' + x.address) ? ' disabled' : '') + '>' + (V.busy.has('c:' + x.address) ? 'Opening…' : 'Connect') + '</button>';
     };
     const here = (p) => !!(V.sync && V.sync.all !== false && p.mine), hereOff = (p) => here(p) && (V.sync.off || []).includes(p.name.toLowerCase()), needs = (p) => Object.values(p.settings || {}).some((o) => o.required && !(o.sensitive ? o.set : o.value !== undefined && o.value !== '' && o.value !== null));
     function settingsHTML(p) {
-      const s = Object.entries(p.settings || {}); if (!p.mine || !(s.length || here(p))) return ''; const open = V.cfg || (p.enabled && needs(p));
+      const s = Object.entries(p.settings || {}); if (!p.mine || !(s.length || here(p))) return ''; const open = V.cfg || needs(p);
       const field = ([k, o], i) => { const id = 'fgCfg' + i, l = '<label for="' + id + '">' + esc(o.title || k) + (o.required ? '' : ' <i>Optional</i>') + '</label>' + (o.description ? '<small>' + esc(o.description) + '</small>' : ''), v = Array.isArray(o.value) ? o.value.join(',') : o.value == null ? '' : String(o.value);
         return o.type === 'boolean' ? '<div class="fg-set is-sw"><span>' + l + '</span><input type="checkbox" class="cd-switch" role="switch" id="' + id + '" data-key="' + esc(k) + '"' + (o.value === true ? ' checked' : '') + '></div>' : '<div class="fg-set">' + l + (o.options && o.options.length ? '<select id="' + id + '" data-key="' + esc(k) + '"><option value=""></option>' + o.options.map((x) => '<option' + (String(x) === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>' : '<input id="' + id + '" data-key="' + esc(k) + '" type="' + (o.sensitive ? 'password' : o.type === 'number' ? 'number' : 'text') + '"' + (o.type === 'number' ? ' step="any"' : '') + ' autocomplete="off" value="' + (o.sensitive ? '' : esc(v)) + '" placeholder="' + (o.sensitive && o.set ? 'Saved. Type to replace it.' : '') + '">') + '</div>'; };
       return '<div class="fg-cfg"><button type="button" class="fg-link" data-fg="cfg" aria-expanded="' + open + '">Settings</button>' + (open ? (p.enabled && needs(p) ? '<p class="mcx-p">This plugin needs these before it can work.</p>' : '') + (s.length ? '<form novalidate>' + s.map(field).join('') + '<p class="mcx-e" role="alert" hidden></p><button type="submit" class="cx-btn">Save</button></form>' : '') + (here(p) ? '<div class="fg-set is-sw"><span><label for="fgHere">Use it on this computer</label></span><input type="checkbox" class="cd-switch" role="switch" id="fgHere" data-fg-here' + (hereOff(p) ? '' : ' checked') + '></div>' : '') : '') + '</div>';
@@ -99,7 +99,7 @@
     function insidePage(p) { const x = p.got.p.inside[V.n], h = itemHTML(x, p, V.files); return '<div class="mcx-m fg-m"><div class="mcx-hd"><div class="mcx-who">' + icon(h.icon) + '<h1 dir="auto" tabindex="-1">' + esc(x.name) + '</h1>' + (x.runs ? tag : '') + '</div></div><p class="fg-p" dir="auto">' + esc(h.sub) + '</p>' + h.body + '</div>'; }
 
     // (Drawn again, the keyboard stays where it was, and so does what is typed in a plugin's settings.)
-    const AT = ['data-fg', 'data-fg-tab', 'data-id', 'data-n', 'data-url', 'data-key', 'id'], mark = (box, e) => (!e || !box.contains(e) ? '' : e.matches('.cx-search input') ? '.cx-search input' : AT.filter((a) => e.hasAttribute(a)).map((a) => '[' + a + '="' + CSS.escape(e.getAttribute(a)) + '"]').join(''));
+    const AT = ['data-fg', 'data-fg-tab', 'data-id', 'data-n', 'data-url', 'data-key', 'id'], mark = (box, e) => (!e || !box.contains(e) ? '' : e.matches('h1') ? 'h1' : e.matches('.cx-search input') ? '.cx-search input' : AT.filter((a) => e.hasAttribute(a)).map((a) => '[' + a + '="' + CSS.escape(e.getAttribute(a)) + '"]').join(''));
     function draw() {
       const e = D.activeElement, f = mark(root, e), i = e && e.type !== 'number' ? e.selectionStart : null, form = $('.fg-cfg form'), typed = form && form.dataset.id === V.id ? [...form.querySelectorAll('[data-key]')].map((x) => [x.id, x.type === 'checkbox' ? x.checked : x.value]) : [];
       const p = V.id && V.mine ? cur() : null, at = p && V.n >= 0 ? p.got.p && p.got.p.inside[V.n] : null;
@@ -117,7 +117,7 @@
       let r, n; do { n = V.saves; r = await call(G); } while (V.saves !== n && r && r.status === 200 && alive());
       reading = null; if (!alive()) return false; V.last = Date.now();
       if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.installed)) { V.err = why(r, 'Your plugins could not be loaded.'); if (!V.mine) draw(); return false; }
-      V.err = ''; V.mine = r.data.installed; V.list = Array.isArray(r.data.list) ? r.data.list : []; draw(); return true;
+      V.err = ''; V.mine = r.data.installed; V.list = Array.isArray(r.data.list) ? r.data.list : []; draw(); if (V.id) top(); return true;
     })());
     /** What is inside the opened one. Kept while the page is open; `again`: read once more. */
     async function look(again) {
@@ -162,7 +162,7 @@
     async function connect(b) {
       const u = b.dataset.url, k = 'c:' + u; if (V.busy.has(k)) return; V.busy.add(k); V.note = ''; draw(); const c = V.conn && V.conn.get(X.mateConnectors.urlKey(u)), r = c ? await call('/connectors/' + encodeURIComponent(c.id), {}) : await call('/connectors', { name: b.dataset.key, url: u }); V.busy.delete(k); if (!alive()) return;
       if (r && r.status === 200 && r.data.signIn) { V.note = W.gfPhone || W.gofartherDesktop ? 'Finish signing in in your browser, then come back here.' : 'Opening its sign-in…'; draw(); return X.mateConnectors.signIn(r.data.signIn); }
-      const st = r && r.status === 200 && r.data.connector; V.note = st && st.status !== 'ok' ? st.name + ': ' + (st.error || 'not working') : st ? '' : why(r, 'It could not be connected. Try again.'); draw(); conns();
+      const st = r && r.status === 200 && r.data.connector; V.note = st && st.status !== 'ok' ? b.dataset.name + ' could not be connected: ' + (st.error || 'it isn’t answering') + '.' : st ? '' : why(r, 'It could not be connected. Try again.'); draw(); conns();
     }
     async function saveSettings(f) {
       const p = cur(), b = f.querySelector('[type=submit]'), e = f.querySelector('.mcx-e'), values = {}; if (!p || b.disabled) return; for (const x of f.querySelectorAll('[data-key]')) values[x.dataset.key] = x.type === 'checkbox' ? x.checked : x.value;
@@ -271,7 +271,7 @@
 
     /** What was asked for with it, once the lists are here. */
     function asked() {
-      const c = String(popts.confirm || '').toLowerCase(); if (c) { const [n, m] = c.split('@'); open(one(c) ? 'i:' + c : m === 'gofarther' ? 'l:' + n : 'm:' + c); } else if (popts.add !== undefined) add(String(popts.add || ''), !!popts.add);
+      const c = String(popts.confirm || '').toLowerCase(); if (c) { const [n, m] = c.split('@'); open(one(c) ? 'i:' + c : m === 'gofarther' ? 'l:' + n : 'm:' + c); } else if (popts.add !== undefined) add(String(popts.add || ''), !!popts.add && popts.look !== false);
     }
     let first = true;
     const start = async () => { if (!(await read())) return; if (first) { first = false; if (!V.id) asked(); else look(); if (V.id && V.mine && !cur()) draw(); setTimeout(() => { if (alive()) checkNew(); }, 0); if (HERE) HERE.pluginSync().then((s) => { V.sync = s || null; if (alive() && V.id && V.n < 0) draw(); }, () => {}); } };

@@ -21904,12 +21904,12 @@
       // (A payment account connected in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
       if (q.get('pay') === 'finish' && !GLOOPY) { history.replaceState(history.state, '', location.pathname); call('/projects/gloopy-main/wallets', { method: 'POST', body: JSON.stringify({ finish: { code: q.get('code') || '', state: q.get('state') || '' } }) }).then((r) => { if (window.MateShop) window.MateShop.told((r.status === 200 && r.data && r.data.done) || ''); }); }
       if (q.has('github') && !GLOOPY) {
-        const g = q.get('github');
+        const g = q.get('github'), add = window.CoderFromGithub && window.CoderFromGithub.returned(), done = () => load().then((x) => { if (add && window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'github', { add: add.add, look: false }); return x; }); // (begun in From GitHub's Add window: back there)
         try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
         // (GitHub's first return came without this browser's cookie: finished here, signed in. 2026-11-29.)
-        if (g === 'finish') { return call('/github/finish', { method: 'POST', body: JSON.stringify({ code: q.get('code') || '', state: q.get('state') || '' }) }).then((r) => { if (r.status !== 200) S.error = 'GitHub did not connect. Try again.'; return load(); }); }
+        if (g === 'finish') { return call('/github/finish', { method: 'POST', body: JSON.stringify({ code: q.get('code') || '', state: q.get('state') || '' }) }).then((r) => { if (r.status !== 200) S.error = 'GitHub did not connect. Try again.'; return done(); }); }
         if (g !== 'connected') S.error = g === 'failed' ? 'GitHub did not connect. Try again.' : 'GitHub is not set up for Coder yet.';
-        return load();
+        return done();
       }
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
       if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 1000000); } catch (e) {} }

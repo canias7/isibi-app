@@ -1,6 +1,6 @@
 /* FROM GITHUB (2026-12-27; from-github.js): the lists, a plugin's page, what is inside it, and the Add window. The bar and the buttons are the
    connectors' (coder.css .cx-…, mate-connectors.css .mcx-…), the switch, the grey boxes and the colours mate-skills.css's. */
-.fg-t { border-top: 1px solid var(--mks-l); }
+.fg > .cx-bar { margin-top: 0; } .fg-t { border-top: 1px solid var(--mks-l); }
 .fg-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22%) 92px; align-items: center; column-gap: 14px; padding: 0 6px; border-bottom: 1px solid var(--mks-l2); cursor: pointer; } .fg-row > :last-child { justify-self: end; }
 .fg-n { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 13px 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .fg-ic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--mks-s); color: var(--mks-txc); }
@@ -50,3 +50,5 @@
   .fg-m .mcx-hd .fg-ic { width: 32px; height: 32px; } .fg-m .mcx-hd h1 { font-size: 20px; } .fg-w { padding: 20px 20px 18px; } .fg-set :is(input:not([type="checkbox"]), select), .fg-add .fg-rq input { font-size: 16px; }
 }
 @media (max-width: 359px) { .fg-m .mcx-hd { flex-wrap: wrap; } .fg-in li .fg-n { gap: 10px; } .fg-w { padding: 16px; } }
+/* (A word at the bottom with a very long name in it stays inside the window.) */
+.mks-toast { box-sizing: border-box; max-width: calc(100vw - 32px); } .mks-toast > span { min-width: 0; overflow-wrap: anywhere; } .mks-toast > svg { flex: none; }

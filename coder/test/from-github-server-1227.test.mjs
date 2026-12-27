@@ -101,7 +101,7 @@ test("FG5 a lone skill is installed as a plugin with that one skill and nothing 
   assert.deepEqual(r.plugins.map((p) => [p.name, p.inside.length, p.runs]), [["code", 1, false], ["good-writing", 1, false]]);
   const one = (await look(b, g, "https://github.com/acme/skills/blob/main/writing/SKILL.md")).plugins; assert.equal(one.length, 1);
   await install(b, g, { target: one[0].target });
-  const s = (await P.ownerSkills(b, U)).filter((x) => x.source === "plugin"); assert.equal(s.length, 1); assert.match(s[0].body, /Short words/); assert.match(s[0].dir, /skills\/good-writing$/);
+  const s = (await P.ownerSkills(b, U)).filter((x) => x.source.startsWith("plugin ")); assert.equal(s.length, 1); assert.match(s[0].body, /Short words/); assert.match(s[0].dir, /skills\/good-writing$/);
   const rec = b.json("plugins.json")[0]; assert.deepEqual([rec.agents.length, P.hookCount(rec.hooks)], [0, 0]);
 });
 
