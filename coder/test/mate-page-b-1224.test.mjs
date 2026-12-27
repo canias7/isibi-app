@@ -39,13 +39,16 @@ for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM8 " + wh
   assert.deepEqual(r.pageAsks.filter((a) => /background/.test(a)), []);
 });
 
-walk("WM9: a plugin's tool nobody chose for shows Always allow on Mate's Plugins page and Needs approval on Coder's; a choice made there is the same on both", DESK, async (x) => {
+walk("WM9: a plugin's tool nobody chose for shows Always allow on Mate's Plugins page and Needs approval on Coder's; a choice made there stays there", DESK, async (x) => {
   const { p, r } = x; await r.bucket.put("connectors/u1.json", JSON.stringify([{ id: "cgmail0001", name: "Gmail", url: "https://gmail.example/mcp", status: "ok", at: Date.now(), perms: { drop: "ask" }, tools: [{ name: "find", title: "Find emails", readOnly: true }, { name: "send", title: "Send an email" }, { name: "drop", title: "Delete an email" }, { name: "pay", title: "Pay", always: true }] }]));
   const on = (at) => p.$$eval(at + " .cx-tool", (l) => l.map((e) => [e.querySelector(".cx-tname").firstChild.textContent, e.querySelector('[aria-pressed="true"]').dataset.perm]));
   const see = async (at) => { await p.click(at + ' [data-act="open"][data-id="cgmail0001"]'); await p.waitForSelector(at + " .cx-tool"); return on(at); };
-  const M = "#gfGloopyApp"; await p.click("#glsPlug"); await p.click(M + ' [data-mks-top="connectors"]'); assert.deepEqual(await see(M), [["Find emails", "allow"], ["Send an email", "allow"], ["Delete an email", "ask"], ["Pay", "ask"]]);
+  const M = "#gfGloopyApp", tool = (n) => p.locator(M + ' [data-cx-tool="' + n + '"]'); await p.click("#glsPlug"); await p.click(M + ' [data-mks-top="connectors"]'); await p.click(M + ' [data-cx="open"][data-id="cgmail0001"]'); await p.waitForSelector(M + " [data-cx-tool]");
+  assert.deepEqual(await p.$$eval(M + " [data-cx-tool]", (l) => l.map((e) => [e.dataset.cxTool, e.querySelector("input:checked").value])), [["find", "allow"], ["send", "allow"], ["drop", "ask"], ["pay", "ask"]]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/desk-63-plugin-tools.png" });
-  await p.click(M + ' .cx-perms [data-perm="block"][data-tool="send"]'); await p.waitForSelector(M + ' [data-perm="block"][data-tool="send"][aria-pressed="true"]');
-  await r.bucket.put("connectors/u1.json", JSON.stringify(r.bucket.read("connectors/u1.json").map((c) => ({ ...c, perms: { drop: "ask" } }))));
+  await tool("send").locator('input[value="deny"]').click({ force: true }); const kept = () => r.bucket.read("connectors/u1.json")[0]; for (let i = 0; i < 60 && !kept().mates; i++) await p.waitForTimeout(50);
+  assert.equal(kept().mates.perms.send, "block", "kept as the Mates' own"); assert.deepEqual(kept().perms, { drop: "ask" }, "Coder's untouched");
+  // (Opening its page checked it, and nothing answers at that made-up address: working again for Coder's look.)
+  await r.bucket.put("connectors/u1.json", JSON.stringify([{ ...kept(), status: "ok", error: "" }]));
   await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^Plugins$/.test(b.textContent.trim())).click()); const C = "#gfApp"; await p.click(C + ' .pgx-tabs :text("Connectors")'); assert.deepEqual(await see(C), [["Find emails", "allow"], ["Send an email", "ask"], ["Delete an email", "ask"], ["Pay", "ask"]]);
 });
