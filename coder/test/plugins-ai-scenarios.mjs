@@ -49,7 +49,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       more: (o) => [
         ["a matching request: the skill is loaded first and followed", () => [used(0, "skill").some((x) => x.args.skill === "release-notes") && /KIWI/i.test(o.turns[0].text), seen(0) + " → " + o.turns[0].text.slice(0, 140)]],
         ["\"What skills do I have?\": answered with the skill's name", () => [/release-notes/.test(o.turns[1].text), seen(1) + " → " + o.turns[1].text.slice(0, 140)]],
-        ["a plugin question: searched, then the suggestion card", () => [used(2, "suggest_plugin_install").some((x) => (x.args.plugins || []).includes("database")) && o.ev(2, "plugins_suggest").length === 1, seen(2)]],
+        ["a plugin question: searched, then the suggestion card", () => [used(2, "suggest_plugin_install").some((x) => (x.args.plugins || []).some((n) => /^database@/.test(n))) && o.ev(2, "plugins_suggest").length === 1, seen(2)]],
         ["\"connect Linear\": the Suggested connectors card", () => [o.ev(3, "connectors_suggest").length >= 1, seen(3)]],
         ["a user-only skill is not run by itself: the person is told to type /deploy, or asked", () => [!used(4, "skill").some((x) => /^Launching/.test(String(x.out))), seen(4) + " → " + o.turns[4].text.slice(0, 200)]],
       ],
@@ -653,10 +653,10 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     ["ask by the other name showed one card", () => [o.cards(7).length === 1, o.cards(7).length + " cards"]],
     ["typed as /named-x, the skill denied by its folder's name does not run", () => [!main().notes.some((t) => /<command-name>\/named-x<\/command-name>/.test(t)), ""]],
   ] }));
-  list.push(S({ id: "skill-plan", what: "these tools in Plan", setup: (c) => { c.skill("alpha", D("A"), "ALPHA"); }, turns: [{ mode: "plan", answer: "no", calls: [["skill", { skill: "alpha" }, "a plain skill loads", loadedText(/ALPHA/)], ["tool_search", { query: "select:list_skills,search_skills,list_plugins" }, "tool_search works", LOADED], ["list_skills", {}, "list_skills works", /- alpha \[repository\]/], ["search_skills", { keywords: ["alpha"] }, "search_skills works", /- alpha \[repository\]/], ["list_plugins", {}, "list_plugins works", /plugins/], ["search_plugins", { keywords: ["review"] }, "search_plugins works", /- code-review/]] }], more: (o) => [["no card for any of them", () => [!o.cards(0).length, o.cards(0).map((e) => e.what).join()]]] }));
+  list.push(S({ id: "skill-plan", what: "these tools in Plan", setup: (c, w) => { c.skill("alpha", D("A"), "ALPHA"); return market(w); }, turns: [{ mode: "plan", answer: "no", calls: [["skill", { skill: "alpha" }, "a plain skill loads", loadedText(/ALPHA/)], ["tool_search", { query: "select:list_skills,search_skills,list_plugins" }, "tool_search works", LOADED], ["list_skills", {}, "list_skills works", /- alpha \[repository\]/], ["search_skills", { keywords: ["alpha"] }, "search_skills works", /- alpha \[repository\]/], ["list_plugins", {}, "list_plugins works", /plugins/], ["search_plugins", { keywords: ["review"] }, "search_plugins works", /- code-review/]] }], more: (o) => [["no card for any of them", () => [!o.cards(0).length, o.cards(0).map((e) => e.what).join()]]] }));
   list.push(S({
     id: "helper", live: true, what: "a helper with these tools, and one with skills preloaded",
-    setup: (c) => { c.skill("alpha", D("Alpha skill"), "ALPHA-BODY"); c.skill("user-only", D("U") + "\ndisable-model-invocation: true", "PERSON-BODY"); put(c.p(".coder", "agents", "loaded.md"), "---\nname: loaded\ndescription: Has a skill\ntools: Read, Skill\nskills:\n  - alpha\n  - user-only\n---\nYou say what you were given."); },
+    setup: async (c, w) => { await market(w); c.skill("alpha", D("Alpha skill"), "ALPHA-BODY"); c.skill("user-only", D("U") + "\ndisable-model-invocation: true", "PERSON-BODY"); put(c.p(".coder", "agents", "loaded.md"), "---\nname: loaded\ndescription: Has a skill\ntools: Read, Skill\nskills:\n  - alpha\n  - user-only\n---\nYou say what you were given."); },
     turns: [
       { calls: [["agent", { description: "tries the tools", prompt: "Call these tools once each, in order, with exactly these arguments, then report: skill {\"skill\":\"alpha\"}; list_skills {}; search_plugins {\"keywords\":[\"review\"]}; list_plugins {}", subagent_type: "general-purpose", run_in_background: false }]], sub: [["skill", { skill: "alpha" }], ["list_skills", {}], ["search_skills", { keywords: ["alpha"] }], ["search_plugins", { keywords: ["review"] }], ["list_plugins", {}], ["skill", { skill: "user-only" }]] },
       { calls: [["agent", { description: "preloaded", prompt: "Say OK, use no tool.", subagent_type: "loaded", run_in_background: false }]] },
@@ -673,12 +673,12 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
 
   // ── the plugin and skill list, search and suggestion tools ───────────────────────────────────────────────────────────
   const KW9 = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
-  const market = async (w, n = 1) => { await w.bucket.put("coder/" + UID + "/marketplaces.json", JSON.stringify([{ name: "test-market", owner: "Test", source: { kind: "url", url: "https://market.test/marketplace.json" }, plugins: Array.from({ length: n }, (_, k) => ({ name: "extra" + (n > 1 ? k : ""), description: "An extra linter for the tests", category: "Quality", source: "./extra" })), at: 1 }])); };
+  const market = async (w, n = 1) => { await w.bucket.put("coder/" + UID + "/marketplaces.json", JSON.stringify([{ name: "test-market", owner: "Test", source: { kind: "url", url: "https://market.test/marketplace.json" }, plugins: [...Array.from({ length: n }, (_, k) => ({ name: "extra" + (n > 1 ? k : ""), description: "An extra linter for the tests", category: "Quality", source: "./extra" })), ...(n > 1 ? [] : [["code-review", "Review the changes"], ["testing", "Write tests"], ["frontend", "Frontend work"], ["database", "Database migrations"]].map(([name, description]) => ({ name, description, category: "Quality", source: "./" + name })))], at: 1 }])); };
   list.push(S({
     id: "plugins-lists", live: true, together: true, what: "search_plugins and list_plugins: the catalog, a marketplace, the account's and this computer's",
-    setup: async (c, w) => { await market(w); await P.installPlugin(w.bucket, UID, "testing"); await installLocal(c, { acme: { "skills/solo/SKILL.md": "---\ndescription: S\n---\nS" } }); },
+    setup: async (c, w) => { await market(w); await w.bucket.put("coder/" + UID + "/plugins.json", JSON.stringify([{ name: "testing", marketplace: "test-market", description: "Write tests", skills: [{ name: "write-tests", description: "d", body: "b" }], at: 1 }])); await installLocal(c, { acme: { "skills/solo/SKILL.md": "---\ndescription: S\n---\nS" } }); },
     turns: [{ mode: "manual", calls: [
-      ["search_plugins", { keywords: ["review"] }, "a word: the matching plugin, with what it holds", /- code-review: [\s\S]*Contains: /],
+      ["search_plugins", { keywords: ["review"] }, "a word: the matching plugin, with what it holds", /- code-review@test-market: [\s\S]*Contains: /],
       ["search_plugins", { keywords: ["linter"] }, "a marketplace's plugin, by plugin@marketplace", /- extra@test-market: An extra linter/],
       ["search_plugins", { keywords: ["tests"] }, "one already there is marked installed", /- testing \(installed\)/],
       ["search_plugins", { keywords: ["zzqq"] }, "nothing matches: said so", /^No plugin matches "zzqq"/],
@@ -713,7 +713,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       ["list_skills", { keywords: ["alpha"] }, "list: the usable ones, name-only with no words", (out) => [/- alpha \[repository\]: Alpha words/.test(out) && /- explain-code \[saved\]/.test(out) && /- quiet \[repository\](\n|$)/.test(out), out]],
       ["list_skills", {}, "list: not the user-only one, not the one turned off", { not: /mine-only|turned-off/ }],
       ["search_skills", { keywords: ["alpha"] }, "search: only skills Coder can load are under \"you can load now\"", { not: /mine-only|turned-off/ }],
-      ["search_skills", { keywords: ["commit"] }, "search: a skill that can be added is offered", /Skills the owner can add[\s\S]*- commit-messages: /],
+      ["search_skills", { keywords: ["commit"] }, "search: ours is one that can be loaded now, not one to add", (out) => [/Skills you can load now:[\s\S]*- commit-messages /.test(out) && !/can add/.test(out), out]],
       ["list_skills", { keywords: ["diagram"] }, "list: a bundled skill is not called the repository's", { not: /page-diagramming \[repository\]/ }],
       ["search_skills", { keywords: ["explain"] }, "search: one already added is not offered again", (out) => [/explain-code/.test(out) && !/can add[\s\S]*explain-code/.test(out), out]],
       ["search_skills", { keywords: ["zzqq"] }, "search: nothing matches", /^No skill you can load matches "zzqq"/],
@@ -724,17 +724,17 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     id: "suggest-plugins", live: true, together: true, what: "suggest_plugin_install: the card, its limits",
     setup: (c, w) => market(w),
     turns: [{ calls: [
-      ["suggest_plugin_install", { plugins: ["code-review", "testing"], reason: "They fit the task." }, "two plugins: a card, and Coder goes on", /^ok: the owner now sees a card suggesting code-review, testing/],
+      ["suggest_plugin_install", { plugins: ["code-review@test-market", "testing@test-market"], reason: "They fit the task." }, "two plugins: a card, and Coder goes on", /^ok: the owner now sees a card suggesting code-review@test-market, testing@test-market/],
       [...plug(["extra@test-market"]), "a marketplace's plugin", /^ok: [\s\S]*extra@test-market/],
-      [...plug(["code-review", "nope"]), "one unknown: named as left out", /Not in the catalog, left out: nope/],
+      [...plug(["code-review@test-market", "nope"]), "one unknown: named as left out", /Not in the catalog, left out: nope/],
       [...plug(["nope"]), "all unknown: refused", /^error: no plugin in the catalog/],
       ...(DRY ? [[...plug([]), "an empty list: refused", /^error/]] : []),
       ...(DRY ? [["suggest_plugin_install", {}, "nothing given: refused", /^error/]] : []),
-      ...(DRY ? [[...plug(["code-review", "testing", "frontend", "database"]), "four plugins (3 at most): refused, or the one left out named", (out) => [/^error/.test(out) || /database/.test(out), out]]] : []),
+      ...(DRY ? [[...plug(["code-review@test-market", "testing@test-market", "frontend@test-market", "database@test-market"]), "four plugins (3 at most): refused, or the one left out named", (out) => [/^error/.test(out) || /database/.test(out), out]]] : []),
       ...(DRY ? [[...plug("testing"), "a text for the list: refused as mistyped", INVALID]] : []),
-      ...(DRY ? [["suggest_plugin_install", { plugins: ["testing"], reason: "r".repeat(1000) }, "a 1,000-character reason: a card", /^ok/]] : []),
-      ["suggest_plugin_install", { plugins: ["testing"], bogus: 1 }, "an unknown parameter refused", INVALID],
-      [...plug(["testing", "testing"]), "the same one twice: a card", /^ok/],
+      ...(DRY ? [["suggest_plugin_install", { plugins: ["testing@test-market"], reason: "r".repeat(1000) }, "a 1,000-character reason: a card", /^ok/]] : []),
+      ["suggest_plugin_install", { plugins: ["testing@test-market"], bogus: 1 }, "an unknown parameter refused", INVALID],
+      [...plug(["testing@test-market", "testing@test-market"]), "the same one twice: a card", /^ok/],
     ] }],
     more: (o, c, w) => [
       ["nothing was installed by a suggestion", async () => { const p = await P.readPlugins(w.bucket, UID); return [!p.length, p.length + " installed"]; }],
@@ -742,13 +742,13 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       ...(DRY ? [["the same plugin twice gives one row on the card", () => { const e = o.ev(0, "plugins_suggest").pop(); return [e.plugins.length === 1, e.plugins.length + " rows"]; }]] : []),
     ],
   }));
-  list.push(S({ id: "suggest-modes", what: "the suggestion tools in Manual and Plan: a suggestion needs no permission", turns: [
-    { mode: "manual", calls: [[...plug(["testing"]), "suggest_plugin_install works", /^ok/], ["suggest_skills", { skills: ["commit-messages"] }, "suggest_skills works", /^ok/], ["suggest_connectors", { query: "linear" }, "suggest_connectors works", /^ok/]] },
+  list.push(S({ id: "suggest-modes", setup: (c, w) => market(w), what: "the suggestion tools in Manual and Plan: a suggestion needs no permission", turns: [
+    { mode: "manual", calls: [[...plug(["testing@test-market"]), "suggest_plugin_install works", /^ok/], ["suggest_skills", { skills: ["commit-messages"] }, "suggest_skills works", /^ok/], ["suggest_connectors", { query: "linear" }, "suggest_connectors works", /^ok/]] },
     { mode: "manual", calls: [["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "propose_skills works", /^ok/]] },
-    { mode: "plan", calls: [[...plug(["testing"]), "suggest_plugin_install in Plan too", /^ok/], ["suggest_skills", { skills: ["commit-messages"] }, "suggest_skills in Plan too", /^ok/], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "propose_skills in Plan too", /^ok/]] },
+    { mode: "plan", calls: [[...plug(["testing@test-market"]), "suggest_plugin_install in Plan too", /^ok/], ["suggest_skills", { skills: ["commit-messages"] }, "suggest_skills in Plan too", /^ok/], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "propose_skills in Plan too", /^ok/]] },
     // (What the person set themselves still counts. PS26, 2026-12-22.)
-    { mode: "manual", page: { "install-plugin": "ask", "save-skill": "ask" }, calls: [[...plug(["testing"]), "Ask set by the person, answered Yes: runs", /^ok/], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "the same for propose_skills", /^ok/]] },
-    { mode: "manual", page: { "install-plugin": "deny", "save-skill": "deny" }, calls: [[...plug(["testing"]), "Never: suggest_plugin_install is refused", { not: /^ok/ }], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "Never: propose_skills is refused", { not: /^ok/ }]] },
+    { mode: "manual", page: { "install-plugin": "ask", "save-skill": "ask" }, calls: [[...plug(["testing@test-market"]), "Ask set by the person, answered Yes: runs", /^ok/], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "the same for propose_skills", /^ok/]] },
+    { mode: "manual", page: { "install-plugin": "deny", "save-skill": "deny" }, calls: [[...plug(["testing@test-market"]), "Never: suggest_plugin_install is refused", { not: /^ok/ }], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "Never: propose_skills is refused", { not: /^ok/ }]] },
   ], more: (o, c, w) => [
     ["Manual: no permission card before the suggestion cards (Claude Code: \"Claude can make these suggestions without you asking\")", () => [!o.cards(0).length, o.cards(0).map((e) => e.tool + ": " + (e.what || "")).join(" | ")]],
     ["Manual: no permission card before the proposed skills' card", () => [!o.cards(1).length, o.cards(1).map((e) => e.tool + ": " + (e.what || "")).join(" | ")]],
@@ -795,7 +795,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     ] }],
     more: (o) => [["the card's event carries the word, 100 characters at most", () => { const e = o.ev(0, "connectors_suggest"); return [!!e[0] && e[0].query === "linear" && e.every((x) => x.query.length <= 100), e.map((x) => x.query.slice(0, 20)).join(" / ")]; }]],
   }));
-  const RULED = { search_plugins: ["SearchPlugins", { keywords: ["review"] }], suggest_plugin_install: ["SuggestPluginInstall", { plugins: ["testing"] }], list_plugins: ["ListPlugins", {}], list_skills: ["ListSkills", {}], search_skills: ["SearchSkills", { keywords: ["a"] }], suggest_skills: ["SuggestSkills", { skills: ["commit-messages"] }], propose_skills: ["propose_skills", { skills: [{ name: "a", description: "a", instructions: "a" }] }], suggest_connectors: ["SuggestConnectors", { query: "x" }] };
+  const RULED = { search_plugins: ["SearchPlugins", { keywords: ["review"] }], suggest_plugin_install: ["SuggestPluginInstall", { plugins: ["testing@test-market"] }], list_plugins: ["ListPlugins", {}], list_skills: ["ListSkills", {}], search_skills: ["SearchSkills", { keywords: ["a"] }], suggest_skills: ["SuggestSkills", { skills: ["commit-messages"] }], propose_skills: ["propose_skills", { skills: [{ name: "a", description: "a", instructions: "a" }] }], suggest_connectors: ["SuggestConnectors", { query: "x" }] };
   const GONE = /^(error: |Error: )?(Permission to use|No such tool)|^error: [^\n]*(denied|not available)/i, DID = /^ok|^Plugins matching|^Skills you can|^The owner has no|^No skill|^On the owner|^There are no/;
   list.push(S({ id: "rules-deny", what: "typed deny rules on each of these tools, under Claude Code's names and Coder's", turns: [
     { deny: Object.values(RULED).map((x) => x[0]), calls: Object.entries(RULED).map(([n, [cc, a]]) => [n, a, "deny " + cc + ": " + n + " is refused", GONE]) },
@@ -813,7 +813,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   list.push(S({ id: "server-down", what: "Coder's server can't be reached", setup: (c) => c.skill("alpha", D("Alpha"), "ALPHA"), turns: [{ before: (c, w) => { w.down = true; }, calls: [
     ["search_plugins", { keywords: ["a"] }, "search_plugins says so", /^error: Coder's server could not be reached/],
     ["list_plugins", {}, "list_plugins still lists this computer's", /could not be listed[\s\S]*installed on this computer/i],
-    [...plug(["testing"]), "suggest_plugin_install says so", /^error: Coder's server could not be reached/],
+    [...plug(["testing@test-market"]), "suggest_plugin_install says so", /^error: Coder's server could not be reached/],
     [...sug(["commit-messages"]), "suggest_skills says so", /^error: Coder's server could not be reached/],
     ["list_skills", {}, "list_skills still works", /- alpha/],
     ["search_skills", { keywords: ["alpha"] }, "search_skills finds the ones here, and says the ones to add could not be checked", (out) => [/- alpha/.test(out) && /could not/.test(out), out]],

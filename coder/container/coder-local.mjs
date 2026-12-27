@@ -38,7 +38,7 @@ import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { fitName } from "./coder-text.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
-import { accountMateSkills, cleanMateSkills, makeSkillFiles } from "./mate-skills.mjs";
+import { accountMateSkills, cleanMateSkills, localSkillFetcher, makeSkillFiles } from "./mate-skills.mjs";
 import * as skillRunner from "./mate-skill-run.mjs";
 import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
@@ -1019,6 +1019,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
   const acctSkills = via && !gloopy ? accountSkills(via, fetchFn, {}) : null;
+  // (The files of the person's own skills: ~/.coder/skill-files, asked for with this computer's sign-in when a skill is loaded. 2026-12-27.)
+  const ownSkillFiles = acctSkills && !readOnly ? { store: makeSkillFiles({ root: join(realHome, ".coder", "skill-files") }), file: localSkillFetcher(via, fetchFn) } : null;
   // (A MATE'S SKILLS ARE ITS OWN, 2026-12-26, mate-skills.mjs: not Coder's, nor a plugin's. Kept like the account's other lists; their files
   // in ~/.coder/mate-skills. An older Worker has none.)
   const mateSkills = gl && via && !readOnly ? accountMateSkills(via, fetchFn) : null;
@@ -1087,7 +1089,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat, platform, own: (full) => leftByUndo(full, { memDir: [work.memDir, roots.memDir], bases: [work.memRoot, roots.memRoot] }) })); } catch { return null; } }
     return cps.get(chat);
   };
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...(mateSkills ? { mateSkillsHere: { store: mateStore, run: skillRunner, list: mateSkillsNow, file: mateSkills.file, used: mateSkills.used } } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, ownSkillFiles, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...(mateSkills ? { mateSkillsHere: { store: mateStore, run: skillRunner, list: mateSkillsNow, file: mateSkills.file, used: mateSkills.used } } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; clearInterval(monitorTimer); box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },

@@ -114,7 +114,7 @@ test("P2 ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA} and ${user_config.*} in sk
   assert.equal(parts.files[0].root, root);
   const h = parts.hooks[0];
   assert.deepEqual([h.root, h.data, h.options.region, h.options.api_token], [root, data, "us", "s3cret-value"], "hooks get every option, sensitive ones too (CLAUDE_PLUGIN_OPTION_<KEY>)");
-  assert.deepEqual(parts.agents.map((a) => a.sub || "").sort(), ["", "review"]);
+  assert.deepEqual(parts.agents.filter((a) => a.id !== "code-review").map((a) => a.sub || "").sort(), ["", "review"]);
   // (The secret is sealed in storage and never on the page.)
   assert.ok(![...b.m.values()].some((v) => typeof v === "string" && v.includes("s3cret")), "never stored in plain text");
   const page = await (await PL.handlePluginRoutes(new Request("https://x/"), b, "u1", ["plugins"], { env: ENV })).json();
@@ -131,7 +131,7 @@ test("P2 ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA} and ${user_config.*} in sk
   // (hooksForTurn hands the folders to each plugin hook.)
   assert.match(read("container/server.mjs"), /pluginRoot: p\.root, pluginData: p\.data/);
   // (Plugin agents in subfolders: plugin:sub:name.)
-  const defs = AG.pluginAgentsFrom(parts.agents);
+  const defs = AG.pluginAgentsFrom(parts.agents.filter((a) => a.id !== "code-review"));
   assert.deepEqual(defs.map((d) => d.name).sort(), ["deploy-tools:planner", "deploy-tools:review:security"]);
   // (A plugin skill keeps its folder on the machine, so its files are found.)
   const sks = CP.withOwnerSkills([], [sk]);
@@ -188,7 +188,7 @@ test("P4 the on/off switch and defaultEnabled; the repository's enabledPlugins o
   const conns = [...b.m.entries()].find(([k]) => /connectors/.test(k) && /u1/.test(k) && !/settings/.test(k));
   assert.ok(JSON.parse(conns[1]).every((c) => c.disabled === true), "and its connectors are switched off");
   const parts = await PL.ownerPluginParts(b, "u1", ENV);
-  assert.ok(parts.hooks.every((h) => h.enabled === false) && parts.agents.every((a) => a.enabled === false));
+  assert.ok(parts.hooks.every((h) => h.enabled === false) && parts.agents.every((a) => a.id === "code-review" || a.enabled === false));
   assert.equal(PL.isEnabled({ defaultEnabled: false }), false);
   assert.equal(PL.isEnabled({ defaultEnabled: false, enabled: true }), true);
   // (The repository's settings: settings.local.json over settings.json, over the owner's switch; only when trusted.)

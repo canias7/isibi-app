@@ -4504,9 +4504,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (A skill's @path imports, put in as an instruction file's are: coder-skills.mjs withSkillImports. Not a connector's skill or a
   // saved one, which have no folder here. 2026-12-09.)
   async function skillText(sk, args, by = "other") {
+    // (THE FILES OF ONE OF THE PERSON'S OWN SKILLS, 2026-12-27: put on this computer as it is loaded; server.mjs skillFiles.)
+    let own = null;
+    if (sk && sk.fileSkill && typeof deps.skillFiles === "function") { try { own = await deps.skillFiles(sk.fileSkill); } catch { own = null; } if (own && own.dir) sk = { ...sk, dir: own.dir }; }
     const r = await skillText0(sk, args, by);
     if (!r || typeof r.text !== "string" || (sk && sk.mcp)) return r;
-    try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || "") }) }; } catch { return r; }
+    const more = (own && own.text) || "";
+    try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || "") }) + more }; } catch { return { ...r, text: r.text + more }; }
   }
   async function skillText0(sk, args, by = "other") {
     // (A CONNECTOR'S SKILL, Skills over MCP: its SKILL.md read now, from its own server, and verified there against the
@@ -6191,7 +6195,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
           if (!a || answerOutcome(a) !== "go") { emit({ type: "note", text: "The skill " + sk.name + " was not run for this scheduled task." }); break; }
         }
-        if (sk.override === "off") { const m = overrideOffText(sk.name, sk.defaultOff === true); emit({ type: "note", text: m, warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + m + ")" }); break; }
+        if (sk.override === "off") { const m = overrideOffText(sk.name, sk.defaultOff === true, sk.switchedOff === true); emit({ type: "note", text: m, warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + m + ")" }); break; }
         // (Claude Code's model: "Model for the turn when you run this skill with /name"; inherit, or a model Coder doesn't
         // have, keeps the chat's. A forked skill's is its subagent's.)
         if (!sk.fork && sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName)) { if (!modelBeforeSkill) modelBeforeSkill = model; model = sk.modelName; }

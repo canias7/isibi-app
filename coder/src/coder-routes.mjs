@@ -330,6 +330,7 @@ import { cloudActivity } from "./coder-cloudactivity.mjs";
 import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, KEPT } from "./coder-kept.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handleMateSkills, skillsForTurn, countTurn } from "./mate-skills.mjs";
+import { handleCoderSkills } from "./coder-skills-page.mjs";
 import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards, autoUpdatePlugins } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 // (The check for a secret-looking variable is shared with Coder's machine, which tells Grok of them: coder-checks.mjs.)
@@ -2711,6 +2712,8 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // (THE MATES' OWN SKILLS and their Marketplace: mate-skills.mjs, 2026-12-26. Coder's are the next line's.)
   { const p = await handleMateSkills(request, bucket, user, parts); if (p) return p; }
+  // (Coder's Skills page, 2026-12-27: coder-skills-page.mjs.)
+  { const p = await handleCoderSkills(request, bucket, user, parts); if (p) return p; }
   // (Plugins and the owner's saved skills, and a shared onboarding guide: coder-plugins.mjs, 2026-11-23.)
   { const p = await handlePluginRoutes(request, bucket, uid, parts, { env, ctx }); if (p) return p; }
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }
@@ -2854,7 +2857,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // ITS / MENU FROM THE START (2026-11-28, src/coder-repo-skills.mjs): the repository's skills, read from GitHub now, as the
     // chat's first `skills` step, so a brand-new chat lists them before its first message, as Claude Code's / menu does.
     try {
-      const list = await repoSkillsMenu((p) => ghRead(t.token, p, { fetchFn }), repo, base, await ownerSkills(bucket, uid).catch(() => []));
+      const list = await repoSkillsMenu((p) => ghRead(t.token, p, { fetchFn }), repo, base, (await ownerSkills(bucket, uid).catch(() => [])).filter((s) => !s.off));
       if (list.length) await putJson(bucket, keyOf(uid, id, "events.json"), [{ at: Date.now(), type: "skills", list }]);
     } catch { /* the machine names them at the first message, as before */ }
     // Whose this branch is, so GitHub's news about its pull request (failed

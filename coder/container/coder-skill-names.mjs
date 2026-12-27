@@ -1,6 +1,6 @@
 /**
- * NAMES A PERSON'S OWN SKILL CAN'T TAKE (2026-12-22, the New skill screen): Coder's commands and their other names, and its
- * built-in skills. /<name> runs those, so a saved skill of that name could never be typed. The page's own lists are SLASH, SLASH_MORE
+ * NAMES A PERSON'S OWN SKILL CAN'T TAKE (2026-12-22, the New skill screen): Coder's commands and their other names, and the
+ * skills its pages are made with. /<name> runs those, so a saved skill of that name could never be typed. The page's own lists are SLASH, SLASH_MORE
  * and BUILTIN_SKILLS in public/coder.js and the built-in skills' texts are in this folder: test/skill-new-1222.test.mjs keeps
  * this list equal to them. No Node module here: Coder's Worker loads it too.
  */
@@ -16,10 +16,12 @@ export const COMMAND_NAMES = Object.freeze([
 /** Names that are not on those lists but run something too: /plugins, the built-in workflow, the saved skills' own prefix. */
 export const MORE_NAMES = Object.freeze(["plugins", "deep-research", "anthropic-skills"]);
 export const BUILTIN_SKILL_NAMES = Object.freeze(["batch", "simplify", "run", "verify", "run-skill-generator", "fewer-permission-prompts", "update-config", "debug", "dataviz", "workflow-authoring", "page-design", "page-diagramming", "page-capabilities"]);
+/** Those that are parts of Coder's pages, not skills on the Skills page: a person's own can't take their names. One of any other built-in skill's name is used in its place (2026-12-27). */
+const PAGE_SKILLS = ["page-design", "page-diagramming", "page-capabilities"];
 /** Why a skill of the person's own can't have this name ("" when it can). */
 export function skillNameTaken(name) {
   const n = String(name || "").trim().toLowerCase();
-  if (BUILTIN_SKILL_NAMES.includes(n)) return "/" + n + " is one of Coder's built-in skills. Pick another name.";
+  if (PAGE_SKILLS.includes(n)) return "/" + n + " is one of Coder's built-in skills. Pick another name.";
   if (COMMAND_NAMES.includes(n) || MORE_NAMES.includes(n)) return "/" + n + " is one of Coder's own commands. Pick another name.";
   return "";
 }

@@ -540,7 +540,8 @@ export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = 
 // (And those of a plugin whose name one of this computer's plugins has: "never override a same-named plugin you installed".)
 export const syncedSkills = (skills, sync, localNames = []) => {
   // (With the saved-skills switch off, only skills that belong to an account plugin are kept.)
-  const own = (s) => !(sync && sync.skills === false) || (s && typeof s.plugin === "string");
+  // (Ours stay: they are not the person's saved ones. One that was a plugin follows the switch this computer had for it. 2026-12-27.)
+  const own = (s) => (s && s.ours === true ? s.off === true || typeof s.was !== "string" || !(sync && Array.isArray(sync.off) && sync.off.includes(syncedName(s.was))) : !(sync && sync.skills === false) || (s && typeof s.plugin === "string"));
   const taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
   return (Array.isArray(skills) ? skills : []).filter(own).filter((s) => !s || typeof s.plugin !== "string" || (syncedOn(syncedName(s.plugin), sync) && !taken.has(syncedName(s.plugin))));
 };

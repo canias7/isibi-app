@@ -93,7 +93,7 @@ export function applySkillSettings(skills, { overrides = null, bundledOff = fals
   return out;
 }
 /** What the owner's /name of a skill set "off" answers. */
-export const overrideOffText = (name, byDefault = false) => byDefault ? "/" + name + " is off by default (default-enabled: false in its frontmatter), so it did not run. Set \"" + name + "\": \"on\" in skillOverrides in .coder/settings.local.json to use it." : "/" + name + " is turned off by skillOverrides (\"" + name + "\": \"off\") in the settings, so it did not run. Set it to \"on\" in .coder/settings.local.json to use it.";
+export const overrideOffText = (name, byDefault = false, page = false) => page ? "/" + name + " is switched off, so it did not run. Turn it on under Plugins, Skills to use it." : byDefault ? "/" + name + " is off by default (default-enabled: false in its frontmatter), so it did not run. Set \"" + name + "\": \"on\" in skillOverrides in .coder/settings.local.json to use it." : "/" + name + " is turned off by skillOverrides (\"" + name + "\": \"off\") in the settings, so it did not run. Set it to \"on\" in .coder/settings.local.json to use it.";
 
 /** The skills named verify or simplify whose check runs before each commit: project or personal ones Coder may invoke. */
 export function preCommitSkills(skills) {

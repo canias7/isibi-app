@@ -3,6 +3,7 @@
 // A skill comes from the form's fields, from a SKILL.md (its front matter's name and description, then the instructions) or from a zip
 // that holds one SKILL.md with its files beside it. Nothing is ever cut to fit: over a limit, the answer says which one.
 import { frontmatterOf } from "../container/coder-yaml.mjs";
+import { splitSkill } from "../container/coder-skill-names.mjs";
 
 export const NAME_MAX = 60, WHEN_MAX = 250, TEXT_MAX = 20_000, SKILLS_MAX = 100, FILES_MAX = 20, FILE_NAME_MAX = 120;
 export const FILE_MAX = 10 * 1024 * 1024, SKILL_BYTES_MAX = 25 * 1024 * 1024;
@@ -168,11 +169,18 @@ const escaped = (s) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
  * and can't be taken. A skill's files have no folders: one from a folder keeps its own name, and where the instructions name it by its
  * folder ("scripts/add.py") they now name it as it is ("add.py").
  */
-export async function readSkill(bytes, fileName) {
+/** What a skill's file sets besides its name and when to use it, in front of its text (Coder's skills keep it: coder-skills-page.mjs), or "". */
+function withSettings(raw, text) {
+  const { head } = splitSkill(raw); if (!head) return "";
+  const out = []; let skip = false;
+  for (const l of head.replace(/\n$/, "").split("\n").slice(1, -1)) { const k = /^([A-Za-z][\w-]*)[ \t]*:/.exec(l); if (k) skip = /^(name|description|when_to_use)$/i.test(k[1]); if (!skip) out.push(l); }
+  return out.some((l) => l.trim()) ? "---\n" + out.join("\n") + "\n---\n" + text : "";
+}
+export async function readSkill(bytes, fileName, { settings = false } = {}) {
   const ext = extOf(fileName), notSkill = { notSkill: true };
   if (["md", "markdown", "txt"].includes(ext)) {
     const t = decodeText(bytes), s = t === null ? null : skillFromText(t, /^skill\.(?:md|txt)$/i.test(fileName));
-    return !s ? notSkill : s.text.length > READ_TEXT_MAX ? no("The instructions are " + n0(s.text.length) + " characters. They can have " + n0(TEXT_MAX) + " at most.", "text", 413) : { ...s, files: [] };
+    return !s ? notSkill : s.text.length > READ_TEXT_MAX ? no("The instructions are " + n0(s.text.length) + " characters. They can have " + n0(TEXT_MAX) + " at most.", "text", 413) : { ...s, ...(settings ? { settings: withSettings(t, s.text) } : {}), files: [] };
   }
   if (ext !== "zip" && ext !== "skill") return notSkill;
   const all = zipList(bytes); if (!all) return notSkill;
@@ -190,7 +198,7 @@ export async function readSkill(bytes, fileName) {
   try {
     const t = decodeText(await unzip(bytes, main)), s = t === null ? null : skillFromText(t, true); if (!s) return notSkill;
     if (s.text.length > READ_TEXT_MAX) return no("The instructions are " + n0(s.text.length) + " characters. They can have " + n0(TEXT_MAX) + " at most.", "text", 413);
-    const files = [], had = new Set(), times = new Map(), moved = [];
+    let raw = settings ? withSettings(t, s.text) : ""; const files = [], had = new Set(), times = new Map(), moved = [];
     for (const e of mine) { const k = fileKey(e.name.split("/").pop()); times.set(k, (times.get(k) || 0) + 1); }
     for (const e of mine) {
       const rel = e.name.slice(base.length), last = rel.split("/").pop(), f = cleanFileName(times.get(fileKey(last)) > 1 ? rel.split("/").join("-") : last);
@@ -200,6 +208,7 @@ export async function readSkill(bytes, fileName) {
     }
     let text = s.text;
     for (const [rel, name] of moved.sort((a, b) => b[0].length - a[0].length)) text = text.replace(new RegExp("(?<![\\w./\\\\-])(?:\\./)?" + escaped(rel) + "(?![\\w/-]|\\.\\w)", "g"), () => name);
-    return { name: s.name || base.replace(/\/$/, "").split("/").pop() || fileName.replace(/\.[^.]*$/, ""), when: s.when, text, files };
+    if (raw) raw = raw.slice(0, raw.length - s.text.length) + text;
+    return { name: s.name || base.replace(/\/$/, "").split("/").pop() || fileName.replace(/\.[^.]*$/, ""), when: s.when, text, files, ...(raw ? { settings: raw } : {}) };
   } catch (e) { return no(String(e.message || DAMAGED), "files"); }
 }

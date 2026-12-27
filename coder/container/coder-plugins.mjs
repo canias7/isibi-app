@@ -105,7 +105,11 @@ export function readGuide(root, denied = null) {
 export function withOwnerSkills(repo, owner) {
   const out = Array.isArray(repo) ? repo.slice() : [];
   const seen = new Set(out.flatMap((s) => [skillNameKey(s.name), ...(Array.isArray(s.aliases) ? s.aliases.map(skillNameKey) : [])]));
+  const shut = [];
   for (const s of Array.isArray(owner) ? owner.slice(0, SKILLS_MAX) : []) {
+    // (SWITCHED OFF ON THE SKILLS PAGE, 2026-12-27: { name, off: true }, with no text. Its name stays shut below, whoever would have had it: one built into
+    // the agent, added after this list, too. A skill of the project's own with that name is not the one that was switched off.)
+    if (s && s.off === true && typeof s.name === "string" && /^[a-z0-9][\w:-]{0,128}$/i.test(s.name)) { if (!seen.has(skillNameKey(s.name))) { shut.push(s); seen.add(skillNameKey(s.name)); } continue; }
     if (!s || typeof s.name !== "string" || typeof s.body !== "string" || s.name.length > 200 || !(s.plugin ? s.name.split(":").every(nameOk) : /^[a-z0-9][\w:-]{0,128}$/i.test(s.name))) continue;
     // (A SAVED SKILL is Coder's claude.ai synced skill: Claude Code's "You can invoke a synced skill by its short name, /<name>,
     // or by its full name, /anthropic-skills:<name>. When another command uses the short name, /<name> runs the other
@@ -136,9 +140,13 @@ export function withOwnerSkills(repo, owner) {
     const rootM = /^(\/opt\/coder-plugins\/cache\/[^/]+\/[^/]+\/[^/]+)/.exec(dir);
     const pluginRoot = s.plugin ? (okP(s.root) ? s.root : rootM ? rootM[1] : "") : "";
     const pluginData = s.plugin ? (okP(s.data) ? s.data : "/opt/coder-plugins/data/" + String(s.plugin).replace(/[^A-Za-z0-9_-]/g, "-")) : "";
-    out.push({ ...rest, name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(saved && !clash ? { aliases: [full] } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
+    // (`ours`: made by Go Farther, for everybody: one of the built-in ones, with the names it had when it came in a plugin.)
+    const names = s.ours === true ? (Array.isArray(s.aliases) ? s.aliases : []).filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) : saved && !clash ? [full] : [];
+    if (s.ours === true) for (const x of names) seen.add(skillNameKey(x));
+    out.push({ ...rest, ...(s.ours === true ? { builtin: true } : {}), ...(saved && Array.isArray(s.files) && s.files.length && typeof s.id === "string" ? { fileSkill: { id: s.id, name: s.name, when: "", text: "-", files: s.files } } : {}), name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(names.length ? { aliases: names } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
   }
-  return out.slice(0, SKILLS_MAX);
+  for (const s of shut) out.push({ name: s.name, description: "", body: "", dir: "(switched off: no folder)", source: "bundled", model: false, user: false, override: "off", switchedOff: true, ...(Array.isArray(s.aliases) && s.aliases.length ? { aliases: s.aliases.filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) } : {}) });
+  return out.slice(0, SKILLS_MAX + 30);
 }
 
 // (Every plugin, marked (on) or (off): the owner's choice, 2026-12-09, a deliberate difference from Claude Code, whose
