@@ -33,3 +33,14 @@ html.ph .cds-find { flex: 1 0 100%; height: 38px; } html.ph .cds .cds-find input
 .mts-form h3.gls-l { font-weight: 400; }
 .cds-foot { display: flex; gap: 8px; margin-top: 20px; } .cds-foot .gls-pill { flex: 1 1 0; height: 42px; padding: 0 12px; font-size: 14.5px; font-weight: 500; text-align: center; }
 @media (max-width: 640px) { .mts-ibox textarea, .mts-form .cds-line .gls-in { font-size: 16px; } .cds-line { gap: 6px; grid-template-columns: minmax(0, 7fr) minmax(0, 8fr) 44px; } .cds-line > input[type="time"] { padding-inline: 10px 7px; letter-spacing: -.02em; } .cds-line > #cdsOften { padding-inline: 12px 26px; background-position: right 9px center; } }
+
+/* ── The desktop app: a task's folder, its connectors on this computer, and an opened one's folder, rules and skipped steps ── */
+.mks-top[hidden] { display: none; } .cds-loc { flex: none; font-style: normal; font-size: 14px; color: var(--mts-d); } .mts-p > input:not(:checked) ~ .cds-loc { visibility: visible; } .cds-lt.cx-badge { display: grid; place-items: center; background: var(--mks-top); color: var(--gl-tx); font-weight: 600; }
+.cds-fold { position: relative; } .cds-fi { flex: none; display: grid; place-items: center; width: 22px; height: 22px; } .cds-fold .mts-cb > .cds-fi { flex: none; overflow: visible; }
+.cds-fold .mts-cm { position: absolute; z-index: 4; inset-inline: 0; top: 100%; max-height: 320px; } .cds-fold [role="option"] > span:not(.cds-fi) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cds-fold [role="option"] small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; font-weight: 400; color: var(--mts-d); } .cds-fold [role="option"] > i { flex: none; display: grid; }
+.cds-fold [role="group"] + [role="group"] { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--gl-ln); } .cds-fold .mts-cm [aria-selected="true"] { font-weight: 400; background: var(--mts-it); }
+.cds-wt[hidden] { display: none; } .mts-form .cds-wt { margin-top: 16px; }
+.mts-v > small { display: block; margin-top: 3px; font-size: 13px; color: var(--mts-d); } .mts-v code, .cds-rules code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; } .cds-toalert { margin-top: 10px; }
+.cds-rules { margin: 6px 0 0; padding: 0; list-style: none; } .cds-rules li { display: flex; align-items: center; gap: 12px; padding: 3px 0; } .cds-rules code { flex: 1; min-width: 0; }
+.cds-asks { padding: 2px 12px 10px; font-size: 13px; color: var(--mts-d); } .cds-asks b { font-weight: 600; } .cds-asks ul { margin: 3px 0 0; padding-inline-start: 18px; } .cds-asks li { overflow-wrap: anywhere; } .cds-more { margin: 14px 0 0; }
+.cds .mts-it > span + span { display: block; } .cds-fold .mts-cb:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -1px; }

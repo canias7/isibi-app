@@ -66,9 +66,9 @@
   const sw = (on, name, more) => '<button type="button" class="mts-sw" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(name) + '"' + (more || '') + '><span aria-hidden="true">' + (on ? 'On' : 'Off') + '</span></button>';
   // ── A BOX TO CHOOSE IN, with a picture beside each choice ──
   let nth = 0;
-  /** `box` becomes it. `groups`: [{ name?, items: [{ id, name, pic }] }]; `on(id)`: chosen. Answers { value(), set(groups, id) }. */
-  function choice(box, label, groups, value, on) {
-    const id = 'mtsC' + ++nth; let open = false, at = 0; const all = () => groups.flatMap((x) => x.items), cur = () => all().find((x) => x.id === value) || all()[0] || { name: '' };
+  /** `box` becomes it. `groups`: [{ name?, items: [{ id, name, pic, sub?, act? }] }] (`sub`: a line under its name; `act`: what a row does instead of being chosen); `on(id)`: chosen; `none`: said while nothing is. Answers { value(), set(groups, id) }. */
+  function choice(box, label, groups, value, on, none) {
+    const id = 'mtsC' + ++nth; let open = false, at = 0; const all = () => groups.flatMap((x) => x.items), cur = () => all().find((x) => x.id === value) || (none ? { name: none, quiet: true, id: '' } : all()[0]) || { name: '' };
     box.classList.add('mts-ch');
     box.innerHTML = '<span class="gls-l" id="' + id + 'l">' + esc(label) + '</span><button type="button" class="mts-cb" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="' + id + 'm" aria-labelledby="' + id + 'l ' + id + 'v"></button><div class="mts-cm" role="listbox" id="' + id + 'm" aria-labelledby="' + id + 'l" hidden></div>';
     const b = box.querySelector('.mts-cb'), m = box.querySelector('.mts-cm'), opts = () => [...m.querySelectorAll('[role="option"]')];
@@ -77,10 +77,10 @@
     const show = (y) => {
       open = y; m.hidden = !y; b.setAttribute('aria-expanded', y); box.classList.toggle('is-open', y); 
       if (!y) { b.removeAttribute('aria-activedescendant'); m.innerHTML = ''; window.removeEventListener('keydown', key, true); D.removeEventListener('mousedown', out, true); return; }
-      let k = 0; m.innerHTML = groups.filter((x) => x.items.length).map((x) => '<div role="group"' + (x.name ? ' aria-label="' + esc(x.name) + '"><div class="mts-cg" aria-hidden="true">' + esc(x.name) + '</div>' : '>') + x.items.map((o) => '<div role="option" id="' + id + 'o' + k++ + '" data-id="' + esc(o.id) + '" aria-selected="' + (o.id === cur().id) + '">' + (o.pic || '') + '<span dir="auto">' + esc(o.name) + '</span></div>').join('') + '</div>').join('');
-      at = Math.max(0, all().indexOf(cur())); lit(); window.addEventListener('keydown', key, true); D.addEventListener('mousedown', out, true);
+      let k = 0; m.innerHTML = groups.filter((x) => x.items.length).map((x) => '<div role="group"' + (x.name ? ' aria-label="' + esc(x.name) + '"><div class="mts-cg" aria-hidden="true">' + esc(x.name) + '</div>' : '>') + x.items.map((o) => '<div role="option" id="' + id + 'o' + k++ + '" data-id="' + esc(o.id) + '" aria-selected="' + (o.id === cur().id) + '">' + (o.pic || '') + '<span dir="auto">' + esc(o.name) + (o.sub ? '<small>' + esc(o.sub) + '</small>' : '') + '</span>' + (o.sub && o.id === cur().id ? '<i aria-hidden="true">' + svg(TICK, 18) + '</i>' : '') + '</div>').join('') + '</div>').join('');
+      at = Math.max(0, all().indexOf(cur())); if (getComputedStyle(m).position === 'absolute') m.scrollIntoView({ block: 'nearest' }); lit(); window.addEventListener('keydown', key, true); D.addEventListener('mousedown', out, true);
     };
-    const take = (v) => { const was = value; value = v; show(false); draw(); if (v !== was) { b.classList.add('is-typed'); on(v); } b.focus(); };
+    const take = (v) => { const was = value, it = all().find((x) => x.id === v); if (it && it.act) { show(false); b.focus(); return it.act(); } value = v; show(false); draw(); if (v !== was) { b.classList.add('is-typed'); on(v); } b.focus(); };
     const out = (e) => { if (!box.contains(e.target)) show(false); };
     // (On the window, before the dialog's own: Escape closes the list, not the window it is in.)
     let typed = '', typedAt = 0;
@@ -96,7 +96,7 @@
     return { value: () => cur().id, set: (l) => { groups = l; draw(); }, focus: () => b.focus() };
   }
   // ── A LIST TO PICK FROM, in the open: a picture, a name, and a check on what is picked ──
-  const pickRow = (type, name, x, on) => '<label class="mts-p' + (x.off ? ' is-off' : '') + '"><input type="' + type + '" name="' + name + '" value="' + esc(x.id) + '"' + (on ? ' checked' : '') + (x.off ? ' disabled' : '') + (x.side ? ' aria-label="' + esc(x.name) + '"' : '') + '>' + (x.pic || '') + '<span dir="auto">' + esc(x.name) + (x.why ? '<small>' + esc(x.why) + '</small>' : '') + '</span>' + (x.side || '') + '<i aria-hidden="true">' + svg(TICK, 18) + '</i></label>';
+  const pickRow = (type, name, x, on) => '<label class="mts-p' + (x.off ? ' is-off' : '') + '"><input type="' + type + '" name="' + name + '" value="' + esc(x.id) + '"' + (on ? ' checked' : '') + (x.off ? ' disabled' : '') + (x.side ? ' aria-label="' + esc(x.say || x.name) + '"' : '') + '>' + (x.pic || '') + '<span dir="auto">' + esc(x.name) + (x.why ? '<small>' + esc(x.why) + '</small>' : '') + '</span>' + (x.side || '') + '<i aria-hidden="true">' + svg(TICK, 18) + '</i></label>';
   // (`side`: something of its own at the end of its line, there while it is picked.)
   /** One of them. `items`: [{ id, name, pic }]; `on(id)`: picked. Answers { value(), focus() }. */
   function pickOne(box, label, items, value, on) {
