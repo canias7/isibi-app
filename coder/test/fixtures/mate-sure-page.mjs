@@ -26,3 +26,19 @@ export async function sureOnPage({ name, said, card, press, dark = false }) {
   } finally { await browser.close(); }
   return out;
 }
+/** Coder's own card for a step (container/install-source.mjs), above the message box of a chat that is at work. */
+export async function coderCard({ name, card, dark = false }) {
+  const browser = await require(pw).chromium.launch(), shots = process.env.SURE_SHOTS || "", out = {};
+  try {
+    for (const phone of [false, true]) {
+      const x = await oneSite(browser, { dark, on: !phone, ...(phone ? { width: 390, height: 844, scale: 2, touch: true } : { width: 1280, height: 800 }) }), { p } = x; p.setDefaultTimeout(10_000);
+      const events = [{ type: "user", at: Date.now() - 9e4, text: "Set up the image converter for the shop" }, { type: "text", text: "I'll install the converter first." }, { type: "permission", pid: "p1", at: Date.now(), ...card }];
+      await p.route(/\/api\/coder\/projects\/c1(?:\/state)?(?:\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(/\/state/.test(r.request().url()) ? { running: true, events: [], next: events.length, status: "running" } : { project: { id: "c1", title: "Fix login page", repo: "sam/my-shop", branch: "coder/fix", mode: "auto", status: "running" }, events, messages: [], queue: [], running: true }) }));
+      await p.$eval(".gf-item[data-chat='c1']", (e) => e.click()); await p.waitForSelector(".cd-perm.is-live .cd-perm-opt"); await p.waitForTimeout(500);
+      const got = { text: await p.innerText(".cd-perm.is-live"), buttons: await p.$$eval(".cd-perm.is-live .cd-perm-opt", (l) => l.map((b) => b.innerText.replace(/\n/g, " "))), fits: await p.evaluate(() => [...document.querySelectorAll(".cd-perm.is-live button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), errors: x.errors.slice() };
+      if (shots) await p.screenshot({ path: join(shots, name + (phone ? "-phone" : "-1280") + ".png") });
+      out[phone ? "phone" : "wide"] = got; await x.ctx.close();
+    }
+  } finally { await browser.close(); }
+  return out;
+}

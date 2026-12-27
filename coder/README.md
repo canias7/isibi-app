@@ -1298,6 +1298,13 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   the row. Commands are read by `commandForever`: outside services in the cloud; on the person's computer their files too, but not what this job made, temporary
   files, or a move to the trash. The phone's events, reminders and contacts, and Mate's own schedules, web addresses and watches: `toolForever`.
 
+- **A program from a place that isn't known.** `container/install-source.mjs` reads a command (bash and PowerShell, no AI) for one that installs or runs something
+  from an address, somebody's repository, an added package source or hidden text, also downloaded in one step and run in another. Known: the registries, the
+  system's packages, the toolchain installers in the checker's ALLOW list, what the project's manifests list, and what the person named in their own words. A package a page, file or email said to
+  install, and the person did not, asks too (`toldToInstall`). A run nobody started just now, or a helper, installs nothing and says so. **Coder in Auto:** when the safety
+  checker stops a command for "[Code from External]" or "[Untrusted Code Integration]" (`installBlock`: as shipped, not the person's own rule of that name), the same card is shown in place of the block;
+  every other block stays, Plan and Manual are unchanged, and with nobody to answer it is not installed and a note says so. Tests: `install-source-1227`.
+
 **Sign-in codes from email** (row `t_codes`, 2026-12-27; `container/gloopy-codes.mjs`). `sign_in` with `code_ref` looks for the code itself when the row
 says so and a connected email connector has a reading tool on Always allow (`mailTools`; no connector is named). It searches for the site's emails, takes the newest of the last
 10 minutes from that site's own domain, waits up to 40 seconds for one, and gives the code to the browser's `fillCode` (cloud: `gloopy-browser.mjs`; computer:

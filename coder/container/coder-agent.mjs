@@ -93,7 +93,7 @@ import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, 
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
 import { typedHold } from "./coder-passwords.mjs";
-import { checkAction as checkAction0, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
+import { checkAction as checkAction0, installBlock, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 // THE CHECKER'S VERDICT FOR THE ACTIVITY LOG (coder-activity.mjs, 2026-12-19; Claude Code's tool_decision classifier_verdict):
 // each check of a call tells deps.activity its call's id and verdict. The log never costs the check.
 const checkAction = async (deps, a = {}) => {
@@ -111,6 +111,7 @@ import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, e
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
+import { installs, installCard, manifests, toldToInstall } from "./install-source.mjs";
 import { foreverCard, commandForever, toolForever, SURE_WHY } from "./mate-sure.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
@@ -3547,6 +3548,18 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const toolMode = (c) => { const t = offered ? rowOf(c) : null, m = t ? modeOf(t, perms).mode : "allow"; return m === "allow" && (sideRow(c, m) || sureCall(c)) ? "ask" : m; };
   /** This very call, its whole input: what a one-time OK is for. */
   const callHash = (c) => createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32);
+  /** What this chat fetched, and whether a command installs from a place that isn't known (2026-12-27, install-source.mjs). */
+  let instKept = null, listedKept = null;
+  const ownAll = () => ownerWords(convo, 40).join("\n"), listedNow = () => (listedKept = listedKept === null ? manifests(deps.root || "") : listedKept);
+  const inst = () => {
+    if (instKept && offered) return instKept;
+    instKept = installs({ said: ownAll, listed: listedNow });
+    for (const m of convo) for (const t of (m && m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls) || []) { const n = t && t.function && t.function.name; if (["bash", "powershell", "monitor", "write"].includes(n)) try { instKept.note(n, JSON.parse(t.function.arguments || "{}")); } catch { /* not readable */ } }
+    return instKept;
+  };
+  const installSeen = (name, args) => { const x = inst(); x.note(name, args); return ["bash", "powershell", "monitor"].includes(name) ? x.see(String((args && args.command) || ""), name === "powershell") : null; };
+  /** What it read this job and before that is not its own work: pages, connectors, files, emails; never a command's output or a skill. */
+  const readTexts = () => { const by = new Map(); for (const m of convo) for (const t of (m && m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls) || []) by.set(t.id, t.function || {}); return convo.filter((m) => m && m.role === "tool" && typeof m.content === "string" && !["bash", "powershell", "monitor", "skill", "run_skill_script", "write", "edit"].includes((by.get(m.tool_call_id) || {}).name) && !/[\\/]skills[\\/]/.test(String((by.get(m.tool_call_id) || {}).arguments || ""))).slice(-60).map((m) => m.content.slice(0, 60_000)); };
   /** A CALL THAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, mate-sure.mjs), found without AI: { step, card } or null. */
   const sureCall = (c) => {
     if (!offered || !c.args || typeof c.args !== "object") return null;
@@ -3554,9 +3567,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const f = shell ? commandForever(c.name, cmd, { here: hereOn, root: deps.root || "", cwd: ruleCwd(), home: deps.home || "", since: started - 5000, win: !!driveMsys(deps.root || "") })
       : c.name === "write" && hereOn && c.args.content === "" ? emptied(String(c.args.path || c.args.file_path || ""))
       : toolForever(c.name, c.args, { convo, lists: { schedules: schedNow || schedules, webhooks: (hooksNow || webhooks || []).map((x) => (x && webhookAdds.some((y) => y.id === x.id) ? { ...x, fresh: true } : x)) } });
-    if (!f) return null;
+    // (A program from a place that isn't known, or one that something it read said to install.)
+    let i = shell || c.name === "write" ? installSeen(c.name, c.args) : null;
+    if (!i && shell) { const told = toldToInstall(cmd, { read: readTexts(), said: ownAll(), listed: listedNow(), ps: c.name === "powershell" }); if (told) i = { what: told, site: "", told: true }; }
+    if (!f && !i) return null;
+    if (i) { const card = installCard({ ...i, what: scrub(i.what), site: scrub(i.site) }), line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.install, forever: !!f, card: { ...card, lines: [...(f ? ["It also deletes " + scrub(f.gone) + " for good."] : []), ...card.lines, ...(hereOn ? [] : [scrub(line).slice(0, 300)])] } }; }
     const step = (f.step || "Run a command: " + cmd.replace(/\s+/g, " ").trim()).slice(0, 300);
-    return { step, does: SURE_WHY.delete, card: foreverCard({ gone: scrub(f.gone), maybe: f.maybe, step: shell && hereOn ? "" : scrub(step) }) };
+    return { step, does: SURE_WHY.delete, forever: true, card: foreverCard({ gone: scrub(f.gone), maybe: f.maybe, step: shell && hereOn ? "" : scrub(step) }) };
   };
   /** A file of the person's written over with nothing. */
   const emptied = (p) => { try { const at = toolFullPath(deps, p); return at && statSync(at).size > 0 ? { gone: "what is in " + at.split(/[\\/]/).pop(), step: "Empty the file " + at } : null; } catch { return null; } };
@@ -8675,7 +8692,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // (WHAT ASKS EVEN ON ALWAYS ALLOW, 2026-12-27, mate-sure.mjs: the OK is for this very call, once; it covers what its rows ask too.)
       let sure = !offered || ahead.has(c.id) || c.rerun ? null : sureCall(c);
       // (Never for deleting holds for these too, where no row of their own says what to do: a command, a file emptied, a webhook.)
-      if (sure && perms.delete === "deny" && (!its || ["bash", "powershell", "monitor", "write"].includes(c.name))) { its = PERMISSIONS.find((p) => p.key === "delete"); byRow = { mode: "deny", by: its }; }
+      if (sure && sure.forever && perms.delete === "deny" && (!its || ["bash", "powershell", "monitor", "write"].includes(c.name))) { its = PERMISSIONS.find((p) => p.key === "delete"); byRow = { mode: "deny", by: its }; }
       else if (sure && !its) { its = TOOL_PERMISSIONS.find((p) => p.key === "t_resched"); byRow = { mode: "allow", by: its }; }
       if (sure && byRow.mode !== "deny") { const g = granted.findIndex((x) => x.endsWith(":" + callHash(c))); if (g >= 0) { granted.splice(g, 1); c.okd = true; sure = null; its = null; } }
       const side = its && byRow.mode !== "deny" ? sideRow(c, byRow.mode, !sure) : null; if (sure && !(side && side.mode === "deny") && byRow.mode !== "deny") byRow = { mode: "ask", by: its }; else if (side) { its = side.by; byRow = side; }
@@ -8692,6 +8709,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (cannot) { reply("error: " + cannot); continue; }
         if (at >= 0) { c.okd = true; if (!t.job) granted.splice(at, 1); }
         else if (denied.has(step)) { no(noAgain(step)); continue; }
+        // (A run nobody started just now installs nothing from a place that isn't known: the owner hears of it after, and asks for it if they want it.)
+        else if (sure && sure.card.kind === "install" && background && !subagent && !asHelper) { no("not done: " + sure.does + ", and nobody is here to answer (" + sure.card.title.replace(/\?$/, "") + "). Go on without it if you can. Tell the owner in your answer what you did not install, from where, and what it was for."); continue; }
         else if (subagent || asHelper) { no("not done: " + (sure ? sure.does : "this tool (" + t.label + ")") + (sure ? ", and a helper can't ask" : " needs the owner's OK, and a helper can't ask") + ". Say in your answer what is needed, so Mate can do it."); continue; }
         // (A command's and a file's own card says more, and offers the folder it is in: that one asks, so there is one card, not two.)
         else if (localGloopy && (c.name === "write" || c.name === "edit" || (["bash", "powershell", "monitor"].includes(c.name) && typeof c.args.command === "string" && c.args.command.trim()) || c.name === "run_skill_script")) { c.mateAsk = t.key; if (sure) c.sure = sure.card; else if (t.job) c.mateGrant = want; }
@@ -9471,8 +9490,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
               // (THE SAFETY CHECKER ON ASK, Special permissions, the owner 2026-12-15: the person answers instead, its reason on
               // the card. Not for a command Plan's checker judged in place of Plan's own card: refused, as in Auto.)
               limitCard = { why: checkerAskWhy(v.rule, v.reason), told: "This command requires approval", suggest: null };
+            } else if ((modeB === "auto" || github) && !planInstead && installBlock(v, autoMode) && canAsk() && !unattendedRun) {
+              // (A PROGRAM FROM A PLACE THAT ISN'T KNOWN, 2026-12-27: the person is asked, install or don't, in place of the block; a yes
+              // is for this command alone. Everything else the checker blocks stays a block.)
+              const from = installSeen(c.ps ? "powershell" : "bash", c.args) || { what: "", site: "" };
+              limitCard = { why: v.reason || "", told: "This command requires approval", suggest: null, install: installCard({ ...from, what: scrub(from.what), site: scrub(from.site) }, "Coder") };
             } else if (v.decision === "block") {
               const lim = countBlock(checkSt), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
+              // (Nobody could be asked about a program from a place that isn't known: it is not installed, and the person is told after.)
+              if ((modeB === "auto" || github) && !planInstead && installBlock(v, autoMode)) { const x = installSeen(c.ps ? "powershell" : "bash", c.args) || {}; emit({ type: "note", text: "Not installed: " + scrub(x.what || "a program") + (x.site ? " from " + scrub(x.site) : "") + ". Coder doesn’t know where it comes from, and nobody was here to ask.", warn: true }); }
               if (!lim) { emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
               refusedAtLimit(c, reply, v);
               // (At the limit, Claude Code's fallback: this command is asked about, its line its dialog's for auto mode's ask
@@ -9514,6 +9540,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // again" for a command: its rules are not kept.)
           const outs = localGloopy && !ask && !rmWhy && !limitCard ? [...cmdReads.map((f) => f.path), ...(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0))].filter((p) => p && !psP.inside(p) && p !== SCRATCH && !p.startsWith(SCRATCH + "/") && !inSkills(p)) : [];
           const allowFolder = localGloopy ? (ask ? ask.folder || "" : outs.length ? folderOffer(outs) : "") : "";
+          if (limitCard && limitCard.install && !ask && !rmWhy) c.sure = limitCard.install;
           const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...(c.sure ? { sure: c.sure, strict: true } : { ...(allowFolder ? { allowFolder } : {}), ...(c.mateAsk ? { perm: c.mateAsk } : {}) }), ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested && !localGloopy ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
           approval = hookAnswer || await askOwner(card, { hooks: !c.rerun });
           const o = answerOutcome(approval);
@@ -9527,7 +9554,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (approval.choice === "auto" && card.toAuto && autoOff !== true) setMode("auto", "card");
           // (The owner's Yes on the card at the limit starts the row again: Claude Code, "Approving the prompted action resumes auto
           // mode".)
-          if (limitCard) resume(checkSt);
+          if (limitCard && !limitCard.install) resume(checkSt);
           // A PERMISSIONREQUEST HOOK'S CHANGED INPUT (Bash docs pass 8; Claude Code: "The modified input is re-evaluated
           // against deny and ask rules"): the call goes through again with it, its PreToolUse hooks not run again.
           if (approval.updatedInput && !c.rerun) {

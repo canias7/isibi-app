@@ -5918,7 +5918,7 @@ async function gloopyCard(g, action) {
   return res;
 }
 /** The cards that ask whatever the Permissions page says: container/mate-sure.mjs. */
-const SURE_KINDS = ["delete"];
+const SURE_KINDS = ["delete", "install"];
 /** (An answer still on its way after this long was lost with the Worker that had it: the card can be answered again.) */
 const ANSWERING_MS = 3 * 60_000;
 async function answerCard(g, action, body, meta, p) {
