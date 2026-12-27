@@ -44,6 +44,7 @@ import { shareRoutes, dropLink } from "./mate-share.mjs";
 import { keepLive, dropLive as dropPageLive, liveFor, livePress } from "./mate-live.mjs";
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
 import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
+import { cleanAl, jobOver } from "./alert-tell.mjs";
 import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
@@ -3223,7 +3224,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const awake = gcloud ? () => gcloud.awake(uid) : typeof deps.awake === "function" ? () => deps.awake(uid + "-" + GLOOPY_ID) : null;
     // (Another of Gloopy's chats asked something, as this person: its own route.)
     const other = (path, init) => handleCoder(new Request(url.origin + "/api/coder/projects/" + path, init), env, ctx, { ...deps, authUser: async () => user });
-    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, gcloud, ccloud, other, moveLine: () => moveLine(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user), moveMates: async () => movePerson(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user, await matesOf(bucket, uid)), queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
+    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, rawFetch: deps.fetchFn || fetch, gcloud, ccloud, other, moveLine: () => moveLine(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user), moveMates: async () => movePerson(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user, await matesOf(bucket, uid)), queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
     // A START, OR A CARD'S ANSWER, GOES ON WHEN THE PAGE GOES (live test, 2026-11-13: the test browser closed while the
     // message after a card's answer was being started, and the start was cut off half-way with it): Cloudflare lets it
     // finish, up to 30 seconds after the page has gone.
@@ -5236,7 +5237,7 @@ async function startGloopy(g) {
   // A SCHEDULED RUN (2026-11-09; src/gloopy-schedules.mjs): started by the every-minute check, its words are the task the
   // owner approved; the chat shows a line saying which schedule it is, not a message from the owner. A test run (`test`:
   // the owner's "Run now", the audit 2026-11-10) is one too, said to be a try.
-  const sched = body.scheduled && typeof body.scheduled === "object" && typeof body.scheduled.name === "string" ? { id: typeof body.scheduled.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.scheduled.id) ? body.scheduled.id : "", name: body.scheduled.name.replace(/\s+/g, " ").slice(0, 60), when: String(body.scheduled.when || "").replace(/\s+/g, " ").slice(0, 120), wake: body.scheduled.wake === true, event: body.scheduled.event === true, test: body.scheduled.test === true }
+  const sched = body.scheduled && typeof body.scheduled === "object" && typeof body.scheduled.name === "string" ? { id: typeof body.scheduled.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.scheduled.id) ? body.scheduled.id : "", name: body.scheduled.name.replace(/\s+/g, " ").slice(0, 60), when: String(body.scheduled.when || "").replace(/\s+/g, " ").slice(0, 120), wake: body.scheduled.wake === true, event: body.scheduled.event === true, test: body.scheduled.test === true, al: cleanAl(body.scheduled.alert) }
     // (CODER'S OUTCOME for what it was handed, 2026-12-24, src/gloopy-coder.mjs: a run of its own too, as the person did not write it.)
     : body.fromCoder && typeof body.fromCoder === "object" ? { id: "", name: "Coder", when: "", coder: { title: String(body.fromCoder.title || ""), state: String(body.fromCoder.state || "") } }
     // (ITS TURN IN A GROUP CHAT, or work another Mate handed it, 2026-12-25, mate-groups.mjs: not the person's words either, but they are there.)
@@ -5354,7 +5355,7 @@ async function startGloopy(g) {
   const oldRun = meta.run && typeof meta.run === "object" && typeof meta.run.id === "string" ? meta.run : null;
   const carried = !sched && (body.card === true || (meta.waiting === "question" && !meta.pending)) ? oldRun : null;
   if (oldRun && !carried) await endRun(bucket, uid, oldRun.id, "failed", sched ? "It was still waiting for you when Mate's next run began." : meta.pending ? "Its card closed: you sent a new message instead." : "You sent a new message instead.");
-  const run = sched && sched.id ? { id: sched.id } : carried;
+  const run = sched && sched.id ? { id: sched.id, ...(sched.al ? { al: sched.al } : {}) } : carried;
   // THE TOOLS THEY ALLOWED FOR THIS JOB (the Permissions page's Ask, 2026-12-24): one OK holds until the job ends, so through the job's
   // later cards and questions too; their own next message begins another job.
   // (The same job as before its card or question: what was allowed for it holds, and Mate's effort is as it left it.)
@@ -5542,7 +5543,7 @@ async function deleteGloopyChat(g) {
     await mateGone(bucket, uid, id, meta.name || "Mate").catch(() => {});
     await dropLink(bucket, uid, id).catch(() => {});
     await changeSchedules(bucket, uid, g.user.email, (sd) => { const n = sd.items.length; sd.items = sd.items.filter((x) => chatOf(x) !== id); return sd.items.length !== n; });
-    await dropWatches(bucket, uid, g.user.email, id);
+    await dropWatches(g.env, uid, g.user.email, id);
     for (const w of await readWebhooks(bucket, uid)) if (w.chat === id) await removeWebhook(bucket, uid, w.id);
     return json({ ok: true });
   }
@@ -5600,6 +5601,7 @@ async function gloopyState(g) {
     if (!mine.wrote) { const cur = (await getJson(bucket, g.metaKey, null)) || meta; return json({ ok: true, events: [], next: since, running: cur.status === "running", project: cur, ...(cur.status === "running" ? {} : { reload: true }) }); }
     const { steps, ev, idle, readQids } = await endLostJob(env, bucket, uid, meta, { type: "error", text: why });
     if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, "failed", "Mate's computer stopped during it.");
+    if (meta.run && meta.run.al) await alertOver(g, meta, false, "Mate's computer stopped during it.");
     if (meta.group) await groupTold(bucket, uid, { ...idle, status: "failed", summary: why }, meta.group, meta.name || "Mate", null);
     // (What the owner queued goes out next, as Coder's: the ones the lost job read are in the chat, never sent again.)
     if (typeof g.sendQueuedNext === "function" && (await g.sendQueuedNext(readQids || []))) return json({ ok: true, events: [ev], next: since, running: false, project: (await getJson(bucket, g.metaKey, idle)) || idle, reload: true });
@@ -5714,6 +5716,8 @@ async function gloopyState(g) {
     const ended = { ...meta, asked: null, marks, notesMark, leftOn: bgListOf(s.result.background), saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, group: waits ? meta.group || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: (meta.group ? answerOf(s.result.summary, fresh).slice(0, TEXT_MAX + 1) : String(s.result.summary || "").slice(0, 4000)) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || s.result.summary) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
     // (A name, job or icon changed while this was saved stays, and a chat deleted or cleared meanwhile is not made again.)
     await updateJson(bucket, g.metaKey, (cur) => (cur && cur.turn === meta.turn ? { ...ended, ...Object.fromEntries(["name", "title", "job", "look", "sound"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])) } : undefined));
+    // (AN ALERT'S JOB: the one notification about it, when it is over; one that waits for the person's answer has told them. alert-tell.mjs.)
+    if (meta.run && meta.run.al && !waits && st !== "stopped") await alertOver(g, meta, st === "done" && !paused, paused || (st === "done" ? answerOf(s.result.summary, fresh) : RUN_FAILED[st] || String(s.result.summary || "")));
     // (What its turn said goes into its group, and work it handed over is kept to be sent: mate-groups.mjs. Looked at with the choice as kept here.)
     { const mates = (await readPermissions(bucket, uid)).t_mates !== "deny"; await groupTold(bucket, uid, ended, meta.group, ended.name || "Mate", mates ? s.result : { ...s.result, handOvers: [] }); if (!meta.group && mates && s.result.handOvers) await keepHands(bucket, user, ended, ended.name || "Mate", meta.root || id + ":" + meta.turn, s.result.handOvers, await matesOf(bucket, uid)); }
     const spoken = await landLines(bucket, uid, id, MAX_EVENTS).catch(() => 0);
@@ -5810,6 +5814,8 @@ export async function expireCard(bucket, uid, id, meta, now = Date.now()) {
   return closeCard(bucket, uid, id, meta, p, "Expired: not answered within 30 minutes. Nothing was done.", unansweredNote(p, "within 30 minutes"), now, "Its card was not answered within 30 minutes.");
 }
 
+/** An alert's job is over: told once, unless it was already. */
+const alertOver = (g, meta, ok, text) => jobOver(g.env, { uid: g.uid, email: g.user.email, side: "mates", chat: g.id, title: meta.name || "Mate", al: meta.run.al, ok, text }, { fetchFn: g.rawFetch, ctx: g.ctx }).catch(() => {});
 /** A card over before it was answered: marked so in the chat, a request held for it let go, Gloopy told with the next message. */
 async function closeCard(bucket, uid, id, meta, p, text, note, now = Date.now(), runWhy = "") {
   if (p.write) await dropHeld(bucket, uid, id);

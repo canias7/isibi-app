@@ -12,11 +12,15 @@ import { oneLine } from "./mate-core.mjs";
 import { taskText, tooLong } from "./gloopy-schedule.mjs";
 
 /** THE LIMITS (Grok Bot's): watches and webhooks of one Mate, pages across all of them, and how often each is looked at. */
-export const WATCHES_PER_MATE = 8, PAGES_MAX = 5, PAGE_MINUTES = 15, APP_MINUTES = 10, EVERY_MAX = 24 * 60;
+export const WATCHES_PER_MATE = 8, PAGES_MAX = 5, EVERY = Object.freeze([15, 30, 60, 180, 1440]), EVERY_START = 15;
+/** What a new one may be looked at every, in words. (One kept from before with another number keeps it until it is changed.) */
+export const EVERY_SAID = "Check every is 15 minutes, 30 minutes, 1 hour, 3 hours or 1 day.";
 /** How long one goes on: 30 days unless said, 90 at most. How many things already seen are remembered. */
 export const DAYS_START = 30, DAYS_MAX = 90, SEEN_MAX = 500;
 /** An alert's own words, at most; and how often in a day one is read against them. */
 export const WHEN_MAX = 300, READS_PER_DAY = 20, ALERTS_KEPT = 20;
+/** When the person is notified, in their own words, at most. */
+export const NOTIFY_MAX_CHARS = 300;
 export const WATCH_ID = /^w[a-z0-9]{10}$/;
 const DAY = 86_400_000, MIN = 60_000;
 
@@ -50,9 +54,9 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   if (!KINDS[kind]) throw new Error("kind is one of " + Object.keys(KINDS).join(", "));
   const task = taskText(pick("task"));
   if (tooLong(task)) throw new Error(tooLong(task));
-  if (free) return ownWords({ x, was, pick, kind, task, when: free, now, okHost });
+  if (free) return { ...ownWords({ x, was, pick, kind, task, when: free, now, okHost }), ...notifyOf(x, was) };
   if (!task) throw new Error("Say what it should do.");
-  const o = { kind, task }, all = KINDS[kind].on.map((e) => e[0]);
+  const o = { kind, task, ...notifyOf(x, was) }, all = KINDS[kind].on.map((e) => e[0]);
   const on = (Array.isArray(pick("on")) ? pick("on") : pick("on") ? [pick("on")] : []).flatMap((e) => String(e).toLowerCase().split(/[\s,;"[\]]+/)).filter(Boolean), bad = on.find((e) => !all.includes(e));
   if (bad !== undefined) throw new Error("for " + kind + ", on is " + (kind === "github" ? "one or more" : "one") + " of " + all.join(", "));
   // (A page is watched for one thing; "changed" of the others is what is new too.)
@@ -75,7 +79,7 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
     let a = args; if (typeof a === "string" && a.trim()) { try { a = JSON.parse(a); } catch { throw new Error("args is an object: the tool's input"); } }
     if (a && typeof a === "object" && !Array.isArray(a) && Object.keys(a).length) { if (JSON.stringify(a).length > 4000) throw new Error("args is too long"); o.args = a; }
   }
-  if (kind !== "github") o.minutes = minutesOf(kind, pick("minutes"));
+  if (kind !== "github") o.minutes = everyOf(x.minutes, was && was.minutes);
   o.until = endOf(x, was, now);
   // (Words on a page are asked about once ("tell me when it is back"); the others go on.)
   // (Changed from words to anything, or back: that kind's own way again, unless said.)
@@ -86,7 +90,19 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   return o;
 }
 
-const minutesOf = (kind, v) => { const least = kind === "page" ? PAGE_MINUTES : APP_MINUTES; return Math.min(EVERY_MAX, Math.max(least, Math.round(Number(v) || least))); };
+/** How often: one of EVERY. `was`: what it is now stays as it is until it is changed. */
+export function everyOf(v, was) {
+  if (v === undefined || v === null || v === "") return was || EVERY_START;
+  if (was && Number(v) === was) return was;
+  if (!EVERY.includes(Number(v))) throw new Error(EVERY_SAID);
+  return Number(v);
+}
+/** Whether a notification goes out, and when in the person's own words: { notifyOn: false } only when it is off, { notify } only when there are words. */
+export function notifyOf(x, was) {
+  const on = x.notifyOn === undefined || x.notifyOn === null ? !(was && was.notifyOn === false) : !/^false$/i.test(String(x.notifyOn)), words = one(x.notify === undefined || x.notify === null ? was && was.notify : x.notify, 100_000), n = [...words].length;
+  if (n > NOTIFY_MAX_CHARS) throw new Error("“Notify me when” is " + n.toLocaleString("en-US") + " characters, over the " + NOTIFY_MAX_CHARS + " it can have: say it shorter.");
+  return { ...(on ? {} : { notifyOn: false }), ...(words ? { notify: words } : {}) };
+}
 /** When it ends by itself: `until`, a day, or `days` from now. */
 function endOf(x, was, now) {
   if (x.days !== undefined && x.days !== null && x.days !== "" && !(Number(x.days) > 0)) throw new Error("days is how many days from now, up to " + DAYS_MAX);
@@ -98,7 +114,9 @@ function endOf(x, was, now) {
 function ownWords({ x, was, pick, kind, task, when, now, okHost }) {
   if (kind !== "page" && kind !== "app") throw new Error("when, in your own words, goes with kind page or app");
   if ([...when].length > WHEN_MAX) throw new Error("“Alert me when” can be " + WHEN_MAX + " characters: say it shorter.");
-  const o = { kind, task, when, on: ["changed"] };
+  const o = { kind, task, when, on: ["changed"] }, said = x.instructions !== undefined ? taskText(x.instructions) : was && x.when === undefined && x.task === undefined ? was.instructions : "";
+  // (What the person wrote, whole: `when` and `task` were read from it, src/alert-read.mjs.)
+  if (said) o.instructions = said;
   if (kind === "page") { o.url = pageAddress(pick("url"), okHost); if (!o.url) throw new Error("Give the page’s whole address. It must start with https:// and be open to anyone."); }
   else {
     o.connector = one(pick("connector"), 80); if (!o.connector) throw new Error("Choose what to watch.");
@@ -107,7 +125,7 @@ function ownWords({ x, was, pick, kind, task, when, now, okHost }) {
     if (t) { o.tool = t; if (a && typeof a === "object" && !Array.isArray(a) && Object.keys(a).length && JSON.stringify(a).length <= 4000) o.args = a; }
   }
   const again = pick("again");
-  o.minutes = minutesOf(kind, pick("minutes")); o.until = endOf(x, was, now); o.again = !/^false$/i.test(String(again));
+  o.minutes = everyOf(x.minutes, was && was.minutes); o.until = endOf(x, was, now); o.again = !/^false$/i.test(String(again));
   o.name = one(x.name, 60) || (was && was.when && was.name !== one(was.when, 60) ? was.name : "") || one(when.replace(/[.\s]+$/, ""), 60);
   return o;
 }
@@ -125,7 +143,7 @@ export function watchWords(w) {
 /** The person's words inside a sentence: "It’s back in stock." → "it’s back in stock". A name keeps its capital. */
 const inside = (t) => String(t).replace(/[.\s]+$/, "").replace(/^(It|Its|The|A|An|There|Some\w*|Any\w*|My|Our|A?ll|New|This|That|These|They|He|She|We|You|Your|Tickets?|Prices?|No)(?=[\s’'])/, (m) => m.toLowerCase());
 /** What Mate is told to do when it is so: the person's words, and what else they asked for. */
-export const jobOf = (w) => (w.when ? "The owner asked to be told when: “" + w.when + "”. It is so now. Tell them in a line or two what happened, with the link if there is one." + (w.task ? "\n\nThey also asked for this, then:\n" + w.task : "") : w.task);
+export const jobOf = (w) => (w.instructions ? "The owner asked for this, in their own words:\n“" + w.instructions + "”\n\nWhat they waited for is so now: " + inside(w.when) + "." + (w.task ? " Do now what they asked for then, and say in a line or two what you did." : " Tell them in a line or two what happened, with the link if there is one.") : w.when ? "The owner asked to be told when: “" + w.when + "”. It is so now. Tell them in a line or two what happened, with the link if there is one." + (w.task ? "\n\nThey also asked for this, then:\n" + w.task : "") : w.task);
 export const everyWords = (m) => (!m ? "" : m % 1440 === 0 ? "once a day" : m % 60 === 0 ? (m === 60 ? "every hour" : "every " + m / 60 + " hours") : "every " + m + " minutes");
 
 // ── TWO LOOKS COMPARED ──
@@ -277,7 +295,7 @@ export function listTools(w, c, may) {
 // ── MATE'S TOOL ──
 export const WATCH_TOOL = Object.freeze({ type: "function", function: {
   name: "watch",
-  description: "Keep an eye on something for the owner and start work when it changes: \"tell me when this is back in stock\", \"when I get an email from Sam, …\", \"when a pull request is opened, …\". You are not kept running: the app looks by itself (a page every " + PAGE_MINUTES + " minutes at most, an app every " + APP_MINUTES + ", GitHub at once) and sends you a message with your task only when what matters happened. Only what is new after you set it counts. add: kind, task and what to watch. Tell the owner in a line what you watch, how often and until when; they see and change it on the Schedule page. edit, pause, resume, remove and list: with its id. For something at set times use schedule instead. If an app isn't connected, tell the owner to connect it in Plugins.",
+  description: "Keep an eye on something for the owner and start work when it changes: \"tell me when this is back in stock\", \"when I get an email from Sam, …\", \"when a pull request is opened, …\". You are not kept running: the app looks by itself (every " + EVERY_START + " minutes, GitHub at once) and sends you a message with your task only when what matters happened. Only what is new after you set it counts. add: kind, task and what to watch. Tell the owner in a line what you watch, how often and until when; they see and change it on the Schedule page. edit, pause, resume, remove and list: with its id. For something at set times use schedule instead. If an app isn't connected, tell the owner to connect it in Plugins.",
   parameters: { type: "object", properties: {
     action: { type: "string", enum: ["add", "list", "edit", "pause", "resume", "remove"] },
     id: { type: "string", description: "edit, pause, resume, remove: the watch's id, from list" },
@@ -291,7 +309,9 @@ export const WATCH_TOOL = Object.freeze({ type: "function", function: {
     from: { type: "string", description: "mail: only from this sender" }, subject: { type: "string", description: "mail: only with this in the subject" },
     repo: { type: "string", description: "github: owner/name" }, number: { type: "integer", description: "github: only this pull request or issue" }, by: { type: "string", description: "github: only by this person" }, branch: { type: "string", description: "github: only on this branch" },
     connector: { type: "string", description: "The connected app's name, when the app can't find the right one by itself" }, tool: { type: "string", description: "Its reading tool that lists the newest things" }, args: { type: "object", description: "That tool's input" },
-    minutes: { type: "integer", description: "How often to look, if less often is enough" },
+    minutes: { type: "integer", enum: [...EVERY], description: "How often to look, if less often is enough" },
+    notifyOn: { type: "boolean", description: "false: the owner wants no notification about it. Left out: they get one, sent by the app itself" },
+    notify: { type: "string", description: "Only if the owner said so: when to notify them, in their words" },
     days: { type: "number", description: "When to stop looking, in days from now. Left out: " + DAYS_START + ". At most " + DAYS_MAX },
     again: { type: "boolean", description: "false: stop after the first time. true: go on. Left out: words on a page stop it, the others go on" },
   }, required: ["action"] },

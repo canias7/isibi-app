@@ -24,7 +24,9 @@ import { coderAllowed, CLOUD_PAUSED, readPermissions } from "./src/coder-routes.
 import { handleDesktopVault, DESKTOP_VAULT_PATH } from "./src/gloopy-desktop.mjs";
 import { handleMcp, MCP_PATH } from "./src/coder-mcp.mjs";
 import { handleEnvApi, handleLocalEnv, ENV_PATH, handleDesktopGitToken, DESKTOP_GIT_PATH } from "./src/coder-envapi.mjs";
-import { installationToken } from "./src/coder-mentions.mjs";
+import { installationToken, alertsOnGithub } from "./src/coder-mentions.mjs";
+import { alertsClock } from "./src/alerts-clock.mjs";
+import { gloopyCloudOf } from "./src/gloopy-cloud.mjs";
 import { runReviewJobs } from "./src/coder-review.mjs";
 import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
 import { controlKeySync } from "./src/coder-control.mjs";
@@ -74,12 +76,8 @@ export function machinesFor() {
  * coder/trigger-due/ and coder/cron-due/ stay as they are. To run reviews again: pass `cloudPaused: false` here (and in
  * the routes below). test/stop-review-1205.test.mjs and test/stop-cloud-tasks-1205.test.mjs hold this.
  *
- * THE TIMER ITSELF WAS REMOVED ON 2026-12-05 (owner: "that is what we had for cloud"): wrangler.jsonc now says
- * "triggers": { "crons": [] }, which takes the every-minute schedule off Cloudflare on the next deploy, so nothing calls
- * `scheduled` any more. `scheduled` stays exported, doing nothing, so a tick that arrives during a rollout, or after a
- * rollback to settings that still had the timer, is answered quietly and never fails. To bring the timer back: put
- * "crons": ["* * * * *"] in wrangler.jsonc and deploy (and, for it to do anything, `cloudPaused: false` as above).
- * test/no-cron-1205.test.mjs holds this.
+ * THE TIMER ITSELF WAS AWAY FROM 2026-12-05 TO 2026-12-27. It is back for the alerts alone (`alertsMinute` below); this part of it
+ * still does nothing. test/no-cron-1205.test.mjs holds this.
  */
 export async function everyMinute(env, ctx, { cloudPaused = false } = {}) {
   if (env.CODER_ON !== "on") return 0;
@@ -96,11 +94,23 @@ export async function everyMinute(env, ctx, { cloudPaused = false } = {}) {
   return work.length;
 }
 
+/**
+ * THE ALERTS, ONCE A MINUTE (2026-12-27; src/alerts-clock.mjs): what is due is looked at, whether the computer that runs the cloud chats is on
+ * or not. Nothing at all without the alerts' database or while cloud chats are off; with nothing due, one question to the database.
+ */
+export async function alertsMinute(env, ctx, { fetchFn = fetch, now = Date.now() } = {}) {
+  if (!env || env.CODER_ON !== "on" || !env.ALERTS_DB || !env.CODER_BUCKET) return null;
+  const mate = gloopyCloudOf(env, { fetchFn }), cloud = coderCloudOf(env, { fetchFn }), coder = (req, who) => coderAs(req, env, ctx, who);
+  if (!mate && !cloud) return null;
+  const open = (c) => (c ? (x) => c.allowed({ email: x.email }) : null);
+  return alertsClock(env, { coder, fetchFn, ctx, mates: open(mate), coders: open(cloud), github: (event, p, delivery) => alertsOnGithub(env, { coder, fetchFn, mate, cloud, ctx }, event, p, delivery) }, now);
+}
+
 export default {
-  // NO TIMER SINCE 2026-12-05 (wrangler.jsonc, "crons": []): kept for a stray tick, which runs nothing (everyMinute above,
-  // with `cloudPaused`). To bring the timer back, see everyMinute's note.
+  // THE ALERTS' TIMER (wrangler.jsonc, "crons"): theirs alone. The older every-minute work stays stopped (`cloudPaused`, above).
   async scheduled(event, env, ctx) {
     await everyMinute(env, ctx, { cloudPaused: true });
+    await alertsMinute(env, ctx).catch((e) => console.log("alerts: " + String((e && e.message) || e).slice(0, 300)));
   },
   async fetch(request, env, ctx) {
     // NOTHING LEAVES THIS WORKER AS CLOUDFLARE'S OWN ERROR PAGE (2026-12-22): an address with a broken "%", storage that fails

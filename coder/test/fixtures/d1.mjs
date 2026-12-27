@@ -30,3 +30,20 @@ export function d1() {
   const stmt = (text, args = []) => ({ text, args, bind: (...a) => stmt(text, a), all: async () => (await run([{ text, args }]))[0], run: async () => (await run([{ text, args }]))[0], first: async () => (await run([{ text, args }]))[0].results[0] || null });
   return { prepare: (t) => stmt(t), batch: (l) => run(l), sql, log, fail: (n, h = "before") => { left = n; how = h; }, set down(v) { down = v; }, rows: (q, ...a) => sql.prepare(q).all(...a).map((r) => ({ ...r })) };
 }
+
+/** A rig's alerts, read and changed the same way whether they are kept in files or in the database (`db`). */
+export function alertsOf(r, { db = null, key, due, uid = "u1" }) {
+  if (db) r.env.ALERTS_DB = db;
+  const file = () => (r.bucket.read(key) || { items: [] });
+  return {
+    list: () => (db ? db.rows("SELECT id, body FROM alerts WHERE side = 'mates' AND uid = ? ORDER BY rowid", uid).map((x) => { const c = db.rows("SELECT day, n FROM counters WHERE kind = 'read' AND id = ?", x.id)[0]; return { ...JSON.parse(x.body), ...(c ? { reads: { day: c.day, n: c.n } } : {}) }; }) : file().items),
+    async set(f) {
+      if (!db) { const d = file(); d.items.forEach(f); await r.bucket.put(key, JSON.stringify(d)); return; }
+      for (const w of this.list()) { f(w); const { reads, ...x } = w; if (reads) db.sql.prepare("UPDATE counters SET day = ?, n = ? WHERE id = ? AND kind = 'read'").run(reads.day, reads.n, w.id); db.sql.prepare("UPDATE alerts SET body = ?, next = CASE WHEN next IS NULL THEN NULL ELSE ? END WHERE id = ?").run(JSON.stringify(x), Math.min(x.next || x.until, x.until), w.id); }
+    },
+    /** When the clock looks next, or null. */
+    next: () => (db ? db.rows("SELECT MIN(next) AS n FROM alerts WHERE uid = ?", uid)[0].n : (r.bucket.read(due + uid + ".json") || { next: null }).next),
+    /** Every one is due now. */
+    async now() { await this.set((w) => { w.next = 1; }); if (!db) for (const [q] of [...r.bucket.m].filter(([q]) => q.startsWith(due))) await r.bucket.put(q, JSON.stringify({ ...r.bucket.read(q), next: 1 })); },
+  };
+}

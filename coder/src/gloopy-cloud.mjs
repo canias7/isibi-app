@@ -120,7 +120,7 @@ async function gloopyTick(env, bucket, cloud, coder, back, now, more = {}) {
   out.sent = moved;
   // (Group chats, and what one Mate handed another: mate-groups.mjs.)
   await matesTick(bucket, coder, { only: mine });
-  out.schedules = await runGloopySchedules(env, { coder }, now, { only: mine, back, once: true });
+  out.schedules = await runGloopySchedules(env, { coder, fetchFn: more.fetchFn || fetch }, now, { only: mine, back, once: true });
   // What it watches (gloopy-watches.mjs): pages and apps whose look is due.
   out.watches = await watchTick(env, { coder, fetchFn: more.fetchFn || fetch, only: mine }, now);
   // (Once an hour: the marks of runs from more than two days ago.)

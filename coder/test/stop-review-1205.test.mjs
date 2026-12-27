@@ -271,7 +271,7 @@ test("SR7 /review in a local chat still works with the pause: it is the person's
 
 test("SR8 a deploy applies the stop by itself (the timer left the settings later the same day): no new setting, no secret, no manual step", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(src, /async scheduled\(event, env, ctx\) \{\s+await everyMinute\(env, ctx, \{ cloudPaused: true \}\);\s+\}/);
+  assert.match(src, /async scheduled\(event, env, ctx\) \{\s+await everyMinute\(env, ctx, \{ cloudPaused: true \}\);\s+await alertsMinute\(env, ctx\)/);
   const tick = src.slice(src.indexOf("export async function everyMinute("), src.indexOf("export default {"));
   assert.ok(tick.indexOf("if (cloudPaused === true) return 0;") > 0 && tick.indexOf("if (cloudPaused === true) return 0;") < tick.indexOf("runReviewJobs("), "the pause comes before code review");
   const men = readFileSync(new URL("../src/coder-mentions.mjs", import.meta.url), "utf8");
@@ -283,7 +283,7 @@ test("SR8 a deploy applies the stop by itself (the timer left the settings later
   for (const later of ["githubTriggerEvent(", "readReviewEvent(", "readAutofix(", "readMention("]) assert.ok(stop < hook.indexOf(later), "before " + later);
   assert.ok(hook.indexOf("verifySignature(") < stop, "after the signature is checked");
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(wr, /"triggers": \{ "crons": \[\] \}/, "the timer was taken out later the same day (test/no-cron-1205.test.mjs)");
+  assert.match(wr, /"triggers": \{ "crons": \["\* \* \* \* \*"\] \}/, "the timer is the alerts' alone since 2026-12-27 (test/no-cron-1205.test.mjs)");
   assert.doesNotMatch(wr, /REVIEW_STOPPED|REVIEW_OFF|CLOUD_PAUSED/);
   // The page has no control whose only job is one of the stopped things (the Code Review setting left it on 2026-12-04).
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");

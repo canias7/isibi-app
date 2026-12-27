@@ -13,6 +13,9 @@
 //   4. Every minute (the Worker's cron) unfinished jobs are checked; when one
 //      ends, the "On it" comment is replaced by what Coder did, with links.
 import { githubForMate } from "./gloopy-watches.mjs";
+import { githubForAlerts } from "./coder-alerts.mjs";
+import { AlertsDown } from "./alerts-db.mjs";
+import { keepDelivery } from "./alerts-clock.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { githubTriggerEvent } from "./coder-schedules.mjs";
 import { readReviewEvent, handleReviewEvent } from "./coder-review.mjs";
@@ -177,6 +180,11 @@ export function readMention(event, p) {
  * POST /api/coder/github/webhook. `deps.coder(request, user)` runs a Coder
  * route as that user (the Worker's own routes); `deps.fetchFn` reaches GitHub.
  */
+/** A delivery GitHub signed, for the alerts of both sides. The same one again does nothing twice. */
+export async function alertsOnGithub(env, { coder, fetchFn = fetch, mate = null, cloud = null, ctx }, event, p, delivery) {
+  await githubForMate(env, { coder, fetchFn, delivery, allowed: (email) => !!mate && mate.allowed({ email }) }, event, p);
+  if (cloud) await githubForAlerts(env, { coder, fetchFn, delivery, ctx, allowed: (email) => cloud.allowed({ email }) }, event, p);
+}
 export async function handleWebhook(request, env, ctx, deps) {
   const body = await request.text();
   if (!(await verifySignature(env.CODER_GITHUB_WEBHOOK_SECRET, body, request.headers.get("x-hub-signature-256")))) return new Response("bad signature", { status: 401 });
@@ -185,7 +193,9 @@ export async function handleWebhook(request, env, ctx, deps) {
   let p; try { p = JSON.parse(body); } catch { return new Response("bad body", { status: 400 }); }
   // WHAT MATE WATCHES ON GITHUB (2026-12-25; gloopy-watches.mjs): its own part, whatever is on or off for Coder's chats below.
   if (deps && typeof deps.coder === "function") {
-    const told = githubForMate(env, { coder: deps.coder, fetchFn: deps.fetchFn, delivery: String(request.headers.get("x-github-delivery") || "").slice(0, 80), allowed: (email) => !!deps.mate && deps.mate.allowed({ email }) }, event, p).catch((e) => console.log("mate github failed: " + String((e && e.message) || e).slice(0, 200)));
+    // (And Coder's alerts. The database not there just now: kept, and handled a minute later, as GitHub sends it once. alerts-clock.mjs.)
+    const delivery = String(request.headers.get("x-github-delivery") || "").slice(0, 80);
+    const told = alertsOnGithub(env, deps, event, p, delivery).catch(async (e) => { console.log("alerts: github: " + String((e && e.message) || e).slice(0, 200)); if (e instanceof AlertsDown) await keepDelivery(env, { event, delivery, payload: p }); }).catch((e) => console.log("alerts: a delivery was not kept: " + String((e && e.message) || e).slice(0, 200)));
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(told); else await told;
   }
   // EVERYTHING GITHUB'S NEWS STARTED IS STOPPED (owner, 2026-12-05: stop, not delete): with no cloud machines, `cloudPaused`,

@@ -21,6 +21,8 @@ const DAY = 86_400_000, WAITS = [60, 200, 600, 1500];
 export const alertsDb = (env) => (env && env.ALERTS_DB && typeof env.ALERTS_DB.prepare === "function" ? env.ALERTS_DB : null);
 /** The database did not answer, also after some tries. */
 export class AlertsDown extends Error { constructor(cause) { super("the alerts' database did not answer: " + String((cause && cause.message) || cause).slice(0, 200)); this.name = "AlertsDown"; } }
+/** This account's old files were not taken in yet. */
+export class NotIn extends Error { constructor() { super("this account's alerts were not taken in yet"); this.name = "NotIn"; } }
 const SHORT = /network connection lost|overloaded|reset|storage operation exceeded|starting up|timed? ?out|too many requests|replica disconnected|internal error|fetch failed|7429/i;
 const token = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 const nap = (ms) => new Promise((r) => setTimeout(r, ms + Math.floor(Math.random() * ms / 2)));
@@ -69,7 +71,7 @@ export async function moveIn(env, side, uid, email, { alerts = [], pages = {}, r
 export async function changeAlerts(env, side, uid, email, f, where, { marks = [], now = Date.now() } = {}) {
   for (let i = 0; i < 12; i++) {
     const was = await readAlerts(env, side, uid, marks); if (was.had.length) return { out: false, repeated: true, items: was.list.map((x) => x.item) };
-    if (!was.there) throw new Error("this account's alerts were not taken in yet");
+    if (!was.there) throw new NotIn();
     const items = was.list.map((x) => structuredClone(x.item)); let out = await f(items), more = {};
     if (out && typeof out === "object" && out.change === true) { more = out; out = out.out; }
     if (out === false) return { out, items: was.list.map((x) => x.item) };
@@ -144,6 +146,8 @@ export async function takeNews(env, ids, now = Date.now()) {
   const r = await step(env, [["UPDATE news SET claim = ?1, claim_by = ?2, tries = tries + 1 WHERE id IN (SELECT value FROM json_each(?3)) AND claim <= ?4", now + CLAIM_MS, t, l, now], ["SELECT * FROM news WHERE id IN (SELECT value FROM json_each(?1)) AND claim_by = ?2", l, t]]);
   return rows(r[1]).map((x) => { try { return { ...JSON.parse(x.body), side: x.side, uid: x.uid, email: x.email, tries: Number(x.tries), at: Number(x.at) }; } catch { return { id: x.id, bad: true }; } });
 }
+/** News of its own (an alert's job is over), already taken by whoever says so. */
+export const addNews = (env, { side, uid, email }, n, now = Date.now()) => step(env, [["INSERT INTO news (id, side, uid, email, alert, at, claim, claim_by, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?1, ?8) ON CONFLICT (id) DO NOTHING", n.id, side, uid, String(email || ""), String(n.alert || ""), now, now + CLAIM_MS, JSON.stringify(n)]]);
 export const dropNews = (env, id) => step(env, [["DELETE FROM news WHERE id = ?1", id]]);
 
 // ── ONCE, AND A DAY'S MOST ──
@@ -153,6 +157,8 @@ export async function onceOnly(env, key, now = Date.now()) {
   return rows(r[1]).length > 0 && rows(r[1])[0].who === t;
 }
 export const notOnce = (env, key) => step(env, [["DELETE FROM marks WHERE key = ?1", String(key).slice(0, 400)]]);
+/** The accounts whose old files were taken in. */
+export const whoIsIn = async (env, side) => { const [r] = await step(env, [["SELECT uid FROM accounts WHERE side = ?1", side]]); return new Set(rows(r).map((x) => x.uid)); };
 export const setMark = (env, key, now = Date.now()) => step(env, [["INSERT INTO marks (key, at) VALUES (?1, ?2) ON CONFLICT DO NOTHING", key, now]]);
 /** One more of today's `max`, counted: its token, or "" when the day has no more. */
 export async function takeOne(env, id, kind, max, now = Date.now()) {

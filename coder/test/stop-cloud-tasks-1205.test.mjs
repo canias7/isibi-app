@@ -183,11 +183,11 @@ test("ST7 a deploy applies the stop by itself: the Worker always says cloudPause
   for (const c of calls) assert.match(c, /cloudPaused: true/);
   const tick = src.slice(src.indexOf("export async function everyMinute("), src.indexOf("async fetch("));
   assert.match(tick, /if \(cloudPaused === true\) return 0;[\s\S]*runReviewJobs\(/, "the pause comes before code review's jobs");
-  assert.match(tick, /async scheduled\(event, env, ctx\) \{\s+await everyMinute\(env, ctx, \{ cloudPaused: true \}\);\s+\}/);
+  assert.match(tick, /async scheduled\(event, env, ctx\) \{\s+await everyMinute\(env, ctx, \{ cloudPaused: true \}\);\s+await alertsMinute\(env, ctx\)/);
   assert.doesNotMatch(tick, /runCoderCrons|runGloopySchedules|runPageWakes|runMentionJobs|watchJobs/);
   assert.doesNotMatch(src, /import \{[^}]*(runCoderCrons|runGloopySchedules|runPageWakes)[^}]*\}/);
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(wr, /"triggers": \{ "crons": \[\] \}/, "the timer was taken out later the same day (test/no-cron-1205.test.mjs)");
+  assert.match(wr, /"triggers": \{ "crons": \["\* \* \* \* \*"\] \}/, "the timer is the alerts' alone since 2026-12-27 (test/no-cron-1205.test.mjs)");
   // The stop needs no setting and no secret: nothing new in the Worker's variables.
   assert.doesNotMatch(wr, /CLOUD_TASKS|TASKS_STOPPED/);
 });

@@ -153,7 +153,8 @@ test("SL10 what a watch finds past the hour's runs waits its turn; with too much
     // An hour on it runs, though more than half an hour late.
     r.skewed = Date.now() + HOUR + MIN; const out = await SS.runGloopySchedules(r.env, { coder: async (q) => { r.sent = await q.json(); return new Response("{}"); } }, r.skewed); assert.equal(out.started, 1); assert.match(r.sent.text, /Say it is back/);
     await SS.changeSchedules(r.bucket, "u1", ME.email, (d) => { for (let i = 0; i < 20; i++) SS.countRun(d, { id: "s" + i + "bbbb", name: "x" }, Date.now()); });
-    for (let i = 0; i < 5; i++) assert.equal(await go(), "queued"); assert.equal(await go(), "full"); assert.match(r.events(G).at(-1).text, /Skipped “Jacket”: it happened, but too much was waiting/);
+    for (let i = 0; i < 20; i++) assert.equal(await go(), "queued"); assert.equal(await go(), "full"); assert.match(r.events(G).at(-1).text, /Skipped “Jacket”: it happened, but too much was waiting/);
+    assert.equal(await go(), "full"); assert.match(r.events(G).at(-1).text, /Skipped 2 things that happened/, "one line that counts");
   } finally { r.stop(); }
 });
 

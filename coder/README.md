@@ -325,8 +325,8 @@ Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by def
 `coder/<uid>/settings.json` (`prefsOf`, `prefsChange`).
 
 - **Where it runs.** On the Worker, each time the chat list is read (`GET /api/coder/projects`, `src/coder-retention.mjs`
-  `sweepOldChats`): every start of the page or the desktop app, and the list's refreshes. No cron: the Worker's timer was
-  taken off on purpose (`wrangler.jsonc`, `"crons": []`), and the list is read at every start anyway, as Claude Code sweeps
+  `sweepOldChats`): every start of the page or the desktop app, and the list's refreshes. No cron: the Worker's timer is
+  only for the alerts, and the list is read at every start anyway, as Claude Code sweeps
   at startup.
 - **What goes.** A local chat whose record's `at` (its last activity) is older than the cutoff: its record, steps,
   conversation, queue, parked card, live steps, pictures, branch records and shared link (`dropChatRecords`). Each candidate's
@@ -1407,7 +1407,7 @@ with the switches above and below; no switch of its own.
 - **Permissions:** one list for local and cloud chats; `rowPlace` in `container/coder-toolchoices.mjs` says which rows count in only
   one of them (the page's "Local" and "Cloud" signs). Cloud chats have Bash only, never the PowerShell tool.
 - **The host's tick** does what the every-minute run did for these chats: saves running jobs, moves the line on, deletes the folders of
-  deleted chats. The Worker still has no timer.
+  deleted chats. The Worker's own timer looks at the alerts alone.
 - **Code review on GitHub, `@coder`, Auto-fix and cloud tasks** run for these accounts since 2026-12-24: "GitHub in cloud chats" below.
 - **The page** (`public/runs-on.js`; `coder.js` `runsCloud`, `CL`, `newLocalHTML`): a new chat's "Local / Cloud" button and its menu
   "Runs on". In Cloud the middle of the screen has "GitHub repository" (search, the person's repositories, any public one, Add
@@ -1436,11 +1436,10 @@ any more, and starting or continuing a cloud chat, or opening Gloopy, answers
 "Cloud chats are not on yet. Use Coder in the desktop app for now." (`CLOUD_PAUSED` in
 `src/coder-routes.mjs`; the Worker passes `cloudPaused`). Sign-in, the model
 route, local chats and their Recents, and the settings pages work as before;
-there is no every-minute run any more (code review on the server was stopped on 2026-12-05,
-below, and the timer was removed the same day: `"triggers": { "crons": [] }` in
-`wrangler.jsonc`, the form that takes the schedule off Cloudflare on a deploy; `scheduled` in
-`worker.js` stays and does nothing; to bring it back, `"crons": ["* * * * *"]` and a deploy;
-`test/no-cron-1205.test.mjs`). `container/` stays: the desktop
+no every-minute run does cloud work (code review on the server was stopped on 2026-12-05,
+below, and the Worker had no timer until 2026-12-27). The timer is the alerts' alone
+("What the alerts share", below): `"triggers": { "crons": ["* * * * *"] }` in `wrangler.jsonc`;
+the empty list stops it (`test/no-cron-1205.test.mjs`). `container/` stays: the desktop
 app's local runner uses it. `.github/workflows/delete-cloud-chats.yml` lists, or
 deletes on DELETE, the cloud chats' stored records. What follows describes the
 cloud machines as they were.
