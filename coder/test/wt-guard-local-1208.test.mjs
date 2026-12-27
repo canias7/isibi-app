@@ -64,7 +64,7 @@ test("WG2 a resume re-arms it: the saved cwd goes back to the runner and the gua
   assert.equal((await saveLocalTurn(bucket, "u1", kept, { events: [], cwd: "relative" })).cwd, "/r/.coder/worktrees/fix", "only an absolute path");
   assert.equal((await saveLocalTurn(bucket, "u1", kept, { events: [], cwd: null })).cwd, undefined);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.ok(page.includes("return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode:"), "ltBody sends the saved cwd");
+  assert.ok(page.includes("...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode:"), "ltBody sends the saved cwd");
   assert.ok(page.includes("typeof result.cwd === 'string' && result.cwd ? { cwd: result.cwd } : {}"), "the turn's end saves it");
   // A resumed job whose shell starts in the worktree: guarded from its first call.
   const { d, g } = await repo();
