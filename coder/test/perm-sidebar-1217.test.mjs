@@ -215,6 +215,7 @@ assert.deepEqual(await page.$$eval(".cd-pm-sec[data-pm-sec]", (h) => h.length), 
     assert.equal(await page.locator('.cd-tl-row[data-tool="write"]').isVisible(), true);
     assert.equal(await page.locator('.cd-tl-row[data-tool="lsp"]').isVisible(), false);
     // (The switch: the chosen one shows its word in a black pill, the others their sign alone.)
+    assert.equal(await page.$$eval(".cd-pm .gfp-card", (l) => new Set(l.filter((c) => c.getClientRects().length).map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.left) + ":" + Math.round(r.right); })).size), 1, "one column");
     const pill = await page.$$eval('.cd-tl-row[data-tool="write"] .gfp-sw label', (l) => l.map((x) => [x.querySelector("input").value, x.innerText.trim(), getComputedStyle(x).backgroundColor === "rgb(31, 31, 31)" || !!x.querySelector("span") && [...x.querySelectorAll("*")].some((e) => getComputedStyle(e).backgroundColor === "rgb(31, 31, 31)")]));
     assert.deepEqual(pill.map((x) => x[0]), ["allow", "ask", "deny"]);
     assert.deepEqual(pill.map((x) => /[A-Z]/.test(x[1])), [false, true, false], JSON.stringify(pill));

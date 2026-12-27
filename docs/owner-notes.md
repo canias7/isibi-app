@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: the Permissions pages are one column (not live yet)
+
+On a computer the Permissions cards stand one under the other, for the Mates and for Coder, so every switch is on the same side. Before, they stood in two columns. An opened card keeps one column too. The phone is as it was.
+
 ## 2026-12-27: a permission changed while a cloud chat works counts right away (not live yet)
 
 - Change something on Coder's Permissions page while a cloud chat or a scheduled cloud task is working, and it follows the new choice from its next step. Before, it kept the choices it started with until it finished, even a new Never. Chats on your own computer already did this.

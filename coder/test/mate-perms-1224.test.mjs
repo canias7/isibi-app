@@ -170,6 +170,8 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
     const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.closest(".gfp-card").querySelectorAll(".gls-perm").length]));
     const H = await heads(); assert.deepEqual(H.map((h) => h[0]), ["Money and bookings", "Spending limits", "Messages and posts", "Your accounts", "Web and browser", "Files", "Schedules", "Computer", "Pictures, videos and pages", "In the chat", "Helpers and other Mates", "Your phone", "Plugins"], "a card for each subject, no Other"); assert.equal(H.reduce((n, h) => n + h[1], 0), ALL_KEYS.length);
+    // One card under the other, on a computer as on a phone, opened or not: the switches are all on one side.
+    assert.equal(await p.$$eval(".gls-page .gfp-card", (l) => new Set(l.map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.left) + ":" + Math.round(r.right); })).size), 1, "one column");
     // A long card shows three rows and Show all; the switch's chosen one shows its word, the others their sign.
     const seen = () => p.$$eval('[data-card="accounts"] li', (l) => l.filter((r) => r.getClientRects().length).length); assert.equal(await seen(), 3); await p.click('[data-card="accounts"] .gfp-more'); assert.equal(await seen(), 8); assert.equal(await p.innerText('[data-card="accounts"] .gfp-more'), "Show less"); await p.click('[data-card="accounts"] .gfp-more'); assert.equal(await seen(), 3);
     assert.deepEqual((await p.$$eval('.gls-perm:has([name="send"]) label', (l) => l.map((x) => x.innerText.trim()))).filter((x) => /[A-Z]/.test(x)), ["Allow"]);

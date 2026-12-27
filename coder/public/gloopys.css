@@ -287,11 +287,10 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-list li.is-off > .gls-g { opacity: .5; }
 /* The Permissions page: each row's three choices on its right. */
 .gls-h2 { margin: 28px 0 0; font-size: 15px; font-weight: 600; } .gls-h2 + .gls-list { margin-top: 4px; }
-/* PERMISSIONS, IN MATES AND IN CODER (perm-cards.js, 2026-12-26): cards by subject in two columns (one on a phone); on each row a switch with
+/* PERMISSIONS, IN MATES AND IN CODER (perm-cards.js, 2026-12-26): cards by subject, one under the other at every width; on each row a switch with
    three signs, where the chosen one shows its word. */
-.gls-page.gfp-page { max-width: 908px; }
 .gfp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.gfp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); grid-auto-flow: dense; gap: 14px; margin: 18px 0 0; }
+.gfp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 18px 0 0; }
 .gfp-grid :is(.cd-pm-sec, .cd-pm-shell, .cd-pm-conns) { display: contents; }
 .gfp-grid .gfp-card.gfp-card { box-sizing: border-box; display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 14px 16px 8px; border: 1px solid var(--gl-ln); border-radius: 20px; background: var(--gl-bx); color: var(--gl-tx); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; scroll-margin: 16px; }
 .gfp-card > .gfp-ic { position: absolute; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--gl-it); color: var(--gl-tx); }
@@ -305,8 +304,6 @@ div.cd-gset-in.cd-gset-in:has(> .cd-gset) { padding: 0; border: 0; background: n
 .gfp-card.gfp-card .gls-list { margin: 0; }
 .gfp-card.gfp-card li :is(b, small) { white-space: normal; overflow: visible; font-size: 14px; font-weight: 500; } .gfp-card.gfp-card li small { font-size: 12.5px; font-weight: 400; } .gfp-card.gfp-card li small.gls-notyet { font-weight: 600; }
 .gfp-more { align-self: flex-start; margin: auto 0 0 -10px; padding: 8px 10px; border: 0; border-radius: 99px; background: none; font: 500 13px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); cursor: pointer; } .gfp-more:hover { color: var(--gl-tx); background: var(--gl-it); } .gfp-more:focus-visible { outline: 2px solid var(--gl-tx); }
-/* (Opened, a long card takes both columns and its rows stand two by two.) */
-@media (min-width: 900px) { .gfp-card.is-open:not(.is-short) { grid-column: 1 / -1; } .gfp-card.is-open:not(.is-short) :is(.gls-list, .cd-pm-fb) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; } .gfp-card.is-open:not(.is-short) .cd-pm-fb > p { grid-column: 1 / -1; } .gfp-card.is-open:not(.is-short) .is-first + :is(li, .cd-tl-row) { border-top: 0 !important; } }
 .gfp-sw { flex: none; display: flex; box-sizing: border-box; min-width: 0; height: 34px; margin: 0; padding: 2px; border: 0; border-radius: 99px; background: var(--gl-it); font: 600 13px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .gfp-sw label { position: relative; display: flex; cursor: pointer; } .gfp-sw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .gfp-card .gfp-sw.gfp-sw span { display: flex; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 99px; font-size: 13px; color: var(--gl-dm); } .gfp-sw i { display: none; font-style: normal; } .gfp-sw svg { flex: none; }
