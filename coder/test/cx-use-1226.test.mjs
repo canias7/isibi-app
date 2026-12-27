@@ -33,7 +33,9 @@ async function turn(a, steps, { mate = false, meta = {}, turn: n = "1", ask = nu
   const kept = { turn: 1, ...(mate ? { kind: "gloopy" } : {}), ...meta };
   const job = await M.jobConnectors(a.b, a.uid, "chat1", n, kept, false), seen = [], events = [], bodies = []; let i = 0;
   const mcp = connectorCaller({ url: "https://coder.example/api/coder/model", headers: {} }, async (_u, init) => { const body = JSON.parse(init.body); bodies.push(body); return M.mcpCallFor(env, a.b, a.uid, "chat1", n, kept, body, { cloud: true }); });
-  const send = async (req) => { seen.push(JSON.parse(JSON.stringify(req))); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s(kept, req) : s; };
+  // (A Mate's look at a tool that changes something, 2026-12-27: not one of its own answers.)
+  const look1 = (req) => mate && !(req.tools || []).length;
+  const send = async (req) => { if (look1(req)) return say('{"decision":"allow","kind":"none","why":""}'); seen.push(JSON.parse(JSON.stringify(req))); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s(kept, req) : s; };
   const out = await runCoder({ send, exec: async () => ({ code: 0, output: "/tmp/kept" }), emit: (e) => events.push(e), mcp, ...(ask ? { ask } : {}) }, { text: "go", connectors: job.connectors || [], ...(mate ? MATE : { mode, checker: false }), ...more });
   const tools = seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => String(m.content));
   return { out, seen, events, bodies, tools, names: (seen[0].tools || []).map((t) => t.function.name), job, kept };
@@ -181,7 +183,7 @@ test("CU13 Stop while a call runs ends the job at once", async () => {
     const a = await account({ mate, spec: { tools: ["hang", "look"] } }); await M.setPerms(a.b, a.uid, a.id, { side: a.side, group: "all", perm: "allow" });
     const job = await M.jobConnectors(a.b, a.uid, "chat1", "1", mate ? { kind: "gloopy" } : {}, false); let stop = false, i = 0; const at = Date.now(); setTimeout(() => { stop = true; }, 200);
     const mcp = connectorCaller({ url: "https://x/api/coder/model", headers: {} }, async (_u, init) => Promise.race([M.mcpCallFor(env, a.b, a.uid, "chat1", "1", { turn: 1, ...(mate ? { kind: "gloopy" } : {}) }, JSON.parse(init.body), { cloud: true }), new Promise((_, no) => init.signal.addEventListener("abort", () => no(new Error("gone")), { once: true }))]));
-    const out = await runCoder({ send: async () => [say("", [call("mcp__fake__hang")]), say("no")][i++], exec: async () => ({ code: 0, output: "" }), stopped: async () => stop, mcp }, { text: "go", connectors: job.connectors, ...(mate ? MATE : { mode: "auto", checker: false }) });
+    const out = await runCoder({ send: async (q) => (mate && !(q.tools || []).length ? say('{"decision":"allow","kind":"none","why":""}') : [say("", [call("mcp__fake__hang")]), say("no")][i++]), exec: async () => ({ code: 0, output: "" }), stopped: async () => stop, mcp }, { text: "go", connectors: job.connectors, ...(mate ? MATE : { mode: "auto", checker: false }) });
     assert.equal(out.status, "stopped"); assert.equal(i, 1); assert.ok(Date.now() - at < 5000);
   }
 });

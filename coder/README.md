@@ -1316,6 +1316,13 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   ("Send without it"), sends a copy of a plain text file with those parts taken out. The answer `clean` is taken only where such a copy was made (`approvalRequest.clean`). A file given to the
   person in their own chat is not looked at. Known examples, blanks and code that only names a password field don't count (`STAND_IN`, `IS_CODE`).
 
+**What something it read ordered** (2026-12-27; `container/mate-origin.mjs`, tests `mate-origin-1227`). The check runs before every connector call that changes something and every write
+request with a saved key, with every row on Always allow too (`kindLook`). Then it only stops: a "block" (a page, an email, a file or a tool's answer ordered the step and the
+person did not) is not done, and a note in the chat says what and why (`stoppedWords`); it adds no question of its own. The rules above and the person's own written
+rules hold. It is given the few parts of what Mate read that have to do with the step (`readBefore`, 2,600 characters at most, marked as data), and more of the person's own messages; a browser step
+that sends, an upload and a site's own tool get them too. A read is not looked at: `changesSomething` goes by the tool's read-only sign, but not when its name or its input (a method,
+an action, SQL, a mutation) plainly changes something. The same call in a turn is looked at once (`toolCheck`); its use is counted as the check's always was.
+
 **What is never in its memory** (2026-12-27; `payNumber`, `keptNotes` in `container/mate-core.mjs`, tests `mate-notes-numbers-1227`): a card number, an IBAN, a security code or a PIN. A write or
 edit of a notes file with one is refused in words; at the job's end a new line that got there another way (a command) is taken out and the chat says so; the Worker and the memory
 forms refuse one, and a memory brought from another assistant leaves it out. Lines from before stay.

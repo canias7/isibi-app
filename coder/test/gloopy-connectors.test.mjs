@@ -67,7 +67,7 @@ test("GC1 (2026-11-13) Mate is offered the owner's connector tools after its own
 test("GC2 (2026-11-13) a connector tool set to Needs approval asks on Mate's card and its turn ends there: nothing is called, the calls after it are not run, and the card carries the call for the Worker", async () => {
   const t = await gloopyTurn([say("I'll file it.", [call("mcp__fake__create_issue", { title: "Bug" }, "k1"), call("bash", { command: "echo after" }, "b1")]), say("never asked")]);
   assert.equal(t.out.status, "done");
-  assert.equal(t.seen.length, 1, "the turn ends on the card");
+  assert.equal(t.seen.filter((q) => (q.tools || []).length).length, 1, "the turn ends on the card (one that changes something is looked at first, 2026-12-27)");
   assert.deepEqual(t.ran, [], "nothing called");
   assert.ok(!t.cmds.includes("echo after"), "the call after it is not run");
   assert.equal(t.reply("b1"), "not run: you asked the owner first");

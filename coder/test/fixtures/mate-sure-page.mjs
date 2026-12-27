@@ -26,6 +26,22 @@ export async function sureOnPage({ name, said, card, press, dark = false }) {
   } finally { await browser.close(); }
   return out;
 }
+/** A Mate's chat with these events and no card, the same two ways: what `sel` says there. */
+export async function chatOnPage({ name, events, sel }) {
+  const browser = await require(pw).chromium.launch(), shots = process.env.SURE_SHOTS || "", out = {};
+  try {
+    for (const phone of [false, true]) {
+      const g = gloopys(); g.events[TR] = events;
+      const x = await oneSite(browser, { dark: false, gloopy: {}, ...(phone ? { on: false, width: 390, height: 844, scale: 2, touch: true } : { width: 1280, height: 800 }) }), { p } = x; p.setDefaultTimeout(10_000);
+      await g.route(p); await p.evaluate(() => window.GloopyView.attention());
+      if (phone) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
+      await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" }); await p.evaluate((id) => window.GloopyView.show(id), TR); await p.waitForSelector("#gfGloopyApp .cd-ai"); await p.waitForTimeout(500);
+      if (shots) await p.screenshot({ path: join(shots, name + (phone ? "-phone" : "-1280") + ".png") });
+      out[phone ? "phone" : "wide"] = { text: await p.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.innerText).join("\n"), sel), errors: x.errors.slice() }; await x.ctx.close();
+    }
+  } finally { await browser.close(); }
+  return out;
+}
 /** Coder's own card for a step (container/install-source.mjs), above the message box of a chat that is at work. */
 export async function coderCard({ name, card, dark = false }) {
   const browser = await require(pw).chromium.launch(), shots = process.env.SURE_SHOTS || "", out = {};

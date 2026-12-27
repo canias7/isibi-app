@@ -116,6 +116,7 @@ import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
 import { installs, installCard, manifests, toldToInstall } from "./install-source.mjs";
 import { foreverCard, commandForever, toolForever, SURE_WHY } from "./mate-sure.mjs";
 import { keptNotes } from "./mate-core.mjs";
+import { changesSomething, readTexts } from "./mate-origin.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { moneyCard, commandMoney } from "./gloopy-money.mjs";
 import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
@@ -3518,14 +3519,33 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     return (Array.isArray(memoryFiles) ? memoryFiles : []).filter(Boolean).some((n) => { const at = String(n).toLowerCase().split(/[\\/]/); return low.includes(at.pop()) || (at.length > 2 && low.replace(/\\/g, "/").includes(at.slice(-2).join("/"))); }) && !(c.name === "bash" ? wholeReadOnly(cmd) : /^\s*(?:get-content|gc|cat|type)\s[^|;&>]*$/i.test(cmd));
   };
   const rowOf = (c) => (notesByCommand(c) ? TOOL_PERMISSIONS.find((p) => p.key === "t_memory") : toolPermission(c.name, c.args || {}, { memory: inNotes(c) }));
-  /** Whether a plugin's tool is looked at for what kind of step it is: only while a row it could fall under is not on Always allow (one that asks anyway: on Never). */
-  const kindLook = (t, args) => {
+  /**
+   * WHETHER A PLUGIN'S TOOL IS LOOKED AT BEFORE IT RUNS (2026-12-27): each one that changes something, whatever the rows say, so what a page, an email or a
+   * file ordered and the person did not is stopped with everything on Always allow too. A read isn't, unless a row it could fall under is not on
+   * Always allow (one that asks anyway: on Never). `rowsLook`: whether it would be for its rows alone; else the check only stops, and never asks.
+   */
+  const kindLook = (t, args) => changesSomething(t, args) || rowsLook(t, args);
+  const rowsLook = (t, args) => {
     if (foreverLook({ tool: { label: t.label, description: t.description, args } })) return true; // (2026-12-27: it may delete something for good, which asks whatever the rows say)
     if (saysMoney(t.label)) return true; // (Nor does sending money go by the plugin's own row alone: who and how much are looked at.)
     if (t.readOnly === true) return false;
     const asks = t.perm === "ask" || !!t.always, counts = (k) => (asks ? perms[k] === "deny" : perms[k] !== "allow");
     return STEP_KINDS.some(counts) || (OWN_STEPS.some(counts) && OWN_WORDS.test([t.label, t.description, JSON.stringify(args || {})].map((x) => String(x || "").slice(0, 2500)).join(" ")));
   };
+  /** The check of one plugin's call: the same call again in this turn is not looked at twice (one it did not answer is). */
+  const toolChecked = new Map();
+  const toolCheck = async (t, args, step) => {
+    const key = t.name + "\n" + JSON.stringify(args || {}), had = toolChecked.get(key); if (had) return { ...had };
+    let v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, readIn: convo, helper: asHelper === true, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, description: t.description, args } });
+    if (v.usage) usage.push(v.usage);
+    // (Looked at only for where its order came from: a "hand it over" of the check's own is no reason to stop or ask, only the owner's rules are.)
+    if (!rowsLook(t, args) && v.decision === "handoff" && !v.rule) v = { ...v, decision: "allow" };
+    if (v.decision === "block") emit({ type: "note", warn: true, stopped: true, text: stoppedWords(v, step) });
+    if (!v.failed) toolChecked.set(key, v);
+    return { ...v };
+  };
+  /** What the person reads when the check stopped a step something Mate read had ordered. */
+  const stoppedWords = (v, step) => ("Stopped: " + plain(scrub(/^Use /.test(step) ? "“" + step.slice(4).replace(/_/g, " ") + "”" : step)).slice(0, 160) + ". You didn’t ask for this" + (v.why ? ". " + plain(scrub(v.why)).slice(0, 260) : ".")).replace(/([.!?])\.$/, "$1");
   /**
    * MONEY SENT TO SOMEBODY (2026-12-27, gloopy-money.mjs): written down on Coder's server before it is asked about or goes, so the spending limits
    * count it; the same sent already is said on the card, and asks. `d`: what the check came to → { d, v, order } | { no }.
@@ -7151,12 +7171,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const unread = !readsInFull(type, bytes);
     // The same request again is not checked again; with no "ask first" or "never" rule, nor is another to the same address.
     // (Nor one that may delete for good: what it deletes can be another thing each time.)
-    const goes = foreverLook({ request: { method: m, url, preview } }), sig = strictRules || background || goes ? m + " " + url + "\n" + preview : m + " " + requestWords(m, url);
+    const goes = foreverLook({ request: { method: m, url, preview } }), sig = strictRules || background || goes || readTexts(convo).length ? m + " " + url + "\n" + preview : m + " " + requestWords(m, url);
     let v = writeVerdicts.get(sig);
     if (!v) {
       if (writeChecks >= WRITE_CHECKS_MAX) return { go: false, text: "Not sent: Mate's check has looked at " + WRITE_CHECKS_MAX + " requests in this job, the most it looks at in one job. Tell the owner what is left to send." };
       writeChecks++;
-      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines, perms });
+      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, readIn: convo, rules: browserRules, background, contacts: contactLines, perms });
+      if (v.decision === "block") emit({ type: "note", warn: true, stopped: true, text: stoppedWords(v, step) });
       if (v.usage) usage.push(v.usage);
       if (!v.failed) writeVerdicts.set(sig, v); // (One the AI did not answer is asked about again.)
     }
@@ -10190,8 +10211,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           // (An OK is for the words it was given to: a site's tool whose input is cut short in them is asked about again.)
           const g = about.siteTool && step.includes("…") ? -1 : granted.indexOf(step);
-          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms });
+          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, ...(!asHelper && (about.siteTool || about.sends || act.action === "upload") ? { readIn: convo } : {}), rules: browserRules, background, contacts: contactLines, perms });
           if (v.usage) usage.push(v.usage);
+          if (g < 0 && v.decision === "block") emit({ type: "note", warn: true, stopped: true, text: stoppedWords(v, step) });
           // (Nor does a site's own tool get an easier row than its name says: never by what the site says of it.)
           if (g < 0 && about.siteTool) v = stricterFor(v, about.siteTool, act.input, perms);
           // (A button that says "Place order" pays, whatever the check made of it.)
@@ -10896,7 +10918,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // Only a helper's steps reach the chat, under its name (a pause of its monitor too); its own opening, words and
           // answer go to Gloopy.
           // A done step's own words keep its helper's name too (live test, 2026-11-10: "Opened …" said not whose step it was).
-          const hemit = (e) => { if (e && (e.type === "bash" || e.type === "result")) emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + t.name + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + t.name + "” · " + e.label } : {}) }); else if (e && e.type === "paused") emit({ ...e, why: "Its helper “" + t.name + "”: " + String(e.why || "") }); };
+          const hemit = (e) => { if (e && (e.type === "bash" || e.type === "result")) emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + t.name + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + t.name + "” · " + e.label } : {}) }); else if (e && e.type === "note" && e.stopped) emit(e); else if (e && e.type === "paused") emit({ ...e, why: "Its helper “" + t.name + "”: " + String(e.why || "") }); };
           const lane = lanes ? lanes.lane((k % HELPERS_MAX) + 1) : null;
           // (A helper's web searches count in its chat's budget, as Claude Code's subagents' count in their session's.)
           return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(own ? { ownEffort: own.auto ? {} : ownEffort } : {}), ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), memoryFiles, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), skillsRoot: skRoot, maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
@@ -12846,15 +12868,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const step = ("Use " + t.label).slice(0, 300);
           if (denied.has(step)) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: 1, output: noAgain(step) }); reply(noAgain(step)); continue; }
           // A TOOL ON ALWAYS ALLOW (2026-12-25) that would send, buy, delete…: the row for that kind says the same as anywhere
-          // else. Looked at only while one of those rows is not on Always allow.
+          // else. One that changes something is looked at with every row on Always allow too, to stop what the person did not order (kindLook).
           let byPage = "", pageWhy = "", bits = null, seen = {};
           // (A FILE IN WHAT IT IS GIVEN, with a password or a key in it, 2026-12-27: asked about, whatever its rows say; the card covers it.)
           const app0 = plain(t.label).split(":")[0].trim(), secret = await secretsOf(filesInInput(c.args)), cleaned = secret.length && secret.every((f) => f.clean) ? structuredClone(c.args) : null;
           if (cleaned) for (const f of secret) f.put(cleaned, f.clean);
           if (secret.length && asHelper) { const m = "not done: " + SURE_WHY.secrets + ", and a helper can't ask. Say in your answer what is needed, so Mate can do it."; emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
           if (kindLook(t, c.args)) {
-            let v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, description: t.description, args: c.args } });
-            if (v.usage) usage.push(v.usage);
+            let v = await toolCheck(t, c.args, step);
             const g = granted.indexOf(step);
             byPage = g >= 0 && !isMoney(v) ? "allow" : judged(v); pageWhy = v.why;
             if (isMoney(v) && !asHelper) { const s = await moneyStep(v, byPage, { app: plain(t.label).split(":")[0].trim(), step }); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } byPage = s.d; v = s.v; sending = s.order; }
@@ -12885,8 +12906,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (Its files, by their paths or written into the input: a password or a key in one asks before it goes. 2026-12-27.)
         const secretHere = localGloopy && !subagent ? await secretsOf([...filesInInput(c.args), ...(await filesHere(c.args || {}))]) : [];
         if (localGloopy && !subagent && kindLook(t, c.args)) {
-          const step = ("Use " + t.label).slice(0, 300); let v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, description: t.description, args: c.args } });
-          if (v.usage) usage.push(v.usage);
+          const step = ("Use " + t.label).slice(0, 300); let v = await toolCheck(t, c.args, step);
           let d = judged(v);
           if (isMoney(v)) { const s = await moneyStep(v, d, { app: plain(t.label).split(":")[0].trim(), step }); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } d = s.d; v = s.v; sending = s.order; }
           if (d === "deny") { const m = notDone(v, step); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
