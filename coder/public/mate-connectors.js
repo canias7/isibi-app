@@ -52,7 +52,7 @@
       const w = V.q.toLowerCase().split(/\s+/).filter(Boolean); return V.cat.filter((k) => w.every((x) => k.hay.includes(x)));
     }
     function foundRow(k, have) {
-      const c = have.get(X.urlKey(k.url)), at = c ? (c.status === 'auth' && !c.teamOff ? btn(c) : status(c)) : k.teamOff ? '<span class="mcx-st is-off">Turned off by your team’s admin</span>'
+      const c = have.get(X.urlKey(k.url)), at = c ? (c.status === 'auth' && !c.teamOff ? btn(c) : status(c.status === 'ok' ? { ...c, changes: null } : c)) : k.teamOff ? '<span class="mcx-st is-off">Turned off by your team’s admin</span>'
         : '<button type="button" class="cx-btn cx-btn-dark" data-cx="connect" data-url="' + esc(k.url) + '" aria-label="Connect ' + esc(k.title) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === k.url ? 'Connecting…' : 'Connect') + '</button>';
       return '<div class="mcx-row"><div class="mcx-n">' + badge(k.title, k.logo) + '<span dir="auto">' + esc(k.title) + (k.about ? '<small>' + esc(k.about) + '</small>' : '') + '</span></div><div class="mcx-ty">Web</div><div class="mcx-b">' + at + '</div></div>';
     }

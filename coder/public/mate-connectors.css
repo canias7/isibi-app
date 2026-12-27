@@ -41,7 +41,7 @@ html[data-theme="dark"] .mcx-st.is-ok { color: #6fcf97; } html[data-theme="dark"
 .mks-box form > h2 { margin: 0 0 8px; font-size: 17px; } .mcx-add p { margin: 0; color: var(--mks-d); } .mcx-add form > label { display: block; margin: 18px 0 7px; font-size: 13.5px; font-weight: 600; }
 .mcx-add input { display: block; box-sizing: border-box; width: 100%; height: 42px; margin: 0; padding: 0 13px; border: 1px solid var(--mks-ed); border-radius: 11px; outline: 0; background: var(--mks-bx); } .mcx-add input::placeholder { color: var(--mks-ph); opacity: 1; } .mcx-add input:focus { border-color: var(--mks-t); } .mcx-add input[aria-invalid="true"] { border-color: var(--mks-red); }
 .mcx-add .mcx-e { margin-top: 10px; color: var(--mks-red); overflow-wrap: anywhere; } .mcx-add .mcx-tr { margin-top: 14px; font-size: 13px; }
-.mcx-add .mks-end .cx-btn { height: 40px; padding: 0 16px; border-radius: 11px; font-size: 14px; } .mcx-add .mks-end .cx-btn-dark { color: #fff; }
+.mcx-add .mks-end .cx-btn { height: 40px; padding: 0 16px; border-radius: 11px; font-size: 14px; } .mcx-add .mks-end .cx-btn-dark { background: var(--mks-k); border-color: var(--mks-k); color: var(--mks-kt); }
 
 /* ── A narrow window and a phone ── */
 @media (max-width: 760px) {
