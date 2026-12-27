@@ -12,12 +12,12 @@ const KEY = "coder/u1/triggers.json", list = (r) => r.bucket.read(KEY).items;
 const sched = (r, body, user) => r.json("schedules", { method: "POST", body, user });
 const make = async (r, more = {}) => { const x = await sched(r, { create: { name: "Daily", prompt: "say hi", cron_expression: "0 9 * * *", ...more } }); assert.equal(x.status, 200, JSON.stringify(x)); return list(r).find((y) => y.id === x.created); };
 
-test("ten tasks and not one more, a copy neither; a prompt of 4,000 characters, a longer one refused and never cut; once an hour at most", () => going(async (r) => {
+test("fifty tasks and not one more, a copy neither; a prompt of 4,000 characters, a longer one refused and never cut; once an hour at most", () => going(async (r) => {
   const say400 = async (more, re) => { const x = await sched(r, { create: { name: "x", prompt: "y", cron_expression: "0 9 * * *", ...more } }); assert.equal(x.status, 400, JSON.stringify(more)); assert.match(x.error, re); };
   await say400({ prompt: "p".repeat(4001) }, /4,001 characters, over the 4,000/); await say400({ prompt: "" }, /prompt/); await say400({ name: "  " }, /name/); await say400({ cron_expression: "* * * * *" }, /once every hour/); await say400({ cron_expression: "*/59 * * * *" }, /once every hour/); await say400({ cron_expression: "61 9 * * *" }, /./); await say400({ cron_expression: "0 9 31 2 *" }, /never matches/); await say400({ repo: "no slash" }, /owner\/name/);
   assert.equal((await make(r, { prompt: "p".repeat(4000), name: "🚀 مهمة" })).prompt.length, 4000); await make(r, { cron_expression: "30 * * * *" });
   assert.equal((await sched(r, { trigger: list(r)[0].id, update: { prompt: "q".repeat(4001) } })).status, 400); assert.equal(list(r)[0].prompt, "p".repeat(4000));
-  while (list(r).length < 10) await make(r); assert.equal((await sched(r, { create: { name: "x", prompt: "y", cron_expression: "0 9 * * *" } })).status, 409); assert.equal((await sched(r, { trigger: list(r)[0].id, duplicate: true })).status, 409); assert.equal(list(r).length, 10);
+  while (list(r).length < 50) await make(r); assert.equal((await sched(r, { create: { name: "x", prompt: "y", cron_expression: "0 9 * * *" } })).status, 409); assert.equal((await sched(r, { trigger: list(r)[0].id, duplicate: true })).status, 409); assert.equal(list(r).length, 50);
 }));
 
 test("while a run is being started: a task made, one edited, one deleted and the running one turned off all stay so, and the run is in its history", () => going(async (r) => {

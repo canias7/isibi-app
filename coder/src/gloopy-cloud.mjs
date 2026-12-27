@@ -98,7 +98,7 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
   const out = { ok: true };
   // The accounts that are gone: their computers go too, before anything else (whatever the list says).
   await some(await keysUnder(bucket, ERASE_PREFIX), async ({ key }) => { const uid = key.slice(ERASE_PREFIX.length).replace(/\.json$/, ""); const r = await link.erase(uid); if (r.ok) await bucket.delete(key); });
-  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now, more) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
+  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now, { ...more, coders: coderCloud ? (x) => coderCloud.allowed({ email: x.email }) : null }) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
   // (What Gloopy handed to Coder: after both, so a job that just ended is told in the same minute.)
   if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed({ email: x.email }) && coderCloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   // (Deleted teams whose days are over: team-routes.mjs.)
@@ -122,7 +122,7 @@ async function gloopyTick(env, bucket, cloud, coder, back, now, more = {}) {
   await matesTick(bucket, coder, { only: mine });
   out.schedules = await runGloopySchedules(env, { coder, fetchFn: more.fetchFn || fetch }, now, { only: mine, back, once: true });
   // What it watches (gloopy-watches.mjs): pages and apps whose look is due.
-  out.watches = await watchTick(env, { coder, fetchFn: more.fetchFn || fetch, only: mine }, now);
+  out.watches = await watchTick(env, { coder, fetchFn: more.fetchFn || fetch, only: mine, coders: more.coders }, now);
   // (Once an hour: the marks of runs from more than two days ago.)
   if (new Date(now).getUTCMinutes() === 7) for (const o of await keysUnder(bucket, RUNS_PREFIX)) { const at = Number((/-(\d{10,16})\.json$/.exec(o.key) || [])[1]); if (at && now - at > 2 * 24 * 60 * 60 * 1000) await bucket.delete(o.key).catch(() => {}); }
   return out;

@@ -282,8 +282,8 @@ export async function lookAtMine(env, c, { coder, fetchFn = fetch, now, ctx, off
   return out;
 }
 /** From the host's tick: every person with a look due (`only(rec)`: accounts the cloud is open to). */
-export async function watchTick(env, { coder, fetchFn = fetch, only, ctx }, now = Date.now()) {
-  if (alertsDb(env)) return alertsClock(env, { coder, fetchFn, mates: only, ctx }, now);
+export async function watchTick(env, { coder, fetchFn = fetch, only, coders = null, ctx }, now = Date.now()) {
+  if (alertsDb(env)) return alertsClock(env, { coder, fetchFn, mates: only, coders, ctx }, now);
   const bucket = env.CODER_BUCKET, out = { looked: 0, found: 0 };
   await some(await keysUnder(bucket, WATCH_DUE), async ({ key }) => {
     const rec = await getJson(bucket, key, null);

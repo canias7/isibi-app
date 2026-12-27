@@ -13,7 +13,7 @@
 //   4. Every minute (the Worker's cron) unfinished jobs are checked; when one
 //      ends, the "On it" comment is replaced by what Coder did, with links.
 import { githubForMate } from "./gloopy-watches.mjs";
-import { githubForAlerts } from "./coder-alerts.mjs";
+import { githubForAlerts, coderOver } from "./coder-alerts.mjs";
 import { AlertsDown } from "./alerts-db.mjs";
 import { keepDelivery } from "./alerts-clock.mjs";
 import { openToEmail } from "./coder-open.mjs";
@@ -326,15 +326,18 @@ export async function startMention(env, deps, m) {
  * before. One record per comment (the audit: a second @coder overwrote the
  * first one's).
  */
-export async function queueStart(bucket, job, body, now = Date.now()) {
+export async function queueStart(bucket, job, body, now = Date.now(), once = "") {
   // (`mid`: the message's own id, the same at every try, so a start tried again never runs twice.)
   const rnd = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const key = JOB_PREFIX + job.uid + "__" + job.id + "__" + (job.ackId || now + "-" + rnd) + ".json";
+  // (`once`: this start's own name. Asked for twice, it is written down once, and its message has the same id both times: an alert's.)
+  if (once) { const k = JOB_PREFIX + job.uid + "__" + job.id + "__" + once + ".json"; await updateJson(bucket, k, (x) => (x ? undefined : { ...job, at: now, start: { ...body, mid: "job-" + once } })); await named(bucket, job, now); return k; }
   await putJson(bucket, key, { ...job, at: now, start: { ...body, mid: "job-" + now.toString(36) + "-" + rnd } });
-  // (The chat has its name while the job waits, so the list shows it.)
-  if (job.title) await updateJson(bucket, "coder/" + job.uid + "/" + job.id + "/meta.json", (m) => (m && !m.title ? { ...m, title: String(job.title).slice(0, 80), at: now } : undefined)).catch(() => {});
+  await named(bucket, job, now);
   return key;
 }
+/** (The chat has its name while the job waits, so the list shows it.) */
+async function named(bucket, job, now) { if (job.title) await updateJson(bucket, "coder/" + job.uid + "/" + job.id + "/meta.json", (m) => (m && !m.title ? { ...m, title: String(job.title).slice(0, 80), at: now } : undefined)).catch(() => {}); }
 /** More news for a pull request whose auto-fix still waits to start goes into that same fix: true when there was one. Another pull request's is a turn of its own. */
 async function addToFix(bucket, uid, id, f, add) {
   const prefix = JOB_PREFIX + uid + "__" + id + "__";
@@ -746,7 +749,10 @@ export async function runMentionJobs(env, deps, now = Date.now()) {
     return !!(r && (r.ok || r.status === 404 || r.status === 410));
   };
   // NOT SAID (GitHub failed once): kept, tried again next minute, until JOB_MAX_MS past the job's time.
+  // (An alert's job, or a task's with a notification of its own, that never began: kept on it, and told. alert-tell.mjs.)
+  const never = async (job, text) => { if (job.start && job.start.alert) await coderOver(env, { uid: job.uid, email: job.email, chat: job.id, al: job.start.alert, ok: false, text: String(text).replace(/^@\S*\s+/, "") }, { fetchFn, now }).catch(() => {}); };
   const told = async (o, job, text, review = null) => {
+    await never(job, text);
     // (A REVIEW'S END, 2026-12-24: its findings and its check, by the App: coder-ghcloud.mjs finishReview.)
     if (job.kind === "review") {
       const end = review || { failed: text };
@@ -800,9 +806,9 @@ export async function runMentionJobs(env, deps, now = Date.now()) {
         if (r.status === 200 && deps.cloud && !job.ackId && !job.number) { await bucket.delete(o.key); started++; return; }
         if (r.status === 200) { const t = Number(r.data && r.data.project && r.data.project.turn); await putJson(bucket, o.key, { ...rest, at: now, sentAt, ...(Number.isInteger(t) ? { turn: t } : {}) }); started++; return; }
         // AUTO-FIX WHILE THE CHAT IS BUSY: kept for the next minute's check (up to JOB_MAX_MS), never dropped unseen.
-        if (r.status === 409 && r.data.archived === true && !job.ackId && !job.number) { await bucket.delete(o.key); return; }
+        if (r.status === 409 && r.data.archived === true && !job.ackId && !job.number) { await never(job, "Its chat was archived."); await bucket.delete(o.key); return; }
         // (GitHub was switched off, or Auto-fix set to Never, while it waited: it does not start later.)
-        if (r.data.githubOff === true && !job.ackId && !job.number) { await bucket.delete(o.key); return; }
+        if (r.data.githubOff === true && !job.ackId && !job.number) { await never(job, "GitHub is turned off."); await bucket.delete(o.key); return; }
         if (r.status === 409 && r.data.githubOff !== true && start && start.autofix === true && now - Number(job.at || 0) < JOB_MAX_MS) { await putJson(bucket, o.key, { ...rest, start: send }); return; }
         // NO MACHINE NOW, OR THE CHAT IS BUSY, on the owner's host: kept, and tried again in a minute. Said once, in the chat and
         // in the "On it" comment. Anything else may be over in a minute too: START_TRIES tries.

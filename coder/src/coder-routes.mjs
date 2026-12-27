@@ -44,7 +44,8 @@ import { shareRoutes, dropLink } from "./mate-share.mjs";
 import { keepLive, dropLive as dropPageLive, liveFor, livePress } from "./mate-live.mjs";
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
 import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
-import { cleanAl, jobOver } from "./alert-tell.mjs";
+import { cleanAl, jobOver, alertTurn } from "./alert-tell.mjs";
+import { coderOver } from "./coder-alerts.mjs";
 import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
@@ -2304,7 +2305,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
-  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { cloudPaused: coderPaused, ...cloudWork(ccloud), fetchFn, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { cloudPaused: coderPaused, ...cloudWork(ccloud), fetchFn, ctx, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));
@@ -2817,10 +2818,11 @@ export async function handleCoder(request, env, ctx, deps) {
     // that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"): an empty work folder, the
     // connectors and web tools, no GitHub tools and no branch. Only a scheduled task's run asks for one (startTrigger).
     if (!repo && body.noRepo === true && body.scheduled === true) {
-      const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: cloudMode(body.mode, await settingsOf(bucket, uid)) }), ...autoOn };
+      const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: cloudMode(body.mode, await settingsOf(bucket, uid)) }), ...autoOn, ...(body.modePicked === true ? { modePicked: true } : {}) };
       // (Its scheduled task's cloud environment, when it picked one: routines.md, "pick a cloud environment for the task".)
       if (typeof body.envId === "string" && (await listEnvs(bucket, uid)).some((e) => e.id === body.envId && !e.archived)) meta.envId = body.envId;
       await saveMeta(bucket, uid, meta);
+      if (cidKey) await putJson(bucket, cidKey, { id: meta.id, at: Date.now() }).catch(() => {});
       return json({ ok: true, project: meta });
     }
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
@@ -2978,6 +2980,8 @@ export async function handleCoder(request, env, ctx, deps) {
   };
   /** A turn that broke off, told: the open pages and the desktop app (keepNews), and the devices with notifications on. */
   const tellBroke = async (text) => {
+    // (An alert's job, or a task's with a notification of its own: that one, as they want it. alert-tell.mjs.)
+    if (alertTurn(meta)) { await closeNews(bucket, uid, id); await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: false, text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); return; }
     const p = brokePush(meta, text);
     await closeNews(bucket, uid, id); await keepNews(bucket, uid, id, [], [p]);
     const work = notifyOwner(env, uid, { ...p, chat: id }, { fetchFn }).catch(() => null);
@@ -3433,7 +3437,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // reads it when its running tool calls finish, in this turn); a command waits for the job's end. What is left when
         // the job ends goes out next, by itself (the state route below).
         // (A /compact waits too, as a command, for the job's end, and goes out alone then: audit M-b-24.)
-        const queueable = !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
+        const queueable = !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: att.files.length ? "Coder is still working: send files once it is done" : pics.images.length || notes ? "Coder is still working: send pictures or line comments once it is done" : "Coder is still working on the last message" }, 409);
         return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said) });
       }
@@ -3469,7 +3473,7 @@ export async function handleCoder(request, env, ctx, deps) {
           return r2 && r2.status === 200 ? json({ ...got, queue: left, reload: true }) : json({ ...got, closed: closedShown }, r2 ? r2.status : 502);
         }
       } else if (waitingOn) {
-        const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said && !/^\/compact\b/i.test(said) && !isClearCmd(said);
+        const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said && !/^\/compact\b/i.test(said) && !isClearCmd(said);
         if (!queueable) return json({ error: att.files.length ? "Coder is waiting for your answer on its card: send files once it is done" : pics.images.length || notes ? "Coder is waiting for your answer on its card: send pictures or line comments once it is done" : "Coder is waiting for your answer on its card" }, 409);
         if (waitingOn.kind === "question" && shell === null && !ref) {
           const got = await parkedTake(waitingOn.pid, { choice: "chat", text: said, qid: newQid() });
@@ -3524,7 +3528,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (rewindingOf((await getJson(bucket, metaKey, null)) || meta) && !wake && body.fromGithub !== true && body.autofix !== true) return json({ error: REWINDING_SAID, rewinding: true }, 409);
       mark("checked");
       // (What can wait in line when there is no machine: a typed message or a `!` command, as in the queue while Coder works.)
-      const cloudPlain = !review && !wake && !takeUp && !fromNotice && !byGloopy && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
+      // (An alert's job waits as the job it is, with what it was started with: coder-mentions.mjs runMentionJobs.)
+      const cloudPlain = !review && !wake && !takeUp && !fromNotice && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said;
       // THIS CHAT WAITS FOR A MACHINE ALREADY: the message goes behind what waits, and the chat is tried at once.
       if (ccloud && body.fromQueue !== true && (await readCloudLine(bucket, uid)).some((x) => x.id === id)) {
         if (!cloudPlain) return json({ waiting: true, error: "This chat is waiting for your cloud computer: only typed messages can wait with it. Send this once it has answered." }, wake ? 503 : 409);
@@ -3541,7 +3546,7 @@ export async function handleCoder(request, env, ctx, deps) {
         const now = (await getJson(bucket, metaKey, null)) || meta;
         const same = await sameMessage(bucket, metaKey, now, mid);
         if (same.done) return same.done;
-        const queueable = now.status === "running" && !review && !wake && !takeUp && !byGloopy && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
+        const queueable = now.status === "running" && !review && !wake && !takeUp && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: "Coder is still working on the last message" }, 409);
         const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(laterOf(body, shell, said) ? { later: true } : {}), ...(mid ? { mid } : {}) };
         const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
@@ -3654,6 +3659,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const rt = body.autofix === true && body.fromGithub === true && body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null;
       const replyTo = rt && Number.isInteger(rt.pr) && rt.pr > 0 && Array.isArray(rt.ids) ? { ...(typeof rt.repo === "string" && fixOf(meta, rt.repo) ? { repo: fixOf(meta, rt.repo).repo } : {}), pr: rt.pr, ids: rt.ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 10) } : null;
       const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, startAt: Date.now(), ...(mid ? { mid } : {}), waiting: null, parked: null, ...triesNext(meta, { autofix: body.autofix === true, repo: typeof body.fixRepo === "string" ? body.fixRepo : "" }), marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
+      // (THE JOB OF AN ALERT, or of a task with a notification of its own (2026-12-27): this turn, and the ones that take it up again after a card.)
+      { const al = !isGloopy(meta) ? cleanAl(body.alert) : null; if (al) next.alert = { ...al, turn: next.turn }; else if (takeUp && alertTurn(meta)) next.alert = { ...meta.alert, turn: next.turn }; }
       // (The chat's scheduled prompts and the owner's cloud scheduled tasks, for cron_list and remote_trigger: src/coder-schedules.mjs.)
       // (With the owner's time zone, from their device with this message or the last one: crons are in local time.)
       const ownTz = typeof body.tz === "string" && okZone(body.tz) ? body.tz : typeof meta.tz === "string" && okZone(meta.tz) ? meta.tz : "";
@@ -4301,7 +4308,9 @@ export async function handleCoder(request, env, ctx, deps) {
       await saveMeta(bucket, uid, ended);
       if (unpushedIn(meta) !== unpushedIn(ended)) await markUnpushed(unpushedIn(ended));
       // (No card waits any more; a turn that broke off is told here, since no "done" said it is over.)
-      { const broke = ended.archived || parkRec ? "" : brokeOff(fresh.slice(0, own0)); if (broke) await tellBroke(hideIn([{ text: broke }], hidden)[0].text); else await closeNews(bucket, uid, id); }
+      { const broke = ended.archived || parkRec ? "" : brokeOff(fresh.slice(0, own0)); if (broke) await tellBroke(hideIn([{ text: broke }], hidden)[0].text); else await closeNews(bucket, uid, id);
+        // (AN ALERT'S JOB IS OVER: its one notification. One that stands at a card or a question has told them of that.)
+        if (!broke && alertTurn(meta) && !parkRec && !asked) { const last = fresh.slice(0, own0).filter((e) => e && ["done", "error", "stopped"].includes(e.type)).at(-1), text = hideIn([{ text: String(s.result.summary || (last && last.text) || "") }], hidden)[0].text; await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: !last || last.type === "done", stopped: !!last && last.type === "stopped", text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); } }
       // (The check already failing when auto-fix was turned on: its fix starts now the chat is saved, the way a new failure's does.)
       // AUTO-FIX TURNED ON OR OFF IN THE CHAT: that pull request is watched from now on, or no longer (autofixLooks).
       for (const r of afRepos) { await watchAutofix(bucket, uid, ended, Date.now(), r).catch(() => {}); if (!fixOf(ended, r).on) await dropWaitingFixes(bucket, uid, id, r).catch(() => {}); }
@@ -5154,6 +5163,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // What the job saved as it went is kept (like Claude Code).
       const { readQids } = await endLostJob(env, bucket, uid, meta, { type: "stopped" });
       await closeNews(bucket, uid, id);
+      if (alertTurn(meta)) await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: false, stopped: true }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {});
       await sendQueuedNext(readQids);
       // The page loads the saved chat (it no longer waits for a machine that is gone).
       return json({ ok: true, reload: true });

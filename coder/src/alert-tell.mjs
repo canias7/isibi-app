@@ -7,7 +7,7 @@
 // A job that waits for the person's answer (a card, a question) is told by the chat itself, always (coder-push.mjs pushesFor).
 //
 // `al` is what goes with the job it starts, kept on its chat (meta.run.al of a Mate's, meta.alert of Coder's): { id: this one time's, name, on,
-// words, told, what }. `told`: its one notification has gone, or there is nothing more to tell.
+// words, told, what, asked, from }. `from`: the Coder alert it is of. `told`: its one notification has gone, or there is nothing more to tell.
 import { updateJson } from "./coder-store.mjs";
 import { notifyOwner, keepNews, readPush } from "./coder-push.mjs";
 import { alertsDb, onceOnly, addNews, dropNews } from "./alerts-db.mjs";
@@ -21,7 +21,7 @@ export function oneShort(t, n = LINE) {
 }
 export function cleanAl(x) {
   if (!x || typeof x !== "object" || !/^[a-z0-9]{4,40}$/.test(String(x.id || ""))) return null;
-  return { id: x.id, name: oneShort(x.name, 80), on: x.on !== false, words: String(x.words || "").slice(0, 400), told: x.told === true, what: oneShort(x.what), asked: String(x.asked || "").slice(0, 4000) };
+  return { id: x.id, name: oneShort(x.name, 80), on: x.on !== false, words: String(x.words || "").slice(0, 400), told: x.told === true, what: oneShort(x.what), asked: String(x.asked || "").slice(0, 4000), ...(/^[a-z0-9]{4,40}$/.test(String(x.from || "")) ? { from: x.from } : {}) };
 }
 /** Whether a chat's turn is an alert's job. (Of a Coder chat it started, the first turn; what the person writes there later is theirs.) */
 export const alertTurn = (meta) => !!meta && !!(meta.kind === "gloopy" ? meta.run && meta.run.al : meta.alert && meta.alert.turn === meta.turn);

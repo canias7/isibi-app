@@ -24,7 +24,7 @@ import { localParts, zoned } from "./gloopy-schedule.mjs";
 import { CODER_MODELS } from "./coder-model.mjs";
 
 export { localParts };
-export const CRON_DEFAULTS = Object.freeze({ max: 50, minMinutes: 1, runsPerHour: 100, runNowPerHour: 30, accountRunNowPerHour: 100, triggerMinHours: 1, triggerMax: 10, effort: "low" });
+export const CRON_DEFAULTS = Object.freeze({ max: 50, minMinutes: 1, runsPerHour: 100, runNowPerHour: 30, accountRunNowPerHour: 100, triggerMinHours: 1, triggerMax: 50, effort: "low" });
 /** Claude Code: "Recurring tasks automatically expire 30 days after creation. The task fires one final time, then deletes itself." (7 days before v2.1.330.) */
 export const RECURRING_DAYS = 30;
 /** Claude Code: a self-paced loop "expires 30 days after it starts". */
@@ -360,9 +360,14 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   // (A one-off that ran, given a new time, is on again: routines.md, "To run it again ... set a new date and time ... and save".)
   const revived = !!o.ended && askedOnce && b.enabled === undefined;
   const enabled = (b.enabled === undefined ? o.enabled !== false || revived : b.enabled !== false) && !ended;
-  const connectors = connectorsOf(b.connectors !== undefined ? b.connectors : o.connectors);
+  // GITHUB AS ONE OF ITS CONNECTORS (2026-12-27): "all", or a list with "github" in it, is kept as `gh`; the repository is then chosen at
+  // each run when none is picked. A task from before has none of this and keeps its GitHub by its repository.
+  const asks = b.connectors, all = asks === "all", isGh = (x) => String(x || "").trim().toLowerCase() === "github";
+  const connectors = connectorsOf(all ? null : asks !== undefined ? (Array.isArray(asks) ? asks.filter((x) => !isGh(x)) : asks) : o.connectors);
+  const gh = all || (Array.isArray(asks) ? asks.some(isGh) : o.gh === true);
+  const mode = taskModeOf(b.mode === undefined ? o.mode : b.mode), tell = taskNotifyOf(b, o);
   const envId = envOf(b.environment_id !== undefined ? b.environment_id : o.env);
-  return { ...(connectors ? { connectors } : {}), ...(envId ? { env: envId } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, ...(noSchedule ? { noSchedule: true } : {}), repo, ...(noRepo ? { noRepo: true } : {}), ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), ...(model ? { model } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
+  return { ...(gh ? { gh } : o.gh === true ? { gh: false } : {}), ...(mode ? { mode } : {}), ...tell, ...(connectors ? { connectors } : {}), ...(envId ? { env: envId } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, ...(noSchedule ? { noSchedule: true } : {}), repo, ...(noRepo ? { noRepo: true } : {}), ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), ...(model ? { model } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
 }
 /**
  * A TASK'S CONNECTORS (routines.md: "All of your connected MCP connectors are included by default. Remove any the task doesn't
@@ -370,6 +375,22 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
  * connectors, a list = only those (by name), [] = none. Each new chat a run opens gets only those on.
  */
 export const TRIGGER_CONNECTORS_MAX = 20;
+/** THE MODE ITS NEW CHATS WORK IN (2026-12-27): Manual ("default"), Plan or Auto; "" when it was never said, which is Manual. */
+export const TASK_MODES = Object.freeze(["auto", "default", "plan"]);
+export function taskModeOf(v) {
+  if (v === undefined || v === null || v === "") return "";
+  if (!TASK_MODES.includes(v)) throw new Error("body.mode: one of " + TASK_MODES.join(", "));
+  return v;
+}
+/** WHETHER ITS RUNS NOTIFY, and when in the person's own words (2026-12-27). A task that never said it keeps the notifications every chat has. */
+export const TASK_NOTIFY_MAX = 300;
+export function taskNotifyOf(b, o = {}) {
+  const said = (v) => v !== undefined && v !== null, on = said(b.notifyOn) ? !/^false$/i.test(String(b.notifyOn)) : typeof o.notifyOn === "boolean" ? o.notifyOn : said(b.notify) ? true : null;
+  if (on === null) return {};
+  const words = String(said(b.notify) ? b.notify : o.notify || "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim(), n = [...words].length;
+  if (n > TASK_NOTIFY_MAX) throw new Error("“Notify me when” is " + n.toLocaleString("en-US") + " characters, over the " + TASK_NOTIFY_MAX + " it can have: say it shorter.");
+  return { notifyOn: on, ...(words || o.notify ? { notify: words } : {}) };
+}
 /**
  * A TASK'S CLOUD ENVIRONMENT (routines.md, step 5: "pick a cloud environment for the task"; "Each scheduled task uses a cloud
  * environment that controls network access, environment variables, and setup scripts. The task inherits the environment's
@@ -510,7 +531,7 @@ export const hookUrl = (base, id) => String(base || "https://gofarther.dev").rep
 const lastRun = (t) => { const r = (t.runs || []).filter((x) => x.via !== "rearm").at(-1); return r ? { status: r.result === "started" ? "SUCCEEDED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
 /** A task's schedule in words: "once at <time>" for a one-shot, else its cron in words. */
 export const triggerWhen = (t) => (Number.isFinite(t.once) ? "once at " + iso(t.once, t.tz) : !t.cron ? "no schedule (runs on its events, its web address and Run now)" : cronWords(t.cron, t.tz));
-export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, model: t.model || null, effort: t.effort, environment_id: t.env || "default", connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), github_disconnected_at: Number.isFinite(t.ghOff) ? new Date(t.ghOff).toISOString() : null, webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
+export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, model: t.model || null, effort: t.effort, environment_id: t.env || "default", connectors: Array.isArray(t.connectors) ? [...(t.gh === true ? ["github"] : []), ...t.connectors] : "all", github: t.gh === true || !!t.repo, mode: t.mode || "default", notifyOn: t.notifyOn !== false, notify: t.notify || "", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), github_disconnected_at: Number.isFinite(t.ghOff) ? new Date(t.ghOff).toISOString() : null, webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
 
 // ── THE TOOLS, ON CODER'S MACHINE ──────────────────────────────────────────────────────────────────────────────────
 // Claude Code's descriptions, word for word where they fit, with Coder's caps and places put in.

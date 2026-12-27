@@ -148,6 +148,8 @@ export async function takeNews(env, ids, now = Date.now()) {
 }
 /** News of its own (an alert's job is over), already taken by whoever says so. */
 export const addNews = (env, { side, uid, email }, n, now = Date.now()) => step(env, [["INSERT INTO news (id, side, uid, email, alert, at, claim, claim_by, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?1, ?8) ON CONFLICT (id) DO NOTHING", n.id, side, uid, String(email || ""), String(n.alert || ""), now, now + CLAIM_MS, JSON.stringify(n)]]);
+/** How far it got, kept with it: taken up again from there. */
+export const keepNewsAt = (env, id, body) => step(env, [["UPDATE news SET body = ?2 WHERE id = ?1", id, JSON.stringify(body)]]);
 export const dropNews = (env, id) => step(env, [["DELETE FROM news WHERE id = ?1", id]]);
 
 // ── ONCE, AND A DAY'S MOST ──
@@ -159,6 +161,9 @@ export async function onceOnly(env, key, now = Date.now()) {
 export const notOnce = (env, key) => step(env, [["DELETE FROM marks WHERE key = ?1", String(key).slice(0, 400)]]);
 /** The accounts whose old files were taken in. */
 export const whoIsIn = async (env, side) => { const [r] = await step(env, [["SELECT uid FROM accounts WHERE side = ?1", side]]); return new Set(rows(r).map((x) => x.uid)); };
+/** A mark whose time counts: the last time it was put is the one kept. And when each of `keys` was put last. */
+export const stampMarks = (env, keys, now = Date.now()) => step(env, [["INSERT INTO marks (key, at) SELECT value, ?2 FROM json_each(?1) WHERE true ON CONFLICT (key) DO UPDATE SET at = excluded.at", JSON.stringify(keys), now]]);
+export const marksAt = async (env, keys) => { const [r] = await step(env, [["SELECT key, at FROM marks WHERE key IN (SELECT value FROM json_each(?1))", JSON.stringify(keys)]]); return new Map(rows(r).map((x) => [x.key, Number(x.at)])); };
 export const setMark = (env, key, now = Date.now()) => step(env, [["INSERT INTO marks (key, at) VALUES (?1, ?2) ON CONFLICT DO NOTHING", key, now]]);
 /** One more of today's `max`, counted: its token, or "" when the day has no more. */
 export async function takeOne(env, id, kind, max, now = Date.now()) {

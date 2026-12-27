@@ -86,6 +86,8 @@ export async function githubApi(request, env, bucket, uid, meta, target, { fetch
     const buf = await bodyUpTo(request, BODY_MAX);
     if (!buf) return ghRefused("the request body is over 10 MB", 413);
     body = buf;
+    // (An alert's chat: what it does here must not start that alert again. coder-alerts.mjs, 2026-12-27.)
+    if (meta.alert) await (await import("./coder-alerts.mjs")).markOwn(env, meta, full, method, path, buf).catch((e) => console.log("alert: its own work was not marked: " + String((e && e.message) || e).slice(0, 120)));
   }
   let r;
   try { r = await fetchFn("https://api.github.com" + path + target.search, { method, headers, body, redirect: "manual" }); }

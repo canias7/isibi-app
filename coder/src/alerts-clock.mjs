@@ -55,7 +55,7 @@ async function how1(env, c, { mates, coders }) {
 }
 /** News whose work was cut off, or could not begin. */
 async function goOn(env, n, how) {
-  if (n.bad || n.tries > NEWS_TRIES) { console.log("alerts: news given up: " + n.id); return dropNews(env, n.id); }
+  if (n.bad || n.tries > NEWS_TRIES) { console.log("alerts: news given up: " + n.id); if (!n.bad && n.side === "coder" && n.kind !== "over") await COD.gaveUp(env, n, how).catch(() => {}); return dropNews(env, n.id); }
   if (await placeShut(env, n.uid)) return dropNews(env, n.id);
   if (n.kind === "over") return overTold(env, n, how);
   return n.side === "coder" ? COD.goOnWith(env, n, how) : after(env, { uid: n.uid, email: n.email, ...how }, n, how.now);
