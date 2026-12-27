@@ -1251,7 +1251,7 @@ test("CD42 @coder in GitHub comments: only signed notifications, only connected+
   // the deploy passes the secrets; the cron ran it (the timer was removed on 2026-12-05: test/no-cron-1205.test.mjs)
   const W = readFileSync(HERE("worker.js"), "utf8");
   assert.match(W, /async scheduled\(event, env, ctx\)/);
-  assert.match(readFileSync(HERE("wrangler.jsonc"), "utf8"), /"triggers": \{ "crons": \[\] \}/);
+  assert.match(readFileSync(HERE("wrangler.jsonc"), "utf8"), /"triggers": \{ "crons": \["\* \* \* \* \*"\] \}/, "the timer is the alerts' alone since 2026-12-27 (no-cron-1205.test.mjs)");
   assert.match(readFileSync(MAIN(".github/workflows/deploy-coder.yml"), "utf8"), /CODER_GITHUB_WEBHOOK_SECRET[^\n]*\n\s+CODER_GITHUB_APP_PRIVATE_KEY/);
 });
 
