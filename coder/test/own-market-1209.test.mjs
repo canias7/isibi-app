@@ -58,6 +58,7 @@ test("OM2b every plugin has our own short line and its maker's name; none names 
     const shown = [p.displayName || p.name, p.description].join(" ");
     assert.doesNotMatch(shown, /claude|cowork/i, p.name);
     assert.doesNotMatch(shown, /partner|official|certified|endorsed|in collaboration/i, p.name);
+    assert.match(String(p.source.sha), /^[0-9a-f]{40}$/, p.name + ": locked to one exact version");
     assert.notEqual(p.source.source, "command", p.name + ": Coder can't add one that starts with a command");
   }
 });

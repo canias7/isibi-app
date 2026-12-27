@@ -278,7 +278,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/asana"
+    "path": "external_plugins/asana",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/asana"
   },
@@ -841,7 +842,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/clangd-lsp"
+    "path": "plugins/clangd-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -986,7 +988,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/code-modernization"
+    "path": "plugins/code-modernization",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-modernization"
@@ -1001,7 +1004,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/code-review"
+    "path": "plugins/code-review",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "productivity",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/code-review"
@@ -1016,7 +1020,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/code-simplifier"
+    "path": "plugins/code-simplifier",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "productivity",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-simplifier"
@@ -1059,7 +1064,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/commit-commands"
+    "path": "plugins/commit-commands",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "productivity",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/commit-commands"
@@ -1088,7 +1094,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/context7"
+    "path": "external_plugins/context7",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/context7",
    "tags": [
@@ -1148,7 +1155,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/csharp-lsp"
+    "path": "plugins/csharp-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -1435,7 +1443,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/explanatory-output-style"
+    "path": "plugins/explanatory-output-style",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "learning",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/explanatory-output-style"
@@ -1479,7 +1488,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/feature-dev"
+    "path": "plugins/feature-dev",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/feature-dev"
@@ -1507,7 +1517,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/firebase"
+    "path": "external_plugins/firebase",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/firebase"
   },
@@ -1563,7 +1574,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/frontend-design"
+    "path": "plugins/frontend-design",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/frontend-design"
@@ -1607,7 +1619,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/github"
+    "path": "external_plugins/github",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/github"
   },
@@ -1635,7 +1648,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/gitlab"
+    "path": "external_plugins/gitlab",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/gitlab"
   },
@@ -1664,7 +1678,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/gopls-lsp"
+    "path": "plugins/gopls-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -1796,7 +1811,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/hookify"
+    "path": "plugins/hookify",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "productivity",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/hookify"
@@ -1947,7 +1963,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/jdtls-lsp"
+    "path": "plugins/jdtls-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -2001,7 +2018,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/kotlin-lsp"
+    "path": "plugins/kotlin-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -2029,7 +2047,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/laravel-boost"
+    "path": "external_plugins/laravel-boost",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/laravel-boost"
   },
@@ -2057,7 +2076,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/learning-output-style"
+    "path": "plugins/learning-output-style",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "learning",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/learning-output-style"
@@ -2072,7 +2092,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/linear"
+    "path": "external_plugins/linear",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/linear"
   },
@@ -2179,7 +2200,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/lua-lsp"
+    "path": "plugins/lua-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -2244,7 +2266,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/math-olympiad"
+    "path": "plugins/math-olympiad",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "math",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/math-olympiad"
@@ -2259,7 +2282,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/math-proof"
+    "path": "plugins/math-proof",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "math",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/math-proof"
@@ -2304,7 +2328,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/mcp-server-dev"
+    "path": "plugins/mcp-server-dev",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/mcp-server-dev"
@@ -2791,7 +2816,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/php-lsp"
+    "path": "plugins/php-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -2859,7 +2885,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/playground"
+    "path": "plugins/playground",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/playground"
@@ -2874,7 +2901,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/playwright"
+    "path": "external_plugins/playwright",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/playwright"
   },
@@ -2929,7 +2957,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/pr-review-toolkit"
+    "path": "plugins/pr-review-toolkit",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "productivity",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/pr-review-toolkit"
@@ -2977,7 +3006,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/pyright-lsp"
+    "path": "plugins/pyright-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -3098,7 +3128,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/ralph-loop"
+    "path": "plugins/ralph-loop",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/plugins/ralph-loop"
@@ -3201,7 +3232,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/ruby-lsp"
+    "path": "plugins/ruby-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -3246,7 +3278,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/rust-analyzer-lsp"
+    "path": "plugins/rust-analyzer-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -3413,7 +3446,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/security-guidance"
+    "path": "plugins/security-guidance",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "security",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance"
@@ -3442,7 +3476,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/serena"
+    "path": "external_plugins/serena",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/serena",
    "tags": [
@@ -3521,7 +3556,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/skill-creator"
+    "path": "plugins/skill-creator",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "homepage": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/skill-creator"
@@ -3711,7 +3747,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/swift-lsp"
+    "path": "plugins/swift-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,
@@ -3779,7 +3816,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "external_plugins/terraform"
+    "path": "external_plugins/terraform",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "homepage": "https://github.com/anthropics/claude-plugins-public/tree/main/external_plugins/terraform"
   },
@@ -3822,7 +3860,8 @@
    "source": {
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "path": "plugins/typescript-lsp"
+    "path": "plugins/typescript-lsp",
+    "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
    },
    "category": "development",
    "strict": false,

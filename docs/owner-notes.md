@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **All 316 plugins in our list were checked;** 274 stay and 42 are out: 22 whose licence doesn't allow it or where none was found, 19 that only make sense in another app or can't run in Coder, and one that was there twice.
 - **Each one has a short line in plain words** written by us, and its maker's name. No logos, and nothing that sounds like a partnership.
+- **All 274 are locked to one exact version.** A maker's change on GitHub doesn't reach people until our list is moved to the new version.
 - **Still to do before it goes live:** try the plugins in Coder, and have the lawyer read the list. A few still look like doubles (Vanta, SAP CDS and the Astronomer ones).
 
 ## 2026-12-26: Mates have their own Skills (not live yet)
