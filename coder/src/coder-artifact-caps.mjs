@@ -36,7 +36,7 @@ export const LIVE_CAPABILITIES = Object.freeze({
     for (const s of cfg.servers) {
       if (!isObj(s) || typeof s.server !== "string" || !s.server.trim() || s.server.length > 100) return "each mcp server needs its connector's name as server";
       if (!Array.isArray(s.tools) || !s.tools.length || s.tools.length > 50 || s.tools.some((t) => typeof t !== "string" || !t || t.length > 100)) return "each mcp server needs a non-empty tools list naming the tools the page calls";
-      if (Object.keys(s).some((k) => !["server", "tools", "write"].includes(k)) || (s.write !== undefined && typeof s.write !== "boolean")) return "an mcp server entry takes server, tools and write (true or false)";
+      if (Object.keys(s).some((k) => !["server", "tools", "write", "account"].includes(k)) || (s.account !== undefined && (typeof s.account !== "string" || !/^[ac][a-z0-9]{6,20}$/.test(s.account))) || (s.write !== undefined && typeof s.write !== "boolean")) return "an mcp server entry takes server, tools, write (true or false) and account (one of the connector's account ids)";
     }
     return "";
   },

@@ -449,6 +449,15 @@
           <li>If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.</li>
         </ul>
 
+        <h3 id="conn-accounts">More than one account</h3>
+        <ul>
+          <li>For two accounts of one service, such as a personal and a work Notion, open the connector with <b>Manage</b> and press <b>+ Add another account</b>. You go straight to its sign-in. If the service opens with the account you already have, sign out or switch account there first. It is one row in Yours, which says <b>2 accounts</b>; five is the most.</li>
+          <li>Under <b>Accounts</b> each has a tick, its status and its own <b>Disconnect</b>. Ticked: Coder can use it. Not ticked: it stays connected, and Coder isn’t told of it and can’t use it. With none ticked, the connector is not used, as when it is Off.</li>
+          <li>With several ticked, name the one you mean (<i>in my work Notion</i>, or its address). Coder may look in each to read; before it writes, sends or deletes and it isn’t clear which, it asks. Cards and steps say the account.</li>
+          <li>The switch and what each tool may do are one set for all the accounts. An alert or a task uses the ticked ones as they are when it runs; when the one it names is gone or not ticked, it stops and says so.</li>
+          <li>A connector with no sign-in has no such button.</li>
+        </ul>
+
         <h3 id="conn-perms">What each tool may do</h3>
         <ul>
           <li>A connector's page lists its tools, each set to <b>Allow</b>, <b>Ask</b> or <b>Never</b>. Tools that only read start on Allow, the rest on Ask. A group’s menu sets all of its tools at once.</li>
@@ -1214,6 +1223,7 @@
           <li><b>+ Add</b>, then <b>Custom connector</b>, connects a tool that isn’t in the list by its web address (its MCP server). The name is optional. If it needs a sign-in, its own page opens and you come back to your list. A tool that needs its own app codes to sign in can’t be added this way.</li>
           <li><b>Manage</b> opens one. Each tool is on <b>Allow</b> (your Mates use it without asking), <b>Ask</b> (they ask you first) or <b>Never</b>. The menu beside a group sets all its tools at once, and says <b>Custom</b> while they differ.</li>
           <li>The switch turns it off and keeps your settings. <b>Disconnect</b> removes it from your Mates; nothing in the service itself is deleted. <b>Turn off all connectors</b>, over the list, turns them all off for your Mates.</li>
+          <li>Two accounts of one service: <b>Manage</b>, then <b>+ Add another account</b>. Tick the ones your Mates may use. See <a href="#conn-accounts">More than one account</a>; it works the same here.</li>
         </ul>
 
         <h3 id="mate-share">Share a Mate</h3>

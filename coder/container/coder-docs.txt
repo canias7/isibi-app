@@ -349,6 +349,18 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.
 
+### More than one account
+
+- For two accounts of one service, such as a personal and a work Notion, open the connector with Manage and press + Add another account. You go straight to its sign-in. If the service opens with the account you already have, sign out or switch account there first. It is one row in Yours, which says 2 accounts; five is the most.
+
+- Under Accounts each has a tick, its status and its own Disconnect. Ticked: Coder can use it. Not ticked: it stays connected, and Coder isn’t told of it and can’t use it. With none ticked, the connector is not used, as when it is Off.
+
+- With several ticked, name the one you mean (in my work Notion, or its address). Coder may look in each to read; before it writes, sends or deletes and it isn’t clear which, it asks. Cards and steps say the account.
+
+- The switch and what each tool may do are one set for all the accounts. An alert or a task uses the ticked ones as they are when it runs; when the one it names is gone or not ticked, it stops and says so.
+
+- A connector with no sign-in has no such button.
+
 ### What each tool may do
 
 - A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. A group’s menu sets all of its tools at once.
@@ -1246,6 +1258,8 @@ What you can do with one Mate or several, in the cloud or on your computer.
 - Manage opens one. Each tool is on Allow (your Mates use it without asking), Ask (they ask you first) or Never. The menu beside a group sets all its tools at once, and says Custom while they differ.
 
 - The switch turns it off and keeps your settings. Disconnect removes it from your Mates; nothing in the service itself is deleted. Turn off all connectors, over the list, turns them all off for your Mates.
+
+- Two accounts of one service: Manage, then + Add another account. Tick the ones your Mates may use. See More than one account; it works the same here.
 
 ### Share a Mate
 

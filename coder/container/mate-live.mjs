@@ -24,6 +24,7 @@ export function cleanLive(raw, toolOf) {
       const t = toolOf(String(x.tool || "")); if (!t) return { error: at + ": tool is not one of the owner's connected apps' tools" + (kind === "buttons" ? ", and there is no routine" : "") };
       if (kind === "values" && !t.reads) return { error: at + ": " + x.tool + " can change things; a value only reads. Make it a button instead" };
       const input = x.input && typeof x.input === "object" && !Array.isArray(x.input) ? x.input : {}; if (JSON.stringify(input).length > INPUT_MAX) return { error: at + ": its input is too long" };
+      if (t.accounts && !t.accounts.some((a) => a.id === input[t.accountArg])) return { error: at + ": that app has more than one account: say which one in its input, " + t.accountArg + ": " + t.accounts.map((a) => a.id + " (" + a.name + ")").join(" or ") };
       out[kind].push({ id, name, plugin: t.plugin, tool: t.tool, input, ...(kind === "values" && x.pick ? { pick: words(x.pick, 200) } : {}) });
     }
   }

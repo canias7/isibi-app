@@ -395,7 +395,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { whyNotConnected } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
@@ -2252,7 +2252,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed" + whose, 302);
     let id = "";
     try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); id = d.id; logoLater(d.uid, d.id, { icons: d.icons || [] }); }
-    catch { return Response.redirect(back + "?connector=failed" + whose, 302); }
+    catch (e) { return Response.redirect(back + "?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.account ? "&account=" + encodeURIComponent(e.account) : "") : "failed") + whose, 302); }
     return Response.redirect(back + "?connector=connected" + (whose ? whose + "&id=" + id : ""), 302);
   }
 
@@ -2435,15 +2435,21 @@ export async function handleCoder(request, env, ctx, deps) {
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
       try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); logoLater(uid, d.id, { icons: d.icons || [] }); }
-      catch { return json({ error: "The sign-in did not finish. Try again." }, 400); }
+      catch (e) { return json({ error: "The sign-in did not finish. Try again.", ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
       return json({ ok: true, for: done.side, id: done.id, name: done.name });
     }
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
+    // (`/<id>/accounts/<account>`: one of a connector's accounts, 2026-12-27.)
+    const accounts = !!cid && parts[2] === "accounts", aid = accounts ? parts[3] || "" : "";
+    if (accounts && (parts.length > (parts[4] === "use" ? 5 : 4) || (aid && !/^[ac][a-z0-9]{6,20}$/.test(aid)))) return json({ error: "no such account" }, 404);
+    if (accounts && request.method === "DELETE") return aid && (await removeAccount(bucket, uid, cid, aid, side)) ? json({ ok: true }) : json({ error: "no such account" }, 404);
     if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid, side)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
-    if (shared && (body.disabled === false || !parts[2])) {
+    // (Ticked or not: whether it is used.)
+    if (accounts && parts[4]) { if (!aid || !(await tickAccount(bucket, uid, cid, aid, side, body.on === true))) return json({ error: "no such account" }, 404); return json({ ok: true, connector: out((await readConnectors(bucket, uid, side)).find((c) => c.id === cid)) }); }
+    if (shared && (body.disabled === false || !parts[2] || accounts)) {
       const at = cid ? ((await readConnectors(bucket, uid, side)).find((x) => x.id === cid) || {}).url : String(body.url || "");
       if (at && connectorOff(shared, at, !!catalogEntryOf(at))) return json({ error: TEAM_OFF, teamOff: "connector" }, 403);
     }
@@ -2459,10 +2465,11 @@ export async function handleCoder(request, env, ctx, deps) {
     const nonce = (request.headers.get("x-gf-app") === "desktop" ? APP_NONCE : fromApp(request)) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
-    try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
+    try { r = accounts ? await signInAccount(env, bucket, uid, cid, { aid, nonce, side, fetchFn }) : await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
     catch (e) { if (e instanceof StoreError) throw e; return json({ error: side === "mates" ? whyNotConnected(e, { again: !!cid }) : String((e && e.message) || e).slice(0, 300) }, 400); }
-    logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
-    const res = json({ ok: true, connector: out(r.connector), ...(r.signIn ? { signIn: r.signIn } : {}) });
+    if (cid && !accounts && r.connector.every) r.connector = (await checkAccounts(env, bucket, uid, cid, { side, fetchFn })) || r.connector;
+    if (!accounts) logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
+    const res = json({ ok: true, connector: out(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });
     if (r.signIn) {
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", MCP_COOKIE + "=" + nonce + "; Path=/api/coder/connectors; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
@@ -5978,7 +5985,7 @@ async function answerCard(g, action, body, meta, p) {
       // (Set to Never on the Permissions page while its card waited, 2026-12-25: this once is no longer theirs to have meant; "always" is. Turned
       // off meanwhile, alone or with all the others: not used either. 2026-12-26.)
       const stop = which ? await stoppedNow(bucket, uid, meta, which) : null;
-      const r = stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates" }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
+      const r = stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates", one: oneOf(which) }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
       // (The marks around it can't be closed early by what the answer says.)
       const out = String((r && r.text) || "").replace(/<{3,}\s*CONNECTOR|CONNECTOR\s*>{3,}/gi, "CONNECTOR");

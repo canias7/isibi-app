@@ -112,6 +112,7 @@ import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
+import { accountsNote, cleanToolAccounts, noAccount, sentArgs, toolOfCall } from "./connector-accounts.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandRows } from "./mate-commands.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
@@ -2183,6 +2184,8 @@ export function connectorTools(list) {
       ...(typeof t.server === "string" && t.server ? { server: t.server.slice(0, 64) } : {}),
       ...(typeof t.connector === "string" && t.connector.trim() ? { connector: t.connector.trim().slice(0, 64) } : {}),
       ...(typeof t.tool === "string" && t.tool ? { tool: t.tool.slice(0, 100) } : {}),
+      // (Its accounts, when there are several: connector-accounts.mjs. 2026-12-27.)
+      ...cleanToolAccounts(t),
       ...(t.failed === true ? { failed: true } : {}),
       // (This computer's own server: its name and where its settings came from, for its hooks' mcp_server. 2026-12-22.)
       ...(t.mcpFrom && typeof t.mcpFrom === "object" && typeof t.mcpFrom.name === "string" ? { mcpFrom: { name: t.mcpFrom.name.slice(0, 200), source: String(t.mcpFrom.source || "").slice(0, 20) } } : {}),
@@ -5449,7 +5452,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   /** Gloopy's own job with its context in the conversation: its saved chat keeps each answer whole too (saved, below). */
   const gloopyWhole = !!offered && ctxOn;
   /** The pieces a re-read of the context keeps (they come from the job, not from the machine's context). */
-  const jobPieces = new Set(["s:CONNECTOR INSTRUCTIONS", "s:CONNECTORS NOT SIGNED IN"]);
+  const jobPieces = new Set(["s:CONNECTOR ACCOUNTS", "s:CONNECTOR INSTRUCTIONS", "s:CONNECTORS NOT SIGNED IN"]);
   let ctxNow = ctxOn ? piecesOf(context) : null;
   if (ctxOn) context = piecesText(ctxNow);
   let compactions = 0, summarizeAgainAt = 0;
@@ -5908,6 +5911,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const leftOut = !github && Array.isArray(connectorsLeftOut) ? connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [];
   if (leftOut.length && ctxOn) { ctxNow.push(piece("s:CONNECTOR TOOLS LEFT OUT", "\n\n" + leftOutText(leftOut))); context = piecesText(ctxNow); }
   else if (leftOut.length) context = (context ? context + "\n\n" : "") + leftOutText(leftOut);
+  // (Which accounts a connector has, said once for all its tools: connector-accounts.mjs. 2026-12-27.)
+  const accountsText = github ? "" : scrub(accountsNote(mcpTools));
+  if (accountsText && ctxOn) { ctxNow.push(piece("s:CONNECTOR ACCOUNTS", "\n\n" + accountsText)); context = piecesText(ctxNow); }
+  else if (accountsText) context = (context ? context + "\n\n" : "") + accountsText;
   if (mcpNoteText && ctxOn) { ctxNow.push(piece("s:CONNECTOR INSTRUCTIONS", "\n\n" + mcpNoteText)); context = piecesText(ctxNow); }
   else if (mcpNoteText) context = (context ? context + "\n\n" : "") + mcpNoteText;
   // THE CONTEXT'S NOTES FOR THIS MESSAGE (coder-context.mjs): the whole context in a chat whose conversation has none (a new
@@ -8126,7 +8133,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const mcpEarly = new Map();
     // (Each connector call's questions for the owner, MCP elicitation: one set a call, its early start's or its own.)
     const mcpAsks = new Map();
-    const asksOf = (c) => { if (!mcpAsks.has(c.id)) mcpAsks.set(c.id, connectorQuestions(c, mcpByName.get(c.name) || {})); return mcpAsks.get(c.id); };
+    const asksOf = (c) => { if (!mcpAsks.has(c.id)) mcpAsks.set(c.id, connectorQuestions(c, toolOfCall(mcpByName.get(c.name), c.args) || {})); return mcpAsks.get(c.id); };
     // (MCP TASKS, a local chat's own server on the 2026-07-28 revision, 2026-12-15: Claude Code "can run a tool as a task
     // so the call returns immediately and Claude keeps working while the server processes it in the background". The main
     // conversation's call says it can take one, `onTask`; when the server makes it one, its call goes to the background at
@@ -8136,7 +8143,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const taskSig = (id) => { if (!mcpTasks.has(id)) { const s = { info: null }; s.p = new Promise((res) => { s.res = res; }); mcpTasks.set(id, s); } return mcpTasks.get(id); };
     const taskOk = !offered && !subagent && asHelper !== true && noBg !== true && String(process.env.CODER_DISABLE_BACKGROUND_TASKS || "") !== "1";
     const mcpCall = (c, signal = null) => {
-      const q = asksOf(c), t = mcpByName.get(c.name);
+      const q = asksOf(c), t = toolOfCall(mcpByName.get(c.name), c.args);
       // (An account's connector: which one is meant, and whether it runs without asking, so what the person changed since the job began counts at once: coder-mcp.mjs stoppedNow.)
       const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}), ...(t && t.server ? { server: t.server, ...(t.perm === "allow" && !t.always ? { free: true } : {}) } : {}) };
       if (taskOk) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
@@ -8148,7 +8155,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (`hooked`: its own PreToolUse hooks ran at its group's start and let it go on. Round 5.)
     // (Nor, since round 6's follow-up 2, one set to Needs approval in Auto: it asks there too, as Claude Code's ask overrides
     // auto mode; nor, since follow-up 3, one a PreToolUse hook allowed: its allow does not skip that ask.)
-    const quietWith = (c, exact, hooked = false) => { const t = c.args !== null && mcpByName.get(c.name); return !!t && t.readOnly && !t.always && t.perm === "allow" && !(offered && denied.has(("Use " + t.label).slice(0, 300))) && !github && !(hooked ? false : exact ? preHooked(c, c.args || {}) : hookList.length) && !toolDenied(c.name) && !wholeRule(ownRules, "ask", c.name) && !pickedFor(picked.ask, c.name) && !(emailMark && refusedNow(c.name, c.args, emailMark)); };
+    const quietWith = (c, exact, hooked = false) => { const t = c.args !== null && mcpByName.get(c.name); return !!t && t.readOnly && !t.always && t.perm === "allow" && !(offered && denied.has(("Use " + toolOfCall(t, c.args).label).slice(0, 300))) && !github && !(hooked ? false : exact ? preHooked(c, c.args || {}) : hookList.length) && !toolDenied(c.name) && !wholeRule(ownRules, "ask", c.name) && !pickedFor(picked.ask, c.name) && !(emailMark && refusedNow(c.name, c.args, emailMark)); };
     const quiet = (c) => quietWith(c, false);
     // (A connector's call, as its turn makes it below, or its group's start.)
     // (Through mcpCall: a connector's questions for the owner come as cards, also for a call started early. Round 3.)
@@ -8325,7 +8332,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const stepOf = (x) => {
       const a = x.args && typeof x.args === "object" && !Array.isArray(x.args) ? x.args : {};
       if (x.name === "bash") return { type: "bash", id: x.id, command: scrub(String(a.command || "")).slice(0, 2000) };
-      if (mcpByName.has(x.name)) return { type: "bash", id: x.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(x.name).label).slice(0, 200), ...(mcpByName.get(x.name).readOnly === true ? { readOnly: true } : {}) };
+      if (mcpByName.has(x.name)) return { type: "bash", id: x.id, tool: "connector", verb: "Used", command: scrub(toolOfCall(mcpByName.get(x.name), x.args).label).slice(0, 200), ...(mcpByName.get(x.name).readOnly === true ? { readOnly: true } : {}) };
       const spec = Object.hasOwn(RUN_TOOLS, x.name) ? RUN_TOOLS[x.name] : null;
       if (!spec) return null;
       const p = typeof a.path === "string" ? a.path : typeof a.file_path === "string" ? a.file_path : undefined;
@@ -10647,7 +10654,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         try { file = r && r.code === 0 ? JSON.parse(String(r.output || "")) : null; } catch { file = null; }
         if (!file || typeof file.html !== "string") { no(String((r && r.output) || "error: the page could not be read").replace(/^(?!error: )/, "error: ").slice(0, 400)); continue; }
         // (What stays alive in it: container/mate-live.mjs. The Worker checks it all again, and each time it is used.)
-        const lv = args.live === undefined || args.live === null ? null : cleanLive(args.live, (n) => { const t = mcpByName.get(n); return t && t.server ? { plugin: t.server, tool: t.tool, reads: t.readOnly === true } : null; });
+        const lv = args.live === undefined || args.live === null ? null : cleanLive(args.live, (n) => { const t = mcpByName.get(n); return t && t.server ? { plugin: t.server, tool: t.tool, reads: t.readOnly === true, ...(t.accounts ? { accounts: t.accounts, accountArg: t.accountArg } : {}) } : null; });
         if (lv && lv.error) { no("error: " + lv.error); continue; }
         const id = before ? before.id : "p" + Math.random().toString(36).slice(2, 12).padEnd(10, "0");
         const version = before ? (Number(before.version) || 1) + 1 : 1;
@@ -12627,7 +12634,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // no ask since round 6's follow-up 3 (Needs approval asks as Claude Code's ask it can't skip); in Plan mode a tool that may
         // change something asks, as Coder's own such tools do; a No, and a PermissionRequest hook's no, are taken as on every other
         // card.)
-        const t = mcpByName.get(c.name);
+        const tool = mcpByName.get(c.name), t = toolOfCall(tool, c.args);
+        // (OF SEVERAL ACCOUNTS (2026-12-27), a call says which: `t` is the tool with that account in its name, on every card and step. Without
+        // one it goes no further, so nobody is asked about a call that can't be made.)
+        if (tool.accounts && t === tool) { const m = noAccount(tool); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         // GLOOPY'S OWN CARD (owner, 2026-11-13: "make gloopy use the connectors"): for an agent with its own tools, a connector
         // tool set to Needs approval, or one its server asks about every time, waits for the owner's OK on Gloopy's card, as its
         // other steps that need one do, and the turn ends there. Allowed, Coder's Worker makes that one call with the owner's
@@ -12658,7 +12668,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
             reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : byPage ? "their Permissions page says to ask first" : "they set this connector tool to Needs approval") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-            emit({ type: "approval", id, step, site: app, url: "", why: t.always ? "This connector's server asks for your approval every time." : byPage ? pageWhy : "You set this connector tool to Needs approval.", detail: scrub(JSON.stringify(args, null, 2)).slice(0, 1500), request: true, kind: "connector", ...(t.always || byPage ? { every: true } : {}) });
+            emit({ type: "approval", id, step, site: app, url: "", why: t.always ? "This connector's server asks for your approval every time." : byPage ? pageWhy : "You set this connector tool to Needs approval.", detail: scrub(JSON.stringify(sentArgs(t, args), null, 2)).slice(0, 1500), request: true, kind: "connector", ...(t.always || byPage ? { every: true } : {}) });
             approvalRequest = { id, kind: "connector", step, site: app, url: "", connector: { tool: c.name, args, ...(t.always || byPage ? { every: true } : {}) } };
             return end("done", { summary: lastSaid || "asked the owner to allow: " + step });
           }
@@ -12708,7 +12718,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const o = answerOutcome(a);
           if (o === "stop") { return stopNow(reply); }
           if (localGloopy && (o === "time" || o === "no")) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: o === "no" ? "Not run: you said no." : "Not run: no answer in time." }); reply(o === "no" ? NO_HERE : NO_TIME_HERE); continue; }
-          if (localGloopy && a.choice === "always" && !herePerm && !t.always) t.perm = "allow";
+          if (localGloopy && a.choice === "always" && !herePerm && !t.always) t.perm = tool.perm = "allow";
           if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
           if (o === "said") { reply(saidReply(a)); continue; }
           if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
@@ -12780,7 +12790,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           r = { ...r, text: picsNow.text };
         }
         // (Set to Ask while this job ran: asked about from here on. A helper can't ask.)
-        if (r.nowAsk) { if (asHelper === true) r = { ...r, text: "not done: the owner just set this tool to Ask, and a helper can't ask. Say in your answer what is needed." }; else t.perm = "ask"; }
+        if (r.nowAsk) { if (asHelper === true) r = { ...r, text: "not done: the owner just set this tool to Ask, and a helper can't ask. Say in your answer what is needed." }; else t.perm = tool.perm = "ask"; }
         const out = scrub(String(r.text || ""));
         emit({ type: "result", id: c.id, code: r.isError ? 1 : 0, output: out.slice(0, 4000) });
         // A LONG ANSWER GOES TO A FILE (Claude Code: MCP text over 50,000 characters is saved to a file to read): the start
