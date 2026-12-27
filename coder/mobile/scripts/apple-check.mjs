@@ -146,11 +146,40 @@ export async function shareNewest({ kid, iss, key, bundleId, build = "", fetchFn
   return { build: at.attributes.version, testers: have.length + add.length, added: add.length };
 }
 
+/**
+ * THE TEAM'S OWN TESTERS GET EVERY BUILD AT ONCE (2026-12-27): someone invited by email alone is an outside tester, for whom Apple reviews a
+ * build first, so a new one stays hidden. An internal group that gets every build, made once, holds the testers already there who are also
+ * people of the App Store Connect team. Nobody else is added, and nobody new is invited. Counts only: this log is public.
+ */
+export async function teamGroup({ kid, iss, key, bundleId, name = "Team", fetchFn = fetch, log = console.log }) {
+  const token = appleToken({ kid, iss, key });
+  const call = async (method, path, body) => {
+    const r = await fetchFn(API + path, { method, headers: { authorization: "Bearer " + token, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error("Apple said: " + ((j.errors && j.errors[0] && (j.errors[0].detail || j.errors[0].title)) || "HTTP " + r.status));
+    return j;
+  };
+  const app = ((await call("GET", "/apps?filter[bundleId]=" + encodeURIComponent(bundleId) + "&limit=1")).data || [])[0];
+  if (!app) throw new Error("The app is not in App Store Connect.");
+  const low = (x) => String(x || "").trim().toLowerCase();
+  const users = new Set(((await call("GET", "/users?limit=200&fields[users]=username")).data || []).map((u) => low(u.attributes && u.attributes.username)).filter(Boolean));
+  const mine = ((await call("GET", "/betaTesters?filter[apps]=" + encodeURIComponent(app.id) + "&limit=200&fields[betaTesters]=email")).data || []).filter((t) => users.has(low(t.attributes && t.attributes.email)));
+  if (!mine.length) { log("None of the testers is on the App Store Connect team."); return { made: false, added: 0 }; }
+  let g = ((await call("GET", "/betaGroups?filter[app]=" + encodeURIComponent(app.id) + "&limit=50")).data || []).find((x) => x.attributes && x.attributes.isInternalGroup && x.attributes.hasAccessToAllBuilds), made = false;
+  if (!g) { g = (await call("POST", "/betaGroups", { data: { type: "betaGroups", attributes: { name, isInternalGroup: true, hasAccessToAllBuilds: true }, relationships: { app: { data: { type: "apps", id: app.id } } } } })).data; made = true; }
+  const have = new Set(((await call("GET", "/betaGroups/" + g.id + "/betaTesters?limit=200&fields[betaTesters]=state")).data || []).map((t) => t.id)), add = mine.filter((t) => !have.has(t.id));
+  if (add.length) await call("POST", "/betaGroups/" + g.id + "/relationships/betaTesters", { data: add.map((t) => ({ type: "betaTesters", id: t.id })) });
+  log((made ? "Made the team's own group. " : "") + "It has " + (have.size + add.length) + " tester(s), " + add.length + " added now.");
+  return { made, added: add.length };
+}
+
 if (import.meta.url === "file://" + process.argv[1]) {
   const { KID, ISS, KEY_PATH, BUNDLE_ID = "dev.gofarther.app", APP_NAME = "Go Farther" } = process.env;
   if (process.env.STATUS === "1") {
     buildStatus({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID }).catch((e) => { console.log("::error::" + String(e.message || e)); process.exit(1); });
   } else if (process.env.SHARE === "1") {
+    const at = { kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID };
+    await teamGroup(at).catch((e) => console.log("::warning::The team's own tester group: " + String(e.message || e)));
     shareNewest({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, build: process.env.BUILD || "" }).catch((e) => { console.log("::error::The build is with Apple, but couldn't be given to its testers: " + String(e.message || e)); process.exit(1); });
   } else appleCheck({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, appName: APP_NAME, create: process.env.CREATE_APP === "1", push: process.env.PUSH === "1", parts: [[BUNDLE_ID + ".share", APP_NAME + " Share"]] })
     .then(({ appExists, createError, push }) => {

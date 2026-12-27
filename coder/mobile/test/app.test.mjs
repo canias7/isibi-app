@@ -150,6 +150,30 @@ test("M6b (2026-12-27) a new build goes to the testers of the builds before it, 
   assert.match(WF(), /SHARE=1 BUILD="\$\{\{ github\.run_number \}\}"/);
 });
 
+test("M6c (2026-12-27) the team's own testers get every build: a group made once, only for testers who are on the team; nobody named in the log", async () => {
+  const { teamGroup } = await import("../scripts/apple-check.mjs");
+  const { generateKeyPairSync } = await import("node:crypto");
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" });
+  const rig = ({ groups = [], inIt = [], users = ["Ana@example.com"] } = {}) => {
+    const sent = [], lines = [], json = (data, status = 200) => new Response(status === 204 ? null : JSON.stringify({ data }), { status });
+    const fetchFn = async (url, { method, body }) => {
+      const at = url.split("/v1")[1];
+      if (method === "POST") { sent.push([at, JSON.parse(body).data]); return at === "/betaGroups" ? json({ id: "g1" }, 201) : json(null, 204); }
+      if (at.startsWith("/apps?")) return json([{ id: "A" }]);
+      if (at.startsWith("/users?")) return json(users.map((u) => ({ attributes: { username: u } })));
+      if (at.startsWith("/betaTesters?")) return json([{ id: "t1", attributes: { email: "ana@example.com" } }, { id: "t2", attributes: { email: "ben@example.com" } }]);
+      if (at.startsWith("/betaGroups?")) return json(groups);
+      return json(inIt.map((id) => ({ id })));
+    };
+    return { sent, lines, go: () => teamGroup({ kid: "K", iss: "I", key, bundleId: "x.y", fetchFn, log: (l) => lines.push(l) }) };
+  };
+  const a = rig(); assert.deepEqual(await a.go(), { made: true, added: 1 });
+  assert.deepEqual([a.sent[0][1].attributes.isInternalGroup, a.sent[0][1].attributes.hasAccessToAllBuilds], [true, true]);
+  assert.deepEqual(a.sent[1], ["/betaGroups/g1/relationships/betaTesters", [{ type: "betaTesters", id: "t1" }]]); assert.doesNotMatch(a.lines.join(" "), /@/);
+  const b = rig({ groups: [{ id: "g1", attributes: { isInternalGroup: true, hasAccessToAllBuilds: true } }], inIt: ["t1"] }); assert.deepEqual(await b.go(), { made: false, added: 0 }); assert.equal(b.sent.length, 0);
+  const c = rig({ users: ["zoe@example.com"] }); await c.go(); assert.equal(c.sent.length, 0, "no group for nobody");
+});
+
 test("M7 (2026-12-25) one version everywhere, and each Android build newer than the last", () => {
   const v = JSON.parse(read("package.json")).version;
   assert.equal(JSON.parse(read("capacitor.config.json")).appendUserAgent, "GoFartherApp/" + v);
