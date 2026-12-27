@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: two of our own checks repaired
+
+- **The last try at going live was stopped by our checks, not by the app.** One check couldn't tidy up its own folder on GitHub's machines, and two on the team pages looked before the people had appeared. The checks now open the folder first and wait for the people. Nothing in the app changed.
+
 ## 2026-12-27: the ready-made plugin list, checked and rewritten (not live yet)
 
 - **All 316 plugins in our list were checked;** 274 stay and 42 are out: 22 whose licence doesn't allow it or where none was found, 19 that only make sense in another app or can't run in Coder, and one that was there twice.
