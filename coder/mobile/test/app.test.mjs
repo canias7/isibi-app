@@ -128,6 +128,7 @@ test("M6 build status: Apple's view of the latest builds (version, processing st
 
 test("M6b (2026-12-27) a new build goes to the testers of the builds before it, once Apple has looked it over; the log says counts, never who", async () => {
   const { shareNewest } = await import("../scripts/apple-check.mjs");
+  const { generateKeyPairSync } = await import("node:crypto");
   const key = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" });
   const json = (o, status = 200) => new Response(status === 204 ? null : JSON.stringify(o), { status }), rig = (o = {}) => {
     const sent = [], lines = []; let looks = 0;
