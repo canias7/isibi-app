@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: a permission changed while a cloud chat works counts right away (not live yet)
+
+- Change something on Coder's Permissions page while a cloud chat or a scheduled cloud task is working, and it follows the new choice from its next step. Before, it kept the choices it started with until it finished, even a new Never. Chats on your own computer already did this.
+- Tested with automated tests; not yet tried live.
+
 ## 2026-12-27: Coder's Plugins page is new (not live yet)
 
 - **Three places at the top:** Skills, Connectors and From GitHub. Old links to the plugins page open From GitHub. Mates' pages did not change.

@@ -902,6 +902,30 @@ export async function toolsPageFor(bucket, uid, fromGithub = false) {
   return { ...(fromGithub ? {} : startingChoices()), ...saved, ...(off ? ALL_NEVER : {}) };
 }
 /**
+ * A PERMISSION CHANGED WHILE A CLOUD CHAT WORKS (2026-12-27): each cloud chat of theirs that is working, a scheduled task's
+ * too, is told the choices as they are now, for its next step, as a local chat already was. Before, it kept the ones it
+ * started with to the end, a new Never included. A chat that can't be reached has them with its next message.
+ */
+async function tellRunningTools(bucket, uid, deps) {
+  if (!deps || typeof deps.container !== "function") return;
+  try {
+    const start = WATCH_PREFIX + uid + "__", ids = new Set();
+    for (let cursor; ;) {
+      const page = await bucket.list({ prefix: start, ...(cursor ? { cursor } : {}) });
+      for (const o of page.objects || []) { const rest = String(o.key).slice(start.length), k = rest.lastIndexOf("__"); if (k > 0 && PROJECT_ID.test(rest.slice(0, k))) ids.add(rest.slice(0, k)); }
+      if (!page.truncated || !page.cursor) break;
+      cursor = page.cursor;
+    }
+    await Promise.all([...ids].slice(0, 100).map(async (id) => {
+      const m = await getJson(bucket, keyOf(uid, id, "meta.json"), null);
+      if (!m || m.status !== "running" || m.where === "local" || isGloopy(m)) return;
+      const rules = { ...(await rulesOf(bucket, uid, chatScope(m))), toolsPage: await toolsPageFor(bucket, uid, m.jobFromGithub === true) };
+      const told = deps.container(uid + "-" + id).fetch(new Request("http://coder/rules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: id, rules }) })).catch(() => null);
+      await Promise.race([told, new Promise((ok) => setTimeout(ok, 5000))]);
+    }));
+  } catch { /* the next message has them */ }
+}
+/**
  * WHOSE RULES A CHAT USES (2026-12-04, Coder is local only): a repository's chat, its repository's; a LOCAL chat, its
  * folder's on its computer ("local-<computer>/<folder's hash>": every chat in that folder on that computer shares them, as
  * a project's rules are shared on one computer). Before, a local chat had no rules of its own: the Permission rules page
@@ -2575,6 +2599,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let r = null;
     await updateJson(bucket, toolsKey(uid), (v) => { r = changeToolChoice(cleanToolChoices(v), String(body.id || ""), String(body.value || ""), body.list === undefined ? "manual" : String(body.list)); return r.error ? undefined : r.choices; }, { fallback: {}, tries: 10 });
     if (r.error) return json({ error: r.error }, 400);
+    await tellRunningTools(bucket, uid, deps);
     return out(r.choices);
   }
   // THE OWNER'S PERMISSION RULES FOR A REPOSITORY (Claude Code's /permissions: "lists all permission rules", where you add
