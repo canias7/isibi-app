@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: the new Schedule, for the Mates and for Coder, with alerts on the server (not live yet)
+
+- **Schedule has two parts, Tasks and Alerts,** with the switch at the top as on Plugins. Tasks is a week: each task is on the days it runs, a full day scrolls down inside itself, and on a phone you pick a day. Each of your Mates' tasks has its animal, in the color you chose. Press a task or an alert to see it, change it, turn it off, delete it or see its recents.
+- **Alerts are checked by the server itself, every minute,** even when the cloud computer is off, and the notification comes from the server. You write in your own words what to do and when. GitHub starts one at once; everything else is checked every 15 or 30 minutes, 1 or 3 hours, or once a day. When what you wrote isn't clear, it asks you and keeps your words.
+- **Notify me** is on or off, with a box for when. With it off a run still tells you when it needs your answer.
+- **Coder:** a new task has a mode, a model, an effort and its connectors, with GitHub as one of them (one repository or all). New ones start on Auto; those you had stay as they were.
+- **In the desktop app** tasks on this computer and in the cloud are in the same week, each marked Local or Cloud, and New task lets you pick. A local task can only use the connectors you tick, can run more than once a day, and has Notify me too. Folders work as before: only trusted ones, and another folder asks first.
+- **Limits:** 50 tasks and alerts together in the cloud; each alert starts at most 20 jobs and gets at most 20 AI readings a day.
+- **Before the first deploy:** the Cloudflare token needs the D1 permission, and the GitHub App needs the events Push, Release and Workflow run.
+- Tested here in a browser, most of it against the real server code; not yet tried live or in an installed desktop app.
+
 ## 2026-12-27: the Permissions pages are one column (not live yet)
 
 On a computer the Permissions cards stand one under the other, for the Mates and for Coder, so every switch is on the same side. Before, they stood in two columns. An opened card keeps one column too. The phone is as it was.

@@ -3286,7 +3286,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const to = String((b && b.chat) || "");
       if (b && (b.action === "add" || (b.action === "edit" && b.chat)) && !(isLocalChat(to) || (GLOOPY_CHAT_ID.test(to) && isGloopy(await getJson(bucket, keyOf(uid, to, "meta.json"), null))))) return json({ error: "Choose which Mate." }, 400);
       const r = await watchAsk(env, bucket, { ...me, chat: to || id }, b, { fetchFn: deps.fetchFn || fetch, ctx, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
-      return json(r.ok ? r : { error: r.error }, r.ok ? 200 : 400);
+      return json(r.ok ? r : { error: r.error, ...(r.question ? { question: true } : {}) }, r.ok ? 200 : 400);
     }
     if (action === "permissions") return gloopyPermissions(g);
     if (action === "rules") return gloopyRules(g);
