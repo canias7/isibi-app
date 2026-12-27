@@ -114,7 +114,8 @@ import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
 import { installs, installCard, manifests, toldToInstall } from "./install-source.mjs";
 import { foreverCard, commandForever, toolForever, SURE_WHY } from "./mate-sure.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
-import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
+import { moneyCard, commandMoney } from "./gloopy-money.mjs";
+import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandRows } from "./mate-commands.mjs";
@@ -3470,11 +3471,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const saidNoTo = (step) => { const bare = (x) => x.slice(0, 300).replace(/” once, on .+$/, "” once"); return [...denied].some((x) => bare(x) === bare(step)); };
   const noAgain = (step) => "not done: the owner said no to this just now (" + step + "). Don't do it, ask about it again, or do it another way until they send another message; go on without it, or say what you could not do.";
   /** What Gloopy is told when a checked step is not done (a Never rule, the kind's setting, or the check's block). */
-  const notDone = (v, step) => "not done: " + (v.rule === "deny" ? "one of the owner's rules says never to do this" : v.decision === "block" ? "the check stopped it (" + v.why + ")" : "the owner's settings never allow this (" + permissionLabel(v.kind) + ")") + ": " + step + ". Don't do it another way; tell the owner " + (v.decision === "block" && v.rule !== "deny" ? "what happened." : "it is turned off in Mate's settings.");
+  const notDone = (v, step) => "not done: " + (v.rule === "deny" ? "one of the owner's rules says never to do this" : v.decision === "block" ? "the check stopped it (" + v.why + ")" : "the owner's settings never allow this (" + permissionLabel(v.kind) + ")") + ": " + step + ". Don't do it another way; " + (v.kind === "transfer" && v.decision !== "block" && v.rule !== "deny" ? "say that you can't send money, and give them the link to the page so they can do it themselves; " : "") + "tell the owner " + (v.decision === "block" && v.rule !== "deny" ? "what happened." : "it is turned off in Mate's settings.");
   /** A card's extra words: a warning by what it does, and whether one of the owner's own rules is why it asks. */
   const isGone = (v) => v.forever === "yes" || v.forever === "maybe";
+  const isMoney = (v) => v.kind === "transfer";
   // (Deleting what can't come back has a card of its own, `sure`: what goes, that it is for good, and a yes for that step alone. mate-sure.mjs.)
-  const cardBits = (v, step = "", site = "") => ({ ...(isGone(v) ? { sure: foreverCard({ gone: v.gone, maybe: v.forever === "maybe", step, site }) } : {}), ...(typeof v.kind === "string" && v.kind ? { cat: v.kind } : {}), ...(WARNINGS[v.kind] ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
+  const cardBits = (v, step = "", site = "") => ({ ...(isGone(v) ? { sure: foreverCard({ gone: v.gone, maybe: v.forever === "maybe", step, site }) } : isMoney(v) ? { sure: moneyCard({ money: v.money, step, site, again: v.again }) } : {}), ...(typeof v.kind === "string" && v.kind ? { cat: v.kind } : {}), ...(WARNINGS[v.kind] ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
   // AUTOMATION WRITES, CHECKED (the docs, 2026-11-10; Grok Bot's Auto Review covers "changes to routines and event
   // triggers"): a repeating schedule or a webhook the owner's settings keep with no card is looked at first: one a page or a
   // file asked for is not set up, and one of the owner's own rules may ask. The look itself never asks (2026-12-25). Answers { d: "allow" | "ask" |
@@ -3514,9 +3516,20 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   /** Whether a plugin's tool is looked at for what kind of step it is: only while a row it could fall under is not on Always allow (one that asks anyway: on Never). */
   const kindLook = (t, args) => {
     if (foreverLook({ tool: { label: t.label, description: t.description, args } })) return true; // (2026-12-27: it may delete something for good, which asks whatever the rows say)
+    if (saysMoney(t.label)) return true; // (Nor does sending money go by the plugin's own row alone: who and how much are looked at.)
     if (t.readOnly === true) return false;
     const asks = t.perm === "ask" || !!t.always, counts = (k) => (asks ? perms[k] === "deny" : perms[k] !== "allow");
     return STEP_KINDS.some(counts) || (OWN_STEPS.some(counts) && OWN_WORDS.test([t.label, t.description, JSON.stringify(args || {})].map((x) => String(x || "").slice(0, 2500)).join(" ")));
+  };
+  /**
+   * MONEY SENT TO SOMEBODY (2026-12-27, gloopy-money.mjs): written down on Coder's server before it is asked about or goes, so the spending limits
+   * count it; the same sent already is said on the card, and asks. `d`: what the check came to → { d, v, order } | { no }.
+   */
+  const moneyStep = async (v, d, { site = "", app = "", step = "" }) => {
+    if (!buying || !isMoney(v) || (d !== "ask" && d !== "allow")) return { d, v, order: null };
+    const r = await buying.send({ site, app, money: v.money, step });
+    if (r.no) return { no: r.no };
+    return { d: r.twice ? "ask" : d, v: r.twice ? { ...v, again: r.twice } : v, order: r.order };
   };
   /** What a checked step comes to; one Mate takes, of a kind that matters, gets at least medium effort from here on. */
   // (Words over what a card or the Vault holds are said, never cut: the person would have read, or kept, only the start of them. 2026-12-26.)
@@ -3570,6 +3583,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (A program from a place that isn't known, or one that something it read said to install.)
     let i = shell || c.name === "write" ? installSeen(c.name, c.args) : null;
     if (!i && shell) { const told = toldToInstall(cmd, { read: readTexts(), said: ownAll(), listed: listedNow(), ps: c.name === "powershell" }); if (told) i = { what: told, site: "", told: true }; }
+    const m = shell ? commandMoney(cmd) : null;
+    if (m) { const line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.money, money: true, forever: false, card: moneyCard({ money: { ...m, amount: scrub(m.amount) }, step: hereOn ? "" : scrub(line).slice(0, 300) }) }; }
     if (!f && !i) return null;
     if (i) { const card = installCard({ ...i, what: scrub(i.what), site: scrub(i.site) }), line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.install, forever: !!f, card: { ...card, lines: [...(f ? ["It also deletes " + scrub(f.gone) + " for good."] : []), ...card.lines, ...(hereOn ? [] : [scrub(line).slice(0, 300)])] } }; }
     const step = (f.step || "Run a command: " + cmd.replace(/\s+/g, " ").trim()).slice(0, 300);
@@ -7127,15 +7142,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (v.usage) usage.push(v.usage);
       if (!v.failed) writeVerdicts.set(sig, v); // (One the AI did not answer is asked about again.)
     }
-    const d0 = judged(v);
+    let d0 = judged(v), sends = null;
+    if (isMoney(v)) { writeVerdicts.delete(sig); const s = await moneyStep(v, d0, { site, step }); if (s.no) return { go: false, text: "Not sent: " + s.no.replace(/^not done: /, "") }; d0 = s.d; v = s.v; sends = s.order; }
     if (d0 === "allow" && unread && goes) v = { ...v, forever: "maybe" };
     const d = d0 === "allow" && unread && (goes || !stepsAllowed(perms)) ? "ask" : d0;
-    if (d === "allow") return { go: true };
+    if (d === "allow") { if (sends) { const p = await buying.place(sends.id, "send"); if (p.no) return { go: false, text: "Not sent: " + p.no.replace(/^not done: /, "") }; await buying.sent(sends.id, true); } return { go: true }; }
     if (d === "deny") return { go: false, text: "Not sent: " + notDone(v, step).replace(/^not done: /, "") };
     if (d === "handoff") return { go: false, text: "Not sent: this is the owner's own to do (" + v.why + "). Tell them plainly what to do, and stop." };
     if (writeHold) return busy;
     const id = "wr" + Math.random().toString(36).slice(2, 12);
-    writeHold = { id, step, site, url: String(url).slice(0, 500), why: unread && d0 === "allow" ? "What it sends can't be read in full here, so you see it first." : v.why, detail: preview, held: false, bits: cardBits(v, step) };
+    writeHold = { id, step, site, url: String(url).slice(0, 500), why: unread && d0 === "allow" ? "What it sends can't be read in full here, so you see it first." : v.why, detail: preview, held: false, bits: cardBits(v, step), ...(sends ? { purchase: sends.id } : {}) };
     return { hold: id, step, done: (ok) => { if (writeHold && writeHold.id === id) { if (ok) writeHold.held = true; else writeHold = null; } } };
   };
   const reviewReplies = [];
@@ -8196,7 +8212,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (`hooked`: its own PreToolUse hooks ran at its group's start and let it go on. Round 5.)
     // (Nor, since round 6's follow-up 2, one set to Needs approval in Auto: it asks there too, as Claude Code's ask overrides
     // auto mode; nor, since follow-up 3, one a PreToolUse hook allowed: its allow does not skip that ask.)
-    const quietWith = (c, exact, hooked = false) => { const t = c.args !== null && mcpByName.get(c.name); return !!t && t.readOnly && !t.always && t.perm === "allow" && !(offered && denied.has(("Use " + t.label).slice(0, 300))) && !github && !(hooked ? false : exact ? preHooked(c, c.args || {}) : hookList.length) && !toolDenied(c.name) && !wholeRule(ownRules, "ask", c.name) && !pickedFor(picked.ask, c.name) && !(emailMark && refusedNow(c.name, c.args, emailMark)); };
+    const quietWith = (c, exact, hooked = false) => { const t = c.args !== null && mcpByName.get(c.name); return !!t && t.readOnly && !t.always && t.perm === "allow" && !(offered && kindLook(t, c.args)) && !(offered && denied.has(("Use " + t.label).slice(0, 300))) && !github && !(hooked ? false : exact ? preHooked(c, c.args || {}) : hookList.length) && !toolDenied(c.name) && !wholeRule(ownRules, "ask", c.name) && !pickedFor(picked.ask, c.name) && !(emailMark && refusedNow(c.name, c.args, emailMark)); };
     const quiet = (c) => quietWith(c, false);
     // (A connector's call, as its turn makes it below, or its group's start.)
     // (Through mcpCall: a connector's questions for the owner come as cards, also for a call started early. Round 3.)
@@ -8600,7 +8616,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       else convo.push({ role: "user", appNote: true, content: "(Note from Mate's app, not the owner: " + said.slice(15, -1) + ")" });
       for (const rest of calls.slice(from)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: one of your requests is waiting for the owner's OK" });
       emit({ type: "approval", id: w.id, step: w.step, site: w.site, url: w.url, why: w.why, ...(w.detail ? { detail: w.detail.slice(0, 1500) } : {}), request: true, ...(w.bits || {}) });
-      approvalRequest = { id: w.id, kind: "write", step: w.step, site: w.site, url: w.url, ...sureOf(w.bits) };
+      approvalRequest = { id: w.id, kind: "write", step: w.step, site: w.site, url: w.url, ...sureOf(w.bits), ...(w.purchase ? { purchase: w.purchase } : {}) };
       return end("done", { summary: lastSaid || "asked the owner's OK to send: " + w.step });
     };
     for (let i = back ? back.at : 0; i < calls.length; i++) {
@@ -8693,6 +8709,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       let sure = !offered || ahead.has(c.id) || c.rerun ? null : sureCall(c);
       // (Never for deleting holds for these too, where no row of their own says what to do: a command, a file emptied, a webhook.)
       if (sure && sure.forever && perms.delete === "deny" && (!its || ["bash", "powershell", "monitor", "write"].includes(c.name))) { its = PERMISSIONS.find((p) => p.key === "delete"); byRow = { mode: "deny", by: its }; }
+      if (sure && sure.money && perms.transfer === "deny") { its = PERMISSIONS.find((p) => p.key === "transfer"); byRow = { mode: "deny", by: its }; }
       else if (sure && !its) { its = TOOL_PERMISSIONS.find((p) => p.key === "t_resched"); byRow = { mode: "allow", by: its }; }
       if (sure && byRow.mode !== "deny") { const g = granted.findIndex((x) => x.endsWith(":" + callHash(c))); if (g >= 0) { granted.splice(g, 1); c.okd = true; sure = null; its = null; } }
       const side = its && byRow.mode !== "deny" ? sideRow(c, byRow.mode, !sure) : null; if (sure && !(side && side.mode === "deny") && byRow.mode !== "deny") byRow = { mode: "ask", by: its }; else if (side) { its = side.by; byRow = side; }
@@ -10161,14 +10178,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             else if (siteOn.mode === "handoff" && changes) v = { ...v, rule: "handoff", why: "Your setting for " + siteOn.host + " is to hand steps that change something there to you." };
             else if (siteOn.mode === "allow" && !v.rule) v = { ...v, rule: "allow" };
           }
-          const d = judged(v);
+          let d = judged(v);
           if (d === "deny") { no(notDone(v, step)); continue; }
+          // (Money sent to somebody: written down by the app from what the check read, never by Mate.)
+          if (isMoney(v) && !asHelper) { const s = await moneyStep(v, d, { site: where.site, step }); if (s.no) { no(s.no); continue; } d = s.d; v = s.v; placing = s.order; orderKind = placing ? "send" : ""; }
           // BUYING AND BOOKING (2026-12-25; gloopy-buying.mjs): the last button is pressed only for an order written down on Coder's
           // server, whose total the page still shows; marked as being placed right before it, so it is never pressed twice.
-          if (buying && !asHelper && d !== "handoff" && act.action !== "open" && act.action !== "back" && (["buy", "book"].includes(v.kind) || (g >= 0 && (await buying.wasAsked(where.site, step))))) {
+          if (buying && !asHelper && d !== "handoff" && act.action !== "open" && act.action !== "back" && !isMoney(v) && (["buy", "book"].includes(v.kind) || (g >= 0 && (await buying.wasAsked(where.site, step))))) {
             const o = await buying.check(where.site, v.kind);
             if (o.no) { no(o.no); continue; }
-            placing = o.order; orderKind = v.kind === "none" ? "" : v.kind;
+            placing = o.order; orderKind = placing.kind === "send" ? "send" : v.kind === "none" ? "" : v.kind;
           }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
@@ -10177,14 +10196,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             if (d === "ask") {
               const ord0 = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && placing.money ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.siteTool ? scrub(givenWords(act.input)) : about.sends ? formWords(about.fields) : "";
-              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && !isGone(v) && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v, step, where.site), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } } : {}) });
+              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && !isGone(v) && !isMoney(v) && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v, step, where.site), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord && !isMoney(v) ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } } : {}) });
               if (ans.end !== undefined) return ans.end;
               if (ans.no) { no(ans.no); continue; }
               // (The page is still the one the person said yes to: it may have changed while the card waited.)
               let still = null;
               try { still = await hub.describe(pageRef); } catch { still = null; }
               if (act.action !== "open" && act.action !== "back" && (!still || stepWords(act, still) !== step || still.host !== about.host)) { no("not done: the page changed while the owner was asked. Look at it again, and do the step again if it is still right."); continue; }
-              if (placing) { const o = await buying.check(where.site, v.kind); if (o.no) { no(o.no); continue; } }
+              if (placing && placing.kind !== "send") { const o = await buying.check(where.site, v.kind); if (o.no) { no(o.no); continue; } }
             }
           } else
           if (d === "handoff") { no("not done: this step is the owner's own to do (" + v.why + "). Use handoff to ask the owner to do it in your browser on " + (about.host || "the site") + " (say exactly what to do), or tell them what to do, and stop."); continue; }
@@ -10199,8 +10218,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             // store, the items, Ship to, Pay with, and the Total ... the pay button, which shows the total, or Cancel"): a
             // purchase on the site Gloopy filled a card in for carries that order.
             const ord = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null;
-            const order = placing && placing.money ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
-            if (placing) await buying.asked(placing.id, step);
+            const order = isMoney(v) ? null : placing && placing.money ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
+            if (placing && !isMoney(v)) await buying.asked(placing.id, step);
             emit({ type: "approval", id, step, site: where.site, url: where.url, why: v.why, ...cardBits(v, step, where.site), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}) });
             approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...sureOf(cardBits(v)), ...(order ? { order: order.total } : {}), ...(placing ? { purchase: placing.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
@@ -10217,7 +10236,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const landed = sites.length ? siteFor(sites, hostOf(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "")) : null;
         if (landed && landed.mode === "deny") { no("this led to " + landed.host + ", which the owner's settings say never to use (Sites: Never), so what it shows is kept from you. Go on from there only with back, or open another site; don't look for a copy of the page."); continue; }
         if (buying && !asHelper) buying.looked(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "");
-        if (placing) r = { ...r, text: String(r.text || "") + buying.PLACED };
+        if (placing) r = { ...r, text: String(r.text || "") + (placing.kind === "send" ? buying.SENT : buying.PLACED) };
         // (A sign-in code on a page of webmail is hidden, and so is the picture of that page.)
         { const at = (/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1] || "", t2 = at ? noCodes(String(r.text || ""), null, at) : r.text; if (t2 !== r.text) r = { ...r, text: t2, shot: "", thumb: "", picture: null }; }
         const did = scrub((/^Did: (.{1,300})$/m.exec(r.text) || [])[1] || "");
@@ -10289,6 +10308,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (v.usage) usage.push(v.usage);
           const d = judged(v);
           if (d === "deny") { no(notDone(v, step)); continue; }
+          if (isMoney(v)) { no("not done: sending money is done in your browser, not on the screen: open the site there."); continue; }
           // (An order's last button is pressed in the browser, where its total can be read and it is written down first.)
           if (buying && ["buy", "book"].includes(v.kind)) { no("not done: buying, paying and booking are done in your browser, not on the screen: open the shop's site there."); continue; }
           if (d === "handoff") { no("not done: this step is the owner's own to do (" + v.why + "). Tell them what to do; they can take the mouse and keyboard in Mate's computer. Then stop."); continue; }
@@ -10610,11 +10630,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             const r = await buying.done({ site: String(args.site || "") || at, paid, note, payWith: was && was.payWith ? was.payWith : "" });
             if (r.no) { no(r.no); continue; }
             const o = r.order, book = o.kind === "book", with_ = o.payWith || (was && sameShop(was.site, o.site) ? was.payWith : "") || "";
-            const words = paid ? (book ? "Booked: " : "Bought: ") + o.what + (o.total ? ", " + o.total : "") + " on " + o.site + (with_ ? " with " + with_ : "") : (book ? "Not booked on " : "Not paid on ") + o.site + (note ? ": " + note : "");
+            const sent = o.kind === "send", words = sent ? (paid ? "Sent: " : "Not sent: ") + o.what + (o.total ? ", " + o.total : "") + " on " + o.site + (!paid && note ? ": " + note : "") : paid ? (book ? "Booked: " : "Bought: ") + o.what + (o.total ? ", " + o.total : "") + " on " + o.site + (with_ ? " with " + with_ : "") : (book ? "Not booked on " : "Not paid on ") + o.site + (note ? ": " + note : "");
             emit({ type: "result", id: c.id, code: 0, output: words + (paid && note ? " (" + note + ")" : ""), label: words, receipt: true });
             emit({ type: "paid", id: "pd" + Math.random().toString(36).slice(2, 10), ok: paid, site: o.site, total: o.total || "", what: o.what, kind: o.kind, purchase: o.id, ...(with_ ? { payWith: with_ } : {}), ...(o.delivery ? { delivery: o.delivery } : {}), ...(o.cancel ? { cancel: o.cancel } : {}), ...(note ? { note } : {}) });
             if (deps.order && typeof deps.order.done === "function") deps.order.done();
-            reply("noted: the owner's chat now shows " + (paid ? "the receipt, and it is on their list of purchases" : "it was not " + (book ? "booked" : "paid")) + ". Tell them in a few words" + (paid && o.cancel && o.cancel !== "not shown" ? ", with the cancellation rule" : "") + ".");
+            reply("noted: the owner's chat now shows " + (paid ? "the receipt, and it is on their list of purchases" : "it was not " + (book ? "booked" : sent ? "sent" : "paid")) + ". Tell them in a few words" + (paid && o.cancel && o.cancel !== "not shown" ? ", with the cancellation rule" : "") + ".");
             continue;
           }
           const o = deps.order && typeof deps.order.get === "function" ? deps.order.get("") : null;
@@ -12762,6 +12782,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // change something asks, as Coder's own such tools do; a No, and a PermissionRequest hook's no, are taken as on every other
         // card.)
         const t = mcpByName.get(c.name);
+        let sending = null; // (Money it sends, written down: moneyStep.)
         // GLOOPY'S OWN CARD (owner, 2026-11-13: "make gloopy use the connectors"): for an agent with its own tools, a connector
         // tool set to Needs approval, or one its server asks about every time, waits for the owner's OK on Gloopy's card, as its
         // other steps that need one do, and the turn ends there. Allowed, Coder's Worker makes that one call with the owner's
@@ -12775,14 +12796,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // else. Looked at only while one of those rows is not on Always allow.
           let byPage = "", pageWhy = "", bits = null;
           if (kindLook(t, c.args)) {
-            const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, description: t.description, args: c.args } });
+            let v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, description: t.description, args: c.args } });
             if (v.usage) usage.push(v.usage);
             const g = granted.indexOf(step);
-            byPage = g >= 0 ? "allow" : judged(v); pageWhy = v.why; if (g < 0 && isGone(v)) bits = cardBits(v, step);
+            byPage = g >= 0 && !isMoney(v) ? "allow" : judged(v); pageWhy = v.why;
+            if (isMoney(v) && !asHelper) { const s = await moneyStep(v, byPage, { app: plain(t.label).split(":")[0].trim(), step }); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } byPage = s.d; v = s.v; sending = s.order; }
+            if (g < 0 && isGone(v) || (isMoney(v) && (byPage === "ask" || t.perm === "ask" || t.always))) bits = cardBits(v, step);
             // (One that asks by its own row: only a Never of its kind counts beside that.)
             if (byPage !== "deny" && (t.perm === "ask" || t.always)) byPage = "";
             if (byPage === "deny") { const m = notDone(v, step); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
-            if (asHelper && (byPage === "ask" || byPage === "handoff")) { const m = "not done: this needs the owner's OK (" + v.why + "), and a helper can't ask. Say in your answer what is needed, so Mate can do it."; emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+            if (asHelper && (byPage === "ask" || byPage === "handoff" || isMoney(v))) { const m = "not done: this needs the owner's OK (" + v.why + "), and a helper can't ask. Say in your answer what is needed, so Mate can do it."; emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
           }
           if (t.perm === "ask" || t.always || byPage === "ask" || byPage === "handoff") {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
@@ -12793,18 +12816,20 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : bits ? SURE_WHY[bits.sure.kind] : byPage ? "their Permissions page says to ask first" : "they set this connector tool to Needs approval") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
             emit({ type: "approval", id, step, site: app, url: "", why: t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : "You set this connector tool to Needs approval.", detail: scrub(JSON.stringify(args, null, 2)).slice(0, 1500), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(bits || {}) });
-            approvalRequest = { id, kind: "connector", step, site: app, url: "", connector: { tool: c.name, args, ...(t.always || byPage || bits ? { every: true } : {}) }, ...sureOf(bits) };
+            approvalRequest = { id, kind: "connector", step, site: app, url: "", connector: { tool: c.name, args, ...(t.always || byPage || bits ? { every: true } : {}) }, ...sureOf(bits), ...(sending ? { purchase: sending.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner to allow: " + step });
           }
         }
         // (THE SAME ON THE PERSON'S OWN COMPUTER, where the card waits in the turn: Never for that kind of step refuses it, Ask is its card.)
         let hereWhy = "", herePerm = "", hereSure = null;
         if (localGloopy && !subagent && kindLook(t, c.args)) {
-          const step = ("Use " + t.label).slice(0, 300), v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, description: t.description, args: c.args } });
+          const step = ("Use " + t.label).slice(0, 300); let v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, description: t.description, args: c.args } });
           if (v.usage) usage.push(v.usage);
-          const d = judged(v);
+          let d = judged(v);
+          if (isMoney(v)) { const s = await moneyStep(v, d, { app: plain(t.label).split(":")[0].trim(), step }); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } d = s.d; v = s.v; sending = s.order; }
           if (d === "deny") { const m = notDone(v, step); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
           if (isGone(v)) { hereSure = cardBits(v, step).sure; hereWhy = v.why || SURE_WHY.delete; }
+          else if (isMoney(v) && (d === "ask" || t.perm === "ask" || t.always)) { hereSure = cardBits(v, step).sure; hereWhy = v.why || SURE_WHY.money; }
           else if ((d === "ask" || d === "handoff") && t.perm !== "ask" && !t.always) { hereWhy = v.why || PAGE_ASKS; if (!v.rule && perms[v.kind] === "ask") herePerm = v.kind; }
         }
         // A tool its server marks "anthropic/requiresUserInteraction" asks every time, in every mode (Claude Code: allow
@@ -12875,6 +12900,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
         }
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });
+        if (sending) { const p = await buying.place(sending.id, "send"); if (p.no) { emit({ type: "result", id: c.id, code: 1, output: p.no }); reply(p.no); continue; } }
         let r;
         // (Gloopy's started with its round, Coder's at its group's start, coder-parallel.mjs; else now: mcpRun, above.)
         const running = mcpEarly.get(c.id) || early.take(c.id, "mcp\n" + JSON.stringify(c.args)).then((x) => x || mcpRun(c));
@@ -12901,6 +12927,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           continue;
         }
         r = later.x;
+        if (sending) await buying.sent(sending.id, !(r && r.isError));
         if (offered && !helperRun && r && r.isError && r.text === INTERRUPTED && (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look before doing it again"); }
         // (Its content blocks for the PostToolUse hooks, Coder's own chats: mcpBlocks.)
         if (!offered) { const blocks = mcpBlocks(r, scrub); if (blocks) toolFacts.set(c.id, blocks); }

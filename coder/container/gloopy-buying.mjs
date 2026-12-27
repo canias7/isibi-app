@@ -68,6 +68,19 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       }
       return r.ok ? { order: r.order } : { no: "not done: " + String(r.error || "the order could not be written down") + (r.unsure || r.twice || r.limit ? "" : ".") };
     },
+    /**
+     * MONEY SENT TO SOMEBODY (2026-12-27; gloopy-money.mjs), written down as an order is, so the limits count it and it is never sent twice by
+     * itself → { order, twice? } | { no }. `money`: { to, amount, from } as the check read them; `app`: the service, where there is no site.
+     */
+    async send({ site, app = "", money, step = "" }) {
+      const m = money || {}, where = site || String(app || "app").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app";
+      const r = await said({ op: "start", site: where, shop: app, kind: "send", total: m.amount ? parseMoney(m.amount) : null, what: "To " + (m.to || "somebody") + (m.amount && !parseMoney(m.amount) ? " (" + m.amount + ")" : ""), delivery: "", cancellation: "", byOwner });
+      if (!r.ok) return { no: "not done: " + String(r.error || "the transfer could not be written down, so nothing was sent") + (r.unsure || r.limit ? "" : ".") };
+      if (step) await said({ op: "asked", id: r.order.id, step });
+      return { order: r.order, ...(r.twice ? { twice: r.twice } : {}) };
+    },
+    /** How money sent another way than on a page went, by the service's own answer. */
+    async sent(id, paid, note = "") { const d = await said({ op: "done", id, paid, note, looked: true }); return d.ok ? d.order : null; },
     /** Before the last button (or the card that asks about it): the order is written down here and its total is still the page's. */
     async check(site, kind) {
       const r = await said({ op: "open", site });
@@ -75,6 +88,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       const o = r.order, book = kind === "book";
       if (!o) return { no: "not done: " + (book ? "write the booking down first: use pay with kind book, what it is (reason), delivery (its date and time) and cancellation (its rule), and the total if it costs something" : "write the order down first: use pay with the total, the items, delivery and the cancellation rule (and the card's fields, when the page has them)") + ". Then do this step again." };
       if (o.status === "placing") return { no: "not done: this order's last button was already pressed " + (o.minutes ? o.minutes + " minutes ago" : "just now") + " (" + o.what + (o.total ? ", " + o.total : "") + "). Never press it twice: look for the confirmation (this page, the shop's order history, or the owner's email), then use pay with result." };
+      if (o.kind === "send") return ["buy", "book"].includes(kind) ? { no: "not done: write the order down first: use pay with the total, the items, delivery and the cancellation rule." } : { order: o };
       if (!book && !o.money) return { no: "not done: this step pays, and the order has no total: use pay again with the total." };
       if (o.money) { const bad = totalTrouble(await pageText(), o.money); if (bad) return { no: "not done: " + bad + ". Use pay again with the total the page shows now, then do this step again." }; }
       return { order: o };
@@ -84,6 +98,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
     async wasAsked(site, step) { const r = await said({ op: "open", site }); return !!(r.order && r.order.asked && r.order.asked === String(step).replace(/\s+/g, " ").trim().slice(0, 500)); },
     async place(id, kind) { const r = await said({ op: "place", id, kind }); seen.clear(); if (r.ok) mine.add(id); return r.ok ? {} : { no: "not done: " + r.error + (r.limit ? "" : ".") }; },
     PLACED: "\n\n(This pressed the order's last button. Look whether the page confirms it, then use pay with result now. Never press it again: if it is not clear, look at the shop's order history first.)",
+    SENT: "\n\n(This sent the money. Look whether the page confirms it, then use pay with result now. Never press it again: if it is not clear, look at the account's activity first.)",
     UNSURE: " (This was the order's last button: it isn't known whether it went through. Never press it again: look at the page and the shop's order history first, then use pay with result.)",
     /** After it: paid or not, by the page → { order } | { no }. */
     async done({ site, paid, note, payWith }) {

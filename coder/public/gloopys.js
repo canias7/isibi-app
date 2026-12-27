@@ -496,7 +496,7 @@
     // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
     const STEP = { allow: 0, ask: 1, deny: 2 }; // (in a team a choice can be stricter than its owner's, never looser: 2026-12-25)
     const PERM_CARDS = [
-      ['money', 'card', 'Money and bookings', ['buy', 'book', 'delete', 't_finder', 't_options']],
+      ['money', 'card', 'Money and bookings', ['buy', 'transfer', 'book', 'delete', 't_finder', 't_options']],
       ['messages', 'chat', 'Messages and posts', ['send', 't_call', 'post', 't_meet']],
       ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share', 't_vault', 't_keys']],
       ['web', 'globe', 'Web and browser', ['t_browser', 't_search', 't_upload', 't_fetch', 't_download', 't_hand']],

@@ -23,7 +23,7 @@ export function foreverCard({ gone = "", maybe = false, step = "", site = "" }) 
   };
 }
 /** What Mate is told of such a card. */
-export const SURE_WHY = Object.freeze({ delete: "deleting something for good always asks", install: "installing a program from a place that isn't known always asks" });
+export const SURE_WHY = Object.freeze({ delete: "deleting something for good always asks", install: "installing a program from a place that isn't known always asks", money: "sending money asks" });
 
 // ── COMMANDS ──
 // Outside services by their own programs: none of these has a trash. [the words of the command, what goes]
