@@ -11,9 +11,8 @@ const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8").re
 const REPO = "ana/shop";
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 
-test("TF6 the words: the page, the Permissions page and the guide say teammates count and use the owner's Grok", () => {
+test("TF6 the words: the tool's own words and the guide say teammates count and use the owner's Grok", () => {
   assert.equal(FIXES_PER_HOUR, 6);
-  assert.match(read("public/coder.js"), /by you or by teammates who can push to the repository, are fixed on the pull request’s branch\. Teammates’ comments use your Grok too: at most 6 fixes an hour/);
   assert.match(read("container/coder-toolchoices.mjs"), /Teammates' comments start work on your account too\. At most 6 an hour/);
   assert.match(read("public/docs.html"), /It answers review comments by you, and by teammates who can push to the project\./);
 });

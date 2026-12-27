@@ -142,27 +142,22 @@ test("CT4 a server that lists its tools before sign-in: it connects at once, a t
   assert.equal(c.signIn, undefined);
 });
 
-test("CT5 the page's code: Discover by company, search, group chips, a card's parts to tick, logos on every row", () => {
+test("CT5 the page's code: Discover by company, logos on every row, no Coming later", () => {
   const js = read("public/coder.js"), css = read("public/coder.css");
-  assert.match(js, /const dCards = \(\) => \{/);
-  assert.match(js, /hay: \(c\.co \+ ' ' \+ c\.group \+ ' ' \+ c\.parts\.map\(\(k\) => k\.name \+ ' ' \+ \(k\.part \|\| ''\) \+ ' ' \+ k\.about\)\.join\(' '\)\)\.toLowerCase\(\)/);
-  assert.match(js, /const dTicks = \(c\) => \{ if \(!st\.ticks\[c\.co\]\) st\.ticks\[c\.co\] = new Set\(\[c\.main\.url\]\);/, "the main part ticked by default");
-  assert.match(js, /JSON\.stringify\(\{ name: k\.name, url: k\.url, later: true \}\)/, "the other parts wait for their sign-in");
-  for (const call of ["cxBadge(c.name, c.logo, c.custom)", "cxBadge(name, c ? c.logo : k.logo, c && c.custom)", "cxBadge(c.co, c.logo)"]) assert.ok(js.includes(call), call);
-  assert.match(css, /\.cx-chips \{ display: flex; gap: 6px; overflow-x: auto;/);
+  for (const f of ["mate-connectors.js", "coder-connectors.js"]) assert.doesNotMatch(read("public/" + f), /Coming later/);
   assert.match(css, /@media \(--gf-dark\) \{ \.cx-badge\.cx-logo \{ background: #efefef;/, "dark: a logo keeps a light tile");
   assert.match(read("public/docs.html"), /Each company is one connector: Cloudflare, for example, is its whole account through one server\./);
   // No "Coming later" section (owner, 2026-12-15): the page neither reads a later list nor draws one.
-  assert.doesNotMatch(js, /Coming later|cx-soon|r\.data\.later/);
+  assert.doesNotMatch(js, /Coming later|cx-soon/);
   assert.doesNotMatch(css, /cx-soon/);
   assert.doesNotMatch(read("public/docs.html"), /Coming later/i);
 });
 
-test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare card connected, a phone", { skip: !chromium && "playwright not installed" }, async () => {
+test("CT6 page in Chromium: Discover's one list from A to Z, search, Cloudflare connected, a phone", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   const SHOT = process.env.CAT_SHOT || "";
   try {
-    const ORIGIN = "https://gofarther.test", at = Date.now(), CF = ".cx [data-act='connect'][data-name='Cloudflare']";
+    const ORIGIN = "https://gofarther.test", at = Date.now(), CF = ".mcx [data-cx='connect'][aria-label='Connect Cloudflare']";
     const posts = [];
     let conns = [connectorOut({ id: "cn", name: "Neon", url: "https://mcp.neon.tech/mcp", status: "ok", tools: [] })];
     const api = (m, p, body) => {
@@ -192,58 +187,51 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
       // (A phone's width opens on the list of chats, with + for a new one, 2026-12-25.)
       await page.waitForSelector(W <= 760 ? "#cdMenu" : "#cdSideNew", { timeout: 15000 });
       await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-      await page.waitForSelector(".cx [data-tab='discover']");
-      await page.click(".cx [data-tab='discover']");
-      await page.waitForSelector("#cxQ");
+      await page.waitForSelector(".mcx [data-cx-tab='discover']");
+      await page.click(".mcx [data-cx-tab='discover']");
+      await page.waitForSelector(".mcx .cx-search input");
       return { ctx, page, errors, outside };
     };
     const { ctx, page, errors, outside } = await open(1280, 900);
     const shot = async (n, p = page) => { if (SHOT) await p.screenshot({ path: path.join(SHOT, n) }); };
-    // One row per card (a company, or each of Pipeboard's four ad networks), less the one already added (Neon); every logo
+    // One row per card (a company, or each of Pipeboard's four ad networks), the one already added (Neon) saying so; every logo
     // row's image loads.
     const companies = new Set(CATALOG.map((k) => cardKeyOf(k)));
-    assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head)").count(), companies.size - 1);
+    assert.equal(await page.locator(".mcx-row:not(.mcx-head)").count(), companies.size);
     assert.equal(await page.locator(".cx-group-h:has-text('Coming later')").count(), 0, "no Coming later section");
-    assert.equal(await page.locator(".cx-row:has-text('Neon') [data-act='connect']").count(), 0, "added: gone from Discover");
+    assert.equal(await page.locator(".mcx-row:has-text('Neon') [data-act='connect']").count(), 0, "added: gone from Discover");
     assert.equal(await page.locator(CF).count(), 1, "Cloudflare is one card");
     assert.equal(await page.locator(".cx-nparts, [data-card]").count(), 0, "no card has parts");
-    assert.equal(await page.locator(".cx-row:has(" + CF.slice(4) + ") img").getAttribute("src"), "/logos/cloudflare.svg");
-    await page.waitForFunction(() => [...document.querySelectorAll(".cx-table .cx-row img")].slice(0, 30).every((i) => i.complete && i.naturalWidth > 0));
-    assert.equal(await page.locator(".cx-chip.on").innerText(), "All " + (companies.size - 1));
+    assert.equal(await page.locator(".mcx-row:has(" + CF.slice(5) + ") img").getAttribute("src"), "/logos/cloudflare.svg");
+    await page.waitForFunction(() => [...document.querySelectorAll(".mcx-row img")].slice(0, 30).every((i) => i.complete && i.naturalWidth > 0));
     await shot("01-discover-top.png");
     // Search: name, group or what it does.
-    await page.fill("#cxQ", "error");
-    await page.waitForFunction(() => document.querySelectorAll(".cx-table .cx-row:not(.cx-head)").length < 30);
-    const found = await page.locator(".cx-table .cx-row:not(.cx-head) .cx-name > span > span:first-child").allInnerTexts();
+    await page.fill(".mcx .cx-search input", "error");
+    await page.waitForFunction(() => document.querySelectorAll(".mcx-row:not(.mcx-head)").length < 30);
+    const found = await page.locator(".mcx-row:not(.mcx-head) .mcx-n > span:last-child").evaluateAll((l) => l.map((e) => e.firstChild.textContent));
     assert.ok(found.some((t) => /^Sentry/.test(t)), found.join(","));
-    assert.ok(await page.evaluate(() => document.activeElement.id === "cxQ"), "the search box keeps the cursor");
+    assert.ok(await page.evaluate(() => document.activeElement.matches(".mcx .cx-search input")), "the search box keeps the cursor");
     await shot("02-search-error.png");
-    await page.fill("#cxQ", "");
-    // A group: only its cards, its count on the chip.
-    await page.click(".cx-chip[data-grp='Payments']");
-    const heads = await page.locator(".cx-group-h").allInnerTexts();
-    assert.deepEqual(heads.map((h) => h.replace(/\s+\d+$/, "").toLowerCase()), ["payments"], "only the group's own cards");
-    assert.ok(!(await page.locator(".cx-table").innerText()).includes("Square"), "a removed one is not shown");
-    assert.ok((await page.locator(".cx-table .cx-row:not(.cx-head) .cx-name").allInnerTexts()).some((t) => /^Stripe/.test(t)));
-    assert.ok(await page.evaluate(() => { const c = document.querySelector(".cx-chip.on"), r = document.querySelector(".cx-chips").getBoundingClientRect(), b = c.getBoundingClientRect(); return c.dataset.grp === "Payments" && b.left >= r.left && b.right <= r.right; }), "the picked chip is in view");
-    await shot("03-group-payments.png");
-    await page.click(".cx-chip[data-grp='']");
+    await page.fill(".mcx .cx-search input", "");
+    // One list, from A to Z, with no groups (2026-12-27).
+    const all = await page.locator(".mcx-row:not(.mcx-head) .mcx-n > span:last-child").evaluateAll((l) => l.map((e) => e.firstChild.textContent));
+    assert.deepEqual(all, [...all].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })));
+    assert.equal(await page.locator(".mcx .cx-chip, .mcx .cx-group-h").count(), 0); assert.ok(!all.includes("Square"), "a removed one is not shown"); assert.ok(all.includes("Stripe"));
     // The Cloudflare card: Connect adds Cloudflare at once, no parts to pick.
     await page.click(CF);
-    await page.waitForFunction(() => /Cloudflare is connected/.test(document.querySelector(".cx").textContent));
+    await page.waitForFunction(() => /Cloudflare is connected/.test(document.querySelector(".mcx").textContent));
     assert.equal(await page.locator(".cx-partbox").count(), 0);
     const added = posts.filter((x) => x[0] === "/api/coder/connectors").map((x) => JSON.parse(x[1]));
     assert.deepEqual(added, [{ name: "Cloudflare", url: "https://mcp.cloudflare.com/mcp" }]);
     // Yours: it, with the Cloudflare logo.
-    assert.equal(await page.locator(".cx-row[data-row] img[src='/logos/cloudflare.svg']").count(), 1);
+    assert.equal(await page.locator(".mcx-row[data-row] img[src='/logos/cloudflare.svg']").count(), 1);
     await shot("05-yours-after.png");
     assert.deepEqual(errors, []);
     assert.deepEqual(outside, [], "no logo fetched from anywhere else");
     await ctx.close();
-    // A phone: the chips scroll sideways, the page does not.
+    // A phone: the page does not scroll sideways.
     const ph = await open(390, 844);
     assert.ok(await ph.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways page scroll");
-    assert.ok(await ph.page.evaluate(() => { const c = document.querySelector(".cx-chips"); return c.scrollWidth > c.clientWidth; }));
     await shot("06-phone.png", ph.page);
     assert.deepEqual(ph.errors, []);
     await ph.ctx.close();

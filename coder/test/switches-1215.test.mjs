@@ -198,8 +198,9 @@ test("SW2 code: the settings' on/off rows use the shared switch: the Permissions
   assert.match(js, /<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll"/);
   assert.doesNotMatch(js, /cdTlHookCheck/);
   assert.match(js, /const sw = \(type, attrs, on, off, title, text\) => '<label class="cd-notify-sw"><input type="' \+ type \+ '" ' \+ \(type === 'checkbox' \? 'class="cd-switch" role="switch" ' : ''\)/);
-  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetStop", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "cxAllOff", "gsCardDefault", "gsCardForget", "cdLscDone", "cdLscWt", "cdSetAwake"])
+  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetStop", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "gsCardDefault", "gsCardForget", "cdLscDone", "cdLscWt", "cdSetAwake"])
     assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"'), id);
+  for (const f of ["mate-connectors.js", "coder-connectors.js"]) assert.match(readFileSync(PUB + f, "utf8"), /<input type="checkbox" class="cd-switch" role="switch" data-cx-/, f);
   for (const k of ["enabled", "autoSubmit", "live"]) assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" data-voice-set="' + k + '"'));
   assert.match(js, /const row = \(id, on, title, text\) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="'/);
   assert.match(pl, /'<input type="checkbox" class="cd-switch" role="switch" name="'/);
@@ -274,12 +275,12 @@ test("SW3 page: Permissions (Special permissions), the Sandbox page (Overrides, 
     await p.keyboard.press("Escape");
     // Connectors: Turn off all connectors.
     await p.click("#cdSidePlugins");
-    await p.click('[data-hub-tab="connectors"]');
-    await p.waitForSelector("#cxAllOff", { timeout: 15000 });
+    await p.click('[data-mks-top="connectors"]');
+    await p.waitForSelector("[data-cx-all]", { timeout: 15000 });
     allSwitches(await looks(p, ".cx-alloff"), "Connectors");
     await p.click(".cx-alloff b");
-    assert.equal(await p.isChecked("#cxAllOff"), true);
-    await p.locator("#cxAllOff").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    assert.equal(await p.isChecked("[data-cx-all]"), true);
+    await p.locator("[data-cx-all]").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shot(p, "05-connectors-all-off.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

@@ -142,56 +142,44 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
 }
 const openConnectors = async (page) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-  await page.waitForSelector(".cx .cx-table");
+  await page.waitForSelector(".mcx-row[data-row]");
 };
 const skip = !chromium && "playwright not installed";
 
-test("GH5 page: the GitHub row (Web, Connected as ana), its panel, a choice saved and still there after a reload", { skip }, async () => {
+test("GH5 page: the GitHub row (Web, Connected), its panel, a choice saved and still there after a reload", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const store = { choices: { "auto-fix": "deny" }, posts: [] };
     const { page, errors, go } = await open(browser, store);
     await openConnectors(page);
-    const row = page.locator('.cx-row[data-row="github"]');
-    await row.waitFor();
-    assert.match(await row.textContent(), /GitHub/);
-    assert.equal((await row.locator(".cx-tcol").textContent()).trim(), "Web", "Web since 2026-12-14 (was Built in)");
-    assert.equal((await row.locator(".cx-conn").textContent()).trim(), "Connected");
-    assert.match(await row.locator(".cx-ghstat").textContent(), /as ana/);
+    const row = page.locator('.mcx-row[data-row="github"]');
+    await row.locator(".is-ok").waitFor();
+    assert.deepEqual(await row.evaluate((r) => [...r.children].map((c) => c.textContent)), ["GitHub", "Web", "Connected", "Manage"], "Connected, with no name (2026-12-27)");
     assert.equal(await row.locator("svg path").count(), 1, "the GitHub mark");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "1-connectors-list.png") });
-    await row.click();
-    await page.waitForSelector(".cx-ghtools .cd-tl-row");
-    const rows = page.locator(".cx-ghtools .cd-tl-row");
-    assert.equal(await rows.count(), 8);
-    assert.deepEqual(await page.$$eval(".cx-ghcode", (x) => x.map((y) => y.textContent)), ["github · push_branch", "github · pull_request", "github · pr_read", "github · pr_comments", "github · reply_review", "github · auto_fix", "github · review", "github · pull"]);
-    assert.equal(await page.locator(".cx-ghtools .cd-tl-def").count(), 0, "no (default) label: every row shows plainly what it does, 2026-11-28");
-    assert.equal(await page.$eval('[data-ghtool="github:auto_fix"] select', (s) => s.options[s.selectedIndex].text), "Never");
-    assert.equal(await page.$eval('[data-ghtool="github:push_branch"] select', (s) => s.options[s.selectedIndex].text), "Ask");
-    assert.equal(await page.$eval('[data-ghtool="github:pr_read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
-    // The "!" explains the tool on hover.
-    await page.hover('[data-ghtool="github:pr_read"] .cd-ti');
-    assert.ok(await page.isVisible('[data-ghtool="github:pr_read"] .cd-ti-tip'));
-    await page.mouse.move(5, 5);
-    assert.ok(await page.isVisible('.cx-ghpanel [data-act="ghoff"]'), "Disconnect");
+    await row.locator("button").click();
+    await page.waitForSelector(".mcx-m li");
+    const now = (id) => page.locator('[data-cx-tool="github:' + id + '"] input:checked').getAttribute("value"), titles = (g) => page.$$eval('section[data-g="' + g + '"] li', (l) => l.map((e) => e.querySelector(".mcx-tn").textContent.replace(/i$/, "").trim()));
+    assert.deepEqual([await titles("read"), await titles("write")], [["Read pull request", "Code review"], ["Push branch", "Create or update pull request", "Post review comments", "Reply to a review comment", "Auto-fix", "Pull from GitHub"]]);
+    assert.deepEqual([await now("auto_fix"), await now("push_branch"), await now("pr_read")], ["deny", "ask", "allow"]);
+    assert.ok(await page.isVisible('.mcx-m [data-cx="disconnect"]'), "Disconnect");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "2-github-panel.png"), fullPage: true });
     // Saving a choice: Always allow for push_branch.
-    await page.selectOption('[data-ghtool="github:push_branch"] select', "allow");
-    await page.waitForFunction(() => document.querySelector('[data-ghtool="github:push_branch"] .cd-tl-pick.is-allow'));
+    await page.locator('[data-cx-tool="github:push_branch"] input[value="allow"]').evaluate((e) => e.click());
+    for (let i = 0; i < 100 && !store.posts.length; i++) await page.waitForTimeout(50);
     assert.deepEqual(store.posts.at(-1), { id: "github:push_branch", value: "allow" });
     assert.equal(store.choices["github:push_branch"], "allow");
     // After a reload, still there.
     await go();
     await openConnectors(page);
-    await page.click('.cx-row[data-row="github"]');
-    await page.waitForSelector(".cx-ghtools .cd-tl-row");
-    assert.equal(await page.$eval('[data-ghtool="github:push_branch"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
-    assert.equal(await page.$('[data-ghtool="github:push_branch"] option[value="default"]'), null, "no Reset: three plain choices");
+    await page.click('.mcx-row[data-row="github"] button');
+    await page.waitForSelector(".mcx-m li");
+    assert.equal(await now("push_branch"), "allow");
     // Disconnect: through GitHub's own sign-in flow, which asks first.
-    await page.click('.cx-ghpanel [data-act="ghoff"]');
-    await page.waitForSelector(".cd-sure-box");
-    await page.locator(".cd-sure-box button", { hasText: "Disconnect" }).last().click();
-    await page.waitForFunction(() => !document.querySelector('.cx-row[data-row="github"]') && !document.querySelector(".cx-ghpanel"));
+    await page.click('.mcx-m [data-cx="disconnect"]');
+    assert.equal((await page.innerText('[role="alertdialog"]')).replace(/\s+/g, " ").trim(), "Disconnect GitHub? Coder won’t be able to use it anymore. Nothing in your GitHub is deleted. You can connect it again later. Cancel Disconnect");
+    await page.click('[role="alertdialog"] [data-yes]');
+    await page.waitForSelector('.mcx-row[data-row="github"] [data-cx="sign"]');
     assert.equal(store.gh, false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -202,10 +190,10 @@ test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitH
   try {
     let { page, errors } = await open(browser, { choices: {}, posts: [] }, { dark: true });
     await openConnectors(page);
-    await page.click('.cx-row[data-row="github"]');
-    await page.waitForSelector(".cx-ghtools .cd-tl-row");
-    const bg = await page.evaluate(([s_, a_]) => ((x) => getComputedStyle(x).backgroundColor)(document.querySelector(s_), a_), [".cx-ghtools", null]);
-    assert.notEqual(bg, "rgb(255, 255, 255)", "dark card");
+    await page.click('.mcx-row[data-row="github"] button');
+    await page.waitForSelector(".mcx-m li");
+    const bg = await page.evaluate(([s_, a_]) => ((x) => getComputedStyle(x).backgroundColor)(document.querySelector(s_), a_), [".cd-page, .mks-page", null]);
+    assert.notEqual(bg, "rgb(255, 255, 255)", "dark");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "3-github-panel-dark.png"), fullPage: true });
     assert.deepEqual(errors, []);
     ({ page, errors } = await open(browser, { choices: {}, posts: [] }));

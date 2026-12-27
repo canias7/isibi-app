@@ -63,7 +63,7 @@ test("OA3 a part added before keeps its company's logo; an unknown address has n
 test("OA4 page in Chromium: Discover shows one Cloudflare card, no parts on any card, Connect adds it at once", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    const ORIGIN = "https://gofarther.test", at = Date.now(), CF = ".cx [data-act='connect'][data-name='Cloudflare']";
+    const ORIGIN = "https://gofarther.test", at = Date.now(), CF = ".mcx [data-cx='connect'][aria-label='Connect Cloudflare']";
     const posts = [];
     let conns = [];
     const api = (m, p, body) => {
@@ -91,22 +91,21 @@ test("OA4 page in Chromium: Discover shows one Cloudflare card, no parts on any 
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#cdSideNew", { timeout: 15000 });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-    await page.waitForSelector(".cx [data-tab='discover']");
-    await page.click(".cx [data-tab='discover']");
+    await page.waitForSelector(".mcx [data-cx-tab='discover']");
+    await page.click(".mcx [data-cx-tab='discover']");
     await page.waitForSelector(CF);
     // One row per company, none with a parts count or a parts box.
-    assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head)").count(), 226);
-    assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head):has-text('Cloudflare')").count(), 1, "one Cloudflare card");
+    assert.equal(await page.locator(".mcx-row:not(.mcx-head)").count(), 226);
+    assert.equal(await page.locator(".mcx-row:not(.mcx-head):has-text('Cloudflare')").count(), 1, "one Cloudflare card");
     assert.equal(await page.locator(".cx-nparts, [data-card], [data-act='card'], .cx-partbox").count(), 0, "no parts anywhere");
-    assert.ok(!/\d+ parts/.test(await page.locator(".cx-table").innerText()));
-    assert.equal(await page.locator(".cx-chip.on").innerText(), "All 226");
+    assert.ok(!/\d+ parts/.test(await page.locator(".mcx").innerText()));
     // Search "cloudflare": the one card.
-    await page.fill("#cxQ", "cloudflare");
-    await page.waitForFunction(() => document.querySelectorAll(".cx-table .cx-row:not(.cx-head)").length < 5);
-    assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head)").count(), 1);
+    await page.fill(".mcx .cx-search input", "cloudflare");
+    await page.waitForFunction(() => document.querySelectorAll(".mcx-row:not(.mcx-head)").length < 5);
+    assert.equal(await page.locator(".mcx-row:not(.mcx-head)").count(), 1);
     // Connect: added straight away, no list of switches.
     await page.click(CF);
-    await page.waitForFunction(() => /Cloudflare is connected/.test(document.querySelector(".cx").textContent));
+    await page.waitForFunction(() => /Cloudflare is connected/.test(document.querySelector(".mcx").textContent));
     assert.deepEqual(posts.filter((x) => x[0] === "/api/coder/connectors").map((x) => JSON.parse(x[1])), [{ name: "Cloudflare", url: "https://mcp.cloudflare.com/mcp" }]);
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -135,7 +134,7 @@ test("OA5 Pipeboard: four separate connectors, one per ad network, each its own 
 test("OA6 page in Chromium: Discover shows Pipeboard's four ad networks as four cards with its logo, Connect adds one at once", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    const ORIGIN = "https://gofarther.test", at = Date.now(), G = ".cx [data-act='connect'][data-name='Google Ads (Pipeboard)']";
+    const ORIGIN = "https://gofarther.test", at = Date.now(), G = ".mcx [data-cx='connect'][aria-label='Connect Google Ads (Pipeboard)']";
     const posts = [];
     let conns = [];
     const api = (m, p, body) => {
@@ -163,23 +162,23 @@ test("OA6 page in Chromium: Discover shows Pipeboard's four ad networks as four 
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#cdSideNew", { timeout: 15000 });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-    await page.waitForSelector(".cx [data-tab='discover']");
-    await page.click(".cx [data-tab='discover']");
+    await page.waitForSelector(".mcx [data-cx-tab='discover']");
+    await page.click(".mcx [data-cx-tab='discover']");
     await page.waitForSelector(G);
-    await page.fill("#cxQ", "pipeboard");
-    await page.waitForFunction(() => document.querySelectorAll(".cx-table .cx-row:not(.cx-head)").length === 4);
-    const names = await page.locator(".cx-table .cx-row:not(.cx-head) .cx-name > span > span:first-child").allInnerTexts();
-    assert.deepEqual(names.map((t) => t.trim()), ["Meta Ads (Pipeboard)", "Google Ads (Pipeboard)", "Snapchat Ads (Pipeboard)", "TikTok Ads (Pipeboard)"]);
-    const srcs = await page.locator(".cx-table .cx-row:not(.cx-head) img").evaluateAll((xs) => xs.map((i) => i.getAttribute("src")));
+    await page.fill(".mcx .cx-search input", "pipeboard");
+    await page.waitForFunction(() => document.querySelectorAll(".mcx-row:not(.mcx-head)").length === 4);
+    const names = await page.locator(".mcx-row:not(.mcx-head) .mcx-n > span:last-child").evaluateAll((l) => l.map((e) => e.firstChild.textContent));
+    assert.deepEqual(names.map((t) => t.trim()), ["Google Ads (Pipeboard)", "Meta Ads (Pipeboard)", "Snapchat Ads (Pipeboard)", "TikTok Ads (Pipeboard)"], "from A to Z");
+    const srcs = await page.locator(".mcx-row:not(.mcx-head) img").evaluateAll((xs) => xs.map((i) => i.getAttribute("src")));
     assert.deepEqual(srcs, Array(4).fill("/logos/pipeboard.png"));
     assert.equal(await page.locator(".cx-nparts, [data-card], [data-act='card'], .cx-partbox").count(), 0, "no parts lists");
     await page.click(G);
-    await page.waitForFunction(() => /Google Ads \(Pipeboard\) is connected/.test(document.querySelector(".cx").textContent));
+    await page.waitForFunction(() => /Google Ads \(Pipeboard\) is connected/.test(document.querySelector(".mcx").textContent));
     assert.deepEqual(posts.filter((x) => x[0] === "/api/coder/connectors").map((x) => JSON.parse(x[1])), [{ name: "Google Ads (Pipeboard)", url: "https://google-ads.mcp.pipeboard.co/" }]);
-    // The other three stay on Discover.
-    await page.click(".cx [data-tab='discover']");
-    await page.fill("#cxQ", "pipeboard");
-    await page.waitForFunction(() => document.querySelectorAll(".cx-table .cx-row:not(.cx-head)").length === 3);
+    // The four stay on Discover: the added one says so, the other three can be added.
+    await page.click(".mcx [data-cx-tab='discover']");
+    await page.fill(".mcx .cx-search input", "pipeboard");
+    await page.waitForFunction(() => document.querySelectorAll(".mcx-row:not(.mcx-head)").length === 4 && document.querySelectorAll(".mcx [data-cx='connect']").length === 3);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await browser.close(); }

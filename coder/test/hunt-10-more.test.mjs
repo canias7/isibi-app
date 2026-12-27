@@ -110,8 +110,9 @@ const NEWS = (g) => ({ action: "opened", number: 5, pull_request: g.prs[5] });
 test("a code review that could not start is tried again: by the next news of the same commit, and by itself; once started, once only", async () => {
   let broken = true, r = null;
   r = await ghRig({ github: (path, init) => (broken && /\/pulls\/5\/files/.test(path) ? new Response("{}", { status: 502 }) : r.g.api(path, init)) });
-  const g = r.g, reviews = () => g.jobs().filter((j) => j.kind === "review").length, deps = () => ({ coder: async (q, u) => (await import("../src/coder-routes.mjs")).handleCoder(q, r.env, { waitUntil() {} }, { ...r.deps, authUser: async () => u }), fetchFn: r.deps.fetchFn, installToken: async () => "inst-token", allowed: () => true, only: () => true });
+  const g = r.g, reviews = () => g.jobs().filter((j) => j.kind === "review").length, deps = () => ({ coder: async (q, u) => (await import("../src/coder-routes.mjs")).handleCoder(q, r.env, { waitUntil() {} }, { ...r.deps, authUser: async () => u }), fetchFn: r.deps.fetchFn, repoSwitches: true, installToken: async () => "inst-token", allowed: () => true, only: () => true });
   try {
+    r.deps.repoSwitches = true; // (these switches rest since 2026-12-27: this checks what is kept)
     await r.json("gh-auto/review", { method: "POST", body: { repo: REPO, on: true } });
     await g.hook("pull_request", NEWS(g)); assert.equal(reviews(), 0); assert.equal(r.keys(ONCE_PREFIX).length, 0, "not marked as done");
     const t = Date.now(); await reviewsAgain(r.env, deps(), t + 60_000); assert.equal(reviews(), 0);
@@ -124,8 +125,9 @@ test("a code review that never can start is not tried for ever", async () => {
   let r = null, asked = 0;
   r = await ghRig({ github: (path, init) => (/\/pulls\/5\/files/.test(path) ? (asked++, new Response("{}", { status: 502 })) : r.g.api(path, init)) });
   try {
+    r.deps.repoSwitches = true; // (these switches rest since 2026-12-27: this checks what is kept)
     await r.json("gh-auto/review", { method: "POST", body: { repo: REPO, on: true } }); await r.g.hook("pull_request", NEWS(r.g));
-    const deps = { coder: async () => new Response("{}"), fetchFn: r.deps.fetchFn, installToken: async () => "t", allowed: () => true }, t = Date.now();
+    const deps = { coder: async () => new Response("{}"), fetchFn: r.deps.fetchFn, repoSwitches: true, installToken: async () => "t", allowed: () => true }, t = Date.now();
     for (let k = 1; k < 30; k++) await reviewsAgain(r.env, deps, t + k * 3_600_000);
     assert.ok(asked > 1 && asked <= 8, String(asked)); assert.equal(r.keys("coder/github-reviews-again/").length, 0);
   } finally { r.stop(); }

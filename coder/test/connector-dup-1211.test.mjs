@@ -66,9 +66,10 @@ test("CD4 the Worker leaves the hidden one out and names it", () => {
 
 test("CD5 the page: label, switch, same URL rule", () => {
   const src = readFileSync(join(here, "../public/coder.js"), "utf8");
-  assert.match(src, /Hidden: using the one on this computer/);
-  assert.match(src, /data-act="lunhide"/);
-  assert.match(src, /action: 'disable', server:/);
+  const list = readFileSync(join(here, "../public/coder-connectors.js"), "utf8");
+  assert.match(list, /Hidden: using the one on this computer/);
+  assert.match(list, /data-cx="l-unhide"/);
+  assert.match(list, /action: 'disable', server:/);
   const body = /function cxUrlKey\(url\) \{[\s\S]*?\n  \}\n/.exec(src)[0];
   const cxUrlKey = new Function(body + "; return cxUrlKey;")();
   for (const u of ["HTTPS://Mcp.Notion.COM:443/mcp/", "http://a.dev:8080/x?y=1", "https://u:p@a.dev/", "nope", "ftp://a.dev/x"]) assert.equal(cxUrlKey(u), urlKey(u), u);
@@ -91,8 +92,7 @@ test("CD6 an add answers once saved, without waiting for a slow connection (live
     assert.ok(sameEndpoint(s.shown, "https://mcp.deepwiki.com/mcp"));
     assert.ok(L.ADD_WAIT_MS < 60_000);
   } finally { await new Promise((ok) => setTimeout(ok, 8000)); await mcp.close?.(); rmSync(top, { recursive: true, force: true }); }
-  const src = readFileSync(join(here, "../public/coder.js"), "utf8");
-  assert.match(src, /lmSettle\(\); \}\);/);
+  assert.match(readFileSync(join(here, "../public/coder-connectors.js"), "utf8"), /draw\(\); settle\(\); \}\);/);
 });
 
 test("CD7 a runner just started answers the Connectors page in time (live: \"no answer\" right after the app starts)", async () => {
