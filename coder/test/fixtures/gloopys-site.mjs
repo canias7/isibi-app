@@ -57,6 +57,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
     if (path.startsWith("/gloopy/chats/") && path.endsWith("/memory")) { g.own[path.split("/")[3]] = b.memory; return say({ ok: true }); }
     if (path.startsWith("/gloopy/chats/") && m === "GET") return say({ ok: true, gloopy: find(path.split("/")[3]), memory: g.own[path.split("/")[3]] || "", notes: g.notes });
     if (path.startsWith("/gloopy/chats/")) { const c = find(path.split("/")[3]); Object.assign(c, { ...b, title: b.name, look: { ...c.look, ...b.look } }); return say({ ok: true, project: c }); }
+    if (plugins && path === "/plugins/from-github") return say({ ok: true, installed: [{ id: "lint-guard@acme", name: "lint-guard", title: "lint-guard", by: "Acme", description: "Checks code before a commit", enabled: true }], list: [] });
     if (plugins && m === "GET" && (path === "/plugins" || path === "/owner-skills")) return say({ ok: true, ...(path === "/plugins" ? plugins : plugins.skills) });
     const [, , id, action] = path.split("/"), c = find(id);
     if (action === "schedules") {

@@ -1887,41 +1887,19 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-set-gcard .cd-set-row input[type="number"] { border: 1px solid #404040; background: #262626; color: #ebebeb }
 #gfApp .cpx-head b { color: #ebebeb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a2a2a2 }
-#gfApp .cpx-ic, .cpx-modal .cpx-ic { background: #303030; color: #c2c2c2 }
-#gfApp .cpx-name b, .cpx-modal .cpx-name b { color: #ebebeb }
-#gfApp .cpx-name span, .cpx-modal .cpx-name span { color: #c2c2c2 }
-#gfApp .cpx-name small, .cpx-modal .cpx-name small { color: #9d9d9d }
-#gfApp .cpx-btn, .cpx-modal .cpx-btn { border: 1px solid #494949; background: #262626; color: #ebebeb }
-#gfApp .cpx-btn:hover, .cpx-modal .cpx-btn:hover { background: #2f2f2f }
-.cpx-modal .cpx-rm { color: #d96e68 }
-#gfApp .cpx-on, .cpx-modal .cpx-on { color: #91d6ae }
-#gfApp .cpx-note, .cpx-modal .cpx-note { color: #c2c2c2 }
-.cpx-modal .cpx-err, #gfApp .cpx-err { color: #d96e68 }
+#gfApp .cpx-ic { background: #303030; color: #c2c2c2 }
+#gfApp .cpx-name b { color: #ebebeb }
+#gfApp .cpx-name span { color: #c2c2c2 }
+#gfApp .cpx-name small { color: #9d9d9d }
+#gfApp .cpx-btn { border: 1px solid #494949; background: #262626; color: #ebebeb }
+#gfApp .cpx-btn:hover { background: #2f2f2f }
+#gfApp .cpx-on { color: #91d6ae }
+#gfApp .cpx-note { color: #c2c2c2 }
+#gfApp .cpx-err { color: #d96e68 }
 #gfApp .cpx-later { color: #a2a2a2 }
 #gfApp .cpx-later:hover { background: #2f2f2f; color: #ebebeb }
 #gfApp .cpx-show { color: #a2a2a2 }
 #gfApp .cpx-body { background: #202020 }
-#gfApp .cpx-in, .cpx-modal .cpx-in { border: 1px solid #4a4a4a; color: #ebebeb; background: #262626 }
-.cpx-modal .cpx-mk { border: 1px solid #3a3a3a }
-.cpx-modal .cpx-mk-h span { color: #9d9d9d }
-.cpx-modal .cpx-seg i { color: #9d9d9d }
-.cpx-modal .cpx-prow { border-top: 1px solid #393939 }
-.cpx-modal .cpx-cat { color: #a2a2a2; border: 1px solid #404040 }
-.cpx-modal .cpx-empty { color: #9d9d9d }
-#gfApp .cpx-fbcount { color: #a2a2a2 }
-.cpx-modal .cpx-off .cpx-name b, .cpx-modal .cpx-off .cpx-name span { color: #9d9d9d }
-.cpx-modal .cpx-link { color: #c2c2c2 }
-.cpx-modal .cpx-cfg { background: #202020 }
-.cpx-modal .cpx-cfgrow { color: #ebebeb }
-.cpx-modal .cpx-cfgrow small { color: #9d9d9d }
-.cpx-modal .cpx-auto { color: #a2a2a2 }
-.cpx-modal .cpx-trust { border: 1px solid #3a3a3a; color: #ebebeb }
-.cpx-modal .cpx-trust-h span { color: #9d9d9d }
-.cpx-modal .cpx-trust p { color: #c2c2c2 }
-.cpx-modal .cpx-trust dt { color: #9d9d9d }
-.cpx-modal .cpx-warn { background: #37332d; border: 1px solid #4a4a4a; color: #ccc8c1 !important }
-.cpx-modal .cpx-go { background: #e0e0e0; color: #212121; border-color: #e1e1e1 }
-.cpx-modal .cpx-go:hover { background: #d7d7d7 }
 .skf-title { color: #ebebeb }
 .skf-f label { color: #ebebeb }
 .skf-hint { color: #9f9f9f }
@@ -1941,27 +1919,11 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cpx-prop .cpx-go:hover { background: #d7d7d7 }
 #gfApp .cpx-diff > .is-in { background: #303a33 }
 #gfApp .cpx-diff > .is-out { background: #372e2d }
-.cpx-modal .cpx-grp { color: #a2a2a2 }
-.cpx-modal .cpx-grp i { color: #9d9d9d }
-.cpx-modal .cpx-star { color: #808080 }
-.cpx-modal .cpx-star.on { color: #d8ae64 }
-.cpx-modal .cpx-sug { color: #b6c3b8; border-color: #535353 }
-.cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #d96e68 }
 #gfApp .cpx-cardwarn { color: #beb9af }
 #gfApp .cpx-note .cpx-link { color: #c2c2c2 }
-.pgx-tabs { border-bottom: 1px solid #3d3d3d }
-.pgx-tab { color: #979797 }
-.pgx-tab:hover { color: #ebebeb }
-.pgx-tab.on { color: #ededed; border-bottom-color: #e4e4e4 }
-.pgx-tab i { color: #9d9d9d }
 .pgx-ok { color: #95e4b1 }
 .pgx-warn { color: #dda478 }
 .pgx-off { color: #9d9d9d }
-.pgx-ic { background: #323232; color: #c1c1c1 }
-.pgx-prow.cpx-off .pgx-n { color: #9d9d9d }
-.pgx-sw span { background: #454545 }
-.pgx-sw span::after { background: #262626 }
-.pgx-sw input:checked + span { background: #e1e1e1 }
 /* The hand-made dark rules, last. */
 /* app.css */
 html:not(.ph) .gf-tab.on { background: #525252; }
@@ -2063,27 +2025,5 @@ html:not(.ph) .gf-tab.on { background: #525252; }
 #gfApp .cpx-head b, #gfApp .cpx-name b { color: #efefef; }
 #gfApp .cpx-name span { color: #c6c6c6; }
 #gfApp .cpx-ic { background: #2b2b2b; color: #d5d5d5; }
-#gfApp .cpx-btn, #gfApp .cpx-in { background: #2d2d2d; border-color: #3c3c3c; color: #efefef; }
+#gfApp .cpx-btn { background: #2d2d2d; border-color: #3c3c3c; color: #efefef; }
 #gfApp .cpx-body { background: #1b1b1b; color: #d5d5d5; }
-#gfApp .cpx-fbcount { color: #a4a4a4; }
-.cpx-modal .cpx-panel { background: #262626; color: #efefef; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
-.cpx-modal .cpx-panel .cd-sure-title { color: #efefef; }
-.cpx-modal .cpx-panel .cd-sure-text { color: #b5b5b5; }
-.cpx-modal .cpx-name b { color: #efefef; }
-.cpx-modal .cpx-name span, .cpx-modal .cpx-note { color: #c6c6c6; }
-.cpx-modal .cpx-name small, .cpx-modal .cpx-empty, .cpx-modal .cpx-seg i { color: #979797; }
-.cpx-modal .cpx-ic { background: #2b2b2b; color: #d5d5d5; }
-.cpx-modal .cpx-btn, .cpx-modal .cpx-in { background: #2d2d2d; border-color: #3c3c3c; color: #efefef; }
-.cpx-modal .cpx-btn:hover { background: #323232; }
-.cpx-modal .cpx-rm { color: #f2877e; }
-.cpx-modal .cpx-on { color: #7fd1a0; }
-.cpx-modal .cpx-err { color: #f2877e; }
-.cpx-modal .cpx-cat { color: #b5b5b5; border-color: #3c3c3c; }
-.cpx-modal .cpx-prow { border-top-color: #323232; }
-.cpx-modal .cpx-cfg { background: #1b1b1b; }
-.cpx-modal .cpx-cfgrow, .cpx-modal .cpx-trust { color: #efefef; }
-.cpx-modal .cpx-trust { border-color: #323232; }
-.cpx-modal .cpx-trust p, .cpx-modal .cpx-link { color: #c6c6c6; }
-.cpx-modal .cpx-warn { background: #3a3124; border-color: #5a4a30; color: #eadcc2 !important; }
-.cpx-modal .cpx-go { background: #efefef; color: #1e1e1e; border-color: #efefef; }
-.cpx-modal .cpx-panel .cd-notify-done { background: #efefef; color: #1e1e1e; border-color: #efefef; }

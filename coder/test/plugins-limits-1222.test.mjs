@@ -53,14 +53,19 @@ test("PS1222: the plugin and skill tools at every parameter and limit, through t
 // ── THE CARDS ON THE PAGE ───────────────────────────────────────────────────────────────────────────────────────────────
 function bucketOf() { const m = new Map(); return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, String(v)); }, async delete(k) { m.delete(k); } }; }
 async function openPage(browser, { events, width = 1000, bucket = bucketOf(), fail = {}, conns = [], suggest = null }) {
-  const at = Date.now(), posts = [];
+  const at = Date.now(), posts = []; let extraIn = false;
   const project = () => ({ id: "c1", title: "Cards", repo: "ana/shop", base: "main", branch: "coder/c1", status: "done", mode: "acceptEdits", turn: 1, at, marks: [] });
   const api = async (m, u, body) => {
     const p = u.pathname;
     if (m !== "GET") posts.push([m, p, body]);
     if (m === "POST" && fail[p]) return [fail[p][0], { error: fail[p][1] }];
-    // (A marketplace plugin's download is played: this test fetches nothing.)
-    if (m === "POST" && p === "/api/coder/plugins" && (JSON.parse(body) || {}).marketplace) { const b = JSON.parse(body); return b.accepted === true ? [200, { ok: true, plugin: { name: b.name }, added: [] }] : [400, { error: "accept the warning first" }]; }
+    // (From GitHub's reading and download of a marketplace's plugin are played: this test fetches nothing.)
+    const EXTRA = { id: "extra@test-market", name: "extra", title: "extra", by: "Test", description: "An extra linter" };
+    if (p.startsWith("/api/coder/plugins/from-github")) {
+      if (p.endsWith("/install")) { extraIn = true; return [200, { ok: true, id: EXTRA.id }]; }
+      if (p.endsWith("/inside")) return [200, { ok: true, plugin: { ...EXTRA, runs: true, inside: [{ kind: "command", name: "/lint", description: "Lints", text: "Lint" }] } }];
+      return [200, p.endsWith("/check") ? { newer: [] } : { installed: extraIn ? [{ ...EXTRA, enabled: true }] : [], list: [] }];
+    }
     const parts = p.replace("/api/coder/", "").split("/").map(decodeURIComponent);
     if (["plugins", "owner-skills", "suggest-cards"].includes(parts[0])) { const r = await W.handlePluginRoutes(new Request(u.href, { method: m, ...(body ? { body, headers: { "content-type": "application/json" } } : {}) }), bucket, "u1", parts, { fetchFn: async () => { throw new Error("no fetch in this test"); } }); if (r) return [r.status, await r.json()]; }
     if (p === "/api/coder/projects/c1/connectors") return [200, { connectors: conns, ...(u.searchParams.get("q") && suggest ? { suggest } : {}) }];
@@ -118,17 +123,15 @@ async function pageChecks() {
     await shot(card(0), "plugins-1222-card-plugins.png");
     add("plugins card: Go Farther's own, which everybody has as a skill, says Added", (await card(0).locator(".cpx-on").allInnerTexts()).join() === "Added");
     await card(0).locator('[data-cpx-name="extra@test-market"]').click();
-    await page.waitForSelector(".cpx-panel");
-    await page.waitForFunction(() => /extra/.test(document.querySelector(".cpx-panel").textContent));
-    const before = posts.length, trust = await page.locator(".cpx-panel").innerText();
-    add("plugins card: a marketplace plugin opens its details with the trust warning first, nothing installed yet", /trust/i.test(trust) && before === posts.length && !posts.some((x) => /extra/.test(x[2] || "")), trust.slice(0, 200));
-    await shot(page.locator(".cpx-panel"), "plugins-1222-trust.png");
-    await page.locator('.cpx-panel [data-pp="trust-yes"]').click();
-    await page.waitForTimeout(400);
-    const sent = posts.find((x) => /"extra"/.test(x[2] || ""));
-    add("plugins card: Install there sends the yes with it", !!sent && JSON.parse(sent[2]).accepted === true && JSON.parse(sent[2]).marketplace === "test-market", sent ? sent[2] : "not sent");
-    await page.keyboard.press("Escape"); await page.evaluate(() => document.querySelectorAll(".cpx-modal").forEach((x) => x.remove()));
-    if (await page.locator(".cd-page-back").count()) await page.locator(".cd-page-back").first().click().catch(() => null);
+    await page.waitForSelector(".fg-in");
+    const before = posts.length, trust = await page.locator(".fg-m").innerText();
+    add("plugins card: a marketplace plugin opens its page with the warning first, nothing installed yet", /can run code on your computer/.test(trust) && !posts.some((x) => /extra/.test(x[2] || "")), trust.slice(0, 200));
+    await shot(page.locator(".fg-m"), "plugins-1222-trust.png");
+    await page.locator('[data-fg="install"]').click();
+    await page.waitForSelector('[data-fg="remove"]');
+    const sent = posts.slice(before).find((x) => /extra/.test(x[2] || ""));
+    add("plugins card: Install there installs that one", !!sent && sent[1] === "/api/coder/plugins/from-github/install" && JSON.parse(sent[2]).id === "extra@test-market", sent ? sent[2] : "not sent");
+    await page.locator(".cd-page-back").click(); await page.locator(".cd-page-back").click(); await page.waitForSelector(".cd-page", { state: "detached" });
     await page.waitForSelector("#gfApp .cpx-card");
     await card(0).locator('[data-cpx="close"]').click();
     add("plugins card: Not now takes its Add buttons away", (await card(0).locator('[data-cpx="install"], [data-cpx="close"]').count()) === 0);

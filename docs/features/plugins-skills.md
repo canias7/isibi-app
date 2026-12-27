@@ -3,7 +3,7 @@
 2026-12-22. No paid call: a stand-in GitHub, a scripted model, the real page in Chromium, Coder's real server code and its real
 local runner.
 
-Tests: `FP` = `coder/test/features-plugins-1222.test.mjs` (server and installer), `FPP` = `coder/test/features-plugins-page-1222.test.mjs`
+Tests: `FP` = `coder/test/features-plugins-1222.test.mjs` (server and installer), `FPP` = `coder/test/features-plugins-page-1222.test.mjs` (until 2026-12-27; the page now: `coder/test/from-github-page-1227.test.mjs` and `coder/test/coder-skills-page-1227.test.mjs`)
 (the page: computer and phone width, light and dark, both looks), `fp-…` = scenarios of `coder/test/features-plugins-scenarios.mjs`
 in a real local chat (run by `features-plugins-live-1222.test.mjs`; on the Windows and Mac buttons: suite `plugins-dry`, scenarios
 `fp-all` or their ids). Already proven before: `docs/tool-by-tool.md` section 16 and `docs/features/connectors-hooks-sandbox.md`.

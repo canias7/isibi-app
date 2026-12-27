@@ -27,6 +27,8 @@ import { isKept } from "./coder-kept.mjs";
 import { fitConnectors } from "./coder-connector-fit.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
+import { LINK_MARKET } from "./plugin-github.mjs";
+import { fromGithubRoutes, updateFromLink, ourMarket, isOurList, forgetNewer } from "./coder-fromgithub.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
 import { skillNameTaken, splitSkill } from "../container/coder-skill-names.mjs";
 import { updateJson, getJson as readStored, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
@@ -194,7 +196,7 @@ export async function readPlugins(bucket, uid) {
 }
 const goodPlugins = (v) => (Array.isArray(v) ? v : []).filter((p) => p && PLUGIN_NAME.test(String(p.name || ""))).slice(0, PLUGINS_MAX);
 /** Changes one installed plugin's record in place: `fn(p)`. → the changed record, or null when it is not installed. */
-async function changePlugin(bucket, uid, id, fn) {
+export async function changePlugin(bucket, uid, id, fn) {
   let hit = null;
   await changeList(bucket, pluginsKey(uid), (v) => { const list = goodPlugins(v); hit = findPlugin(list, id); if (!hit) return undefined; fn(hit); return list; });
   return hit;
@@ -220,7 +222,7 @@ export const pluginId = (p) => (p && p.marketplace ? p.name + "@" + p.marketplac
 export const nsOf = (p) => String((p && (p.manifestName || p.name)) || "");
 /** On or off (Claude Code's defaultEnabled: "Whether the plugin starts enabled when the user hasn't set it"; true by default). */
 export const isEnabled = (p) => (p && typeof p.enabled === "boolean" ? p.enabled : !(p && p.defaultEnabled === false));
-const findPlugin = (list, id) => { const want = String(id || "").trim().toLowerCase(); return list.find((x) => pluginId(x) === want) || list.find((x) => !x.marketplace && x.name === want) || (want.includes("@") ? null : list.find((x) => x.name === want)) || null; };
+export const findPlugin = (list, id) => { const want = String(id || "").trim().toLowerCase(); return list.find((x) => pluginId(x) === want) || list.find((x) => !x.marketplace && x.name === want) || (want.includes("@") ? null : list.find((x) => x.name === want)) || null; };
 
 /** Installs a catalog plugin: kept for the owner, its connectors added to their Connectors. → { ok, plugin, added } or { error }. */
 export async function installPlugin(bucket, uid, name, { now = Date.now(), catalog = PLUGIN_CATALOG } = {}) {
@@ -268,6 +270,8 @@ export async function addMarketplace(bucket, uid, source, { fetchFn = fetch, now
   const r = await fetchMarketplace(source, { fetchFn });
   if (r.error) return { error: r.error };
   // (Refreshed and its list has another name now: its plugins are installed under the old one, so it is not taken as another.)
+  // (Names that would read as ours, or as a plugin added from a link. 2026-12-27.)
+  if (LINK_MARKET.test(r.marketplace.name) || (r.marketplace.name === "gofarther" && !isOurList(r.marketplace))) return { error: "The marketplace name " + r.marketplace.name + " is reserved. Its owner has to give it another name" };
   if (refresh && r.marketplace.name !== refresh) return { error: "The list at " + sourceText(r.marketplace.source) + " is called " + r.marketplace.name + " now. Remove " + refresh + ", then add it again" };
   let mk = null, error = "";
   await changeList(bucket, marketsKey(uid), (v) => {
@@ -350,17 +354,22 @@ function serverConnectors(p, id, now) {
  * servers added to the owner's Connectors. `accepted`: the owner saw Claude Code's trust warning ("Make sure you trust a plugin
  * before installing, updating, or using it"), which the page shows before every marketplace install. → { ok, plugin, added }.
  */
+/** The marketplace of that name as installs read it: Go Farther's own list is always there and always as it is now, added or not. 2026-12-27. */
+export async function marketFor(bucket, uid, name) {
+  const want = String(name || "").toLowerCase(), mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === want);
+  return want === "gofarther" && (!mk || isOurList(mk)) ? ourMarket() : mk;
+}
 /** The plugins an installed plugin needs, as ids: [{ id, version }]; one named without a marketplace is from its own. */
 export const dependenciesOf = (p) => (Array.isArray(p && p.dependencies) ? p.dependencies : []).filter((d) => d && typeof d.name === "string").map((d) => ({ id: (d.name + "@" + (d.marketplace || p.marketplace || "")).toLowerCase(), version: String(d.version || "") }));
 /** The server names in a marketplace entry's lspServers (inline maps only). */
 const lspNamesOf = (v) => (Array.isArray(v) ? v : [v]).flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x) : [])).filter((k) => /^[\w.-]{1,64}$/.test(k));
-export async function installFromMarketplace(bucket, uid, name, market, { fetchFn = fetch, now = Date.now(), accepted = true, update = false, chain = [] } = {}) {
-  let mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === String(market || "").toLowerCase());
+export async function installFromMarketplace(bucket, uid, name, market, { fetchFn = fetch, now = Date.now(), accepted = true, update = false, chain = [], fresh = false, direct = null } = {}) {
+  let mk = direct ? direct.mk : await marketFor(bucket, uid, market);
   if (!mk) return { error: "No marketplace called \"" + clip(market, 64) + "\" has been added." };
   const want = String(name || "").trim().toLowerCase();
   let entry = mk.plugins.find((p) => p.name === want);
   // (A stale marketplace: read again once before "not found", as the reference app does. 2026-12-09.)
-  if (!entry && !update) { const r = await refreshMarketplace(bucket, uid, mk.name, { fetchFn, now }); if (r.ok) { mk = r.marketplace; entry = mk.plugins.find((p) => p.name === want); } }
+  if (!entry && !update && !direct && !mk.ours) { const r = await refreshMarketplace(bucket, uid, mk.name, { fetchFn, now }); if (r.ok) { mk = r.marketplace; entry = mk.plugins.find((p) => p.name === want); } }
   if (!entry) return { error: "The marketplace " + mk.name + " has no plugin called \"" + clip(name, 64) + "\"" };
   const id = entry.name + "@" + mk.name;
   const list = await readPlugins(bucket, uid);
@@ -373,8 +382,15 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   }
   if (accepted !== true) return { error: "Read the trust warning and choose Install: " + TRUST_WARNING, trust: TRUST_WARNING };
   if (!was && list.length >= PLUGINS_MAX) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
-  const got = await downloadPlugin(mk, entry, { fetchFn });
+  // (Two of one name can't both be here: a chat's "name:skill" and its files on a computer go by the name alone. Said, for one from
+  // our list or a link, before anything is downloaded, and again once its own name is known. 2026-12-27.)
+  const twin = (names) => { const x = !was && fresh && list.find((p) => p.marketplace && pluginId(p) !== id && names.some((n) => n && [p.name, nsOf(p).toLowerCase()].includes(n))); return x ? { error: "You already have a plugin called " + x.name + ". Remove it first to install this one.", twin: pluginId(x) } : null; };
+  if (twin([entry.name])) return twin([entry.name]);
+  const got = direct ? direct.got(entry.name) : await downloadPlugin(mk, entry, { fetchFn });
   if (got.error) return { error: got.error };
+  if (twin([nsOf(got.plugin).toLowerCase()])) return twin([nsOf(got.plugin).toLowerCase()]);
+  // (Other files under the same version number: kept as a version of its own, so no computer goes on with the old files.)
+  if (was && got.commit && got.version === was.version && got.commit !== was.sha) { got.version = String(got.version).split("+")[0] + "+" + got.commit.slice(0, 7); got.plugin.version = got.version; }
   // (THE PLUGINS IT NEEDS come with it, 2026-12-22, as on this computer and in Claude Code ("Claude Code also installs and
   // enables the plugin's declared dependencies"): from its own marketplace, or another one added here. When one can't be
   // installed, neither is this one, and those just put in for it are taken out again.)
@@ -383,7 +399,7 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
     if (d.id === id || chain.includes(d.id)) continue;
     let have = (await readPlugins(bucket, uid)).find((x) => pluginId(x) === d.id);
     if (!have) {
-      const r = await installFromMarketplace(bucket, uid, d.id.split("@")[0], d.id.split("@")[1], { fetchFn, now, accepted, chain: [...chain, id] });
+      const r = await installFromMarketplace(bucket, uid, d.id.split("@")[0], d.id.split("@")[1], { fetchFn, now, accepted, fresh, chain: [...chain, id], ...(direct && d.id.endsWith("@" + mk.name) ? { direct } : {}) });
       if (r.error) { await undo(); return { error: id + " needs " + d.id + ", which could not be installed: " + r.error }; }
       also.push(d.id, ...(r.dependencies || []));
       have = (await readPlugins(bucket, uid)).find((x) => pluginId(x) === d.id);
@@ -412,7 +428,7 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
   // (A strict:false entry's own language servers go with the install, for local chats; their names join the details. 2026-12-09.)
   const entryLsp = entry.lspServers !== undefined ? { entryLsp: entry.lspServers, lspServers: [...new Set([...(Array.isArray(got.plugin.lspServers) ? got.plugin.lspServers : []), ...lspNamesOf(entry.lspServers)])].slice(0, 30) } : {};
-  const rec = { ...got.plugin, ...entryLsp, ...(entry.parts ? { entryParts: entry.parts } : {}), description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
+  const rec = { ...got.plugin, ...entryLsp, ...(entry.parts ? { entryParts: entry.parts } : {}), description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(got.commit ? { sha: got.commit } : {}), ...(got.gh ? { gh: got.gh } : {}), ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
     };
   // (The switch, the settings and the star as they are now, not as they were before the download. The star was lost by an update until 2026-12-22.)
   let full = false;
@@ -425,6 +441,7 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   });
   if (full) { await undo(); await bucket.delete(zipKey).catch(() => {}); return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." }; }
   if (was && was.zip && was.zip.key !== zipKey) await bucket.delete(was.zip.key).catch(() => {});
+  if (was) await forgetNewer(bucket, uid, id);
   return { ok: true, plugin: pluginOut(rec, true), added, version: got.version, ...(also.length ? { dependencies: also } : {}), ...(connLeft.length ? { connectorsLeft: connLeft } : {}) };
 }
 
@@ -433,44 +450,32 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
  * version is computed again (the manifest's version, the entry's, else the commit SHA or archive digest); the same version keeps
  * the installed copy ("<name> is already at the latest version (<version>)"). The owner's on/off switch and settings stay.
  */
-export async function updatePlugin(bucket, uid, id, { fetchFn = fetch, now = Date.now(), noRefresh = false } = {}) {
+export async function updatePlugin(bucket, uid, id, { fetchFn = fetch, now = Date.now(), noRefresh = false, env = null } = {}) {
   const list = await readPlugins(bucket, uid);
   const p = findPlugin(list, id);
   if (!p) return { error: "No installed plugin has that name." };
   if (!p.marketplace) return { ok: true, same: true, version: p.version || "", note: nsOf(p) + " is one of Coder's built-in plugins: it updates with Coder." };
-  const r = noRefresh ? {} : await refreshMarketplace(bucket, uid, p.marketplace, { fetchFn, now });
+  if (p.gh) return updateFromLink(bucket, uid, p, { fetchFn, now, env });
+  const ours = await marketFor(bucket, uid, p.marketplace).then((m) => (m && m.ours ? m : null));
+  const r = ours ? { ok: true, marketplace: ours } : noRefresh ? {} : await refreshMarketplace(bucket, uid, p.marketplace, { fetchFn, now });
   const mk = r.ok ? r.marketplace : (await readMarketplaces(bucket, uid)).find((m) => m.name === p.marketplace);
   if (!mk) return { error: "Its marketplace " + p.marketplace + " is no longer added." };
   const entry = mk.plugins.find((x) => x.name === p.name);
   if (!entry) return { error: p.name + " is no longer listed in " + mk.name + "." };
+  if (ours && p.sha && p.sha === entry.source.sha) return { ok: true, same: true, version: p.version || "", note: pluginId(p) + " is already at the latest version (" + (p.version || "?") + ")." };
   const got = await downloadPlugin(mk, entry, { fetchFn });
   if (got.error) return { error: got.error };
-  if (got.version === p.version && got.version !== "unknown") return { ok: true, same: true, version: got.version, note: pluginId(p) + " is already at the latest version (" + got.version + ")." };
+  // (Our own list names an exact version: another one is an update even under the same number. 2026-12-27.)
+  const moved = ours && got.commit && p.sha !== got.commit;
+  if (got.version === p.version && got.version !== "unknown" && !moved) return { ok: true, same: true, version: got.version, note: pluginId(p) + " is already at the latest version (" + got.version + ")." };
   // (An update keeps within what the plugins here that need this one ask for, as on this computer. 2026-12-26.)
   for (const x of list) for (const d of dependenciesOf(x)) if (x !== p && d.id === pluginId(p) && d.version && !satisfies(got.version, d.version)) return { error: "Not updated: " + pluginId(x) + " needs " + d.id + " " + d.version + ", and the newest version is " + got.version + "." };
   const done = await installFromMarketplace(bucket, uid, p.name, p.marketplace, { fetchFn, now, update: true });
   return done.ok ? { ...done, updated: true, from: p.version || "", note: "Plugin updated: " + pluginId(p) + " · " + (p.version || "?") + " → " + done.version } : done;
 }
 
-/**
- * AUTO-UPDATE (plugins/loading.md "When auto-update runs": after the first message of a session, every marketplace with
- * auto-update on is refreshed and its plugins updated; they load in the next session). Coder runs it once an hour at most per
- * owner, when a chat starts a job. → { ok, updated: [ids] }.
- */
-export const AUTO_UPDATE_EVERY = 60 * 60 * 1000;
-export async function autoUpdatePlugins(bucket, uid, { fetchFn = fetch, now = Date.now() } = {}) {
-  const on = (await readMarketplaces(bucket, uid)).filter(autoUpdateOf);
-  if (!on.length) return { ok: true, updated: [] };
-  const k = "coder/" + uid + "/plugins-autoupdate.json";
-  const last = await getJson(bucket, k, {});
-  if (now - (Number(last && last.at) || 0) < AUTO_UPDATE_EVERY) return { ok: true, updated: [], skipped: true };
-  await putJson(bucket, k, { at: now });
-  const updated = [];
-  for (const mk of on) {
-    for (const p of await readPlugins(bucket, uid)) if (p.marketplace === mk.name) { const r = await updatePlugin(bucket, uid, pluginId(p), { fetchFn, now }).catch(() => null); if (r && r.updated) updated.push(pluginId(p)); }
-  }
-  return { ok: true, updated };
-}
+// (NO PLUGIN IS UPDATED BY ITSELF any more, 2026-12-27: the page shows that a new version is ready and the person presses Update.
+// The switches people had set for it, a marketplace's `autoUpdate` and plugins-autoupdate.json, are left as they are, unread.)
 
 /**
  * THE ON/OFF SWITCH (Claude Code's enable and disable: "To stop it without uninstalling, disable the plugin"). Off, its skills,
@@ -578,6 +583,7 @@ export async function removePlugin(bucket, uid, name, env = null, { keepData = f
   if (p.zip && p.zip.key) await bucket.delete(p.zip.key).catch(() => {});
   if (env) await changeSecrets(env, bucket, uid, (all) => { if (!all[id]) return false; delete all[id]; });
   await changeList(bucket, pluginsKey(uid), (v) => goodPlugins(v).filter((x) => pluginId(x) !== id));
+  if (p.marketplace) await forgetNewer(bucket, uid, id);
   return { ok: true };
 }
 
@@ -1063,6 +1069,7 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     return json(r, r.ok ? 200 : 400);
   }
   if (parts[0] === "plugins") {
+    if (parts[1] === "from-github") return fromGithubRoutes(request, bucket, uid, parts, { fetchFn, env, body });
     if (parts.length === 1 && m === "GET") {
       const mine = (await readPlugins(bucket, uid)).filter((p) => !isOurs(p));
       const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
@@ -1079,11 +1086,11 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
       if (parts.length === 3 && m === "DELETE") { const r = await removeMarketplace(bucket, uid, decodeURIComponent(parts[2]), env); return json(r, r.ok ? 200 : 404); }
       return json({ error: "method" }, 405);
     }
-    if (parts.length === 1 && m === "POST") { const b = await body(); { const at = /^([^@]+)@(.+)$/.exec(String(b.name || "")); if (at && !b.marketplace) { b.name = at[1]; b.marketplace = at[2]; } } const r = b.marketplace ? await installFromMarketplace(bucket, uid, b.name, b.marketplace, { fetchFn, accepted: b.accepted === true }) : await addPlugin(bucket, uid, b.name); return json(r, r.ok ? 200 : 400); }
+    if (parts.length === 1 && m === "POST") { const b = await body(); { const at = /^([^@]+)@(.+)$/.exec(String(b.name || "")); if (at && !b.marketplace) { b.name = at[1]; b.marketplace = at[2]; } } const r = b.marketplace ? await installFromMarketplace(bucket, uid, b.name, b.marketplace, { fetchFn, accepted: b.accepted === true, fresh: String(b.marketplace).toLowerCase() === "gofarther" }) : await addPlugin(bucket, uid, b.name); return json(r, r.ok ? 200 : 400); }
     // (One installed plugin, by its id (name@marketplace, or a catalog plugin's name): update, its on/off switch, its settings.)
     if (parts.length === 3 && m === "POST") {
       const id = decodeURIComponent(parts[1]);
-      if (parts[2] === "update") { const r = await updatePlugin(bucket, uid, id, { fetchFn }); return json(r, r.ok ? 200 : 400); }
+      if (parts[2] === "update") { const r = await updatePlugin(bucket, uid, id, { fetchFn, env }); return json(r, r.ok ? 200 : 400); }
       if (parts[2] === "favorite") { const r = await setPluginFavorite(bucket, uid, id, (await body()).on === true); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "enabled") { const on = (await body()).enabled === true, our = Object.hasOwn(FROM_PLUGIN, id) && FROM_PLUGIN[id], r = our ? await setOurs(bucket, uid, our, on).then((x) => (x.error ? x : { ok: true, enabled: on })) : await setPluginEnabled(bucket, uid, id, on); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "config") { if (!env) return json({ error: "settings are not available" }, 503); const r = await setPluginConfig(env, bucket, uid, id, (await body()).values); return json(r, r.ok ? 200 : 400); }

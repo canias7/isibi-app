@@ -16,7 +16,6 @@ import * as R from "../src/coder-routes.mjs";
 const require = createRequire(import.meta.url);
 const { makePluginSync } = require("../desktop/plugin-sync.js");
 const PUBLIC = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-const PLUG_UI = readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
 const PRELOAD = readFileSync(new URL("../desktop/preload.js", import.meta.url), "utf8");
 const MAIN = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
 const PKG = JSON.parse(readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8"));
@@ -209,14 +208,15 @@ test("PL2 list_plugins in a local chat: the account's as name@synced (off here w
   } finally { P.setLocalPluginList(null); rmSync(h, { recursive: true, force: true }); }
 });
 
-test("PL3 Settings and the Plugins panel show this computer's switch (desktop app only), with no Claude or Anthropic on the page", () => {
+test("PL3 Settings and a plugin's page show this computer's switch (desktop app only), with no Claude or Anthropic on the page", () => {
   assert.match(PUBLIC, /Use your account’s plugins on this computer<\/b><br>/);
   assert.match(PUBLIC, /id="cdSetPlugSync"/);
   assert.match(PUBLIC, /data-plug-sync="/);
   assert.match(PUBLIC, /if \(!DESKTOP_LOCAL \|\| typeof DESKTOP_LOCAL\.pluginSync !== 'function'\) return '';/, "none in a browser");
   assert.match(PUBLIC, /plugSyncSet\(\{ all: e\.currentTarget\.checked \}\)/);
-  assert.match(PLUG_UI, /data-pp-here="/);
-  assert.match(PLUG_UI, /HERE\.setPluginSync\(\{ name: n, on: b\.checked \}\)/);
+  const FROM = readFileSync(new URL("../public/from-github.js", import.meta.url), "utf8");
+  assert.match(FROM, /class="cd-switch" role="switch" id="fgHere" data-fg-here/);
+  assert.match(FROM, /HERE\.setPluginSync\(\{ name: p\.name, on: b\.checked \}\)/);
   const block = PUBLIC.slice(PUBLIC.indexOf("const plugSyncRows"), PUBLIC.indexOf("const sbxRows"));
   assert.doesNotMatch(block, /Claude|Anthropic/);
 });

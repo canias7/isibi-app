@@ -1,5 +1,5 @@
 // THE PLUGINS PAGE IN CHROMIUM over Coder's real server code for plugins, marketplaces and skills, a stand-in GitHub, and a stand-in
-// for the chat's runner: used by features-plugins-page-1222.test.mjs and skill-new-page-1222.test.mjs. No network, no AI call.
+// for the chat's runner: used by skill-new-page-1222.test.mjs and skill-new-1222.test.mjs. No network, no AI call.
 // FP_SHOT=<dir> saves pictures; FP_PUB: another copy of the page.
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -63,8 +63,7 @@ async function open(browser, { dark = false, W = 1300, H = 900, skills = [], new
   await p.waitForTimeout(400);
   const skillsPage = async () => { await p.evaluate(() => { history.pushState(null, "", "/plugins/skills"); dispatchEvent(new PopStateEvent("popstate")); }); await p.waitForSelector('.cd-page :is([data-row], .mks-none button)', { timeout: 20_000 }); };
   const again = async () => { await p.click('[data-mks-top="connectors"]'); await p.click('[data-mks-top="skills"]'); await p.waitForSelector(".cd-page [data-row]"); };
-  const panel = async (o = {}) => { await p.evaluate((x) => { window.CoderPluginsUI.pluginsPanel(x); }, o); await p.waitForSelector(".cpx-panel [data-pp-tab]"); };
-  return { s, p, g, ctx, bucket, errors, skillsPage, again, panel, done: () => ctx.close() };
+  return { s, p, g, ctx, bucket, errors, skillsPage, again, done: () => ctx.close() };
 }
 const text = async (p, sel) => ((await p.textContent(sel).catch(() => "")) || "").replace(/\s+/g, " ").trim();
 const said = (p, re) => p.waitForFunction((r) => new RegExp(r).test((document.querySelector(".cpx-panel .cpx-note") || {}).textContent || ""), re.source, { timeout: 15_000 }).catch(async () => assert.fail("waited for " + re + ", the page says: " + await text(p, ".cpx-panel .cpx-note") + " " + await text(p, ".cpx-panel .cpx-err")));

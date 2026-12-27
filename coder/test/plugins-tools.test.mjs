@@ -104,7 +104,7 @@ test("Worker routes: GET /plugins (installed and catalog), POST installs, DELETE
   assert.equal(await W.pluginsApi({}, b, "u1", {}, { action: "get" }), null);
   assert.equal((await W.handlePluginRoutes(new Request("https://x.test/", { method: "DELETE" }), b, "u1", ["plugins", "testing@shop"])).status, 200);
   assert.match(read("src/coder-envapi.mjs"), /const p = await pluginsApi\(env, bucket, uid, meta, body\); if \(p\) return answer\(p\);/);
-  assert.match(read("src/coder-routes.mjs"), /const p = await handlePluginRoutes\(request, bucket, uid, parts, \{ env, ctx \}\); if \(p\) return p;/);
+  assert.match(read("src/coder-routes.mjs"), /const p = await handlePluginRoutes\(request, bucket, uid, parts, \{ env, ctx, fetchFn \}\); if \(p\) return p;/);
 });
 
 test("Worker: an onboarding guide is shared under a new link and read through the shared view; a chat's id is not a guide's", async () => {
@@ -227,6 +227,7 @@ async function openPage(browser, { events = [], width = 1000 } = {}) {
     if (p === "/api/coder/plugins") return [200, { ok: true, installed: catalog.filter((x) => installed.includes(x.name)).map((x) => ({ ...x, installed: true })), catalog: catalog.map((x) => ({ ...x, installed: installed.includes(x.name) })) }];
     if (p === "/api/coder/owner-skills" && m === "POST") { saved.push(JSON.parse(body)); return [200, { ok: true }]; }
     if (p === "/api/coder/owner-skills") return [200, { ok: true, saved: saved.filter((s) => s.description).map((s) => ({ name: s.name, description: s.description })), plugin: [{ name: "docs-writer:changelog", description: "Write a changelog entry", source: "plugin docs-writer" }], catalog: W.SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: saved.some((x) => x.name === s.name) })) }];
+    if (p === "/api/coder/plugins/from-github") return [200, { ok: true, installed: [], list: [] }];
     if (p === "/api/coder/projects/c1/answer") return [200, { ok: true }];
     return [200, { "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/projects": { projects: [project()] },
       "GET /api/coder/projects/c1": { project: project(), events, queue: [] }, "GET /api/coder/projects/c1/state": { running: true, events: [], next: events.length, project: project() },
@@ -295,45 +296,23 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
   } finally { await browser.close(); }
 });
 
-test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugins panel (install, remove, search)", { skip: !chromium && "playwright not installed" }, async () => {
+test("page in Chromium: the sidebar's Plugins opens Skills; From GitHub is next to it, light and dark", { skip: !chromium && "playwright not installed" }, async () => {
+  // (Each tab's own tests: coder-skills-page-1227 and from-github-page-1227, since 2026-12-27.)
   const browser = await chromium.launch();
   try {
-    const { page, errors, posts } = await openPage(browser, { events: [{ type: "user", text: "hi" }, { type: "skills", list: [{ name: "deploy", description: "How we deploy the shop" }] }, { type: "done", text: "Hello." }] });
+    const { page, errors } = await openPage(browser, { events: [{ type: "user", text: "hi" }, { type: "done", text: "Hello." }] });
     await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
-    await page.click("#cdSidePlugins");
-    // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. The installed-plugins panel is off the menu but still works.)
-    // (Plugins is one item that opens Skills since the settings screen, 2026-12-11.)
     assert.equal(await page.$("#gfColTools .gf-sub"), null);
-    await page.waitForSelector(".cd-page .mks-tabs");
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-plugins-menu.png") });
-    await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
-    await page.waitForSelector(".cpx-panel .cpx-empty");
-    assert.match(await page.textContent(".cpx-panel"), /No plugins installed yet/);
-    await page.click('.cpx-panel [data-pp-tab="catalog"]');
-    await page.waitForSelector('.cpx-panel [data-pp="install"][data-pp-name="frontend"]');
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "panel-plugins-discover.png") });
-    await page.click('.cpx-panel [data-pp="install"][data-pp-name="frontend"]');
-    await page.waitForFunction(() => /frontend is installed\./.test(document.querySelector(".cpx-panel").textContent));
-    await page.fill(".cpx-panel .cpx-q", "sentry");
-    assert.deepEqual(await page.$$eval(".cpx-panel .cpx-prow b", (b) => b.map((x) => x.textContent)), ["monitoring"]);
-    await page.click('.cpx-panel [data-pp-tab="installed"]');
-    await page.fill(".cpx-panel .cpx-q", "");
-    await page.waitForSelector('.cpx-panel [data-pp="remove"][data-pp-name="frontend"]');
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "panel-plugins-installed.png") });
-    await page.click('.cpx-panel [data-pp="remove"][data-pp-name="frontend"]');
-    await page.waitForFunction(() => /frontend is removed\./.test(document.querySelector(".cpx-panel").textContent));
-    assert.ok(posts.some((x) => x[0] === "DELETE" && x[1] === "/api/coder/plugins/frontend"));
-    await page.click('.cd-page-back');
-    // DARK (2026-11-23, second pass): both panels take the chat cards' dark colours.
-    await page.evaluate(() => window.gfTheme.set("dark"));
-    await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
-    await page.click('.cpx-panel [data-pp-tab="catalog"]');
-    await page.waitForSelector('.cpx-panel [data-pp="install"][data-pp-name="frontend"]');
-    // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
-    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(27, 27, 27)");
-    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cpx-panel .cpx-btn", null]), "rgb(45, 45, 45)");
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
-    await page.click(".cd-page-back");
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => window.gfTheme.set(t), theme);
+      await page.click("#cdSidePlugins");
+      await page.waitForSelector('[data-mks-top="skills"][aria-selected="true"]');
+      await page.click('[data-mks-top="github"]');
+      await page.waitForFunction(() => /No plugins yet/.test((document.querySelector(".fg-t") || {}).textContent || ""));
+      assert.equal(new URL(page.url()).pathname, "/plugins");
+      if (theme === "dark") assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".cd-page")).backgroundColor), "rgb(27, 27, 27)");
+      await page.click(".cd-page-back");
+    }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

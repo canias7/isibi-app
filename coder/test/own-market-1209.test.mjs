@@ -6,11 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { serveMarketplace, MARKETPLACE_PATH, MARKETPLACE_NAME, MARKETPLACE } from "../src/gofarther-marketplace.mjs";
+import { handlePluginRoutes } from "../src/coder-plugins.mjs";
 import { parseSource } from "../src/coder-marketplace.mjs";
 import * as I from "../container/local-plugin-install.mjs";
-import * as MK from "../src/coder-marketplace.mjs";
-import { createRequire } from "node:module";
-import { screensDir } from "./shots.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OLD = ["anthropics", "claude-plugins-official"].join("/");
@@ -77,57 +75,12 @@ test("OM4 the address is one Coder adds by URL, on the Worker and on a computer"
   assert.equal(I.parseMarketplaceSource("https://jessica.gofarther.dev/plugins/marketplace.json").source, "url");
 });
 
-test("OM5 the Plugins page adds ours from its own origin, and keeps others' marketplaces", () => {
-  const ui = fs.readFileSync(path.join(ROOT, "public/coder-plugins.js"), "utf8");
-  assert.match(ui, /location\.origin[^\n]*'\/plugins\/marketplace\.json'/);
-  assert.match(ui, /Add the Go Farther marketplace/);
-  assert.doesNotMatch(ui, /claude-plugins-official/);
+test("OM5 our list is in From GitHub's Discover without being added, and others' marketplaces are kept", async () => {
+  const kept = [{ name: "acme", source: { kind: "github", repo: "acme/tools", ref: "" }, plugins: [] }], m = new Map([["coder/u1/marketplaces.json", JSON.stringify(kept)]]);
+  const b = { get: async (k) => (m.has(k) ? { text: async () => m.get(k), json: async () => JSON.parse(m.get(k)) } : null), put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); }, list: async () => ({ objects: [] }) };
+  const r = await (await handlePluginRoutes(new Request("https://gofarther.dev/api/coder/plugins/from-github"), b, "u1", ["plugins", "from-github"], { fetchFn: async () => { throw new Error("nothing is fetched"); } })).json();
+  assert.equal(r.list.length, MARKETPLACE.plugins.length); assert.deepEqual(r.installed, []); assert.deepEqual(JSON.parse(m.get("coder/u1/marketplaces.json")), kept);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "public/from-github.js"), "utf8"), /claude-plugins-official/);
 });
 
-let chromium = null;
-try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
-
-test("OM6 page: the Marketplaces tab lists ours, added from this copy's own address (screenshot)", { skip: !chromium && "playwright not installed" }, async () => {
-  const ORIGIN = "https://gofarther.test", PUB = path.join(ROOT, "public");
-  const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), onChange: () => {}, init: async () => {} };";
-  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
-  const proj = { id: "a", title: "Chat a", repo: "ana/a", base: "main", branch: "coder/a", status: "idle", mode: "default", turn: 1, at: Date.now() };
-  const ours = MARKETPLACE.plugins.slice(0, 6).map((p) => ({ name: p.name, description: p.description, inMarket: false, installed: false }));
-  const markets = [{ name: "gofarther", owner: "Go Farther", tier: "third-party", autoUpdate: false, lastUpdated: Date.now(), source: { kind: "url", url: ORIGIN + MARKETPLACE_PATH }, plugins: ours }];
-  const browser = await chromium.launch();
-  try {
-    const ctx = await browser.newContext({ viewport: { width: 1100, height: 1000 }, deviceScaleFactor: 2, serviceWorkers: "block", colorScheme: "light" });
-    const page = await ctx.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
-    await page.route(ORIGIN + "/**", async (route) => {
-      const u = new URL(route.request().url()), m = route.request().method();
-      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
-      if (u.pathname.startsWith("/api/")) {
-        let body = {};
-        if (u.pathname === "/api/coder/plugins" && m === "GET") body = { ok: true, trustWarning: MK.TRUST_WARNING, installed: [], catalog: [], marketplaces: markets };
-        else if (u.pathname === "/api/coder/github") body = { connected: true, login: "ana" };
-        else if (u.pathname === "/api/coder/projects") body = { projects: [proj] };
-        else if (u.pathname === "/api/coder/projects/a" && m === "GET") body = { project: proj, events: [], queue: [] };
-        else if (/\/state$/.test(u.pathname)) body = { running: false, events: [], next: 0, project: proj };
-        else if (u.pathname === "/api/coder/settings") body = { prefs: {} };
-        return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
-      }
-      const file = path.join(PUB, u.pathname === "/" ? "index.html" : u.pathname);
-      if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
-      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: fs.readFileSync(file) });
-    });
-    await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-    await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#cdIn", { timeout: 15000 });
-    await page.evaluate(() => window.CoderPluginsUI.pluginsPanel({ tab: "markets" }));
-    await page.waitForFunction(() => /gofarther/.test(((document.querySelector(".cpx-panel") || {}).textContent || "")));
-    const text = await page.textContent(".cpx-panel");
-    assert.match(text, /\/plugins\/marketplace\.json/);
-    // (The page's own words; the plugins' descriptions are their makers' data.)
-    assert.doesNotMatch(ours.reduce((t, p) => t.split(p.description).join(""), text), /Claude|Anthropic/);
-    await page.screenshot({ path: path.join(screensDir(), "own-market-1209.png") });
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  } finally { await browser.close(); }
-});
+// (OM6, the old panel's Marketplaces tab, went with it, 2026-12-27: from-github-page-1227.test.mjs FGP1 and FGP6.)

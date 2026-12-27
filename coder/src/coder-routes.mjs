@@ -331,8 +331,8 @@ import { cloudActivity } from "./coder-cloudactivity.mjs";
 import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, KEPT } from "./coder-kept.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handleMateSkills, skillsForTurn, countTurn } from "./mate-skills.mjs";
+import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards } from "./coder-plugins.mjs";
 import { handleCoderSkills } from "./coder-skills-page.mjs";
-import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards, autoUpdatePlugins } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 // (The check for a secret-looking variable is shared with Coder's machine, which tells Grok of them: coder-checks.mjs.)
 export { secretVar };
@@ -2732,7 +2732,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // (Coder's Skills page, 2026-12-27: coder-skills-page.mjs.)
   { const p = await handleCoderSkills(request, bucket, user, parts); if (p) return p; }
   // (Plugins and the owner's saved skills, and a shared onboarding guide: coder-plugins.mjs, 2026-11-23.)
-  { const p = await handlePluginRoutes(request, bucket, uid, parts, { env, ctx }); if (p) return p; }
+  { const p = await handlePluginRoutes(request, bucket, uid, parts, { env, ctx, fetchFn }); if (p) return p; }
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }
   // (A shared guide taken down by the person who shared it: "Stop sharing" on its card and on its page. 2026-12-22, FO18.)
   if (parts[0] === "shared" && isGuideId(parts[1]) && parts.length === 2 && request.method === "DELETE") { const r = await removeGuide(bucket, uid, parts[1]); return json(r, r.ok ? 200 : r.status || 404); }
@@ -3720,9 +3720,6 @@ export async function handleCoder(request, env, ctx, deps) {
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
       // one, and this message starts once it has ended: the chat recovers by itself.)
       if (r && r.status === 409 && typeof r.clone === "function" && (await r.clone().json().catch(() => ({}))).error === "busy" && (await orphanStopped())) r = await post(...lastTurn);
-      // (Plugin auto-update, Claude Code's: marketplaces with it on are refreshed and their plugins updated in the background,
-      // at most once an hour, while the job runs; an update loads in the chat's next job. coder-plugins.mjs, 2026-11-28.)
-      if (body.fromGithub !== true && !isGloopy(meta)) autoUpdatePlugins(bucket, uid, { fetchFn }).catch(() => {});
       } catch (e) {
         await notStarted();
         console.log("coder: the machine did not start: " + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200)); return json({ error: "Your cloud computer could not be started. Try again in a minute." }, 502);

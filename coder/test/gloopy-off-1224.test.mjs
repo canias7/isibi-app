@@ -18,6 +18,7 @@ async function open(o = {}) {
   browser = browser || await require(pw).chromium.launch();
   const x = await oneSite(browser, { dark: false, open: "c1", ...o }), { p, ctx } = x, sent = [], bad = [];
   p.setDefaultTimeout(10_000);
+  if (o.plugins) await p.route(/\/api\/coder\/plugins\/from-github$/, (r) => r.fulfill({ json: { ok: true, installed: [{ id: "notes@acme", name: "notes", title: "notes", by: "Acme", description: "Notes", enabled: true }], list: [] } }));
   if (o.plugins) await p.route(/\/api\/coder\/(plugins|owner-skills)$/, (r) => (r.request().method() === "GET" ? r.fulfill({ json: { ok: true, ...(/plugins$/.test(r.request().url()) ? PLUGINS : PLUGINS.skills) } }) : r.fulfill({ json: { ok: true } })));
   p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) sent.push([r.method(), u.pathname.slice("/api/coder".length)]); });
   p.on("console", (m) => { if (m.type() === "error") bad.push(m.text()); });
@@ -71,8 +72,9 @@ test("OF4 Plugins shows Mates' skills and the account's connectors; a change fro
   const { p, sent, wrong, end } = await open({ plugins: true });
   await p.click("#glsPlug"); await p.waitForSelector(".mks-tabs"); await p.click('[data-mks-top="connectors"]'); await p.waitForFunction(() => { const e = document.querySelector("#gfGloopyApp .mcx"); return e && !/Loading/.test(e.innerText) && /Discover/.test(e.innerText); }); assert.doesNotMatch(await p.innerText("#gfGloopyApp .mcx"), /GitHub/, "GitHub is Coder's"); await p.click('[data-mks-top="skills"]');
   await p.click(".mks-new"); await p.fill("#mks-name", "Trip"); await p.fill("#mks-text", "Plan it."); await p.click("[data-save]"); await p.waitForFunction((t) => document.querySelector(".is-new .mks-err").textContent.includes(t), SAID); assert.equal(await p.inputValue("#mks-text"), "Plan it."); assert.deepEqual(wrong(), []); await p.click(".is-new [data-x]"); await p.click("[data-yes]");
-  const sw = '.pgx-pane input[type="checkbox"]'; await p.click(sq("coder")); await p.click("#cdSidePlugins"); await p.click("[data-mks-top=github]"); await p.waitForSelector(sw, { state: "attached" }); await p.$eval(sw, (e) => e.click());
-  for (let i = 0; i < 40 && !wrong().length; i++) await p.waitForTimeout(50); assert.match(JSON.stringify(wrong()), /^\[\["POST","\/plugins\/[^"]+\/enabled"\]\]$/); sent.length = 0;
+  const sw = ".fg-row .mks-sw"; await p.click(sq("coder")); await p.click("#cdSidePlugins"); await p.click('.pgx-body [data-mks-top="github"], [data-mks-top="github"]'); await p.waitForSelector(sw, { state: "attached" }); await p.$eval(sw, (e) => e.click());
+  for (let i = 0; i < 40 && !/enabled/.test(JSON.stringify(wrong())); i++) await p.waitForTimeout(50); assert.match(JSON.stringify(wrong().filter((x) => !/from-github\/check$/.test(x[1]))), /^\[\["POST","\/plugins\/[^"]+\/enabled"\]\]$/); // (the page's own look for new versions goes out too)
+  sent.length = 0;
   await end();
 });
 test("OF5 the gear and its keys open the app's own Settings, and closing it is Mate's place again", { skip }, async () => {

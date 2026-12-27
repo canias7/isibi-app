@@ -44,23 +44,25 @@ export function safeUrl(u) {
 
 /**
  * A download within limits: { maxBytes, timeoutMs, maxRedirects } (redirects followed here, each checked). → { bytes, url }
- * or { error }.
+ * or { error, status? }. `hosts`: the only hosts it may be redirected to. `auth` { host, value }: a sign-in sent to that host alone,
+ * never to another one it is redirected to.
  */
-export async function fetchLimited(url, { maxBytes, timeoutMs, maxRedirects = ARCHIVE_REDIRECTS, what = "the file", fetchFn = fetch } = {}) {
+export async function fetchLimited(url, { maxBytes, timeoutMs, maxRedirects = ARCHIVE_REDIRECTS, what = "the file", fetchFn = fetch, hosts = null, auth = null } = {}) {
   let at = safeUrl(url);
   if (!at) return { error: what + " must be an https:// address that isn't loopback, link-local or cloud metadata" };
   const signal = AbortSignal.timeout(timeoutMs);
   try {
     for (let hops = 0; ; hops++) {
-      const r = await fetchFn(at.href, { redirect: "manual", signal, headers: { "user-agent": "gofarther-coder" } });
+      const r = await fetchFn(at.href, { redirect: "manual", signal, headers: { "user-agent": "gofarther-coder", ...(auth && at.hostname === auth.host ? { authorization: auth.value } : {}) } });
       if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
         if (hops >= maxRedirects) return { error: what + " was redirected more than " + maxRedirects + " times" };
         const next = safeUrl(new URL(r.headers.get("location"), at.href).href);
+        if (next && hosts && !(hosts.includes(next.hostname) && !next.port)) return { error: what + " was redirected away from GitHub", status: 403 };
         if (!next) return { error: what + " was redirected to an address that isn't https:// or points at a loopback, link-local or cloud-metadata host" };
         at = next;
         continue;
       }
-      if (!r.ok) return { error: what + " could not be downloaded (" + r.status + ")" };
+      if (!r.ok) return { error: what + " could not be downloaded (" + r.status + ")", status: r.status };
       const len = Number(r.headers.get("content-length"));
       if (len > maxBytes) return { error: what + " is over " + Math.round(maxBytes / 1048576) + " MiB" };
       const parts = [];
@@ -131,7 +133,7 @@ export async function zipRead(bytes, e) {
 }
 
 /** The frontmatter fields and body of a Markdown file. */
-function frontmatter(text) {
+export function frontmatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!m) return { fields: {}, body: text };
   // (Read as YAML, as every skill file is: a description over several lines showed as ">-". PS9, 2026-12-22. Text values as
@@ -254,7 +256,7 @@ export async function pluginFromZip(bytes, { root, name: wantName = "", parts = 
     if (plugin.skills.length >= 50) return more("skills", 50);
     const f = frontmatter(await text(e));
     const own = String(f.fields.name || ""), short = own.toLowerCase().startsWith(name.toLowerCase() + ":") ? own.slice(name.length + 1) : own;
-    plugin.skills.push({ name: clip(short || nm, 64), description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
+    plugin.skills.push({ name: clip(/^[a-z0-9][\w-]{0,63}$/i.test(short) ? short : nm, 64), description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
   };
   const addCommand = async (nm, body, description, extra = {}) => {
     if (plugin.commands.some((s) => s.name === nm)) return;
@@ -558,7 +560,10 @@ export async function downloadPlugin(mk, entry, { fetchFn = fetch } = {}) {
   if (entry.partsError) return { error: "Plugin " + entry.name + ": " + entry.partsError };
   const d = entryDownload(mk, entry);
   if (d.error) return { error: "Plugin " + entry.name + ": " + d.error };
-  const got = await fetchLimited(d.url, { maxBytes: ARCHIVE_MAX, timeoutMs: ARCHIVE_MS, maxRedirects: ARCHIVE_REDIRECTS, what: "the plugin's archive", fetchFn });
+  const limits = { maxBytes: ARCHIVE_MAX, timeoutMs: ARCHIVE_MS, maxRedirects: ARCHIVE_REDIRECTS, what: "the plugin's archive", fetchFn, ...(d.top ? { hosts: ["github.com", "codeload.github.com"] } : {}) };
+  let got = await fetchLimited(d.url, limits);
+  // (A repository that moved: github.com leads from its old address to the new one, and only on to GitHub's own hosts. 2026-12-27.)
+  if (got.status === 404 && d.sha) { const m = /^https:\/\/codeload\.github\.com\/([^/]+\/[^/]+)\/zip\//.exec(d.url), again = m && await fetchLimited("https://github.com/" + m[1] + "/archive/" + d.sha + ".zip", limits); if (again && !again.error) got = again; }
   if (got.error) return { error: "Plugin " + entry.name + ": " + got.error };
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", got.bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
   if (d.sha256 && digest !== d.sha256) return { error: "Plugin " + entry.name + ": Plugin archive integrity check failed (the archive does not match its sha256)" };
@@ -576,5 +581,5 @@ export async function downloadPlugin(mk, entry, { fetchFn = fetch } = {}) {
 
   const version = computeVersion({ manifestVersion: r.plugin.manifestVersion, entryVersion: entry.version, commit: d.top ? zipCommit(got.bytes) : "", sha256: d.top ? "" : digest });
   const defaultEnabled = typeof entry.defaultEnabled === "boolean" ? entry.defaultEnabled : r.plugin.defaultEnabled !== false;
-  return { ok: true, bytes: got.bytes, base: r.base, version, plugin: { ...r.plugin, name: entry.name, description: r.plugin.description.startsWith("Plugin ") && entry.description ? entry.description : r.plugin.description, marketplace: mk.name, version, defaultEnabled, ...(entry.homepage && !r.plugin.homepage ? { homepage: entry.homepage } : {}) } };
+  return { ok: true, bytes: got.bytes, base: r.base, version, commit: d.top ? zipCommit(got.bytes) || d.sha || "" : "", plugin: { ...r.plugin, name: entry.name, description: r.plugin.description.startsWith("Plugin ") && entry.description ? entry.description : r.plugin.description, marketplace: mk.name, version, defaultEnabled, ...(entry.homepage && !r.plugin.homepage ? { homepage: entry.homepage } : {}) } };
 }
