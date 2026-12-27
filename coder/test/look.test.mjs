@@ -29,7 +29,7 @@ test("LK3 connectors show their apps' own logos (Simple Icons, CC0), served from
   for (const n of list) assert.ok(existsSync(new URL("../public/logos/" + n + ".svg", import.meta.url)), n);
   assert.ok(!list.includes("vanta"), "no Vanta logo in the names' set (since 2026-12-15 its logo comes with the catalog entry)");
   // (2026-12-15: the catalog's own logo file first, SVG or PNG; the names' set for the rest; else the letter.)
-  assert.match(ui, /\? '\/logos\/' \+ logo : !own && cxLogo\(name\) \? '\/logos\/' \+ cxLogo\(name\) : ''; if \(lg && !CX_BROKEN\.has\(lg\)\) return '<span class="cx-badge cx-logo"[^\n]*<img src="' \+ esc\(lg\) \+ '"/);
+  assert.match(ui, /\? '\/logos\/' \+ logo : !own && cxLogo\(name\) \? '\/logos\/' \+ cxLogo\(name\) : ''; if \(lg && !CX_BROKEN\.has\(lg\)\) return '<span class="cx-badge cx-logo"[^\n]*<img src="' \+ lg \+ '"/);
   assert.match(read("logos/LICENSE.txt"), /Simple Icons/);
 });
 
