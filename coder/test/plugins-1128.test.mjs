@@ -220,9 +220,8 @@ test("P5 trust: Claude Code's warning before a marketplace install; an Anthropic
   const fake = market({ name: "claude-plugins-official" });
   assert.match((await PL.addMarketplace(b, "u1", "acme/tools", { fetchFn: fake.fetchFn })).error, /Marketplace is registered from an untrusted source/);
   assert.equal(MK.tierOf("claude-community"), "community");
-  const page = read("public/coder-plugins.js");
-  assert.match(page, /data-pp="trust-yes"/);
-  assert.match(page, /accepted: true/);
+  // (From GitHub says it before anything that can run code goes in: from-github-page-1227.test.mjs FGP6 and FGP8.)
+  assert.match(read("public/from-github.js"), /This plugin can run code on your computer\. Go Farther doesn’t check it\./);
 });
 
 test("P6 removing a marketplace uninstalls its plugins, their zips, secrets and connectors", async () => {
@@ -287,85 +286,4 @@ test("P8b unpacking for real into a scratch plugins root", async () => {
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
-const SHOTS = process.env.PLUGINS_SHOTS || "";
-test("P9 page: Installed shows the switch, Update and Settings (sensitive fields never filled); a marketplace install shows the trust warning first", { skip: !chromium && "playwright not installed" }, async () => {
-  const ORIGIN = "https://gofarther.test", PUB = new URL("../public/", import.meta.url).pathname;
-  const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), onChange: () => {}, init: async () => {} };";
-  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
-  const posts = [];
-  const proj = { id: "a", title: "Chat a", repo: "ana/a", base: "main", branch: "coder/a", status: "idle", mode: "default", turn: 1, at: Date.now() };
-  const installed = [{ id: "deploy@acme-tools", name: "deploy", ns: "deploy-tools", marketplace: "acme-tools", version: "2.1.0", enabled: true, installed: true, description: "Deploy commands, a review agent and a status monitor.", category: "", contents: "2 skills, 2 commands, 2 agents, 2 hooks", skills: ["review", "rollback"], commands: ["status", "about"], agents: ["planner", "review:security"], hooks: [], connectors: ["plugin:deploy-tools:docs"], localServers: ["deploy-api"],
-    userConfig: { api_token: { type: "string", title: "API token", description: "Token for the deploy API", sensitive: true, required: true, set: true }, region: { type: "string", title: "Region", options: ["eu", "us"], value: "us" } } },
-  { id: "code-review", name: "code-review", enabled: false, installed: true, description: "A careful review of the chat's changes before they are pushed.", category: "Quality", contents: "1 skill, 1 command, 1 agent", skills: ["review-changes"], commands: ["pre-push"], agents: ["code-reviewer"], hooks: [], connectors: [] }];
-  const markets = [{ name: "acme-tools", owner: "Acme", tier: "third-party", autoUpdate: false, source: { kind: "github", repo: "acme/tools", ref: "" }, plugins: [{ name: "deploy", description: "Deploys.", installed: true }, { name: "release-notes", description: "Write release notes from merged PRs.", version: "1.0.0", homepage: "https://acme.dev/release-notes", installed: false }] }];
-  const browser = await chromium.launch();
-  try {
-    const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, serviceWorkers: "block" });
-    const page = await ctx.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
-    await page.route(ORIGIN + "/**", async (route) => {
-      const u = new URL(route.request().url()), m = route.request().method();
-      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
-      if (u.pathname.startsWith("/api/")) {
-        let body = {};
-        if (u.pathname.startsWith("/api/coder/plugins") && m === "POST") { posts.push([u.pathname, JSON.parse(route.request().postData() || "{}")]); body = { ok: true, note: "deploy@acme-tools is already at the latest version (2.1.0).", same: true, enabled: false }; }
-        else if (u.pathname === "/api/coder/plugins") body = { ok: true, trustWarning: MK.TRUST_WARNING, installed, catalog: [], marketplaces: markets };
-        else if (u.pathname === "/api/coder/github") body = { connected: true, login: "ana" };
-        else if (u.pathname === "/api/coder/projects") body = { projects: [proj] };
-        else if (u.pathname === "/api/coder/projects/a" && m === "GET") body = { project: proj, events: [], queue: [] };
-        else if (/\/state$/.test(u.pathname)) body = { running: false, events: [], next: 0, project: proj };
-        else if (u.pathname === "/api/coder/settings") body = { prefs: {} };
-        return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
-      }
-      const file = path.join(PUB, u.pathname === "/" ? "index.html" : u.pathname);
-      if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
-      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
-    });
-    await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-    await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#cdIn", { timeout: 15000 });
-    if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-    await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
-    await page.waitForSelector('[data-pp-on="deploy@acme-tools"]', { state: "attached" });
-    // (Since 2026-12-09 a plugin switched off sits in the folded Disabled group: plugins-page-1209.test.mjs.)
-    await page.click('[data-pp="fold"]');
-    assert.equal(await page.isChecked('[data-pp-on="deploy@acme-tools"]'), true);
-    assert.equal(await page.isChecked('[data-pp-on="code-review"]'), false);
-    assert.equal(await page.locator('[data-pp="update"]').count(), 1, "Update only for a marketplace plugin");
-    // (The owner, 2026-11-28: the page counts only skills (commands count as skills) and connectors; no helpers or hooks.)
-    const panel = await page.textContent(".cpx-panel");
-    assert.ok(panel.includes("deploy@acme-tools: 4 skills · 1 connector") && panel.includes("code-review: 2 skills"), panel);
-    assert.ok(!/hook|agent|helper/i.test(panel.replace("a review agent", "")), "no helpers or hooks on the page: " + panel);
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "plugins-installed.png") });
-    await page.click('[data-pp="cfg"]');
-    await page.waitForSelector('.cpx-cfg input[name="api_token"]');
-    assert.equal(await page.inputValue('.cpx-cfg input[name="api_token"]'), "", "a sensitive value is never filled in");
-    assert.equal(await page.getAttribute('.cpx-cfg input[name="api_token"]', "type"), "password");
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "plugins-settings.png") });
-    await page.selectOption('.cpx-cfg select[name="region"]', "eu");
-    await page.click('.cpx-cfg button[type="submit"]');
-    await page.waitForFunction(() => document.querySelector(".cpx-note") && /Saved the settings/.test(document.querySelector(".cpx-note").textContent));
-    await page.click('[data-pp="update"]');
-    await page.waitForFunction(() => /already at the latest version/.test(document.querySelector(".cpx-note").textContent));
-    await page.click('[data-pp-on="deploy@acme-tools"] + span');
-    await page.waitForFunction(() => /is off/.test(document.querySelector(".cpx-note").textContent));
-    await page.click('[data-pp-tab="markets"]');
-    await page.click('[data-pp="mk-install"][data-pp-name="release-notes"]');
-    await page.waitForSelector(".cpx-trust");
-    assert.match(await page.textContent(".cpx-warn"), /^Plugins can run code on your computer/);
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "plugins-trust-warning.png") });
-    await page.click('[data-pp="trust-yes"]');
-    await page.waitForFunction(() => !document.querySelector(".cpx-trust"));
-    // (The install's own request is waited for: the warning closes the moment Yes is pressed, before the request has reached the server.)
-    for (let i = 0; i < 300 && posts.length < 4; i++) await new Promise((ok) => setTimeout(ok, 50));
-    assert.deepEqual(posts.map(([p]) => p), ["/api/coder/plugins/deploy%40acme-tools/config", "/api/coder/plugins/deploy%40acme-tools/update", "/api/coder/plugins/deploy%40acme-tools/enabled", "/api/coder/plugins"]);
-    assert.deepEqual(posts[0][1], { values: { api_token: "", region: "eu" } });
-    assert.deepEqual(posts[2][1], { enabled: false });
-    assert.deepEqual(posts[3][1], { name: "release-notes", marketplace: "acme-tools", accepted: true });
-    if (SHOTS) {
-      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-    }
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
+// (P9, the old panel: from-github-page-1227.test.mjs FGP3, FGP5, FGP6 and FGP12 since 2026-12-27.)

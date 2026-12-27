@@ -101,7 +101,7 @@ test("FG5 a lone skill is installed as a plugin with that one skill and nothing 
   assert.deepEqual(r.plugins.map((p) => [p.name, p.inside.length, p.runs]), [["code", 1, false], ["good-writing", 1, false]]);
   const one = (await look(b, g, "https://github.com/acme/skills/blob/main/writing/SKILL.md")).plugins; assert.equal(one.length, 1);
   await install(b, g, { target: one[0].target });
-  const s = (await P.ownerSkills(b, U)).filter((x) => x.source.startsWith("plugin ")); assert.equal(s.length, 1); assert.match(s[0].body, /Short words/); assert.match(s[0].dir, /skills\/good-writing$/);
+  const s = (await P.ownerSkills(b, U)).filter((x) => /@/.test(x.plugin || "")); assert.equal(s.length, 1); assert.match(s[0].body, /Short words/); assert.match(s[0].dir, /skills\/good-writing$/);
   const rec = b.json("plugins.json")[0]; assert.deepEqual([rec.agents.length, P.hookCount(rec.hooks)], [0, 0]);
 });
 
@@ -211,4 +211,14 @@ test("FG13 the most plugins: said, and nothing half done", async () => {
   const b = bucket(), g = hub(); await b.put("coder/u1/plugins.json", JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ name: "p" + i, marketplace: "m", version: "1", skills: [] }))));
   g.repo("acme/k", { files: plugin("k", {}, { "commands/a.md": "A" }), sha: sha("a") });
   const r = await install(b, g, { target: (await look(b, g, "acme/k")).plugins[0].target }); assert.match(r.data.error, /You have 30 plugins/); assert.ok(![...b.m.keys()].some((k) => k.includes("plugin-zips")));
+});
+
+test("FG14 a plugin of a marketplace the person added can be read and installed by its own name, and no other's", async () => {
+  const b = bucket(), g = hub(), inside = (id) => route(b, g, "GET", "plugins/from-github/inside?id=" + encodeURIComponent(id));
+  g.repo("acme/tools", { files: marketFiles("tools", { kit: { files: { "commands/a.md": "A" } } }), sha: sha("a") });
+  assert.equal((await inside("kit@tools")).status, 404); assert.notEqual((await install(b, g, { id: "kit@tools" })).status, 200);
+  await P.addMarketplace(b, U, "acme/tools", { fetchFn: g.fetchFn });
+  const r = await inside("kit@tools"); assert.equal(r.status, 200); assert.deepEqual(r.data.plugin.inside.map((x) => x.kind), ["command"]); assert.equal((await list(b, g)).installed.length, 0);
+  assert.equal((await inside("nope@tools")).status, 404); assert.equal((await inside("kit@__proto__")).status, 404);
+  assert.equal((await install(b, g, { id: "kit@tools" })).status, 200); assert.deepEqual((await list(b, g)).installed.map((x) => x.id), ["kit@tools"]);
 });

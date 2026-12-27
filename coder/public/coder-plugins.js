@@ -416,7 +416,7 @@
     if (act === 'copy') { try { await navigator.clipboard.writeText(b.dataset.cpxUrl); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy failed'; } return; }
     if (act === 'guide-stop') return guideStop(b.dataset.cpxGuide, b);
     // (One without a marketplace is one of ours from before: a skill now, on the Skills tab.)
-    if (act === 'manage' || act === 'details') return b.dataset.cpxName.includes('@') ? fromGithub({ confirm: b.dataset.cpxName }) : skillsTab();
+    if (act === 'manage' || act === 'details') return b.dataset.cpxName.includes('@') ? fromGithub({ confirm: b.dataset.cpxName }) : hub(X && X.chat ? X.chat() : null, 'skills', null, '', b.dataset.cpxName);
     if (act === 'install') {
       const name = b.dataset.cpxName;
       // (Its page first, with what is inside and whether it runs code; the Install there puts it in.)
@@ -456,18 +456,6 @@
   }
   /** FROM GITHUB, the Plugins page's third tab (from-github.js), from /plugin and a chat's card: `o` is what to open in it, ctx.popts. */
   const fromGithub = (o) => hub(X && X.chat ? X.chat() : null, 'github', o || {});
-  const skillsTab = () => hub(X && X.chat ? X.chat() : null, 'skills');
-  /** THE SKILLS PAGE (the sidebar's Plugins ▸ Skills), redone like the Connectors page (owner, 2026-12-05: "similar to the
-   * connectors"): the same title row, Yours and Discover, a search and the same rows. Yours: every skill this chat can use, each
-   * with where it comes from (the folder's name, Yours, Plugin, Built in); a row opens the skill, read-only. Discover: the skills
-   * that can be added (Add moves one to Yours). `chat` is { skills: [{ name, description, hint, source, file, text, cut, plugin }],
-   * folder, builtin: [names] }, or null with no chat open. */
-  const SK_ICON = {
-    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-    back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
-    search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
-    chev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
-  };
   /** A skill's one line: its argument hint taken off the front, and a cut description ending in "…" at a word, never mid-word. */
   function skillLine(d, max) {
     let t = String(d || '').replace(/\s+/g, ' ').trim().replace(/^(?:<[^>]{1,80}>|\[[^\]]{1,80}\])(?:\s+(?:<[^>]{1,80}>|\[[^\]]{1,80}\]))*\s*·\s*/, '');

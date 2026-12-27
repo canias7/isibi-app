@@ -133,6 +133,14 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
           if (b.name === "broken") { status = 400; body = { error: "No plugin called \"broken\" is in the catalog." }; }
           else { const id = b.marketplace ? b.name + "@" + b.marketplace : b.name; installed.push({ id, name: b.name.split("@")[0], installed: true, enabled: true, description: "x", skills: [], commands: [], connectors: [], ...(b.marketplace ? { marketplace: b.marketplace } : {}) }); if (b.marketplace) markets[0].plugins[0].installed = true; body = { ok: true, added: [] }; }
         }
+        else if (u.pathname.startsWith("/api/coder/plugins/from-github")) {
+          const it = { id: "release-notes@acme-tools", name: "release-notes", title: "release-notes", by: "Acme", description: "Write release notes from merged PRs." };
+          if (/\/install$/.test(u.pathname)) { posts.push(JSON.parse(route.request().postData() || "{}")); markets[0].plugins[0].installed = true; installed.push({ ...it, installed: true, enabled: true, marketplace: "acme-tools", skills: [], commands: [], connectors: [] }); body = { ok: true, id: it.id }; }
+          else if (/\/inside$/.test(u.pathname)) body = { ok: true, plugin: { ...it, runs: true, inside: [{ kind: "command", name: "/notes", description: "Notes", text: "Do it" }] } };
+          else if (/\/check$/.test(u.pathname)) body = { newer: [] };
+          else body = { installed: installed.filter((x) => x.marketplace).map(() => ({ ...it, enabled: true })), list: [] };
+        }
+        else if (u.pathname.startsWith("/api/coder/coder-skills")) body = { ok: true, skills: [], market: [] };
         else if (u.pathname === "/api/coder/plugins") body = { ok: true, trustWarning: MK.TRUST_WARNING, installed, catalog: [], marketplaces: markets };
         else if (u.pathname === "/api/coder/owner-skills") body = { ok: true, saved: [{ name: "review", description: "My saved review." }], plugin: [], catalog: [], failed: [{ plugin: "lint@acme-tools", reason: "its hooks file is not valid JSON", skills: ["lint:check"] }] };
         else if (u.pathname === "/api/coder/github") body = { connected: true, login: "ana" };
@@ -155,43 +163,31 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
     const cardText = await page.textContent('[data-cpx-card="t1"]');
     assert.match(cardText, /turns it on for your account, in every chat, and it stays on/);
     assert.match(cardText, /run code on your computer, with access to your files and shell/);
-    assert.equal(await page.textContent('[data-cpx="install"][data-cpx-name="code-review"]'), "Add");
+    // One of ours is a skill everybody has since 2026-12-27: said, with nothing to press.
+    assert.match(await page.textContent('[data-cpx-card="t1"]'), /code-review[\s\S]*Added/); assert.equal(await page.locator('[data-cpx-name="code-review"]').count(), 0);
+    assert.equal(await page.textContent('[data-cpx="install"][data-cpx-name="broken"]'), "Add");
     if (SHOTS) await page.locator('[data-cpx-card="t1"]').screenshot({ path: path.join(SHOTS, "plugins-card-1209-card.png") });
-    // Add a catalog plugin → Manage, which opens the Plugins page on it.
-    await page.click('[data-cpx="install"][data-cpx-name="code-review"]');
-    await page.waitForSelector('[data-cpx="manage"][data-cpx-name="code-review"]');
-    assert.deepEqual(posts[0], { name: "code-review" });
     // A failed install.
     await page.click('[data-cpx="install"][data-cpx-name="broken"]');
     await page.waitForSelector('[data-cpx="details"][data-cpx-name="broken"]');
     assert.match(await page.textContent('[data-cpx-card="t1"] .cpx-note'), /Couldn’t install: broken \(No plugin called "broken" is in the catalog\)/);
     if (SHOTS) await page.locator('[data-cpx-card="t1"]').screenshot({ path: path.join(SHOTS, "plugins-card-1209-after.png") });
-    await page.click('[data-cpx="manage"][data-cpx-name="code-review"]');
-    await page.waitForSelector(".cpx-modal .cpx-prow");
-    assert.match(await page.inputValue(".cpx-modal .cpx-q"), /code-review/);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(".cpx-modal", { state: "detached" });
-    // A marketplace plugin: the trust view, then Install sends accepted: true.
+    // A GitHub plugin's Add opens its page in From GitHub.
     await page.click('[data-cpx="install"][data-cpx-name="release-notes@acme-tools"]');
-    await page.waitForSelector('.cpx-modal [data-pp="trust-yes"]');
-    assert.match(await page.textContent(".cpx-modal .cpx-trust"), /Make sure you trust a plugin before installing/);
-    if (SHOTS) await page.locator(".cpx-modal .cpx-panel").screenshot({ path: path.join(SHOTS, "plugins-card-1209-trust.png") });
-    await page.click('.cpx-modal [data-pp="trust-yes"]');
-    await page.waitForFunction(() => /is installed/.test((document.querySelector(".cpx-modal .cpx-note") || {}).textContent || ""));
-    assert.deepEqual(posts.at(-1), { name: "release-notes", marketplace: "acme-tools", accepted: true });
-    await page.keyboard.press("Escape");
+    await page.waitForSelector(".fg-in");
+    assert.equal(await page.textContent(".fg-warn"), "This plugin can run code on your computer. Go Farther doesn’t check it.");
+    assert.equal(posts.length, 1, "nothing before Install is pressed");
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "plugins-card-1209-trust.png") });
+    await page.click('[data-fg="install"]');
+    await page.waitForSelector('[data-fg="remove"]');
+    assert.deepEqual(posts.at(-1), { id: "release-notes@acme-tools" });
+    await page.click(".cd-page-back"); await page.click(".cd-page-back");
     await page.waitForSelector('[data-cpx="manage"][data-cpx-name="release-notes@acme-tools"]');
-    // /plugin install name@marketplace of one already installed: says to use Update.
+    // /plugin install name@marketplace of one already installed: its page, with Remove and no Install.
     await page.evaluate(() => window.CoderPluginsUI.command("install release-notes@acme-tools", () => {}));
-    await page.waitForFunction(() => /already installed\. To get a newer version, use Update/.test((document.querySelector(".cpx-modal .cpx-note") || {}).textContent || ""));
-    await page.keyboard.press("Escape");
+    await page.waitForSelector('[data-fg="remove"]'); assert.equal(await page.locator('[data-fg="install"]').count(), 0);
     const said = await page.evaluate(async () => { let t = ""; await window.CoderPluginsUI.command("frob", (x) => { t = x; }); return t; });
-    assert.match(said, /\/plugin install <name>@<marketplace>/);
-    // The Skills page: two skills of one name; a plugin that failed to load.
-    await page.evaluate(() => window.CoderPluginsUI.skillsPanel({ folder: "a", skills: [{ name: "review", description: "The folder's review.", source: "folder" }], builtin: [] }));
-    await page.waitForSelector(".sk-dupe");
-    assert.match(await page.textContent(".sk-dupe"), /Two skills are named \/review \(a and Yours\)\. The one from a is used/);
-    assert.match(await page.textContent(".sk-failed"), /The plugin lint@acme-tools failed to load \(its hooks file is not valid JSON\), so its skills are not available: \/lint:check/);
+    assert.match(said, /\/plugin install with a GitHub link or a name from Discover/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

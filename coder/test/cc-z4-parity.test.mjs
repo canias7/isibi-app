@@ -180,7 +180,7 @@ let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const SHOTS = process.env.Z4_SHOTS || "";
 
-test("Z4-9 page: the Plugins panel's Marketplaces tab adds one by Git URL and installs", { skip: !chromium && "playwright not installed" }, async () => {
+test("Z4-9 page: /plugin install with a Git URL that isn't GitHub adds it and says what it has", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test";
   const at = Date.now();
   const proj = { id: "a", title: "Chat a", repo: "ana/a", base: "main", branch: "coder/a", status: "idle", mode: "default", turn: 1, at };
@@ -219,19 +219,9 @@ test("Z4-9 page: the Plugins panel's Marketplaces tab adds one by Git URL and in
     await page.click('.gf-item[data-chat="a"]');
     await page.waitForSelector(".cd-ai, .cd-you, .cd-msg", { timeout: 10000 });
     if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-    // The Plugins panel's Marketplaces tab.
-    await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
-    await page.click('[data-pp-tab="markets"]');
-    await page.fill('.cpx-mkadd .cpx-in', "https://github.com/acme/tools");
-    await page.click('.cpx-mkadd button');
-    // (Since 2026-12-09 adding asks first, with the trust warning: plugins-page-1209.test.mjs.)
-    await page.click('[data-pp="ask-yes"]');
-    await page.waitForSelector('[data-pp="mk-install"]');
-    await page.click('[data-pp="mk-install"][data-pp-name="lint-fix"]');
-    // (Since 2026-11-28, Claude Code's trust warning comes first: plugins-1128.test.mjs.)
-    await page.click('[data-pp="trust-yes"]');
-    await page.waitForFunction(() => document.querySelector(".cpx-note") && document.querySelector(".cpx-note").textContent.includes("lint-fix@acme-tools is installed"));
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "z4-plugins-marketplaces.png") });
+    // (The Marketplaces tab went with the old panel, 2026-12-27; GitHub links open From GitHub: from-github-page-1227.test.mjs.)
+    const lines = await page.evaluate(async () => { const l = []; await window.CoderPluginsUI.command("install https://git.acme.dev/acme/tools.git", (x) => l.push(x)); return l; });
+    assert.match(lines.at(-1), /^Found \d+ plugins there\. Install one with \/plugin install <name>@acme-tools: .*lint-fix/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
