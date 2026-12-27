@@ -37,4 +37,8 @@ test("MP1 Mate's steps in the Browser pane: a long page to its last button, scro
   has("asked", /Page: no\n/, /do the step again with confirm: true/); has("yes", /Page: yes\n/); assert.doesNotMatch(o.asked, /Coder/); has("gone", /look again and use a number/); assert.doesNotMatch(o.gone, /read_page/);
   has("pop", /It opened a new tab, where you are now\./, /Page: Pop/); has("back", /which is closed now/, /Page: Opener/);
   has("up1", /^Did: Uploaded cv 😀\.txt and clicked “Send it”\nPage: sent 1cv 😀\.txt/); has("http", /answered with an error: 404/); assert.doesNotMatch(o.after, /answered with an error/);
+  // A page's own tools for AI agents (container/gloopy-sitetools.mjs): only in Mate's own tabs, and what the page holds secret stays out both ways.
+  has("tools", /This page offers tools of its own/, /- find_times \{ date: string \} — Free times/); assert.doesNotMatch(o.tools, /hunter2222/);
+  has("used", /^Did: Used 127\.0\.0\.1:\d+'s own tool “find times”\nPage: ran\n/, /<<<ANSWER\nFree on Friday\nANSWER>>>/); has("leak", /<<<ANSWER\nIt is/); assert.doesNotMatch(o.leak, /hunter2222|4111 1111/);
+  has("secret", /never go into a site's tool/); has("stale", /not the one you were shown/); assert.doesNotMatch(o.none, /tools of its own/); has("helper", /Page: Tools/); assert.doesNotMatch(o.helper, /tools of its own/); assert.doesNotMatch(o.coder, /siteTools|find_times/); has("coder", /Tools/);
 });

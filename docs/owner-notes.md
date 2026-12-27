@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: Mates can use a website's own tools (not live yet)
+
+- Some sites now offer tools made for AI assistants, such as "find a table". When a page has them, a Mate can use them instead of clicking around, and the chat says so: Used shop.example's own tool "find times".
+- Permissions count as for a click: a tool that buys still asks, or is refused on Never, even if the site says it only reads. Passwords, codes and cards never go into them.
+- Few sites have these yet, and the standard is still new, so it may change. If a page's tools stop working, a Mate clicks as before.
+- Mates on your computer get it with the next app version, cloud ones with the next update of their computers. Not yet tried on a real site.
+
 ## 2026-12-27: three more skills for Mates, and a page that came back (not live yet)
 
 - **Book a table:** checks that a table is really free, shows 3 or 4 places with their free times, and says about deposits and charges for not coming before it books.

@@ -4109,7 +4109,7 @@ test("GL85 (2026-11-10) the browser fixes' parts: a screenshot as a file, an upl
   const B = await import("../container/gloopy-browser.mjs");
   const { BROWSER_STEP } = await import("../container/coder-agent.mjs");
   const { BROWSER_TOOL } = await import("../container/gloopy-agent.mjs");
-  assert.deepEqual(B.BROWSER_ACTIONS.filter((x) => x !== "hover"), ["open", "look", "click", "type", "press", "select", "scroll", "back", "screenshot", "upload"], "and hover since 2026-11-12 (GL124)");
+  assert.deepEqual(B.BROWSER_ACTIONS.filter((x) => x !== "hover"), ["open", "look", "click", "type", "press", "select", "scroll", "back", "screenshot", "upload", "site_tool"], "and hover since 2026-11-12 (GL124)");
   assert.deepEqual([B.DOWNLOAD_MAX, B.UPLOAD_MAX, B.STAGED_MS, B.DOWNLOAD_WAIT_MS], [25 * 1024 * 1024, 5 * 1024 * 1024, 24 * 60 * 60 * 1000, 20_000]);
   // 1. A screenshot: of what is in view, or of the whole page.
   assert.deepEqual(B.checkAsk({ action: "screenshot" }), { action: "screenshot", full: false });
@@ -4159,7 +4159,7 @@ test("GL85 (2026-11-10) the browser fixes' parts: a screenshot as a file, an upl
   const tool = BROWSER_TOOL.function;
   assert.deepEqual(tool.parameters.properties.action.enum, [...B.BROWSER_ACTIONS]);
   assert.deepEqual([tool.parameters.properties.full.type, tool.parameters.properties.path.type, tool.parameters.properties.confirm.type, tool.parameters.properties.submit_ref.type], ["boolean", "string", "boolean", "string"]);
-  assert.match(tool.description, /screenshot \(saves a picture of the page in your work folder, as evidence for the owner; full: true for the whole page\), upload \(path: a file in your work folder, at most 5 MB; ref: the page's file field or upload button; submit_ref: the button that then sends it, such as Upload or Send, when the page has one: it is pressed in the same step, so the owner OKs the upload once\)\. What a page downloads goes in files\/ in your work folder \(at most 25 MB\)\./);
+  assert.match(tool.description, /screenshot \(saves a picture of the page in your work folder, as evidence for the owner; full: true for the whole page\), upload \(path: a file in your work folder, at most 5 MB; ref: the page's file field or upload button; submit_ref: the button that then sends it, such as Upload or Send, when the page has one: it is pressed in the same step, so the owner OKs the upload once\), site_tool \([^)]*only when a step's answer lists some; checked first\)\. What a page downloads goes in files\/ in your work folder \(at most 25 MB\)\./);
   assert.match(tool.description, /When a page asks "Are you sure\?" \(or "Leave this page\?"\), it is answered Cancel and the step's answer says so; if the owner wants that done, do the step again with confirm: true\./);
   assert.match(tool.description, /Steps that could change something \(a click, a choice, a submit, Enter, an upload, a step with confirm\) are checked first/);
   // 4. Not asked twice: a step the check covers asks on its card, not in the chat first too.
@@ -6393,7 +6393,7 @@ test("GL124 (2026-11-12) a hover step in Mate's browser (owner: \"yes do both\";
   const B = await import("../container/gloopy-browser.mjs");
   const { BROWSER_STEP } = await import("../container/coder-agent.mjs");
   const { BROWSER_TOOL, HELPER_BROWSER_TOOL } = await import("../container/gloopy-agent.mjs");
-  assert.deepEqual(B.BROWSER_ACTIONS, ["open", "look", "click", "hover", "type", "press", "select", "scroll", "back", "screenshot", "upload"]);
+  assert.deepEqual(B.BROWSER_ACTIONS, ["open", "look", "click", "hover", "type", "press", "select", "scroll", "back", "screenshot", "upload", "site_tool"]);
   assert.throws(() => B.checkAsk({ action: "hover" }), /give ref/);
   assert.deepEqual(B.checkAsk({ action: "hover", ref: "e3" }), { action: "hover", ref: "e3" });
   assert.equal(B.checkAsk({ action: "hover", ref: "e3", confirm: true }).confirm, undefined, "a hover brings up no \"Are you sure?\"");
@@ -6403,7 +6403,7 @@ test("GL124 (2026-11-12) a hover step in Mate's browser (owner: \"yes do both\";
   assert.ok(BROWSER_TOOL.function.parameters.properties.action.enum.includes("hover"));
   assert.match(BROWSER_TOOL.function.description, /hover \(ref: the mouse over it without clicking, for what shows only then, such as a menu, a tooltip or a picture's caption; it changes nothing, so use it rather than a click to see those\)/);
   assert.match(BROWSER_TOOL.function.parameters.properties.ref.description, /^click, hover, type, select, upload:/);
-  assert.deepEqual(HELPER_BROWSER_TOOL.function.parameters.properties.action.enum, B.BROWSER_ACTIONS.filter((a) => a !== "upload"));
+  assert.deepEqual(HELPER_BROWSER_TOOL.function.parameters.properties.action.enum, B.BROWSER_ACTIONS.filter((a) => a !== "upload" && a !== "site_tool"));
   assert.match(HELPER_BROWSER_TOOL.function.description, /hover \(ref: the mouse over it without clicking, for a menu, a tooltip or a caption\)/);
   // A reading step for the run's monitor (dots'), and "Hovering" while it runs in the chat.
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");

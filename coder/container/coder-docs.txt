@@ -1191,6 +1191,8 @@ Mate is an assistant that does jobs for you: files, the web, research, forms, re
 
 - Its browser is its own, apart from yours. You see it when you press Open its browser, for example to sign in. Settings, This computer, lists where it is signed in, with Sign out.
 
+- A site’s own tools. Some sites offer tools made for AI assistants, such as one that finds free tables. When a page has them, a Mate, here or in the cloud, can use them instead of clicking. Your permissions count the same as for a click, whatever the site says a tool does.
+
 - Schedules. Ask for one (“every morning at 9…”). They run while the app runs. With the window closed the app keeps going, by the clock on Windows or in the menu bar on a Mac; choose Quit there to stop it. Start when I log in is in Settings, This computer, and is off until you turn it on. When the computer is off or asleep, nothing runs.
 
 - Files and Memory are in its Settings: open what it made, or show it in its folder; read and change what it remembers.

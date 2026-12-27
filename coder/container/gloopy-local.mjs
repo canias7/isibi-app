@@ -13,6 +13,7 @@
 // WHAT A COMMAND COULD STILL GET ROUND, said plainly: on Windows there is no wall, so a program the command starts, or a script written
 // first and run after, that builds the path as it goes is not seen. On a Mac and on Linux the wall stops those too, but not a
 // password the system's own helper hands over when a program asks for it by name.
+import { siteToolsNote, siteToolSaid, siteCallOf, callTrouble, toolNamed, toolAbout, SITE_TOOL_MS, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
@@ -311,14 +312,17 @@ export function makeGloopyBrowser(ask) {
   // (The pane's words are Coder's, whose tools have other names: Mate looks again, and has one tab at a time. 2026-12-26.)
   const mates = (e) => new Error(String((e && e.message) || e).replace(/read_page again/g, "look again and use a number from the latest outline").replace(/wait and read_page, or go elsewhere/, "wait and look again, or open another address").replace(/Wait and try again, use another tab, or navigate this tab to a page \(that ends the stuck one\)\./, "Wait a moment and look again, or open its address again: that starts it afresh, without what was typed in it.").replace(/, or use another tab\b/, "").replace(/ \((?:it is a|give) [^)]*upload_image[^)]*\)/, ""));
   const make = (helper = "") => {
+    const shown = new Map(); // (the page's own tools, as last told: gloopy-sitetools.mjs)
     const say = (op, a, lane = 0) => ask(op, a || {}, lane, helper);
     let at = 1; const from = new Map(); // (each tab a link opened → the one it came from)
     const tabs = async () => { const t = await say("tabs").catch(() => null); return t && Array.isArray(t.tabs) ? t.tabs.map((x) => Number(x.id)) : []; };
     // (The tab it is in, or, closed since, the one on screen.)
     const lane = async () => { const t = await say("tabs").catch(() => null), ids = t && Array.isArray(t.tabs) ? t.tabs.map((x) => Number(x.id)) : []; if (ids.length && !ids.includes(at)) at = ids.includes(from.get(at)) ? from.get(at) : Number(t.sel) || ids[0]; if (!ids.length) at = 1; return at - 1; };
-    const told = async (r, k) => {
-      const { downloads, frames, opened: _o, ...rest } = r || {};
+    const hostOf = (t) => { try { return new URL((/^Address: (\S+)$/m.exec(String(t || "")) || [])[1]).host; } catch { return ""; } };
+    const told = async (r, k, whole = true) => {
+      const { downloads, frames, opened: _o, siteTools, siteSaid: _s, ...rest } = r || {};
       let text = String(rest.text || "");
+      if (!helper) { const note = siteToolsNote(siteTools, hostOf(rest.text), shown, whole); if (note) { const i = text.indexOf("\n\n"); text = i < 0 ? text + note : text.slice(0, i) + note + text.slice(i); } }
       for (const f of Array.isArray(frames) ? frames : []) text += "\n\nIn the frame " + f.id + " (" + (f.host || "another site") + "):\n" + String(f.text || "");
       // (What the site gave it to download: kept only by `save`, which the turn calls when the Permissions page's Download files row says so. 2026-12-25.)
       const given = (Array.isArray(downloads) ? downloads : []).slice(0, 10).map((d) => ({ name: String(d.file || "file").slice(0, 120), save: async () => {
@@ -328,9 +332,19 @@ export function makeGloopyBrowser(ask) {
       } }));
       return { ...rest, text, ...(given.length ? { given } : {}) };
     };
+    const toolNow = async (name, k, pin = "") => {
+      const d = (await say("describeFull", { tool: name }, k).catch((e) => { throw mates(e); })) || {};
+      return { d, host: String(d.host || ""), siteTool: toolNamed(d.siteTool ? [d.siteTool] : [], shown, name, pin) };
+    };
     const act = async (a) => {
       const { keep: _keep, full: _full, ...rest } = a || {}, k = await lane();
-      let r;
+      let r, hostWas = "";
+      if (rest.action === "site_tool") {
+        if (helper) throw new Error(NO_SITE_TOOL(rest.tool));
+        const d = await toolNow(String(rest.tool || ""), k, String(rest.pin || "")), call = siteCallOf(rest), bad = callTrouble(d.siteTool, call.input);
+        if (bad) throw new Error(bad);
+        Object.assign(rest, call, { pin: d.siteTool.pin, ms: SITE_TOOL_MS }); hostWas = d.host;
+      }
       try { r = (await say("act", rest, k)) || {}; } catch (e) {
         // (Back on the first page of a tab a link opened: that tab closes, and it is on the page with the link again. 2026-12-26.)
         const home = from.get(k + 1);
@@ -341,14 +355,16 @@ export function makeGloopyBrowser(ask) {
         const back = await told(await say("act", { action: "look" }, home - 1).catch((x) => { throw mates(x); }), home - 1);
         return { ...back, text: "Did: Went back\nThat page was in a tab of its own, which is closed now: this is the page it was opened from.\n" + back.text.replace(/^Did: [^\n]*\n/, "") };
       }
-      const first = await told(r, k), next = (Array.isArray(r.opened) ? r.opened : []).map(Number).filter(Boolean).pop();
+      // (How a call of the page's own tool went, in the same words as in the cloud.)
+      if (r.siteSaid) { const s = siteToolSaid(r.siteSaid, rest.tool, hostWas); r = { ...r, text: String(r.text || "").replace(/^Did: [^\n]*/, () => "Did: " + s.did).replace("\n\n", () => "\n" + s.note + "\n\n") }; }
+      const first = await told(r, k, ["open", "look"].includes(rest.action)), next = (Array.isArray(r.opened) ? r.opened : []).map(Number).filter(Boolean).pop();
       if (!next || !(await tabs()).includes(next)) return first;
       from.set(next, at); at = next;
       const look = await say("act", { action: "look" }, next - 1).then((x) => told(x, next - 1), (e) => ({ text: "The new tab could not be read: " + err(e) }));
       const given = [...(first.given || []), ...(look.given || [])];
       return { ...first, ...look, ...(given.length ? { given } : {}), text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
     };
-    const describe = async (ref) => { const d = (await say("describeFull", { ref: String(ref || "") }, await lane()).catch((e) => { throw mates(e); })) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
+    const describe = async (ref) => { if (String(ref || "").startsWith(TOOL_REF)) { const x = await toolNow(String(ref).slice(TOOL_REF.length), await lane()); return toolAbout({ url: String(x.d.url || ""), title: String(x.d.title || ""), host: x.host }, x.siteTool); } const d = (await say("describeFull", { ref: String(ref || "") }, await lane()).catch((e) => { throw mates(e); })) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
     return { say, act, describe, lane };
   };
   const main = make(), helpers = new Map();

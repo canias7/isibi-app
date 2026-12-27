@@ -200,6 +200,13 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
   nothing more there; the app follows such a link only to a folder with Mate's own mark (`gloopy-home.js ensure`). Tests: `test/mate-moved-folders-1226.test.mjs`. Coder's chats have none of this.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
   was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
+- **A site's own tools for AI agents** (WebMCP, 2026-12-27; cloud and local, never Coder's browser or a helper; `container/gloopy-sitetools.mjs`).
+  A page that registers tools (`document.modelContext`, or a form with `toolname`) has them listed in the step's answer, bounded and marked as the
+  site's words; Mate calls one with the browser's action `site_tool`. The browser is asked over the DevTools domain `WebMCP`: in the cloud
+  with `--enable-features=WebMCP`, in the app with the feature on in Mate's tabs only (Chromium 152 or later; one without it lists none). Only the top page's
+  own tools. A call is held to the very tool that was shown and checked (`pin`), its input to the tool's schema, 20 seconds and 6,000 characters of
+  answer. It always goes through the check, and its name can only make the row stricter (`stricterFor`); a "read only" claim eases nothing.
+  Passwords, codes and cards never go in. Tests: `test/mate-sitetools-1227.test.mjs`, `desktop/test/mate-pane-1226.test.mjs`.
 - **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
   box itself, after checking the site, https and the kind of box twice. The runner and the AI get only whether it worked. A box the
   person types in is marked first, so it never shows in a look at the page.

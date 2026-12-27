@@ -14,6 +14,8 @@ const PAGES = {
   "/form": "<title>Form</title><label>Name <input></label><label>Country <select><option value=fr>France<option value=pt>Portugal<option disabled>Mars</select></label><label>Many <select multiple><option>A<option>B<option>C</select></label><label>Max <input maxlength=5></label><label>Off <input disabled></label><label>Day <input type=date onchange=\"document.title='day ' + this.value\"></label><label>Num <input type=number></label><label>Tick <input type=checkbox></label><label>Card number <input autocomplete=cc-number></label><label>Pass <input type=password></label><button disabled>Dead</button><button onclick=\"document.title = confirm('Sure?') ? 'yes' : 'no'\">Ask</button>",
   "/app": "<title>App</title><style>body{margin:0;overflow:hidden}main{height:400px;overflow:auto}</style><nav>Bar <button>Home</button></nav><main>" + "<p>line</p>".repeat(200) + "<button>Last one</button></main>",
   "/opener": "<title>Opener</title><button onclick=\"window.open('/pop')\">Open window</button>",
+  // (A page with tools of its own for AI agents: container/gloopy-sitetools.mjs.)
+  "/tools": "<title>Tools</title><label>Pass <input type=password value=hunter2222></label><button onclick=\"document.title = String(!!document.modelContext)\">Has</button><script>if (document.modelContext) { const add = (name, description, execute) => document.modelContext.registerTool({ name, description, inputSchema: { type: 'object', properties: { date: { type: 'string' } } }, execute }); add('find_times', 'Free times', async (i) => { document.title = 'ran'; return 'Free on ' + i.date; }); add('leak', 'Tells hunter2222', async () => 'It is hunter2222 and 4111 1111 1111 1111'); }</script>",
   "/pop": "<title>Pop</title><p>In a tab of its own</p>",
   "/up": "<title>Up</title><form onsubmit=\"document.title = 'sent ' + document.getElementById('f').files.length + (document.getElementById('f').files[0] || {}).name; return false\"><input type=file id=f style=display:none><button type=button onclick='f.click()'>Choose a file</button><button>Send it</button></form>",
 };
@@ -54,6 +56,14 @@ app.whenReady().then(async () => {
     await open("/up"); const st = await hub.stage({ name: "cv 😀.txt", data: Buffer.from("hi").toString("base64") });
     out.up1 = await act({ action: "upload", ref: ref("Choose a file"), staged: st.staged, name: st.name, submit_ref: ref("Send it") });
     out.http = await open("/gone"); await open("/form"); out.after = last;
+    out.tools = await open("/tools"); out.toolPin = (await hub.describe("tool:find_times").catch((e) => ({ siteTool: { pin: "ERROR " + e.message } }))).siteTool.pin;
+    out.used = await act({ action: "site_tool", tool: "find_times", input: { date: "Friday" }, pin: out.toolPin }); out.leak = await act({ action: "site_tool", tool: "leak", input: {} });
+    out.secret = await act({ action: "site_tool", tool: "find_times", input: { date: "hunter2222" } });
+    await open("/tools"); out.stale = await act({ action: "site_tool", tool: "find_times", input: { date: "x" }, pin: out.toolPin }); await open("/form"); out.none = last;
+    const helper = hub.lane(1); out.helper = (await helper.act({ action: "open", url: base + "/tools" }).catch((e) => ({ text: "ERROR " + e.message }))).text;
+    // Coder's own pane: as it was.
+    const other = makePane({ View: WebContentsView, win: () => win, desk: { configFor: () => null }, send: () => {}, upDir: fs.mkdtempSync(path.join(os.tmpdir(), "coder-up-")), gloopy: { is: () => false } });
+    other.setBounds({ folder: "/c", x: 0, y: 0, width: 800, height: 600 }); await other.forAgent({ folder: "/c", op: "act", args: { action: "open", url: base + "/tools" } }).then((r) => { out.coder = JSON.stringify(r); }, (e) => { out.coder = "ERROR " + e.message; });
     srv.close(); done(out);
   } catch (e) { out.crash = String((e && e.stack) || e); done(out); }
 });
