@@ -30,14 +30,20 @@ const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 /** 22 letters nobody can guess (over 125 bits; each byte that would favour some letters is drawn again). */
 function newLink() { let s = ""; while (s.length < 22) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 224 && s.length < 22) s += ABC[b % 56]; return "mate-" + s; }
 
+/** What a settings block sets that a line somebody wrote for their own page does not: what may run, and when. */
+const SETS = /^[ \t]*["']?(?:(?:dis)?allowed[-_]?tools|hooks|disable[-_]?model[-_]?invocation|user[-_]?invocable|argument[-_]?hint|when[-_]to[-_]use)["']?[ \t]*:/im;
+const isSettings = (head) => SETS.test(head) || /[{,][ \t]*["']?(?:(?:dis)?allowed[-_]?tools|hooks)["']?[ \t]*:/i.test(head) || (/^name[ \t]*:/m.test(head) && /^description[ \t]*:/m.test(head));
+/** Instructions without the settings blocks at their top. Any other part between two --- lines there (a page to fill in, say) is the person's text and stays. */
+function withoutSettings(text) { for (let t = text; ;) { const { head, text: rest } = splitSkill(t); if (!head || !isSettings(head)) return t; t = rest; } }
 /**
  * A skill's words without a settings block, which is never passed on nor taken from a link. Its files stay with its owner; one that is as the
  * Marketplace has it says so (`from`), and is added from there with its files. (A link from before 2026-12-26 may hold a longer description.)
  */
 function bareSkill(s) {
   if (!s) return null;
-  const d = [...String(s.description || "")], c = cleanFields({ name: s.name, when: d.length > WHEN_MAX ? d.slice(0, WHEN_MAX - 1).join("") + "…" : d.join(""), text: splitSkill(String(s.body || "")).text });
-  if (c.error || splitSkill(c.text).head) return null;
+  const d = [...String(s.description || "")], when = d.length > WHEN_MAX ? d.slice(0, WHEN_MAX - 1).join("") + "…" : d.join("");
+  // (Looked at again once it is clean: a block that hid behind a space or a letter nobody sees goes too.)
+  let c; for (let text = withoutSettings(String(s.body || "")), had = null; text !== had; text = withoutSettings(c.text)) { c = cleanFields({ name: s.name, when, text }); if (c.error) return null; had = c.text; }
   const m = marketSkill(s.from), same = m && m.name === c.name && m.when === c.when && m.text === c.text;
   return { name: c.name, description: c.when, body: c.text, ...(same ? { from: m.id } : {}) };
 }

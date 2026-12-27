@@ -21,12 +21,15 @@ const count = (s) => [...s].length;
 
 /** Can't be seen, so two names could look the same. A joiner between two letters or two parts of an emoji is part of how it is written. */
 const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Co}\u3164\u115f\u1160\uffa0\u2800]|(?![\ufe0e\ufe0f\u200c\u200d])[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?<![^\s\u200c\u200d])[\u200c\u200d]|[\u200c\u200d](?![^\s\u200c\u200d])/u;
+/** The flags of England, Scotland and Wales: a black flag and letters nobody sees, which together are one picture. In a name they are what is seen. */
+const FLAGS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}/gu;
+const PLAIN_FLAG = "\u{1f3f4}";
 /** Something a person can see in it. */
 const seen = (s) => /[\p{L}\p{N}\p{S}\p{P}]/u.test(s.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, ""));
 /** Without tag letters, which nobody can see on a screen; the ones that make a flag stay. */
 const noTags = (s) => s.replace(/(\u{1f3f4}[\u{e0030}-\u{e007a}]{1,6}\u{e007f})|[\u{e0000}-\u{e007f}]/gu, "$1");
 /** Two names are the same skill's when these are. */
-export const nameKey = (v) => String(v || "").normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/\s+/gu, " ").trim().toUpperCase().toLowerCase();
+export const nameKey = (v) => String(v || "").normalize("NFKC").replace(FLAGS, (f) => PLAIN_FLAG + String.fromCodePoint(f.codePointAt(6) - 0xe0000) + PLAIN_FLAG).replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/\s+/gu, " ").trim().toUpperCase().toLowerCase();
 
 const no = (error, field, status = 400) => ({ error, field, status });
 /** The form's fields as they are kept: { name, when, text }, or { error, field, status }. */
@@ -35,7 +38,7 @@ export function cleanFields(b) {
   for (const [k, w] of [["name", "The name"], ["when", "“When to use it”"], ["text", "The instructions"]]) if (x[k] !== undefined && x[k] !== null && typeof x[k] !== "string") return no(w + " must be text.", k);
   const raw = String(x.name || "").normalize("NFC").trim();
   if (!raw) return no("Give the skill a name.", "name");
-  if (HIDDEN.test(raw)) return no("The name can’t have line breaks or characters that can’t be seen.", "name");
+  if (HIDDEN.test(raw.replace(FLAGS, PLAIN_FLAG))) return no("The name can’t have line breaks or characters that can’t be seen.", "name");
   const name = raw.replace(/\p{Zs}+/gu, " ").trim();
   if (!/[\p{L}\p{N}\p{S}\p{P}]/u.test(name)) return no("Give the skill a name.", "name");
   if (count(name) > NAME_MAX) return no("The name is " + n0(count(name)) + " characters. It can have " + NAME_MAX + " at most.", "name");

@@ -12,6 +12,9 @@ export const MATE_SKILL_LIMITS = Object.freeze({ name: 60, when: 250, text: 20_0
 const L = MATE_SKILL_LIMITS;
 /** Control characters, line breaks and characters nobody can see: never in a name (a joiner between two letters or two emoji is part of them). */
 const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]|[\u{e0000}-\u{e007f}]/u;
+/** The flags of England, Scotland and Wales are written with some of those, and are seen: one in a name is one picture (src/mate-skill-read.mjs FLAGS, the same). */
+const FLAGS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}/gu;
+const PLAIN_FLAG = "\u{1f3f4}", unseen = (name) => UNSEEN.test(name.replace(FLAGS, PLAIN_FLAG));
 const chars = (s) => [...s].length;
 /** The first `n` characters of it, none of them cut in two (an emoji is two of a string's units). */
 const firstOf = (s, n) => (s.length <= n ? s : [...s].slice(0, n).join(""));
@@ -19,7 +22,7 @@ const firstOf = (s, n) => (s.length <= n ? s : [...s].slice(0, n).join(""));
 const isTeams = (id) => id.startsWith("team-");
 const str = (x) => (typeof x === "string" ? x : "");
 /** One name whatever its case and its accents' spelling. */
-export const sameName = (s) => str(s).normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").trim().replace(/\s+/g, " ").toUpperCase().toLowerCase();
+export const sameName = (s) => str(s).normalize("NFKC").replace(FLAGS, (f) => PLAIN_FLAG + String.fromCodePoint(f.codePointAt(6) - 0xe0000) + PLAIN_FLAG).replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").trim().replace(/\s+/g, " ").toUpperCase().toLowerCase();
 /** The same for a file's name, as a disk that doesn't tell capitals apart has it. */
 export const sameFile = (s) => str(s).normalize("NFC").trim().toUpperCase().toLowerCase();
 /** Whether a file's name is one a skill may have: no part of a path, nothing hidden, up to 120 characters. */
@@ -36,7 +39,7 @@ export function cleanMateSkills(list) {
     if (!s || typeof s !== "object") continue;
     const whose = isTeams(str(s.id)) ? "team" : "own"; if (count[whose] >= (whose === "team" ? L.team : L.skills)) continue;
     const id = str(s.id), name = str(s.name).normalize("NFC").trim(), text = str(s.text);
-    if (!id || id.length > 200 || UNSEEN.test(id) || ids.has(id) || !name || chars(name) > L.name || UNSEEN.test(name) || names.has(sameName(name)) || !text.trim() || chars(text) > L.text) continue;
+    if (!id || id.length > 200 || UNSEEN.test(id) || ids.has(id) || !name || chars(name) > L.name || unseen(name) || names.has(sameName(name)) || !text.trim() || chars(text) > L.text) continue;
     const files = [], bad = [], seen = new Set(), fids = new Set(); let total = 0;
     for (const f of Array.isArray(s.files) ? s.files.slice(0, 200) : []) {
       if (!f || typeof f !== "object") continue;
@@ -52,10 +55,11 @@ export function cleanMateSkills(list) {
   return out;
 }
 
-/** The skill a name means: as written, in any case; a "/" before it and quotes around it are the caller's. null for none. */
+/** The skill a name means: as written, in any case; a "/" before it and quotes around it are the caller's; a flag whose unseen letters were lost, when only one skill can be meant. null for none. */
 export function findSkill(skills, name) {
   const all = Array.isArray(skills) ? skills : [], as = (x) => sameName(str(x).replace(/^\s*["“”']|["“”']\s*$/g, ""));
-  return all.find((s) => sameName(s.name) === sameName(name)) || all.find((s) => sameName(s.name) === as(name)) || all.find((s) => sameName(s.name) === sameName(as(name).replace(/^\//, ""))) || null;
+  const bare = (x) => sameName(str(x).replace(/[\u{e0000}-\u{e007f}]/gu, "")), near = () => { const l = all.filter((s) => bare(s.name) === bare(as(name).replace(/^\//, ""))); return l.length === 1 ? l[0] : null; };
+  return all.find((s) => sameName(s.name) === sameName(name)) || all.find((s) => sameName(s.name) === as(name)) || all.find((s) => sameName(s.name) === sameName(as(name).replace(/^\//, ""))) || near();
 }
 
 // ── THE FILES ──────────────────────────────────────────────────────────────────────────────────────────────────────────────

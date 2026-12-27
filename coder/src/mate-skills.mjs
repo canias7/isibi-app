@@ -34,7 +34,8 @@ const FILE_ID = /^f([0-9a-z]{9})-[0-9a-f]{16}$/, SKILL_ID = /^sk-[0-9a-f]{16}$/,
 
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const random = () => hex(crypto.getRandomValues(new Uint8Array(8)));
-const newFileId = (now) => "f" + Math.max(0, now).toString(36).padStart(9, "0") + "-" + random();
+/** Ids for files uploaded together: next to each other in the list's order, which is the order they came in. */
+const newFileIds = (now, n) => { const at = "f" + Math.max(0, now).toString(36).padStart(9, "0") + "-" + random().slice(0, 13); return Array.from({ length: n }, (_, i) => at + i.toString(16).padStart(3, "0")); };
 const madeAt = (id) => { const m = FILE_ID.exec(id); return m ? parseInt(m[1], 36) : 0; };
 const sha = async (b) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", b)));
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -96,17 +97,32 @@ export async function sweepStaged(bucket, uid, now = Date.now()) {
     return old.length;
   } catch { return 0; }
 }
+/**
+ * Whether files whose marks are written have room among those that wait. MANY CAN COME AT THE SAME MOMENT, so it is looked at after the marks are
+ * there: nobody stays who sees too many. The ones past the last place go at once; the others look again until those are gone.
+ */
+async function haveRoom(bucket, uid, ids) {
+  for (let i = 0; i < 12; i++) {
+    const all = (await stagedIds(bucket, uid)).sort(); if (all.length <= STAGED_MAX) return true;
+    if (all.indexOf(ids.at(-1)) >= STAGED_MAX) return false;
+    await new Promise((ok) => setTimeout(ok, 40 * (i + 1) + Math.floor(Math.random() * 40)));
+  }
+  return false;
+}
+const TOO_MANY = "Too many files are waiting to be saved in a skill (" + STAGED_MAX + " at most). Save the ones you need, or try again tomorrow.";
 /** Files kept until their skill is saved: their records, or { error }. All of them or none. */
 async function stage(bucket, uid, files, now) {
-  if (files.length) { await sweepStaged(bucket, uid, now); if ((await stagedIds(bucket, uid)).length + files.length > STAGED_MAX) return fail("Too many files are waiting to be saved in a skill (" + STAGED_MAX + " at most). Save the ones you need, or try again tomorrow.", 413); }
-  const out = [];
+  if (!files.length) return { files: [] };
+  await sweepStaged(bucket, uid, now); if ((await stagedIds(bucket, uid)).length + files.length > STAGED_MAX) return fail(TOO_MANY, 413);
+  const out = [], ids = newFileIds(now, files.length);
   try {
-    for (const { name, bytes } of files) {
-      const f = { id: newFileId(now), name, size: bytes.length, sha256: await sha(bytes) }; out.push(f);
-      // (Its mark first: bytes with no mark would never be cleaned.)
+    // (Their marks first: bytes with no mark would never be cleaned.)
+    for (const [i, { name, bytes }] of files.entries()) {
+      const f = { id: ids[i], name, size: bytes.length, sha256: await sha(bytes) }; out.push(f);
       await io("write", stagedKey(uid, f.id), bucket.put(stagedKey(uid, f.id), JSON.stringify({ ...f, at: now }), { httpMetadata: { contentType: "application/json" } }));
-      await io("write", fileKeyOf(uid, f.id), bucket.put(fileKeyOf(uid, f.id), bytes, { httpMetadata: { contentType: "application/octet-stream" } }));
     }
+    if (!(await haveRoom(bucket, uid, ids))) { await dropFiles(bucket, uid, out, now); return fail(TOO_MANY, 413); }
+    for (const [i, f] of out.entries()) await io("write", fileKeyOf(uid, f.id), bucket.put(fileKeyOf(uid, f.id), files[i].bytes, { httpMetadata: { contentType: "application/octet-stream" } }));
   } catch (e) { await dropFiles(bucket, uid, out, now); throw e; }
   return { files: out };
 }
@@ -250,7 +266,7 @@ export async function skillFile(bucket, uid, ask) {
 export async function countUses(bucket, uid, times, now = Date.now()) {
   const asked = Object.entries(times).filter(([, n]) => n > 0); if (!asked.length) return 0;
   const known = new Set([...(await readDoc(bucket, uid)).skills, ...(await teamSkills(bucket, uid))].map((s) => s.id)), real = asked.filter(([id]) => known.has(id)); if (!real.length) return 0;
-  await updateJson(bucket, usedKey(uid), (v) => { const u = { ...record(v) }; for (const [id, n] of real) u[id] = { at: now, n: (Number((record(u[id])).n) || 0) + n }; return u; }, { fallback: {}, tries: 12 });
+  await updateJson(bucket, usedKey(uid), (v) => { const u = { ...record(v) }; for (const [id, n] of real) u[id] = { at: Math.max(now, Number(record(u[id]).at) || 0), n: (Number((record(u[id])).n) || 0) + n }; return u; }, { fallback: {}, tries: 12 });
   return real.length;
 }
 /** The same from a finished turn's steps: each `skill` step that loaded one, by the id it carries (`mateSkill`) or the name it shows. */
