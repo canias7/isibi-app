@@ -856,7 +856,7 @@
     // (A LOCAL CHAT KEPT ON THIS COMPUTER is answered from its files: storeCall.)
     { const sv = await storeCall(path, init); if (sv) return sv; }
     // (A change saved to your plugins, connectors or skills: localAccountChanged, once it went through.)
-    if (!told && init && init.method && init.method !== 'GET' && /^\/(plugins|owner-skills|connectors)(?:[/?]|$)/.test(String(path || ''))) {
+    if (!told && init && init.method && init.method !== 'GET' && /^\/(plugins|owner-skills|coder-skills|connectors)(?:[/?]|$)/.test(String(path || ''))) {
       const r = await call(path, init, again, true);
       if (r && r.status >= 200 && r.status < 300) localAccountChanged();
       return r;
@@ -10091,6 +10091,15 @@
       const there = new Set(list.map((x) => bare(x && x.name)));
       list.unshift(...own.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'saved' })));
     }
+    // (GO FARTHER'S, 2026-12-27: there for everybody, so listed before the machine has named them, and under their short names only; what is switched off
+    // on the Skills page is not listed, but a skill of the folder's or of your own computer with that name is.)
+    const acct = typeof window !== 'undefined' && window.CoderPluginsUI && window.CoderPluginsUI.accountSkills ? window.CoderPluginsUI.accountSkills() : null;
+    if (acct) {
+      const off = new Set(acct.off), was = new Set(acct.ours.flatMap((x) => x.aliases || []).map((n) => String(n).toLowerCase()));
+      for (let i = list.length - 1; i >= 0; i--) { const x = list[i], n = String((x && x.name) || '').toLowerCase(); if (x && x.source !== 'folder' && x.source !== 'personal' && (off.has(n) || (x.source === 'plugin' && was.has(n)))) list.splice(i, 1); }
+      const there = new Set(list.map((x) => String((x && x.name) || '').toLowerCase()));
+      list.push(...acct.ours.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'builtin' })));
+    }
     const sh = ownShadows();
     return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
@@ -10139,6 +10148,8 @@
   function unknownCmdNote(name) {
     return '(Note from Coder’s app, not the owner: /' + name + ' is not a command or skill in this chat, so nothing ran for it. The owner’s message follows as they typed it; answer it as an ordinary message.)\n\n';
   }
+  /** The names Go Farther's skills had when they came in plugins (/testing:write-tests): not listed, and they go on working. */
+  const oldNames = () => { const a = typeof window !== 'undefined' && window.CoderPluginsUI && window.CoderPluginsUI.accountSkills ? window.CoderPluginsUI.accountSkills() : null; return a ? a.ours.flatMap((x) => x.aliases || []).map((n) => '/' + n) : []; };
   function unknownSlash(text) {
     const m = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(String(text || ''));
     if (!m) return null;
@@ -10147,7 +10158,7 @@
     // (The machine names them before each message only when the repository has some: once the chat has had an answer with
     // no skills step, it has none. Live round 9, 2026-11-21: `/nosuchthing` went to Grok in a chat with no skills.)
     if (!(S.events || []).some((e) => e && (e.type === 'skills' || e.type === 'done'))) return null;
-    const known = [...SLASH.flatMap(([c, , other]) => [c, ...(other || []).map((o) => '/' + o)]), ...SLASH_MORE, ...skillsSlash().map(([c]) => c), ...workflowsSlash().map(([c]) => c)].map((c) => c.toLowerCase());
+    const known = [...SLASH.flatMap(([c, , other]) => [c, ...(other || []).map((o) => '/' + o)]), ...SLASH_MORE, ...skillsSlash().map(([c]) => c), ...oldNames(), ...workflowsSlash().map(([c]) => c)].map((c) => c.toLowerCase());
     if (known.includes('/' + name)) return null;
     // (What is in the box stays there: a command that waited is looked up while something else is being typed. 2026-12-22.)
     const typed = S.draft;

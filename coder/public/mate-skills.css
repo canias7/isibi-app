@@ -119,6 +119,20 @@ html.ph .mks-top.is-3 { left: auto; right: 12px; transform: translateY(-50%); } 
 .mks-veil.is-low .mks-box { display: block; max-height: calc(var(--mks-h, 100vh) - 12px); overflow-y: auto; } .mks-veil.is-low.is-new .mks-box { padding-top: 14px; } .mks-veil.is-low .mks-form { overflow: visible; } .mks-veil.is-low .mks-view { max-height: 60vh; }
 @media (prefers-reduced-motion: reduce) { .mks-sw, .mks-sw::after { transition: none; } }
 
+/* ── CODER'S SKILLS (2026-12-27) ── the same page, with Coder's squarer look: Yours and Discover in one grey switch, a boxed search, and the order under New skill. */
+.mks-body.is-cp .mks-head { gap: 14px 10px; margin-bottom: 10px; } .mks-body.is-cp .mks-head::after { display: none; }
+.is-cp .mks-head > .mks-tabs { order: 0; flex: none; gap: 0; padding: 3px; border: 0; border-radius: 20px; background: var(--mks-top); } .is-cp .mks-tabs button { height: 33px; padding: 0 14px; margin: 0; border: 0; border-radius: 17px; }
+.mks-body.is-cp .mks-tabs button[aria-selected="true"] { font-weight: 500; background: var(--mks-topon); box-shadow: 0 1px 3px #0000001a; }
+.is-cp .mks-head > .mks-q { order: 1; flex: 1 1 0; height: 39px; margin-top: 0; border-radius: 12px; } .is-cp .mks-head > .mks-new { order: 2; height: 35px; padding: 0 13px; border-radius: 9px; font-size: 13.5px; } .mks-body.is-cp .mks-new { font-weight: 500; }
+.is-cp .mks-head > .mks-sort { order: 3; flex: 0 0 100%; display: flex; justify-content: flex-end; margin-top: 0; } .mks-body.is-cp .mks-sb { height: 36px; border: 1px solid var(--mks-l); border-radius: 10px; background: var(--mks-bx); font-weight: 500; } .is-cp .mks-menu { border-radius: 14px; } .is-cp .mks-menu button { border-radius: 9px; }
+.is-cp .mks-head ~ .mks-rows:has(.mks-row) { border-top: 1px solid var(--mks-l); } .is-cp .mks-head ~ .mks-rows .mks-n { padding: 16px 0; } .is-cp .mks-ic { width: 36px; height: 36px; border-radius: 10px; } .mks-body.is-cp .mks-row b { font-weight: 500; }
+.is-cp .mks-hd .mks-r { width: 40px; height: 40px; border-color: transparent; background: var(--mks-s); } .mks-keeps { margin: 14px 0 0; font-size: 13px; color: var(--mks-d); overflow-wrap: anywhere; }
+.mks-none.is-empty { padding-top: 132px; } .mks-none.is-empty .mks-ic { width: 52px; height: 52px; margin: 0 auto 18px; border-radius: 14px; color: var(--mks-t); } .mks-none.is-empty h2 { margin: 0 0 6px; font: inherit; font-size: 18px; font-weight: 600; color: var(--mks-t); }
+@media (max-width: 760px) {
+  .is-cp .mks-head { justify-content: flex-start; } .is-cp .mks-head > .mks-tabs { margin-right: calc(100% - 190px); } .mks-body.is-cp .mks-new { width: auto; height: 35px; padding: 0 13px; border-radius: 9px; } .is-cp .mks-new > span { display: inline; }
+  .mks-none.is-empty { padding-top: 110px; }
+}
+
 /* THE SIDEBAR'S ROW OF THE PAGE THAT IS OPEN, for Mates and Coder (coder.js PAGE.mark): it is the selected one, and no chat is. */
 .gls-nv > button[aria-current="page"], .gls-nv > button[aria-current="page"]:hover { background: var(--gl-on); border-radius: 21px; }
 .gf-nav[aria-current="page"], .gf-nav[aria-current="page"]:hover:not(:disabled) { background: var(--gl-on); }

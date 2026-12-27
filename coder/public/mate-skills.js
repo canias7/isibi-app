@@ -1,5 +1,5 @@
 // MATES' SKILLS (2026-12-26): the Plugins page as it is for Mates. A small switch in the top bar, Skills or Connectors; under Skills, Yours
-// and the Marketplace. Coder's Plugins page is its own (coder-plugins.js hub, which hands Mates' over to this file).
+// and the Marketplace. Coder's Plugins page is this one too (coder-plugins.js hub gives `coder`), with Coder's own skills: CODERS, below.
 //
 //   MateSkills.hub({ X, tab, note })   opens it; X is what the page gives coder-plugins.js: call(path, init), fold(words) and mateConnectors (mate-connectors.js)
 //
@@ -19,12 +19,12 @@
   // How long an answer is waited for before the page says that none came (a file on its way has no such limit).
   const WAIT = { read: 30000, change: 60000 };
   // The most there can be, as the server has it.
-  const MAX = { name: 60, when: 250, text: 20000, skills: 100, files: 20, file: 10 * 1048576, all: 25 * 1048576, fname: 120 };
-  const SORTS = {
+  const MOST = { name: 60, when: 250, text: 20000, skills: 100, files: 20, file: 10 * 1048576, all: 25 * 1048576, fname: 120 };
+  const SORTED = {
     yours: [['new', 'Newest first'], ['old', 'Oldest first'], ['az', 'Name A to Z'], ['za', 'Name Z to A'], ['used', 'Last used'], ['most', 'Most used'], ['on', 'On first'], ['mine', 'Made by me first']],
     market: [['pop', 'Most popular', 'Popular'], ['trend', 'Trending'], ['new', 'Newest first'], ['upd', 'Recently updated'], ['az', 'Name A to Z'], ['za', 'Name Z to A'], ['gf', 'Made by Go Farther first', 'Go Farther first']],
   };
-  const KEPT = 'gf_mate_skills_sort', GF = 'Go Farther';
+  const GF = 'Go Farther';
   const REVIEW = 'Go Farther reviews every skill for safety and security, but can’t guarantee it will work as intended.';
   const num = (n) => Number(n) || 0, by = (f) => (a, b) => num(b[f]) - num(a[f]), name = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true }), tie = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const then = (...l) => (a, b) => { for (const f of l) { const n = f(a, b); if (n) return n; } return 0; }, first = (t) => (a, b) => (t(b) ? 1 : 0) - (t(a) ? 1 : 0);
@@ -81,18 +81,27 @@
   /** A word at the bottom, for two seconds; `no`: about something that was not done, a little longer. */
   function toast(t, no) { D.querySelectorAll('.mks-toast').forEach((x) => x.remove()); const e = D.createElement('div'); e.className = 'mks-toast'; e.setAttribute('role', 'status'); D.body.append(e); e.innerHTML = (no ? '' : svg(I.ok, 17, 2.2)) + '<span>' + esc(t) + '</span>'; clearTimeout(toastT); toastT = setTimeout(() => e.remove(), no ? 5000 : 2000); }
 
-  function hub({ X, tab, note, coder }) {
+  // WHAT IS CODER'S OWN IN THE SKILLS PART (2026-12-27; src/coder-skills-page.mjs): a skill is typed as /name, so that is how it is written, and its name is
+  // made one that can be typed when it is saved. Go Farther's 21 stand beside the person's own, and can only be switched off.
+  const CODERS = {
+    api: '/coder-skills', kept: 'gf_coder_skills_sort', slash: '/', market: 'Discover', max: { name: 64, skills: 50 }, eg: ['product-photos', 'When I add new pictures to the shop', 'What Coder should do'],
+    sorts: [['az', 'A to Z'], ['za', 'Z to A'], ['new', 'Newest first'], ['old', 'Oldest first'], ['on', 'On first'], ['mine', 'Made by me first']],
+    tidy: (t) => { const n = String(t || '').trim().replace(/^\//, ''); return /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(n) || long(n) > 64 ? n : n.normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase().replace(/[^a-z0-9_]+/g, '-').replace(/^[-_]+|[-_]+$/g, ''); },
+  };
+  function hub({ X, tab, note, coder, skill }) {
     // (CODER'S PLUGINS PAGE IS THIS ONE TOO, 2026-12-27: `coder` is { tabs: [[key, word, its page's key in coder.js PAGE], …], pane(key, ctx) }. A pane is what
     // a tab but Skills shows: { root, at(), back(quiet), open(id, quiet), say(note), end() }, as mate-connectors.js make gives; ctx is what make takes.)
     const TABS = coder ? coder.tabs : [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors']], HASH = /^(skills|plugins|pconnectors)$/;
     const paneOf = (k, x) => (coder ? coder.pane(k, x) : k === 'connectors' ? window.MateConnectors.make({ X: X.mateConnectors, ...x }) : null), topOf = (h) => (TABS.find((t) => t[2] === h) || TABS[0])[0];
-    const P = window.CoderPage, call = (p, i) => X.call('/mate-skills' + p, i && (i.raw || i.file) ? i : { limit: i ? WAIT.change : WAIT.read, ...i }), at1 = (id, market) => '/' + (market ? 'market/' : '') + encodeURIComponent(id);
+    const C = coder ? CODERS : null, MAX = C ? { ...MOST, ...C.max } : MOST, SORTS = C ? { ...SORTED, yours: C.sorts } : SORTED, KEPT = C ? C.kept : 'gf_mate_skills_sort', MARKET = C ? C.market : 'Marketplace';
+    const nm = (x) => (C ? C.slash : '') + x.name, tidy = (t) => (C ? C.tidy(t) : t.trim()); // (a skill's name as it is written on the page, and as it is kept)
+    const P = window.CoderPage, call = async (p, i) => { const r = await X.call((C ? C.api : '/mate-skills') + p, i && (i.raw || i.file) ? i : { limit: i ? WAIT.change : WAIT.read, ...i }); if (C && coder.changed && i && i.method && !i.raw && r && r.status === 200) coder.changed(); return r; }, at1 = (id, market) => '/' + (market ? 'market/' : '') + encodeURIComponent(id);
     const panes = {}; let kept = {}; const pane = () => panes[V.top] || null; try { kept = JSON.parse(localStorage.getItem(KEPT) || '{}') || {}; } catch (e) { /* none */ }
     const sortOf = (t) => (Object.prototype.hasOwnProperty.call(ORDER[t], kept[t]) ? kept[t] : SORTS[t][0][0]);
     // (`at`: the opened skill, { id, market, s, err }; `edit`: what is typed in it; `fresh`: the one just made, first in the list whatever the order.)
     const V = { top: TABS.some((t) => t[0] === tab) ? tab : 'skills', tab: 'yours', q: { yours: '', market: '' }, skills: null, market: [], err: '', say: '', fresh: '', at: null, edit: null, busy: new Set(), n: 0, scroll: 0, menu: false }; // (`n`: how many changes were saved)
     const page = D.createElement('div'); page.className = 'cx sk pgx mks'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-label', 'Plugins');
-    page.innerHTML = '<div class="cx-in"><div class="mks-body' + (coder ? ' pgx-body' : '') + '"></div></div>';
+    page.innerHTML = '<div class="cx-in"><div class="mks-body' + (coder ? ' is-cp pgx-body' : '') + '"></div></div>';
     const body = page.querySelector('.mks-body'), $ = (s) => page.querySelector(s), alive = () => page.isConnected, rowOf = (id) => $('[data-row="' + CSS.escape(id) + '"]');
     const keyOf = () => TABS.find((t) => t[0] === V.top)[2];
     if (!coder && P.hash() === 'plugins') P.setHash('skills', 'replace'); // (the address without a tab is Skills here)
@@ -103,7 +112,7 @@
     sw.className = 'mks-top'; sw.setAttribute('role', 'tablist'); sw.setAttribute('aria-label', coder ? 'Plugins' : 'Skills or Connectors'); if (coder) sw.classList.add('is-3'); bar.append(sw);
     // (ONE ARROW, 2026-12-26: over an opened skill the page's own says where one step back leads, and goes there, as a phone's round one does.)
     const arrow = bar.querySelector('.cd-page-back'), words = arrow.lastChild, out = words.nodeType === 3 ? words.textContent : '';
-    const drawTop = () => { const o = pane(), m = o && o.at(); if (out) words.textContent = m ? (coder ? o.word || TABS.find((t) => t[0] === V.top)[1] : 'Your connectors') : !V.at ? out : V.at.market ? 'Marketplace' : 'Skills'; sw.hidden = !coder && !!V.at; sw.innerHTML = TABS.map(([k, n]) => '<button type="button" role="tab" data-mks-top="' + k + '" aria-selected="' + (V.top === k) + '"' + (V.top === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join(''); };
+    const drawTop = () => { const o = pane(), m = o && o.at(); if (out) words.textContent = m ? (coder ? o.word || TABS.find((t) => t[0] === V.top)[1] : 'Your connectors') : !V.at ? out : V.at.market ? MARKET : 'Skills'; sw.hidden = !coder && !!V.at; sw.innerHTML = TABS.map(([k, n]) => '<button type="button" role="tab" data-mks-top="' + k + '" aria-selected="' + (V.top === k) + '"' + (V.top === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join(''); };
     sw.onclick = (e) => { const b = e.target.closest('[data-mks-top]'); if (!b) return; if (b.dataset.mksTop === V.top) { const o = pane(); if (V.at || (o && o.at())) cur.step(); } else { toTop(b.dataset.mksTop, true); sw.querySelector('[aria-selected="true"]').focus({ preventScroll: true }); } };
     const arrows = (box) => box.addEventListener('keydown', (e) => { if (!/^Arrow(Left|Right)$/.test(e.key) || !e.target.matches('.mks-top [role="tab"], .mks-tabs [role="tab"]')) return; const l = [...e.target.parentNode.children], o = l[(l.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length]; if (o && o !== e.target) { e.preventDefault(); o.click(); } });
     arrows(sw); arrows(body);
@@ -125,7 +134,10 @@
     cur.unsaved = () => (dirty() ? { ask: leave, drop: forget, hush } : null);
     const forget = () => { hush(); if (V.edit) { V.edit.files.stop(); V.edit = null; } if (pop) { const p = pop; pop = null; p.files.stop(); p.L.close(true); } if (seen) { const L = seen; seen = null; L.close(true); } };
     const mates = (p) => /^\/gloopy(\/|$)/.test(p);
+    // (A skill of Coder's is known by its name, so a new name is a new id: an entry of the history that still has the old one is put right when it is reached.)
+    const moved = new Map(), renew = () => { const m = history.state && history.state.mks; if (!m || !moved.has(m.id)) return; let id = m.id; while (moved.has(id)) id = moved.get(id); try { history.replaceState({ mks: { ...m, id } }, '', location.pathname + location.search); } catch (e) { /* none */ } };
     function popped(e) {
+      renew();
       // (Our own step back is let by; pressed again while it was on its way, the browser may tell of both at once, further back than ours.)
       if (skip) { skip--; if (skip || (deep() === want && HASH.test(P.hash()))) { e.stopImmediatePropagation(); if (!skip) { going = 0; const l = late; late = []; l.forEach(step); } return; } late = []; going = 0; }
       if (dirty()) {
@@ -192,29 +204,30 @@
     /** The order is made when the list is asked for, so a switch does not move its row away from the finger. */
     function order() { if (!V.skills) return; V.skills.sort(then(ORDER.yours[sortOf('yours')], tie)); V.market.sort(then(ORDER.market[sortOf('market')], tie)); const i = V.fresh ? V.skills.findIndex((s) => s.id === V.fresh) : -1; if (i > 0) V.skills.unshift(...V.skills.splice(i, 1)); }
     const find = (id, market) => (market ? V.market : V.skills || []).find((x) => x.id === id);
-    const full = () => ((V.skills || []).filter((s) => !s.team).length >= MAX.skills ? 'You have ' + MAX.skills + ' skills, the most there can be. Delete one to make room.' : '');
+    const full = () => ((V.skills || []).filter((s) => !s.team && !s.ours).length >= MAX.skills ? 'You have ' + MAX.skills + ' skills' + (C ? ' of your own' : '') + ', the most there can be. Delete one to make room.' : '');
 
     // ── THE LIST ──
     const byOf = (s) => '<small dir="auto">By <bdi>' + esc(s.by) + '</bdi></small>';
-    const addHTML = (m, k) => (m.added ? '<span class="mks-added" tabindex="-1">' + svg(I.ok, 16, 2.2) + 'Added</span>' : '<button type="button" class="mks-b' + (k ? ' is-k' : ' is-s') + '" data-mks="add" data-id="' + esc(m.id) + '" aria-label="Add ' + esc(m.name) + '"' + (V.busy.has('add:' + m.id) ? ' aria-disabled="true">Adding…' : '>Add') + '</button>');
-    const onOff = (s) => '<button type="button" role="switch" class="mks-sw" data-mks="on" data-id="' + esc(s.id) + '" aria-checked="' + !!s.on + '" aria-label="' + esc(s.name) + '"><span aria-hidden="true">' + (s.on ? 'On' : 'Off') + '</span></button>';
-    const row = (s, m) => '<div class="mks-row' + (!m && !s.on ? ' is-off' : '') + '" role="listitem" data-row="' + esc(s.id) + '"><button type="button" class="mks-n" data-mks="open" data-id="' + esc(s.id) + '"><span class="mks-ic">' + svg(I.book, 18) + '</span><span class="mks-t"><b dir="auto">' + esc(s.name) + '</b>' + byOf(s) + '</span></button>' + (m ? addHTML(s) : onOff(s)) + '</div>';
+    const addHTML = (m, k) => (m.added ? '<span class="mks-added" tabindex="-1">' + svg(I.ok, 16, 2.2) + 'Added</span>' : '<button type="button" class="mks-b' + (k ? ' is-k' : ' is-s') + '" data-mks="add" data-id="' + esc(m.id) + '" aria-label="Add ' + esc(nm(m)) + '"' + (V.busy.has('add:' + m.id) ? ' aria-disabled="true">Adding…' : '>Add') + '</button>');
+    const onOff = (s) => '<button type="button" role="switch" class="mks-sw" data-mks="on" data-id="' + esc(s.id) + '" aria-checked="' + !!s.on + '" aria-label="' + esc(nm(s)) + '"><span aria-hidden="true">' + (s.on ? 'On' : 'Off') + '</span></button>';
+    const row = (s, m) => '<div class="mks-row' + (!m && !s.on ? ' is-off' : '') + '" role="listitem" data-row="' + esc(s.id) + '"><button type="button" class="mks-n" data-mks="open" data-id="' + esc(s.id) + '"><span class="mks-ic">' + svg(I.book, 18) + '</span><span class="mks-t"><b dir="auto">' + esc(nm(s)) + '</b>' + byOf(s) + '</span></button>' + (m ? addHTML(s) : onOff(s)) + '</div>';
     function rows() {
       const m = V.tab === 'market', words = X.fold(V.q[V.tab]).split(/\s+/).filter(Boolean);
       if (V.err) return '<div class="mks-none" role="alert"><p>' + esc(V.err) + '</p><button type="button" class="mks-b" data-mks="again">Try again</button></div>';
       if (!V.skills) return '<p class="mks-none" role="status">Loading…</p>';
-      const l = (m ? V.market : V.skills).filter((s) => { const t = X.fold([s.name, s.by, s.when].join('\n')); return words.every((w) => t.includes(w)); });
-      if (l.length) return '<div role="list" aria-label="' + (m ? 'Marketplace' : 'Your skills') + '">' + l.map((s) => row(s, m)).join('') + '</div>';
+      const l = (m ? V.market : V.skills).filter((s) => { const t = X.fold([nm(s), s.by, s.when].join('\n')); return words.every((w) => t.includes(w)); });
+      if (C && m && !V.market.length) return '<div class="mks-none is-empty" role="status"><span class="mks-ic">' + svg(I.book, 22) + '</span><h2>No skills here yet</h2><p>Skills made by other people will show up here.</p></div>';
+      if (l.length) return '<div role="list" aria-label="' + (m ? MARKET : 'Your skills') + '">' + l.map((s) => row(s, m)).join('') + '</div>';
       if (words.length && (m || V.skills.length)) return '<p class="mks-none" role="status">Nothing found for ' + esc(quoted(V.q[V.tab].trim())) + '.</p>';
       return m ? '<p class="mks-none" role="status">There is nothing in the Marketplace yet.</p>' : '<div class="mks-none"><p><b>No skills yet</b></p><p>A skill tells your Mates how you want something done.</p><button type="button" class="mks-b" data-mks="market">See the Marketplace</button></div>';
     }
     const menuHTML = () => { const k = sortOf(V.tab); return '<div class="mks-menu" role="menu" aria-label="Sort by">' + SORTS[V.tab].map(([v, n]) => '<button type="button" role="menuitemradio" tabindex="-1" aria-checked="' + (v === k) + '" data-mks="sort" data-id="' + v + '">' + n + (v === k ? svg(I.ok, 16, 2.2) : '') + '</button>').join('') + '</div>'; };
     function listHTML() {
-      const m = V.tab === 'market', s = SORTS[V.tab].find((x) => x[0] === sortOf(V.tab)), what = m ? 'Search the Marketplace' : 'Search';
-      return '<div class="mks-head is-' + V.tab + (!m && V.skills && !V.skills.length ? ' is-none' : '') + '"><div class="mks-tabs" role="tablist" aria-label="Your skills or the Marketplace">' + [['yours', 'Yours'], ['market', 'Marketplace']].map(([k, n]) => '<button type="button" role="tab" data-mks="' + k + '" aria-selected="' + (V.tab === k) + '"' + (V.tab === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join('') + '</div>' +
-        '<label class="mks-q">' + svg(I.find, 16) + '<input type="search" placeholder="' + what + '" aria-label="' + (m ? what : 'Search your skills') + '" autocomplete="off" spellcheck="false" maxlength="200" value="' + esc(V.q[V.tab]) + '"></label>' +
-        '<button type="button" class="mks-b is-k mks-new" data-mks="new" aria-label="New skill"><span>New skill</span>' + svg(I.plus, 19) + '</button>' +
-        '<div class="mks-sort"><button type="button" class="mks-sb" data-mks="menu" aria-haspopup="menu" aria-expanded="' + V.menu + '" aria-label="Sort by: ' + s[1] + '">' + svg(I.sort, 17) + '<span>' + s[1] + '</span>' + (s[2] ? '<span class="mks-short">' + s[2] + '</span>' : '') + '</button>' + (V.menu ? menuHTML() : '') + '</div></div>' +
+      const m = V.tab === 'market', s = SORTS[V.tab].find((x) => x[0] === sortOf(V.tab)), what = m && !C ? 'Search the Marketplace' : 'Search', bare = C && m && !V.market.length; // (`bare`: nothing to put in an order)
+      return '<div class="mks-head is-' + V.tab + (!m && V.skills && !V.skills.length ? ' is-none' : '') + '"><div class="mks-tabs" role="tablist" aria-label="Your skills or ' + (C ? MARKET : 'the Marketplace') + '">' + [['yours', 'Yours'], ['market', MARKET]].map(([k, n]) => '<button type="button" role="tab" data-mks="' + k + '" aria-selected="' + (V.tab === k) + '"' + (V.tab === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join('') + '</div>' +
+        '<label class="mks-q">' + svg(I.find, 16) + '<input type="search" placeholder="' + what + '" aria-label="' + (m ? (C ? 'Search ' + MARKET : what) : 'Search your skills') + '" autocomplete="off" spellcheck="false" maxlength="200" value="' + esc(V.q[V.tab]) + '"></label>' +
+        '<button type="button" class="mks-b is-k mks-new" data-mks="new" aria-label="New skill"><span>' + (C ? '+ ' : '') + 'New skill</span>' + (C ? '' : svg(I.plus, 19)) + '</button>' +
+        (bare ? '' : '<div class="mks-sort"><button type="button" class="mks-sb" data-mks="menu" aria-haspopup="menu" aria-expanded="' + V.menu + '" aria-label="Sort by: ' + s[1] + '">' + svg(I.sort, 17) + '<span>' + s[1] + '</span>' + (s[2] ? '<span class="mks-short">' + s[2] + '</span>' : '') + '</button>' + (V.menu ? menuHTML() : '') + '</div>') + '</div>' +
         '<p class="mks-err" role="alert"' + (V.say ? '>' + esc(V.say) : ' hidden>') + '</p><div class="mks-rows" aria-busy="' + (!V.skills && !V.err) + '">' + rows() + '</div>';
     }
     /** The rows again; the keyboard stays on the button it was on, or goes to the tab when that row is gone. */
@@ -228,7 +241,7 @@
     async function flip(id) {
       const s = find(id); if (!s) return; const k = 'on:' + id, was0 = !!s.on, show1 = () => { const r = rowOf(id); if (r) { r.classList.toggle('is-off', !s.on); const b = r.querySelector('.mks-sw'); b.setAttribute('aria-checked', String(!!s.on)); b.firstChild.textContent = s.on ? 'On' : 'Off'; } };
       s.on = !was0; say(''); show1(); if (V.busy.has(k)) return; V.busy.add(k);
-      let was = was0; while (s.on !== was) { const want = s.on, r = await call(at1(id) + '/on', { method: 'POST', body: JSON.stringify({ on: want }) }); if (r && r.status === 200) { was = want; V.n++; } else { s.on = was; if (alive()) { if (r && r.status === 404) { gone(id); fill(); } else show1(); say(quoted(s.name) + ' was not switched ' + (want ? 'on' : 'off') + '. ' + why(r)); } break; } }
+      let was = was0; while (s.on !== was) { const want = s.on, r = await call(at1(id) + '/on', { method: 'POST', body: JSON.stringify({ on: want }) }); if (r && r.status === 200) { was = want; V.n++; } else { s.on = was; if (alive()) { if (r && r.status === 404) { gone(id); fill(); } else show1(); say(quoted(nm(s)) + ' was not switched ' + (want ? 'on' : 'off') + '. ' + why(r)); } break; } }
       V.busy.delete(k);
     }
     async function add(id) {
@@ -243,15 +256,17 @@
     // ── AN OPENED SKILL ──
     const fileHTML = (f, x) => '<span class="mks-fi">' + svg(iconOf(kindOf(f)), 18) + '</span><span class="mks-t"><b dir="auto">' + esc(bare(f)) + '</b><small>' + (x || esc(kindOf(f))) + '</small></span>';
     function openedHTML() {
-      const A = V.at, s = A.s || find(A.id, A.market) || {}, has = !!(A.s && typeof A.s.text === 'string'), own = !A.market && !s.team, files = (has && A.s.files) || [];
-      return '<div class="mks-hd"><div class="mks-t"><h1 tabindex="-1" dir="auto">' + esc(s.name || 'Skill') + '</h1>' + (s.by && !(s.mine && !s.team) ? byOf(s) + (s.edited && !s.mine ? '<small class="mks-ed">Edited by you</small>' : '') : '') + '</div>' +
-        (has ? '<div class="mks-acts">' + (A.market ? addHTML(find(A.id, true) || s, true) : own ? '<button type="button" class="mks-r" data-mks="edit" aria-label="Edit ' + esc(s.name) + '" data-tip="Edit">' + svg(I.pen, 18) + '</button><button type="button" class="mks-r is-bin" data-mks="delete" aria-label="Delete ' + esc(s.name) + '" data-tip="Delete">' + svg(I.bin, 18) + '</button>' : '') + '</div>' : '') + '</div>' +
+      const A = V.at, s = A.s || find(A.id, A.market) || {}, has = !!(A.s && typeof A.s.text === 'string'), own = !A.market && !s.team && (!C || s.mine), files = (has && A.s.files) || [];
+      return '<div class="mks-hd"><div class="mks-t"><h1 tabindex="-1" dir="auto">' + esc(s.name ? nm(s) : 'Skill') + '</h1>' + (s.by && !(s.mine && !s.team) ? byOf(s) + (s.edited && !s.mine ? '<small class="mks-ed">Edited by you</small>' : '') : '') + '</div>' +
+        (has ? '<div class="mks-acts">' + (A.market ? addHTML(find(A.id, true) || s, true) : own ? '<button type="button" class="mks-r" data-mks="edit" aria-label="Edit ' + esc(nm(s)) + '" data-tip="Edit">' + svg(I.pen, 18) + '</button><button type="button" class="mks-r is-bin" data-mks="delete" aria-label="Delete ' + esc(nm(s)) + '" data-tip="Delete">' + svg(I.bin, 18) + '</button>' : '') + '</div>' : '') + '</div>' +
         (has && !s.edited && (s.reviewed || A.market) ? '<div class="mks-rev">' + svg(I.shield, 17) + '<span>Reviewed by Go Farther</span><button type="button" class="mks-i" data-mks="info" aria-label="About the review" aria-expanded="false" aria-describedby="mksTip">' + svg(I.info, 16) + '</button><span class="mks-tip" role="tooltip" id="mksTip">' + REVIEW + '</span></div>' : '') +
         '<p class="mks-err" role="alert"' + (V.say ? '>' + esc(V.say) : ' hidden>') + '</p>' +
         (A.err ? '<div class="mks-none" role="alert"><p>' + esc(A.err) + '</p><button type="button" class="mks-b" data-mks="reopen">Try again</button></div>' : !has ? '<p class="mks-none" role="status">Loading…</p>' :
-          (s.when ? '<h2>When to use it</h2><div class="mks-tx" dir="auto">' + esc(s.when) + '</div>' : '') + '<h2>Instructions</h2><div class="mks-tx" dir="auto">' + esc(s.text) + '</div>' +
+          (s.when ? '<h2>When to use it</h2><div class="mks-tx" dir="auto">' + esc(s.when) + '</div>' : '') + '<h2>Instructions</h2><div class="mks-tx" dir="auto">' + esc(s.text) + '</div>' + keeps(s.settings) +
           (files.length ? '<h2>Files</h2><div class="mks-files">' + files.map((f) => '<button type="button" class="mks-f" data-mks="file" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name + ', ' + kindOf(f)) + '">' + fileHTML(f) + '</button>').join('') + '</div>' : ''));
     }
+    /** What a skill's own settings block sets (allowed-tools, hooks, …): kept as it is through an edit, and named here. */
+    const keeps = (l) => (Array.isArray(l) && l.length ? '<p class="mks-keeps">It also has settings of its own: ' + esc(l.join(', ')) + '. They stay as they are.</p>' : '');
     const head = () => { const h = $('h1'); if (h) h.focus({ preventScroll: true }); };
     const pencil = () => { const b = $('[data-mks="edit"]'); if (b) b.focus({ preventScroll: true }); };
     function show(id, market) { const A = V.at = { id, market: !!market, s: null, err: '' }; V.say = ''; draw(); cur.page.scrollTop = 0; head(); return read(A); }
@@ -268,11 +283,11 @@
     function goList() { unstep(0); closed(); }
     async function del() {
       const s = V.at && V.at.s; if (!s || V.busy.has('del')) return; V.busy.add('del');
-      if (await ask('Delete ' + quoted(s.name) + '?', s.from ? 'You can add it from the Marketplace again.' + (s.edited ? ' Your changes will be lost.' : '') : 'Its instructions and files will be deleted. This can’t be undone.', 'Delete', '', true)) {
+      if (await ask('Delete ' + quoted(nm(s)) + '?', s.from ? 'You can add it from the Marketplace again.' + (s.edited ? ' Your changes will be lost.' : '') : 'Its instructions and files will be deleted. This can’t be undone.', 'Delete', '', true)) {
         const l = body.querySelectorAll('.mks-acts .mks-r'), lock = (y) => l.forEach((b) => { b.disabled = y; }); lock(true); const r = await call(at1(s.id), { method: 'DELETE' });
         if (alive()) {
-          if (r && (r.status === 200 || r.status === 404)) { V.n++; gone(s.id); if (V.at && V.at.id === s.id) { goList(); const t = $('.mks-tabs [aria-selected="true"]'); if (t) t.focus({ preventScroll: true }); } else fill(); }
-          else { lock(false); say(quoted(s.name) + ' was not deleted. ' + why(r)); }
+          if (r && (r.status === 200 || r.status === 404)) { V.n++; gone(s.id); if (C) load(true); /* (one of ours it stood in for is back) */ if (V.at && V.at.id === s.id) { goList(); const t = $('.mks-tabs [aria-selected="true"]'); if (t) t.focus({ preventScroll: true }); } else fill(); }
+          else { lock(false); say(quoted(nm(s)) + ' was not deleted. ' + why(r)); }
         }
       }
       V.busy.delete('del');
@@ -297,7 +312,7 @@
     }
 
     // ── WRITING ONE ── the same boxes in the page itself (the pencil) and in New skill's window
-    const FIELDS = [['name', 'Name', 'Budget check', MAX.name, 'The name'], ['when', 'When to use it', 'When I ask where my money goes', MAX.when, '“When to use it”'], ['text', 'Instructions', 'What your Mate should do', MAX.text, 'The instructions']];
+    const EG = C ? C.eg : ['Budget check', 'When I ask where my money goes', 'What your Mate should do'], FIELDS = [['name', 'Name', EG[0], MAX.name, 'The name'], ['when', 'When to use it', EG[1], MAX.when, '“When to use it”'], ['text', 'Instructions', EG[2], MAX.text, 'The instructions']];
     const boxes = (v, ph) => FIELDS.map(([k, n, eg, max]) => '<div class="mks-fd"><label for="mks-' + k + '">' + n + '</label>' + (k === 'name' ? '<input type="text" autocomplete="off" value="' + esc(v.name) + '"' : '<textarea rows="1"') + ' id="mks-' + k + '" dir="auto" data-f="' + k + '" data-max="' + max + '"' + (ph ? ' placeholder="' + eg + '"' : '') + ' aria-describedby="mks-c-' + k + '">' + (k === 'name' ? '' : '\n' + esc(v[k]) + '</textarea>') + '<small class="mks-c" id="mks-c-' + k + '" hidden></small></div>').join('');
     const grow = (e) => { if (e.tagName !== 'TEXTAREA') return; const p = cur.page.scrollTop, f = e.closest('.mks-form'), q = f.scrollTop; e.style.height = 'auto'; e.style.height = e.scrollHeight + (e.offsetHeight - e.clientHeight) + 'px'; cur.page.scrollTop = p; f.scrollTop = q; };
     // (A name is kept with each letter and its accent as one, so it is counted so.)
@@ -305,7 +320,7 @@
     const count = (e) => { const n = size(e.dataset.f, e.value), max = Number(e.dataset.max), c = e.parentNode.querySelector('.mks-c'), over = n - max; c.hidden = n < max * 0.9; c.classList.toggle('is-bad', over > 0); c.textContent = over > 0 ? com(over) + ' over the limit of ' + com(max) : com(n) + ' of ' + com(max); if (over > 0) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); };
     /** What stops it from being saved: [the box, why], or null. */
     function bad(v, files) {
-      if (!v.name.trim()) return ['name', 'Give it a name.'];
+      if (!v.name.trim()) return ['name', 'Give it a name.']; if (!tidy(v.name)) return ['name', 'Give it a name with letters or numbers, like product-photos.'];
       for (const [k, , , max, n] of FIELDS) { const l = size(k, v[k].trim()); if (l > max) return [k, n + ' can be up to ' + com(max) + ' characters. ' + (k === 'text' ? 'These have ' : 'This has ') + com(l) + '.']; }
       if (!v.text.trim()) return ['text', 'Write the instructions.'];
       return files.busy() ? ['', 'Wait until the files are uploaded.'] : null;
@@ -357,10 +372,10 @@
 
     /** The box the server's answer is about, or ''. */
     const fieldOf = (r) => { const f = r && r.data && (r.data.field || (r.data.exists ? 'name' : '')); return FIELDS.some((x) => x[0] === f) ? f : ''; };
-    const editHTML = () => '<div class="mks-form">' + boxes(V.edit.now) + '<div class="mks-fd"><h2>Files</h2><div class="mks-files is-edit"><span class="mks-fl"></span><button type="button" class="mks-f mks-af" data-addf><span class="mks-fi">' + svg(I.plus, 18) + '</span><b>Add files</b></button></div></div>' +
+    const editHTML = () => '<div class="mks-form">' + boxes(V.edit.now) + keeps(V.at.s.settings) + '<div class="mks-fd"><h2>Files</h2><div class="mks-files is-edit"><span class="mks-fl"></span><button type="button" class="mks-f mks-af" data-addf><span class="mks-fi">' + svg(I.plus, 18) + '</span><b>Add files</b></button></div></div>' +
       '<p class="mks-err mks-ferr" role="alert" hidden></p></div><div class="mks-end"><button type="button" class="mks-b" data-mks="unedit">Cancel</button><button type="button" class="mks-b is-k" data-mks="save">Save</button></div>';
     function edit() {
-      const s = V.at && V.at.s; if (!s || V.edit || V.at.market || s.team || V.busy.has('del')) return; const list = (s.files || []).map((f) => ({ ...f })); step({ at: 'edit', id: s.id });
+      const s = V.at && V.at.s; if (!s || V.edit || V.at.market || s.team || (C && !s.mine) || V.busy.has('del')) return; const list = (s.files || []).map((f) => ({ ...f })); step({ at: 'edit', id: s.id });
       const E = V.edit = { now: { name: s.name, when: s.when || '', text: s.text, files: list }, was: { name: s.name, when: s.when || '', text: s.text, files: list.slice() }, rev: s.rev, busy: false }; V.say = '';
       const put = () => { const f = $('.mks-fl'); if (f && V.edit === E) f.innerHTML = filesHTML(list); }; E.tell = () => {}; E.files = filesOf(list, put, (l) => { if (V.edit === E) E.tell(l); }); draw(); put();
       E.tell = wire($('.mks-form'), E.now, () => E.files, save); $('[data-addf]').onclick = () => pickFiles((l) => E.files.add(l)); cur.page.scrollTop = 0; const n = $('#mks-text'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length);
@@ -371,13 +386,13 @@
       const E = V.edit, A = V.at; if (!E || E.busy) return; const b = bad(E.now, E.files); if (b) return showBad($('.mks-form'), E.tell, b);
       if (same(E.now, E.was) && !E.stale) return stopEdit();
       const go = $('[data-mks="save"]'), lock = locks($('.mks-form'), go, (y) => { E.busy = y; }); lock(true); E.tell('');
-      const r = await call(at1(A.id), { method: 'PUT', body: JSON.stringify({ name: E.now.name.trim(), when: E.now.when.trim(), text: E.now.text, files: E.files.ids(), rev: E.rev }) });
-      if (!alive()) return; const s = r && r.status === 200 && r.data && r.data.skill; if (s) { V.n++; const mine = find(s.id); if (mine) Object.assign(mine, s, { files: E.now.files.length }); order(); }
+      const r = await call(at1(A.id), { method: 'PUT', body: JSON.stringify({ name: tidy(E.now.name), when: E.now.when.trim(), text: E.now.text, files: E.files.ids(), rev: E.rev }) });
+      if (!alive()) return; const s = r && r.status === 200 && r.data && r.data.skill; if (s) { V.n++; const mine = find(A.id); if (mine) Object.assign(mine, s, { files: E.now.files.length }); order(); if (s.id !== A.id) { const was = A.id; A.id = s.id; moved.delete(s.id); moved.set(was, s.id); renew(); } if (C) load(true); }
       // (Left while it was on its way: it is saved, and shown as it is now.)
       if (V.edit !== E) { if (s && !V.edit) { if (V.at && V.at.id === s.id) read(V.at); else fill(); } return; }
       lock(false);
       if (s) {
-        A.s = { ...A.s, name: E.now.name.trim(), when: E.now.when.trim(), text: E.now.text, ...s, files: Array.isArray(s.files) ? s.files : E.now.files }; stopEdit(true); return toast('Skill saved');
+        A.s = { ...A.s, name: tidy(E.now.name), when: E.now.when.trim(), text: E.now.text, ...s, files: Array.isArray(s.files) ? s.files : E.now.files }; stopEdit(true); return toast('Skill saved');
       }
       // (Changed somewhere else since it was opened: what is typed stays, and a second Save is the person's own yes to it.)
       if (r && r.status === 409 && r.data && r.data.changed) {
@@ -401,10 +416,10 @@
       const go = q('[data-save]'), save1 = async () => {
         if (busy) return; const b = reading ? ['', 'Wait until the file is read.'] : bad(now, files); if (b) return showBad(box, tell, b);
         const lock = locks(q('.mks-form'), go, (y) => { busy = y; }); lock(true); tell('');
-        const r = await call('', { method: 'POST', body: JSON.stringify({ name: now.name.trim(), when: now.when.trim(), text: now.text, files: files.ids() }) }); lock(false);
+        const r = await call('', { method: 'POST', body: JSON.stringify({ name: tidy(now.name), when: now.when.trim(), text: now.text, files: files.ids() }) }); lock(false);
         const s = r && r.status === 200 && r.data && r.data.skill; if (!s) return pop === me ? showBad(box, tell, [fieldOf(r), why(r, 'The skill was not saved. Try again.')]) : undefined;
         V.n++; if (V.skills) V.skills = [s, ...V.skills.filter((x) => x.id !== s.id)]; V.fresh = s.id; if (!alive()) return; order(); if (pop !== me) return fill();
-        V.tab = 'yours'; V.q.yours = ''; end(); draw(); cur.page.scrollTop = 0; const n = rowOf(s.id); (n ? n.querySelector('.mks-n') : $('.mks-new')).focus({ preventScroll: true }); toast('Skill saved'); if (V.err) load();
+        V.tab = 'yours'; V.q.yours = ''; end(); draw(); cur.page.scrollTop = 0; const n = rowOf(s.id); (n ? n.querySelector('.mks-n') : $('.mks-new')).focus({ preventScroll: true }); toast('Skill saved'); if (V.err) load(); else if (C) load(true);
       };
       /** Files that were picked or dropped: one that is a whole skill fills in the boxes; every other one becomes a file of this skill. */
       const take = async (l, no0) => {
@@ -453,10 +468,12 @@
     });
     // (Loaded again in an opened skill: it opens once more.)
     const s0 = V.top === 'skills' && history.state && history.state.mks;
-    if (s0 && s0.id && !coder) { if (s0.market) V.tab = 'market'; show(s0.id, s0.market === true); } else draw();
+    if (s0 && s0.id && !skill) { if (s0.market) V.tab = 'market'; show(s0.id, s0.market === true); } else draw();
     if (pane()) { const h = history.state && history.state.mks; if (h && /^cx2?$/.test(h.at) && h.id) pane().open(h.id, true); else if (h) unstep(0); }
     if (s0 && !pane()) unstep(s0.id ? 1 : 0); // (what was being written, or the file that was open, is not open again)
-    if (!pane()) load();
+    const first = pane() ? null : load();
+    // (`skill`: the one a chat's card opens, by its name.)
+    if (skill && first) first.then(() => { const w = String(skill).toLowerCase(), s = alive() && !V.at && !V.edit && !pop && (V.skills || []).find((x) => x.name.toLowerCase() === w); if (s) goOpen(s.id); });
     return page;
   }
   window.MateSkills = { hub };
