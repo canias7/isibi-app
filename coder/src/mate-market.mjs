@@ -511,7 +511,7 @@ Plan a trip that can really be done, day by day.
 
 Do not book or pay for anything unless they ask you to. Before you do, show the exact dates, names and total price.
 `),
-  skill("budget-check", "Budget check", "When I want to see where my money went, stay inside a budget, or go through a bank statement.", `
+  skill("budget-check", "Budget check", "When I want to plan a budget, or see if I am staying inside it.", `
 # Budget check
 
 Show where the money went, in a way that takes one minute to read.

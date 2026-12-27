@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: five new skills in the Mates' Marketplace (not live yet)
+
+- **Remove me from data broker sites:** finds where the person is listed, shows it all first, then fills in each site's own removal form. A list of 21 places comes with it, with California's official one that reaches hundreds at once. Only for the person themselves; never an ID, never a payment.
+- **Track a package:** from a number, an order or a shipping email. It goes to the carrier's own site, never to a link in a text, and can keep looking and tell only what changed.
+- **Try on clothes:** one picture of the person wearing a piece, from their own photo. Adults, everyday clothes; "This shows the look, not the fit."
+- **Gift list with a budget:** who, idea, price, state, what is left, and the last day to order. It stops before going over.
+- **Where my money goes:** adds up bank statements the person sends, with a script, and checks them against the statement's own totals. It never signs in to a bank.
+- "Budget check" now says it is for planning a budget, so the two don't overlap.
+- Most data broker sites refuse robots, so their forms could not be looked at from here; the skill hands those checks to the person. None of the five has been tried live.
+
 ## 2026-12-27: the new Schedule, for the Mates and for Coder, with alerts on the server (not live yet)
 
 - **Schedule has two parts, Tasks and Alerts,** with the switch at the top as on Plugins. Tasks is a week: each task is on the days it runs, a full day scrolls down inside itself, and on a phone you pick a day. Each of your Mates' tasks has its animal, in the color you chose. Press a task or an alert to see it, change it, turn it off, delete it or see its recents.
