@@ -259,7 +259,7 @@ test("CS9 page: the switch on the Connectors page, on by default, turned off and
     await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
     await p.click('.gf-item[data-chat="local-hk1"]');
     await p.click("#cdSidePlugins");
-    await p.click('[data-hub-tab="connectors"]');
+    await p.click('[data-mks-top="connectors"]');
     await p.waitForSelector("#cxHideSecrets", { timeout: 15000 });
     const look = await p.$eval("#cxHideSecrets", (x) => ({ role: x.getAttribute("role"), app: getComputedStyle(x).appearance, w: getComputedStyle(x).width, checked: x.checked, text: x.closest("label").textContent }));
     assert.equal(look.role, "switch");

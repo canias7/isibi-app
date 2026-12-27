@@ -111,7 +111,7 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
   const posts = [];
   const proj = { id: "a", title: "Chat a", repo: "ana/a", base: "main", branch: "coder/a", status: "idle", mode: "default", turn: 1, at: Date.now() };
   const card = { type: "plugins_suggest", id: "t1", reason: "These help with reviews and release notes.", plugins: [
-    { name: "code-review", description: "A careful review of the chat's changes before they are pushed.", skills: ["review-changes"], commands: [], connectors: [] },
+    { name: "change-check", description: "A careful review of the chat's changes before they are pushed.", skills: ["review-changes"], commands: [], connectors: [] },
     { name: "release-notes@acme-tools", description: "Write release notes from merged PRs.", skills: [], commands: [], connectors: [] },
     { name: "broken", description: "A plugin whose install fails.", skills: [], commands: [], connectors: [] }] };
   const events = [{ type: "user", text: "help me review", at: Date.now() }, card, { type: "text", text: "I suggested two plugins.", at: Date.now() }];
@@ -155,20 +155,20 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
     const cardText = await page.textContent('[data-cpx-card="t1"]');
     assert.match(cardText, /turns it on for your account, in every chat, and it stays on/);
     assert.match(cardText, /run code on your computer, with access to your files and shell/);
-    assert.equal(await page.textContent('[data-cpx="install"][data-cpx-name="code-review"]'), "Add");
+    assert.equal(await page.textContent('[data-cpx="install"][data-cpx-name="change-check"]'), "Add");
     if (SHOTS) await page.locator('[data-cpx-card="t1"]').screenshot({ path: path.join(SHOTS, "plugins-card-1209-card.png") });
     // Add a catalog plugin → Manage, which opens the Plugins page on it.
-    await page.click('[data-cpx="install"][data-cpx-name="code-review"]');
-    await page.waitForSelector('[data-cpx="manage"][data-cpx-name="code-review"]');
-    assert.deepEqual(posts[0], { name: "code-review" });
+    await page.click('[data-cpx="install"][data-cpx-name="change-check"]');
+    await page.waitForSelector('[data-cpx="manage"][data-cpx-name="change-check"]');
+    assert.deepEqual(posts[0], { name: "change-check" });
     // A failed install.
     await page.click('[data-cpx="install"][data-cpx-name="broken"]');
     await page.waitForSelector('[data-cpx="details"][data-cpx-name="broken"]');
     assert.match(await page.textContent('[data-cpx-card="t1"] .cpx-note'), /Couldn’t install: broken \(No plugin called "broken" is in the catalog\)/);
     if (SHOTS) await page.locator('[data-cpx-card="t1"]').screenshot({ path: path.join(SHOTS, "plugins-card-1209-after.png") });
-    await page.click('[data-cpx="manage"][data-cpx-name="code-review"]');
+    await page.click('[data-cpx="manage"][data-cpx-name="change-check"]');
     await page.waitForSelector(".cpx-modal .cpx-prow");
-    assert.match(await page.inputValue(".cpx-modal .cpx-q"), /code-review/);
+    assert.match(await page.inputValue(".cpx-modal .cpx-q"), /change-check/);
     await page.keyboard.press("Escape");
     await page.waitForSelector(".cpx-modal", { state: "detached" });
     // A marketplace plugin: the trust view, then Install sends accepted: true.
@@ -187,11 +187,6 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
     await page.keyboard.press("Escape");
     const said = await page.evaluate(async () => { let t = ""; await window.CoderPluginsUI.command("frob", (x) => { t = x; }); return t; });
     assert.match(said, /\/plugin install <name>@<marketplace>/);
-    // The Skills page: two skills of one name; a plugin that failed to load.
-    await page.evaluate(() => window.CoderPluginsUI.skillsPanel({ folder: "a", skills: [{ name: "review", description: "The folder's review.", source: "folder" }], builtin: [] }));
-    await page.waitForSelector(".sk-dupe");
-    assert.match(await page.textContent(".sk-dupe"), /Two skills are named \/review \(a and Yours\)\. The one from a is used/);
-    assert.match(await page.textContent(".sk-failed"), /The plugin lint@acme-tools failed to load \(its hooks file is not valid JSON\), so its skills are not available: \/lint:check/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -222,7 +222,7 @@ async function openPage(browser, { events = [], width = 1000 } = {}) {
   const catalog = W.PLUGIN_CATALOG.map((p) => W.pluginOut(p, false));
   const api = (m, p, body) => {
     if (m !== "GET") posts.push([m, p, body]);
-    if (p === "/api/coder/plugins" && m === "POST") { const n = JSON.parse(body).name; installed.push(n); return [200, { ok: true, plugin: { name: n }, added: n === "database" ? ["Neon", "Supabase"] : [] }]; }
+    if (p === "/api/coder/plugins" && m === "POST") { const n = JSON.parse(body).name; installed.push(n); return [200, { ok: true, plugin: { name: n }, added: n === "schema-kit" ? ["Neon", "Supabase"] : [] }]; }
     if (p.startsWith("/api/coder/plugins/") && m === "DELETE") { installed = installed.filter((x) => x !== decodeURIComponent(p.split("/").pop())); return [200, { ok: true }]; }
     if (p === "/api/coder/plugins") return [200, { ok: true, installed: catalog.filter((x) => installed.includes(x.name)).map((x) => ({ ...x, installed: true })), catalog: catalog.map((x) => ({ ...x, installed: installed.includes(x.name) })) }];
     if (p === "/api/coder/owner-skills" && m === "POST") { saved.push(JSON.parse(body)); return [200, { ok: true }]; }
@@ -257,8 +257,8 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     const at = Date.now();
     const events = [
       { type: "user", text: "Set me up, and suggest what would help with our database work", at: at - 9000 },
-      { type: "plugins_suggest", id: "t1", reason: "You work on database migrations.", plugins: [{ name: "database", description: W.PLUGIN_CATALOG[3].description, contents: W.contentsOf(W.PLUGIN_CATALOG[3]), installed: false }, { name: "code-review", description: W.PLUGIN_CATALOG[0].description, contents: W.contentsOf(W.PLUGIN_CATALOG[0]), installed: false }], at: at - 8000 },
-      { type: "skills_suggest", id: "t2", reason: "Clear commit messages help your team.", skills: [{ name: "commit-messages", description: W.SKILL_CATALOG[0].description, saved: false }], at: at - 7000 },
+      { type: "plugins_suggest", id: "t1", reason: "You work on database migrations.", plugins: [{ name: "schema-kit", description: "Helps with migrations.", contents: "1 skill", installed: false }, { name: "code-review", description: W.PLUGIN_CATALOG[0].description, contents: W.contentsOf(W.PLUGIN_CATALOG[0]), installed: false }], at: at - 8000 },
+      { type: "skills_suggest", id: "t2", reason: "Clear commit messages help your team.", skills: [{ name: "commit-messages", description: W.SKILL_CATALOG[0].description, saved: false }, { name: "tidy-notes", description: "Tidy notes.", saved: false }], at: at - 7000 },
       { type: "skills_propose", id: "t3", skills: [{ name: "release-notes", description: "Write release notes from merged pull requests.", body: "List the pull requests merged since the last tag, group them, and write short notes." }], at: at - 6000 },
       { type: "guide_shared", id: "t4", name: "ONBOARDING.md", url: "https://gofarther.dev/?share=guide-0123456789abcdef", at: at - 5000 },
     ];
@@ -267,11 +267,13 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     const cards = page.locator("#gfApp .cpx-card");
     assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skill", "Onboarding guide shared"]);
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-suggested-plugins.png") });
+    // (What everybody has since 2026-12-27, Go Farther's own, has nothing to add on a card from before.)
+    assert.deepEqual([await cards.nth(0).locator('.cpx-on').allInnerTexts(), await cards.nth(1).locator('.cpx-on').allInnerTexts()], [["Added"], ["Added"]]);
     // Install: Coder's Worker installs it, and the card says so.
-    await cards.nth(0).locator('[data-cpx="install"][data-cpx-name="database"]').click();
-    await page.waitForFunction(() => /database is added for your account, in every chat\. Sign in to Neon and Supabase in Connectors\./.test((document.querySelector("#gfApp .cpx-card .cpx-note") || {}).textContent || ""));
-    assert.deepEqual(posts.find((x) => x[1] === "/api/coder/plugins").slice(0, 3), ["POST", "/api/coder/plugins", '{"name":"database"}']);
-    assert.equal(await cards.nth(0).locator('[data-cpx="manage"][data-cpx-name="database"]').innerText(), "Manage");
+    await cards.nth(0).locator('[data-cpx="install"][data-cpx-name="schema-kit"]').click();
+    await page.waitForFunction(() => /schema-kit is added for your account, in every chat\. Sign in to Neon and Supabase in Connectors\./.test((document.querySelector("#gfApp .cpx-card .cpx-note") || {}).textContent || ""));
+    assert.deepEqual(posts.find((x) => x[1] === "/api/coder/plugins").slice(0, 3), ["POST", "/api/coder/plugins", '{"name":"schema-kit"}']);
+    assert.equal(await cards.nth(0).locator('[data-cpx="manage"][data-cpx-name="schema-kit"]').innerText(), "Manage");
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-plugin-installed.png") });
     // Not now closes the card's buttons.
     await cards.nth(0).locator('[data-cpx="close"]').click();
@@ -279,8 +281,8 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     // Add a suggested skill.
     if (SHOTS) await cards.nth(1).screenshot({ path: path.join(SHOTS, "card-suggested-skills.png") });
     await cards.nth(1).locator('[data-cpx="add-skill"]').click();
-    await page.waitForFunction(() => /commit-messages is added/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
-    assert.deepEqual(saved[0], { name: "commit-messages" });
+    await page.waitForFunction(() => /tidy-notes is added/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
+    assert.deepEqual(saved[0], { name: "tidy-notes" });
     // Review and save a proposed skill (its instructions go with it).
     assert.match(await cards.nth(2).locator(".cpx-body").innerText(), /List the pull requests merged/);
     if (SHOTS) await cards.nth(2).screenshot({ path: path.join(SHOTS, "card-proposed-skills.png") });
@@ -293,7 +295,7 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
   } finally { await browser.close(); }
 });
 
-test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugins panel (install, remove, search) and Skills (all kinds)", { skip: !chromium && "playwright not installed" }, async () => {
+test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugins panel (install, remove, search)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors, posts } = await openPage(browser, { events: [{ type: "user", text: "hi" }, { type: "skills", list: [{ name: "deploy", description: "How we deploy the shop" }] }, { type: "done", text: "Hello." }] });
@@ -302,7 +304,7 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. The installed-plugins panel is off the menu but still works.)
     // (Plugins is one item that opens Skills since the settings screen, 2026-12-11.)
     assert.equal(await page.$("#gfColTools .gf-sub"), null);
-    await page.waitForSelector(".cd-page .sk");
+    await page.waitForSelector(".cd-page .mks-tabs");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-plugins-menu.png") });
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
     await page.waitForSelector(".cpx-panel .cpx-empty");
@@ -322,21 +324,6 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     await page.waitForFunction(() => /frontend is removed\./.test(document.querySelector(".cpx-panel").textContent));
     assert.ok(posts.some((x) => x[0] === "DELETE" && x[1] === "/api/coder/plugins/frontend"));
     await page.click('.cd-page-back');
-    // Skills: the repository's, saved, plugins' and ones to add.
-    await page.click("#cdSidePlugins");
-    // (Since 2026-12-12 the sidebar's Plugins opens the Plugins page on its Plugins tab; Skills is its second tab.)
-    await page.click('[data-hub-tab="skills"]');
-    // (The Skills page like Connectors since 2026-12-05: Yours with each skill's source, Discover with Add.)
-    await page.waitForSelector(".sk [data-sk-open='docs-writer:changelog']");
-    const txt = await page.textContent(".sk");
-    assert.match(txt, /\/deploy[\s\S]*How we deploy the shop[\s\S]*\/docs-writer:changelog[\s\S]*Plugin/);
-    assert.doesNotMatch(txt, /This repository|From your plugins|install a plugin under Plugins/);
-    if (SHOTS) await page.locator(".sk").screenshot({ path: path.join(SHOTS, "panel-skills.png") });
-    await page.click(".sk [data-tab='discover']");
-    await page.click(".sk [data-sk='add'][data-sk-name='security-check']");
-    await page.waitForFunction(() => /security-check is added/.test(document.querySelector(".sk").textContent));
-    await page.click(".cd-page-back");
-    assert.equal(await page.$(".sk"), null);
     // DARK (2026-11-23, second pass): both panels take the chat cards' dark colours.
     await page.evaluate(() => window.gfTheme.set("dark"));
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
@@ -346,13 +333,6 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(27, 27, 27)");
     assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cpx-panel .cpx-btn", null]), "rgb(45, 45, 45)");
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
-    await page.click('.cd-page-back');
-    await page.click("#cdSidePlugins");
-    await page.click('[data-hub-tab="skills"]');
-    await page.waitForSelector(".sk [data-sk-open]");
-    // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
-    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(27, 27, 27)");
-    if (SHOTS) await page.locator(".sk").screenshot({ path: path.join(SHOTS, "p2-panel-skills-dark.png") });
     await page.click(".cd-page-back");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

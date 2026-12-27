@@ -800,24 +800,10 @@
     }
     paint();
   }
-  /** THE SKILLS PAGE (the sidebar's Plugins ▸ Skills), redone like the Connectors page (owner, 2026-12-05: "similar to the
-   * connectors"): the same title row, Yours and Discover, a search and the same rows. Yours: every skill this chat can use, each
-   * with where it comes from (the folder's name, Yours, Plugin, Built in); a row opens the skill, read-only. Discover: the skills
-   * that can be added (Add moves one to Yours). `chat` is { skills: [{ name, description, hint, source, file, text, cut, plugin }],
-   * folder, builtin: [names] }, or null with no chat open. */
+  // THE PLUGINS PAGE: its Skills are mate-skills.js's (2026-12-27), its other two places are drawn below.
   const SK_ICON = {
-    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-    back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
     search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
-    chev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   };
-  /** A skill's one line: its argument hint taken off the front, and a cut description ending in "…" at a word, never mid-word. */
-  function skillLine(d, max) {
-    let t = String(d || '').replace(/\s+/g, ' ').trim().replace(/^(?:<[^>]{1,80}>|\[[^\]]{1,80}\])(?:\s+(?:<[^>]{1,80}>|\[[^\]]{1,80}\]))*\s*·\s*/, '');
-    const cap = max || 200;
-    if (t.length >= cap - 1 && !/[.!?…]$/.test(t)) { t = t.slice(0, cap); const sp = t.lastIndexOf(' '); t = (sp > 40 ? t.slice(0, sp) : t).replace(/[\s,;:·-]+$/, '') + '…'; }
-    return t;
-  }
   /**
    * THE PLUGINS PAGE (2026-12-27): Skills, Connectors, From GitHub, one white-pill switch in the page's bar, the same page the Mates have
    * (mate-skills.js hub, with `coder`). Each has its own address: /plugins/skills, /plugins/connectors, and /plugins for From GitHub, which every
@@ -852,7 +838,7 @@
       });
       return { ...none, root: host, redo: true }; // (drawn anew each time its tab is opened)
     };
-    return window.MateSkills.hub({ X, tab: tab === 'installed' ? 'github' : tab, note: cnote, coder: { tabs: HUB_TABS, pane, changed: () => { loadSaved(true); if (chat && typeof chat.changed === 'function') chat.changed(); } }, skill });
+    return window.MateSkills.hub({ X, tab: tab === 'installed' ? 'github' : tab, note: cnote, coder: { tabs: HUB_TABS, pane, notes: (t) => notesOf(t, []), changed: () => { loadSaved(true); if (chat && typeof chat.changed === 'function') chat.changed(); } }, skill });
   }
 
   /**
@@ -889,7 +875,6 @@
     willInstall,
     problemsOf,
     hub,
-    skillLine,
     /** The account's saved skills as this page last knew them ({ name, description }), or null when not read yet; `loadSaved` reads them. */
     savedSkills: () => (st.saved ? [...st.saved.values()] : null),
     /** Go Farther's skills that are on, { name, description, aliases }, and the names of those switched off; null until they are known (asked for once). */

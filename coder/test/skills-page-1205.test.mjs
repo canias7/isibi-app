@@ -64,13 +64,6 @@ async function openPage(browser, { width = 1280, height = 860, scheme = "light" 
   await page.waitForFunction(() => window.CoderView && window.CoderView._state.projects); await page.evaluate(() => { window.CoderView.split.open("c1"); });
   return { page, errors, posts };
 }
-async function openSkills(page) {
-  await page.waitForSelector("#gfApp .cd-msg, #gfApp .cd-log", { timeout: 15000 });
-  await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
-  await page.click("#cdSidePlugins");
-  await page.click('[data-hub-tab="skills"]');
-  await page.waitForSelector(".sk [data-sk-open='standup']");
-}
 
 test("skillEventList: each skill's source, its file and the start of its text", () => {
   const by = Object.fromEntries(SKILLS.map((s) => [s.name, s]));
@@ -99,77 +92,17 @@ test("the Worker gives one saved or catalog skill's text for the detail view", a
 
 test("no vendor name is written by the Skills page's code", () => {
   const src = readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
-  const part = src.slice(src.indexOf("THE SKILLS PAGE (the sidebar"), src.indexOf("window.CoderPluginsUI = {"));
+  const part = src.slice(src.indexOf("THE PLUGINS PAGE: its Skills"), src.indexOf("window.CoderPluginsUI = {"));
   // (".claude/skills" is the folder path skills live in, not a name.)
   assert.doesNotMatch(part, /(?<!\.)claude|anthropic/i);
 });
 
-test("page in Chromium: the Skills page (tabs, search, one line with …, source tags, detail, Add, Remove) and Connectors without a sideways jump", { skip: !chromium && "playwright not installed" }, async () => {
+test("page in Chromium: Connectors without a sideways jump between its lists", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    const { page, errors, posts } = await openPage(browser);
-    await openSkills(page);
-    // (No "i" marks in the sidebar since the settings screen, 2026-12-11: Plugins is one item.)
-    assert.equal(await page.$("#gfColTools .gf-sinfo"), null);
-    // Yours: the folder's own skills first (tagged with the folder's name), then yours, plugins', built in.
-    const rows = () => page.$$eval(".sk [data-sk-open]", (r) => r.map((e) => [e.querySelector(".sk-n").textContent, e.querySelector(".sk-tag").textContent]));
-    assert.deepEqual(await rows(), [["/startup-hook-skill", "shop4"], ["/deploy", "shop4"], ["/standup", "Yours"], ["/docs-writer:changelog", "Plugin"], ["/batch", "Built in"], ["/simplify", "Built in"]]);
-    const text = await page.textContent(".sk");
-    assert.doesNotMatch(text, /This repository|THIS REPOSITORY|From your plugins|install a plugin under Plugins|<instruction> ·|\[what to focus on\] ·/);
-    // A description cut by the machine ends in "…" at a word; a long one is one line, cut by the page with an ellipsis.
-    const line = (n) => page.$eval(".sk [data-sk-open='" + n + "'] .sk-line", (e) => ({ t: e.textContent, cs: getComputedStyle(e).textOverflow, ws: getComputedStyle(e).whiteSpace, h: e.getBoundingClientRect().height }));
-    const cut = await line("startup-hook-skill");
-    assert.equal(LONG.length, 200); assert.match(cut.t, /environment or a repository…$/); assert.equal(cut.cs, "ellipsis"); assert.equal(cut.ws, "nowrap"); assert.ok(cut.h < 24);
-    assert.match((await line("batch")).t, /^Make a large change/);
-    await shot(page, "01-skills-yours.png");
-    // Search filters the open tab by name and description.
-    await page.fill("#skQ", "deploy the");
-    await page.waitForFunction(() => document.querySelectorAll(".sk [data-sk-open]").length === 1);
-    assert.deepEqual(await rows(), [["/deploy", "shop4"]]);
-    await shot(page, "02-skills-yours-searched.png");
-    await page.fill("#skQ", "zzzz");
-    await page.waitForFunction(() => /No skill matches\./.test(document.querySelector(".sk .sk-empty")?.textContent || ""));
-    await page.fill("#skQ", "");
-    await page.waitForFunction(() => document.querySelectorAll(".sk [data-sk-open]").length === 6);
-    // The detail view, by keyboard: the hint, the file, the text read-only; back returns to the row.
-    await page.focus(".sk [data-sk-open='batch']");
-    await page.keyboard.press("Enter");
-    await page.waitForSelector(".sk .sk-how");
-    assert.match(await page.textContent(".sk .sk-how"), /Type \/batch in the message box, then what it asks for: \/batch <instruction>/);
-    assert.match(await page.textContent(".sk .sk-where"), /Built into Coder/);
-    assert.equal(await page.$(".sk textarea, .sk input:not(#skQ)"), null);
-    await page.click(".sk [data-sk='back']");
-    await page.waitForFunction(() => document.activeElement && document.activeElement.dataset.skOpen === "batch");
-    await page.click(".sk [data-sk-open='deploy']");
-    await page.waitForSelector(".sk .sk-text");
-    assert.equal(await page.textContent(".sk .sk-where"), "shop4/.coder/skills/deploy/SKILL.md");
-    assert.match(await page.textContent(".sk .sk-text"), /wrangler deploy/);
-    await shot(page, "03-skills-detail.png");
-    await page.keyboard.press("Escape");
-    // A saved skill's text comes from the Worker; Remove is offered there.
-    await page.click(".sk [data-sk-open='standup']");
-    await page.waitForFunction(() => /git log --since=yesterday/.test(document.querySelector(".sk .sk-text")?.textContent || ""));
-    assert.ok(await page.$(".sk [data-sk='remove']"));
-    await page.click(".sk [data-sk='back']");
-    // Discover: the catalog with Add; after Add the skill is in Yours and gone from Discover.
-    await page.click(".sk [data-tab='discover']");
-    await page.waitForSelector(".sk [data-sk='add'][data-sk-name='explain-code']");
-    assert.equal(await page.$(".sk [data-tab='discover'][aria-selected='true']") !== null, true);
-    await shot(page, "04-skills-discover.png");
-    await page.click(".sk [data-sk='add'][data-sk-name='explain-code']");
-    await page.waitForFunction(() => /explain-code is added: it is in Yours/.test(document.querySelector(".sk").textContent) && !document.querySelector(".sk [data-sk-name='explain-code']"));
-    assert.ok(posts.some((x) => x[0] === "POST" && x[1] === "/api/coder/owner-skills" && /explain-code/.test(x[2])));
-    await page.click(".sk [data-tab='yours']");
-    await page.waitForFunction(() => { const r = document.querySelector(".sk [data-sk-open='explain-code'] .sk-tag"); return r && r.textContent === "Yours"; });
-    // Remove from the detail view.
-    await page.click(".sk [data-sk-open='explain-code']");
-    await page.click(".sk [data-sk='remove']"); await page.click(".cd-sure-yes"); // (Asked first since 2026-12-22.)
-    await page.waitForFunction(() => /explain-code is deleted\./.test(document.querySelector(".sk").textContent) && !document.querySelector(".sk [data-sk-open='explain-code']"));
-    // Skills's content does not move sideways between its tabs.
-    const left = () => page.$eval(".sk .cx-in", (e) => Math.round(e.getBoundingClientRect().left));
-    const l1 = await left(); await page.click(".sk [data-tab='discover']"); await page.waitForSelector(".sk [data-sk='add']");
-    assert.equal(await left(), l1);
-    // Connectors: the same, between a short Yours and a long Discover.
+    const { page, errors } = await openPage(browser);
+    await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
+    // Connectors: nothing moves sideways between a short Yours and a long Discover.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
     await page.waitForSelector(".cd-page[data-page='pconnectors'] .cx [data-tab='discover']");
     const cl = () => page.$eval(".cd-page[data-page='pconnectors'] .cx-in", (e) => Math.round(e.getBoundingClientRect().left));
@@ -181,26 +114,5 @@ test("page in Chromium: the Skills page (tabs, search, one line with …, source
     assert.equal(await cl(), c1);
     await shot(page, "08-connectors-discover.png");
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("page in Chromium: the Skills page in dark and at 640 px", { skip: !chromium && "playwright not installed" }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const dark = await openPage(browser, { scheme: "dark" });
-    await openSkills(dark.page);
-    assert.equal(await dark.page.$eval(".cd-page", (e) => getComputedStyle(e).backgroundColor), "rgb(27, 27, 27)");
-    assert.notEqual(await dark.page.$eval(".sk .sk-tag", (e) => getComputedStyle(e).backgroundColor), "rgb(241, 241, 241)");
-    await shot(dark.page, "05-skills-yours-dark.png");
-    assert.deepEqual(dark.errors, []);
-    const narrow = await openPage(browser, { width: 640, height: 860 });
-    await narrow.page.waitForSelector("#gfApp .cd-log", { timeout: 15000 });
-    await narrow.page.goto("https://gofarther.test/plugins/skills", { waitUntil: "domcontentloaded" });
-    await narrow.page.waitForSelector(".sk [data-sk-open='standup']", { timeout: 15000 });
-    assert.ok(await narrow.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-    // (The list can be drawn again when the chat's fresh skills arrive: wait on the live element and measure it in the page.)
-    await narrow.page.waitForFunction(() => { const e = document.querySelector(".sk [data-sk-open='standup'] .sk-tag"); return !!e && e.getBoundingClientRect().right <= window.innerWidth; }, null, { timeout: 15000 });
-    await shot(narrow.page, "06-skills-yours-640.png");
-    assert.deepEqual(narrow.errors, []);
   } finally { await browser.close(); }
 });

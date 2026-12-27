@@ -274,7 +274,7 @@ test("SW3 page: Permissions (Special permissions), the Sandbox page (Overrides, 
     await p.keyboard.press("Escape");
     // Connectors: Turn off all connectors.
     await p.click("#cdSidePlugins");
-    await p.click('[data-hub-tab="connectors"]');
+    await p.click('[data-mks-top="connectors"]');
     await p.waitForSelector("#cxAllOff", { timeout: 15000 });
     allSwitches(await looks(p, ".cx-alloff"), "Connectors");
     await p.click(".cx-alloff b");

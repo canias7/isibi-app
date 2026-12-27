@@ -68,6 +68,12 @@ T("CS8 a phone, a small one and the dark: many skills and the longest names fit,
     await x.skill("/" + long); await fits(p, "opened"); await p.click('[data-mks="edit"]'); await fits(p, "written in"); assert.ok(no); await fine(x);
   }
 });
+T("CS10 what is easy to miss is said under its box: the name it will have, settings that let it do things without asking, characters that don't show; its words are never page code, and Escape goes one step back at a time", async () => {
+  const x = await skillsPage(), { p } = x, bad = '<img src=x onerror=window.bad=1></textarea><script>window.bad=1</script> ' + "w".repeat(900); await add(p, "Café & Crème", "When asked. " + bad.slice(0, 60), "---\nallowed-tools: Bash\n---\n" + bad + "\u202e\u{e0041}");
+  const said = await text(p, ".is-new"); assert.match(said, /It will be \/cafe-creme\./); assert.match(said, /With allowed-tools, it can do things without asking you/); assert.match(said, /2 characters that can’t be seen/); await fits(p, "New skill"); await p.fill(".is-new input:not([type=file])", "cafe"); assert.doesNotMatch(await text(p, ".is-new"), /It will be/);
+  await p.click('.is-new button:has-text("Save")'); await p.waitForSelector(".is-new", { state: "detached" }); await x.skill("/cafe"); assert.match(await p.textContent(".mks-tx >> nth=1"), /<script>/); assert.match(await text(p, ".mks-keeps"), /allowed-tools/); assert.equal(await p.evaluate(() => window.bad), undefined); await fits(p, "opened");
+  await p.keyboard.press("Escape"); await p.waitForSelector("[data-row]"); await p.keyboard.press("Escape"); await p.waitForSelector(".cd-page", { state: "detached" }); await fine(x);
+});
 T("CS9 old addresses and the pages they mean: /plugins is Skills, the plugins from before open From GitHub; the hook for that panel is used when it is there", async () => {
   const x = await skillsPage({ init: "window.CoderFromGithub = { panel: (host, ctx) => { host.innerHTML = '<p id=ghx>GitHub panel</p>'; window.__gh = ctx; return {}; } };" }), { p } = x; await p.click('.mks-top button:has-text("From GitHub")'); await p.waitForSelector("#ghx"); assert.equal(await p.evaluate(() => typeof window.__gh), "object"); await p.click('.mks-top button:has-text("Skills")'); await p.waitForSelector("[data-row]"); await fine(x);
 });

@@ -167,7 +167,7 @@
     // (Not in the desktop app: it asks nothing for this, and the window would only refuse to close or to load again.)
     const unload = (e) => { if (dirty() && !window.gofartherDesktop) { e.preventDefault(); e.returnValue = ''; } };
     const tip = () => $('.mks-rev.is-open'), noTip = () => { const r = tip(); if (r) { r.classList.remove('is-open'); r.querySelector('.mks-i').setAttribute('aria-expanded', 'false'); } };
-    const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented || e.isComposing) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); };
+    const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented || e.isComposing) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); else if (C && !pane()) { e.preventDefault(); if (!cur.step()) P.close(); } }; // (Coder's page is left by Escape, as its other pages are)
     const outside = (e) => { if (V.menu && !(e.target.closest && e.target.closest('.mks-sort'))) shutMenu(); const r = tip(); if (r && !r.contains(e.target)) noTip(); };
     window.addEventListener('popstate', popped, true); window.addEventListener('keydown', byKeys, true); D.addEventListener('click', pressed, true); window.addEventListener('beforeunload', unload); D.addEventListener('keydown', keys); D.addEventListener('pointerdown', outside, true);
     // ── FILES DROPPED ── anywhere over New skill's window, or on the page while it is edited: added, as Add files does. Anywhere else a word says
@@ -317,7 +317,10 @@
     const grow = (e) => { if (e.tagName !== 'TEXTAREA') return; const p = cur.page.scrollTop, f = e.closest('.mks-form'), q = f.scrollTop; e.style.height = 'auto'; e.style.height = e.scrollHeight + (e.offsetHeight - e.clientHeight) + 'px'; cur.page.scrollTop = p; f.scrollTop = q; };
     // (A name is kept with each letter and its accent as one, so it is counted so.)
     const size = (k, t) => long(k === 'name' ? nfc(t) : t);
-    const count = (e) => { const n = size(e.dataset.f, e.value), max = Number(e.dataset.max), c = e.parentNode.querySelector('.mks-c'), over = n - max; c.hidden = n < max * 0.9; c.classList.toggle('is-bad', over > 0); c.textContent = over > 0 ? com(over) + ' over the limit of ' + com(max) : com(n) + ' of ' + com(max); if (over > 0) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); };
+    const count = (e) => { const n = size(e.dataset.f, e.value), max = Number(e.dataset.max), c = e.parentNode.querySelector('.mks-c'), over = n - max; c.hidden = n < max * 0.9; c.classList.toggle('is-bad', over > 0); c.textContent = over > 0 ? com(over) + ' over the limit of ' + com(max) : com(n) + ' of ' + com(max); if (over > 0) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); if (C) told(e); };
+    /** Under the box, for Coder's: how a name in words will be typed; and what is easy to miss in the instructions, settings of their own and characters that don't show. */
+    const told = (e) => { const k = e.dataset.f, n = tidy(e.value), h = k === 'name' ? (n && n !== e.value.trim() && !over(e) ? '<p>It will be ' + esc(C.slash + n) + '.</p>' : '') : k === 'text' ? coder.notes(e.value) : ''; let d = e.parentNode.querySelector('.mks-keeps'); if (!h) { if (d) d.remove(); return; } if (!d) { d = D.createElement('div'); d.className = 'mks-keeps is-in'; d.setAttribute('role', 'status'); e.parentNode.append(d); } if (d.innerHTML !== h) d.innerHTML = h; };
+    const over = (e) => size(e.dataset.f, e.value) > Number(e.dataset.max);
     /** What stops it from being saved: [the box, why], or null. */
     function bad(v, files) {
       if (!v.name.trim()) return ['name', 'Give it a name.']; if (!tidy(v.name)) return ['name', 'Give it a name with letters or numbers, like product-photos.'];

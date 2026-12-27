@@ -196,8 +196,8 @@ test("TC5 /config, /settings, /hooks and /skills open their page; no turn", skip
     await shot(p, "05-hooks");
     await close(".cd-settings");
     await cmd(p, "/skills");
-    await p.waitForSelector(".pgx [data-hub-tab=skills].on");
-    await close(".pgx");
+    await p.waitForSelector(".mks-top [data-mks-top=skills][aria-selected=true]");
+    await close(".mks-page");
     assert.equal((await turns(p)).length, 1, "no turn");
     await noUnknown(p);
     assert.deepEqual(errors, []);
@@ -283,7 +283,7 @@ test("TC9 the new-chat screen: / shows the list; /plan turns Plan on; /config, /
     await type(p, "#cdNlIn", "/hooks"); await p.press("#cdNlIn", "Enter");
     await p.waitForSelector("#cdSetAdv[open] #cdSetHooks"); await close(".cd-settings");
     await type(p, "#cdNlIn", "/skills"); await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".pgx [data-hub-tab=skills].on"); await close(".pgx");
+    await p.waitForSelector(".mks-top [data-mks-top=skills][aria-selected=true]"); await close(".mks-page");
     assert.equal(api.some((x) => x[0] === "POST" && x[1] === "/api/coder/projects"), false, "no chat started");
     assert.equal((await calls(p)).some((c) => c[0] === "start" || c[2] === "/turn"), false);
     assert.deepEqual(errors, []);

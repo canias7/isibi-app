@@ -95,13 +95,13 @@ async function pageChecks() {
   try {
     const at = Date.now(), bucket = bucketOf();
     await bucket.put("coder/u1/marketplaces.json", JSON.stringify([{ name: "test-market", owner: "Test", source: { kind: "url", url: "https://market.test/marketplace.json" }, plugins: [{ name: "extra", description: "An extra linter", category: "Quality", source: "./extra" }], at: 1 }]));
-    await W.installPlugin(bucket, "u1", "testing");
+    await bucket.put("coder/u1/plugins.json", JSON.stringify([{ name: "tests", marketplace: "test-market", description: "Runs tests", enabled: true, skills: [], commands: [], connectors: [], at: 1 }]));
     await W.saveSkill(bucket, "u1", { name: "mine", description: "My own words", instructions: "MY OLD TEXT" });
     await W.saveSkill(bucket, "u1", { name: "explain-code", description: "Explain code.", instructions: "E" });
     const events = [
       { type: "user", text: "What would help here?", at: at - 9000 },
-      { type: "plugins_suggest", id: "p1", reason: "They fit <b>this</b> task.", plugins: [cat("code-review"), cat("testing"), { name: "extra@test-market", description: "An extra linter", contents: "from the test-market marketplace", installed: false }], at: at - 8000 },
-      { type: "skills_suggest", id: "s1", reason: "Clear messages.", skills: [{ name: "commit-messages", description: "Write clear commit messages.", saved: false }, { name: "explain-code", description: "Explain code.", saved: true }], at: at - 7000 },
+      { type: "plugins_suggest", id: "p1", reason: "They fit <b>this</b> task.", plugins: [cat("code-review"), { name: "tests@test-market", description: "Runs tests", contents: "1 skill", installed: false }, { name: "extra@test-market", description: "An extra linter", contents: "from the test-market marketplace", installed: false }, { name: "db-kit", description: "Migrations", contents: "1 skill", installed: false }], at: at - 8000 },
+      { type: "skills_suggest", id: "s1", reason: "Clear messages.", skills: [{ name: "commit-messages", description: "Write clear commit messages.", saved: false }, { name: "explain-code", description: "Explain code.", saved: true }, { name: "tidy-notes", description: "Tidy notes.", saved: false }], at: at - 7000 },
       { type: "skills_propose", id: "o1", skills: [{ name: "release-notes", description: "When <img src=x onerror=window.__bad=1> releasing", body: "Step 1 <script>window.__bad=1</script>\n" + "long line ".repeat(200) }, { name: "mine", description: "New words", body: "NEW TEXT" }, { name: "same", description: "one", body: "ONE" }, { name: "same", description: "two", body: "TWO" }], at: at - 6000 },
       { type: "done", text: "Three cards.", at: at - 5000 },
     ];
@@ -109,16 +109,14 @@ async function pageChecks() {
     let { page, errors, posts } = g;
     const card = (k) => page.locator("#gfApp .cpx-card").nth(k);
     // Suggested plugins.
-    await page.waitForFunction(() => document.querySelector('#gfApp [data-cpx="manage"][data-cpx-name="testing"]'));
+    await page.waitForFunction(() => document.querySelector('#gfApp [data-cpx="manage"][data-cpx-name="tests@test-market"]'));
     const small = await card(0).locator(".cpx-row small").allInnerTexts();
     add("plugins card: each plugin's line says what it holds", /1 skill|2 skills/.test(small[0]) && !/no skills or connectors/.test(small.join()), small.join(" | "));
     add("plugins card: the reason is shown as text", (await card(0).locator(".cpx-why").innerText()) === "They fit <b>this</b> task.");
-    add("plugins card: a plugin already on shows Manage, the others Add", (await card(0).locator("button.cpx-btn").allInnerTexts()).join() === "Add,Manage,Add", (await card(0).locator("button.cpx-btn").allInnerTexts()).join());
+    add("plugins card: a plugin already on shows Manage, the others Add", (await card(0).locator("button.cpx-btn").allInnerTexts()).join() === "Manage,Add,Add", (await card(0).locator("button.cpx-btn").allInnerTexts()).join());
     add("plugins card: it warns that plugins can run code", /can run code on your computer/.test(await card(0).innerText()));
     await shot(card(0), "plugins-1222-card-plugins.png");
-    await card(0).locator('[data-cpx-name="code-review"]').click();
-    await page.waitForFunction(() => /code-review is added for your account/.test(document.querySelector("#gfApp .cpx-card").textContent));
-    add("plugins card: Add installs it for the account, and the button becomes Manage", (await W.readPlugins(bucket, "u1")).some((p) => p.name === "code-review") && (await card(0).locator('[data-cpx-name="code-review"]').innerText()) === "Manage");
+    add("plugins card: Go Farther's own, which everybody has as a skill, says Added", (await card(0).locator(".cpx-on").allInnerTexts()).join() === "Added");
     await card(0).locator('[data-cpx-name="extra@test-market"]').click();
     await page.waitForSelector(".cpx-panel");
     await page.waitForFunction(() => /extra/.test(document.querySelector(".cpx-panel").textContent));
@@ -135,10 +133,7 @@ async function pageChecks() {
     await card(0).locator('[data-cpx="close"]').click();
     add("plugins card: Not now takes its Add buttons away", (await card(0).locator('[data-cpx="install"], [data-cpx="close"]').count()) === 0);
     // Suggested skills.
-    add("skills card: one already saved says Added", (await card(1).locator(".cpx-on").allInnerTexts()).join() === "Added");
-    await card(1).locator('[data-cpx="add-skill"]').click();
-    await page.waitForFunction(() => /commit-messages is added/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
-    add("skills card: Add saves it to the account's skills", (await W.readSavedSkills(bucket, "u1")).some((s) => s.name === "commit-messages"));
+    add("skills card: Go Farther's and one already saved say Added", (await card(1).locator(".cpx-on").allInnerTexts()).join() === "Added,Added");
     // Proposed skills.
     add("proposed skills: the description is shown as text", /<img src=x/.test(await card(2).innerText()));
     add("proposed skills: the whole text is shown, as text", /Step 1 <script>/.test(await card(2).locator(".cpx-body").first().innerText()) && !(await page.evaluate(() => window.__bad)));
@@ -165,23 +160,18 @@ async function pageChecks() {
     await page.waitForSelector("#gfApp .cpx-card");
     await page.waitForTimeout(600);
     add("after opening the page again, a card closed with Not now stays closed", (await card(0).locator('[data-cpx="close"]').count()) === 0, (await card(0).locator("button").allInnerTexts()).join(" / "));
-    add("after opening the page again, an added skill still says Added", (await card(1).locator('[data-cpx="add-skill"]').count()) === 0, (await card(1).locator("button, .cpx-on").allInnerTexts()).join(" / "));
+    add("after opening the page again, Go Farther's skill still says Added", (await card(1).locator('[data-cpx="add-skill"]').count()) === 1, (await card(1).locator("button, .cpx-on").allInnerTexts()).join(" / "));
     add("after opening the page again, a saved proposed skill still says Saved", (await saveOf(1).count()) === 0, (await card(2).locator(".cpx-btn, .cpx-on").allInnerTexts()).join(" / "));
     await shot(page.locator("#gfApp .cd-log, #gfApp .cd-chat").first(), "plugins-1222-reopened.png").catch(() => null);
-    // A skill removed since then can be added again.
-    await W.removeSkill(bucket, "u1", "commit-messages");
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('#gfApp [data-cpx="add-skill"]', { timeout: 5000 }).catch(() => null);
-    add("after it was removed from the account, a suggested skill shows Add again", (await page.locator('#gfApp [data-cpx="add-skill"][data-cpx-name="commit-messages"]').count()) === 1);
     await g.ctx.close();
     // Failures, on a phone's width.
     const other = bucketOf();
     await W.saveSkill(other, "u1", { name: "explain-code", description: "Explain code.", instructions: "E" });
     g = await openPage(browser, { events, width: 375, bucket: other, fail: { "/api/coder/plugins": [500, "storage is not available"], "/api/coder/owner-skills": [400, "You have 50 saved skills, the most there can be. Remove one first."] } });
     ({ page, errors } = g);
-    await card(0).locator('[data-cpx="install"]').first().click();
-    await page.waitForFunction(() => /install: code-review/.test(document.querySelector("#gfApp .cpx-card").textContent));
-    add("a plugin that could not be added: the reason, and Add again", /storage is not available/.test(await card(0).innerText()) && (await card(0).locator('[data-cpx="install"][data-cpx-name="code-review"]').count()) === 1);
+    await card(0).locator('[data-cpx="install"][data-cpx-name="db-kit"]').click();
+    await page.waitForFunction(() => /install: db-kit/.test(document.querySelector("#gfApp .cpx-card").textContent));
+    add("a plugin that could not be added: the reason, and Add again", /storage is not available/.test(await card(0).innerText()) && (await card(0).locator('[data-cpx="install"][data-cpx-name="db-kit"]').count()) === 1);
     await card(1).locator('[data-cpx="add-skill"]').click();
     await page.waitForFunction(() => /50 saved skills/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
     add("a skill that could not be added: the reason, and Add again", await card(1).locator('[data-cpx="add-skill"]').isEnabled());
@@ -247,7 +237,7 @@ const PAGE_KNOWN = new Set([]);
 test("PS1222 page in Chromium: the suggestion cards, every answer, failures, a phone's width, opened again", { skip: !chromium && "playwright not installed", timeout: 180_000 }, async () => {
   const R = await pageChecks();
   if (process.env.PS_SHOW) console.log(JSON.stringify(R, null, 1));
-  assert.ok(Object.keys(R).length >= 38, Object.keys(R).length + " checks ran");
+  assert.ok(Object.keys(R).length >= 36, Object.keys(R).length + " checks ran");
   assert.deepEqual(Object.entries(R).filter(([k, v]) => !v[0] && !PAGE_KNOWN.has(k)).map(([k, v]) => k + " — " + v[1]), [], "new failures");
   assert.deepEqual([...PAGE_KNOWN].filter((k) => !R[k] || R[k][0]), [], "a finding now passes: take it off PAGE_KNOWN and the docs' list");
 });
