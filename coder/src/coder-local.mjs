@@ -297,7 +297,7 @@ export function privateView(bucket, uid, chat, side = "coder") {
       if (prop === "get") return async (key, ...rest) => {
         if (key === mapKey) {
           const all = await readConnectors(target, uid, side).catch(() => []);
-          const allOff = (await readConnectorSettings(target, uid, side).catch(() => ({ allOff: false }))).allOff === true;
+          const allOff = (await readConnectorSettings(target, uid, side).catch(() => ({ allOff: true }))).allOff === true; // (can't be read: none, never all)
           return asObject({ turn: LOCAL_MCP_TURN, map: toolsFor(all, [], [], { allOff }).map });
         }
         if (String(key).startsWith(mine)) return null;

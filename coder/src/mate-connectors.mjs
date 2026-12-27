@@ -7,6 +7,8 @@ export const CANT_LINK = "This tool can’t be added with a link.";
 export function whyNotConnected(e, { again = false } = {}) {
   const s = String((e && e.message) || e || "");
   if (/starting with https/.test(s)) return "That isn’t a web address that can be used. It starts with https://.";
+  if (/address is too long/.test(s)) return "That address is too long.";
+  if (/on a private network/.test(s)) return "That address is on a private network. Use the tool’s public address, which starts with https://.";
   if (/^at most \d+ connectors/.test(s)) return "You have " + CONNECTORS_MAX + " connectors, the most there can be. Disconnect one first.";
   if (/already on your list/.test(s)) return "That one is already in your connectors.";
   if (/no such connector/.test(s)) return "That connector isn’t there any more.";

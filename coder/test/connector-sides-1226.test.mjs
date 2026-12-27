@@ -170,7 +170,9 @@ test("CS9 the Mates' page says what went wrong in a sentence, and nothing half-a
   const b = bucketOf({ [BASE]: [rec("c1notes", "Notes")] }), s = await worker(b, net({ dead: "gone." })), say = async (url) => { const r = await s.go("connectors?for=mates", "POST", { url }); return [r.status, r.d.error]; };
   assert.deepEqual(await say("https://gone.example.com/mcp"), [400, "Nothing answered at that address. Check it and try again."]);
   assert.deepEqual(await say("https://mcp.example.com/other"), [400, "There’s no connector at that address. Check it and try again."]);
-  for (const bad of ["", "notes", "http://mcp.example.com/mcp", "ftp://x.example.com", "https://a:b@mcp.example.com/mcp", "x".repeat(5000)]) assert.deepEqual(await say(bad), [400, "That isn’t a web address that can be used. It starts with https://."], bad.slice(0, 40));
+  for (const bad of ["", "notes", "http://mcp.example.com/mcp", "ftp://x.example.com", "https://a:b@mcp.example.com/mcp"]) assert.deepEqual(await say(bad), [400, "That isn’t a web address that can be used. It starts with https://."], bad.slice(0, 40));
+  assert.deepEqual(await say("https://x.example.com/" + "x".repeat(5000)), [400, "That address is too long."]);
+  for (const inside of ["https://localhost/mcp", "https://10.0.0.5/mcp", "https://printer.local/mcp"]) assert.deepEqual(await say(inside), [400, "That address is on a private network. Use the tool’s public address, which starts with https://."], inside);
   assert.deepEqual(await say("https://notes.example.com/mcp"), [400, "That one is already in your connectors."]); assert.deepEqual(await names(b, "mates"), ["Notes"]);
   b.m.set(OWN, JSON.stringify(Array.from({ length: 19 }, (_, i) => rec("m" + i, "N" + i)))); assert.deepEqual(await say(URL1), [400, "You have 20 connectors, the most there can be. Disconnect one first."]);
 });
