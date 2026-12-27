@@ -185,7 +185,7 @@ test("S12 display-name, default-enabled, fallback and metadata in kebab, snake o
   assert.equal(on.override, undefined);
 });
 
-test("S13 skill files that failed to load are listed for the Skills page and the chat", () => {
+test("S13 skill files that failed to load are listed for the chat", () => {
   const r = tmp();
   put(join(r, ".coder/skills/yaml/SKILL.md"), "---\n- x\ny: 1\n---\nbody");
   put(join(r, ".coder/skills/big/SKILL.md"), "x".repeat(300 * 1024));
@@ -193,7 +193,6 @@ test("S13 skill files that failed to load are listed for the Skills page and the
   assert.ok(t.some((x) => /yaml\/SKILL\.md \(its frontmatter is not valid YAML/.test(x)));
   assert.ok(t.some((x) => /big\/SKILL\.md \(it is over 256 KB\)/.test(x)));
   assert.match(here("../container/coder-local.mjs"), /issues: issues\.slice\(0, 50\)/);
-  assert.match(here("../public/coder-plugins.js"), /sk-issue/);
 });
 
 test("S14 a forked skill with background: false stays in the conversation (no Run in background)", () => {

@@ -10032,24 +10032,9 @@
     { name: 'dataviz', hint: '[request]', description: 'Design guidance for charts, graphs and dashboards. Pick the chart form for the data, assign color by role, check the palette for colorblind safety and contrast with a script, and apply mark, interaction and accessibility rules. Uses a brand-neutral placeholder palette to replace with your own.' },
     { name: 'workflow-authoring', description: 'The reference for writing workflow scripts for the workflow tool: the script API, resume behavior, quality patterns and worked examples. Load it before writing a workflow script, and before editing a saved one.' },
   ];
-  // THE SKILLS PAGE'S LIST (2026-12-05): the chat's skills as the machine names them (with where each comes from), or the
-  // built-in ones before it has; the folder's name for the folder's own skills' tag.
-  function skillsPage() {
-    // (Gloopy's: the account's saved skills and its plugins', which the page reads itself; Coder's built-in ones are for code. 2026-12-24.)
-    if (GLS()) return { skills: [], folder: '', builtin: [], noChat: false, refresh: null, issues: () => [], changed: () => {}, gloopy: true };
-    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
-    const ok = (x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name);
-    const list = (ev ? ev.list : BUILTIN_SKILLS.map((x) => ({ ...x, source: 'builtin' }))).filter(ok).slice(0, 1000);
-    const f = S.project && S.project.folder ? String(S.project.folder).split(/[\\/]/).filter(Boolean).pop() || '' : '';
-    // (`refresh`, 2026-12-06: a local chat's runner, when it is running, names its skills again as they are now, each with where
-    // it comes from, its path and text: a chat saved before the list said so left the page with nothing to show. It never
-    // starts a runner (the app answers "not running") and makes no model call. null: nothing to ask, or the runner is not running.)
-    const p = S.project;
-    const refresh = p && localHere(p) ? async () => { const got = await refreshChatSkills(); return got ? got.filter(ok).slice(0, 1000) : null; } : null;
-    // (`changed`: the Skills page added, removed or closed: the chat's / list is asked for again. 2026-12-06.)
-    const issues = () => (S.skillIssues && p && S.skillIssues.chat === p.id ? S.skillIssues.list : []);
-    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project, refresh, issues, changed: () => { refreshChatSkills(); } };
-  }
+  // WHAT THE PLUGINS PAGE IS TOLD: whose page it is, and `changed`, which asks for the open chat's / list again once a skill was added, changed,
+  // switched or removed there. (Its Skills come from the account since 2026-12-27; a folder's own and a plugin's are in the / list.)
+  const skillsPage = () => (GLS() ? { gloopy: true, changed: () => {} } : { changed: () => { refreshChatSkills(); } });
   // THE CHAT'S SKILLS AS THEY ARE NOW (2026-12-06; live check: the / list came only from the last turn's skills step, so a
   // SKILL.md added during a chat, or a skill added on the Skills page, was "Unknown command" until another turn ran). A local
   // chat's runner, when it is running, names them again (/state?skills=1): no runner is started and no model call is made.

@@ -74,6 +74,11 @@ T("CS10 what is easy to miss is said under its box: the name it will have, setti
   await p.click('.is-new button:has-text("Save")'); await p.waitForSelector(".is-new", { state: "detached" }); await x.skill("/cafe"); assert.match(await p.textContent(".mks-tx >> nth=1"), /<script>/); assert.match(await text(p, ".mks-keeps"), /allowed-tools/); assert.equal(await p.evaluate(() => window.bad), undefined); await fits(p, "opened");
   await p.keyboard.press("Escape"); await p.waitForSelector("[data-row]"); await p.keyboard.press("Escape"); await p.waitForSelector(".cd-page", { state: "detached" }); await fine(x);
 });
+T("CS11 two tabs: one deleted in the other says so and goes; one switched off there is off here when the list is read again; the / list of a chat follows", async () => {
+  const x = await skillsPage(), { p } = x; await x.make("mine"); await x.make("other"); await x.again(); await x.api("DELETE", "/api/coder/coder-skills/own-mine"); await x.row("/mine").locator(".mks-sw").click(); await err(p, "was not switched off"); assert.ok(!(await x.names()).includes("/mine"));
+  assert.equal((await x.api("POST", "/api/coder/coder-skills/gf-debug/on", JSON.stringify({ on: false }), "application/json")).status, 200); await x.api("DELETE", "/api/coder/coder-skills/own-other"); await x.skill("/other").catch(() => {}); assert.match(await text(p, ".mks-body"), /isn’t there any more/); await x.again();
+  assert.equal((await x.row("/debug").locator(".mks-sw").innerText().catch(() => "")) || "Off", "Off"); await fine(x);
+});
 T("CS9 old addresses and the pages they mean: /plugins is Skills, the plugins from before open From GitHub; the hook for that panel is used when it is there", async () => {
   const x = await skillsPage({ init: "window.CoderFromGithub = { panel: (host, ctx) => { host.innerHTML = '<p id=ghx>GitHub panel</p>'; window.__gh = ctx; return {}; } };" }), { p } = x; await p.click('.mks-top button:has-text("From GitHub")'); await p.waitForSelector("#ghx"); assert.equal(await p.evaluate(() => typeof window.__gh), "object"); await p.click('.mks-top button:has-text("Skills")'); await p.waitForSelector("[data-row]"); await fine(x);
 });

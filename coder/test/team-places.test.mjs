@@ -230,12 +230,12 @@ run("what the team can use: the owner's switches count for everybody, on the ser
   const s = (await ana.get(url + "/shared")).d; assert.ok(!s.parts.some((p) => p.key === "messages"), "Messages is listed once there are any"); assert.ok(s.apps.length > 50);
 });
 run("what the team shares reaches everybody in it, and only there", async (w) => {
-  const { ana, mia, t, url, miaAt } = await three(w), o = { team: t.id };
+  const { ana, mia, t, url, miaAt } = await three(w), o = { team: t.id }, own = async (id) => (await ownerSkills(w.bucket, id)).filter((s) => s.source !== "plugin go-farther"); // (ours are everybody's: 2026-12-27)
   await ana.post(url + "/skill", { name: "house-style", description: "How we write", body: "Write short." }); await ana.post(url + "/connector", { name: "Stock", url: "https://stock.example/mcp" });
-  assert.deepEqual((await ownerSkills(w.bucket, miaAt.place)).map((s) => [s.name, s.source]), [["house-style", "team"]]); assert.deepEqual(await ownerSkills(w.bucket, mia.id), []);
+  assert.deepEqual((await own(miaAt.place)).map((s) => [s.name, s.source]), [["house-style", "team"]]); assert.deepEqual(await own(mia.id), []);
   const first = async (x) => (await mia.get("/connectors", x)).d.catalog[0]; assert.equal((await first(o)).group, "From your team"); assert.equal((await first(o)).name, "Stock"); assert.notEqual((await first({})).name, "Stock");
   await ana.post(url + "/skill", { name: "house-style", on: false }); await ana.post(url + "/connector", { name: "stock", on: false });
-  assert.deepEqual(await ownerSkills(w.bucket, miaAt.place), []); assert.notEqual((await first(o)).name, "Stock");
+  assert.deepEqual(await own(miaAt.place), []); assert.notEqual((await first(o)).name, "Stock");
 });
 run("a cloud chat's app preview: somebody removed is out of an address and a cookie they still hold", async (w) => {
   const { ana, mia, t, url, miaAt } = await three(w), env = { ...w.env, CODER_ON: "on", CODER_PREVIEW_HOST: "previews.example" }, id = "shop-abc12", at = { "content-type": "application/json" };

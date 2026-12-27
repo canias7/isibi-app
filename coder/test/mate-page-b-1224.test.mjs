@@ -50,5 +50,5 @@ walk("WM9: a plugin's tool nobody chose for shows Always allow on Mate's Plugins
   assert.equal(kept().mates.perms.send, "block", "kept as the Mates' own"); assert.deepEqual(kept().perms, { drop: "ask" }, "Coder's untouched");
   // (Opening its page checked it, and nothing answers at that made-up address: working again for Coder's look.)
   await r.bucket.put("connectors/u1.json", JSON.stringify([{ ...kept(), status: "ok", error: "" }]));
-  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^Plugins$/.test(b.textContent.trim())).click()); const C = "#gfApp"; await p.click(C + ' .pgx-tabs :text("Connectors")'); assert.deepEqual(await see(C), [["Find emails", "allow"], ["Send an email", "ask"], ["Delete an email", "ask"], ["Pay", "ask"]]);
+  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^Plugins$/.test(b.textContent.trim())).click()); const C = "#gfApp"; await p.click(C + ' [data-mks-top="connectors"]'); assert.deepEqual(await see(C), [["Find emails", "allow"], ["Send an email", "ask"], ["Delete an email", "ask"], ["Pay", "ask"]]);
 });
