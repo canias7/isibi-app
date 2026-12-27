@@ -2498,7 +2498,9 @@
   /** The form's first row: where the task runs. Only where there is a choice (the desktop app, cloud on, a new task). */
   const whereRow = (isNew, v) => (isNew && DESKTOP_SCHED && S.cloudOn ? '<div class="cd-sc-frow"><span class="cd-sc-flab">Where it runs</span><select class="cd-sc-pick" data-sc-where aria-label="Where it runs">' + SC_WHERE.map(([k, n]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>' +
     '<span class="cd-sc-hint">' + (v === 'cloud' ? 'In a cloud chat: it runs with your computer off.' : 'In a folder on this computer, while the desktop app is open.') + '</span>' : '');
-  function showSchedule() { return DESKTOP_SCHED ? showLocalSchedule() : showOldSchedule(); }
+  // (THE WEBSITE AND THE PHONE, with cloud chats on, 2026-12-27: Tasks and Alerts, coder-schedule.js. The desktop app keeps its own page.)
+  const newSchedule = () => (!GLOOPY && !DESKTOP_SCHED && S.cloudOn === true && window.makeCoderSchedule ? window.makeCoderSchedule({ S, call, openProject, askText, badge: cxBadge, ghMark: GH_MARK, models: () => MODELS, efforts: lscEfforts, EVENTS: SC_EVENTS, connectors: () => showConnectors(), repos: async () => { if (S.repos == null && S.github && S.github.connected) await call('/github/repos').then(reposTake, () => reposTake(null)); return (S.repos || []).map((r) => r.repo || r.full_name).filter(Boolean); }, LOOK: LSC_LOOK_MS }) : null);
+  function showSchedule() { if (DESKTOP_SCHED) return showLocalSchedule(); const n = newSchedule(); return n ? n.open() : showOldSchedule(); }
   async function showOldSchedule(opts) {
     const live = S.cloudOn === true;
     const oldTitle = !DESKTOP_SCHED ? 'Schedule' : live ? 'Cloud tasks' : 'Old cloud tasks';
@@ -4031,6 +4033,12 @@
   }
   /** On or off here, as Settings' row says it: true, false, or null when it can't be read. */
   if (!GLOOPY) window.gfNotifyOn = async () => { const st = await notifyLoad(); if (!st.info) return null; return window.gfPhone ? (st.phone ? !!st.phone.on : null) : DESKTOP_APP && 'Notification' in window ? Notification.permission === 'granted' && localNotifyOn() : !!st.sub; };
+  /** This device's own switch, for the offer after a first alert: null when it can't be turned on here, or is on; else on() → { ok, note }. */
+  if (!GLOOPY) window.gfNotifyOffer = async () => {
+    const st = await notifyLoad(); if (!st.info || (await window.gfNotifyOn()) !== false) return null;
+    if (window.gfPhone ? !st.phone || st.phone.blocked : !(DESKTOP_APP && 'Notification' in window) && (!canPush() || Notification.permission === 'denied')) return null;
+    return async () => { await notifyHere(st, true); return { ok: window.gfPhone ? !!(st.phone && st.phone.on) : DESKTOP_APP ? localNotifyOn() : !!st.sub, note: st.note }; };
+  };
   const NOTIFY_SW = (id, on, off, name) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (name ? ' aria-label="' + esc(name) + '"' : '') + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
   function notifyRowsHTML(st) {
     const who = st.who, info = st.info;
@@ -4056,6 +4064,41 @@
       '<label class="cd-set-row cd-notify-row"><span><b>When ' + who + ' needs you</b><br>' + who + ' asks you something, or needs a key or your approval.</span>' + NOTIFY_SW('cdPushActions', info.actions) + '</label>' +
       (st.note ? '<div class="cd-notify-note" id="cdNotifyNote" role="status">' + esc(st.note) + '</div>' : '');
   }
+  /** On or off for this device: what its switch in Settings does, and the offer after a first alert. What came of it is in st.note. */
+  async function notifyHere(st, want) {
+    const info = st.info, who = st.who, local = DESKTOP_APP && 'Notification' in window;
+    if (st.phone) {
+      const x = want ? await window.gfPhone.push.on() : await window.gfPhone.push.off();
+      if (typeof x.devices === 'number') info.devices = x.devices;
+      st.phone = await window.gfPhone.push.state(); st.note = x.error || (want ? 'On. ' + who + ' will notify this phone.' : 'Off for this phone.');
+      return;
+    }
+    if (local) {
+      if (want) {
+        if ((await Promise.resolve().then(() => Notification.requestPermission()).catch(() => 'denied')) !== 'granted') { st.note = 'Notifications were not allowed.'; return; }
+        setLocalNotify(true); S.pushInfo = info; startDesktopWatch(); st.note = 'On. This app will show ' + who + '’s notifications while it’s open.';
+      } else { setLocalNotify(false); stopDesktopWatch(); st.note = 'Off in this app.'; }
+      return;
+    }
+    if (want) {
+      try {
+        if ((await Notification.requestPermission()) !== 'granted') { st.note = 'Notifications were not allowed.'; return; }
+        const reg = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        st.sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(info.key) });
+        const j = st.sub.toJSON();
+        const x = await call('/push/subscribe', { method: 'POST', body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys }) });
+        if (x.status !== 200) { st.note = (x.data && x.data.error) || 'This device could not be added.'; await st.sub.unsubscribe().catch(() => {}); st.sub = null; }
+        else { info.devices = x.data.devices; st.note = 'On. ' + who + ' will notify this device.'; }
+      } catch (err) { st.note = 'This device could not be added: ' + String((err && err.message) || err).slice(0, 120); }
+    } else {
+      const endpoint = st.sub ? st.sub.endpoint : '';
+      try { if (st.sub) await st.sub.unsubscribe(); } catch (err) {}
+      const x = await call('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) });
+      if (x.status === 200) info.devices = x.data.devices;
+      st.sub = null; st.note = 'Off for this device.';
+    }
+  }
   function notifyWire(box, st, paint) {
     const info = st.info, who = st.who;
     if (!info) return;
@@ -4074,41 +4117,7 @@
       st.note = localOn || (x && x.status === 200 && x.data.sent) ? 'Sent. It should arrive in a few seconds.' : 'Nothing was sent: no device took it.';
       paint();
     };
-    if ($('cdNotifyDev')) $('cdNotifyDev').onchange = async (e) => {
-      const want = e.currentTarget.checked;
-      if (st.phone) {
-        const x = want ? await window.gfPhone.push.on() : await window.gfPhone.push.off();
-        if (typeof x.devices === 'number') info.devices = x.devices;
-        st.phone = await window.gfPhone.push.state(); st.note = x.error || (want ? 'On. ' + who + ' will notify this phone.' : 'Off for this phone.');
-        return paint();
-      }
-      if (local) {
-        if (want) {
-          if ((await Promise.resolve().then(() => Notification.requestPermission()).catch(() => 'denied')) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
-          setLocalNotify(true); S.pushInfo = info; startDesktopWatch(); st.note = 'On. This app will show ' + who + '’s notifications while it’s open.';
-        } else { setLocalNotify(false); stopDesktopWatch(); st.note = 'Off in this app.'; }
-        return paint();
-      }
-      if (want) {
-        try {
-          if ((await Notification.requestPermission()) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
-          const reg = await navigator.serviceWorker.register('/sw.js');
-          await navigator.serviceWorker.ready;
-          st.sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(info.key) });
-          const j = st.sub.toJSON();
-          const x = await call('/push/subscribe', { method: 'POST', body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys }) });
-          if (x.status !== 200) { st.note = (x.data && x.data.error) || 'This device could not be added.'; await st.sub.unsubscribe().catch(() => {}); st.sub = null; }
-          else { info.devices = x.data.devices; st.note = 'On. ' + who + ' will notify this device.'; }
-        } catch (err) { st.note = 'This device could not be added: ' + String((err && err.message) || err).slice(0, 120); }
-      } else {
-        const endpoint = st.sub ? st.sub.endpoint : '';
-        try { if (st.sub) await st.sub.unsubscribe(); } catch (err) {}
-        const x = await call('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) });
-        if (x.status === 200) info.devices = x.data.devices;
-        st.sub = null; st.note = 'Off for this device.';
-      }
-      paint();
-    };
+    if ($('cdNotifyDev')) $('cdNotifyDev').onchange = async (e) => { await notifyHere(st, e.currentTarget.checked); paint(); };
   }
   // APPEARANCE, A SECTION OF GENERAL (2026-12-13): the theme row, saved on this device.
   // (MOVED TO THE VOICE VIEW in the desktop app, owner 2026-12-20: "the language and the colors ... in the settings in command

@@ -22,6 +22,39 @@
 
   const OFF = 'Mate isn’t switched on yet';
 
+  // ── A WINDOW OVER THE PAGE: its title and close; Escape, Tab kept inside, focus given back. Coder's Schedule page (coder-schedule.js) uses it too. ──
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  function dialog(title, inner, cls) {
+    const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div');
+    veil.className = 'gls-veil'; veil.innerHTML = '<form class="gls-dlg ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate><div class="gls-dh"><b>' + esc(title) + '</b><button type="button" class="gls-x" aria-label="Close">' + ic('x', 17) + '</button></div>' + inner + '</form>';
+    const box = veil.firstChild;
+    const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
+    const key = (e) => {
+      if ([...document.querySelectorAll('.gls-veil')].pop() !== veil) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
+      if (e.key !== 'Tab') return;
+      const f = [...box.querySelectorAll('button,input,select,textarea')].filter((x) => !x.disabled && x.getClientRects().length && !(x.type === 'radio' && !x.checked)), a = document.activeElement;
+      if (!f.length) return;
+      if (!box.contains(a) || (e.shiftKey ? a === f[0] : a === f[f.length - 1])) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+    };
+    document.addEventListener('keydown', key, true);
+    veil.onmousedown = (e) => { if (e.target === veil && !box.querySelector('.is-typed')) close(); };
+    box.addEventListener('input', (e) => e.target.classList.add('is-typed'));
+    box.querySelector('.gls-x').onclick = close;
+    document.body.append(veil);
+    const err = (t) => { const p = box.querySelector('.gls-err'); if (p) { p.textContent = t || ''; p.hidden = !t; } };
+    return { box, close, err };
+  }
+  /** A yes or no first: true, or false. */
+  const ask = (title, text, yes) => new Promise((done) => {
+    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small');
+    const veil = d.box.parentNode, o = new MutationObserver(() => { if (!veil.isConnected) { o.disconnect(); done(said); } }); let said = false;
+    o.observe(document.body, { childList: true });
+    d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); said = true; d.close(); };
+    d.box.querySelector('[data-no]').focus();
+  });
+  window.gfDialog = { dialog, ask };
+
   window.makeGloopys = function (X) {
     const { S, call, esc } = X;
     const shapeOf = (g) => (g && g.look && SHAPES.some((c) => c[0] === g.look.shape) ? g.look.shape : 'drip');
@@ -388,36 +421,7 @@
       wasRunning = !!S.running;
     }
 
-    // ── A WINDOW OVER THE PAGE: its title and close; Escape, Tab kept inside, focus given back ──
-    function dialog(title, inner, cls) {
-      const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div');
-      veil.className = 'gls-veil'; veil.innerHTML = '<form class="gls-dlg ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate><div class="gls-dh"><b>' + esc(title) + '</b><button type="button" class="gls-x" aria-label="Close">' + ic('x', 17) + '</button></div>' + inner + '</form>';
-      const box = veil.firstChild;
-      const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
-      const key = (e) => {
-        if ([...document.querySelectorAll('.gls-veil')].pop() !== veil) return;
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
-        if (e.key !== 'Tab') return;
-        const f = [...box.querySelectorAll('button,input,select,textarea')].filter((x) => !x.disabled && x.getClientRects().length && !(x.type === 'radio' && !x.checked)), a = document.activeElement;
-        if (!f.length) return;
-        if (!box.contains(a) || (e.shiftKey ? a === f[0] : a === f[f.length - 1])) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
-      };
-      document.addEventListener('keydown', key, true);
-      veil.onmousedown = (e) => { if (e.target === veil && !box.querySelector('.is-typed')) close(); };
-      box.addEventListener('input', (e) => e.target.classList.add('is-typed'));
-      box.querySelector('.gls-x').onclick = close;
-      document.body.append(veil);
-      const err = (t) => { const p = box.querySelector('.gls-err'); if (p) { p.textContent = t || ''; p.hidden = !t; } };
-      return { box, close, err };
-    }
-    /** A yes or no first: true, or false. */
-    const ask = (title, text, yes) => new Promise((done) => {
-      const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small');
-      const veil = d.box.parentNode, o = new MutationObserver(() => { if (!veil.isConnected) { o.disconnect(); done(said); } }); let said = false;
-      o.observe(document.body, { childList: true });
-      d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); said = true; d.close(); };
-      d.box.querySelector('[data-no]').focus();
-    });
+    const { dialog, ask } = window.gfDialog; // (a window over the page, and a yes or no: above)
 
     // GROUP CHATS (mate-groups.js), and replies, reactions and the lines Mates leave (mate-touch.js), 2026-12-25.
     const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, mine, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), held, menu: () => shutMenu, land, prose: (t) => X.prose(t), drawSide: () => X.drawSide(), back: () => (PHU() ? back() : '') }) : null;

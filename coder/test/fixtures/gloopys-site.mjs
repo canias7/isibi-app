@@ -71,13 +71,14 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
     if (action === "watches") {
       const x = g.watches.find((w) => w.id === b.id), ready = (n) => ({ ok: true, name: n });
       try {
-        if (b.action === "add") g.watches.push({ ...checkWatch(b, { now, okHost }), id: "w00000000" + String(++g.n).padStart(2, "0"), at: now, chat: b.chat, checked: Date.now() });
+        if (b.action === "add" && b.instructions) g.watches.push({ ...b, action: undefined, id: "w00000000" + String(++g.n).padStart(2, "0"), at: now, title: b.name || b.instructions, words: b.instructions, checked: Date.now(), until: now + b.days * 864e5 });
+        else if (b.action === "add") g.watches.push({ ...checkWatch(b, { now, okHost }), id: "w00000000" + String(++g.n).padStart(2, "0"), at: now, chat: b.chat, checked: Date.now() });
         if (b.action === "edit") Object.assign(x, checkWatch(b, { now, okHost, was: x }), { chat: b.chat || x.chat });
         if (b.action === "remove") g.watches = g.watches.filter((w) => w !== x);
         if (b.action === "pause") x.paused = true;
         if (b.action === "resume") { delete x.paused; delete x.ended; }
       } catch (e) { return say({ error: e.message }, 400); }
-      return say({ ok: true, ...(b.action ? {} : { watches: g.watches.map((w) => ({ ...shownWatch(w), chat: w.chat, at: w.at, alerts: w.alerts || [] })), connectors, apps: { mail: ready("Gmail"), calendar: ready("Google Calendar"), github: ready("ana"), linear: { ok: false, why: "Connect Linear in Plugins first." }, sentry: ready("Sentry"), pagerduty: ready("PagerDuty"), ...apps } }) });
+      return say({ ok: true, ...(b.action ? {} : { watches: g.watches.map((w) => ({ ...(w.instructions ? w : shownWatch(w)), chat: w.chat, at: w.at, alerts: w.alerts || [] })), connectors, apps: { mail: ready("Gmail"), calendar: ready("Google Calendar"), github: ready("ana"), linear: { ok: false, why: "Connect Linear in Plugins first." }, sentry: ready("Sentry"), pagerduty: ready("PagerDuty"), ...apps } }) });
     }
     if (action === "permissions") {
       if (b.set) g.perms = cleanPermissions({ ...g.perms, ...b.set });

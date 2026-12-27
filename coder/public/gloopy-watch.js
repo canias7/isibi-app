@@ -8,7 +8,7 @@
   const PAGE = [['appears', 'It says'], ['gone', 'It stops saying'], ['changed', 'Anything changes']];
   const GH = [['pr_opened', 'New pull request'], ['pr_updated', 'Pull request updated'], ['pr_merged', 'Merged'], ['pr_closed', 'Closed'], ['review', 'Review'], ['comment', 'Comment'], ['issue', 'New issue'], ['ci_failed', 'Checks fail'], ['ci_passed', 'Checks pass']];
   const NEWS = { calendar: ['New event', 'New or changed event'], linear: ['New issue', 'New or changed issue'], sentry: ['New error', 'New or changed error'], pagerduty: ['New incident', 'New or changed incident'], app: ['Something new', 'New or changed'] };
-  const EVERY = [[10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, 'hour'], [180, '3 hours'], [1440, 'day']], STOP = [[1, '1 day'], [7, '1 week'], [30, '30 days'], [90, '90 days']];
+  const EVERY = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [180, '3 hours'], [1440, '1 day']], STOP = [[1, '1 day'], [7, '1 week'], [30, '30 days'], [90, '90 days']];
   const opt = (esc, list, on) => list.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(on) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('');
   const day = (t) => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' });
 
@@ -23,7 +23,8 @@
   /** How often it looks, when it stops, and whether it goes on after the first time. `part`: 'every' or 'rest' of them alone. */
   function often(kind, x, esc, again, part) {
     x = x || {}; const left = x.until ? Math.max(1, Math.round((x.until - Date.now()) / DAY)) : 30, stop = STOP.some((s) => s[0] === left) ? STOP : [[left, left + ' days'], ...STOP].sort((a, b) => a[0] - b[0]);
-    const every = EVERY.filter((e) => kind !== 'page' || e[0] >= 15), least = every[0][0], m = x.minutes || least, list = every.some((e) => e[0] === m) ? every : [[m, m + ' minutes'], ...every];
+    // (One from before that looks every 10 minutes keeps that, and shows it, until it is changed.)
+    const m = x.minutes || EVERY[0][0], list = EVERY.some((e) => e[0] === m) ? EVERY : [[m, m + ' minutes'], ...EVERY].sort((a, b) => a[0] - b[0]);
     const often = '<label class="gls-l" for="glwEvery">Check every</label><select id="glwEvery" class="gls-in">' + opt(esc, list, m) + '</select>';
     if (part === 'every') return often;
     return '<div class="gls-when">' + (kind === 'github' || part === 'rest' ? '' : '<div>' + often + '</div>') + '<div><label class="gls-l" for="glwStop">Stop after</label><select id="glwStop" class="gls-in" data-was="' + left + '">' + opt(esc, stop, left) + '</select></div></div>' +
