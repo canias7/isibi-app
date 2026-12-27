@@ -113,3 +113,4 @@ a.mso-at:hover { color: var(--gl-tx); } a.mso-at:hover > span { text-decoration-
 #gfGloopyApp.gls .mso .cd-secret-btns { flex-direction: column; flex-wrap: nowrap; margin: 10px 0 0; }
 #gfGloopyApp.gls .cd-secret.mso .cd-secret-btns > button { width: 100%; min-height: 40px; overflow-wrap: anywhere; }
 .mso a:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; border-radius: 6px; } .mso a.mso-pic:focus-visible { outline-offset: -3px; border-radius: 22px 22px 0 0; }
+#gfGloopyApp.gls .mso .cd-filled { margin: 6px 0 0; padding: 0; background: none; color: var(--gl-tx); font-size: 14px; font-weight: 600; }

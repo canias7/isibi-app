@@ -7640,16 +7640,14 @@ test("GL141 (2026-11-13) on the page (owner: \"yes if dots and bot have it do it
     "else if (e.type === 'pay' && e.filled) {",
     "Mate filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ",
     "else if (e.type === 'approval' && e.order && typeof e.order === 'object') {",
-    "'<p class=\"cd-order-row\"><span>Pay with</span><b>' + esc(o.payWith || 'The card in the payment form') + '</b></p>'",
-    "'<p class=\"cd-order-row is-total\"><span>Total</span><b>' + esc(o.total || '') + '</b></p>'",
-    "data-approve=\"deny\" data-card=\"' + esc(e.id) + '\">Cancel</button><button type=\"button\" class=\"cd-card-yes\" data-approve=\"once\" data-card=\"' + esc(e.id) + '\">' + (o.now ? 'Go on at ' + esc(o.now) : 'Pay ' + esc(o.total || '')) + '</button>",
+    "data-approve=\"once\" data-card=\"' + esc(e.id) + '\">' + SHOP.payWords(o) + '</button><button type=\"button\" class=\"cd-card-no\" data-approve=\"deny\" data-card=\"' + esc(e.id) + '\">Cancel</button>", // (The card itself, since 2026-12-27: mate-buy-card-1227.test.mjs.)
     "'Paid with ' + esc(done.payWith || o.payWith || 'your card')",
     "Cancelled. Nothing was charged.",
     "else if (e.type === 'paid') {",
     "'Paid ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + (e.payWith ? ' with ' + esc(e.payWith) : '')",
   ]) assert.ok(ui.includes(bit), bit);
   assert.ok(/filledLine\(i, e\)/.test(/else if \(e\.type === 'signin'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0]), "the sign-in card says it too");
-  for (const bit of [".cd-filled.is-ok{color:#14532d;background:#ecfdf3}", ".cd-order-row.is-total b{font-size:16px;font-weight:700}", ".cd-receipt.is-ok{", ".cd-vault-tag.is-def{"]) assert.ok(css.includes(bit), bit);
+  for (const bit of [".cd-filled.is-ok{color:#14532d;background:#ecfdf3}", ".cd-receipt.is-ok{", ".cd-vault-tag.is-def{"]) assert.ok(css.includes(bit), bit);
 
   // For real: the page's own Settings code, drawn and clicked in Chromium, with the Worker's answers faked.
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
@@ -7802,16 +7800,14 @@ test("GL142 (2026-11-13) found in the live test of paying with a saved card (own
   assert.equal(kindOf(R)({ id: "s1", tool: "sign_in" }), "sign_in_saved");
   assert.equal(kindOf(R)({ id: "x", tool: "browser" }), "browser");
   assert.equal(kindOf(R)({ id: "x" }), "");
-  // The order card shows what the check said, under Gloopy's reason, in a quieter line.
-  assert.ok(ui.includes("(o.reason ? '<p class=\"cd-secret-why\">' + esc(o.reason) + '</p>' : '') +\n          // What the check said of placing it (live test, 2026-11-13: Gloopy was told it and the card didn't show it).\n          (e.why ? '<p class=\"cd-secret-why cd-order-check\">' + esc(e.why) + '</p>' : '') + orderBits(o) +"));
-  assert.ok(css.includes(".cd-order .cd-order-check{font-size:13px;color:#6a6a6a;margin-top:-2px}"));
+  // (What the check said is on the order card: mate-buy-card-1227.test.mjs BC9.)
   // The receipt is said once: not again under the order card that already shows it. Each order on its own (live test,
   // 2026-11-13: a cancelled order's card hid the next order's own line, and showed that order's "Not paid").
   const helpers = /const orderAfter = [^\n]*\n\s*const orderBefore = [^\n]*/.exec(ui)[0];
   const once = /if \(orderBefore\(i\)\.some\([^\n]*\) return;/.exec(ui)[0];
   const shown = (events, i) => new Function("S", "i", "e", helpers + "\n" + once.replace(/return;$/, "return false;") + " return true;")({ events }, i, events[i]);
   const paidOn = (events, i) => new Function("S", "i", helpers + " return orderAfter(i).find((x) => x.type === 'paid') || null;")({ events }, i);
-  assert.ok(ui.includes("const after = orderAfter(i), done = after.find((x) => x.type === 'paid' && !x.purchase);"), "the order card's own result");
+  assert.ok(ui.includes("const after = orderAfter(i), done = after.find((x) => SHOP.isFor(x, o, e.site));"), "the order card's own result");
   const fill = (t) => ({ type: "pay", site: "shop.example", total: t, filled: true });
   const card = (t) => ({ type: "approval", id: "a" + t, site: "shop.example", order: { total: t } });
   const paidEv = (t, site = "shop.example") => ({ type: "paid", ok: false, site, total: t });
