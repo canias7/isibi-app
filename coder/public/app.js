@@ -55,7 +55,11 @@
   const agentNow = () => placed || (/^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
   // (With something unsaved on the page that would close, the person is asked first: they may stay.)
   window.gfPick = (agent) => {
-    const P = window.CoderPage, other = agentNow() !== agent, u = other && P && P.unsaved ? P.unsaved() : null, go = () => { if (agentNow() !== agent && P) P.close(true); placed = agent; pick(agent, false); };
+    const P = window.CoderPage, other = agentNow() !== agent, u = other && P && P.unsaved ? P.unsaved() : null, go = () => {
+      // (The page's own address goes with it: the other agent, starting now, opened that page again from it. 2026-12-27.)
+      if (agentNow() !== agent && P) { const c = P.cur; P.close(true); if (c) { if (c.set) P.from = P.agent = ''; P.setHash(''); } }
+      placed = agent; pick(agent, false);
+    };
     if (!u) return go();
     return u.ask().then((y) => { if (y) { u.drop(); go(); } });
   };

@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: three more skills for Mates, and a page that came back (not live yet)
+
+- **Book a table:** checks that a table is really free, shows 3 or 4 places with their free times, and says about deposits and charges for not coming before it books.
+- **Get tickets:** movies, concerts, games and shows. The official seller first, the full price with all fees, and resale only if you want it, clearly marked.
+- **Order food and groceries:** checks the address each time, shows the full total with fees and tip, and agrees first what happens when something is out of stock. Alcohol, tobacco and medicine are left to you.
+- All three follow your permissions for paying and booking, and say "booked" or "ordered" only when the site confirms it. The Marketplace has 33 skills now. None has been tried on a real site yet; some of those sites block automated visits, and then you do that step.
+- **Fixed on the website:** leaving Skills, or another page over a Mate's chat, to open a Coder chat could show a Skills page again on top of it. The page's address now goes with the page.
+
 ## 2026-12-27: sign-in codes from email, and changing contacts (not live yet)
 
 - **"Get sign-in codes from email"** is a new row on Mates' Permissions, under "Sign in with saved logins". When a site emails a code while a Mate signs in for you: Allow uses it and tells you, Ask asks each time (how it starts), Never leaves it to you. The app types the code; the AI isn't given it. On Ask and Never, codes it recognizes in your email are hidden from the AI.
