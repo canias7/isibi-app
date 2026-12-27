@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: Mates' Permissions page looks like a connector's page, and Buy or pay starts on Ask (not live yet)
+
+- On a computer there are no boxes: each group has its name, how many rows it has, and one menu on the right (Allow, Ask or Never) that sets the whole group at once. It says Custom when the rows differ. On a phone each group is a card. A small arrow beside a name opens only that row's description. Spending limits and connectors' tools look the same.
+- A row that can't take a choice, because of a team limit or a tool that always asks, stays as it was. Coder's own Permissions page is the same as before.
+- **Buy or pay** starts on Ask for everyone who hasn't chosen; it can be changed to Always allow or Never.
+
 ## 2026-12-27: Go Farther's arrow is the app's logo, and new iPhone builds reach TestFlight
 
 - The app's icon is the white arrow from the front page's name, on black: the iPhone and Android apps, their first screen, the desktop app, the browser's tab and the store pictures. Coder keeps its own mark, `</_`, inside the app. The website and the desktop app show the arrow with their next release.
