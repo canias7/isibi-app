@@ -110,6 +110,7 @@ import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, e
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
+import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
@@ -537,7 +538,7 @@ export const HELPERS_MAX = 4, HELPERS_PER_TURN = 8, HELPER_ROUNDS = 15, HELPER_M
 /** GLOOPY'S BROWSER STEP in the chat (2026-11-09): the verb from its action; once done the chat shows what it did ("Clicked “Go”"). */
 // While a step runs, never the element's number ("Typing into f2e23" in the live test, 2026-11-10), nor what it types
 // (a refused step keeps its row): "Typing", "Clicking"; once done, its own words replace this ("Typed “pizza” into “Search”").
-export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at", click: "Clicked", hover: "Hovered", type: "Typed", press: "Pressed", select: "Chose", scroll: "Scrolled", back: "Went back", screenshot: "Took a screenshot of", upload: "Uploaded" })[a.action] || "Used the browser", label: (a) => String(a.action === "open" ? a.url || "" : a.action === "look" || a.action === "screenshot" ? "the page" : a.action === "press" ? a.key || "" : a.action === "select" ? (a.option ? "“" + String(a.option) + "”" : "") : a.action === "scroll" ? (a.direction === "up" ? "up" : "down") : a.action === "upload" ? String(a.path || "").split("/").pop() : "") };
+export const BROWSER_STEP = { verb: (a) => ({ open: "Opened", look: "Looked at", click: "Clicked", hover: "Hovered", type: "Typed", press: "Pressed", select: "Chose", scroll: "Scrolled", back: "Went back", screenshot: "Took a screenshot of", upload: "Uploaded", site_tool: "Used" })[a.action] || "Used the browser", label: (a) => String(a.action === "open" ? a.url || "" : a.action === "look" || a.action === "screenshot" ? "the page" : a.action === "press" ? a.key || "" : a.action === "select" ? (a.option ? "“" + String(a.option) + "”" : "") : a.action === "scroll" ? (a.direction === "up" ? "up" : "down") : a.action === "upload" ? String(a.path || "").split("/").pop() : a.action === "site_tool" ? "the site’s own tool" + (a.tool ? " “" + toolTitle(a.tool) + "”" : "") : "") };
 
 /**
  * @-MENTIONED FILES GO INTO THE MESSAGE (the owner, 2026-11-08: "add all of that"), like Claude Code's @: it "includes
@@ -10031,13 +10032,26 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             try { const b = await hub.describe(act.submit_ref); act.submitName = plain(String((b && b.element && b.element.name) || "")).slice(0, 120); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           }
         }
+        // ONE OF THE PAGE'S OWN TOOLS (2026-12-27; gloopy-sitetools.mjs): the very tool Mate was shown, with an input it takes, before
+        // anything is asked; `pin` holds the call to that tool, however long a card waits. Then as any step that may change something.
+        if (args.action === "site_tool") {
+          if (asHelper || subagent) { no("not done: a helper doesn't use a site's own tools. Look it up by opening and reading pages, or say in your answer what is needed, so Mate can do it."); continue; }
+          try {
+            const { tool, input } = siteCallOf(args), t = (await hub.describe(TOOL_REF + tool)).siteTool;
+            if (!t) throw new Error(NO_SITE_TOOL(tool));
+            const bad = callTrouble(t, input);
+            if (bad) { no(bad); continue; }
+            act = { action: "site_tool", tool, input, pin: t.pin, ...(args.confirm === true ? { confirm: true } : {}) };
+          } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700)); continue; }
+        }
+        const pageRef = act.action === "press" ? "" : act.action === "site_tool" ? TOOL_REF + act.tool : String(act.ref || "");
         // THE OWNER'S CHOICE FOR A SITE (the owner, 2026-11-10: "all of it"; gloopy-check.mjs siteFor). Never: the site
         // isn't opened and nothing is done on it, nor is a link to it followed; on such a page, only Back or opening another
         // site. Ask first, Hand off to me and Always allow shape the check's answer below.
         const hostOf = (u) => { try { return new URL(String(u)).hostname; } catch { return ""; } };
         let siteOn = null, pageNow = null;
         if (sites.length) {
-          if (act.action !== "open" && act.action !== "back") { try { pageNow = await hub.describe(act.action === "press" ? "" : String(act.ref || "")); } catch { pageNow = null; } }
+          if (act.action !== "open" && act.action !== "back") { try { pageNow = await hub.describe(pageRef); } catch { pageNow = null; } }
           const el = pageNow && pageNow.element;
           const hosts = act.action === "open" ? [hostOf(act.url)] : act.action === "back" ? [] : [pageNow && pageNow.host, pageNow && pageNow.frameHost, el && el.href ? hostOf(el.href) : ""];
           const never = hosts.filter(Boolean).map((h) => siteFor(sites, h)).find((x) => x && x.mode === "deny");
@@ -10049,7 +10063,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // or a choice for that site.
         if (needsCheck(act) || (act.action === "open" && (browserRules.length > 0 || siteOn)) || (mayAct(act) && !stepsAllowed(perms))) {
           let about = pageNow;
-          if (!about) try { about = await hub.describe(act.action === "press" ? "" : String(act.ref || "")); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+          if (!about) try { about = await hub.describe(pageRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           // Opening a page or going back is about the page, never the element that has the focus (live test, 2026-11-10: an
           // open was asked about as sending the form one of whose fields had the focus, its card listing that form), and
           // an open's site is where it goes.
@@ -10057,11 +10071,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const where = act.action === "open" ? { site: (() => { try { return new URL(String(act.url)).host; } catch { return ""; } })() || about.host || "", url: String(act.url || "") } : { site: about.host || "", url: about.url || "" };
           const step = stepWords(act, about);
           // What the form holds goes to the check and the card only for a step that may send it (a ticked box sends nothing).
-          about = { ...about, sends: stepSends(act, about) };
+          about = { ...about, sends: stepSends(act, about), ...(about.siteTool ? { given: act.input } : {}) };
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           const g = granted.indexOf(step);
           let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms });
           if (v.usage) usage.push(v.usage);
+          // (Nor does a site's own tool get an easier row than its name says: never by what the site says of it.)
+          if (g < 0 && about.siteTool) v = stricterFor(v, about.siteTool, act.input, perms);
           // (A button that says "Place order" pays, whatever the check made of it.)
           if (g < 0 && v.kind === "none" && ["click", "press"].includes(act.action) && about.element) { const k = lastButton(about.element.name); if (k) v = { ...v, kind: k }; }
           // The owner's choice for this site, over the check's answer: never over a Never rule, the check's block, a step
@@ -10090,13 +10106,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             if (d === "ask") {
-              const ord0 = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && placing.money ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.sends ? formWords(about.fields) : "";
+              const ord0 = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && placing.money ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.siteTool ? scrub(givenWords(act.input)) : about.sends ? formWords(about.fields) : "";
               const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } } : {}) });
               if (ans.end !== undefined) return ans.end;
               if (ans.no) { no(ans.no); continue; }
               // (The page is still the one the person said yes to: it may have changed while the card waited.)
               let still = null;
-              try { still = await hub.describe(act.action === "press" ? "" : String(act.ref || "")); } catch { still = null; }
+              try { still = await hub.describe(pageRef); } catch { still = null; }
               if (act.action !== "open" && act.action !== "back" && (!still || stepWords(act, still) !== step || still.host !== about.host)) { no("not done: the page changed while the owner was asked. Look at it again, and do the step again if it is still right."); continue; }
               if (placing) { const o = await buying.check(where.site, v.kind); if (o.no) { no(o.no); continue; } }
             }
@@ -10108,7 +10124,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             reply("waiting for the owner's OK to: " + step + " (" + v.why + "). Your turn ends here; their answer comes as the next message.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
             // What the form holds, on the card (Grok Bot's card shows the action's inputs): never a password or card field.
-            const holds = about.sends ? formWords(about.fields) : "";
+            const holds = about.siteTool ? scrub(givenWords(act.input)) : about.sends ? formWords(about.fields) : "";
             // THE ORDER CARD (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "an order card with the
             // store, the items, Ship to, Pay with, and the Total ... the pay button, which shows the total, or Cancel"): a
             // purchase on the site Gloopy filled a card in for carries that order.
@@ -13011,7 +13027,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const out = [...convo].reverse().find((m) => m.role === "tool" && m.tool_call_id === c.id);
         const answer = scrub(String((out && out.content) || "")).replace(/\s+/g, " ").trim();
         const a = c.args || {};
-        const what = c.name === "browser" ? "browser " + [a.action, a.url, a.ref, a.text !== undefined ? JSON.stringify(String(a.text).slice(0, 80)) : "", a.key, a.option, a.path].filter(Boolean).join(" ") : c.name + " " + scrub(JSON.stringify(a)).slice(0, 200);
+        const what = c.name === "browser" ? "browser " + [a.action, a.url, a.ref, a.text !== undefined ? JSON.stringify(String(a.text).slice(0, 80)) : "", a.key, a.option, a.path, a.tool, a.action === "site_tool" ? JSON.stringify(a.input || {}).slice(0, 150) : ""].filter(Boolean).join(" ") : c.name + " " + scrub(JSON.stringify(a)).slice(0, 200);
         trail.push(scrub(what).slice(0, 260) + " → " + answer.slice(0, 200));
         // (A web search only reads, as Grok's own searches did before they became its web_search tool: 2026-11-14.)
         const reads = (c.name === "browser" && ["look", "hover", "scroll", "screenshot"].includes(a.action)) || (c.name === "screen" && ["look", "windows", "move", "scroll", "wait"].includes(a.action)) || ["read", "grep", "glob", "lsp", "todo", "web_fetch", "web_search"].includes(c.name);

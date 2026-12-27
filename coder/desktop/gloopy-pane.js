@@ -186,6 +186,67 @@ function makeGloopySteps(P) {
   };
 }
 
+/** A page's own tools for AI agents, as the browser tells of them: container/gloopy-sitetools.mjs, word for word (it says how). */
+function trackSiteTools({ send, on }) {
+  const tools = new Map(), waiting = new Map(), early = new Map(), nonce = Math.random().toString(36).slice(2, 10);
+  let main = "", visit = 0, ids = new Map();
+  const take = (t) => {
+    if (!t || t.frameId !== main || typeof t.name !== "string" || (tools.size >= 40 && !tools.has(t.name))) return;
+    const a = t.annotations || {};
+    if (a.debugging === true) return;
+    let schema = null, big = false;
+    try { const s = JSON.stringify(t.inputSchema || {}); if (s.length <= 20000) schema = JSON.parse(s); else big = true; } catch { big = true; }
+    const def = { name: t.name, description: String(t.description || "").slice(0, 2000), schema, ...(big ? { big } : {}), ...(a.readOnly === true ? { readOnly: true } : {}), ...(a.consequential === true ? { consequential: true } : {}), ...(t.backendNodeId ? { form: true, sends: a.autosubmit === true } : {}) };
+    const key = JSON.stringify(def);
+    if (!ids.has(key)) ids.set(key, ids.size + 1);
+    tools.set(t.name, { ...def, pin: nonce + "." + visit + "." + ids.get(key), id: t.toolId || "" });
+  };
+  on((method, p) => {
+    if (method === "Page.frameNavigated" && p.frame && !p.frame.parentId) { main = p.frame.id; visit++; tools.clear(); ids = new Map(); for (const w of [...waiting.values()]) w({ moved: true }); }
+    else if (method === "WebMCP.toolsAdded") for (const t of p.tools || []) take(t);
+    else if (method === "WebMCP.toolsRemoved") for (const t of p.tools || []) { const was = tools.get(t.name); if (was && t.frameId === main && (!t.toolId || !was.id || t.toolId === was.id)) tools.delete(t.name); }
+    else if (method === "WebMCP.toolResponded") { const w = waiting.get(p.invocationId); if (w) w(p); else { if (early.size > 20) early.clear(); early.set(p.invocationId, p); } }
+  });
+  const ready = (async () => {
+    try {
+      await send("Page.enable");
+      const tree = await send("Page.getFrameTree");
+      main = tree.frameTree.frame.id;
+      await send("WebMCP.enable");
+      return true;
+    } catch { return false; }
+  })();
+  const running = new Set();
+  return {
+    ready,
+    list: () => [...tools.values()].map(({ id: _id, ...t }) => t),
+    // → { output } (as JSON) | { failed } | { moved } | { filled } (a form's fields are filled in, and it is the page's button that sends it) |
+    //   { late } | { stopped } | { changed }
+    async call(pin, input, ms) {
+      const t = [...tools.values()].find((x) => x.pin === pin);
+      if (!t) return { changed: true };
+      const at = visit, fills = t.form === true && t.sends !== true;
+      const { invocationId: id } = await send("WebMCP.invokeTool", { frameId: main, input, ...(t.id ? { toolId: t.id } : { toolName: t.name }) });
+      const cancel = () => send("WebMCP.cancelInvocation", { invocationId: id }).catch(() => {});
+      running.add(id);
+      let timer = null;
+      try {
+        const now = tools.get(t.name);
+        // (By its name alone, in a browser without tool ids: it may have been another one's by then.)
+        if (!t.id && visit === at && (!now || now.pin !== pin)) { cancel(); return { changed: true, ran: true }; }
+        const r = early.get(id) || (visit !== at ? { moved: true } : await new Promise((ok) => { waiting.set(id, ok); timer = setTimeout(() => ok({ late: true }), fills ? Math.min(ms, 1500) : ms); }));
+        if (r.late && fills) return { filled: true };
+        if (r.late) { cancel(); return { late: true }; }
+        if (r.moved || r.stopped) return r;
+        if (r.status === "Completed") return { output: (JSON.stringify(r.output) || "null").slice(0, 100000) };
+        return { failed: String(r.errorText || (r.exception && (r.exception.description || r.exception.value)) || (r.status === "Canceled" ? "it was cancelled" : "")).split("\n")[0].slice(0, 300) || "no reason given" };
+      } finally { clearTimeout(timer); waiting.delete(id); early.delete(id); running.delete(id); }
+    },
+    /** The owner's Stop: what is running is told to end. */
+    stop() { for (const id of running) { send("WebMCP.cancelInvocation", { invocationId: id }).catch(() => {}); const w = waiting.get(id); if (w) w({ stopped: true }); } },
+  };
+}
+
 /** A strong password: at least one of each kind, from the system's own random source. */
 function newPassword(length = 20, symbols = true) {
   const kinds = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", ...(symbols ? ["!#$%&*+-=?@_"] : [])], n = Math.max(12, Math.min(64, Math.round(Number(length)) || 20));
@@ -308,4 +369,4 @@ function makeGloopyPane(P, { vault, secretFields }) {
   };
 }
 
-module.exports = { makeGloopyPane, makeGloopySteps, CARD_TOLD, newPassword, ABOUT_JS, formJs, putJs, HIDE_JS };
+module.exports = { makeGloopyPane, makeGloopySteps, trackSiteTools, CARD_TOLD, newPassword, ABOUT_JS, formJs, putJs, HIDE_JS };

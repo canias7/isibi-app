@@ -458,7 +458,7 @@ function sideSize(content) {
 // Tab ids are 1 to TABS_MAX, the lowest free one, as Coder's tabId takes them. A chat has at most TABS_MAX tabs.
 const TABS_MAX = 10;
 // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
-const { makeGloopyPane, makeGloopySteps, ABOUT_JS, CARD_TOLD } = require("./gloopy-pane.js");
+const { makeGloopyPane, makeGloopySteps, trackSiteTools, ABOUT_JS, CARD_TOLD } = require("./gloopy-pane.js");
 const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
 // A HELPER'S OWN TABS (2026-12-22, tool-by-tool O-BR3): each of a chat's helpers has a set of tabs of its own, so none of the others'
 // can be seen, used or closed by it, nor its by them; never on screen, so the person's place and focus stay theirs. They go when it ends.
@@ -512,6 +512,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // (GLOOPY'S CHATS, 2026-12-24: `gloopy` { is(folder), partition(), vault(chat, body) }: their tabs have a profile of their own, whose
   // sign-ins stay from chat to chat, apart from the previews' and from the person's own browser. gloopy-pane.js.)
   const isGloopy = (folder) => { try { return !!gloopy && gloopy.is(String(folder || "")) === true; } catch { return false; } };
+  // (WHAT A SITE OFFERS AI AGENTS, 2026-12-27: Chromium has it behind a feature of its own, on only in Mate's tabs. gloopy-pane.js trackSiteTools.)
+  const offersOn = (s) => isGloopy(s.folder) && !s.helper;
+  const prefsOf = (s) => ({ ...PREFS, ...(offersOn(s) ? { enableBlinkFeatures: "WebMCP" } : {}) });
   const partitionOf = (folder) => (isGloopy(folder) ? gloopy.partition() : partition);
   const SEC = makeSecrets({ cardFields: CARD_FIELDS });
   let shown = "", bounds = null, size = null; // size: the pane's last width and height, kept while it is closed
@@ -558,7 +561,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     let id = 1;
     while (s.tabs.has(id)) id++;
     // (adopt: a pop-up's own page, made by the page that opened it, which keeps its window: see POP-UPS.)
-    const view = new View(adopt || { webPreferences: { ...PREFS, partition: partitionOf(s.folder) } });
+    const view = new View(adopt || { webPreferences: { ...prefsOf(s), partition: partitionOf(s.folder) } });
     const wc = view.webContents;
     // (hand: who used the page last, "coder" or "person"; busy: Coder's steps running in it; news: what to tell Coder of with
     //  its next result; dialog: the page's open alert or question; held: files offered during Coder's steps, waiting for a Yes.)
@@ -575,9 +578,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     wc.setWindowOpenHandler(({ url, referrer, postBody }) => {
       if (!mayGo(url) || !live()) return { action: "deny" };
       if (noRoom(s)) { note(t, "The page tried to open a new window, but there are already " + (s.helper ? "as many tabs as you can have" : TABS_MAX + " tabs") + "."); return { action: "deny" }; }
-      return { action: "allow", overrideBrowserWindowOptions: { webPreferences: { ...PREFS } }, createWindow: (o) => {
+      return { action: "allow", overrideBrowserWindowOptions: { webPreferences: prefsOf(s) }, createWindow: (o) => {
         // (With no window kept by the opener, rel=noopener, there is no page yet: it is made and opened here.)
-        const own = o && o.webContents ? { webContents: o.webContents, webPreferences: { ...PREFS } } : null;
+        const own = o && o.webContents ? { webContents: o.webContents, webPreferences: prefsOf(s) } : null;
         const n = newTab(s, { select: s.sel === id, adopt: own });
         n.from = id; n.hand = t.hand; n.popup = true; n.by = t.hand === "coder" ? t.by : "";
         if (t.hand === "coder") t.opened.push(n.id);
@@ -969,6 +972,22 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     return { rec, value };
   }
 
+  /** A tab's page's own tools (Mate's tabs only), or null: a page read before is told of too, so it starts at the first look. */
+  async function siteToolsOf(t) {
+    if (!t.set || !offersOn(t.set) || !canCdp(t.wc) || typeof t.wc.debugger.on !== "function") return null;
+    if (!t.siteHear) { t.siteHear = () => {}; t.wc.debugger.on("message", (_e, m, p) => t.siteHear(m, p || {})); t.wc.debugger.on("detach", () => { t.siteTools = null; }); }
+    if (!t.siteTools) t.siteTools = trackSiteTools({ send: (m, p) => cdp(t.wc, m, p), on: (fn) => { t.siteHear = fn; } });
+    const k = t.siteTools;
+    return (await within(k.ready, 2000, false).catch(() => false)) === true ? k : null;
+  }
+  /** The list as it leaves the app: what the page repeats of a password or a card is taken out, however deep it stands. */
+  const toldTools = (t, k) => { try { return JSON.parse(SEC.redact(t, JSON.stringify(k.list()), BLANKED)); } catch { return []; } };
+  async function useSiteTool(v, a) {
+    const k = await siteToolsOf(v), said = JSON.stringify(a.input || {});
+    if (SEC.redact(v, said, BLANKED) !== said) throw new Error("not done: a password, a code or card details never go into a site's tool. Use sign_in or pay on the page itself.");
+    const r = k ? await k.call(String(a.pin || ""), a.input || {}, Math.min(25000, Number(a.ms) || 20000)) : { changed: true };
+    return { ...(await look(v, "Used the page's own tool")), siteSaid: typeof r.output === "string" ? { output: redactCardNumbers(r.output) } : r };
+  }
   async function look(v, did, { full = false, thumb = false, cover = [] } = {}) {
     await settle(v.wc);
     const sites = sitesOf(v);
@@ -1006,8 +1025,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const none = shot || full ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
     // (A site that answered with an error, said: its page is often blank. Mate's.)
     if (mate && v.status) { note(v, "The site answered with an error: " + v.status + "."); v.status = ""; }
+    const offers = mate ? await siteToolsOf(v) : null, own = offers ? toldTools(v, offers) : [];
     const x = extras(v, sites());
-    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + (x.news ? "\n" + x.news.join("\n") : "") + "\n\n" + outline + none, shot, ...(small ? { thumb: small } : {}), ...(frames.length ? { frames } : {}), ...(pics.length ? { pics } : {}), ...x, urls: sites() };
+    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + (x.news ? "\n" + x.news.join("\n") : "") + "\n\n" + outline + none, shot, ...(small ? { thumb: small } : {}), ...(frames.length ? { frames } : {}), ...(pics.length ? { pics } : {}), ...(own.length ? { siteTools: own } : {}), ...x, urls: sites() };
   }
   /** What else came of Coder's steps in a tab, told once: { news: [words], opened: [tab ids], downloads: [{ id, file, url, size }] }. */
   // (`urls`: the pages this answer is of. An alert of a page before them is told without its words: the site rules never saw it. BR1.)
@@ -1398,6 +1418,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
       if (kind === "back") return goHistory(v, "back");
       if (kind === "screenshot") return look(v, "Took a screenshot", { thumb: true, cover: a.cover });
       const ref = String(a.ref || "");
+      // (The page's own tool, the very one that was checked: `siteSaid`, told in words by container/gloopy-local.mjs.)
+      if (kind === "site_tool" && isGloopy(folder)) return useSiteTool(v, a);
       // (Mate's own way of these: gloopy-pane.js makeGloopySteps.)
       if (isGloopy(folder) && Object.hasOwn(GS, kind)) return GS[kind](v, { ...a, ref });
       if (kind === "press" && isGloopy(folder) && typesText(a.key)) { const f = await reach(v, () => focusJs(ABOUT_JS)).catch(() => null); if (f && f.value && f.value.password) throw new Error(MATE_PASSWORD); if (f && f.value && ["number", "cvc", "exp"].includes(f.value.card)) throw new Error(CARD_TOLD); }
@@ -1644,6 +1666,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const v = !(Number(lane) || 0) && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, (Number(lane) || 0) + 1);
     if (op === "vault") return GP.vault(v, a);
     if (v.dialog) throw new Error("the page is showing a message of its own that has to be answered first");
+    if (op === "describeFull" && a.tool) { const k = await siteToolsOf(v), url = v.wc.getURL(); return { url, title: v.wc.getTitle(), host: hostOf(url), siteTool: (k && toldTools(v, k).find((x) => x.name === String(a.tool))) || null }; }
     return within(op === "hideBox" ? GP.hide(v, String(a.ref || "")) : GP.describe(v, String(a.ref || "")), ALIVE_MS, new Error(FROZEN));
   }
   async function forAgent({ chat, folder, op, args, lane, helper = "" }) {

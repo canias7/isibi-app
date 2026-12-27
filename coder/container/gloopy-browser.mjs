@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, chownSync, chmodSync, openSync, closeSync, readd
 import { mkdir, rm, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { cookieForSite, originForSite } from "./gloopy-check.mjs";
 import { fitName } from "./coder-text.mjs";
+import { trackSiteTools, siteToolsNote, toolNamed, siteCallOf, callTrouble, toolAbout, siteToolSaid, SITE_TOOL_MS, TOOL_REF } from "./gloopy-sitetools.mjs";
 import { okZone } from "./gloopy-schedule.mjs";
 import { addFrame, buildGif, GIF_TICK_MS } from "./coder-gif.mjs";
 import { join } from "node:path";
@@ -38,13 +39,13 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 // picture's caption), without clicking. Found live: with no hover step, Gloopy clicked pictures to read their hover names,
 // and the check once asked the owner first, as they had said hover, not click. Like scrolling, it changes nothing on the
 // site, so it isn't checked first.
-export const BROWSER_ACTIONS = Object.freeze(["open", "look", "click", "hover", "type", "press", "select", "scroll", "back", "screenshot", "upload"]);
+export const BROWSER_ACTIONS = Object.freeze(["open", "look", "click", "hover", "type", "press", "select", "scroll", "back", "screenshot", "upload", "site_tool"]);
 /**
  * "ARE YOU SURE?" (owner, 2026-11-10: "yes go ahead", fix 6): the steps that may be asked with confirm: true, which
  * answers OK when the page asks to confirm (a confirm box, or "Leave this page?"). Without it the page is answered Cancel
  * (it stays as it was), and the answer says so. A step with confirm is checked first, like a click.
  */
-export const CONFIRM_ACTIONS = Object.freeze(["open", "click", "type", "press", "select", "back"]);
+export const CONFIRM_ACTIONS = Object.freeze(["open", "click", "type", "press", "select", "back", "site_tool"]);
 /**
  * DOWNLOADS (fix 2): saved by the browser, then put in Gloopy's work folder by Coder's service. At most DOWNLOAD_MAX
  * downloading at once (one bigger is stopped); a step waits for one it started up to DOWNLOAD_WAIT_MS.
@@ -189,6 +190,7 @@ const needRef = (x, field = "ref") => {
  * What the AI asked, checked: { action, url?, ref?, text?, submit?, key?, option?, direction?, full?, staged?, confirm? };
  * throws with what to fix. `staged`: a file Coder's service made ready to upload (the AI gives its path; the service
  * reads it from the work folder). `keep`: the service's own (a step from a card: its downloads wait for the next step).
+ * site_tool: { tool, input } and `pin`, the service's own: the very tool that was checked (gloopy-sitetools.mjs).
  */
 export function checkAsk(a) {
   const x = a && typeof a === "object" ? a : {};
@@ -218,6 +220,7 @@ export function checkAsk(a) {
   }
   if (action === "select") { if (typeof x.option !== "string" || !x.option) throw new Error("give option: the choice to pick, as the outline shows it"); out.option = x.option.slice(0, 500); }
   if (action === "scroll") out.direction = x.direction === "up" ? "up" : "down";
+  if (action === "site_tool") { Object.assign(out, siteCallOf(x)); if (typeof x.pin === "string") out.pin = x.pin.slice(0, 60); }
   return out;
 }
 
@@ -377,7 +380,7 @@ export async function serve(dir) {
   // ON GLOOPY'S SCREEN (2026-12-24, gloopy-screen.mjs): on a machine with one, it is an ordinary window there; the page keeps the
   // same size, and everything here goes on driving it by its page, never by the window.
   const headed = process.env.GLOOPY_HEADED === "1";
-  const ctx = await chromium.launchPersistentContext(join(dir, "profile"), { headless: !headed, ...(headed ? { args: ["--window-position=150,10", "--no-first-run", "--disable-gpu"] } : {}), viewport: VIEW, acceptDownloads: true, downloadsPath: dlDir, ...(zone ? { timezoneId: zone } : {}), ...(proxy ? { proxy } : {}), ...(name ? { userAgent: name.userAgent, extraHTTPHeaders: { "sec-ch-ua": name.secChUa } } : {}) });
+  const ctx = await chromium.launchPersistentContext(join(dir, "profile"), { headless: !headed, args: [...(headed ? ["--window-position=150,10", "--no-first-run", "--disable-gpu"] : []), ...(evalOn ? [] : ["--enable-features=WebMCP"])], viewport: VIEW, acceptDownloads: true, downloadsPath: dlDir, ...(zone ? { timezoneId: zone } : {}), ...(proxy ? { proxy } : {}), ...(name ? { userAgent: name.userAgent, extraHTTPHeaders: { "sec-ch-ua": name.secChUa } } : {}) });
   // A new tab's first page runs before its brands can be set (see watch): there, and only while they still say
   // "HeadlessChrome", the page reads Chrome's own list too.
   if (name) await ctx.addInitScript(([brands, full]) => {
@@ -411,7 +414,7 @@ export async function serve(dir) {
   // lanes are tabs of this one browser, so the owner's sign-ins are theirs too.
   // DOWNLOADS (fix 2), per lane: the ones going, the ones done (waiting to be handed over) and what to say about the others.
   // `key`: a page of the lane waiting for the owner's security key (see keyAsked); `keyNote`: a helper's page asked for one.
-  const laneState = () => ({ crashed: false, notes: [], dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "", gif: null });
+  const laneState = () => ({ crashed: false, notes: [], dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "", gif: null, told: new Map(), later: "" });
   const L0 = Object.assign(laneState(), { id: 0 });
   Object.defineProperty(L0, "page", { get: () => page, set: (p) => { page = p; } });
   const lanes = new Map();
@@ -534,11 +537,24 @@ export async function serve(dir) {
     p.on("requestfailed", (r) => { const x = reqs.get(r); if (x) { let f = null; try { f = r.failure(); } catch { f = null; } x.failed = String((f && f.errorText) || "failed").slice(0, 200); x.ms = Date.now() - x.at; } });
     if (viewNow.width !== VIEW.width || viewNow.height !== VIEW.height) p.setViewportSize(viewNow).catch(() => {});
   };
+  // THE PAGE'S OWN TOOLS FOR AI AGENTS (2026-12-27; gloopy-sitetools.mjs): each tab's, from its first page. Never in Coder's browser.
+  const siteTools = new WeakMap();
+  const siteToolsOf = (p) => {
+    if (!siteTools.has(p)) siteTools.set(p, ctx.newCDPSession(p).then(async (s) => {
+      const heard = ["Page.frameNavigated", "WebMCP.toolsAdded", "WebMCP.toolsRemoved", "WebMCP.toolResponded"];
+      const t = trackSiteTools({ send: (m, x) => s.send(m, x), on: (fn) => { for (const m of heard) s.on(m, (x) => fn(m, x)); } });
+      if (await t.ready) return t;
+      s.detach().catch(() => {});
+      return null;
+    }).catch(() => null));
+    return within(siteTools.get(p), 2000, null);
+  };
+  const hostNow = (p) => { try { return new URL(p.url()).host; } catch { return ""; } };
   const watched = new WeakSet();
   const watch = (p) => {
     if (watched.has(p)) return;
     watched.add(p);
-    if (evalOn) logWatch(p);
+    if (evalOn) logWatch(p); else siteToolsOf(p);
     // Its brands, as a page reads them, said as ordinary Chrome's too (the user agent and the header are the context's).
     if (name) ctx.newCDPSession(p).then((s) => s.send("Emulation.setUserAgentOverride", { userAgent: name.userAgent, userAgentMetadata: name.metadata })).catch(() => {});
     p.on("dialog", (d) => {
@@ -600,7 +616,7 @@ export async function serve(dir) {
       await renew(L);
     }
     let r, over = false, stop = null; const mine = L.run = { off: false };
-    const ended = new Promise((_, no) => { stop = () => { mine.off = true; const p = L.page; ctx.newCDPSession(p).then((s) => s.send("Page.stopLoading").finally(() => s.detach().catch(() => {}))).catch(() => {}); if (["open", "back", "look", "screenshot", "scroll", "hover"].includes(x.action)) no(new Error(HALTED)); }; });
+    const ended = new Promise((_, no) => { stop = () => { mine.off = true; const p = L.page; if (x.action === "site_tool") siteToolsOf(p).then((t) => t && t.stop()); ctx.newCDPSession(p).then((s) => s.send("Page.stopLoading").finally(() => s.detach().catch(() => {}))).catch(() => {}); if (["open", "back", "look", "screenshot", "scroll", "hover"].includes(x.action)) no(new Error(HALTED)); }; });
     ended.catch(() => {}); if (step) halts.set(step, stop);
     // (Looked at while the step runs too: a page that has not answered for 10 seconds ends it, not the whole of its time.)
     const stuck = (async () => { for (;;) { await within(new Promise(() => {}), 2500); if (over) return NO_END; const p = L.page; if (!(await answers(p, 10_000)) && !over && p === L.page && !p.isClosed()) return NO_END; } })();
@@ -662,7 +678,7 @@ export async function serve(dir) {
     if (g.type === "beforeunload") return g.yes ? "The page asked whether to leave it (changes may not be saved); it was left." : "The page asked whether to leave it (changes may not be saved); it stayed. To leave anyway, do the step again with confirm: true.";
     return g.yes ? "The page asked" + m + " and it was answered OK." : "The page asked" + m + " and it was answered Cancel, so that most likely did nothing. If the owner wants it done, do the same step again with confirm: true (it is checked first).";
   });
-  const report = async (did, { picture = null } = {}, L = L0) => {
+  const report = async (did, { picture = null, whole = false } = {}, L = L0) => {
     const page = L.page;
     const title = await titleOf(page);
     let outline = await page.locator("body").ariaSnapshot({ mode: "ai", timeout: 10000 }).catch((e) => "(the page's outline could not be read: " + plainError(e, {}) + ")");
@@ -677,13 +693,14 @@ export async function serve(dir) {
       + (L.key ? "\nThe page asks for a security key, to sign in to " + L.key.site + ". It waits for the owner: their key is plugged into their own computer." : "")
       + (L.keyNote ? "\nThe page asked for a security key (" + L.keyNote + "): a helper can't use the owner's key. Say so in your answer, and Mate will do it." : "");
     L.fileAsked = false; L.keyNote = "";
+    const offers = evalOn || L !== L0 ? null : await siteToolsOf(page), tools = offers ? siteToolsNote(offers.list(), hostNow(page), L.told, whole) : "";
     const gate = evalOn ? await gateOf(page) : "";
     // ITS OTHER TABS (live test, 2026-11-12: asked what was open, Gloopy saw only its own tab and said "one tab"): the
     // others the owner or a site opened, each by its title and address (open an address to go there).
     const others = L === L0 ? mainTabs().filter((p) => p !== page).slice(0, 8) : [];
     const tabsLine = others.length ? "\nYour other tabs (the owner can switch to one in the live view; open its address to go there yourself): " + (await Promise.all(others.map(async (p) => JSON.stringify((await titleOf(p)) || "(no title)") + " " + p.url().slice(0, 300)))).join("; ") : "";
     // Blanked in all of it, what was done too (a step's words name an element, never what is typed in it, but never trust that alone).
-    const bare = redactCards(redactPasswords("Did: " + did + "\nPage: " + (title || "(no title)") + "\nAddress: " + page.url() + tabsLine + said + (gate ? "\n" + gate : "") + "\n\n" + outline + cut, hide.passwords), hide.cards);
+    const bare = redactCards(redactPasswords("Did: " + did + "\nPage: " + (title || "(no title)") + "\nAddress: " + page.url() + tabsLine + said + tools + (gate ? "\n" + gate : "") + "\n\n" + outline + cut, hide.passwords), hide.cards);
     // WHAT A BLANK MEANS (found live, 2026-11-12: with the password blanked and covered after the page's Show button,
     // Gloopy told the owner the box showed a password from earlier in the chat).
     const blanks = bare.includes(BLANKED) ? bare + "\n(" + BLANKED + " stands for a password, a code or a card number: it is hidden from you, even when the page shows it, and a grey box covers it in your screenshot. Never guess it; if the owner asks what it says, tell them it is hidden from you.)" : bare;
@@ -1032,6 +1049,16 @@ export async function serve(dir) {
       if (ask.submit_ref) await target_(ask.submit_ref).click({ timeout: 8000 });
       // Kept (STAGED_MS): the page reads the file only when it sends it (found 2026-11-10: gone at once, the form failed).
     }
+    else if (ask.action === "site_tool") {
+      const offers = L === L0 ? await siteToolsOf(page) : null, t = toolNamed(offers ? offers.list() : [], L.told, ask.tool, ask.pin || "");
+      const hide = await secrets(L), bad = callTrouble(t, ask.input, { hidden: BLANKED, known: [...hide.passwords, ...hide.cards] }), host = hostNow(page);
+      if (bad) throw new Error(bad);
+      const r = siteToolSaid(await offers.call(t.pin, ask.input, SITE_TOOL_MS), ask.tool, host);
+      L.notes.push(r.note);
+      // (Done from the owner's card, whose answer Mate never sees: told with its next look.)
+      if (ask.keep) L.later = "The step the owner allowed: " + r.did + ". " + r.note;
+      return r.did;
+    }
   };
   const run = async (ask, L = L0) => {
     const t0 = Date.now();
@@ -1043,6 +1070,7 @@ export async function serve(dir) {
     let did = { open: "Opened " + ask.url, look: "Looked at the page", click: "Clicked " + it, hover: "Hovered over " + it, type: "Typed " + quote(ask.text || "") + " into " + it, press: "Pressed " + ask.key, select: "Chose " + quote(ask.option || "") + " in " + it, scroll: "Scrolled " + ask.direction, back: "Went back", screenshot: "Took a screenshot of " + (ask.full ? "the whole page" : "what is in view"), upload: "Uploaded " + quote(file ? file.name : "") + " with " + it }[ask.action];
     if (ask.action === "upload" && ask.submit_ref) { const b = await about(ask.submit_ref, L); did += " and clicked " + (b && b.name ? quote(b.name) : ask.submit_ref); }
     L.dialogs = []; L.notes = [];
+    if (L.later && !ask.keep) { L.notes.push(L.later); L.later = ""; }
     L.fileAsked = false;
     // Where the step acts, for the owner's live view (before it acts: a click may take the element away).
     const box = ask.ref && L === L0 ? await target(ask.ref, L).boundingBox({ timeout: 2000 }).catch(() => null) : null;
@@ -1052,7 +1080,7 @@ export async function serve(dir) {
     // moment too soon. The step goes on from the page behind it.)
     const own = L.page, GONE = /has been closed|Target closed/, gone = async (e) => { if (!GONE.test(String((e && e.message) || e)) || L.crashed) return false; for (let i = 0; i < 20 && (L.page === own || L.page.isClosed()); i++) await new Promise((ok) => setTimeout(ok, 100)); return L.page !== own && !L.page.isClosed(); };
     try {
-      try { await step(ask, el, file, L); } catch (e) {
+      try { did = (await step(ask, el, file, L)) || did; } catch (e) {
         // A file's own address (a PDF, an attachment): the browser downloads it instead of showing a page (found
         // 2026-11-10: the step failed with "Download is starting", though the file came).
         if (ask.action === "open" && /Download is starting/.test(String((e && e.message) || e))) did = "Opened " + ask.url + ": it is a file, so the browser downloaded it (the page is as it was)";
@@ -1069,7 +1097,7 @@ export async function serve(dir) {
     }
     // A download the step started: waited for a while (the step's answer comes within its time all the same).
     if (L.dl.going.size) await Promise.race([Promise.allSettled([...L.dl.going.keys()]), new Promise((ok) => setTimeout(ok, Math.max(0, Math.min(DOWNLOAD_WAIT_MS, 28_000 - (Date.now() - t0)))))]);
-    const said = () => report(did, { picture: ask.action === "screenshot" ? { full: ask.full } : null }, L), out = await said().catch(async (e) => { if (!(await gone(e))) throw e; return said(); });
+    const said = () => report(did, { picture: ask.action === "screenshot" ? { full: ask.full } : null, whole: ask.action === "open" || ask.action === "look" }, L), out = await said().catch(async (e) => { if (!(await gone(e))) throw e; return said(); });
     return { ...out, ...(await handOver(ask.keep === true, L)) };
   };
   // CODER'S javascript_tool (only with GLOOPY_EVAL, Coder's own browser): the code run in the page, its value as text.
@@ -1307,6 +1335,8 @@ export async function serve(dir) {
   };
   const describe = async (x, L = L0) => {
     const page = L.page;
+    // (One of the page's own tools, as it was last shown.)
+    if (String(x.ref || "").startsWith(TOOL_REF)) { const offers = L === L0 ? await siteToolsOf(page) : null, t = toolNamed(offers ? offers.list() : [], L.told, String(x.ref).slice(TOOL_REF.length)); return toolAbout({ url: page.url(), title: await titleOf(page), host: hostNow(page) }, t); }
     const ref = x.ref ? needRef(x) : "";
     const el = ref ? await about(ref, L) : await page.evaluate(() => { const n = document.activeElement; return n && n !== document.body ? { name: String(n.getAttribute("aria-label") || n.innerText || n.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 120), tag: n.tagName.toLowerCase(), type: String(n.getAttribute("type") || "").toLowerCase(), role: String(n.getAttribute("role") || ""), password: n instanceof HTMLInputElement && n.type === "password", form: !!(n.form || n.closest("form")), formAction: String((n.form && n.form.action) || ""), href: String(n.href || "") } : null; });
     let host = "";
