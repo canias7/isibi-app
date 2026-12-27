@@ -100,7 +100,7 @@ else:
 | Name, email address, user ID | signing in, the account |
 | Other in-app messages (what is typed to Mate and Coder) | the app's work; shared with the AI service |
 | Photos; files and documents (only what the person attaches) | the app's work; shared with the AI service |
-| Contacts (only the person looked up) | what the person asked Mate for; shared with the AI service |
+| Contacts (only the person looked up, added, changed or deleted) | what the person asked Mate for; shared with the AI service |
 | Calendar events (only the days asked about) | what the person asked Mate for; shared with the AI service |
 | Approximate and precise location (once each time, never in the background) | what the person asked Mate for; shared with the AI service |
 | Voice recordings (only while voice typing is on) | the app's work; shared with the AI service |

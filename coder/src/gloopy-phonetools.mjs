@@ -1,7 +1,7 @@
 // MATE USES THE PERSON'S PHONE (2026-12-25): the Worker's side, between Mate's computer and the phone app's page. The words and the
 // checks both share are in container/gloopy-phonetools.mjs; the page's side is public/phone-tools.js.
 //
-//   coder/<uid>/gloopy/phones.json        { phones: [{ id, hash, platform, name, app, things, chat, seen, at }] }
+//   coder/<uid>/gloopy/phones.json        { phones: [{ id, hash, platform, name, app, things, acts, chat, seen, at }] }
 //   coder/<uid>/gloopy/phone-asks.json    { asks: [{ id, chat, turn, act, args, to, by, at, until, state, done?, error? }] }
 //   coder/<uid>/gloopy/phone/<ask>.json   an answer, until Mate's computer has read it (then it is deleted)
 //
@@ -13,7 +13,7 @@
 //   told: an answer that came after Mate had stopped waiting; Mate gets it as a message, when it is free.
 import { visible } from "../container/mate-core.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
-import { phoneAsk, cleanAnswer, phoneWords, phoneReport, forPerson, keepable, PHONE_THINGS, PHONE_CODES, PHONE_TOOL_NAMES, ASK_MS, PERSON_MS, LATER_MS, PHOTO_MAX } from "../container/gloopy-phonetools.mjs";
+import { phoneAsk, cleanAnswer, phoneWords, phoneReport, forPerson, keepable, PHONE_THINGS, PHONE_CODES, PHONE_TOOL_NAMES, PHONE_NEWER, ASK_MS, PERSON_MS, LATER_MS, PHOTO_MAX } from "../container/gloopy-phonetools.mjs";
 import { toolPermission, modeOf } from "../container/gloopy-permissions.mjs";
 
 export const phonesKey = (uid) => "coder/" + uid + "/gloopy/phones.json";
@@ -39,8 +39,11 @@ async function change(bucket, uid, id, fn) {
 const fresh = (l) => l.slice(-KEEP_ASKS);
 const thingOf = (act) => act.split(".")[0];
 const reach = (p, now) => now - Number(p.seen) < REACH_MS;
+/** Whether its app is older than this act. (The first ones say nothing of `acts`.) */
+const tooOld = (p, act) => PHONE_NEWER.includes(act) && !(Array.isArray(p.acts) && p.acts.includes(act));
 /** Whether a phone could do it at all (its own switch and the phone's settings aside). */
-const can = (p, act) => { const s = (p.things || {})[thingOf(act)]; return !!s && s !== "no" && !(p.platform === "android" && (act === "alarm.list" || act === "alarm.cancel")); };
+const can = (p, act) => !tooOld(p, act) && has(p, act);
+const has = (p, act) => { const s = (p.things || {})[thingOf(act)]; return !!s && s !== "no" && !(p.platform === "android" && (act === "alarm.list" || act === "alarm.cancel")); };
 /** Whether the Permissions page never allows it: looked at when it is asked, and again before the phone does it. */
 const never = (act, args, perms) => { const row = toolPermission("phone_" + thingOf(act), { ...args, op: act.split(".")[1] }); return !!row && modeOf(row, perms).mode === "deny"; };
 const live = (a, now) => ["waiting", "taken"].includes(a.state) && now < Number(a.until);
@@ -68,7 +71,7 @@ export async function phoneJob({ bucket, job, body, perms = {}, push = async () 
     if (never(a.act, a.args, perms)) return { error: "never" };
     const t = now(), all = await readPhones(bucket, uid, t);
     if (!all.length) return { error: "none" };
-    const able = all.filter((p) => can(p, a.act)); if (!able.length) return { error: "no" };
+    const able = all.filter((p) => can(p, a.act)); if (!able.length) return { error: all.some((p) => has(p, a.act)) ? "old" : "no" };
     const on = able.filter((p) => p.things[thingOf(a.act)] !== "off"); if (!on.length) return { error: "off" };
     if ((await readAsks(bucket, uid)).filter((x) => mine(x) && live(x, t)).length >= OPEN_MAX) return { error: "many" };
     // The phone this chat is open on, else one that may use it already, else the one used last.
@@ -153,7 +156,7 @@ export async function phonePage({ bucket, uid, method, path, body, perms = async
   };
   if (path[0] === "beat") {
     if (!["ios", "android"].includes(b.platform)) return no("not a phone");
-    const next = { id, hash, platform: b.platform, name: line(b.name, 60) || (b.platform === "ios" ? "iPhone" : "Android phone"), app: line(b.app, 20), things: cleanThings(b.things), chat: /^gloopy-[\w-]{1,40}$/.test(String(b.chat || "")) ? b.chat : "" };
+    const next = { id, hash, platform: b.platform, name: line(b.name, 60) || (b.platform === "ios" ? "iPhone" : "Android phone"), app: line(b.app, 20), things: cleanThings(b.things), acts: PHONE_NEWER.filter((x) => Array.isArray(b.acts) && b.acts.includes(x)), chat: /^gloopy-[\w-]{1,40}$/.test(String(b.chat || "")) ? b.chat : "" };
     // (Written only when something changed or it was a while ago: this comes every few seconds.)
     const mineNow = known && JSON.stringify({ ...known, seen: 0, at: 0 }) === JSON.stringify({ ...known, ...next, seen: 0, at: 0 });
     if (!mineNow || t - Number(known.seen) >= SEEN_EVERY) await updateJson(bucket, phonesKey(uid), (d) => { const l = phonesOf(d), was = l.find((p) => p.id === id); if (was && !same(was.hash, hash)) return undefined; return { phones: [...l.filter((p) => p.id !== id), { ...next, seen: t, at: (was && was.at) || t }].sort((x, y) => x.seen - y.seen).slice(-PHONES_MAX) }; }, { tries: 8 });
@@ -192,6 +195,8 @@ export async function phonePage({ bucket, uid, method, path, body, perms = async
     if (!cur) return gone();
     let error = b.error === undefined ? "" : PHONE_CODES.includes(b.error) ? b.error : "failed", answer = error ? null : cleanAnswer(cur.act, b.result);
     if (answer && answer.bad) { error = cur.act === "location.now" ? "place" : "failed"; answer = null; }
+    // (Finding people is set to Never: who is there already is not told, only that someone is.)
+    if (answer && answer.double && never("contacts.find", {}, await perms())) answer.people = [];
     if (answer) await putJson(bucket, answerKey(uid, askId), answer);
     const a = await change(bucket, uid, askId, (x) => (x.by === id && ["taken", "overdue"].includes(x.state) ? { state: x.state === "taken" ? "done" : "told", ...(error ? { error } : {}), ...(x.state === "overdue" ? { until: t + LATER_MS } : {}) } : null));
     // (Taken back while it was on its way: nothing of it is kept.)

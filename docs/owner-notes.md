@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: sign-in codes from email, and changing contacts (not live yet)
+
+- **"Get sign-in codes from email"** is a new row on Mates' Permissions, under "Sign in with saved logins". When a site emails a code while a Mate signs in for you: Allow uses it and tells you, Ask asks each time (how it starts), Never leaves it to you. The app types the code; the AI isn't given it. On Ask and Never, codes it recognizes in your email are hidden from the AI.
+- **Banks, email accounts and password changes** are always yours, whatever the row says.
+- It needs an email connector, and there is none yet; on a computer it also needs the next desktop app.
+- **Your Mate can add, change and delete a contact** on your phone, not only find one. It says when the person is already there, shows old and new when it asks, and deletes one person at a time. Two new rows: "Add and change contacts", and "Delete contacts", which starts on Ask. It needs a new phone app; an older one says so.
+- Neither has been tried for real yet: the phone part has not been built into an app or run on a phone.
+
 ## 2026-12-27: five new skills in the Mates' Marketplace (not live yet)
 
 - **Remove me from data broker sites:** finds where the person is listed, shows it all first, then fills in each site's own removal form. A list of 21 places comes with it, with California's official one that reaches hundreds at once. Only for the person themselves; never an ID, never a payment.

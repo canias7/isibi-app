@@ -40,6 +40,7 @@ export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
  *   job:    one OK covers it until the job ends (a card for every click in the browser would be no use); without it, each call asks.
  *   under:  a row this one is part of: Never there stops it too, and Ask there asks when this row doesn't.
  *   from:   the row it was split from: a choice the owner made there counts here until they make another.
+ *   start:  what it starts at until the owner chooses, while testing too (like a kind's own `start`).
  *   first:  shown in the first group, after that kind. gone: on Never the tool is taken away.
  */
 export const TOOL_PERMISSIONS = Object.freeze([
@@ -87,7 +88,9 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_phcal", label: "See your calendar", hint: "Phone only. Reads the events in your phone’s calendar", tools: ["phone_calendar"], does: "look at your phone’s calendar for this job", job: true },
   { key: "t_phcaladd", label: "Add and change events", hint: "Phone only. Never invites anyone", tools: ["phone_calendar"], when: (a) => a.op === "add" || a.op === "change", does: "add or change an event on your phone" },
   { key: "t_phcaldel", label: "Delete events", hint: "Phone only. One event at a time", tools: ["phone_calendar"], when: (a) => a.op === "delete", does: "delete an event on your phone" },
-  { key: "t_phcontact", label: "Find people in your contacts", hint: "Phone only. Looks, never changes them", tools: ["phone_contacts"], does: "look in your phone’s contacts for this job", job: true },
+  { key: "t_phcontact", label: "Find people in your contacts", hint: "Phone only. Looks up a number or an email", tools: ["phone_contacts"], does: "look in your phone’s contacts for this job", job: true },
+  { key: "t_phcontactadd", label: "Add and change contacts", hint: "Phone only. Tells you if they are there already", tools: ["phone_contacts"], when: (a) => a.op === "add" || a.op === "change", does: "add or change a contact on your phone" },
+  { key: "t_phcontactdel", label: "Delete contacts", hint: "Phone only. One person at a time", tools: ["phone_contacts"], when: (a) => a.op === "delete", does: "delete a contact on your phone", start: "ask" },
   { key: "t_phremind", label: "See your reminders", hint: "Phone only, on an iPhone", tools: ["phone_reminders"], does: "look at your phone’s reminders for this job", job: true },
   { key: "t_phremadd", label: "Add and change reminders", hint: "Phone only, on an iPhone. Ticks them off too", tools: ["phone_reminders"], when: (a) => a.op === "add" || a.op === "change", does: "add or change a reminder on your phone" },
   { key: "t_phremdel", label: "Delete reminders", hint: "Phone only, on an iPhone", tools: ["phone_reminders"], when: (a) => a.op === "delete", does: "delete a reminder on your phone" },
@@ -104,7 +107,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
  */
 const ONLY = Object.freeze({ t_live: "cloud", t_outside: "local", events: "cloud", t_screen: "cloud", t_files: "cloud", t_getfiles: "cloud", t_page: "cloud", t_keys: "cloud",
   // (The phone is asked through the cloud, by a cloud Mate only.)
-  t_phcal: "cloud", t_phcaladd: "cloud", t_phcaldel: "cloud", t_phcontact: "cloud", t_phremind: "cloud", t_phremadd: "cloud", t_phremdel: "cloud", t_phalarm: "cloud", t_phplace: "cloud", t_phphoto: "cloud", t_phopen: "cloud" });
+  t_phcal: "cloud", t_phcaladd: "cloud", t_phcaldel: "cloud", t_phcontact: "cloud", t_phcontactadd: "cloud", t_phcontactdel: "cloud", t_phremind: "cloud", t_phremadd: "cloud", t_phremdel: "cloud", t_phalarm: "cloud", t_phplace: "cloud", t_phphoto: "cloud", t_phopen: "cloud" });
 export const permissionOn = (k) => (Object.hasOwn(ONLY, k) ? ONLY[k] : "");
 /** What starts at Ask even while everything else starts at Always allow: the rest of the person's own computer is theirs, and so are the codes in their email. */
 const ASK_FIRST = Object.freeze(["t_outside", "t_codes"]);
@@ -168,7 +171,7 @@ export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
 export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
 /** The setting of a kind the owner has not picked. (`start`: its own, while testing too.) */
-export const defaultFor = (k) => ASK_FIRST.includes(k) ? "ask" : (PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
+export const defaultFor = (k) => ASK_FIRST.includes(k) ? "ask" : (ALL_PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */

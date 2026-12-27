@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 import { rig, say, sleep } from "./mate-rig.mjs";
 import { fakeLines, SocketPair, PHONE_ENV, MEET_ENV } from "./fake-lines.mjs";
-import { TOOL_PERMISSIONS } from "../../container/gloopy-permissions.mjs";
-import { PHONE_THINGS } from "../../container/gloopy-phonetools.mjs";
+import { TOOL_PERMISSIONS, DEFAULTS } from "../../container/gloopy-permissions.mjs";
+import { PHONE_THINGS, PHONE_NEWER } from "../../container/gloopy-phonetools.mjs";
 
 export const G = "gloopy-main", J = JSON.stringify;
 export const tool = (...cs) => say("", cs.map(([name, args]) => ({ id: "g" + Math.random().toString(36).slice(2), type: "function", function: { name, arguments: J(args) } })));
 export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-const PHONE = { id: "b".repeat(16), key: "a".repeat(64), platform: "ios", name: "iPhone", app: "1.2.0", things: Object.fromEntries(Object.keys(PHONE_THINGS).map((k) => [k, "on"])), chat: G };
+const PHONE = { id: "b".repeat(16), key: "a".repeat(64), platform: "ios", name: "iPhone", app: "1.2.0", things: Object.fromEntries(Object.keys(PHONE_THINGS).map((k) => [k, "on"])), acts: [...PHONE_NEWER], chat: G };
 
 export async function mate() {
   const r = await rig(), f = fakeLines(r.deps.fetchFn); r.f = f;
@@ -52,7 +52,7 @@ export const ONE = {
   t_files: ["files", { action: "send", path: "a.txt" }, /a\.txt/], t_getfiles: ["files", { action: "list" }, /files you sent/], t_page: ["page", { action: "publish", path: "p.html", title: "Report" }, /Report/], t_live: ["page", { action: "publish", path: "p.html", title: "Board", live: { values: [{ name: "a", every: 60 }] } }, /Board/],
   t_todo: ["todo", { items: [{ text: "x", status: "pending" }] }, /checklist/], t_notify: ["notify", { message: "Done it" }, /Done it/], t_vault: ["vault", { what: "contact", name: "Ana", city: "Lima" }, /contact: Ana, Lima/], t_helpers: ["helpers", { tasks: [{ name: "Anna", task: "look" }] }, /Anna/], t_react: ["react", { emoji: "👍" }, /👍/], t_offer: ["suggest_routine", { name: "Monday sales", task: "x", every: "day", time: "09:00" }, /Monday sales/], t_new: ["new_gloopy", { name: "Rosa", job: "Money" }, /Rosa: Money/],
   t_image: ["create_image", { prompt: "a red cat" }, /a red cat/], t_video: ["create_video", { prompt: "a blue cat" }, /a blue cat/],
-  t_phcal: ["phone_calendar", { op: "see", from: "2026-12-29", to: "2026-12-30" }, /calendar/], t_phcaladd: ["phone_calendar", { op: "add", title: "Dentist", start: "2026-12-29T09:00" }, /Dentist/], t_phcaldel: ["phone_calendar", { op: "delete", id: "1" }, /[Dd]elete/], t_phcontact: ["phone_contacts", { name: "Ana" }, /Ana/], t_phremind: ["phone_reminders", { op: "see" }, /reminders/], t_phremadd: ["phone_reminders", { op: "add", title: "Milk" }, /Milk/], t_phremdel: ["phone_reminders", { op: "delete", id: "1" }, /[Dd]elete/], t_phalarm: ["phone_alarm", { op: "timer", minutes: 5 }, /5 min/], t_phplace: ["phone_location", { why: "the nearest shop" }, /where your phone is/], t_phphoto: ["phone_photo", { why: "the label" }, /the label/], t_phopen: ["phone_open", { op: "map", place: "Paris" }, /Paris/],
+  t_phcal: ["phone_calendar", { op: "see", from: "2026-12-29", to: "2026-12-30" }, /calendar/], t_phcaladd: ["phone_calendar", { op: "add", title: "Dentist", start: "2026-12-29T09:00" }, /Dentist/], t_phcaldel: ["phone_calendar", { op: "delete", id: "1" }, /[Dd]elete/], t_phcontact: ["phone_contacts", { name: "Ana" }, /Ana/], t_phcontactadd: ["phone_contacts", { op: "add", name: "Rosa", phones: ["+15550100"] }, /add “Rosa” to your contacts: \+15550100/], t_phcontactdel: ["phone_contacts", { op: "delete", id: "0123456789ab~7", who: "Rosa" }, /delete “Rosa” from your contacts/], t_phremind: ["phone_reminders", { op: "see" }, /reminders/], t_phremadd: ["phone_reminders", { op: "add", title: "Milk" }, /Milk/], t_phremdel: ["phone_reminders", { op: "delete", id: "1" }, /[Dd]elete/], t_phalarm: ["phone_alarm", { op: "timer", minutes: 5 }, /5 min/], t_phplace: ["phone_location", { why: "the nearest shop" }, /where your phone is/], t_phphoto: ["phone_photo", { why: "the label" }, /the label/], t_phopen: ["phone_open", { op: "map", place: "Paris" }, /Paris/],
 };
 /** Rows whose call needs the browser, a screen, another Mate, Coder or a card of its own: tried in mate-perms-1224 (MP7, MP8), below, or on this computer. */
 export const ELSEWHERE = ["buy", "book", "send", "post", "signup", "delete", "account", "security", "close", "share", "login", "t_resched", "t_browser", "t_upload", "t_download", "t_finder", "t_stop", "t_screen", "t_ask", "t_hand", "t_memory", "t_keys", "t_skill", "t_coder", "t_mates", "t_outside", "t_codes"];
@@ -64,6 +64,8 @@ export async function rows(all) {
     await r.phoneOn(); await r.do(tool(["bash", { command: "echo hello > a.txt; echo x > e.txt; echo '<h1>x</h1>' > p.html" }]), tool(["read", { path: "a.txt" }], ["read", { path: "e.txt" }]));
     const NEVER = /never allow|no such tool/, WAITS = /waiting for the owner's OK|asked the owner/i;
     const each = (mode) => Object.fromEntries(all.map((k) => [k, mode])), one = (k) => tool([ONE[k][0], k === "schedule" ? { ...ONE[k][1], task: ONE[k][1].task + " " + turn } : ONE[k][1]]), say1 = (k, m, x) => bad.push(k + " " + m + ": " + J(x).slice(0, 500));
+    // (A row that starts on Ask is set to Always allow first.)
+    { const asks = all.filter((k) => DEFAULTS[k] !== "allow"); if (asks.length) await r.set(Object.fromEntries(asks.map((k) => [k, "allow"]))); }
     let x = await r.do(...all.map(one)); assert.equal(x.told.length, all.length, J([x.told.map((t) => t.slice(0, 60)), x.ev.slice(-3)])); assert.equal(x.card, null);
     x.told.forEach((t, i) => { if (NEVER.test(t) || WAITS.test(t) || /InputValidation|^error: (?:give|op|action)/.test(t)) say1(all[i], "allowed", t); });
     await r.set(each("deny")); const did = r.did.length, kept = r.kept(); x = await r.do(...all.map(one)); assert.equal(x.card, null); assert.equal(x.told.length, all.length);

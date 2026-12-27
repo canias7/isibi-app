@@ -13,13 +13,14 @@
   // The things, as Settings shows them: name, what Mate does with it, and for an Android where that differs.
   const THINGS = [
     ['calendar', 'Calendar', 'See, add, change and delete events. Never invites anyone.'],
-    ['contacts', 'Contacts', 'Find a person’s number or email. Never changes them.'],
+    ['contacts', 'Contacts', 'Find a person, and add, change or delete one.'],
     ['reminders', 'Reminders', 'See, add, change and tick off reminders.', 'Android has no reminders list. Mate can put an event with an alert in your calendar.'],
     ['alarm', 'Alarms and timers', 'Set one, and cancel the ones Mate set.', 'Set one in your Clock app. Change or cancel it there.'],
     ['location', 'Location', 'Where this phone is, once, when a job needs it.'],
     ['photo', 'Photos', 'Ask you for a photo. You take or pick it yourself.'],
     ['open', 'Maps, calls and messages', 'Open a screen with everything filled in. You press the last button.'],
   ];
+  const NEWER = ['contacts.add', 'contacts.change', 'contacts.delete'];
   const OFF = 'gf_phone_off', ME = 'gf_phone_me';
   const off = () => { try { const x = JSON.parse(store.get(OFF) || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
   const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -31,7 +32,7 @@
   }
   let api = null, phone = null, busyTill = 0, timer = 0, due = 0, beating = false, again = false, none = 0;
   /** What the phone lets the app use now: { things: { calendar: "on" | "ask" | "denied" | "no" }, name }. */
-  async function look() { const r = N ? await quiet(N.state()) : null; if (r && r.things) phone = { name: String(r.name || ''), app: String(r.app || ''), things: r.things }; return phone; }
+  async function look() { const r = N ? await quiet(N.state()) : null; if (r && r.things) phone = { name: String(r.name || ''), app: String(r.app || ''), things: r.things, acts: r.acts && typeof r.acts === 'object' ? r.acts : {} }; return phone; }
   const now = () => Object.fromEntries(THINGS.map(([k]) => { const s = phone && ['on', 'ask', 'denied'].includes(phone.things[k]) ? phone.things[k] : 'no'; return [k, s !== 'no' && off().includes(k) ? 'off' : s]; }));
   const post = (path, body) => (api ? api('/gloopy/phone/' + path, { method: 'POST', body: JSON.stringify({ ...me(), ...body }) }).catch(() => null) : Promise.resolve(null));
 
@@ -45,7 +46,7 @@
     try {
       if (!phone || !none) await look();
       if (!phone) return;
-      const V = window.GloopyView, r = await post('beat', { platform: A.platform, name: phone.name, app: phone.app, things: now(), chat: (V && V.onScreen && V.onScreen()) || '' });
+      const V = window.GloopyView, r = await post('beat', { platform: A.platform, name: phone.name, app: phone.app, things: now(), acts: Object.keys(phone.acts), chat: (V && V.onScreen && V.onScreen()) || '' });
       if (r && r.status === 200 && r.data) { none = 0; if (r.data.busy) busyTill = Math.max(busyTill, Date.now() + 8000); take(r.data); }
       else if (r && r.status === 403) { store.set(ME, ''); none = 1; } // (this id is another phone's: a new one)
       else none = Math.min(none + 1, 6); // (no Mate for this account, or no network: asked less and less often)
@@ -66,7 +67,7 @@
     try { while (jobs.length) await one(jobs.shift()); } finally { doing = false; }
     if (!card && later.length) wait(later[0]);
   }
-  const why = (e) => { const c = String((e && (e.code || e.message)) || ''); return ['denied', 'off', 'no', 'gone', 'repeats', 'guests', 'fixed', 'calendar', 'past', 'ios26', 'clock', 'app', 'place'].includes(c) ? c : 'failed'; };
+  const why = (e) => { const c = String((e && (e.code || e.message)) || ''); return ['denied', 'off', 'no', 'gone', 'changed', 'same', 'old', 'repeats', 'guests', 'fixed', 'calendar', 'past', 'ios26', 'clock', 'app', 'place'].includes(c) ? c : 'failed'; };
   async function one(a, fromCard) {
     if (!a.taken) {
       let t = null;
@@ -87,10 +88,12 @@
   }
   async function act(a) {
     const thing = a.act.split('.')[0]; await look();
-    const s = now()[thing]; if (s === 'no') throw { code: 'no' }; if (s === 'off') throw { code: 'off' };
+    let s = now()[thing]; if (s === 'no') throw { code: 'no' }; if (s === 'off') throw { code: 'off' };
     if (s === 'denied') throw { code: 'denied' };
+    // (What came later, 2026-12-27: the app says what it can do of it and whether the phone lets it. An app that doesn't is older.)
+    if (NEWER.includes(a.act)) { const x = phone.acts[a.act]; if (!x) throw { code: 'old' }; if (x === 'denied') throw { code: 'denied' }; if (x === 'ask') s = 'ask'; }
     // The phone's own question, the first time something of that kind is wanted; it may take a while to answer.
-    if (s === 'ask') { await post('more', { ask: a.id }); const r = await N.allow({ thing }); await look(); if (!r || r.state !== 'on') throw { code: 'denied' }; }
+    if (s === 'ask') { await post('more', { ask: a.id }); const r = await N.allow(NEWER.includes(a.act) ? { thing, act: a.act } : { thing }); await look(); if (!r || r.state !== 'on') throw { code: 'denied' }; }
     return (await N.act({ act: a.act, args: a.args || {} })) || {};
   }
 
@@ -185,7 +188,7 @@
       const things = N && phone ? now() : null, others = (list || []).filter((p) => p.id !== mine);
       const said = { on: 'Allowed', ask: 'This phone asks you the first time', denied: 'Not allowed in this phone’s settings', off: 'Off for Mate' };
       el.innerHTML = (A ? '<p class="gls-sub">What your Mates may use on this phone, while Go Farther is open on it. What they find goes into that chat and to the outside AI service that answers there.</p>' + (!N ? '<p class="gls-sub" role="status">Update Go Farther on this phone to use this.</p>' : !things ? '<p class="gls-sub" role="status">Loading…</p>'
-        : '<div class="cd-gset-card gf-pt-set">' + THINGS.map(([k, name, hint, droid]) => { const s = things[k], no = s === 'no', free = k === 'photo' || k === 'open' || (ANDROID && k === 'alarm'); return '<label class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(name) + '</b><small>' + esc(no && k === 'alarm' && !ANDROID ? 'Needs iOS 26 or newer.' : ANDROID && droid ? droid : hint) + '</small>' + (no ? '<small class="gf-pt-st">Not on this phone</small>' : free && s !== 'off' ? '' : '<small class="gf-pt-st' + (s === 'denied' ? ' is-bad' : '') + '">' + said[s] + '</small>') 
+        : '<div class="cd-gset-card gf-pt-set">' + THINGS.map(([k, name, hint, droid]) => { const s = things[k], no = s === 'no', free = k === 'photo' || k === 'open' || (ANDROID && k === 'alarm'); return '<label class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(name) + '</b><small>' + esc(no && k === 'alarm' && !ANDROID ? 'Needs iOS 26 or newer.' : k === 'contacts' && !NEWER.every((x) => phone.acts[x]) ? 'Find a person’s number or email. Update the app to add and change them.' : ANDROID && droid ? droid : hint) + '</small>' + (no ? '<small class="gf-pt-st">Not on this phone</small>' : free && s !== 'off' ? '' : '<small class="gf-pt-st' + (s === 'denied' ? ' is-bad' : '') + '">' + said[s] + '</small>') 
           + (s === 'denied' ? '<button type="button" class="cd-gset-pill" data-pt-open>Open Settings</button>' : s === 'ask' ? '<button type="button" class="cd-gset-pill" data-pt-allow="' + k + '">Allow</button>' : '') + '</span>' + (no ? '' : '<input type="checkbox" role="switch" class="cd-gset-tog" data-pt="' + k + '"' + (s === 'off' ? '' : ' checked') + ' aria-label="' + esc(name) + '">') + '</label>'; }).join('') + '</div>') : '')
         + (list ? (others.length ? '<section>' + (A ? '<h3 class="cd-gset-sl">Your other phones</h3>' : '') + '<div class="cd-gset-card">' + others.map((p) => { const on = THINGS.filter(([k]) => p.things && ['on', 'ask'].includes(p.things[k])).map((t) => t[1]); return row(p.name, (p.open ? 'Go Farther is open on it now' : 'Last open ' + ago(p.seen)) + (on.length ? ' · ' + on.join(', ') : ' · Everything is off'), '<button type="button" class="cd-gset-pill" data-pt-gone="' + esc(p.id) + '" aria-label="Remove ' + esc(p.name) + '">Remove</button>'); }).join('') + '</div>' + (A ? '' : '<p class="gls-sub">What a Mate may use is switched on and off on the phone itself, in the same place.</p>') + '</section>'
           : A ? '' : '<p class="gls-sub">Your Mates can use a phone’s calendar, contacts, alarms and more. Sign in to the Go Farther app on your iPhone or Android phone, and it shows here.</p>')

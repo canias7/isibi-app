@@ -14,7 +14,7 @@ import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_TOOL_NAMES, gloopyContext } from ".
 
 import { TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
 // (The tools' own choices, beside the kinds of step, 2026-12-24: test/mate-perms-1224.test.mjs.)
-const TOOLS_ALLOWED = Object.fromEntries(TOOL_PERMISSIONS.map((t) => [t.key, ["t_outside", "t_codes"].includes(t.key) ? "ask" : "allow"]));
+const TOOLS_ALLOWED = Object.fromEntries(TOOL_PERMISSIONS.map((t) => [t.key, ["t_outside", "t_codes", "t_phcontactdel"].includes(t.key) ? "ask" : "allow"]));
 const call = (name, args, id = name + Math.random().toString(36).slice(2, 7)) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 // The look at a sign-in page before its card (the audit, 2026-11-10) answers "it is the real page" unless a test says
@@ -1411,7 +1411,7 @@ test("GL36 (2026-11-09) the permissions list: a setting for each kind of action 
   assert.deepEqual(P.MODES, ["ask", "allow", "deny"]);
   assert.equal(P.DEFAULT_MODE, "allow", "the owner's testing default");
   assert.deepEqual(P.cleanPermissions({ buy: "deny", send: "maybe", nope: "ask" }), { buy: "deny", book: "allow", send: "allow", post: "allow", signup: "allow", delete: "allow", account: "allow", security: "ask", close: "ask", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow", ...TOOLS_ALLOWED });
-  assert.equal(P.allAllowed({ security: "allow", close: "allow", t_codes: "allow" }), true); assert.equal(P.allAllowed(null), false, "those start on Ask");
+  assert.equal(P.allAllowed({ security: "allow", close: "allow", t_codes: "allow", t_phcontactdel: "allow" }), true); assert.equal(P.allAllowed(null), false, "those start on Ask");
   assert.equal(P.allAllowed({ send: "ask" }), false);
   assert.match(P.permissionLines({ buy: "deny", send: "ask" }), /^- Buy or pay \(orders, checkouts, payments, donations\): never: don't do it, not even another way\. If a task needs it, say so before you start, and do the rest only if the owner still wants it\n- Book or reserve \(tables, tickets, travel, appointments\): always allowed: go ahead, then say what you did\n- Send messages or emails \(to anyone but you\): ask first\n/);
   // What a checked step comes to: the owner's "ask first" rule always asks; then their setting for the step's kind
@@ -1484,7 +1484,7 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
   assert.deepEqual(g.permissionList[0], { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" });
   const perm = (body) => go("projects/" + GLOOPY_ID + "/permissions", body ? { method: "POST", body: JSON.stringify(body) } : {});
   let r = await (await perm()).json();
-  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["security", "close", "t_codes", "t_outside"]]);
+  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["security", "close", "t_codes", "t_phcontactdel", "t_outside"]]);
   for (const bad of [{}, { set: {} }, { set: { buy: "sometimes" } }, { set: { fly: "ask" } }]) assert.equal((await perm(bad)).status, 400, JSON.stringify(bad));
   r = await (await perm({ set: { buy: "ask", delete: "deny" } })).json();
   assert.deepEqual([r.permissions.buy, r.permissions.delete, r.permissions.send], ["ask", "deny", "allow"]);
@@ -3162,7 +3162,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   const P = await import("../container/gloopy-permissions.mjs");
   assert.equal(P.TESTING, true);
   assert.deepEqual(P.AFTER_TESTING, { buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["security", "close", "t_codes", "t_outside"], "while testing, everything else is allowed but codes in email and files outside its folder on your own computer");
+  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["security", "close", "t_codes", "t_phcontactdel", "t_outside"], "while testing, everything else is allowed but codes in email, deleting a contact and files outside its folder on your own computer");
   const perms = await (await go("projects/" + GLOOPY_ID + "/permissions")).json();
   assert.deepEqual([perms.testing, perms.default, perms.defaults.send], [true, "allow", "allow"]);
 });
