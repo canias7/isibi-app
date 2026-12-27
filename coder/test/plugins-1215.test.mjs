@@ -38,15 +38,15 @@ function zip(files, comment = "") {
 const memBucket = () => { const m = new Map(); return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k), arrayBuffer: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); } }; };
 
 // ── 1. SOURCES ──
-test("1: every entry of our own gofarther marketplace resolves to GitHub's archive at its pinned commit, but the one command source, which says why", () => {
+test("1: every entry of our own gofarther marketplace resolves to GitHub's archive at its pinned commit; a command source says why it can't", () => {
   const mk = MK.readMarketplace(JSON.stringify(MARKETPLACE));
   assert.equal(mk.plugins.length, MARKETPLACE.plugins.length, "all of them are read (was 200)");
   const self = { name: "gofarther", source: { kind: "url", url: "https://gofarther.dev/plugins/marketplace.json" } };
   const ok = [], bad = [];
   for (const e of mk.plugins) { const d = MK.entryDownload(self, e); (d.error ? bad : ok).push([e, d]); }
-  assert.equal(ok.length, MARKETPLACE.plugins.length - 1);
-  assert.deepEqual(bad.map(([e]) => [e.name, e.source.source]), [["xcode", "command"]]);
-  assert.match(bad[0][1].error, /runs a command on your computer/);
+  assert.deepEqual(bad.map(([e, d]) => [e.name, d.error]), []);
+  // (None of ours starts with a command any more; another marketplace's may.)
+  assert.match(MK.entryDownload(self, { name: "xcode", source: { source: "command", command: "xcrun agent plugin path" } }).error, /runs a command on your computer/);
   for (const [e, d] of ok) {
     assert.match(d.url, /^https:\/\/codeload\.github\.com\/[\w-]+\/[\w.-]+\/zip\//, e.name);
     if (e.source.sha) { assert.equal(d.sha, e.source.sha, e.name); assert.ok(d.url.endsWith("/zip/" + e.source.sha), e.name + ": sha wins over ref"); }
@@ -54,7 +54,7 @@ test("1: every entry of our own gofarther marketplace resolves to GitHub's archi
     if (e.source.source === "git-subdir") assert.equal(d.root, e.source.path.replace(/^\.?\/+|\/+$/g, ""));
   }
   const kinds = {}; for (const [e] of ok) kinds[e.source.source] = (kinds[e.source.source] || 0) + 1;
-  assert.ok(kinds.url > 100 && kinds["git-subdir"] > 50 && kinds.github > 40, JSON.stringify(kinds));
+  assert.ok(kinds.url > 100 && kinds["git-subdir"] > 50 && kinds.github > 30, JSON.stringify(kinds));
 });
 
 test("1: url and git-subdir sources: github.com in each git URL form; other hosts refused by name; sha checked; paths stay inside", () => {

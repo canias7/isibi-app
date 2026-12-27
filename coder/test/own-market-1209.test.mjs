@@ -40,6 +40,28 @@ test("OM2 our marketplace: named gofarther, owned by Go Farther, a real plugin l
   assert.equal(I.marketplaceNameError(MARKETPLACE_NAME, { source: "url", url: "https://gofarther.dev" + MARKETPLACE_PATH }), null);
 });
 
+/** Taken out on 2026-12-27: the licence doesn't allow it or none was found, it only makes sense in another app, Coder can't
+ *  run it, or it was in the list twice. One may come back only after its licence has been read again. */
+const TAKEN_OUT = ("agent-sdk-dev azure-sql-developer browser-use champion-kit circleback claude-code-setup claude-md-management claude-security clay "
+  + "cwc-makers dash0 discord fakechat figma imessage langfuse-observability learn-with-coursera legalzoom logrocket mcp-tunnels mergify pigment "
+  + "plugin-dev prisma project-artifact rc receipts remember semgrep sentry-cli servicenow-sdk session-report snowflake-cortex-code sonarqube "
+  + "sonatype-guide telegram theme-examples unity vanguard-advisor-tools xcode zocks-advisor zyte-web-data").split(" ");
+
+test("OM2b every plugin has our own short line and its maker's name; none names another assistant or claims a partnership", () => {
+  const ps = MARKETPLACE.plugins, names = ps.map((p) => p.name);
+  assert.equal(new Set(names).size, names.length, "a plugin is in the list twice");
+  assert.equal(TAKEN_OUT.length, 42);
+  assert.deepEqual(names.filter((n) => TAKEN_OUT.includes(n)), []);
+  for (const p of ps) {
+    assert.ok(p.description && p.description.length <= 110, p.name + ": a short line");
+    assert.ok(p.author && p.author.name, p.name + ": its maker's name");
+    const shown = [p.displayName || p.name, p.description].join(" ");
+    assert.doesNotMatch(shown, /claude|cowork/i, p.name);
+    assert.doesNotMatch(shown, /partner|official|certified|endorsed|in collaboration/i, p.name);
+    assert.notEqual(p.source.source, "command", p.name + ": Coder can't add one that starts with a command");
+  }
+});
+
 test("OM3 the Worker serves it as JSON at /plugins/marketplace.json", async () => {
   const r = serveMarketplace(new Request("https://test.gofarther.dev" + MARKETPLACE_PATH));
   assert.match(r.headers.get("content-type"), /application\/json/);
