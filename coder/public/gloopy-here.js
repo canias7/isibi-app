@@ -271,15 +271,47 @@
     const tasks = async () => { const l = X.SCHED ? await Promise.resolve().then(() => X.SCHED.list()).catch(() => []) : []; return (Array.isArray(l) ? l : []).filter((t) => t && (t.gloopy || X.isHere(t.folder))); };
     // (A task in letters the app's names can't hold, Arabic say, is called by its first words.)
     const named = (t) => { if (/^job(-\d+)?$/.test(t.name) && t.prompt) return [...String(t.prompt).split('\n')[0]].slice(0, 60).join(''); const s = String(t.name).replace(/-/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
-    const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || 0, paused: !t.enabled, ...wordsOf(t.schedule) })); };
+    // ── A REPEATING JOB THAT FAILED FIVE TIMES IN A ROW IS SWITCHED OFF, AND THE PERSON TOLD ONCE (2026-12-27), as the server does for a Mate in
+    // the cloud: by the same rules and words (mate-core.js). The count is kept on this computer, by the job's name; `its`: what the job was
+    // then, so one changed anywhere starts anew. `going`: the job a chat's turn is a run of.
+    const FAILS = 'coder.mateFails', going = new Map(), its = (t) => JSON.stringify([t.prompt, t.schedule, t.gloopy || '']);
+    const failsAll = () => { try { const v = JSON.parse(X.keep.get(FAILS) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+    const failsSet = (name, v) => { if (!X.keep) return; const all = failsAll(); if (v) all[name] = v; else delete all[name]; X.keep.set(FAILS, Object.keys(all).length ? JSON.stringify(all) : ''); };
+    const failsOf = (t) => { const e = failsAll()[t.name]; return e && e.its === its(t) && !(e.line && t.enabled) ? e : null; };
+    /** Counted from now on: turned on again, or changed. */
+    const afresh = (name) => failsSet(name, { at: Date.now() });
+    /** A chat's turn is a run of this job (`run`: the app's, or one going when the page was loaded again); null: it didn't start. */
+    async function began(chat, run) {
+      going.delete(chat); if (!run) return;
+      const t = (await tasks()).find((x) => x.name === run.name);
+      if (t && t.schedule && t.schedule.kind !== 'once') going.set(chat, { name: t.name, test: run.via === 'run', at: Number(run.at) || Date.now() });
+    }
+    /** Nobody answered its card in time, so its run is being ended. */
+    const unanswered = (chat, card) => { const g = going.get(chat); if (g && card) g.card = { kind: card.kind === 'code' ? 'signin' : card.kind, site: card.site || '', task: card.what || '' }; };
+    /** The turn is over → the line to say, for the run that switched its job off; '' for any other. `stopped`: not by itself. */
+    async function over(chat, result, stopped) {
+      const g = going.get(chat); going.delete(chat); if (!g || !X.core || !X.keep) return '';
+      const M = await X.core().catch(() => null), t = M && (await tasks()).find((x) => x.name === g.name);
+      if (!t || !t.enabled || !t.schedule || t.schedule.kind === 'once') return '';
+      const v = g.card ? M.cardVerdict(g.card) : stopped ? null : M.runVerdict(result), kept = failsAll()[t.name] || {}, had = failsOf(t) || {};
+      if (g.at < (Number(kept.at) || 0) || had.line) return '';
+      const n = M.countFail({ fails: had.n }, v, { test: g.test }); if (!n) return '';
+      const line = n.pause ? M.pausedLine(named(t), v) : '';
+      failsSet(t.name, { at: Number(kept.at) || 0, its: its(t), n: n.fails, ...(line ? { line } : {}) });
+      if (!line) return '';
+      const r = await Promise.resolve().then(() => X.SCHED.setEnabled({ name: t.name, on: false })).catch(() => ({ error: 'no answer' }));
+      if (r && r.error) { failsSet(t.name, { at: Number(kept.at) || 0, its: its(t), n: n.fails - 1 }); return ''; }
+      return line;
+    }
+    const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || 0, paused: !t.enabled, ...(!t.enabled && (failsOf(t) || {}).line ? { failed: failsOf(t).line } : {}), ...wordsOf(t.schedule) })); };
     // (What they did, as the cloud's history says it: for Recents, and the days gone by.)
     const did = async () => (await tasks()).flatMap((t) => (t.history || []).slice(0, 20).map((h) => ({ at: h.at, id: HERE + t.name, name: named(t), kind: 'schedule', result: h.status === 'skipped' ? 'skipped' : 'ran', ...(h.status === 'failed' ? { outcome: 'failed' } : h.status === 'needs' ? { outcome: 'waiting' } : h.open ? {} : { outcome: 'succeeded' }), ...(h.why ? { why: h.why } : {}), ...(t.completed ? { once: true, chat: t.gloopy || '' } : {}) })));
     async function change(b) {
       const S2 = X.SCHED, name = (x) => String(x).slice(HERE.length), run = (f) => Promise.resolve().then(f).then((r) => (r && r.error ? { error: r.error } : { ok: true }), () => ({ error: 'The desktop app did not answer.' }));
       if (!S2) return { error: 'The desktop app did not answer.' };
       if (b.pause) return run(() => S2.setEnabled({ name: name(b.pause), on: false }));
-      if (b.resume) return run(() => S2.setEnabled({ name: name(b.resume), on: true }));
-      if (b.remove) return run(() => S2.remove(name(b.remove)));
+      if (b.resume) { const r = await run(() => S2.setEnabled({ name: name(b.resume), on: true })); if (!r.error) afresh(name(b.resume)); return r; }
+      if (b.remove) { const r = await run(() => S2.remove(name(b.remove))); if (!r.error) failsSet(name(b.remove), null); return r; }
       const o = b.add || b.edit, task = String(o.task || '').trim();
       if (b.add) {
         const words = String(o.name || task).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').slice(0, 6).join('-').slice(0, 40) || 'job', have = new Set(((await Promise.resolve().then(() => S2.list()).catch(() => [])) || []).map((t) => t.name));
@@ -287,7 +319,8 @@
         return run(() => S2.create({ name: n, description: task.slice(0, 300), prompt: task, folder: GH.folder, schedule: schedOf(o), mode: 'auto', gloopy: o.chat }));
       }
       const t = (await tasks()).find((x) => x.name === name(o.id)); if (!t) return { error: 'That schedule is gone.' };
-      return run(() => S2.edit({ name: t.name, description: task.slice(0, 300), prompt: task, folder: GH.folder || t.folder, schedule: schedOf(o) || t.schedule, mode: 'auto', model: t.model, effort: t.effort, gloopy: o.chat }));
+      const r = await run(() => S2.edit({ name: t.name, description: task.slice(0, 300), prompt: task, folder: GH.folder || t.folder, schedule: schedOf(o) || t.schedule, mode: 'auto', model: t.model, effort: t.effort, gloopy: o.chat }));
+      if (!r.error) afresh(t.name); return r;
     }
     /** Gloopy's Schedule page: the cloud's jobs (`srv`, its own way to the server) and the ones on this computer, in one list. */
     async function schedules(path, init, srv) {
@@ -399,6 +432,6 @@
     if (T()) T().on(H);
     const notes = async () => { const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); return r && r.ok ? String((r.files || {})['MEMORY.md'] || '') : null; };
     const notesSave = async (text) => { if (new TextEncoder().encode(text).length > 25000) return { error: 'That is more than your Mates can remember. Take some lines off.' }; const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
-    return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+    return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, began, unanswered, over, runs: (chat) => going.has(chat), settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();

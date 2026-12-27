@@ -45,6 +45,8 @@ import { keepLive, dropLive as dropPageLive, liveFor, livePress } from "./mate-l
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
 import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
 import { cleanAl, jobOver, alertTurn } from "./alert-tell.mjs";
+import { runStart, countOf, tellPaused, pausedNote } from "./mate-task-pause.mjs";
+import { runVerdict, cardVerdict } from "../container/mate-core.mjs";
 import { coderOver } from "./coder-alerts.mjs";
 import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
@@ -360,7 +362,7 @@ import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.
 import { chatTimers } from "./coder-chat-timers.mjs";
 import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules, cloudTasksStopped, openTriggers } from "./coder-schedules.mjs";
 import { hello } from "./gloopy-hello.mjs";
-import { cardHolds, readSchedules, changeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, countRun, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, testText, chatOf, LATE_MS } from "./gloopy-schedules.mjs";
+import { cardHolds, readSchedules, changeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, countRun, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, endRunCounted, testText, chatOf, LATE_MS } from "./gloopy-schedules.mjs";
 import { placePurchase, unplacePurchase, readPurchases, purchasesRoute, servePic } from "./gloopy-purchases.mjs";
 import { walletList, walletStart, walletBack, walletForget, walletFromApp, walletFinish, WALLET_COOKIE } from "./gloopy-wallets.mjs";
 import { findersOn } from "./gloopy-search.mjs";
@@ -2684,7 +2686,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (gloopyPaused) return pausedAnswer(true);
     let g = named(await getJson(bucket, keyOf(uid, GLOOPY_ID, "meta.json"), null));
     if (!isGloopy(g)) { g = newGloopy(); await saveMeta(bucket, uid, g); }
-    g = await expireCard(bucket, uid, GLOOPY_ID, g);
+    g = await expireCard(bucket, uid, GLOOPY_ID, g, Date.now(), { env, user, ctx, rawFetch: deps.fetchFn || fetch });
     // Only whether it waits for the owner (the page's mark on Gloopy's tab, the docs 2026-11-10).
     // (Of all its chats: the first that waits, else the first chat.)
     const chats = await gloopyChats(bucket, uid);
@@ -5342,6 +5344,10 @@ async function startGloopy(g) {
     if (overtaken.write) await dropHeld(bucket, uid, id);
     const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "expired", id: String(overtaken.id || ""), text: "Expired: not answered before Mate's next run. Nothing was done." }].slice(-MAX_EVENTS));
+    // (A sign-in or a robot check nobody answered, whose time was up: a failure of the task that asked, which may pause it: mate-task-pause.mjs.)
+    const was = meta.run && typeof meta.run.id === "string" ? meta.run : null, v = was && Number(overtaken.expires) > 0 && Date.now() > Number(overtaken.expires) ? await countCard(bucket, uid, was, overtaken, user) : null;
+    const { paused } = v ? await endRunCounted(bucket, uid, was.id, "failed", "It was still waiting for you when Mate's next run began.", v) : { paused: null };
+    if (paused) { await tellPaused(env, { uid, chat: id, paused }, { fetchFn: g.rawFetch, ctx: g.ctx }); meta = { ...meta, note: [meta.note, pausedNote(paused)].filter(Boolean).join("\n\n") }; }
   }
   // WHAT HAPPENED TO THE LAST CARD (a step the owner allowed or not, a sign-in, a handoff), the owner having taken over
   // Gloopy's browser meanwhile, and a setting they changed since (changedNote): said to Gloopy just before this message.
@@ -5393,7 +5399,8 @@ async function startGloopy(g) {
   const oldRun = meta.run && typeof meta.run === "object" && typeof meta.run.id === "string" ? meta.run : null;
   const carried = !sched && (body.card === true || (meta.waiting === "question" && !meta.pending)) ? oldRun : null;
   if (oldRun && !carried) await endRun(bucket, uid, oldRun.id, "failed", sched ? "It was still waiting for you when Mate's next run began." : meta.pending ? "Its card closed: you sent a new message instead." : "You sent a new message instead.");
-  const run = sched && sched.id ? { id: sched.id, ...(sched.al ? { al: sched.al } : {}) } : carried;
+  const run = sched && sched.id ? { id: sched.id, ...runStart(sched), ...(sched.al ? { al: sched.al } : {}) } : carried;
+  if (run && (await readSchedules(bucket, uid)).items.some((x) => x.id === run.id && x.every && !x.event)) self.run = true; // (mate-social.mjs could_not_do)
   // THE TOOLS THEY ALLOWED FOR THIS JOB (the Permissions page's Ask, 2026-12-24): one OK holds until the job ends, so through the job's
   // later cards and questions too; their own next message begins another job.
   // (The same job as before its card or question: what was allowed for it holds, and Mate's effort is as it left it.)
@@ -5598,6 +5605,8 @@ async function hookOpen(bucket, host, hook) {
 
 /** Why a run failed, by how its job ended. */
 const RUN_FAILED = Object.freeze({ stopped: "You stopped it.", time: "It ran out of time.", rounds: "It took too many steps.", "no-tool": "The AI gave no answer." });
+/** And when the Mate itself said so (could_not_do). */
+const NOT_DONE = Object.freeze({ blocked: "The website blocked it.", signed_out: "The website signed it out." });
 
 /**
  * GLOOPY'S CHAT AS IT WORKS (owner, 2026-11-09): Coder's state, whose turn's end keeps the chat and Gloopy's notes about
@@ -5607,7 +5616,7 @@ const RUN_FAILED = Object.freeze({ stopped: "You stopped it.", time: "It ran out
 async function gloopyState(g) {
   const { env, bucket, uid, user, id, url, call, post } = g;
   // A card whose time is up (a run the owner did not start) is over; the page reloads the chat to show it.
-  const meta = await expireCard(bucket, uid, id, g.meta);
+  const meta = await expireCard(bucket, uid, id, g.meta, Date.now(), g);
   if (meta !== g.meta) return json({ ok: true, events: [], next: Math.max(0, Number(url.searchParams.get("since")) || 0), running: false, project: meta, reload: true });
   if (url.searchParams.get("seen") === "1") {
     const was = await getJson(bucket, seenKey(uid), null);
@@ -5675,7 +5684,8 @@ async function gloopyState(g) {
     const old = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     const fresh = Array.isArray(all.events) ? all.events.slice() : [];
     // Gloopy's keys' values (2026-11-09) never kept in its chat, as Coder's.
-    if (meta.kind === "gloopy") hideIn(fresh, await hiddenValues(env, bucket, uid, meta).catch(() => []));
+    const hidden = meta.kind === "gloopy" ? await hiddenValues(env, bucket, uid, meta).catch(() => []) : [];
+    if (hidden.length) hideIn(fresh, hidden);
     // A ROUTINE IT SUGGESTED (mate-routines.mjs): its card stays only when it may be offered.
     const offered = s.result.routine && !meta.bg && !meta.group && (await keepRoutine(bucket, uid, id, s.result.routine));
     if (!offered) for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i] && fresh[i].type === "routine") fresh.splice(i, 1);
@@ -5748,7 +5758,9 @@ async function gloopyState(g) {
     const st = s.result.status, waits = st === "done" && !!(want || asked);
     // A run its monitor paused (2026-11-10) did not finish: said so, with why.
     const paused = st === "done" && typeof s.result.paused === "string" && s.result.paused ? "Paused by its monitor: " + s.result.paused.slice(0, 200) : "";
-    if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, paused ? "failed" : st === "done" ? (waits ? "waiting" : "succeeded") : "failed", paused || (st === "done" ? (waits ? "It is waiting for your answer." : "") : RUN_FAILED[st] || String(s.result.summary || "Something went wrong.").slice(0, 200)));
+    let offTask = null;
+    if (meta.run && typeof meta.run.id === "string") offTask = (await endRunCounted(bucket, uid, meta.run.id, paused || (st === "done" && !waits && s.result.notDone) ? "failed" : st === "done" ? (waits ? "waiting" : "succeeded") : "failed", paused || (st === "done" ? (waits ? "It is waiting for your answer." : NOT_DONE[(s.result.notDone || {}).why] || "") : RUN_FAILED[st] || String(s.result.summary || "Something went wrong.").slice(0, 200)), countOf(meta.run, runVerdict(s.result, { waits }), { email: user.email, sites: await readSignins(bucket, uid), values: hidden }))).paused;
+    // (Its task paused by itself after this one, when it was the last of too many failures in a row: told below, once the chat is saved.)
     // (What the message's AI calls used, as Coder's chats keep it: `usage`, 2026-11-15, the owner: "yes pls".)
     // (`leftOn`: the commands it left running, so its next job hears of one its computer lost.)
     const ended = { ...meta, asked: null, marks, notesMark, leftOn: bgListOf(s.result.background), saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, group: waits ? meta.group || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: (meta.group ? answerOf(s.result.summary, fresh).slice(0, TEXT_MAX + 1) : String(s.result.summary || "").slice(0, 4000)) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || s.result.summary) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
@@ -5758,7 +5770,8 @@ async function gloopyState(g) {
     if (meta.run && meta.run.al && !waits && st !== "stopped") await alertOver(g, meta, st === "done" && !paused, paused || (st === "done" ? answerOf(s.result.summary, fresh) : RUN_FAILED[st] || String(s.result.summary || "")));
     // (What its turn said goes into its group, and work it handed over is kept to be sent: mate-groups.mjs. Looked at with the choice as kept here.)
     { const mates = (await readPermissions(bucket, uid)).t_mates !== "deny"; await groupTold(bucket, uid, ended, meta.group, ended.name || "Mate", mates ? s.result : { ...s.result, handOvers: [] }); if (!meta.group && mates && s.result.handOvers) await keepHands(bucket, user, ended, ended.name || "Mate", meta.root || id + ":" + meta.turn, s.result.handOvers, await matesOf(bucket, uid)); }
-    const spoken = await landLines(bucket, uid, id, MAX_EVENTS).catch(() => 0);
+    if (offTask) await tellPaused(env, { uid, chat: id, paused: offTask }, { fetchFn: g.rawFetch, ctx: g.ctx });
+    const spoken = (await landLines(bucket, uid, id, MAX_EVENTS).catch(() => 0)) || !!offTask;
     // (The other Gloopys the owner asked the first one to make: its `new_gloopy` tool.)
     if (id === GLOOPY_ID && Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
       let n = (await gloopyChats(bucket, uid)).length;
@@ -5846,25 +5859,30 @@ const unansweredNote = (p, when) => "(Note from Mate's app, not the owner: your 
  * expire after 30 minutes): a card from a run the owner did not start, once its time is up, is over: marked so in the
  * chat, a request held for it let go, and Gloopy hears of it with the next message. Answers the meta as it now is.
  */
-export async function expireCard(bucket, uid, id, meta, now = Date.now()) {
+export async function expireCard(bucket, uid, id, meta, now = Date.now(), g = null) {
   const p = meta && meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   if (!p || meta.status === "running" || !(Number(p.expires) > 0) || now <= Number(p.expires)) return meta;
-  return closeCard(bucket, uid, id, meta, p, "Expired: not answered within 30 minutes. Nothing was done.", unansweredNote(p, "within 30 minutes"), now, "Its card was not answered within 30 minutes.");
+  return closeCard(bucket, uid, id, meta, p, "Expired: not answered within 30 minutes. Nothing was done.", unansweredNote(p, "within 30 minutes"), now, "Its card was not answered within 30 minutes.", g || {});
 }
 
 /** An alert's job is over: told once, unless it was already. */
 const alertOver = (g, meta, ok, text) => jobOver(g.env, { uid: g.uid, email: g.user.email, side: "mates", chat: g.id, title: meta.name || "Mate", al: meta.run.al, ok, text }, { fetchFn: g.rawFetch, ctx: g.ctx }).catch(() => {});
 /** A card over before it was answered: marked so in the chat, a request held for it let go, Gloopy told with the next message. */
-async function closeCard(bucket, uid, id, meta, p, text, note, now = Date.now(), runWhy = "") {
+async function closeCard(bucket, uid, id, meta, p, text, note, now = Date.now(), runWhy = "", timeUp = null) {
   if (p.write) await dropHeld(bucket, uid, id);
-  if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, "failed", runWhy);
+  // (`timeUp`: nobody answered in time, { env, user, … }. A sign-in or a robot check left so is a failure of its task: mate-task-pause.mjs.)
+  let paused = null;
+  if (meta.run && typeof meta.run.id === "string") paused = (await endRunCounted(bucket, uid, meta.run.id, "failed", runWhy, timeUp ? await countCard(bucket, uid, meta.run, p, timeUp.user) : null, now)).paused;
   const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
   await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: now, type: "expired", id: String(p.id || ""), text }].slice(-MAX_EVENTS));
   const over = (cur) => ({ ...cur, pending: null, waiting: null, run: null, note: [cur.note, note].filter(Boolean).join("\n\n") });
   // (On the chat as it is now, and only while it is still this card that waits.)
   const { value } = await updateJson(bucket, keyOf(uid, id, "meta.json"), (cur) => (cur && cur.pending && cur.pending.id === p.id ? over(cur) : undefined));
+  if (paused && timeUp.env) return (await tellPaused(timeUp.env, { uid, chat: id, paused }, { fetchFn: timeUp.rawFetch, ctx: timeUp.ctx, now })) || value || over(meta);
   return value || over(meta);
 }
+/** What a card that was not answered in time says of the task whose run asked (null: nothing). */
+const countCard = async (bucket, uid, run, card, user) => { const v = cardVerdict(card); return v ? countOf(run, v, { email: (user && user.email) || "", sites: await readSignins(bucket, uid) }) : null; };
 
 /**
  * A CHANGE TO GLOOPY'S CHECKS CLOSES AN OPEN APPROVAL CARD (the docs, 2026-11-10; Grok Bot's "Changing your Auto-review
@@ -5895,7 +5913,7 @@ async function gloopyCard(g, action) {
   if (g.meta.status === "running") return json({ error: "Mate is still working on the last message", ...(body.id ? { answered: true } : {}) }, 409);
   // Its time up (a card from a run the owner did not start): over, and said so.
   const was = g.meta.pending && typeof g.meta.pending === "object" ? g.meta.pending : null;
-  const meta = await expireCard(bucket, uid, id, g.meta);
+  const meta = await expireCard(bucket, uid, id, g.meta, Date.now(), g);
   if (was && !meta.pending && String(was.id || "") === String(body.id || "")) return json({ error: "This card has expired: it waited 30 minutes for you. Nothing was done.", expired: true, project: meta }, 409);
   const p = meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   const kind = { approve: "approval", signin: "signin", handoff: "handoff", card: "card", key: "key" }[action];

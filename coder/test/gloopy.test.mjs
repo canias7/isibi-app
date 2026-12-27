@@ -3964,23 +3964,23 @@ test("GL82 (2026-11-10) each run's history says how it went (Grok Bot's run hist
   const last = async () => { const l = (await S2.readSchedules(bucket, "u1")).log.at(-1); return [l.result, l.outcome, l.why]; };
   // Running: the run is the job's; it ends well: Succeeded.
   let r = await runNow();
-  assert.deepEqual([r.project.run, await last()], [{ id: news.id }, ["test", undefined, undefined]]);
+  assert.deepEqual([r.project.run.id, await last()], [news.id, ["test", undefined, undefined]]);
   await end({});
   assert.deepEqual([await last(), meta().run], [["test", "succeeded", undefined], null]);
   // It ends on a card: waiting for the owner; their answer carries the run on, and it ends well.
   await runNow();
   await end({ approvalRequest: { id: "ap1", step: STEP_ORDER, site: "shop.example" } });
-  assert.deepEqual([await last(), meta().run], [["test", "waiting", "It is waiting for your answer."], { id: news.id }]);
+  assert.deepEqual([await last(), meta().run.id], [["test", "waiting", "It is waiting for your answer."], news.id]);
   await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: "ap1", decision: "deny" }) });
   await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: "Denied: " + STEP_ORDER, card: true }) });
-  assert.deepEqual(meta().run, { id: news.id }, "carried on by the card's answer");
+  assert.equal(meta().run.id, news.id, "carried on by the card's answer");
   await end({});
   assert.deepEqual(await last(), ["test", "succeeded", undefined]);
   // It ends on a question of Gloopy's: waiting; the owner's answer (an ordinary message) carries it on.
   await runNow(); await end({}, [{ type: "question", text: "Which city?", at: Date.now() }]);
   assert.deepEqual([await last(), meta().waiting], [["test", "waiting", "It is waiting for your answer."], "question"]);
   await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: "Lisbon" }) });
-  assert.deepEqual([meta().run, meta().bg], [{ id: news.id }, false], "carried on, and the owner is here now");
+  assert.deepEqual([meta().run.id, meta().bg], [news.id, false], "carried on, and the owner is here now");
   await end({});
   assert.deepEqual(await last(), ["test", "succeeded", undefined]);
   // Stopped, or out of time: Failed, and why.
@@ -4015,7 +4015,7 @@ test("GL82 (2026-11-10) each run's history says how it went (Grok Bot's run hist
   const hook = await addWebhook(bucket, "u1", "me@x.y", { id: "h" + "b".repeat(20), name: "New issues", task: "Sum it up." });
   const c = await handleCoder(new Request("https://gofarther.example/api/coder/gloopy-hook/" + hook.id, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (await hookKey(env, hook.id)) }, body: '{"action":"opened"}' }), env, {}, deps);
   assert.equal(c.status, 200);
-  assert.deepEqual(meta().run, { id: hook.id });
+  assert.equal(meta().run.id, hook.id);
   await end({});
   assert.deepEqual(await last(), ["ran", "succeeded", undefined]);
   // A message of the owner's own is no run; an outcome is only ever one of three.

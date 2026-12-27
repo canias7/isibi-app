@@ -27,7 +27,7 @@ html[data-theme="dark"] { --mts-it: #313131; --mts-card: #222222; --mts-l: #3f3f
 .mts-it { display: block; box-sizing: border-box; width: 100%; margin: 0 0 8px; padding: 9px 8px; border: 0; border-radius: 12px; background: var(--mts-it); text-align: start; scroll-margin: 36px 0; } .mts-body .mts-it { font-size: 12.5px; line-height: 1.35; }
 .mts-it .mts-f { place-items: center start; height: 24px; margin-bottom: 6px; }
 .mts-it b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; overflow-wrap: anywhere; } .mts-it > span:last-child { color: var(--mts-d); }
-.mts-it.is-off { opacity: .42; } @media (hover: hover) { .mts-it:hover { background: var(--mks-ed); } }
+.mts-it.is-off:not(.is-failed) { opacity: .42; } .mts-it.is-failed { background: color-mix(in srgb, var(--mts-it) 42%, transparent); } .mts-it.is-failed > :not(.mts-bad) { opacity: .42; } .mts-it.is-failed > span:not(.mts-f) { color: var(--mts-d); } .mts-it > em.mts-bad { display: block; margin-top: 2px; font-style: normal; font-weight: 600; } @media (hover: hover) { .mts-it:hover { background: var(--mks-ed); } }
 .mts .mts-it:focus-visible { outline-offset: -2px; }
 .mts-week.is-empty .mts-col { min-height: 460px; border-color: transparent; } .mts-week .mts-none, .mts-week .mts-wait { position: absolute; left: 0; right: 0; top: 56%; padding: 0 24px; transform: translateY(-50%); text-align: center; }
 

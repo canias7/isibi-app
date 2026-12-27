@@ -2323,6 +2323,7 @@
         const mins = Math.max(1, Math.round(waitMs / 60000));
         const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks, or set it on the Permissions page.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).') };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
+        if (isGloopyChat(chat) && ghPage) ghPage.unanswered(chat, w);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         lscChanged();
         return on && ltOn(chat) ? localStop(true, STOP_SYSTEM) : ltStopAway(chat);
@@ -2341,8 +2342,11 @@
       const h = t && t.running && (t.history || []).find((x) => x && x.open === true && x.chat), chat = h ? h.chat : '';
       if (!chat || LT_SENDING.has(chat) || LT_ENDING.has(chat) || (S.ltBusy && S.ltBusy.has(chat))) continue;
       const r = await ltCall(chat, 'GET', '/state?project=' + encodeURIComponent(chat) + '&since=0').catch(() => null), st = r && r.body;
+      if (t.gloopy) { await ghLoad(); if (ghHere()) await ghHere().began(chat, { name: t.name, via: h.via, at: h.at }); }
       if (LT.has(chat) || (st && st.running === true)) { watchScheduled({ id: h.id, name: t.name }, chat); continue; }
       if (!st || (r.status !== 200 && !st.notRunning)) continue;
+      const off = t.gloopy && ghPage ? await ghPage.over(chat, st.result || null, false).catch(() => '') : '';
+      if (off) { await localSave(chat, { after: true, events: [{ at: Date.now(), type: 'text', text: off }] }); if (ltCanNotify()) showLocal({ id: chat, title: (((S.projects || []).find((x) => x.id === chat) || {}).gloopy || {}).name || 'Mate', body: off }); }
       await schedOver(chat, st.result ? ltBroke({ evs: st.events || [] }, st.result) : 'It was cut off before it finished', st.result && st.result.skippedAsks);
     }
   }
@@ -14455,6 +14459,7 @@
     S, LT, ENDING: LT_ENDING, GH, call, esc, ltCall, LOCAL: DESKTOP_LOCAL, DESK: DESKTOP_DESK, SCHED: DESKTOP_SCHED, load: ghLoad, ask: storeAsk, reattach: ltReattach, saving: lsPending, readB64, lid: localLid, short: homeShort,
     info: async () => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); return S.local.info || null; },
     signin: async () => DESKTOP_LOCAL.signin(await authPair()).catch(() => null),
+    core: () => import('/mate-core.js'), keep: { get: devGet, set: devSet },
     save: localSave, known: (...ps) => { const ids = new Set(ps.map((x) => x.id)); S.projects = [...ps.map((x) => ({ ...entryOf(x), empty: false })), ...(S.projects || []).filter((x) => !ids.has(x.id))]; },
     end: async (id) => { ltDrop(id); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); },
     gone: (id) => { S.projects = (S.projects || []).filter((x) => x.id !== id); if (S.drafts) delete S.drafts[id]; },
@@ -14530,9 +14535,10 @@
       await DESKTOP_SCHED.started({ id: run.id, chat: id });
       lscChanged();
       const o = { text: run.prompt, nobody: true, sched: String(run.name || '').replace(/-/g, ' ').slice(0, 80) || 'your job' };
+      await ghPage.began(id, run);
       if (!(await ltBgTurn(id, o))) throw new Error(o.why || 'It could not be started on this computer.');
       ghPage.told(id); watchScheduled(run, id);
-    } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); lscChanged(); }
+    } catch (er) { if (ghPage) ghPage.began(id, null); await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); lscChanged(); }
   }
   // SOMETHING A MATE HERE WATCHES HAPPENED (2026-12-25; gloopy-watch.js asks each minute while the app is open): its job, as a due one's.
   async function ghEvent(e) {
@@ -14547,7 +14553,7 @@
   /** The other Gloopys here, told to the first one only: it makes another when asked. */
   const ghOthers = (p) => { const f = ghPage && ghPage.first(); return f && f.id === p.id ? { others: (S.projects || []).filter((x) => x.gloopy && !x.archived).map((x) => x.gloopy.name) } : {}; };
   /** What Gloopy's turn on this computer is given (container/coder-local.mjs gloopyTurn). */
-  const ghTurn = (p, st) => (isGloopyHere(p) ? { gloopy: { ...(st.gloopy && typeof st.gloopy === 'object' ? st.gloopy : {}), ...(p.gloopy && p.gloopy.name ? { self: { name: p.gloopy.name, job: p.gloopy.job || '', ...ghOthers(p), ...(window.gfLocalGroups ? window.gfLocalGroups.selfOf(p, st.gloopy && st.gloopy.permissions) : {}) } } : {}), ...(window.gfHanded ? { coder: true } : {}) }, ownerZone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })() } : {});
+  const ghTurn = (p, st) => (isGloopyHere(p) ? { gloopy: { ...(st.gloopy && typeof st.gloopy === 'object' ? st.gloopy : {}), ...(p.gloopy && p.gloopy.name ? { self: { name: p.gloopy.name, job: p.gloopy.job || '', ...ghOthers(p), ...(window.gfLocalGroups ? window.gfLocalGroups.selfOf(p, st.gloopy && st.gloopy.permissions) : {}), ...(ghPage && ghPage.runs(p.id) ? { run: true } : {}) } } : {}), ...(window.gfHanded ? { coder: true } : {}) }, ownerZone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })() } : {});
   /** A chat whose history is on another computer (or in a newer app): nothing of it can be shown or shared here. */
   const keptAway = (p) => !!(p && p.kept && !localHere(p));
   const livesOnText = (p) => p && p.kept ? (onThisOne(p) ? 'This chat is kept on this computer. Update the desktop app to open it.' : 'This chat is kept on ' + (p.computer || 'another computer') + '. Open it in the desktop app there.') : 'This chat lives on ' + ((p && p.computer) || 'another computer') + '. Open it in the desktop app there to continue.';
@@ -16809,7 +16815,9 @@
     if (on && S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w, { auto: true }), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
     // (A run set to "Skip that step and keep going": what it skipped goes to its History. 2026-12-19.)
-    schedOver(run.id, run.stopping ? '' : ltBroke(run, result), result && result.skippedAsks);
+    // (A Mate that said it couldn't do its job, could_not_do: failed too, with its reason.)
+    const notDone = result && result.notDone && typeof result.notDone === 'object' ? (result.notDone.why === 'blocked' ? 'The website blocked it.' : 'The website signed it out.') : '';
+    schedOver(run.id, run.stopping ? '' : ltBroke(run, result) || notDone, result && result.skippedAsks);
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
     // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
     const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];
@@ -16848,6 +16856,9 @@
     // point the turn is counted from on screen, and was never saved if the turn ended within the next few seconds.)
     { const inAll = new Set(all); for (const e of run.evs) if (e && !inAll.has(e) && !run.done.has(e) && !e.local && !all.some((x) => evKey(x) && evKey(x) === evKey(e))) all.push(e); }
     const evs = all.filter((e) => !run.done.has(e));
+    // (A Mate's repeating job that failed too many times in a row is off now, and says so here: gloopy-here.js over.)
+    const offLine = isGloopyHere(p) && ghPage ? await ghPage.over(run.id, result, !!run.stopping).catch(() => '') : '';
+    if (offLine) { const e = { at: Date.now(), type: 'text', text: offLine }; evs.push(e); if (ltOn(run.id)) { S.events = S.events.concat([e]); draw(true); } lscChanged(); }
     // (Steps a 3-second save already sent with no answer seen go again marked: ltSave, `run.tried`. 2026-12-13.)
     if (run.tried && evs.some((e) => run.tried.has(e))) names.again = true;
     // (Tried again when it fails, and kept with a notice if it still does: localSave. 2026-12-13.)
@@ -16861,7 +16872,8 @@
     // code was in the cloud chats' look only).
     // (A TURN THAT BROKE OFF SAYS SO, 2026-12-22: a runner that died told nothing, and an error or the time limit was told as
     // "Coder finished". Not after your own Stop.)
-    if (!run.stopping && ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) {
+    if (offLine) { if (ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) showLocal({ id: run.id, title: (p.gloopy && p.gloopy.name) || p.name || 'Mate', body: offLine }); }
+    else if (!run.stopping && ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) {
       const name = (saved && (saved.title || saved.name)) || p.title || p.name || 'Local chat', why = ltBroke(run, result), tell = schedTellOf(run.id); // (a task's run: not told of, or only when it breaks and in the person's own case)
       if (tell === 'off' || (tell && !why)) { /* nothing */ }
       else if (p.gloopy && (result || why)) showLocal({ id: run.id, title: why ? name + ' stopped' : name, body: why ? why.replace(/Coder/g, 'Mate') : (saved && saved.last) || 'Done.' });
