@@ -2209,7 +2209,7 @@ export function connectorCaller(via, fetchFn = fetch, { roots = [] } = {}) {
     const ask = opts && opts.ask && typeof opts.ask.elicit === "function" ? opts.ask : null;
     const gave = (e) => ({ text: e && e.name === "TimeoutError" ? "error: the connector did not finish within " + Math.round(CONNECTOR_WAIT_MS / 60000) + " minutes" : "error: Coder's server could not be reached", isError: true });
     let r;
-    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ tool, args, ...(ask ? { ask: true } : {}), ...(folders.length ? { roots: folders } : {}), ...(opts && opts.headers && typeof opts.headers === "object" && Object.keys(opts.headers).length ? { headers: opts.headers } : {}) }), signal: opts && opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(CONNECTOR_WAIT_MS)]) : AbortSignal.timeout(CONNECTOR_WAIT_MS) }); }
+    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ tool, args, ...(opts && opts.free ? { free: true } : {}), ...(opts && opts.server ? { server: opts.server } : {}), ...(ask ? { ask: true } : {}), ...(folders.length ? { roots: folders } : {}), ...(opts && opts.headers && typeof opts.headers === "object" && Object.keys(opts.headers).length ? { headers: opts.headers } : {}) }), signal: opts && opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(CONNECTOR_WAIT_MS)]) : AbortSignal.timeout(CONNECTOR_WAIT_MS) }); }
     catch (e) { return gave(e); }
     let j;
     if (ask && r.ok && /ndjson/i.test(String(r.headers.get("content-type") || ""))) { try { j = await askedCall(r, ask, post); } catch (e) { return gave(e); } }
@@ -2220,8 +2220,8 @@ export function connectorCaller(via, fetchFn = fetch, { roots = [] } = {}) {
     const images = (Array.isArray(j.images) ? j.images : []).filter((x) => x && /^image\/(png|jpeg|gif|webp)$/.test(x.type) && typeof x.data === "string" && /^[A-Za-z0-9+/=]+$/.test(x.data)).slice(0, 5);
     // (The server's own content blocks, for the PostToolUse hooks: mcpBlocks.)
     const content = Array.isArray(j.content) ? j.content.filter((b) => b && typeof b === "object" && typeof b.type === "string").slice(0, 200) : null;
-    const files = content ? filesOf(content) : [];
-    return { text: String(j.text || ""), isError: j.isError === true, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(content ? { content } : {}) };
+    const files = filesOf(content || (Array.isArray(j.fileBlocks) ? j.fileBlocks : []));
+    return { text: String(j.text || ""), isError: j.isError === true, ...(j.perm === "ask" ? { nowAsk: true } : {}), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(content ? { content } : {}) };
   };
 }
 /**
@@ -8132,8 +8132,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const taskSig = (id) => { if (!mcpTasks.has(id)) { const s = { info: null }; s.p = new Promise((res) => { s.res = res; }); mcpTasks.set(id, s); } return mcpTasks.get(id); };
     const taskOk = !offered && !subagent && asHelper !== true && noBg !== true && String(process.env.CODER_DISABLE_BACKGROUND_TASKS || "") !== "1";
     const mcpCall = (c, signal = null) => {
-      const q = asksOf(c);
-      const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}) };
+      const q = asksOf(c), t = mcpByName.get(c.name);
+      // (An account's connector: which one is meant, and whether it runs without asking, so what the person changed since the job began counts at once: coder-mcp.mjs stoppedNow.)
+      const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}), ...(t && t.server ? { server: t.server, ...(t.perm === "allow" && !t.always ? { free: true } : {}) } : {}) };
       if (taskOk) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
       return Object.keys(o).length ? deps.mcp(c.name, c.args || {}, o) : deps.mcp(c.name, c.args || {});
     };
@@ -8174,7 +8175,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const untilStop = async (p) => { let over = false; const w = p.finally(() => { over = true; }), look = (async () => { while (!over) { if (await stopped()) return STOPPED_WAIT; await new Promise((ok) => setTimeout(ok, STOP_POLL_MS)); } return w; })(); return Promise.race([w, look]); };
     const notYet = back ? calls.slice(back.at) : calls;
     // (Gloopy's: all of a round's at once. Coder's go in Claude Code's groups, below.)
-    if (offered && notYet.filter(quiet).length > 1) for (const c of notYet.filter(quiet)) mcpEarly.set(c.id, mcpRun(c));
+    // (Not one with a file of this computer in it: its turn below looks at that first, saved passwords and keys never go. 2026-12-26.)
+    const quietHere = (c) => quiet(c) && !(localGloopy && localFilesIn(c.args || {}, { full: (p) => toolFullPath(deps, p) }).length);
+    if (offered && notYet.filter(quietHere).length > 1) for (const c of notYet.filter(quietHere)) mcpEarly.set(c.id, mcpRun(c));
     // A FILE TOOL'S TARGET, in full (its turn's below, and its group's start): a glob's full pattern names its own folder, as
     // Claude Code's Glob reads one (its getPath, 2.1.325; the owner, 2026-11-14): the folder before the last "/" ahead of its
     // first wildcard, or, with none, the file's own folder; a pattern starting with "~" is no full one: it is searched as it
@@ -12772,6 +12775,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           picsNow = await connectorKept(r, c, t);
           r = { ...r, text: picsNow.text };
         }
+        // (Set to Ask while this job ran: asked about from here on. A helper can't ask.)
+        if (r.nowAsk) { if (asHelper === true) r = { ...r, text: "not done: the owner just set this tool to Ask, and a helper can't ask. Say in your answer what is needed." }; else t.perm = "ask"; }
         const out = scrub(String(r.text || ""));
         emit({ type: "result", id: c.id, code: r.isError ? 1 : 0, output: out.slice(0, 4000) });
         // A LONG ANSWER GOES TO A FILE (Claude Code: MCP text over 50,000 characters is saved to a file to read): the start

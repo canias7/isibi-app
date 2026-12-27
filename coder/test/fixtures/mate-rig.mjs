@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signAsk, TO_WORKER } from "../../src/gloopy-link.mjs";
 import { handleCoder } from "../../src/coder-routes.mjs";
+import { handleEnvApi, ENV_PATH } from "../../src/coder-envapi.mjs";
 import { createApp } from "../../container/server.mjs";
 import { makePool } from "../../host/pool.mjs";
 import { memoryStore } from "../../host/store.mjs";
@@ -36,15 +37,17 @@ export function bucketOf() {
 let fresh = 0;
 const madeBy = async () => (fresh ? (await import("../../container/server.mjs?again=" + fresh)).createApp : createApp);
 export const LINKED = (url) => ({ GLOOPY_ON: "on", GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, GLOOPY_USERS: "me@x.y, two@x.y" });
-export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
+// (`home`: each computer has a home folder of its own, for what is kept there: a skill's files.)
+export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" }, home = false } = {}) {
   const r = { seen: [], gates: [], lost: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [] };
   const machines = new Map(), on = new Set();
   const machine = async (name) => {
     if (machines.has(name)) return machines.get(name);
-    const t = () => mkdtempSync(join(tmpdir(), "glc-")), dirs = { root: t(), gitRoot: t(), memRoot: t(), bgRoot: t() };
+    const t = () => mkdtempSync(join(tmpdir(), "glc-")), dirs = { root: t(), gitRoot: t(), memRoot: t(), bgRoot: t() }, own = home ? t() : "";
     // (What its service asks of the Worker, files, the Vault and copies, goes to this one: never out to the internet. 2026-12-25.)
-    const toWorker = async (u, o) => handleCoder(new Request(String(u), { ...o, body: o && o.body ? await new Response(o.body).arrayBuffer() : undefined }), r.env, {}, r.deps);
-    const app = (make) => make({ ...dirs, filesFetch: toWorker, vaultFetch: toWorker, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
+    // (A job's own calls go where worker.js sends them: that is where a skill's files come from. 2026-12-26.)
+    const toWorker = async (u, o) => { const q = new Request(String(u), { ...o, body: o && o.body ? await new Response(o.body).arrayBuffer() : undefined }); return new URL(q.url).pathname === ENV_PATH ? handleEnvApi(q, r.env) : handleCoder(q, r.env, {}, r.deps); };
+    const app = (make) => make({ ...dirs, ...(own ? { home: own } : {}), filesFetch: toWorker, vaultFetch: toWorker, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
     const m = { app: app(await madeBy()), off: false, async again() { fresh++; m.app = app(await madeBy()); } }, srv = http.createServer((q, s) => (m.off ? q.socket.destroy() : m.app(q, s)));
     await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
     machines.set(name, { srv, m, url: "http://127.0.0.1:" + srv.address().port });

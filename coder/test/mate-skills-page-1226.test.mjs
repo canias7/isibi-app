@@ -148,7 +148,7 @@ T("MS22 pressed fast: a file closed and the pencil at once, saved and Back at on
 });
 T("MS23 Connectors, + Add: its menu opens under the button and is whole on the screen, on a computer and in a narrow window (a phone has no menu: MS24)", async () => {
   for (const phone of [false, true]) {
-    const x = await open(), { p } = x; if (phone) await p.setViewportSize({ width: 420, height: 700 }); await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add"); await p.waitForSelector("#gfGloopyApp .cx-addmenu");
+    const x = await open(), { p } = x; if (phone) await p.setViewportSize({ width: 780, height: 600 }); await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add"); await p.waitForSelector("#gfGloopyApp .cx-addmenu");
     const m = await p.$eval("#gfGloopyApp .cx-addmenu", (e) => { const r = e.getBoundingClientRect(), b = document.querySelector("#gfGloopyApp .cx-add").getBoundingClientRect(); return [r.top >= b.bottom, r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight]; });
     assert.deepEqual(m, [true, true, true, true], phone ? "narrow" : "computer"); await fine(x);
   }

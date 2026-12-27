@@ -19,7 +19,7 @@ import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText
 import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, rulesOfPage, wholeOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
-import { readConnectors, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
+import { connectorsNow, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
 
@@ -340,7 +340,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   if (!a.user) return err("not_granted", "Sign in to use this page's connectors.", 403);
   if (asOwner && !a.role) return err("not_granted", "Sign in with an account this page is shared with to use its connectors.", 403);
   const whose = asOwner ? a.f.uid : a.user.id;
-  const c = (await readConnectors(bucket, whose)).find((x) => sameConnector(x.name, s.server) && !x.disabled);
+  const c = (await connectorsNow(bucket, whose)).find((x) => sameConnector(x.name, s.server) && !x.disabled);
   if (!c) return asOwner ? err("server_not_connected", "The page owner's " + s.server + " connector is not connected.", 404) : err("server_not_connected", "This page uses the " + s.server + " connector, which your account hasn't connected. Connect it in Connectors, then reload the page.", 404);
   const t = (c.tools || []).find((x) => x.name === args.tool);
   if (!t) return err("tool_not_found", "That connector has no tool " + String(args.tool).slice(0, 60) + ".", 404);

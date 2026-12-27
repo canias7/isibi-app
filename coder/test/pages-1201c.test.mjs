@@ -54,6 +54,8 @@ test("C1 by default each viewer uses their own connectors, is asked before the p
   let r = await mcp(BO, "call", { server: "Linear", tool: "list_issues" });
   assert.equal(r.data.code, "server_not_connected");
   assert.match(r.data.error, /uses the Linear connector, which your account hasn't connected\. Connect it in Connectors, then reload the page\./);
+  // (Connected in the Mates alone, 2026-12-26: a page of Coder's doesn't reach it, a viewer's or its owner's.)
+  await fx.bucket.put("connectors/u2/mates.json", JSON.stringify(LINEAR("u2"))); assert.equal((await mcp(BO, "call", { server: "Linear", tool: "list_issues" })).data.code, "server_not_connected"); assert.deepEqual(ran, []);
   await fx.bucket.put("connectors/u2.json", JSON.stringify(LINEAR("u2")));
   r = await mcp(BO, "call", { server: "Linear", tool: "list_issues" });
   assert.equal(r.data.code, "needs_approval", "asked before the page's first connector call");
@@ -103,6 +105,9 @@ test("C3 live sharing: the owner's switch in the share box; on, the calls run th
   assert.equal((await mcp(BO, "call")).status, 200);
   assert.deepEqual(ran, ["u1"]);
   assert.equal((await mcp(BO, "list")).data.runsAs, "owner");
+  // (What the owner does to the Mates' connectors is nothing to it; what they do to Coder's counts at once. 2026-12-26.)
+  const { writeConnectorSettings } = await import("../src/coder-mcp.mjs"), all = (v, side) => writeConnectorSettings(fx.bucket, "u1", { allOff: v }, side);
+  await all(true, "mates"); assert.equal((await mcp(BO, "call")).status, 200); await all(true, "coder"); assert.equal((await mcp(BO, "call")).data.code, "server_not_connected"); await all(false, "coder"); ran.length = 1;
   // Off again: back to each viewer's own.
   await call(fx, ANA, "page-share/" + fx.link, { method: "POST", body: { liveShare: false } });
   assert.equal((await mcp(BO, "call")).data.code, "server_not_connected");

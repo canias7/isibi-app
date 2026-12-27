@@ -1195,6 +1195,7 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 - **Kept** in `coder/<uid>/mate-skills.json`, changed with a conditional write. Uses are in `mate-skills-used.json`, apart, so counting never
   gets in an edit's way. A file's bytes are in `mate-skill-files/<file>` and never change. A file uploaded and in no skill yet has a mark in
   `mate-skill-staged/`; it can be saved in a skill for a day, and is deleted the next time the list is read or a file is uploaded after that.
+  A hundred can wait. Room is looked at again once a file's mark is there and before its bytes are, so files that come at the same moment keep to it too.
   It all goes with the account, or with a deleted team's places.
 - **Limits** (`src/mate-skill-read.mjs`): name 60 characters, any language, one of each whatever its capitals; when to use it 250;
   instructions 20,000; 100 skills; 20 files in a skill, 10 MB each, 25 MB together; file names 120. Over one, the answer names it; nothing is cut.
@@ -1219,13 +1220,19 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 - **When an answer is lost:** a write of the list that fails is looked at again before its files are touched, so a skill never loses them. The same
   new skill sent again within ten minutes is the one already saved. A `SKILL.md` whose settings are over 16,000 characters is taken as an
   ordinary file.
-- Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-skills-down-1226`, `mate-share-1225` (SH1b).
+- **On the page** (`public/mate-skills.js`): the search is the Pages one's (`foldText` in `coder.js`): capitals, accents and kinds of quotes don't
+  count. An answer is waited for 30 seconds, a change 60 (`WAIT`), a file with no limit; then it says so, and a change can be sent again. A
+  Marketplace skill added or deleted in another window is so here once it is opened. When a phone's keyboard leaves under 300 px, all of the
+  box scrolls (`is-low`).
+- Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-skills-down-1226`, `mate-share-1225` (SH1b); the page: `mate-skills-page-1226`,
+  `-steps-`, `-leave-`, `-real-` and, at its limits, `mate-skills-limits-1226`.
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
 page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
 tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
-Mate's Plugins page. Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
+Mate's Plugins page. What changes while a job runs counts at its next call, for Mate and Coder (`stoppedNow` in `src/coder-mcp.mjs`, 2026-12-26): all connectors
+off, one off (by the person, the team, or in the chat), a tool off or on Never is refused; one set to Ask is asked about first; a card answered late is looked at the same way (`cx-use-1226`). Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
 nothing. When the check gives no answer twice, `plainLook` (`gloopy-check.mjs`) finds the kind by the words on the button, form and page: a row
 on Ask or Never still holds (`mate-perms-1224` MP12, MP13). To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
 the old one stays beside it (`before`) and is tried once if the new one fails to sign in. Only what a person alone can do (a CAPTCHA, a

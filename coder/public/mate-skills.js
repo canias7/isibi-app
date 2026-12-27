@@ -1,7 +1,7 @@
 // MATES' SKILLS (2026-12-26): the Plugins page as it is for Mates. A small switch in the top bar, Skills or Connectors; under Skills, Yours
 // and the Marketplace. Coder's Plugins page is its own (coder-plugins.js hub, which hands Mates' over to this file).
 //
-//   MateSkills.hub({ X, tab, note })   opens it; X is what the page gives coder-plugins.js: call(path, init) and mateConnectors (mate-connectors.js)
+//   MateSkills.hub({ X, tab, note })   opens it; X is what the page gives coder-plugins.js: call(path, init), fold(words) and mateConnectors (mate-connectors.js)
 //
 // The server's side is /mate-skills. A skill is a name, when to use it, instructions and files; the texts are shown as they were typed,
 // never as a page. The browser's and the phone's Back go one step at a time: a pop-up, editing, the opened skill, the list, out. Each step
@@ -16,6 +16,8 @@
     shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     sheet: '<path d="M6 3h8l5 5v13H6zM9 12h7v6H9zM12.5 12v6M9 15h7"/>', code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>', doc: '<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h4"/>', note: '<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>', pic: '<path d="M4 5h16v14H4zM4 16l4.5-4.5L13 16l2.5-2.5L20 18"/><circle cx="15.5" cy="9" r="1.2"/>',
   };
+  // How long an answer is waited for before the page says that none came (a file on its way has no such limit).
+  const WAIT = { read: 30000, change: 60000 };
   // The most there can be, as the server has it.
   const MAX = { name: 60, when: 250, text: 20000, skills: 100, files: 20, file: 10 * 1048576, all: 25 * 1048576, fname: 120 };
   const SORTS = {
@@ -24,19 +26,21 @@
   };
   const KEPT = 'gf_mate_skills_sort', GF = 'Go Farther';
   const REVIEW = 'Go Farther reviews every skill for safety and security, but can’t guarantee it will work as intended.';
-  const num = (n) => Number(n) || 0, by = (f) => (a, b) => num(b[f]) - num(a[f]), name = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true });
+  const num = (n) => Number(n) || 0, by = (f) => (a, b) => num(b[f]) - num(a[f]), name = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true }), tie = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const then = (...l) => (a, b) => { for (const f of l) { const n = f(a, b); if (n) return n; } return 0; }, first = (t) => (a, b) => (t(b) ? 1 : 0) - (t(a) ? 1 : 0);
   const ORDER = {
     yours: { new: then(by('at'), name), old: then((a, b) => num(a.at) - num(b.at), name), az: then(name, by('at')), za: then((a, b) => name(b, a), by('at')), used: then(by('usedAt'), by('at'), name), most: then(by('uses'), by('at'), name), on: then(first((s) => s.on), by('at'), name), mine: then(first((s) => s.mine), by('at'), name) },
     market: { pop: then(by('adds'), name), trend: then(by('week'), by('adds'), name), new: then(by('at'), name), upd: then(by('updatedAt'), name), az: name, za: (a, b) => name(b, a), gf: then(first((m) => m.by === GF), by('adds'), name) },
   };
   const phone = () => !!(window.gfPhoneUI && window.gfPhoneUI.on());
-  const long = (t) => [...String(t || '')].length, com = (n) => Number(n).toLocaleString('en-US');
+  const long = (t) => [...String(t || '')].length, nfc = (t) => String(t || '').normalize('NFC'), com = (n) => Number(n).toLocaleString('en-US');
   const why = (r, or) => (r && r.status === 401 ? 'You are not signed in to this account any more. Copy what you want to keep before you leave.' : r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Coder (?=could not be reached)/, 'Mate ')) || or || 'That did not work. Try again.';
   const mb = (n) => (n < 1024 ? num(n) + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (Math.ceil(n / 104857.6) / 10) + ' MB');
   const quoted = (t) => '“\u2068' + t + '\u2069”'; // (kept apart from the sentence, whichever way it is written)
 
   // ── FILES ── what a file is called and drawn as
+  /** A text file's words, whichever way the computer that wrote it saved them, as the server reads a SKILL.md. `cut`: only its beginning. */
+  const wordsOf = (buf, cut) => { const b = new Uint8Array(buf), as = (e, fatal) => new TextDecoder(e, { fatal: !!fatal }).decode(b, { stream: !!cut }); if (b[0] === 0xff && b[1] === 0xfe) return as('utf-16le'); if (b[0] === 0xfe && b[1] === 0xff) return as('utf-16be'); try { return as('utf-8', true); } catch (e) { return as('windows-1252'); } };
   const ext = (n) => (/\.([A-Za-z0-9]{1,8})$/.exec(String(n || '')) || [])[1] || '';
   const guess = (n) => { const e = ext(n).toLowerCase(); return /^(xlsx?|csv|ods|tsv)$/.test(e) ? 'Excel' : /^(py|js|mjs|ts|sh|rb|ps1|php|pl|r|sql)$/.test(e) ? 'Script' : e === 'pdf' ? 'PDF' : /^docx?$/.test(e) ? 'Word' : /^(txt|md)$/.test(e) ? 'Text' : /^(png|jpe?g|gif|webp|svg|heic|bmp)$/.test(e) ? 'Picture' : /^(zip|gz|tar|7z|rar)$/.test(e) ? 'Zip' : 'File'; };
   const kindOf = (f) => f.kind || guess(f.name);
@@ -49,7 +53,9 @@
     const from = D.activeElement, v = D.createElement('div'); v.className = 'mks-veil ' + cls;
     v.innerHTML = '<div class="mks-box" role="' + (o.role || 'dialog') + '" aria-modal="true" aria-label="' + esc(label) + '" tabindex="-1">' + html + '</div>';
     const box = v.firstChild, L = { box }, W = window.visualViewport;
-    const fit = () => { if (!W) return; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px'); };
+    const fit = () => { if (!W) return; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px');
+      // (A phone turned round with its keyboard up leaves so little that all of the box scrolls, not only what is between its title and its buttons.)
+      v.classList.toggle('is-low', W.height < 300); const a = D.activeElement; if (!box.contains(a) || !a.matches('input, textarea')) return; const r = a.getBoundingClientRect(); if (r.top > W.height - 60 || r.bottom < 60) a.scrollIntoView({ block: 'nearest' }); };
     const key = (e) => {
       if (open[open.length - 1] !== L || e.isComposing) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return o.esc(); }
@@ -76,7 +82,7 @@
   function toast(t, no) { D.querySelectorAll('.mks-toast').forEach((x) => x.remove()); const e = D.createElement('div'); e.className = 'mks-toast'; e.setAttribute('role', 'status'); D.body.append(e); e.innerHTML = (no ? '' : svg(I.ok, 17, 2.2)) + '<span>' + esc(t) + '</span>'; clearTimeout(toastT); toastT = setTimeout(() => e.remove(), no ? 5000 : 2000); }
 
   function hub({ X, tab, note }) {
-    const P = window.CoderPage, call = (p, i) => X.call('/mate-skills' + p, i), at1 = (id, market) => '/' + (market ? 'market/' : '') + encodeURIComponent(id);
+    const P = window.CoderPage, call = (p, i) => X.call('/mate-skills' + p, i && (i.raw || i.file) ? i : { limit: i ? WAIT.change : WAIT.read, ...i }), at1 = (id, market) => '/' + (market ? 'market/' : '') + encodeURIComponent(id);
     let cx = null, kept = {}; try { kept = JSON.parse(localStorage.getItem(KEPT) || '{}') || {}; } catch (e) { /* none */ }
     const sortOf = (t) => (Object.prototype.hasOwnProperty.call(ORDER[t], kept[t]) ? kept[t] : SORTS[t][0][0]);
     // (`at`: the opened skill, { id, market, s, err }; `edit`: what is typed in it; `fresh`: the one just made, first in the list whatever the order.)
@@ -167,11 +173,12 @@
     arrow.onclick = () => { if (!((V.at || (V.top === 'connectors' && cx && cx.at()) || phone()) && cur.step())) P.close(); };
 
     // ── READING ──
-    async function load() {
-      V.err = ''; if (V.top === 'skills' && !V.at) draw();
+    async function load(quiet) { // (`quiet`: again, behind what shows; one that fails leaves the list as it is)
+      if (!quiet) { V.err = ''; if (V.top === 'skills' && !V.at) draw(); }
       let n, r; do { n = V.n; r = await call(''); if (!alive()) return; } while (V.n !== n && r && r.status === 200); // (something was saved meanwhile: that answer is an old one)
-      if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.skills)) V.err = why(r, 'Your skills could not be loaded.');
-      else { V.skills = r.data.skills; V.market = Array.isArray(r.data.market) ? r.data.market : []; order(); }
+      if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.skills)) { if (quiet) return; V.err = why(r, 'Your skills could not be loaded.'); }
+      // (A switch that is on its way keeps its row, and what was pressed.)
+      else { V.err = ''; V.skills = r.data.skills.map((x) => { const o = V.busy.has('on:' + x.id) && find(x.id); return o ? Object.assign(o, x, { on: o.on }) : x; }); V.market = Array.isArray(r.data.market) ? r.data.market : []; order(); }
       if (V.top === 'skills' && !V.at) { if ($('.mks-rows')) fill(); else draw(); }
     }
     /** The list's rows again, when the list shows; what is typed over them stays. */
@@ -179,7 +186,7 @@
     /** One that was deleted, here or somewhere else. */
     function gone(id, market) { if (market) { V.market = V.market.filter((x) => x.id !== id); return; } const s = find(id), m = s && s.from && find(s.from, true); if (m) m.added = false; if (V.skills) V.skills = V.skills.filter((x) => x.id !== id); }
     /** The order is made when the list is asked for, so a switch does not move its row away from the finger. */
-    function order() { if (!V.skills) return; V.skills.sort(ORDER.yours[sortOf('yours')]); V.market.sort(ORDER.market[sortOf('market')]); const i = V.fresh ? V.skills.findIndex((s) => s.id === V.fresh) : -1; if (i > 0) V.skills.unshift(...V.skills.splice(i, 1)); }
+    function order() { if (!V.skills) return; V.skills.sort(then(ORDER.yours[sortOf('yours')], tie)); V.market.sort(then(ORDER.market[sortOf('market')], tie)); const i = V.fresh ? V.skills.findIndex((s) => s.id === V.fresh) : -1; if (i > 0) V.skills.unshift(...V.skills.splice(i, 1)); }
     const find = (id, market) => (market ? V.market : V.skills || []).find((x) => x.id === id);
     const full = () => ((V.skills || []).filter((s) => !s.team).length >= MAX.skills ? 'You have ' + MAX.skills + ' skills, the most there can be. Delete one to make room.' : '');
 
@@ -189,10 +196,10 @@
     const onOff = (s) => '<button type="button" role="switch" class="mks-sw" data-mks="on" data-id="' + esc(s.id) + '" aria-checked="' + !!s.on + '" aria-label="' + esc(s.name) + '"><span aria-hidden="true">' + (s.on ? 'On' : 'Off') + '</span></button>';
     const row = (s, m) => '<div class="mks-row' + (!m && !s.on ? ' is-off' : '') + '" role="listitem" data-row="' + esc(s.id) + '"><button type="button" class="mks-n" data-mks="open" data-id="' + esc(s.id) + '"><span class="mks-ic">' + svg(I.book, 18) + '</span><span class="mks-t"><b dir="auto">' + esc(s.name) + '</b>' + byOf(s) + '</span></button>' + (m ? addHTML(s) : onOff(s)) + '</div>';
     function rows() {
-      const m = V.tab === 'market', words = V.q[V.tab].trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const m = V.tab === 'market', words = X.fold(V.q[V.tab]).split(/\s+/).filter(Boolean);
       if (V.err) return '<div class="mks-none" role="alert"><p>' + esc(V.err) + '</p><button type="button" class="mks-b" data-mks="again">Try again</button></div>';
       if (!V.skills) return '<p class="mks-none" role="status">Loading…</p>';
-      const l = (m ? V.market : V.skills).filter((s) => { const t = [s.name, s.by, s.when].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
+      const l = (m ? V.market : V.skills).filter((s) => { const t = X.fold([s.name, s.by, s.when].join('\n')); return words.every((w) => t.includes(w)); });
       if (l.length) return '<div role="list" aria-label="' + (m ? 'Marketplace' : 'Your skills') + '">' + l.map((s) => row(s, m)).join('') + '</div>';
       if (words.length && (m || V.skills.length)) return '<p class="mks-none" role="status">Nothing found for ' + esc(quoted(V.q[V.tab].trim())) + '.</p>';
       return m ? '<p class="mks-none" role="status">There is nothing in the Marketplace yet.</p>' : '<div class="mks-none"><p><b>No skills yet</b></p><p>A skill tells your Mates how you want something done.</p><button type="button" class="mks-b" data-mks="market">See the Marketplace</button></div>';
@@ -206,10 +213,12 @@
         '<div class="mks-sort"><button type="button" class="mks-sb" data-mks="menu" aria-haspopup="menu" aria-expanded="' + V.menu + '" aria-label="Sort by: ' + s[1] + '">' + svg(I.sort, 17) + '<span>' + s[1] + '</span>' + (s[2] ? '<span class="mks-short">' + s[2] + '</span>' : '') + '</button>' + (V.menu ? menuHTML() : '') + '</div></div>' +
         '<p class="mks-err" role="alert"' + (V.say ? '>' + esc(V.say) : ' hidden>') + '</p><div class="mks-rows" aria-busy="' + (!V.skills && !V.err) + '">' + rows() + '</div>';
     }
-    const drawRows = () => { const r = $('.mks-rows'); if (r) r.innerHTML = rows(); };
+    /** The rows again; the keyboard stays on the button it was on, or goes to the tab when that row is gone. */
+    const drawRows = () => { const r = $('.mks-rows'); if (!r) return; const f = r.contains(D.activeElement) && D.activeElement, was = f && f.dataset.id; r.innerHTML = rows(); if (was) (r.querySelector('[data-mks="' + f.dataset.mks + '"][data-id="' + CSS.escape(was) + '"]') || $('.mks-tabs [aria-selected="true"]')).focus({ preventScroll: true }); };
     const say = (t) => { V.say = t || ''; const p = $('.mks-err'); if (p) { p.textContent = V.say; p.hidden = !V.say; if (V.say) p.scrollIntoView({ block: 'center' }); } };
     function shutMenu(back) { if (!V.menu) return; V.menu = false; const s = $('.mks-sort'); if (!s) return; const m = s.querySelector('.mks-menu'), b = s.querySelector('.mks-sb'); if (m) m.remove(); b.setAttribute('aria-expanded', 'false'); if (back) b.focus(); }
-    function showMenu() { V.menu = true; const s = $('.mks-sort'); s.insertAdjacentHTML('beforeend', menuHTML()); s.querySelector('.mks-sb').setAttribute('aria-expanded', 'true'); const m = s.querySelector('.mks-menu'), foot = [...D.querySelectorAll('.gf-rail')].find((x) => phone() && x.getClientRects().length); m.style.maxHeight = Math.max(110, (foot ? foot.getBoundingClientRect().top : window.innerHeight) - m.getBoundingClientRect().top - 10) + 'px'; s.querySelector('[aria-checked="true"]').focus(); }
+    function showMenu() { V.menu = true; const s = $('.mks-sort'); s.insertAdjacentHTML('beforeend', menuHTML()); s.querySelector('.mks-sb').setAttribute('aria-expanded', 'true'); const m = s.querySelector('.mks-menu'), foot = [...D.querySelectorAll('.gf-rail')].find((x) => phone() && x.getClientRects().length); const end = foot ? foot.getBoundingClientRect().top : window.innerHeight, room = end - m.getBoundingClientRect().top - 10, h = Math.max(room, Math.min(m.scrollHeight, 150, end - 18));
+      m.style.maxHeight = h + 'px'; if (h > room) m.style.marginTop = room - h + 'px'; /* (no room under the button: over it) */ s.querySelector('[aria-checked="true"]').focus(); }
     function pick(v) { kept = { ...kept, [V.tab]: v }; try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch (e) { /* none */ } V.fresh = ''; V.menu = false; order(); draw(); $('.mks-sb').focus(); }
     /** A switch follows the last press; one pressed while the press before is on its way is sent after it. */
     async function flip(id) {
@@ -243,8 +252,10 @@
     const pencil = () => { const b = $('[data-mks="edit"]'); if (b) b.focus({ preventScroll: true }); };
     function show(id, market) { const A = V.at = { id, market: !!market, s: null, err: '' }; V.say = ''; draw(); cur.page.scrollTop = 0; head(); return read(A); }
     async function read(A) {
-      const k0 = 'on:' + A.id, turned = V.busy.has(k0); A.err = ''; const r = await call(at1(A.id, A.market)); if (!alive() || V.at !== A || V.edit) return;
-      if (r && r.status === 200 && r.data && r.data.skill) { A.s = r.data.skill; const s = !A.market && find(A.id); if (s) { const { text, files, on, ...rest } = A.s; Object.assign(s, rest, turned || V.busy.has(k0) ? {} : { on },  Array.isArray(files) ? { files: files.length } : {}); } }
+      const k0 = 'on:' + A.id, turned = V.busy.has(k0), n0 = V.n; A.err = ''; const r = await call(at1(A.id, A.market)); if (!alive() || V.at !== A || V.edit) return;
+      if (r && r.status === 200 && r.data && r.data.skill) { A.s = r.data.skill; const s = !A.market && find(A.id); if (s) { const { text, files, on, ...rest } = A.s; Object.assign(s, rest, turned || V.busy.has(k0) ? {} : { on },  Array.isArray(files) ? { files: files.length } : {}); }
+        // (Added or deleted in another window since the list was read: so here too.)
+        const m = A.market && V.skills && V.n === n0 && !V.busy.has('add:' + A.id) && find(A.id, true); if (m && !!A.s.added !== V.skills.some((x) => x.from === A.id)) { m.added = !!A.s.added; load(true); } }
       else if (!(A.s && typeof A.s.text === 'string') || (r && r.status === 404)) { if (r && r.status === 404) { A.s = { ...(A.s || find(A.id, A.market)), text: null }; gone(A.id, A.market); } A.err = why(r, r && r.status === 404 ? 'This skill was deleted.' : 'This skill could not be opened.'); } else return;
       const f = D.activeElement, k = f && page.contains(f) ? f.dataset.mks || (f.tagName === 'H1' ? 'h1' : '') : ''; draw(); if (k === 'h1') head(); else if (k) { const b = $('[data-mks="' + k + '"]'); if (b) b.focus({ preventScroll: true }); }
     }
@@ -271,24 +282,27 @@
       L.file = f.id; const view = L.box.querySelector('.mks-view'), err = L.box.querySelector('.mks-err'), get = L.box.querySelector('[data-get]'); L.box.querySelector('[data-x]').onclick = shut; get.focus();
       let blob = null, on = null; const bytes = () => (blob ? Promise.resolve(blob) : (on = on || call(at1(A.id, A.market) + '/files/' + encodeURIComponent(f.id), { file: f.name }).then((r) => { on = null; if (r && r.blob) return (blob = r.blob); throw new Error(why(r, 'This file could not be opened.')); })));
       const url = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error('This file could not be saved.')); r.readAsDataURL(b); });
-      get.onclick = async () => { if (get.disabled) return; get.disabled = true; err.hidden = true; try { const a = D.createElement('a'); a.href = await url(await bytes()); a.download = f.name; D.body.append(a); a.click(); a.remove(); } catch (x) { err.textContent = x.message; err.hidden = false; } get.disabled = false; };
+      get.onclick = async () => { if (get.disabled) return; get.disabled = true; err.hidden = true; try { const a = D.createElement('a'); a.href = await url(await bytes()); if (look && !drawn) show(); a.download = f.name; D.body.append(a); a.click(); a.remove(); } catch (x) { err.textContent = x.message; err.hidden = false; } get.disabled = false; };
       if (!look) return;
-      try {
-        const b = await bytes(); if (seen !== L) return;
+      // (One that could not be shown is shown after all once it came for Download.)
+      let drawn = false; const show = async () => { try {
+        const b = await bytes(); if (seen !== L || drawn) return; drawn = true;
         if (pic) { const i = new Image(); i.alt = f.name; i.onerror = () => { view.innerHTML = '<p class="mks-none">This picture can’t be shown here. Download it to open it.</p>'; }; i.src = await url(new Blob([b], { type: 'image/' + (e === 'jpg' ? 'jpeg' : e) })); view.replaceChildren(i); }
-        else { const p = D.createElement('pre'); p.dir = 'auto'; p.textContent = await b.slice(0, 400000).text(); view.replaceChildren(p); if (b.size > 400000) view.insertAdjacentHTML('beforeend', '<p class="mks-none">Only the beginning is shown. Download it to see all of it.</p>'); }
-      } catch (x) { if (seen === L) view.innerHTML = '<p class="mks-none" role="alert">' + esc(x.message) + '</p>'; }
+        else { const p = D.createElement('pre'); p.dir = 'auto'; p.textContent = wordsOf(await b.slice(0, 400000).arrayBuffer(), b.size > 400000); view.replaceChildren(p); if (b.size > 400000) view.insertAdjacentHTML('beforeend', '<p class="mks-none">Only the beginning is shown. Download it to see all of it.</p>'); }
+      } catch (x) { if (seen === L) view.innerHTML = '<p class="mks-none" role="alert">' + esc(x.message) + '</p>'; } }; await show();
     }
 
     // ── WRITING ONE ── the same boxes in the page itself (the pencil) and in New skill's window
     const FIELDS = [['name', 'Name', 'Budget check', MAX.name, 'The name'], ['when', 'When to use it', 'When I ask where my money goes', MAX.when, '“When to use it”'], ['text', 'Instructions', 'What your Mate should do', MAX.text, 'The instructions']];
     const boxes = (v, ph) => FIELDS.map(([k, n, eg, max]) => '<div class="mks-fd"><label for="mks-' + k + '">' + n + '</label>' + (k === 'name' ? '<input type="text" autocomplete="off" value="' + esc(v.name) + '"' : '<textarea rows="1"') + ' id="mks-' + k + '" dir="auto" data-f="' + k + '" data-max="' + max + '"' + (ph ? ' placeholder="' + eg + '"' : '') + ' aria-describedby="mks-c-' + k + '">' + (k === 'name' ? '' : '\n' + esc(v[k]) + '</textarea>') + '<small class="mks-c" id="mks-c-' + k + '" hidden></small></div>').join('');
     const grow = (e) => { if (e.tagName !== 'TEXTAREA') return; const p = cur.page.scrollTop, f = e.closest('.mks-form'), q = f.scrollTop; e.style.height = 'auto'; e.style.height = e.scrollHeight + (e.offsetHeight - e.clientHeight) + 'px'; cur.page.scrollTop = p; f.scrollTop = q; };
-    const count = (e) => { const n = long(e.value), max = Number(e.dataset.max), c = e.parentNode.querySelector('.mks-c'), over = n - max; c.hidden = n < max * 0.9; c.classList.toggle('is-bad', over > 0); c.textContent = over > 0 ? com(over) + ' over the limit of ' + com(max) : com(n) + ' of ' + com(max); if (over > 0) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); };
+    // (A name is kept with each letter and its accent as one, so it is counted so.)
+    const size = (k, t) => long(k === 'name' ? nfc(t) : t);
+    const count = (e) => { const n = size(e.dataset.f, e.value), max = Number(e.dataset.max), c = e.parentNode.querySelector('.mks-c'), over = n - max; c.hidden = n < max * 0.9; c.classList.toggle('is-bad', over > 0); c.textContent = over > 0 ? com(over) + ' over the limit of ' + com(max) : com(n) + ' of ' + com(max); if (over > 0) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); };
     /** What stops it from being saved: [the box, why], or null. */
     function bad(v, files) {
       if (!v.name.trim()) return ['name', 'Give it a name.'];
-      for (const [k, , , max, n] of FIELDS) { const l = long(v[k].trim()); if (l > max) return [k, n + ' can be up to ' + com(max) + ' characters. ' + (k === 'text' ? 'These have ' : 'This has ') + com(l) + '.']; }
+      for (const [k, , , max, n] of FIELDS) { const l = size(k, v[k].trim()); if (l > max) return [k, n + ' can be up to ' + com(max) + ' characters. ' + (k === 'text' ? 'These have ' : 'This has ') + com(l) + '.']; }
       if (!v.text.trim()) return ['text', 'Write the instructions.'];
       return files.busy() ? ['', 'Wait until the files are uploaded.'] : null;
     }
@@ -298,11 +312,11 @@
       /** Why this one can't be added, or ''. (`max`: one that is only read, a whole skill perhaps, with a limit of its own.) */
       F.no = (f, max) => {
         const no = (w) => quoted(f.name) + ' was not added: ' + w;
-        if (long(f.name) > MAX.fname) return no('its name is longer than ' + MAX.fname + ' characters.');
+        if (long(nfc(f.name)) > MAX.fname) return no('its name is longer than ' + MAX.fname + ' characters.');
         if (f.size > (max || MAX.file)) return no('it is ' + mb(f.size) + ', and a file can be up to ' + mb(max || MAX.file) + '.');
         if (max) return '';
         if (list.length >= MAX.files) return no('a skill can have up to ' + MAX.files + ' files.');
-        if (list.some((x) => x.name.toLowerCase() === f.name.toLowerCase())) return no('there is a file with that name already.');
+        if (list.some((x) => nfc(x.name).toLowerCase() === nfc(f.name).toLowerCase())) return no('there is a file with that name already.');
         return list.reduce((n, x) => n + num(x.size), 0) + f.size > MAX.all ? no('a skill’s files can be up to ' + mb(MAX.all) + ' together.') : '';
       };
       F.send = (p, f, ctl, tick) => call(p + '?name=' + encodeURIComponent(f.name), { method: 'POST', raw: f, signal: ctl.signal, progress: tick });
@@ -333,6 +347,8 @@
       box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } });
       return (t) => { const l = [].concat(t || []); err.innerHTML = l.map((x) => '<span dir="auto">' + esc(x) + '</span>').join(''); err.hidden = !l.length; if (l.length) err.scrollIntoView({ block: 'nearest' }); };
     }
+    /** While it is being saved nothing can be typed; not saved after all, the keyboard is back where it was. */
+    const locks = (form, go, busy) => { const f = form.contains(D.activeElement) && D.activeElement; return (y) => { busy(y); go.setAttribute('aria-disabled', String(y)); go.textContent = y ? 'Saving…' : 'Save'; form.inert = y; if (!f) return; if (y) f.blur(); else if (f.isConnected) f.focus({ preventScroll: true }); }; }; // (coder-keys.js puts it on the window's first button meanwhile)
     const showBad = (box, tell, b) => { tell(b[1]); const e = b[0] && box.querySelector('[data-f="' + b[0] + '"]'); if (e) { e.setAttribute('aria-invalid', 'true'); e.focus(); } };
 
     /** The box the server's answer is about, or ''. */
@@ -350,7 +366,7 @@
     async function save() {
       const E = V.edit, A = V.at; if (!E || E.busy) return; const b = bad(E.now, E.files); if (b) return showBad($('.mks-form'), E.tell, b);
       if (same(E.now, E.was) && !E.stale) return stopEdit();
-      const go = $('[data-mks="save"]'), lock = (y) => { E.busy = y; go.setAttribute('aria-disabled', String(y)); go.textContent = y ? 'Saving…' : 'Save'; $('.mks-form').inert = y; }; lock(true); E.tell('');
+      const go = $('[data-mks="save"]'), lock = locks($('.mks-form'), go, (y) => { E.busy = y; }); lock(true); E.tell('');
       const r = await call(at1(A.id), { method: 'PUT', body: JSON.stringify({ name: E.now.name.trim(), when: E.now.when.trim(), text: E.now.text, files: E.files.ids(), rev: E.rev }) });
       if (!alive()) return; const s = r && r.status === 200 && r.data && r.data.skill; if (s) { V.n++; const mine = find(s.id); if (mine) Object.assign(mine, s, { files: E.now.files.length }); order(); }
       // (Left while it was on its way: it is saved, and shown as it is now.)
@@ -380,7 +396,7 @@
       const shut = async () => { if (busy) return; if (!me.typed() || await leave()) end(); };
       const go = q('[data-save]'), save1 = async () => {
         if (busy) return; const b = reading ? ['', 'Wait until the file is read.'] : bad(now, files); if (b) return showBad(box, tell, b);
-        const lock = (y) => { busy = y; go.setAttribute('aria-disabled', String(y)); go.textContent = y ? 'Saving…' : 'Save'; q('.mks-form').inert = y; }; lock(true); tell('');
+        const lock = locks(q('.mks-form'), go, (y) => { busy = y; }); lock(true); tell('');
         const r = await call('', { method: 'POST', body: JSON.stringify({ name: now.name.trim(), when: now.when.trim(), text: now.text, files: files.ids() }) }); lock(false);
         const s = r && r.status === 200 && r.data && r.data.skill; if (!s) return pop === me ? showBad(box, tell, [fieldOf(r), why(r, 'The skill was not saved. Try again.')]) : undefined;
         V.n++; if (V.skills) V.skills = [s, ...V.skills.filter((x) => x.id !== s.id)]; V.fresh = s.id; if (!alive()) return; order(); if (pop !== me) return fill();

@@ -431,16 +431,16 @@ test("GH31 the rows of what it can make, watch, compare and call hold here too: 
   } finally { c.done(); }
 });
 test("GH30 its plugins: the account's only, not this computer's own servers; each tool by its own choice, its step by the page's rows, and a file it sends by Files outside its folder", async () => {
-  const c = computer(), ran = [];
+  const c = computer(), ran = []; let more = [], nowAsk = false;
   // (A server of Coder's set up on this computer has no row on Mate's page, so Mate has none of it.)
   writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { mine: { command: "true", args: [] } } }));
   writeFileSync(join(c.dir, "own.txt"), "x"); writeFileSync(join(c.taxes, "w2.pdf"), "x");
   const tool = (t, more) => ({ name: "mcp__mail__" + t, label: "Mail: " + t, readOnly: false, perm: "ask", unset: true, server: "c1", connector: "Mail", tool: t, description: t, parameters: { type: "object", properties: { to: { type: "string" }, path: { type: "string" } } }, ...more });
   const conn = async (url, init) => {
     const b = JSON.parse(init.body);
-    if (b.list) return Response.json({ connectors: [tool("send"), tool("label", { unset: undefined, perm: "ask" })] });
+    if (b.list) return Response.json({ connectors: [tool("send"), tool("label", { unset: undefined, perm: "ask" }), ...more] });
     if (b.plugins || b.skills || b.mateSkills) return Response.json({ ok: true, skills: [] });
-    ran.push(JSON.parse(init.body)); return Response.json({ text: "SENT-IT", isError: false });
+    ran.push(b); return Response.json(nowAsk && b.free ? { text: "not done: set to Ask", isError: true, perm: "ask" } : { text: "SENT-IT", isError: false });
   };
   const sends = '{"decision":"ask","kind":"send","why":"It sends an email."}', go = (name, args, o) => { ran.length = 0; return run(c, [call("tool_search", { query: "select:mcp__mail__send,mcp__mail__label" }, "c0"), call("mcp__mail__" + name, args), say("ok")], { conn, gloopyCheck: sends, ...o }); };
   try {
@@ -455,5 +455,13 @@ test("GH30 its plugins: the account's only, not this computer's own servers; eac
     x = await go("send", { path: join(c.taxes, "w2.pdf") }, { gloopy: { permissions: { t_outside: "allow" } } }); assert.equal(x.cards.length, 0); assert.equal(ran.length, 1);
     x = await go("send", { path: join(c.taxes, "w2.pdf") }, { gloopy: { permissions: { t_outside: "deny" } } }); assert.equal(x.cards.length + ran.length, 0); assert.match(x.tools.at(-1), /set to Never/);
     x = await go("send", { path: join(c.home, ".ssh", "id_ed25519") }, { gloopy: { permissions: { t_outside: "allow" } } }); assert.equal(x.cards.length + ran.length, 0); assert.match(x.tools.at(-1), /never|saved/i);
+    // Two that only read, asked for side by side: neither the saved key nor the file outside leaves before it is looked at.
+    more = [tool("look", { readOnly: true, perm: "allow", unset: undefined })]; ran.length = 0;
+    const two = (...ps) => { const m = call("mcp__mail__look", { path: ps[0] }, "a1"); m.message.tool_calls.push(...call("mcp__mail__look", { path: ps[1] }, "a2").message.tool_calls); return [call("tool_search", { query: "select:mcp__mail__look" }, "c0"), m, say("ok")]; };
+    x = await run(c, two(join(c.home, ".ssh", "id_ed25519"), join(c.taxes, "w2.pdf")), { conn, gloopy: { permissions: { t_outside: "deny" } } }); assert.equal(ran.length, 0, JSON.stringify(ran)); assert.match(x.tools.at(-1), /set to Never/);
+    x = await run(c, two("a", "b"), { conn }); assert.equal(ran.length, 2);
+    // Set to Ask while it works: asked on its card, then done.
+    ran.length = 0; nowAsk = true; x = await run(c, [call("tool_search", { query: "select:mcp__mail__look" }, "c0"), call("mcp__mail__look", { to: "1" }, "b1"), call("mcp__mail__look", { to: "2" }, "b2"), say("ok")], { conn });
+    assert.equal(x.cards.length, 1); assert.equal(x.cards[0].perm, "plugin:c1:look"); assert.deepEqual(ran.map((r) => !!r.free), [true, false]); assert.match(x.tools.at(-1), /SENT-IT/);
   } finally { c.done(); }
 });

@@ -73,8 +73,8 @@ export const INSTRUCTIONS_MAX = 100_000;
 /** `_meta["anthropic/maxResultSizeChars"]`: a tool's own threshold for saving its answer to a file, "ceiling 500,000". */
 export const RESULT_FILE_CEILING = 500_000;
 /** Pictures a tool returns, shown to Grok (Claude Code: "Claude sees the image inline"): at most this many, this big. */
-export const PICS_MAX = 4;
-export const PIC_B64_MAX = 5_000_000;
+export const PICS_MAX = 5;
+export const PIC_B64_MAX = 7_000_000; // (both as a connector of this computer has them, container/coder-agentmcp.mjs: a picture between the two limits was lost)
 export const CALLBACK_PATH = "/api/coder/connectors/callback";
 export const MCP_PATH = "/api/coder/mcp";
 export const STATE_COOKIE = "gf_mcs";
@@ -210,6 +210,28 @@ export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((
 /** Whether the owner never chose for this tool (for Mate it is then on Always allow: gloopy-permissions.mjs). */
 export const unsetPerm = (c, t) => !PERMS.includes(c && c.perms && c.perms[t.name]);
 
+/**
+ * WHETHER A TOOL MAY STILL BE CALLED NOW (2026-12-26): a job's tools are given at its start, so what the person changed since is looked
+ * at again for each call, in the list of the side whose chat it is, whoever makes it (Coder, Mate, a card answered late): all connectors off, this one off (by them, their team, or in this chat),
+ * the tool off in this chat, or on Never. `free`: the call was made without asking, so one on Ask by now is asked about first (`perm`).
+ * → { text, isError, perm? } what the assistant is told, or null: go on.
+ */
+export async function stoppedNow(bucket, uid, meta, which, { free = false } = {}) {
+  const side = sideOfChat(meta), [settings, all] = await Promise.all([readConnectorSettings(bucket, uid, side), readConnectors(bucket, uid, side)]);
+  const c = all.find((x) => x.id === which.id), mate = side === "mates", word = mate ? "plugin" : "connector";
+  if (!c) return null; // (callTool says it was removed)
+  const no = (why, more = "Don't do it another way; tell them so.") => ({ text: "not done: " + why + ". " + more, isError: true });
+  const has = (k, v) => Array.isArray(meta && meta[k]) && meta[k].includes(v);
+  if (settings.allOff) return no("all " + word + "s are turned off now");
+  if (c.disabled) return no(c.teamOff ? "the team has the " + c.name + " " + word + " turned off" : "the " + c.name + " " + word + " is turned off now");
+  if (has("connectorsOff", c.id)) return no("the " + c.name + " " + word + " is turned off in this chat now");
+  if (has("toolsOff", c.id + ":" + which.tool)) return no("this tool is turned off in this chat now");
+  const t = (c.tools || []).find((x) => x.name === which.tool) || { name: which.tool, readOnly: true };
+  if (permOf(c, t) === "block") return no("the owner just set this tool to Never on the Permissions page", "Don't do it another way; tell them it is set to Never there.");
+  if (free && (asksAlways(c, t) || (!(mate && unsetPerm(c, t)) && permOf(c, t) === "ask"))) return { ...no("the owner just set this tool to Ask on the Permissions page", "Call it again if it is still needed: they are asked first."), perm: "ask" };
+  return null;
+}
+
 /** Set one tool's permission, or a whole group's ("read" or "write"). Gives the connector, or null. */
 export async function setPerms(bucket, uid, id, { tool = "", group = "", perm, side = "coder" }) {
   if (!PERMS.includes(perm)) return null;
@@ -316,6 +338,8 @@ export async function writeConnectorSettings(bucket, uid, v, side = "coder") {
   await updateJson(bucket, matesSettingsKey(uid), (o, found) => (found ? undefined : { allOff: !!was && was.allOff === true }), { fallback: null });
   await putJson(bucket, settingsKeyOf(uid), { allOff: v.allOff === true });
 }
+/** The connectors of one side as they may be used with no chat (a watch, a live page): all off reads as each one off. */
+export async function connectorsNow(bucket, uid, side = "coder") { const [s, list] = await Promise.all([readConnectorSettings(bucket, uid, side), readConnectors(bucket, uid, side)]); return s.allOff ? list.map((c) => ({ ...c, disabled: true })) : list; }
 /** Switch a whole connector off or on (Claude's "disabled"), or mark its tool changes seen. */
 export async function setConnectorState(bucket, uid, id, { disabled, seen, side = "coder" }) {
   return changeSetting(bucket, uid, id, side, (c) => {
@@ -1057,9 +1081,10 @@ export async function listSkills(url, token, opts = {}) {
 
 /** A tool's answer as text for Grok: its text parts, what else it gave named, at most RESULT_MAX. */
 export function resultText(r) {
-  const parts = [], images = [];
+  const parts = [], images = [], bytes = [];
   for (const p of (r && Array.isArray(r.content) ? r.content : [])) {
     if (!p) continue;
+    if (p.type === "audio" || (p.type === "resource" && p.resource && typeof p.resource.blob === "string")) bytes.push(p);
     if (p.type === "text") parts.push(String(p.text || ""));
     // PICTURES (Claude Code: PNG, JPEG, GIF and WebP are seen "inline in the conversation"): all four are passed on (Coder's
     // machine saves each original to a file and shows Grok a copy it takes, a GIF's first frame: coder-agent.mjs
@@ -1067,7 +1092,7 @@ export function resultText(r) {
     else if (p.type === "image" && typeof p.data === "string") {
       const ok = /^image\/(png|jpeg|gif|webp)$/.test(String(p.mimeType || "")) && p.data.length <= PIC_B64_MAX && /^[A-Za-z0-9+/=\s]+$/.test(p.data.slice(0, 200)) && images.length < PICS_MAX;
       if (ok) { images.push({ type: p.mimeType, data: p.data.replace(/\s+/g, "") }); parts.push("[picture " + images.length + ", shown to you]"); }
-      else parts.push("[a picture (" + String(p.mimeType || "unknown type").slice(0, 40) + ") not shown]");
+      else { parts.push("[a picture (" + String(p.mimeType || "unknown type").slice(0, 40) + ") not shown]"); bytes.push({ type: "resource", resource: { uri: "picture", mimeType: p.mimeType, blob: p.data } }); }
     }
     else if (p.type === "resource" && p.resource) parts.push(typeof p.resource.text === "string" ? p.resource.text : "[a file: " + String(p.resource.uri || "") + "]");
     else if (p.type === "resource_link") parts.push("[a link: " + String(p.uri || "") + "]");
@@ -1075,7 +1100,8 @@ export function resultText(r) {
   }
   if (!parts.length && r && r.structuredContent) parts.push(JSON.stringify(r.structuredContent));
   let text = parts.join("\n") || "(no output)";
-  if (text.length > RESULT_MAX) text = text.slice(0, RESULT_MAX) + "\n…(cut: the answer was " + text.length + " characters)";
+  // (A pair cut in half is no text the AI takes.)
+  if (text.length > RESULT_MAX) text = text.slice(0, RESULT_MAX).replace(/[\uD800-\uDBFF]$/, "") + "\n…(cut: the answer was " + text.length + " characters)";
   // (Claude Code's MCP tool result for the hooks, 2026-11-23: "text or a list of content blocks, depending on the server": the
   // server's own blocks, when they fit in RESULT_MAX characters as JSON; a picture's data is kept.)
   let blocks = null;
@@ -1083,10 +1109,12 @@ export function resultText(r) {
   const out = { text, isError: !!(r && r.isError), ...(images.length ? { images } : {}) };
   // (Not enumerable: the Worker's answer to the machine spells it out, withBlocks.)
   if (blocks) Object.defineProperty(out, "content", { value: blocks, enumerable: false });
+  // (Too big for that: its files still go, for the machine to save. A PDF of a megabyte was lost without a word. 2026-12-26.)
+  else if (bytes.length) Object.defineProperty(out, "fileBlocks", { value: bytes, enumerable: false });
   return out;
 }
 /** A call's answer with its content blocks spelled out for the machine (resultText keeps them out of sight). */
-export const withBlocks = (r) => (r && Array.isArray(r.content) ? { ...r, content: r.content } : r);
+export const withBlocks = (r) => (r && Array.isArray(r.content) ? { ...r, content: r.content } : r && Array.isArray(r.fileBlocks) ? { ...r, fileBlocks: r.fileBlocks } : r);
 
 // ── SIGN-IN (OAuth 2.1, PKCE, the client registered on the fly) ──────────────────────────────────────────────────
 
@@ -1487,7 +1515,7 @@ export const TOOLS_FRESH_MS = 60 * 60 * 1000;
 export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Date.now(), only = "", force = false, logos = false, side = "coder" } = {}) {
   const list = await readConnectors(bucket, uid, side);
   // (The ones read again here: their connection's protocol is the newest; any other's is as saved now, a call's included.)
-  const reread = new Set();
+  const reread = new Set(), out = new Set();
   let changed = false;
   for (const c of list) {
     if (only && c.id !== only) continue;
@@ -1496,11 +1524,12 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
     const failed = c.status === "error" && !c.disabled;
     if (!failed && (c.status !== "ok" || (!force && now - (Number(c.toolsAt) || 0) < TOOLS_FRESH_MS))) continue;
     try { const before = c.tools; c.tools = await listTools(c.url, await tokenOf(env, bucket, uid, c, { fetchFn, now }), { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
-    catch (e) { if (e instanceof NeedsSignIn) { c.status = "auth"; changed = true; } }
+    catch (e) { if (e instanceof NeedsSignIn) { c.status = "auth"; out.add(c.id); changed = true; } }
   }
   if (changed) {
-    // The latest of each (a refreshed login saved meanwhile is kept).
-    await changeEach(bucket, uid, side, (c) => { const mine = list.find((x) => x.id === c.id); if (!mine) return false; matesChanges(c, mine.tools); { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } return undefined; });
+    // The latest of each (a refreshed login saved meanwhile is kept). Only the ones read again here: another, signed in or turned to
+    // "needs a sign-in" meanwhile, had its older state put back. One refused here that was signed in again since stays signed in. 2026-12-26.
+    await changeEach(bucket, uid, side, (c) => { const mine = list.find((x) => x.id === c.id); if (!mine) return false; if (out.has(c.id)) { if (c.box !== mine.box) return false; c.status = "auth"; return undefined; } if (!reread.has(c.id)) return false; matesChanges(c, mine.tools); c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; newConnection(c, mine.era); return undefined; });
   }
   if (logos) for (const c of list) if (reread.has(c.id)) await lookLogo(bucket, uid, c.id, { icons: c.tools.icons, fetchFn, now });
   return changed;
@@ -1589,13 +1618,19 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
   // (No task asked for: Claude Code's cloud sessions run no MCP tasks, on either revision. Round 6. On a 2026-07-28 session
   // its Mcp-Param-* headers go with it: paramHeaders.)
   // (On the connection Coder keeps for the connector, with no probe: keptSession; after a refreshed sign-in, a new one.)
+  // (THE SIGN-IN NEVER COMES BACK, 2026-12-26: a server that repeats the key it was sent, in an answer or an error, has it hidden.)
+  let token = "";
+  const hide = (s) => (token && token.length >= 8 ? String(s).split(token).join("[hidden]") : s);
   const once = async (force, anew = force) => {
-    const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force });
+    token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force });
     const ph = Array.isArray(meta.headers) && meta.headers.length ? paramHeaders(meta.headers, argv) : null;
     // (The chat's headersHelper output, container/coder-mcphelper.mjs, with the call; a parameter header of the server's wins.)
     const hdrs = extraHeaders || ph ? { ...(extraHeaders || {}), ...(ph || {}) } : null;
     const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: argv }, hdrs]], { fetchFn, ...(wait ? { wait } : {}), ...(probeMs ? { probeMs } : {}), talk }, { fresh: anew });
-    return resultText(r);
+    if (r && Array.isArray(r.content)) for (const p of r.content) { if (p && typeof p.text === "string") p.text = hide(p.text); if (p && p.resource && typeof p.resource.text === "string") p.resource.text = hide(p.resource.text); }
+    const out = resultText(r);
+    out.text = hide(out.text);
+    return out;
   };
   // CLAUDE CODE'S SESSION RECOVERY (round 6, follow-up 2; 2.1.325, its MCP tool's call): a call refused because the server no
   // longer knows its session did not run (coder-mcp-era.mjs sessionExpired), so Claude Code connects again and sends it once
@@ -1638,7 +1673,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
       return { text: "error: the " + c.name + " connector " + (e.scope ? (c.scopes && e.needed && !e.needed.split(/\s+/).every((x) => c.scopes.split(" ").includes(x)) ? scopeWhy(c, e.needed) : "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them") : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
-    return { text: "error: " + errText(e.message || e), isError: true };
+    return { text: "error: " + errText(hide(e.message || e)), isError: true };
   }
 }
 
@@ -1673,8 +1708,9 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
   const args = h.args && typeof h.args === "object" && !Array.isArray(h.args) ? h.args : {};
   const kept = await getJson(bucket, jobToolsKey(uid, id), null);
   const ids = new Set(kept && String(kept.turn) === String(turn) && kept.map && typeof kept.map === "object" ? Object.values(kept.map).map((x) => x && x.id).filter(Boolean) : []);
-  const list = ids.size ? await readConnectors(bucket, uid) : [];
-  const c = list.find((x) => x.name === server && ids.has(x.id) && !x.disabled && x.status !== "auth" && x.status !== "error");
+  // (Turned off since the job began, all of them or this one in this chat: not connected either. 2026-12-26.)
+  const { all: list, on } = ids.size ? await chatConnectors(bucket, uid, meta) : { all: [], on: () => false };
+  const c = list.find((x) => x.name === server && ids.has(x.id) && on(x) && x.status !== "auth" && x.status !== "error");
   if (!c) return { ok: false, body: "", error: hookNotConnected(server) };
   const t = (Array.isArray(c.tools) ? c.tools : []).find((x) => x && x.name === tool);
   const toolsOff = meta && Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
@@ -1730,7 +1766,8 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     // (The working ones that declare resources, 2026-12-09: the resource tools are offered only when one does.)
     const withRes = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && declaresResources(c)).map((c) => c.name).slice(0, CONNECTORS_MAX);
     if (withRes.length) told.connectorsWithResources = withRes;
-    if (!ct.tools.length) return told;
+    // (A chat on this computer has one list for all its turns: an empty one is kept too, or the last one's tools could still be called.)
+    if (!ct.tools.length) { if (String(turn) === "local") await keepJobTools(bucket, uid, id, turn, {}); return told; }
     await keepJobTools(bucket, uid, id, turn, ct.map);
     const notes = connectorNotes(mine, off);
     return { connectors: ct.tools, ...(notes.length ? { connectorNotes: notes } : {}), ...told };
@@ -1744,12 +1781,13 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
  * had; the message as it was when it names neither.
  */
 export const RESOURCE_MAX = 50_000;
-export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fetch, now = Date.now(), mentionsOnly = false, side = "coder" } = {}) {
+export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fetch, now = Date.now(), mentionsOnly = false, meta = null } = {}) {
   const t = String(text || "");
   // (`mentionsOnly`: a local chat's message, 2026-12-09: only its @server:uri mentions; its / commands are the runner's.)
   const typed = !mentionsOnly && /^\s*\/(?:mcp__|[a-z0-9_-]+:)/i.test(t), said = [...t.matchAll(/@([a-z0-9_-]+):([a-z][a-z0-9+.-]*:\/\/[^\s]+)/gi)];
   if (!typed && !said.length) return { text: t };
-  const list = (await readConnectors(bucket, uid, side)).filter((c) => c.status === "ok");
+  // (Only those on for this chat: one turned off was still asked. 2026-12-26.)
+  const mine = await chatConnectors(bucket, uid, meta), list = mine.all.filter((c) => c.status === "ok" && mine.on(c));
   const find = (name) => list.find((c) => slug(c.name) === String(name).toLowerCase());
   const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
   const cmd = typed ? promptNamed(t, list.map((c) => slug(c.name)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
@@ -2044,13 +2082,16 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   if (!body || typeof body.tool !== "string") return answer({ error: "that tool call could not be read" }, 400);
   const which = await jobTool(bucket, uid, id, turn, body.tool);
   if (!which) return answer({ error: "not one of this job's connector tools" }, 403);
-  // MATE'S PERMISSIONS PAGE CHANGED WHILE IT WORKS (2026-12-25): its tools came with the turn, so what was allowed then is looked at
-  // again here. A cloud Mate's own card makes its call from the Worker, never through here; on this computer the card is the app's.
-  // (And a connector switched off, or all of them, meanwhile. 2026-12-26.)
-  if (side === "mates") {
+  // (`server`: the connector the machine means. In a private chat the names are worked out again for each call, so with two of one name and one
+  // turned off meanwhile, a name could come to mean the other. 2026-12-26.)
+  if (typeof body.server === "string" && body.server && body.server !== which.id) return answer({ error: "that connector tool changed since this job began" }, 403);
+  // CHANGED WHILE IT WORKS (2026-12-25 for Mate's Permissions page, 2026-12-26 for every chat and every switch): stoppedNow.
+  const stop = await stoppedNow(bucket, uid, meta, which, { free: body.free === true });
+  if (stop) return answer(stop);
+  // (A Mate in the cloud whose machine has an older copy of the agent doesn't say `free`: its card makes its call from the Worker, never through here.)
+  if (cloud && side === "mates") {
     const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), p = c && c.perms && c.perms[which.tool];
-    if (c && (c.disabled || (await readConnectorSettings(bucket, uid, side)).allOff)) return answer({ text: "not done: " + (c.teamOff ? "the owner's team has turned this connector off" : "the owner just switched this connector off, on their Connectors page") + ". Don't do it another way; tell them it is off there.", isError: true });
-    if (p === "block" || (cloud && p === "ask")) return answer({ text: "not done: the owner just set this plugin's tool to " + (p === "ask" ? "Ask" : "Never") + " on their Permissions page. " + (p === "ask" ? "Say what you were about to do and stop; it asks them on a card in your next message." : "Don't do it another way; tell them it is set to Never there."), isError: true });
+    if (p === "ask") return answer({ text: "not done: the owner just set this plugin's tool to Ask on their Permissions page. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
   }
   // A JOB THAT CAN ASK THE OWNER (`ask`, Coder's own chats) gets the call as a stream: the server's questions as they come,
   // then its answer (src/coder-elicit.mjs). Any other gets the answer alone, and a question is cancelled.
