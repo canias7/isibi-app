@@ -315,7 +315,9 @@ export function withLocalResources(envApi, lm) {
     const m = /^(error: Server "[\s\S]*" not found\. Available servers: )([\s\S]*)$/.exec(r.error);
     return m ? { ...r, error: m[1] + [...mine, ...(m[2] === "none" ? [] : [m[2]])].join(", ") } : r;
   };
-  const account = async (body, opts) => { let r = null; try { r = await envApi(body, opts); } catch { r = null; } return r || { error: "error: Coder's server could not be reached" }; };
+  // (A run held to some connectors, local-mcp.mjs setOnly: the account's others are not asked, and not told of.)
+  const some = lm && typeof lm.limited === "function" && lm.limited(), may = (n) => lm.allows(String(n || "")), theirsOnly = (r) => (r && typeof r === "object" ? { ...r, ...Object.fromEntries(["resources", "servers", "failed"].filter((k) => Array.isArray(r[k])).map((k) => [k, r[k].filter((x) => x && may(x.server || x.name))])), ...(typeof r.error === "string" && /Available servers: /.test(r.error) ? { error: r.error.replace(/Available servers: [\s\S]*$/, "Available servers: none") } : {}) } : r);
+  const account = async (body, opts) => { if (some && body.server && !may(body.server)) return { error: "error: Server \"" + body.server + "\" not found. Available servers: none" }; let r = null; try { r = await envApi(body, opts); } catch { r = null; } if (some) r = theirsOnly(r); return r || { error: "error: Coder's server could not be reached" }; };
   const isUnknown = (r) => !!r && typeof r.error === "string" && /^error: Server "[\s\S]*" not found/.test(r.error);
   const either = (r) => (r.ok || typeof lm.serverNames !== "function" ? r : isUnknown(r) ? bothNames(r) : { ...r, error: String(r.error || "error: no answer") + ". This computer's servers: " + (lm.serverNames().join(", ") || "none") });
   return async (body = {}, opts = undefined) => {

@@ -53,6 +53,12 @@ const NEEDS_WHY = "Needs your answer";
 // default, and every task saved before) waits for you, and a run nobody answers stops as "Needs your answer"; "skip" refuses
 // such a step at once, tells Coder so, and the run goes on. The steps it skipped are kept with the run in History.
 const ON_ASK = ["stop", "skip"];
+// (WHICH CONNECTORS A TASK'S RUNS MAY USE, and WHETHER AND WHEN THEY NOTIFY, 2026-12-27: `connectors`, a list of "account:<name>" and
+// "local:<name>", or null for all of them, which every task saved before has; `notifyOn` true or false with `notify`, the person's own
+// words for when, or null for a task that never said it: its runs notify as they always did.)
+const CONNECTORS_MAX = 100, NOTIFY_MAX = 300;
+const connectorsOf = (v) => (Array.isArray(v) ? [...new Set(v.map(String).filter((x) => /^(local|account):[^\u0000-\u001f]{1,200}$/.test(x)))].slice(0, CONNECTORS_MAX) : null);
+const notifyOf = (t) => (t && typeof t.notifyOn === "boolean" ? { notifyOn: t.notifyOn, notify: String(t.notify || "") } : { notifyOn: null, notify: "" });
 const onAskOf = (t) => (t && t.onAsk === "skip" ? "skip" : "stop");
 const SKIPPED_KEEP = 50, SKIPPED_LEN = 300;
 /** What a run says it skipped: one line each, not empty, at most SKIPPED_KEEP. */
@@ -358,7 +364,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     return n === null ? null : n + jitterMs(t.name);
   };
   // (`completed`: a one-time task that already ran, hidden from the page's list until "Include completed" is ticked. 2026-12-15.)
-  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), onAsk: onAskOf(t), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}), ...(t.gloopy ? { gloopy: t.gloopy } : {}) });
+  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), onAsk: onAskOf(t), connectors: connectorsOf(t.connectors), ...notifyOf(t), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}), ...(t.gloopy ? { gloopy: t.gloopy } : {}) });
   // (A GLOOPY'S JOB, 2026-12-24: `gloopy`, the chat of the Gloopy whose it is. Its runs are messages in that conversation, not new chats.)
   const gloopyOf = (o) => (o && typeof o.gloopy === "string" && /^local-[\w-]{1,80}$/.test(o.gloopy) ? o.gloopy : "");
 
@@ -387,7 +393,14 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const worktree = wantWt && isGit(folder);
     // (An edit that doesn't name it keeps the task's own; a new task, or one saved before, is "stop".)
     const onAsk = ON_ASK.includes(o && o.onAsk) ? o.onAsk : onAskOf(old);
-    return { description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort, worktree, onAsk };
+    // (Not said: the task's own go on, so an edit from a chat, or from a page that doesn't know them, changes neither.)
+    const has = (k) => o && o[k] !== undefined;
+    if (has("connectors") && o.connectors !== null && !Array.isArray(o.connectors)) return { error: "connectors is a list, or null for all of them." };
+    if (Array.isArray(o && o.connectors) && o.connectors.length > CONNECTORS_MAX) return { error: "Choose at most " + CONNECTORS_MAX + " connectors." };
+    const connectors = connectorsOf(has("connectors") ? o.connectors : old && old.connectors);
+    const tell = notifyOf(old); if (has("notifyOn")) { tell.notifyOn = o.notifyOn !== false; } if (has("notify")) { tell.notify = String(o.notify || "").replace(/\s+/g, " ").trim(); if (tell.notifyOn === null) tell.notifyOn = true; }
+    if (tell.notify.length > NOTIFY_MAX) return { error: "“Notify me” can be " + NOTIFY_MAX + " characters, and it has " + tell.notify.length + "." };
+    return { connectors, tell, description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort, worktree, onAsk };
   }
 
   const api = {
@@ -402,7 +415,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (find(name)) return { error: "A task named " + name + " already exists. Names must be unique." };
       const f = fields(o);
       if (f.error) return f;
-      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(f.onAsk === "skip" ? { onAsk: "skip" } : {}), ...(o && o.byChat === true ? { byChat: true } : {}), ...(gloopyOf(o) ? { gloopy: gloopyOf(o) } : {}) };
+      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(f.onAsk === "skip" ? { onAsk: "skip" } : {}), ...(f.connectors ? { connectors: f.connectors } : {}), ...(f.tell.notifyOn === null ? {} : f.tell), ...(o && o.byChat === true ? { byChat: true } : {}), ...(gloopyOf(o) ? { gloopy: gloopyOf(o) } : {}) };
       try { writeSkill(t, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
       tasks.push(t); save(); changed();
       return { ok: true, task: view(t) };
@@ -416,6 +429,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       try { writeSkill({ name: t.name, description: f.description }, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
       Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, worktree: f.worktree });
       if (f.onAsk === "skip") t.onAsk = "skip"; else delete t.onAsk;
+      if (f.connectors) t.connectors = f.connectors; else delete t.connectors;
+      if (f.tell.notifyOn !== null) Object.assign(t, f.tell);
       if (gloopyOf(o)) t.gloopy = gloopyOf(o);
       if (moved) { t.lastFor = now(); t.fired = false; t.ended = ""; if (t.schedule.kind === "once") t.enabled = true; }
       save(); changed();
@@ -535,7 +550,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     }
     const id = crypto.randomBytes(8).toString("hex");
     // (Its saved approvals go with it.)
-    const run = { id, name: t.name, prompt: prompt0, folder: t.folder, mode: t.mode, model: t.model, effort: t.effort || "", onAsk: onAskOf(t), catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: allowedOf(t).slice(), ...(t.gloopy ? { gloopy: t.gloopy } : {}) };
+    const run = { id, name: t.name, prompt: prompt0, folder: t.folder, mode: t.mode, model: t.model, effort: t.effort || "", onAsk: onAskOf(t), connectors: connectorsOf(t.connectors), ...notifyOf(t), catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: allowedOf(t).slice(), ...(t.gloopy ? { gloopy: t.gloopy } : {}) };
     running.set(t.name, { id, chat: "", at: now() });
     log(t, { id, status: "starting", open: true, scheduledFor, via, ...(catchUp ? { catchUp: true } : {}) });
     let took = false;
@@ -594,4 +609,4 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   return api;
 }
 
-module.exports = { fromChatArgs, chatListText, isGitFolder, cleanRule, ALLOWED_MAX, GH_GONE, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, FAIL_WHY, NEEDS_WHY, ON_ASK, onAskOf, cleanSkipped, MODES, EFFORTS, MAX_RUNNING, RUN_NOCHAT_MS, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };
+module.exports = { connectorsOf, notifyOf, CONNECTORS_MAX, NOTIFY_MAX, fromChatArgs, chatListText, isGitFolder, cleanRule, ALLOWED_MAX, GH_GONE, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, FAIL_WHY, NEEDS_WHY, ON_ASK, onAskOf, cleanSkipped, MODES, EFFORTS, MAX_RUNNING, RUN_NOCHAT_MS, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };

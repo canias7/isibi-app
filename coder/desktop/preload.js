@@ -266,6 +266,10 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     onChanged: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("computer:changed", h); return () => ipcRenderer.removeListener("computer:changed", h); },
   },
   scheduled: {
+    // (What a task can be given besides what every version keeps: an app from before says none of it, and the page then doesn't offer it.)
+    can: ["connectors", "notify"],
+    // (The connectors on this computer that a run in this folder has, by name.)
+    connectors: (o) => ipcRenderer.invoke("sched:connectors", { folder: String((o && o.folder) || ""), trusted: !!(o && o.trusted === true) }),
     list: () => ipcRenderer.invoke("sched:list"),
     create: (o) => ipcRenderer.invoke("sched:create", JSON.parse(JSON.stringify(o || {}))),
     edit: (o) => ipcRenderer.invoke("sched:edit", JSON.parse(JSON.stringify(o || {}))),

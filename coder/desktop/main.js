@@ -968,6 +968,9 @@ ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || 
 ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
 // (A task's Worktree switch, its "Always allowed" list: 2026-12-15, scheduled.js.)
 ipcMain.handle("sched:git", allowed((f) => sc().isGit(String(f || ""))));
+// (THIS COMPUTER'S CONNECTORS IN A FOLDER, 2026-12-27, for a task's list: read as a chat there would
+// (container/local-connectors.mjs), without starting any. Only their names go to the page, and only for a folder that is trusted.)
+ipcMain.handle("sched:connectors", allowed(async (o) => { const f = String((o && o.folder) || ""); if (!f || !fold().isTrusted(f)) return []; const M = require("./memory"); const { connectorNames } = await agentMod("local-connectors.mjs"); return connectorNames({ home: os.homedir(), folder: f, env: process.env, trusted: !!(o && o.trusted === true), choicesFile: path.join(M.projectBase(os.homedir(), M.mainCheckout(fs.realpathSync(f))).base, "mcp-choices.json") }); }));
 ipcMain.handle("sched:allow", allowed((o) => sc().allow(String((o && o.name) || ""), String((o && o.rule) || ""))));
 ipcMain.handle("sched:revoke", allowed((o) => sc().revoke(String((o && o.name) || ""), String((o && o.rule) || ""))));
 // KEEP COMPUTER AWAKE (2026-12-15; awake.js): Settings, General, Desktop app. Held from the start when it is on.

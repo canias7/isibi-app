@@ -416,6 +416,14 @@ export function withAccount(account, { settings = {}, mine = { personal: "", rul
   for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60) || (k === "checkinMin" && [5, 10, 30, 60].includes(ap[k])) || (k === "chatSendMax" && Number.isInteger(ap[k]) && ap[k] >= 1 && ap[k] <= 100_000)) out[k] = ap[k];
   return { personal, personalRules, ...(mine.tooBig ? { personalTooBig: mine.tooBig } : {}), ...(mine.notText ? { personalNotText: mine.notText } : {}), hooks, prefs: { ...out, ...(obj(prefs) || {}) } };
 }
+/**
+ * WHEN A TASK'S RUN NOTIFIES, in the person's own words (2026-12-27; the page sends `tellWhen` with a run's turns): beside their own
+ * instructions, so a run that starts with a command is told too. With nothing asked, nothing is added.
+ */
+export function withTellWhen(acc, when) {
+  const w = typeof when === "string" ? when.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, 300) : "";
+  return w ? { ...acc, personal: (acc.personal ? acc.personal + "\n\n" : "") + "This chat is a run of a scheduled task, and nobody is looking at it. They asked to be notified about it only in this case: “" + w + "”. If that is so once the work is done, call the notify tool once, with one short line that says what happened. If it is not so, don't call it." } : acc;
+}
 /** A saved environment's other folders added to the turn's extra folders. */
 export function withExtraDirs(rules, dirs) {
   if (!Array.isArray(dirs) || !dirs.length) return rules;
@@ -1135,6 +1143,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // (YOUR PLUGINS, CONNECTORS OR SKILLS CHANGED on Coder's pages, 2026-12-14: the page says so, and the account's part is
       // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
       // app passes on.)
+      // (ONLY THE CONNECTORS A TASK WAS GIVEN, 2026-12-27: said before the run's first turn, so none of the others is ever started, and
+      // again with each turn. The answer says it is held to them; code from before that day answers something else, and the page then
+      // doesn't start the run. Asked as POST /state?only=1, which every installed desktop app passes on.)
+      if (p === "/state" && /[?&]only=1(?:&|$)/.test(String(path || ""))) { const list = body && Array.isArray(body.onlyConnectors) ? body.onlyConnectors : null; if (list) await mcp.setOnly(list); return { status: 200, body: { ok: true, onlyConnectors: !!list, tellWhen: true } }; }
       if (p === "/state" && /[?&]reload=1(?:&|$)/.test(String(path || ""))) { accountChanged(); return { status: 200, body: { ok: true, reloading: true } }; }
       // (THE CHAT'S TITLE AND SAVED CONVERSATION FROM THE PAGE, live test 2026-12-17: after the app restarted, the other chats
       // saw this one as "(unnamed chat)" and read_chat as "(none yet)" until its first turn. server.mjs chatMetaFromPage. Asked
@@ -1226,6 +1238,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // instructions and rules read again, as Claude Code re-reads changed settings; PowerShell when there is no bash.)
       let b = body;
       if (p === "/turn" && body && typeof body === "object") {
+        if (Array.isArray(body.onlyConnectors)) await mcp.setOnly(body.onlyConnectors); // (before anything of them is read or started)
         const now = userSettings(realHome), mine = userInstructions(realHome);
         // (A MATE'S SKILLS, LOOKED AT AGAIN FOR EACH MESSAGE: one made, changed or switched off on the Skills page a moment ago counts for this one,
         // from any device. It is one small question, asked beside the rest; one that is slow doesn't hold the message.)
@@ -1253,11 +1266,11 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // computer or its own tidy-up, so made again each turn.)
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
         // (What the person typed on Coder's pages, with this computer's files: withAccount.)
-        const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
+        const acc = withTellWhen(withAccount(body.account, { settings: now, mine, prefs: body.prefs }), body.tellWhen);
         // (Read again after a summary in the middle of the turn, server.mjs insAgain.)
-        info.ownNow = () => withAccount(null, { mine: userInstructions(realHome) });
+        info.ownNow = () => withTellWhen(withAccount(null, { mine: userInstructions(realHome) }), body.tellWhen);
         b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: [...new Set([...(typeof mcp.withResources === "function" ? mcp.withResources() : []), ...(Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String) : [])])].slice(0, 20), ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), skillDirs: [...extraDirs, ...(body.rules && Array.isArray(body.rules.dirs) ? body.rules.dirs : [])].filter((x) => typeof x === "string").slice(0, 50), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, personalTooBig: acc.personalTooBig, personalNotText: acc.personalNotText, prefs: acc.prefs, setup: { script: "", vars: {} } };
-        delete b.allowBypass; delete b.account;
+        delete b.allowBypass; delete b.account; delete b.onlyConnectors; delete b.tellWhen;
         // (A PRIVATE CHAT'S MEMORY, 2026-12-19: auto memory off, so nothing is read from or written to the project's memory by
         // itself; the person can still ask Coder in words to write something down.)
         // (`memoryOffHere`: off whatever a setting or the computer's variables say: they may force memory on over the switch. 2026-12-22.)
