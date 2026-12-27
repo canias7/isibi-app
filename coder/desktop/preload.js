@@ -267,7 +267,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   },
   scheduled: {
     // (What a task can be given besides what every version keeps: an app from before says none of it, and the page then doesn't offer it.)
-    can: ["connectors", "notify"],
+    can: ["connectors", "notify", "title"],
     // (The connectors on this computer that a run in this folder has, by name.)
     connectors: (o) => ipcRenderer.invoke("sched:connectors", { folder: String((o && o.folder) || ""), trusted: !!(o && o.trusted === true) }),
     list: () => ipcRenderer.invoke("sched:list"),
