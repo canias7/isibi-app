@@ -100,6 +100,8 @@ export function totalsIn(text, currency = "") {
   }
   return out;
 }
+/** A booking said to cost nothing: "" when the page names no total either (a free booking's card says Free). */
+export const freeTrouble = (text, currency = "") => { const t = totalsIn(text, currency).find((x) => x.amount > 0); return t ? "the page shows a total of " + moneyText(t) : ""; };
 /**
  * Whether a total is what the page says: "" when it is. The page has to show that very amount, and name no bigger total.
  * (What Mate says a thing costs is never taken for its price: the limits, and the person's OK, are about the page's number.)

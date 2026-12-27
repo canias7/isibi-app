@@ -55,16 +55,18 @@
     // (One thing: its total is on the button. Said on a row too when delivery or tax is in it, and once the button is gone.)
     const p = one ? num(one.price) : NaN, sum = num(o.total), more = one && one.price && sum !== p && Math.abs(sum - p * n(one)) > 0.004;
     const photo = one && shows(one) ? (at ? away(at, 'mso-pic', ' aria-label="' + esc(one.name) + ', on ' + esc(host) + '"', img(one)) : '<span class="mso-pic">' + img(one) + '</span>') : '';
+    const book = o.kind === 'book', until = book && /^(?:free (?:cancell?ation|cancell?ing|to cancel)|cancel(?:lation)?(?: is)?(?: for)? free)(?: until| till| up to| before)+ (.+?)\.?$/i.exec(String(o.cancel || '').trim());
     const thumbs = many && l.some(shows);
     return '<div class="cd-secret cd-order mso" role="group" aria-label="Your order' + (host ? ' from ' + esc(host) : '') + '">' + photo + '<div class="mso-in">' +
       '<b class="cd-secret-t">' + (one ? full(one) : esc(o.reason || 'Your order')) + '</b>' + (at ? away(at, 'mso-at', '', '<span>' + esc(host) + '</span>' + OUT) : host ? '<span class="mso-at">' + esc(host) + '</span>' : '') +
       (many ? '<ul class="mso-items">' + l.map((x) => '<li>' + (thumbs ? '<span class="mso-th">' + (shows(x) ? img(x) : BAG) + '</span>' : '') + '<span class="mso-n">' + (away(web(x.link), 'mso-l', '', full(x)) || full(x)) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') +
-      row(o.kind === 'book' ? 'When' : 'Arrives', known(o.delivery)) + row('Ship to', known(o.shipTo)) + row('Pay with', o.payWith) + row('Cancellation', known(o.cancel)) + row('Was', o.was) + row('Now', o.now) +
-      (more ? row('Price', one.price) : '') + (many || more || o.now || !btns ? row('Total', o.total, ' is-total') : '') +
+      row(book ? 'When' : 'Arrives', known(o.delivery)) + row('Name', o.under) + row('Ship to', known(o.shipTo)) + row('Pay with', o.payWith) + (until ? row('Cancel free until', until[1]) : row('Cancellation', known(o.cancel))) + row('Was', o.was) + row('Now', o.now) +
+      (more ? row('Price', one.price) : '') + (many || more || o.now ? row('Total', o.total, ' is-total') : book ? row('Price', isFree(o) ? 'Free' : o.total) : !btns ? row('Total', o.total, ' is-total') : '') +
       (why ? '<p class="mso-why">' + esc(why) + '</p>' : '') + (rule ? '<p class="mso-why">' + esc(rule) + '</p>' : '') + said + (btns ? '<div class="cd-secret-btns">' + btns + '</div>' : '') + '</div></div>';
   }
   /** What its Pay button says: at a new price, going on is all that is asked. */
-  const payWords = (o) => esc(o.now ? 'Go on at ' + o.now : 'Pay ' + (o.total || ''));
+  const isFree = (o) => !o.total || num(o.total) === 0;
+  const payWords = (o) => esc(o.now ? 'Go on at ' + o.now : o.kind === 'book' ? (isFree(o) ? 'Book it' : 'Book for ' + o.total) : 'Pay ' + (o.total || ''));
   /** Whether a purchase's receipt is of this order: the card says how it was paid, too. */
   const isFor = (paid, o, site) => paid.type === 'paid' && (!paid.purchase || (!o.now && paid.site === String(site).replace(/^www\./i, '') && paid.what === o.reason));
   /** One of its events in the chat, or null when it isn't one. */
@@ -165,5 +167,5 @@
     const n = document.createElement('div'), nm = { link: 'Link', shop: 'Shop Pay' }[k]; n.className = 'msp-toast'; n.setAttribute('role', 'status'); n.textContent = nm ? nm + ' is connected. Mate can use it for your orders.' : 'The payment account wasn’t connected. Try again from Mate’s settings, Vault, Cards.'; document.body.append(n); setTimeout(() => n.remove(), 8000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', back); else back();
-  window.MateShop = { html, order, payWords, isFor, words, wire, purchases, wallets, limits, told };
+  window.MateShop = { html, order, payWords, isFor, isFree, words, wire, purchases, wallets, limits, told };
 })();

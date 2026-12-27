@@ -6704,7 +6704,8 @@
       return (items.length ? '<ul class="cd-order-items">' + items.map((x) => '<li><span>' + (Number(x.quantity) > 1 ? esc(String(x.quantity)) + ' × ' : '') + esc(x.name) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') + [['Ship to', e.shipTo], ['When', e.delivery], ['Cancellation', e.cancel], ['Was', e.was], ['Now', e.now]].filter((x) => x[1]).map((x) => '<p class="cd-order-row"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></p>').join('');
     };
     /** What became of an order, on its card. */
-    const orderEnd = (o, done, no) => (done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + 'Paid with ' + esc(done.payWith || o.payWith || 'your card') : 'is-no">Not paid' + (done.note ? ': ' + esc(done.note) : '')) + '</p>' : no ? '<p class="cd-filled is-no">Cancelled. Nothing was charged.</p>' : '');
+    const orderEnd = (o, done, no) => { const book = o.kind === 'book', free = book && window.MateShop.isFree(o), w = done && (done.payWith || o.payWith);
+      return done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + (book ? 'Booked' + (!free && w ? ', paid with ' + esc(w) : '') : 'Paid with ' + esc(w || 'your card')) : 'is-no">' + (book ? 'Not booked' : 'Not paid') + (done.note ? ': ' + esc(done.note) : '')) + '</p>' : no ? '<p class="cd-filled is-no">Cancelled. Nothing was ' + (free ? 'booked' : 'charged') + '.</p>' : ''; };
     const filledLine = (i, e) => {
       const f = e.filled === true ? { ok: true } : S.events.slice(i + 1).find((x) => x.type === 'filled' && x.id === e.id);
       return !f ? '' : f.ok ? '<p class="cd-filled is-ok">' + ICON.check + 'Filled into the page. Secret values were never shown to Mate.</p>'
@@ -7036,7 +7037,7 @@
         const after = orderAfter(i), done = after.find((x) => SHOP.isFor(x, o, e.site));
         const said = after.find((x) => x.type === 'user');
         out.push(SHOP.order(o, { site: e.site, why: e.why, rule: e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '',
-          said: until(i, e) + gone(i, e) + orderEnd(o, done, !live && said && /^(Denied: |Cancelled the order)/.test(String(said.text || ''))) + (live && S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : ''),
+          said: until(i, e) + gone(i, e) + orderEnd(o, done, !live && said && /^(Denied: |Cancelled the (?:order|booking))/.test(String(said.text || ''))) + (live && S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : ''),
           btns: live ? '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + SHOP.payWords(o) + '</button><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">Cancel</button>' : '' }));
       }
       else if (e.type === 'approval') {

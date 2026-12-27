@@ -2,7 +2,7 @@
 // order (coder-agent.mjs). The order is written down on Coder's server before anything is paid, its total is read from the page itself,
 // and the button that places it is pressed only for an order the server has just marked as being placed (src/gloopy-purchases.mjs). None
 // of it is the AI's to skip: these are the app's own steps.
-import { parseMoney, moneyText, amountsIn, totalTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, listOf, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
+import { parseMoney, moneyText, amountsIn, totalTrouble, freeTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, listOf, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
 
 const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 const str = (description) => ({ type: "string", description });
@@ -33,7 +33,8 @@ export const PAY_MORE = Object.freeze({
   currency: str("the currency's three letters when the page shows only \"$\" or a bare number"),
   kind: { type: "string", enum: ["buy", "book"], description: "book for a table, room, trip, ticket or appointment (it may have no total: a free table), else buy" },
   delivery: str("when and how it arrives, or for a booking its date and time, as the page shows it"),
-  cancellation: str("the cancellation or return rule, as the page shows it, or \"not shown\""),
+  cancellation: str("the cancellation or return rule, as the page shows it, or \"not shown\"; for a booking say until when it is free, e.g. Free cancellation until Fri, 3:00 PM"),
+  booked_for: str("for a booking: the name it is under, as the page shows it"),
   account: { type: "string", enum: ["link", "shop"], description: "pay with one of the owner's PAYMENT ACCOUNTS instead of a card: they approve it on its own page first" },
   again: { type: "boolean", description: "true only when the owner asked for another of something they already bought here today" },
 });
@@ -54,12 +55,15 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
     looked(site) { if (site) seen.add(siteOf(site)); },
     lookedAt: (site) => [...seen].some((s) => sameShop(s, site)),
     /** The order at a checkout, written down → { order } | { no } | { price: { step, was, now, name }, items }. */
-    async start({ site, total, currency = "", kind = "buy", what, items, delivery, cancellation, again = false, priceOk = () => false }) {
-      const book = kind === "book", t = total ? parseMoney(total, currency) : null;
+    async start({ site, total, currency = "", kind = "buy", what, items, delivery, cancellation, under = "", again = false, priceOk = () => false }) {
+      const book = kind === "book";
+      if (book && /^free$/i.test(String(total || "").trim())) total = "";
+      const t = total ? parseMoney(total, currency) : null;
       if (total && !t) return { no: "error: “" + total + "” is not one total with its currency: give the amount exactly as the page shows it, and currency (USD, EUR…) when the page only shows a number" };
       if (!t && !book) return { no: "error: give total: the total to pay, exactly as the page shows it" };
       if (t) { const bad = totalTrouble(await pageText(), t); if (bad) return { no: "not done: " + bad + ". Read the checkout again and give the total it shows now (with delivery and taxes)." }; }
-      const body = { op: "start", site, kind: book ? "book" : "buy", total: t, what, items, delivery, cancel: cancellation, chosen: chosenIn(owner()), again: again === true, byOwner };
+      else { const bad = freeTrouble(await pageText(), currency); if (bad) return { no: "not done: " + bad + ". Use pay again with that total." }; }
+      const body = { op: "start", site, kind: book ? "book" : "buy", total: t, what, items, delivery, cancel: cancellation, ...(book && under ? { under } : {}), chosen: chosenIn(owner()), again: again === true, byOwner };
       let r = await said(body);
       if (r.price) {
         const p = r.price, step = ("Buy " + p.name + " on " + site + " for " + p.now + (p.per ? " per " + p.per : "") + " (it was " + p.was + " when you chose it)").slice(0, 300);
@@ -77,6 +81,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       if (o.status === "placing") return { no: "not done: this order's last button was already pressed " + (o.minutes ? o.minutes + " minutes ago" : "just now") + " (" + o.what + (o.total ? ", " + o.total : "") + "). Never press it twice: look for the confirmation (this page, the shop's order history, or the owner's email), then use pay with result." };
       if (!book && !o.money) return { no: "not done: this step pays, and the order has no total: use pay again with the total." };
       if (o.money) { const bad = totalTrouble(await pageText(), o.money); if (bad) return { no: "not done: " + bad + ". Use pay again with the total the page shows now, then do this step again." }; }
+      else { const bad = freeTrouble(await pageText()); if (bad) return { no: "not done: " + bad + ", and the booking was written down as free. Use pay again with that total, then do this step again." }; }
       return { order: o };
     },
     asked: (id, step) => said({ op: "asked", id, step }),
@@ -140,5 +145,7 @@ const bare = (text, price) => { const n = (/\d[\d.,'’\u00a0\u202f ]*\d|\d/.exe
 export const accountsLine = (list) => { const l = (Array.isArray(list) ? list : []).filter((x) => x && x.connected); return l.length ? "\n" + l.map((x) => "- " + x.id + ": " + x.name + " (pay with account: \"" + x.id + "\"; the owner approves each purchase on its own page)").join("\n") : ""; };
 /** WHAT A LAST BUTTON SAYS, by its own words: "buy" or "book" whatever the check made of it, or "". ("Buy now" and "Reserve" on an item's page mostly open the checkout: the check tells those apart.) */
 export const lastButton = (name) => { const t = String(name || "").replace(/\s+/g, " ").trim().toLowerCase(); return t.length > 80 ? "" : /^(?:confirm|complete|finish|submit)(?: (?:my|your|the|this))? (?:booking|reservation|appointment)\b/.test(t) ? "book" : /^(?:(?:place|submit|complete|confirm|send)(?: (?:my|your|the|this))? (?:order|purchase|payment)|(?:confirm|review|agree|book|reserve|order|subscribe) (?:and|&) pay|pay(?: (?:now|securely|with card|by card))?$|pay (?:now )?[$€£¥₹]?\s?\d|pay (?:now )?(?:[a-z]{1,3})?[$€£¥₹]\s?\d|complete (?:&|and) pay|jetzt (?:kostenpflichtig |zahlungspflichtig )?(?:bezahlen|bestellen)|zahlungspflichtig bestellen|realizar (?:el )?pedido|confirmar (?:y pagar|pedido|pago)|pagar(?: ahora| agora)?$|passer (?:la )?commande|payer(?: maintenant)?$|confirmer et payer|effettua ordine|paga ora)/.test(t) ? "buy" : ""; };
+/** Which of the person's settings an order's last button is under: a booking that costs money is a purchase too (one card asks for both). */
+export const orderRows = (o) => (o.kind === "book" ? ["book", ...(o.money && o.money.amount > 0 ? ["buy"] : [])] : ["buy"]);
 /** The order as the chat's cards show it. */
-export const orderBits = (o) => ({ total: o.total || "", reason: o.what || "", ...(o.kind === "book" ? { kind: "book" } : {}), ...(o.items ? { items: o.items } : {}), ...(o.shipTo ? { shipTo: o.shipTo } : {}), ...(o.payWith ? { payWith: o.payWith } : {}), ...(o.delivery ? { delivery: o.delivery } : {}), ...(o.cancel ? { cancel: o.cancel } : {}) });
+export const orderBits = (o) => ({ total: o.total || "", reason: o.what || "", ...(o.kind === "book" ? { kind: "book" } : {}), ...(o.under ? { under: o.under } : {}), ...(o.items ? { items: o.items } : {}), ...(o.shipTo ? { shipTo: o.shipTo } : {}), ...(o.payWith ? { payWith: o.payWith } : {}), ...(o.delivery ? { delivery: o.delivery } : {}), ...(o.cancel ? { cancel: o.cancel } : {}) });

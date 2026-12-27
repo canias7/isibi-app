@@ -104,7 +104,7 @@ function openAt(s, site, now) {
   const mine = s.list.filter((x) => !site || sameShop(x.site, site)).slice().reverse();
   return mine.find((x) => x.status === "placing") || mine.find((x) => x.status === "ready" && now - x.at < READY_MS) || null;
 }
-const forMate = (x, now) => ({ id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
+const forMate = (x, now) => ({ id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.under ? { under: x.under } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
 async function change(bucket, uid, id, fn) {
   if (!ID.test(String(id || ""))) return null;
   let out = null;
@@ -124,7 +124,10 @@ export async function startPurchase(env, bucket, uid, p, { perms, fetchFn = fetc
   // THE PRICE THEY CHOSE IT AT: the results Mate showed are kept here, so it is the app's number and not Mate's.
   const chosen = (Array.isArray(p.chosen) ? p.chosen : []).filter((i) => OPTION_ID.test(i)).slice(0, 8);
   const offers = chosen.length || x0.items.length ? await readOffers(bucket, uid, now) : [];
+  if (kind === "book" && line(p.under, 120)) x0.under = line(p.under, 120);
   x0.items = await itemsWithPages(env, p.items, x0.items, site, offers, chosen);
+  // (A booking written down in words only: its place's page and photo, from the results shown.)
+  if (kind === "book" && !x0.items.length && chosen.length) { const one = await itemsWithPages(env, [], [{ name: x0.what }], site, offers, chosen); if (one[0].link || one[0].pic) x0.items = one; }
   if (chosen.length && total) {
     const hit = chosen.map((i) => offers.find((o) => o.id === i)).find((o) => o && o.price && (sameShop(o.site, site) || ["flights", "hotels"].includes(o.found)));
     if (hit) {

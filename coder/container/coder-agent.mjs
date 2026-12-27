@@ -118,7 +118,7 @@ import { accountsNote, cleanToolAccounts, noAccount, sentArgs, toolOfCall } from
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandRows } from "./mate-commands.mjs";
 import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
-import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
+import { makeBuying, orderBits, orderRows, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems, itemsShown } from "./gloopy-shop.mjs";
 import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
@@ -10107,7 +10107,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             else if (siteOn.mode === "handoff" && changes) v = { ...v, rule: "handoff", why: "Your setting for " + siteOn.host + " is to hand steps that change something there to you." };
             else if (siteOn.mode === "allow" && !v.rule) v = { ...v, rule: "allow" };
           }
-          const d = judged(v);
+          let d = judged(v);
           if (d === "deny") { no(notDone(v, step)); continue; }
           // BUYING AND BOOKING (2026-12-25; gloopy-buying.mjs): the last button is pressed only for an order written down on Coder's
           // server, whose total the page still shows; marked as being placed right before it, so it is never pressed twice.
@@ -10115,6 +10115,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             const o = await buying.check(where.site, v.kind);
             if (o.no) { no(o.no); continue; }
             placing = o.order; orderKind = v.kind === "none" ? "" : v.kind;
+            // (By what the order is, too: a booking with a price is under Book or reserve and Buy or pay, whichever the check called it.)
+            if (g < 0 && d === "allow" && v.rule !== "allow" && orderRows(placing).some((k) => perms[k] === "ask")) d = "ask";
           }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
@@ -10122,8 +10124,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             if (d === "ask") {
-              const ord0 = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && placing.money ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.siteTool ? scrub(givenWords(act.input)) : about.sends ? formWords(about.fields) : "";
-              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}), ...(ord.delivery ? { delivery: ord.delivery } : {}), ...(ord.cancel ? { cancel: ord.cancel } : {}), ...(ord.kind ? { kind: ord.kind } : {}) } } : {}) });
+              const ord0 = (v.kind === "buy" || (placing && placing.money)) && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && (placing.money || placing.kind === "book") ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.siteTool ? scrub(givenWords(act.input)) : about.sends ? formWords(about.fields) : "";
+              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}), ...(ord.delivery ? { delivery: ord.delivery } : {}), ...(ord.cancel ? { cancel: ord.cancel } : {}), ...(ord.kind ? { kind: ord.kind } : {}), ...(ord.under ? { under: ord.under } : {}) } } : {}) });
               if (ans.end !== undefined) return ans.end;
               if (ans.no) { no(ans.no); continue; }
               // (The page is still the one the person said yes to: it may have changed while the card waited.)
@@ -10144,11 +10146,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             // THE ORDER CARD (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "an order card with the
             // store, the items, Ship to, Pay with, and the Total ... the pay button, which shows the total, or Cancel"): a
             // purchase on the site Gloopy filled a card in for carries that order.
-            const ord = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null;
-            const order = placing && placing.money ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord && ord.payWith && !placing.payWith ? { payWith: ord.payWith } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
+            const ord = (v.kind === "buy" || (placing && placing.money)) && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null;
+            const order = placing && (placing.money || placing.kind === "book") ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord && ord.payWith && !placing.payWith ? { payWith: ord.payWith } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
             if (placing) await buying.asked(placing.id, step);
             emit({ type: "approval", id, step, site: where.site, url: where.url, why: v.why, ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}) });
-            approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...(order ? { order: order.total } : {}), ...(placing ? { purchase: placing.id } : {}) };
+            approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...(order ? { order: order.total || "Free", ...(order.kind === "book" ? { book: true } : {}) } : {}), ...(placing ? { purchase: placing.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }
         }
@@ -10583,7 +10585,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const total = plain(scrub(String(args.total || ""))).slice(0, 40), reason = plain(scrub(String(args.reason || ""))).slice(0, 300);
         // THE ORDER, WRITTEN DOWN FIRST (gloopy-buying.mjs): refused when it is over a limit, was already bought, or may already have
         // gone through; asked about when it is dearer than when the owner chose it. Then its card, or its button.
-        { const long = overWords(args, { total: 40, reason: 300, delivery: 200, cancellation: 200, ship_to: 300 }) || (Array.isArray(args.items) && args.items.length > 20 ? "error: items: at most 20. Put the small ones together in one line, so the owner sees everything they pay for" : ""); if (long) { no(long); continue; } }
+        { const long = overWords(args, { total: 40, reason: 300, delivery: 200, cancellation: 200, ship_to: 300, booked_for: 120 }) || (Array.isArray(args.items) && args.items.length > 20 ? "error: items: at most 20. Put the small ones together in one line, so the owner sees everything they pay for" : ""); if (long) { no(long); continue; } }
         let written = null, itemsSeen = null; // (`itemsSeen`: as the server checked them, for the cards: each one's own page, and its picture through the server.)
         const items0 = orderItems(args.items, (t) => plain(scrub(t)));
         if (buying) {
@@ -10594,10 +10596,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const book = String(args.kind || "").trim().toLowerCase() === "book";
           if (perms[book ? "book" : "buy"] === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel(book ? "book" : "buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
           if (!args.delivery || !args.cancellation) { no("error: give " + [!args.delivery ? "delivery (when and how it arrives, or a booking's date and time)" : "", !args.cancellation ? "cancellation (the cancellation or return rule, or \"not shown\")" : ""].filter(Boolean).join(" and ") + ", as the page shows it"); continue; }
-          const r = await buying.start({ site, total, currency: String(args.currency || "").trim().toUpperCase(), kind: book ? "book" : "buy", what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), again: String(args.again).toLowerCase() === "true", priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
+          const r = await buying.start({ site, total, currency: String(args.currency || "").trim().toUpperCase(), kind: book ? "book" : "buy", what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), under: plain(scrub(String(args.booked_for || ""))).slice(0, 120), again: String(args.again).toLowerCase() === "true", priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
           if (r.no) { no(r.no); continue; }
           if (r.price) {
-            const step = r.price.step, order = { total, reason, ...(items0.length ? { items: r.items || itemsShown(items0, site) } : {}), delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancel: plain(scrub(String(args.cancellation))).slice(0, 200), was: r.price.was, now: r.price.now };
+            const step = r.price.step, order = { total, reason, ...(book ? { kind: "book" } : {}), ...(items0.length ? { items: r.items || itemsShown(items0, site) } : {}), delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancel: plain(scrub(String(args.cancellation))).slice(0, 200), was: r.price.was, now: r.price.now };
             if (denied.has(step)) { no(noAgain(step)); continue; }
             const why = "It is " + r.price.now + " now. It was " + r.price.was + " when you chose it.";
             if (localGloopy) {
