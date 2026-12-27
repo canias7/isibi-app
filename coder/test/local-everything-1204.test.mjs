@@ -9,6 +9,7 @@
 //   5. Pages: a local chat can publish a page (its runner's call was refused), and its card opens.
 //   6. A local chat's header shows its folder: no branch, no See changes.
 //   7. Share, rename, archive and delete work with GitHub disconnected.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync } from "node:fs";
@@ -159,10 +160,10 @@ test("LE5 schedule: while cloud chats are paused a cloud chat cannot start; the 
   // HOW A SERVER TASK RUNS: it opens a new cloud chat, which is refused while cloud chats are paused.
   for (const body of [{ repo: "ana/shop" }, { noRepo: true, scheduled: true }]) { const r = await go("projects", post(body)); assert.equal(r.status, 503); assert.equal(r.data.error, R.CLOUD_PAUSED); }
   // The page: the desktop app has both kinds of task, the website and the phone cloud tasks (sched-cloud-1224, gh-cloud-page-1224).
-  assert.match(PAGE, /function showSchedule\(\) \{ return DESKTOP_SCHED \? showLocalSchedule\(\) : showOldSchedule\(\); \}/);
-  assert.match(PAGE, /They run only while the desktop app is open and your computer is awake/);
+  assert.match(PAGE, /local: DESKTOP_SCHED/);
+  assert.match(readFileSync(new URL("../public/coder-schedule.js", import.meta.url), "utf8"), /A task on this computer runs while the app is open/);
   // The local form picks a folder on this computer.
-  assert.match(PAGE, /<span class="cd-sc-flab">Folder<\/span>/);
+  assert.match(readFileSync(new URL("../public/coder-schedule.js", import.meta.url), "utf8"), /choice\(b, 'Folder', /);
   // /scheduled in a local chat opens the page.
   assert.match(PAGE, /if \(\/\^\\\/\(scheduled\|crons\|routines\)\$\/i\.test\(t\)\) \{ boxEmpty\(\); showSchedule\(\); return; \}/);
   // A local chat (since 2026-12-07, local-cron-1207): the session-scoped tools, kept and fired by the open app; never remote_trigger.
@@ -352,34 +353,24 @@ test("LE9 browser, desktop app: Schedule is the tasks on this computer (a folder
   try {
     const { p, errors, asked } = await site(browser);
     await openChat(p);
-    await p.click("#cdSideSchedule");
-    await p.waitForSelector(".cd-lsc-box [data-lsc-pick]", { timeout: 10000 });
+    await UI.schedule(p);
     assert.equal(new URL(p.url()).pathname, "/schedule");
-    const head = await p.textContent(".cd-lsc-box .cd-sc-head");
-    assert.match(head, /^Schedule/);
-    assert.match(head, /They run only while the desktop app is open and your computer is awake/);
-    assert.match(await p.textContent(".cd-lsc-box"), /daily-code-review/);
-    assert.match(await p.textContent(".cd-lsc-box"), /Folder: \/Users\/ana\/shop/);
-    await p.waitForSelector("#cdLscOld:not([hidden])", { timeout: 10000 });
-    assert.match(await p.textContent("#cdLscOld"), /Old cloud tasks \(1\): they no longer run/);
+    await UI.openTask(p, "daily-code-review"); assert.match(await p.textContent(".mts-open"), /\/Users\/ana\/shop/); await UI.shut(p);
+    await p.waitForSelector("#cdsOld", { timeout: 10000 }); assert.match(await p.textContent("#cdsOld"), /Old cloud tasks \(1\)/);
     await shot(p, "schedule");
-    // + New task: the form on this computer, with a Folder and no Repository; no menu offering a cloud task.
-    await p.click("#cdLscNew");
-    await p.waitForSelector("#cdLscFolder");
-    const form = await p.textContent(".cd-sc-form");
-    assert.match(form, /Folder/); assert.doesNotMatch(form, /Repository|Webhook|Cloud/); // (the "GitHub event" schedule is back, 2026-12-10)
-    assert.equal(await p.inputValue("#cdLscFolder"), FOLDER, "it starts on the open chat's folder");
-    assert.deepEqual(await p.$$eval("#cdLscFolder option", (os) => os.map((o) => o.value)), ["", FOLDER, "/Users/ana/blog"]);
-    await p.fill("#cdLscName", "weekly-report"); await p.fill("#cdLscDesc", "Write the weekly report"); await p.fill("#cdLscPrompt", "Summarize this week’s commits.");
-    await shot(p, "schedule-form");
-    await p.click("[data-lsc-fgo]");
-    await p.waitForFunction(() => window.__sched.some((x) => x[0] === "create"));
+    // New: the form on this computer, with a Folder and no Repository, and no switch offering a cloud task.
+    await UI.newTask(p); assert.equal(await p.locator(".cds-seg, #cdsRepo").count(), 0);
+    assert.match(await p.innerText(".cds-fold .mts-cb"), /shop/, "it starts on the open chat's folder");
+    await p.click(".cds-fold .mts-cb"); assert.deepEqual((await p.$$eval('.cds-fold [role="option"]', (os) => os.map((o) => o.innerText.split("\n")[0]))), ["shop", "blog", "Choose another folder…"]); await p.keyboard.press("Escape");
+    await p.fill("#cdsName", "weekly-report"); await p.fill("#cdsDesc", "Write the weekly report"); await p.fill("#cdsWords", "Summarize this week’s commits.");
+    await shot(p, "schedule-form"); await UI.go(p);
+    await p.waitForFunction(() => window.__sched.some((x) => x[0] === "create")); await UI.saved(p);
     const made = await p.evaluate(() => window.__sched.find((x) => x[0] === "create")[1]);
     assert.equal(made.folder, FOLDER); assert.equal(made.name, "weekly-report"); assert.equal(made.schedule.kind, "daily");
     assert.equal("repo" in made, false);
     assert.equal(asked.some(([m, u, b]) => m === "POST" && u.startsWith("/api/coder/schedules") && b && b.create), false, "no cloud task is made");
     // The old cloud tasks: read and delete only.
-    await p.click("#cdLscOld");
+    await p.click("#cdsOld");
     await p.waitForSelector("[data-sc-task]");
     const old = await p.textContent(".cd-schedule-box");
     assert.match(old, /Old cloud tasks/); assert.match(old, /the earlier cloud chats, so they no longer run/); assert.match(old, /Nightly dependency check/); assert.match(old, /No longer runs/);
@@ -389,10 +380,10 @@ test("LE9 browser, desktop app: Schedule is the tasks on this computer (a folder
     await p.waitForFunction(() => /No old cloud tasks\./.test(document.querySelector(".cd-schedule-box").textContent));
     assert.ok(asked.some(([m, u, b]) => m === "POST" && u === "/api/coder/schedules" && b && b.remove === true && b.trigger === "trig_old1"));
     // Back to the tasks on this computer; and /scheduled in the local chat opens the same page.
-    await p.click("#cdLscOpen"); await p.waitForSelector(".cd-lsc-box [data-lsc-pick]");
+    await p.click("#cdLscOpen"); await p.waitForSelector(".cds #mtsNew");
     await p.click(".cd-page-back"); await openChat(p);
     await p.fill("#cdIn", "/scheduled"); await p.press("#cdIn", "Enter");
-    await p.waitForSelector(".cd-lsc-box [data-lsc-pick]", { timeout: 10000 });
+    await p.waitForSelector(".cds #mtsNew", { timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

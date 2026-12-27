@@ -1,5 +1,6 @@
 // THE SCHEDULE AND MEMORY SCREENS AND THE NEW TASK FORM FIT (2026-12-22): at window and phone widths, light and dark, in today's
 // layout and the new one, nothing runs off the side and each part is wide enough to read.
+import * as UI from "./fixtures/sched-ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -37,8 +38,8 @@ for (const one of [false, true]) for (const dark of [false, true]) test("SF" + (
     const sizes = [1440, 1301, 1300, 1100, 1000, 900, 800, 700, 640, 390, 360];
     const at = async (what) => { for (const width of sizes) { await p.setViewportSize({ width, height: 860 }); await p.waitForTimeout(120); for (const x of await bad(p)) wrong.push(what + " at " + width + ": " + x); if (SHOTS && [1280, 1100, 800, 390].includes(width)) await p.screenshot({ path: path.join(SHOTS, ["2026-12-22", what, width, dark ? "dark" : "light", one ? "new" : "today", TAG].join("-") + ".png") }); } await p.setViewportSize({ width: 1280, height: 860 }); };
     assert.equal(await p.evaluate(() => document.documentElement.classList.contains("gf-one")), one);
-    await p.click("#cdSideSchedule"); await p.waitForSelector("[data-lsc-pick]"); await p.click("[data-lsc-pick]"); await at("schedule");
-    await p.click('[data-lsc-pick="one-time"]'); await p.click("[data-lsc-edit]"); await p.waitForSelector("#cdLscAt"); await at("schedule-form"); await p.click("[data-lsc-fx]");
+    await UI.schedule(p); await at("schedule"); await UI.openTask(p, "one-time"); await at("schedule-open");
+    await UI.editTask(p, "one-time"); await at("schedule-form"); await UI.shut(p);
     await p.click("#cdSideMemory"); await p.waitForSelector(".cd-memory [data-tab=auto]"); await p.click("#cdMemRepo"); await p.locator("[data-folder]", { hasText: "shop" }).first().click(); await p.click(".cd-memory [data-tab=auto]"); await p.locator(".cd-mem-item", { hasText: "wordword" }).first().click({ timeout: 8000 }); await at("memory");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

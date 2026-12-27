@@ -126,19 +126,17 @@ test("AP6 a card's keys are not shown on a phone, and no dot is left alone at th
   }
 });
 
-test("AP7 Schedule on a phone: the GitHub event reads whole; a weekly or monthly task says so in words, its time zone once", skip, async () => {
+test("AP7 Schedule on a phone: a weekly or monthly task says so in words, its time zone once; the page and its window say the day and the time", skip, async () => {
   const { cronWords } = await import("../container/coder-schedule.mjs");
   assert.equal(cronWords("0 9 * * 1", "Europe/Paris"), "every Monday at 09:00 Europe/Paris");
   assert.equal(cronWords("30 8 1 * *"), "every month on day 1 at 08:30 UTC");
   const R = await world(); try {
     const o = await openPage(await browser(), R, { phone: true }), { p } = o;
-    await p.tap("#gfApp #cdMenu"); await p.tap("#gfSideBtn"); await p.tap('.ph-pop [data-go="schedule"]'); await p.click("#cdScNew");
-    await p.fill("#cdScfName", "Weekly look"); await p.fill("#cdScfPrompt", "Look at it"); await p.selectOption("[data-sc-ttype]", "github"); await p.waitForSelector("[data-sc-tev]");
-    const room = await p.evaluate(() => { const s = document.querySelector("[data-sc-tev]"), g = getComputedStyle(s), c = document.createElement("canvas").getContext("2d"); c.font = g.font; return s.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight) - 24 - c.measureText(s.selectedOptions[0].textContent).width; });
-    assert.ok(room >= 0, "short by " + -room);
-    await p.selectOption("[data-sc-ttype]", "schedule"); await p.selectOption("[data-sc-tpre]", "weekly"); await p.click("[data-sc-fgo]"); await o.see("Weekly look");
-    await p.waitForFunction(() => !document.querySelector(".cd-sc-form") && document.querySelector(".cd-sc-side"));
-    const t = await p.innerText(".cd-schedule-box"); assert.match(t, /Runs every \w+day at \d\d:\d\d \S+\n/); assert.doesNotMatch(t, /cron/);
+    await p.tap("#gfApp #cdMenu"); await p.tap("#gfSideBtn"); await p.tap('.ph-pop [data-go="schedule"]'); await p.click("#mtsNew");
+    await p.fill("#cdsName", "Weekly look"); await p.fill("#cdsWords", "Look at it"); await p.selectOption("#cdsOften", "weekly"); await p.click(".cds-cons .is-all"); // (It needs no connector.)
+    await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" });
+    await p.waitForSelector(".cds .mts-list li[data-id]"); assert.match(await p.innerText(".cds .mts-list li[data-id]"), /Weekly look\s+9:00 AM/);
+    await p.click(".cds .mts-list [data-open]"); assert.match(await p.innerText(".mts-open"), /Mondays at 9:00 AM/); assert.doesNotMatch(await p.innerText(".mts-open"), /cron|\* \*/);
     assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
 });

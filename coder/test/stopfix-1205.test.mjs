@@ -14,6 +14,7 @@
 //      are the whole minute it really starts at, and the app's once-a-minute check is on the minute.
 //  SF3 a scheduled run's chat showed in the sidebar seconds after the Schedule page said "Running": its row is there at once.
 //  SF4 deleting a task asked to archive a chat that was removed earlier (a 404 in the console): only chats still there.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, statSync, realpathSync } from "node:fs";
@@ -348,28 +349,16 @@ test("SF1d a runner still in a turn the page lost track of answers 'busy': the t
 // ── SF2: THE NEXT RUN IS THE MINUTE IT REALLY STARTS ────────────────────────────────────────────────────────────────────────
 const at0040 = () => { const d = new Date(); d.setHours(0, 40, 0, 0); if (d.getTime() < Date.now()) d.setDate(d.getDate() + 1); return d.getTime(); };
 // (The re-test's task: set for 12:40 AM, its own delay 2 min 35 s.)
-const TASK = (more = {}) => ({ name: "livetest3-task", description: "say hello", prompt: "say hello", folder: FOLDER, schedule: { kind: "daily", time: "00:40" }, mode: "default", model: "", effort: "low", enabled: true, running: false, history: [], jitterMs: 155000, nextRunAt: at0040() + 155000, file: "/Users/ana/.coder/scheduled-tasks/livetest3-task/SKILL.md", ...more });
+const TASK = (more = {}) => ({ name: "livetest3-task", description: "say hello", prompt: "say hello", folder: FOLDER, schedule: { kind: "daily", time: "00:40" }, cron: "40 0 * * *", mode: "default", model: "", effort: "low", enabled: true, running: false, history: [], jitterMs: 155000, nextRunAt: at0040() + 155000, file: "/Users/ana/.coder/scheduled-tasks/livetest3-task/SKILL.md", ...more });
 test("SF2 a task set for 12:40 AM with a delay of 2 min 35 s says 'starts about 3 min after its time' and 'Next run 12:43 AM' everywhere: the whole minute it really starts at", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
   const { p, errors } = await site(browser, { runner: R.handler, tasks: [TASK(), TASK({ name: "on-the-minute", jitterMs: 120000, nextRunAt: at0040() + 120000 }), TASK({ name: "short-delay", jitterMs: 20000, nextRunAt: at0040() + 20000 })] });
   await first(p);
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector('[data-lsc-pick="livetest3-task"]');
-  assert.match(await p.textContent('[data-lsc-pick="livetest3-task"]'), /Every day at 12:40 AM.*starts about 3 min after its time/);
-  const right = await p.textContent(".cd-sc-right");
-  assert.match(right, /Next run (Today|Tomorrow) 12:43 AM/, "the minute it starts, not 12:42");
-  assert.doesNotMatch(right, /12:42 AM/);
-  assert.match(right, /Every day at 12:40 AM: it starts about 3 min after its time\./);
-  assert.match(right, /The app looks at the schedule once a minute/);
+  await UI.schedule(p); const says = async (name) => { await UI.openTask(p, name); return p.innerText(".mts-open"); };
+  const right = await says("livetest3-task"); assert.match(right, /Next: (today|tomorrow) at 12:43 AM/, "the minute it starts, not 12:42"); assert.doesNotMatch(right, /12:42 AM/); assert.match(right, /Every day at 12:40 AM\s+It starts about 3 min after its time/);
   await shot(p, "2-next-run");
   // (A delay of whole minutes is not counted up; one of under a minute starts at the next minute.)
-  // (The panel is drawn again after the click: wait until it shows the task picked, not the one before. On a slow
-  // computer reading it at once read the old panel: the CI failure of 2026-12-09.)
-  const picked = async (name) => { await p.click('[data-lsc-pick="' + name + '"]'); await p.waitForFunction((n) => (document.querySelector(".cd-sc-right")?.textContent || "").startsWith(n), name, { timeout: 10000 }); };
-  await picked("on-the-minute");
-  assert.match(await p.textContent(".cd-sc-right"), /Next run (Today|Tomorrow) 12:42 AM.*it starts about 2 min after its time/s);
-  await picked("short-delay");
-  assert.match(await p.textContent(".cd-sc-right"), /Next run (Today|Tomorrow) 12:41 AM.*it starts about 1 min after its time/s);
+  assert.match(await says("on-the-minute"), /Next: (today|tomorrow) at 12:42 AM[^]*starts about 2 min after its time/); assert.match(await says("short-delay"), /Next: (today|tomorrow) at 12:41 AM[^]*starts about 1 min after its time/);
   assert.deepEqual(errors, []);
 }));
 
@@ -467,11 +456,10 @@ test("SF4 deleting a task whose run's chat was removed earlier asks to archive o
   const hist = (chat, k) => ({ id: "h" + k, at: Date.now() - k * 3600000, status: "started", chat, scheduledFor: Date.now() - k * 3600000, via: "schedule" });
   const { p, errors, asked, consoleErrors, notFound, chats } = await site(browser, { runner: R.handler, tasks: [TASK({ history: [hist("local-gone9", 1), hist("local-blog1", 2)] })] });
   await first(p);
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector('[data-lsc-pick="livetest3-task"]');
-  await p.click("[data-lsc-del]");
-  await p.click(".cd-sure-yes");
-  await p.waitForFunction(() => !document.querySelector('[data-lsc-pick="livetest3-task"]'), null, { timeout: 10000 });
+  await UI.schedule(p); await UI.openTask(p, "livetest3-task");
+  await p.click("[data-del]");
+  await p.click(".gls-dlg.is-small .is-bad");
+  await p.waitForFunction(() => !document.querySelector('[data-id="loc:livetest3-task"]'), null, { timeout: 10000 });
   assert.ok(await waitFor(() => !!chats.get("local-blog1").meta.archived), "the chat that is there is archived");
   const archives = asked.filter((a) => a[0] === "POST" && /\/archive$/.test(a[1])).map((a) => a[1]);
   assert.deepEqual(archives, ["/api/coder/projects/local-blog1/archive"], "and only that one is asked for");

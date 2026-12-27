@@ -20,8 +20,10 @@ import { cleanSchedule, shownSchedule, nextRun, whenWords, whenLocal, SCHEDULES_
 export { LOG_MAX } from "../container/gloopy-schedule.mjs";
 import { updateJson, readJson } from "./coder-store.mjs";
 import { visible } from "../container/mate-core.mjs";
+import { WATCH_ID } from "../container/gloopy-watch.mjs";
 import { LOG_MAX, LOG_ALL_MAX } from "../container/gloopy-schedule.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
+import { cleanAl, tellAlert } from "./alert-tell.mjs";
 import { eventText, howOf, HOOK_QUEUE_MAX, HOOK_TEXT_MAX } from "./gloopy-webhooks.mjs";
 
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
@@ -56,11 +58,11 @@ function schedulesOf(d) {
   const items = (d && Array.isArray(d.items) ? d.items : []).map((x) => {
     const s = cleanSchedule(x);
     // A webhook call waiting while Gloopy was busy (2026-11-09) is a one-time item carrying what the call brought.
-    const ev = Number.isFinite(s && s.once) && x.event && typeof x.event === "object" && typeof x.event.data === "string" ? { event: { hook: String(x.event.hook || "").slice(0, 30), data: x.event.data.slice(0, HOOK_TEXT_MAX + 2000), at: Number(x.event.at) || 0 } } : {};
-    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...ev } : null;
+    const ev = Number.isFinite(s && s.once) && x.event && typeof x.event === "object" && typeof x.event.data === "string" ? { event: { hook: String(x.event.hook || "").slice(0, 30), data: x.event.data.slice(0, HOOK_TEXT_MAX + 2000), at: Number(x.event.at) || 0, ...(typeof x.event.task === "string" && x.event.task ? { task: x.event.task.slice(0, 7000) } : {}), ...(cleanAl(x.event.al) ? { al: cleanAl(x.event.al) } : {}) } } : {};
+    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...(Number(x.since) > 0 ? { since: Number(x.since) } : {}), ...ev } : null;
   }).filter((x) => x && x.next !== null); // (All of them: a limit is for making one, never a reason to lose one that is there.)
   const plain = (t, max) => [...visible(String(t == null ? "" : t).replace(/\s+/g, " ")).trim()].slice(0, max).join("");
-  const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}) })).slice(-LOG_ALL_MAX);
+  const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}), ...(e.once === true ? { once: true, chat: chatOf(e) } : {}) })).slice(-LOG_ALL_MAX);
   return { items, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0, ...(d && d.paused === true ? { paused: true, pausedAt: Number(d.pausedAt) || 0 } : {}), log, began: (d && Array.isArray(d.began) ? d.began : []).filter(Number.isFinite).slice(-RUNS_PER_HOUR) };
 }
 
@@ -113,10 +115,10 @@ export function schedulesForTurn(data, chat = "") {
 const kindOf = (it) => (it.event ? "event" : Number.isFinite(it.once) && it.self ? "wake" : "schedule");
 /**
  * A run kept in the history (the last LOG_MAX of that schedule): { at, id, name, kind, result: ran | skipped | test, why?, outcome? }; a
- * run that started gets its outcome when its job ends (endRun).
+ * run that started gets its outcome when its job ends (endRun). One for a single time says so and whose it was: it is gone from the list then.
  */
 export function logRun(data, it, result, why = "", now = Date.now()) {
-  data.log = [...(Array.isArray(data.log) ? data.log : []), { at: now, id: String(it.event ? it.event.hook || it.id : it.id), name: it.name, kind: kindOf(it), result, ...(why ? { why: String(why).slice(0, 200) } : {}) }];
+  data.log = [...(Array.isArray(data.log) ? data.log : []), { at: now, id: String(it.event ? it.event.hook || it.id : it.id), name: it.name, kind: kindOf(it), result, ...(Number.isFinite(it.once) && !it.event ? { once: true, chat: chatOf(it) } : {}), ...(why ? { why: String(why).slice(0, 200) } : {}) }];
   // (Counted apart from the history, which keeps only the last few of each one: runs of the last hour never drop out of the count.)
   if (result === "ran") data.began = [...(Array.isArray(data.began) ? data.began : []), now].slice(-RUNS_PER_HOUR);
   const id = data.log.at(-1).id, over = data.log.filter((e) => e.id === id).length - LOG_MAX;
@@ -153,7 +155,7 @@ export function setPaused(data, id, paused, now = Date.now()) {
   const it = own(data).find((x) => x.id === id);
   if (!it) return null;
   if (paused) { it.paused = true; return it; }
-  delete it.paused;
+  delete it.paused; it.since = now; // (`since`: when it runs has been this from then on, so the week's past days show only what was planned)
   if (!(it.next > now)) {
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
     if (n === null) { data.items = data.items.filter((x) => x !== it); logRun(data, it, "skipped", "its time passed while it was paused", now); return { ...it, gone: true }; }
@@ -173,6 +175,7 @@ export function pauseAll(data, paused, now = Date.now()) {
   delete data.paused; delete data.pausedAt;
   const skipped = [];
   for (const it of [...data.items]) {
+    if (!it.event) it.since = now;
     if (it.paused || it.next > now) continue;
     skipped.push(it.name);
     logRun(data, it, "skipped", "Mate was paused", now);
@@ -194,7 +197,7 @@ export function editSchedule(data, id, { name = "", task = "", spec = null } = {
   const next = nextRun(merged, now);
   if (next === null) throw new Error("that schedule's time has passed");
   for (const k of ["name", "task", "tz", "once", "every", "hours", "anchor", "time", "days", "day", "until"]) delete it[k];
-  Object.assign(it, merged, { next });
+  Object.assign(it, merged, { next }); if (spec) it.since = now;
   if (!Number.isFinite(merged.once)) delete it.self;
   return it;
 }
@@ -211,7 +214,7 @@ export function addSchedule(data, spec, now = Date.now(), chat = "") {
   if (ofMate(data, chat).length >= SCHEDULES_MAX) throw new Error("Mate has " + SCHEDULES_MAX + " schedules already. Delete one first.");
   const next = nextRun(s, now);
   if (next === null) throw new Error("that schedule's time has passed");
-  const item = { id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...s, next, last: 0, runs: 0, at: now, ...(chatOf({ chat }) !== GLOOPY_CHAT ? { chat } : {}) };
+  const item = { id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...s, next, last: 0, runs: 0, at: now, since: now, ...(chatOf({ chat }) !== GLOOPY_CHAT ? { chat } : {}) };
   data.items.push(item);
   return item;
 }
@@ -265,10 +268,15 @@ export function countRun(data, it, now = Date.now()) { runsLeft(data, now); data
 /**
  * A WEBHOOK CALL WAITING WHILE GLOOPY IS BUSY (2026-11-09): kept as a one-time item due now, which the every-minute
  * check starts once Gloopy is free (or skips, saying so, after LATE_MS). At most HOOK_QUEUE_MAX wait; false when full.
+ * An alert's news waits the same way (`al`, `id`: its own, so the same news never waits twice), counted apart: ALERTS_WAIT_MAX, the
+ * oldest kept, as a computer that is off for days may have many.
  */
-export function queueEvent(data, { hook, name, task, data: said, at, chat = "" }) {
-  if (data.items.filter((x) => x.event).length >= HOOK_QUEUE_MAX) return false;
-  data.items.push({ id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), name, task, tz: "UTC", once: at, next: at, last: 0, runs: 0, at, ...(chat && chat !== GLOOPY_CHAT ? { chat } : {}), event: { hook, data: said, at } });
+export const ALERTS_WAIT_MAX = 20;
+export function queueEvent(data, { hook, name, task, data: said, at, chat = "", al = null, id = "" }) {
+  if (id && data.items.some((x) => x.id === id)) return true;
+  const watch = !!al || WATCH_ID.test(String(hook));
+  if (data.items.filter((x) => x.event && (!!x.event.al || WATCH_ID.test(String(x.event.hook))) === watch).length >= (watch ? ALERTS_WAIT_MAX : HOOK_QUEUE_MAX)) return false;
+  data.items.push({ id: id || "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), name, task, tz: "UTC", once: at, next: at, last: 0, runs: 0, at, ...(chat && chat !== GLOOPY_CHAT ? { chat } : {}), event: { hook, data: said, at, ...(String(task).length > 2000 ? { task } : {}), ...(al ? { al } : {}) } });
   return true;
 }
 
@@ -305,13 +313,14 @@ export async function runGloopySchedules(env, deps, now = Date.now(), opts = {})
     if (!(Number(rec.next) <= now)) continue;
     if (typeof opts.only === "function" && !opts.only(rec)) continue;
     out.checked++;
-    const r = await runDue(bucket, deps, rec, now, opts).catch(() => "error");
+    const r = await runDue(env, deps, rec, now, opts).catch(() => "error");
     if (r === "started") out.started++; else if (r === "waiting") out.waiting++; else if (r === "skipped") out.skipped++;
   }
   return out;
 }
 
-async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
+async function runDue(env, deps, rec, now, { back = 0, once = false } = {}) {
+  const bucket = env.CODER_BUCKET;
   const data = await readSchedules(bucket, rec.uid);
   const ready = data.paused ? [] : data.items.filter((s) => !s.paused && s.next <= now).sort((a, b) => a.next - b.next);
   if (!ready.length) { await noteDue(bucket, rec.uid, rec.email); return "none"; }
@@ -327,9 +336,16 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   // (Each change is made to the schedules as they are then: a start can take a while, and the person may have changed them meanwhile.)
   const time = due.next, keep = (fn) => changeSchedules(bucket, rec.uid, rec.email, (d) => fn(d, d.items.find((x) => x.id === due.id && x.next === time)));
   const onward = (d, it) => { it.next = nextRun(it, Math.max(now, time)); if (it.next === null) d.items = d.items.filter((x) => x !== it); };
+  // (An alert's news whose job can't start now, or not at all: the person is told what happened all the same, once. alert-tell.mjs.)
+  const tell = async (more) => {
+    const al = due.event && due.event.al; if (!al || al.told || !al.on) return;
+    if (!al.words) await tellAlert(env, rec.uid, { chat, id: al.id, title: ((await metaOf(chat)) || {}).name || "Mate", body: (al.what || al.name) + more }, { now, ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) }).catch(() => {});
+    await keep((d, it) => { if (!it || !it.event || !it.event.al || al.words) return false; it.event.al.told = true; return true; });
+  };
   const skip = async (why) => {
     const { out } = await keep((d, it) => { if (!it) return false; logRun(d, it, "skipped", why, now); onward(d, it); return true; });
     if (!out) return "none";
+    await tell(" (skipped: " + why.replace(/\.$/, "") + ")");
     await noteInChat(bucket, rec.uid, "Skipped “" + due.name + "” (" + whenLocal(now, due.tz) + "): " + why, now, chat);
     return "skipped";
   };
@@ -355,8 +371,8 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
     if (!mine && was && was.state === "started") { await keep((d, it) => { if (!it) return false; onward(d, it); return true; }); return "none"; }
     if (!mine) return "waiting";
   }
-  const text = due.event ? eventText(due.name, due.task, due.event.data, due.event.at || due.once, true, howOf(due.event.hook)) : scheduledText(due, now);
-  const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, ...(once ? { mid: ("run-" + due.id + "-" + time).slice(0, 64) } : {}), scheduled: due.event ? { id: due.event.hook, name: due.name, when: howOf(due.event.hook) === howOf("") ? "a call to its web address" : "something it watches", event: true } : { id: due.id, name: due.name, when: whenWords(due), ...(due.self ? { wake: true } : {}) } }) }), { id: rec.uid, email: rec.email });
+  const text = due.event ? eventText(due.name, due.event.task || due.task, due.event.data, due.event.at || due.once, true, howOf(due.event.hook)) : scheduledText(due, now);
+  const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, ...(once ? { mid: ("run-" + due.id + "-" + time).slice(0, 64) } : {}), scheduled: due.event ? { id: due.event.hook, name: due.name, when: howOf(due.event.hook) === howOf("") ? "a call to its web address" : "something it watches", event: true, ...(due.event.al ? { alert: due.event.al } : {}) } : { id: due.id, name: due.name, when: whenWords(due), ...(due.self ? { wake: true } : {}) } }) }), { id: rec.uid, email: rec.email });
   if (res && res.status === 200) {
     if (once) await putJson(bucket, mark, { at: now, state: "started" });
     await keep((d, it) => { countRun(d, it || due, now); if (it) { delete it.held; it.last = now; it.runs++; onward(d, it); } });
@@ -371,6 +387,7 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   }
   // No computer for it now: it waits a day at most, never skipped for being half an hour late.
   const said = res && res.status === 503 ? await res.json().catch(() => ({})) : {};
+  if (said.waiting === true && said.why !== "elsewhere") await tell("");
   if (said.waiting === true && said.why !== "elsewhere") return now - Math.max(time, back) > NO_COMPUTER_MS ? skip("there was no computer for it for a day.") : "waiting";
   // Not started (Gloopy busy, or its computer not starting): tried again next minute, until it is too late.
   return late ? skip(said.why === "elsewhere" ? "Another Mate was using the computer for 30 minutes." : "Mate's computer could not start it.") : "waiting";

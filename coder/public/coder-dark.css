@@ -1243,17 +1243,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2e2e2e }
 #gfApp .cd-sc-sub { color: #9f9f9f }
 #gfApp .cd-sc-new { color: #212121; background: #e0e0e0 }
 #gfApp .cd-sc-new:hover { background: #d4d4d4 }
-#gfApp .cd-lsc-chats { border-top: 1px solid #3d3d3d }
-#gfApp .cd-lsc-chats-h { color: #ebebeb }
-#gfApp .cd-lsc-chats-sub { color: #9d9d9d }
-#gfApp .cd-lsc-chatname { color: #9f9f9f }
-#gfApp .cd-lsc-chatname:hover { color: #ebebeb }
-#gfApp .cd-lsc-cr { background: #262626; border: 1px solid #3d3d3d; color: #ebebeb }
-#gfApp .cd-lsc-cr-kind { color: #9f9f9f }
-#gfApp .cd-lsc-cr-when { color: #9d9d9d }
-#gfApp .cd-lsc-cr.is-paused .cd-lsc-cr-text { color: #9d9d9d }
-#gfApp .cd-lsc-cr .cd-bgp-note { color: #ebebeb }
-#gfApp .cd-lsc-empty { color: #9d9d9d; border: 1px dashed #3d3d3d }
 #gfApp .cd-sc-in { color: #ebebeb; background: #262626; border: 1px solid #484848 }
 #gfApp .cd-sc-in:focus { outline: 2px solid #575757 }
 #gfApp .cd-sc-in:disabled { color: #9f9f9f; background: #1b1b1b }
@@ -1298,18 +1287,10 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2e2e2e }
 #gfApp .cd-sc-h2 { color: #ebebeb }
 #gfApp .cd-sc-active { color: #9d9d9d }
 #gfApp .cd-sc-dsub { border-bottom: 1px solid #383838; color: #9d9d9d }
-#gfApp .cd-sc-delay { color: #9d9d9d }
 #gfApp .cd-sc-run.is-now .cd-sc-run-w { color: #dda478 }
 #gfApp .cd-sc-h4 { color: #ebebeb }
 #gfApp .cd-sc-sec { border-bottom: 1px solid #383838 }
 #gfApp .cd-sc-sec p { color: #b6b6b6 }
-#gfApp .cd-lsc-sort { color: #a0a0a0 }
-#gfApp .cd-lsc-sort:hover, #gfApp .cd-lsc-sort.is-open { background: #323232; border-color: #3d3d3d; color: #ebebeb }
-#gfApp .cd-lsc-menu { background: #262626; border: 1px solid #3d3d3d; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
-#gfApp .cd-lsc-mi { color: #ebebeb }
-#gfApp .cd-lsc-mi:hover { background: #2f2f2f }
-#gfApp .cd-sc-skips { color: #b6b6b6 }
-#gfApp .cd-sc-skips b { color: #ebebeb }
 #gfApp .cd-sc-ri { color: #ebebeb }
 #gfApp .cd-sc-ri i { background: #323232; color: #b6b6b6 }
 #gfApp .cd-mention-ag em { color: #9d9d9d }

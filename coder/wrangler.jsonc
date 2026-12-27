@@ -41,12 +41,13 @@
     // as gofarther-coder[bot]. Secrets: CODER_GITHUB_APP_PRIVATE_KEY, CODER_GITHUB_WEBHOOK_SECRET.
     "CODER_GITHUB_APP_ID": "5620754"
   },
-  // NO TIMER (owner, 2026-12-05: "that is what we had for cloud"): the every-minute run did only cloud work, all of it
-  // stopped (worker.js, everyMinute). The EMPTY list is what takes the schedule off Cloudflare on the next deploy; leaving
-  // "triggers" out would keep the old one running (Cloudflare, Workers, Cron Triggers: "If the crons property is an empty
-  // array then all the Cron Triggers are removed", and undefined leaves the deployed ones in place). Keep this line.
-  // To bring the timer back: "crons": ["* * * * *"] here, and deploy; `scheduled` in worker.js is still there.
-  "triggers": { "crons": [] },
+  // THE ALERTS' TIMER (2026-12-27): once a minute, only to look at the alerts that are due (src/alerts-clock.mjs; worker.js,
+  // `scheduled`). Everything else that starts by itself goes with the host's own tick. Nothing due: one question to the database.
+  // To stop it: "crons": [], the empty list, and deploy. Leaving "triggers" out would keep the timer running (Cloudflare,
+  // Workers, Cron Triggers: "If the crons property is an empty array then all the Cron Triggers are removed", and undefined
+  // leaves the deployed ones in place). There was none from 2026-12-05 to 2026-12-27.
+  "triggers": { "crons": ["* * * * *"] },
+  // THE ALERTS' DATABASE is not written here: each deploy finds or makes its own and adds the binding ALERTS_DB (alerts-db-config.mjs).
   // The page (public/): sign-in, then Coder.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
   "r2_buckets": [

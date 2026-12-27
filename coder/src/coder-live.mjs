@@ -17,6 +17,7 @@
 // The steps are kept in parts of 200 (one stored object each), so a job never
 // needs more than a few dozen objects, read or deleted at once.
 
+import { alertTurn } from "./alert-tell.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { chatShut } from "./team-place.mjs";
 import { seal, unseal } from "./coder-github.mjs";
@@ -191,7 +192,8 @@ export async function handleLive(request, env, { fetchFn = fetch, waitUntil = nu
       const ok = await changeRules(bucket, uid, meta.repo, "allow", rules, { add: true }).then(() => true, () => false);
       if (!ok) ruleFailed = rules;
     }
-    const list = fresh.length ? pushesFor(fresh, meta, now) : [];
+    // (An alert's job: that it finished, and what it tells by itself, are the alert's one notification, sent when it is over: alert-tell.mjs.)
+    const list = (fresh.length ? pushesFor(fresh, meta, now) : []).filter((p) => p.kind === "actions" || !alertTurn(meta));
     if (list.length) {
       // HIDDEN AS IN THE SAVED CHAT (Claude Code: "Improved how secrets are masked in push notifications"): the owner's
       // secret-looking variables, saved keys and the job's own keys never reach a lock screen.

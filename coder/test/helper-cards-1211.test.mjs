@@ -32,8 +32,4 @@ test("HC4: the page card's preview has an icon under it and shows only once draw
   assert.match(css, /\.cd-pagecard-thumb iframe \{[^}]*opacity: 0;/);
   assert.match(css, /\.cd-pagecard-thumb iframe\.is-shown \{ opacity: 1; \}/);
 });
-test("HC5: the scheduled task form's folder row fits", () => {
-  assert.match(src, /<div class="cd-sc-frow cd-sc-ffolder"><span class="cd-sc-flab">Folder<\/span>/);
-  assert.match(css, /#gfApp \.cd-sc-form \{ overflow-x: hidden; \}/);
-  assert.match(css, /\.cd-sc-ffolder > \.cd-sc-pick \{ flex: 1 1 auto; min-width: 0; width: 0;/);
-});
+// (HC5, the old form's folder row, went with that form: the new one fitting is schedule-once-1222.test.mjs OF5. 2026-12-27.)

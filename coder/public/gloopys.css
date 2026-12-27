@@ -221,7 +221,7 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 
 /* ── New Gloopy, and the other windows over the page ── */
 .gls-veil { position: fixed; inset: 0; z-index: 200; display: flex; padding: 16px; overflow: auto; background: #0000002e; font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); }
-html[data-theme="dark"] .gls-veil { background: #00000070; }
+html[data-theme="dark"] .gls-veil { background: #00000070; } .gls-veil ~ .cd-sure.cd-sure { z-index: 210; }
 .gls-dlg { box-sizing: border-box; width: 440px; max-width: 100%; margin: auto; background: var(--gl-bg); border-radius: 24px; padding: 18px 26px 26px; box-shadow: 0 24px 70px #00000038; }
 .gls-dlg.is-small { width: 380px; }
 .gls-dh { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 16px; }

@@ -2,6 +2,7 @@
 // permissions.denyInsteadOfPrompting, `--permission-prompts none` for unattended runs): "Stop and wait for me" (the default)
 // keeps the card; "Skip that step and keep going" refuses such a step at once in Claude Code's words, never runs it, goes on,
 // and lists what it skipped at the end. The desktop side (scheduled.js) is desktop/test/sched-skip-1219.test.mjs.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -79,14 +80,14 @@ test("SK3 Skip keeps the safety rules: a deny rule still refuses (not listed as 
 test("SK4 the run's turn carries it: the page sends skipAsks with a Skip task's run only, the runner passes it to the loop (never Mate's), the History gets the list", () => {
   const ui = read("public/coder.js"), server = read("container/server.mjs");
   assert.match(server, /denyInstead: homeSw\.denyInstead === true, \.\.\.\(!gloopy && body\.skipAsks === true \? \{ skipAsks: true \} : \{\}\),/);
-  assert.match(ui, /\.\.\.\(lscOnAskOf\(run\) === 'skip' \? \{ skipAsks: true \} : \{\}\) \};/);
+  assert.match(ui, /\.\.\.\(lscOnAskOf\(run\) === 'skip' \? \{ skipAsks: true \} : \{\}\), hold: run \};/);
   assert.match(ui, /\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), messages: msgs,/);
   assert.match(ui, /schedOver\(run\.id, [^\n]*, result && result\.skippedAsks\);/);
   assert.match(ui, /const LSC_ON_ASK = \[\['stop', 'Stop and wait for me'\], \['skip', 'Skip that step and keep going'\]\];/);
   assert.match(ui, /const SCHED_SKIPPED_HEAD = 'Skipped because they needed your OK:';/);
   // (A helper of the run skips the same way and adds to the same list.)
   assert.match(read("container/coder-agent.mjs"), /denyInstead: denyInstead === true \|\| noAskOf\(subMode \|\| modeNow\(\), agentDef\), skipAsks, skipList: skippedAsks, /);
-  for (const f of ["public/coder.css", "public/coder-dark.css"]) assert.match(read(f), /\.cd-sc-skips/, f);
+  assert.match(read("public/coder-schedule.css"), /\.cds-asks/);
   const docs = read("public/docs.html");
   assert.match(docs, /When it needs my OK/); assert.match(docs, /Skip that step and keep going/);
   assert.match(read("container/coder-docs.txt"), /Skip that step and keep going/);
@@ -100,27 +101,18 @@ test("SK5 browser: the form's \"When it needs my OK\" (Stop by default, Skip sav
   try {
     const { p, errors } = await siteSkip(browser);
     await openSchedule(p);
-    // History of a Skip run: the list under its line.
-    await p.click('[data-lsc-pick="nightly-deps"]');
-    await p.waitForSelector(".cd-sc-skips");
-    assert.equal(await p.locator(".cd-sc-skips b").innerText(), "Skipped because they needed your OK:");
-    assert.deepEqual(await p.locator(".cd-sc-skips li").allInnerTexts(), ["running npm publish", "running git push origin main"]);
-    assert.match(await p.locator(".cd-sc-side").innerText(), /Skips steps that need your OK/);
+    // A Skip run in Recents: the list under its line.
+    await UI.openTask(p, "nightly-deps"); await p.waitForSelector(".cds-asks");
+    assert.equal(await p.locator(".cds-asks b").innerText(), "Skipped because they needed your OK:");
+    assert.deepEqual(await p.locator(".cds-asks li").allInnerTexts(), ["running npm publish", "running git push origin main"]);
+    assert.match(await p.locator(".mts-open").innerText(), /Skips steps that need your OK/);
     // An old task (no field) reads Stop in its form.
-    await p.click('[data-lsc-pick="daily-code-review"]');
-    await p.click("[data-lsc-edit]"); await p.waitForSelector("#cdLscOnAsk");
-    assert.equal(await p.locator("#cdLscOnAsk").inputValue(), "stop");
-    await p.click("[data-lsc-fx]");
-    // A new task: Stop to start; Skip picked is sent with it, and its hint changes.
-    await p.click("#cdLscNew"); await p.waitForSelector("#cdLscOnAsk");
-    assert.equal(await p.locator("#cdLscOnAsk").inputValue(), "stop");
-    assert.deepEqual(await p.locator("#cdLscOnAsk option").allInnerTexts(), ["Stop and wait for me", "Skip that step and keep going"]);
-    assert.match(await p.locator("#cdLscOnAskHint").innerText(), /Needs your answer/);
-    await p.selectOption("#cdLscOnAsk", "skip");
-    assert.match(await p.locator("#cdLscOnAskHint").innerText(), /is not run: Coder is told it was skipped/);
-    await p.fill("#cdLscName", "weekly-tidy"); await p.fill("#cdLscPrompt", "Tidy the repo.");
-    await p.selectOption("#cdLscFolder", "/Users/ana/projects/shop");
-    await p.click("[data-lsc-fgo]");
+    await UI.editTask(p, "daily-code-review"); assert.equal(await p.inputValue("#cdsOk"), "stop"); await UI.shut(p);
+    // A new task: Stop to start; Skip picked is sent with it, and what it means changes.
+    await UI.newTask(p); const tip = () => p.getAttribute("#cdsOk", "data-tip"); assert.equal(await p.inputValue("#cdsOk"), "stop");
+    assert.deepEqual(await p.locator("#cdsOk option").allInnerTexts(), ["Stop and wait for me", "Skip that step and keep going"]); assert.match(await tip(), /Needs your answer/);
+    await p.selectOption("#cdsOk", "skip"); assert.match(await tip(), /is not run: Coder is told it was skipped/);
+    await p.fill("#cdsName", "weekly-tidy"); await p.fill("#cdsWords", "Tidy the repo."); await UI.folder(p, "shop"); await UI.go(p);
     await p.waitForFunction(() => (window.__skipMade || []).length === 1);
     assert.equal(await p.evaluate(() => window.__skipMade[0].onAsk), "skip");
     assert.deepEqual(errors, []);

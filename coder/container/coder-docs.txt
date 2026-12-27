@@ -1057,13 +1057,27 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### Cloud tasks
 
-- In the desktop app, a new task's form has Where it runs: This computer or Cloud. On the website and in the phone app every task is a cloud task. A cloud task works on a GitHub project instead of a folder.
+- In the desktop app the Schedule page shows the tasks on this computer and the ones in the cloud together; each says Local or Cloud. A new task is one or the other: choose at the top of its form. On the website and in the phone app every task runs in the cloud.
 
-- It can start on a schedule, once at a set time, when something happens on GitHub (such as a new pull request), or when another program calls its web address. Run now starts it at once.
+- Say what to do, choose the connectors it may use, and how often: once, hourly, daily, weekdays, weekly, monthly, your own times, or only with Run now. + adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.
+
+- Notify me sends a notification when a run is done, or only when what you write under it happens.
+
+- Press a task to see it, run it now, turn it on or off, change it, make a copy of it or delete it. Recents has its runs. A run that waits for you says "Needs your answer".
+
+- You can have 50 tasks and alerts in the cloud together.
 
 - Each run is a cloud chat you can open from the task. When the cloud computer is busy, the run waits and starts by itself.
 
-- Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; Make it a cloud task fills in the cloud form for you.
+- Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; Make it an alert fills in a new alert for you, which runs in the cloud.
+
+### Alerts
+
+- Alerts, beside Tasks on the Schedule page, start Coder when something happens: a new pull request, or something new in one of your connectors. Say in your own words when it starts and what to do. When Coder needs to know more, it asks before it saves.
+
+- GitHub tells Coder right away. Other connectors are looked at every 15 minutes, 30 minutes, hour, 3 hours or day: Check every.
+
+- Alerts run in the cloud, with your computer off too. A task you made before that starts on a GitHub event or a web address is in this list, and goes on as it was.
 
 ### Asking Coder
 
@@ -1081,29 +1095,37 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### A task's options
 
-- Schedule: how often it runs. Once runs it a single time, at the date and time you set (it starts at the next full hour); a time that has already passed is refused. After it ran it is Completed. A repeating task can be changed to Once in its Edit form, and back.
+- These are for a task on this computer (Local). Press a task to see it, run it, turn it on or off, change it, make a copy of it or delete it.
+
+- Connectors: all of them, or only the ones you pick. The ones on this computer say Local, and a folder's own ones show once you choose that folder. A run can't use one you didn't pick, and neither can what you write later in that run's chat.
+
+- Folder: the folders you trust. Choose another folder… opens your computer's folder window; a folder you haven't trusted yet is asked about first.
+
+- How often: + adds another time on the same days, at the same minutes. Once runs it a single time, at the date and time you set; a time that has already passed is refused. After it ran it is completed. A repeating task can be changed to Once, and back.
+
+- Notify me: off, when a run is done, or only when what you write under it happens. A run that waits for your answer, or that breaks off while you asked to be told, is always told. A task from before this choice notifies as it did.
 
 - The date and time are your computer's local time. If the clocks skip that hour (the start of daylight saving), it runs an hour later on the clock; if they repeat it, the first time. If you travel to another time zone it still runs at the same moment, shown in the time there.
 
-- Worktree, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
+- Worktree, off to start: each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
 
-- When it needs my OK, in the new task's form and in a task's Edit form. Stop and wait for me (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and History says "Needs your answer". Skip that step and keep going: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its History entry and its chat list them under "Skipped because they needed your OK:".
+- When it needs my OK. Stop and wait for me (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and Recents says "Needs your answer". Skip that step and keep going: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its row in Recents and its chat list them under "Skipped because they needed your OK:".
 
 - Always allowed in the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
 
-- Include completed: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.
+- Show completed, under the list: a one-time task that already ran is kept there.
 
-### History, and a run that couldn't go
+### Recents, and a run that couldn't go
 
-- A task's page lists its runs, newest first: 30 at a time, Show more for the older ones, at most 200. ✓ is a run that finished, ✗ one that failed, – one that was skipped and ? one that needed your answer, each with why.
+- Recents, in an open task, lists its runs, newest first, at most 200: done, failed, skipped or needs your answer, each with why. Press one to open its chat.
 
-- A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. History says so, and the app shows one notification. Press Edit to put it right.
+- A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. Recents says so, and the app shows one notification. Press Change to put it right.
 
 - A run that broke off (an error, no connection, out of time) or was cut off because the app closed is a failed one, not a finished one.
 
 - A task on 29 February waits for the next leap year; one on the 31st skips the shorter months. A date that never comes, like 30 February, is refused.
 
-- To run a one-time task again, press Edit and give it a new date and time.
+- To run a one-time task again, press Change and give it a new date and time.
 
 ### From your chats
 
@@ -1111,7 +1133,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Each row says what it is, what it runs and when: "Every 10 minutes · next 2:31 PM", "wakes 2:30 PM", "5m so far", "replies to comments".
 
-- The round Stop asks "Stop this?" in the row. Yes cancels the timed prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on that page. A page whose replies are paused shows "replies paused" with no Stop; resume it from the page's menu on the Pages page.
+- Stop asks "Stop this?" first. It then cancels the timed prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on that page. A page whose replies are paused shows "replies paused" with no Stop; resume it from the page's menu on the Pages page.
 
 - A chat's timers run only while the desktop app is open, and come back when it opens again. The chat still shows its own: the loop line over the message box and the goal.
 
@@ -1249,15 +1271,27 @@ What you can do with one Mate or several, in the cloud or on your computer.
 
 The icons in the bar at the top left of the desktop app switch between its places: Mates, Screen control (the arrow) and Coder. Mates opens on your latest chat. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
+### Your Mates’ schedule
+
+- Schedule has two parts. Tasks is a week with what your Mates do at set times; the arrows go to other weeks. Alerts is what they watch for you.
+
+- New makes one: which Mate, what to do, and how often. Press a task or an alert to see it, turn it on or off, change it or delete it. Recents has the last times; press one to open that Mate’s chat.
+
+- On a phone, choose a day to see its tasks.
+
+- A web address that starts a Mate is made, listed and stopped by asking the Mate in its chat.
+
 ### What Mate can make and watch
 
 - Pictures: ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. Videos: 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with Download. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.
 
-- Watching a page: say “tell me when this is back in stock”, or press New on the Schedule page and choose A web page changes. Mate looks every 15 minutes or less often, at up to 5 pages. It works for pages anyone can open without signing in.
+- Alerts: say “tell me when this is back in stock”, or open Schedule, then Alerts, and press New. Choose a web page or one of your connectors, and write in your own words when to alert you. If it is true already, you are told at once.
 
-- Starting on something new: new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry and PagerDuty. Connect the app in Plugins first. Apps are looked at every 10 minutes; GitHub starts it at once.
+- A page is looked at every 15 minutes or less often, a connector every 15 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.
 
-- Each one is on the Schedule page with a switch, Change and Delete, and when it was last checked. It stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.
+- In a chat you can also ask a Mate to start on new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry or PagerDuty. Connect the app in Plugins first. GitHub starts it at once.
+
+- Check every is how often it looks. More options has when it stops, what else the Mate should do, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.
 
 - A Mate on your computer looks only while the desktop app is open.
 

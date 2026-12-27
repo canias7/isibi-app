@@ -325,6 +325,17 @@ export function localClientDocUrl(via) {
   return LOCAL_CLIENT_DOC_DEFAULT;
 }
 
+/**
+ * ONLY SOME CONNECTORS (2026-12-27): a scheduled task's run may use only the ones picked for it, "local:<name>" for one of this computer's
+ * (its name as readServers gives it) and "account:<name>" for one of the account's; null is all of them. [] is none.
+ */
+export function onlyOf(list) {
+  if (!Array.isArray(list)) return null;
+  const local = new Set(), acct = new Set();
+  for (const x of list.slice(0, 200)) { const m = /^(local|account):([\s\S]{1,200})$/.exec(String(x)); if (m) (m[1] === "local" ? local.add(m[2]) : acct.add(m[2].trim().toLowerCase())); }
+  return { local: (n) => local.has(String(n)), account: (n) => acct.has(String(n || "").trim().toLowerCase()) };
+}
+
 export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined, clientDocUrl = LOCAL_CLIENT_DOC_DEFAULT, accountOnly = false } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
@@ -335,6 +346,12 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // (Own entries only: a server or tool called "constructor" is no setting of anyone's. 2026-12-22, CN15.)
   const permOf = (r, t) => { const m = Object.hasOwn(perms, r.row.name) ? perms[r.row.name] : null; return m && Object.hasOwn(m, t.tool) ? m[t.tool] : ""; };
   let acct = { connectors: [] }, acctLoaded = false;
+  // (Everything about a connector goes through these two: what isn't picked is never started, listed, called or named to the chat.)
+  let only = null;
+  const servers = (o) => readServers(o).filter((r) => !only || only.local(r.name));
+  const ofAcct = (t) => String((t && (t.connector || t.name)) || t || "");
+  const picked = (a) => { if (!only || !a) return a; const keep = (l, f) => (Array.isArray(l) ? l.filter((x) => only.account(f(x))) : l); return { ...a, connectors: keep(a.connectors, (t) => (t && t.connector) || String((t && t.label) || "").split(":")[0]), ...Object.fromEntries(["connectorNotes", "connectorsFailed", "connectorsLeftOut", "connectorsWaiting", "connectorSkills", "connectorsWithResources", "connectorsHidden"].filter((k) => Array.isArray(a[k])).map((k) => [k, keep(a[k], ofAcct)])), connectorsGone: undefined }; };
+  const NOT_PICKED = "is not one of the connectors this task may use";
   const startMs = () => { const n = Number(env.MCP_TIMEOUT); return Number.isFinite(n) && n > 0 ? Math.min(TIMER_MAX, n) : START_MS; };
   const toolMs = (row) => { if (row.timeout) return Math.min(TIMER_MAX, row.timeout); const n = Number(env.MCP_TOOL_TIMEOUT); return Number.isFinite(n) && n > 0 ? Math.min(TIMER_MAX, n) : TOOL_MS_DEFAULT; };
   // (THE CHAT'S FOLDERS, the servers' roots (2026-12-15; Claude Code answers roots/list with its working directory and the
@@ -653,7 +670,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       const ch = choices();
       perms = ch.tools || {};
-      rows = accountOnly ? [] : readServers({ home, folder, env, plugins: pl, choices: ch, trusted: trust });
+      rows = accountOnly ? [] : servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust });
       const want = new Set(rows.filter((r) => r.status === "ready").map((r) => r.key));
       for (const k of [...live.keys()]) if (!want.has(k)) await closeKey(k);
       await Promise.all(rows.filter((r) => r.status === "ready").map((r) => connect(r)));
@@ -670,10 +687,23 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       // connectors' tools out of the chat. 2026-12-26.)
       let got = null;
       try { got = await account.list(hideUrls.length ? { hideUrls } : {}); } catch { got = null; }
-      if (got || !acctLoaded) acct = got || { connectors: [] };
+      if (got || !acctLoaded) acct = picked(got) || { connectors: [] };
       acctLoaded = true;
     },
     accountLoaded() { return acctLoaded; },
+    /**
+     * WHICH CONNECTORS THIS RUNNER MAY USE (onlyOf), from now on. Once some were picked, more can't be had by a later ask that leaves the
+     * list out; a server already started that isn't picked is ended.
+     */
+    async setOnly(list) {
+      const next = onlyOf(list); if (!next) return !!only;
+      only = next; acct = picked(acct); rows = rows.filter((r) => only.local(r.name));
+      for (const [k, r] of [...live]) if (!only.local(r.row.name)) await closeKey(k);
+      return true;
+    },
+    /** Whether an account connector of this name may be used. */
+    allows(name) { return !only || only.account(name); },
+    limited() { return !!only; },
     tools() {
       // (Never: left out. Always allow and Ask: the tool's own setting; unset follows the chat's mode.)
       const mine = [...live.values()].flatMap((r) => r.tools.map((t) => { const p = permOf(r, t); return p ? { ...t, perm: p } : t; }).filter((t) => t.perm !== "block"));
@@ -854,6 +884,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const own = [...live.values()].filter((r) => name.startsWith("mcp__" + r.row.key + "__")).sort((a, b) => b.row.key.length - a.row.key.length)[0];
       const acctHas = (Array.isArray(acct.connectors) ? acct.connectors : []).some((t) => t && t.name === name);
       if (own && !acctHas) return { text: own.session ? "error: No such tool available: " + name + ". The server " + own.row.name + " no longer offers it." : "error: MCP server \"" + own.row.name + "\" is not connected" + (own.error ? ": " + errText(own.error) : "."), isError: true };
+      if (only && !acctHas) return { text: "error: No such tool available: " + name + ". It " + NOT_PICKED + ".", isError: true };
       if (account && typeof account.call === "function") return account.call(name, args, opts);
       return { text: "error: No such tool available: " + name, isError: true };
     },
@@ -902,7 +933,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     /** The folder's .mcp.json servers waiting for approval, read now without starting anything: [{ name, kind, shown }]. */
     pending() {
       const pl = typeof plugins === "function" ? plugins() : plugins;
-      return readServers({ home, folder, env, plugins: pl, choices: choices(), trusted: trust }).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
+      return servers({ home, folder, env, plugins: pl, choices: choices(), trusted: trust }).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
     },
     status() {
       const list = rows.map((r) => {
@@ -1050,6 +1081,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const out = await callOn(r, t, args || {});
         return out && out.isError ? { ok: false, body: "", error: String(out.text || "").replace(/^error: /, "") } : { ok: true, body: String((out && out.text) || "") };
       }
+      if (only && !only.account(want)) return { ok: false, body: "", error: "MCP server '" + want + "' " + NOT_PICKED };
       if (typeof accountHook === "function") return accountHook({ server, tool, args, timeoutMs });
       return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
     },
@@ -1061,6 +1093,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
      * Not kept here: coder-agentmcp.mjs connectAgentServers closes it when the helper finishes. -> a session, or { error }.
      */
     async connectInlineServer(name, config0) {
+      if (only) return { error: "the server " + name + " " + NOT_PICKED };
       const cfg = obj(config0);
       const type = typeOf(cfg);
       if (!["stdio", "http", "sse", "ws"].includes(type)) return { error: "the server " + name + " has an unknown type \"" + type + "\"" };

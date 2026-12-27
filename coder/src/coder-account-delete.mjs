@@ -18,6 +18,7 @@
 //   6. the sign-in user itself is deleted from Supabase when the Worker has SUPABASE_SERVICE_KEY (Supabase's admin API).
 //      Without it the sign-in user stays in Supabase, refused by the mark (step 4): "blocked".
 // Files and chat folders on the person's computer are never reached from here.
+import { eraseAlerts } from "./alerts-db.mjs";
 import { closePlan } from "./plan-stripe.mjs";
 import { PERSON_DIRS, SHARED_RECORD, CONNECTOR_KEY, ACCOUNT_ID, deletedKey } from "./coder-account-scope.mjs";
 import { personKey } from "./coder-artifact-share.mjs";
@@ -181,11 +182,14 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   for (const [k, v] of Object.entries(p.rewrite)) { try { await bucket.put(k, JSON.stringify(v), JSON_TYPE); } catch { /* left: a second ask tries again */ } }
   let failed = await removeAll(bucket, p.remove);
   if (failed) failed = await removeAll(bucket, p.remove); // (once more: deleting a key that is already gone is fine)
+  // (Its alerts, in their database: after the old files, which they would be taken in from again. alerts-db.mjs.)
+  if (!failed) await eraseAlerts(env, uid).catch(() => { failed = 1; });
   if (failed) return json({ error: "Some of your data could not be deleted. Try again in a minute." }, 502);
   // The mark: from now on this account is refused everywhere (coder-account-scope.mjs accountDeleted).
   await bucket.put(deletedKey(uid), JSON.stringify({ at: now }), JSON_TYPE);
   // (Anything the app wrote while this ran: its own keys once more, now that nothing more can be written.)
   await ownKeys(bucket, uid).then((keys) => removeAll(bucket, keys)).catch(() => 0);
+  await eraseAlerts(env, uid).catch(() => 0);
 
   // Every session ended, everywhere (Supabase's logout with scope global ends all of the account's renewal tokens).
   const h = request.headers.get("authorization") || "";

@@ -1,6 +1,7 @@
 // SCREENSHOTS AND AN IN-BROWSER CHECK of a scheduled task's "When it needs my OK" (2026-12-19), the desktop bridge stubbed
 // (sched-1215-page.mjs's, with a task set to Skip whose last run skipped two steps). At deviceScaleFactor 1.
 // `node test/sched-skip-1219-page.mjs <out-dir>` writes the screenshots; sched-skip-1219.test.mjs SK5 runs its check.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -37,20 +38,8 @@ if (import.meta.url === "file://" + process.argv[1]) {
     const { p, errors } = await siteSkip(browser);
     await p.emulateMedia({ colorScheme: "light" });
     await openSchedule(p);
-    await p.click('[data-lsc-pick="nightly-deps"]');
-    await p.waitForSelector(".cd-sc-skips");
-    await p.screenshot({ path: path.join(out, "2-history-skipped-steps.png") });
-    await p.click("[data-lsc-edit]"); await p.waitForSelector("#cdLscOnAsk");
-    // (A native menu is drawn by the system, not the page, so headless Chromium can't photograph it open: the same choices
-    // are shown here as an open list in the menu's place, at its size and position.)
-    await p.evaluate(() => {
-      const sel = document.querySelector("#cdLscOnAsk"), r = sel.getBoundingClientRect(), opts = [...sel.options];
-      const m = document.createElement("div");
-      m.style.cssText = "position:fixed;z-index:99999;left:" + r.left + "px;top:" + (r.bottom + 2) + "px;min-width:" + r.width + "px;background:#fff;border:1px solid #d6d3cc;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:4px;font:13px Inter,system-ui,sans-serif;color:#1f1e1d";
-      for (const o of opts) { const d = document.createElement("div"); d.textContent = (o.selected ? "✓ " : "\u2003") + o.textContent; d.style.cssText = "padding:6px 10px;border-radius:6px;white-space:nowrap" + (o.selected ? ";background:#f0eee9" : ""); m.appendChild(d); }
-      document.body.appendChild(m);
-    });
-    await p.screenshot({ path: path.join(out, "1-form-when-it-needs-my-ok-open.png") });
+    await UI.openTask(p, "nightly-deps"); await p.waitForSelector(".cds-asks"); await p.screenshot({ path: path.join(out, "2-history-skipped-steps.png") });
+    await UI.editTask(p, "nightly-deps"); await p.locator("#cdsOk").scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(out, "1-form-when-it-needs-my-ok.png") });
     console.log(JSON.stringify({ errors }, null, 1));
   } finally { await browser.close(); }
 }

@@ -16,8 +16,8 @@ const T0 = Date.UTC(2026, 11, 4, 10, 0, 0);
 test("NG1 the page: tasks on this computer start on a time or by Run now; an old GitHub-event one says it no longer runs here", () => {
   // (Later the same day: tasks are made on this computer; the cloud form is gone. test/local-everything-1204.test.mjs.)
   // (Since 2026-12-24 a GitHub event starts cloud tasks only: gh-cloud-page-1224.test.mjs. One on this computer never starts on it.)
-  assert.match(page, /on a time or when you press Run now\./);
-  assert.match(page, /No longer runs here/);
+  const sp = readFileSync(new URL("../public/coder-schedule.js", import.meta.url), "utf8"); assert.match(sp, /\['none', 'Only with Run now'\]/);
+  assert.match(sp, /GitHub events start alerts in the cloud now, not tasks on this computer/);
   assert.match(page, /GitHub event \(no longer runs\)/);
 });
 

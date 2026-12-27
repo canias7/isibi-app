@@ -17,10 +17,43 @@
   const ic = (n, s) => svg(I[n], s || 18);
   const SHAPES = (window.gloopyCritters || ['drip']).map((k) => [k, k === 'ufo' ? 'UFO' : k[0].toUpperCase() + k.slice(1)]);
   const TINTS = (window.gloopyTints || ['black']).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), tintOf = (g) => (window.gloopyTint ? window.gloopyTint(g && g.look) : 'black');
-  const MAIN = 'gloopy-main', DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+  const MAIN = 'gloopy-main';
   const LOCAL = () => (window.gfLocalGloopys && typeof window.gfLocalGloopys.create === 'function' ? window.gfLocalGloopys : null);
 
   const OFF = 'Mate isn’t switched on yet';
+
+  // ── A WINDOW OVER THE PAGE: its title and close; Escape, Tab kept inside, focus given back. Coder's Schedule page (coder-schedule.js) uses it too. ──
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  function dialog(title, inner, cls) {
+    const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div');
+    veil.className = 'gls-veil'; veil.innerHTML = '<form class="gls-dlg ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate><div class="gls-dh"><b>' + esc(title) + '</b><button type="button" class="gls-x" aria-label="Close">' + ic('x', 17) + '</button></div>' + inner + '</form>';
+    const box = veil.firstChild;
+    const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
+    const key = (e) => {
+      if ([...document.querySelectorAll('.gls-veil')].pop() !== veil || document.querySelector('.gls-veil ~ .cd-sure')) return; // (a question of Coder's own over it has the keys)
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return box.classList.contains('is-kept') && box.parentNode.querySelector('.is-typed') ? undefined : close(); } // (`is-kept`: what was typed is not lost to a key.)
+      if (e.key !== 'Tab') return;
+      const f = [...box.querySelectorAll('button,input,select,textarea')].filter((x) => !x.disabled && x.getClientRects().length && !(x.type === 'radio' && !x.checked)), a = document.activeElement;
+      if (!f.length) return;
+      if (!box.contains(a) || (e.shiftKey ? a === f[0] : a === f[f.length - 1])) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+    };
+    document.addEventListener('keydown', key, true);
+    veil.onmousedown = (e) => { if (e.target === veil && !box.querySelector('.is-typed')) close(); };
+    box.addEventListener('input', (e) => e.target.classList.add('is-typed'));
+    box.querySelector('.gls-x').onclick = close;
+    document.body.append(veil);
+    const err = (t) => { const p = box.querySelector('.gls-err'); if (p) { p.textContent = t || ''; p.hidden = !t; } };
+    return { box, close, err };
+  }
+  /** A yes or no first: true, or false. */
+  const ask = (title, text, yes) => new Promise((done) => {
+    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small');
+    const veil = d.box.parentNode, o = new MutationObserver(() => { if (!veil.isConnected) { o.disconnect(); done(said); } }); let said = false;
+    o.observe(document.body, { childList: true });
+    d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); said = true; d.close(); };
+    d.box.querySelector('[data-no]').focus();
+  });
+  window.gfDialog = { dialog, ask };
 
   window.makeGloopys = function (X) {
     const { S, call, esc } = X;
@@ -388,36 +421,7 @@
       wasRunning = !!S.running;
     }
 
-    // ── A WINDOW OVER THE PAGE: its title and close; Escape, Tab kept inside, focus given back ──
-    function dialog(title, inner, cls) {
-      const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div');
-      veil.className = 'gls-veil'; veil.innerHTML = '<form class="gls-dlg ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate><div class="gls-dh"><b>' + esc(title) + '</b><button type="button" class="gls-x" aria-label="Close">' + ic('x', 17) + '</button></div>' + inner + '</form>';
-      const box = veil.firstChild;
-      const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
-      const key = (e) => {
-        if ([...document.querySelectorAll('.gls-veil')].pop() !== veil) return;
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
-        if (e.key !== 'Tab') return;
-        const f = [...box.querySelectorAll('button,input,select,textarea')].filter((x) => !x.disabled && x.getClientRects().length && !(x.type === 'radio' && !x.checked)), a = document.activeElement;
-        if (!f.length) return;
-        if (!box.contains(a) || (e.shiftKey ? a === f[0] : a === f[f.length - 1])) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
-      };
-      document.addEventListener('keydown', key, true);
-      veil.onmousedown = (e) => { if (e.target === veil && !box.querySelector('.is-typed')) close(); };
-      box.addEventListener('input', (e) => e.target.classList.add('is-typed'));
-      box.querySelector('.gls-x').onclick = close;
-      document.body.append(veil);
-      const err = (t) => { const p = box.querySelector('.gls-err'); if (p) { p.textContent = t || ''; p.hidden = !t; } };
-      return { box, close, err };
-    }
-    /** A yes or no first: true, or false. */
-    const ask = (title, text, yes) => new Promise((done) => {
-      const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small');
-      const veil = d.box.parentNode, o = new MutationObserver(() => { if (!veil.isConnected) { o.disconnect(); done(said); } }); let said = false;
-      o.observe(document.body, { childList: true });
-      d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); said = true; d.close(); };
-      d.box.querySelector('[data-no]').focus();
-    });
+    const { dialog, ask } = window.gfDialog; // (a window over the page, and a yes or no: above)
 
     // GROUP CHATS (mate-groups.js), and replies, reactions and the lines Mates leave (mate-touch.js), 2026-12-25.
     const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, mine, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), held, menu: () => shutMenu, land, prose: (t) => X.prose(t), drawSide: () => X.drawSide(), back: () => (PHU() ? back() : '') }) : null;
@@ -427,6 +431,8 @@
     // ── NEW GLOOPY, and the same window to change or delete one ──
     // (Its settings, 2026-12-26: share, its look and the trash are in one row under its figure; the animals and colours show once its look is
     // pressed. Its voice and language are picked where one talks with it: what was saved stays as it is.)
+    // (A long text pasted in is kept whole and said to be too long: a box that stops at its most would lose the end of it.)
+    const LONG = 2000, tooLong = (t) => 'That is too long: it can be 2,000 characters, and it has ' + t.length.toLocaleString('en-US') + '.';
     async function form(g) {
       const used = list().map(shapeOf), tint = tintOf(g), shape = g ? shapeOf(g) : (SHAPES.find((c) => c[0] !== 'drip' && !used.includes(c[0])) || SHAPES[1])[0];
       const L = g ? null : LOCAL(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && (S.glCloud === false || (R && R.now('gloopy') === 'local'))), none = !g && !L && !!R && !R.phone && !PHU() ? noLocal() : '';
@@ -484,116 +490,9 @@
       return '';
     }
 
-    // ── SCHEDULE: every Gloopy's, whose each is, when it runs next ──
-    const base = () => '/projects/' + MAIN + '/schedules' + (LOCAL() ? '?here=1' : ''), zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
-    async function schedule() {
-      shutSide();
-      const wrap = document.createElement('div'); wrap.className = 'gls-page';
-      const P = window.CoderPage, W = window.gfWatch, hooks = document.createElement('div'); let d = null, bad = '', hookBad = '', ws = null, apps = {}, wBad = '';
-      P.mount(wrap, 'schedule', () => wrap.remove());
-      const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: MAIN, name: 'Mate' };
-      const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = say(r, 'Your schedules could not be read. Try again.'); if (wrap.isConnected) paint(); return r; };
-      const post = async (b) => { const r = await call(base(), { method: 'POST', body: JSON.stringify(b) }); return S.glOff ? r : set(r); }; // (not switched on: said in the window)
-      // (What they watch, 2026-12-25: gloopy-watch.js. One in the list goes under its own heading, below the jobs with a time.)
-      const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || apps; } } else if (ws === null) wBad = say(r, 'What your Mates watch could not be read. Try again.'); if (wrap.isConnected) paint(); return r; };
-      const wpost = async (b) => { const r = await call(W.AT, { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) wset(await call(W.AT)); return r; };
-      const redo = async (b) => { const r = await wpost(b); if (r.status !== 200) { wBad = say(r, 'That did not work. Try again.'); if (wrap.isConnected) paint(); } return r; };
-      const wu = { esc, ic, long, nameOf, g, fig: (w) => fig(38, faceOf(w)) };
-      const more = { post: wpost, u: wu, apps: () => apps, log: () => (d && d.log) || [], plugins: () => X.plugins() };
-      function paint() {
-        const all = d ? [...(d.schedules || [])].sort((a, b) => (!!a.paused - !!b.paused) || (Number(a.next) || 9e15) - (Number(b.next) || 9e15)) : [];
-        wrap.innerHTML = '<div class="gls-ph"><h1>Schedule</h1><button type="button" class="gls-pill is-main" id="glsAdd">New</button></div>' +
-          '<p class="gls-sub">Jobs your Mates do on their own' + (S.glCloud === false ? ', while this computer is on and Go Farther is running. ' : LOCAL() || list().some(isLocal) ? '. A Cloud one runs with your computer off. A Local one runs while this computer is on and Go Farther is running. ' : '. They run with your computer off.') + (LOCAL() ? 'You can close the window. A job missed while the computer was off runs once when it is back.' : '') + '</p>' +
-          (bad ? '<p class="gls-err" role="alert">' + esc(bad) + '</p>' : '') +
-          (d && d.paused ? '<p class="gls-sub">All of them are off. <button type="button" class="gls-link" id="glsAllOn">Turn them on</button></p>' : '') +
-          (S.glOff ? '<p class="gls-none">' + OFF + '. Its schedules will be listed here.</p>' : !d ? (bad ? '' : '<p class="gls-sub" role="status">Loading…</p>') : !all.length ? (ws && ws.length ? '' : '<p class="gls-none">Nothing here yet. Press New, or tell a Mate “do this every morning” or “tell me when this is back in stock”.</p>') :
-            '<ul class="gls-list">' + all.map((x) => { const w = g(x); return '<li data-id="' + esc(x.id) + '"' + (x.paused ? ' class="is-off"' : '') + '>' + fig(38, faceOf(w)) + '<div><b>' + esc(x.name) + '</b><span>' + esc(nameOf(w)) + ' · ' + esc(x.when || '').replace(/^./, (c) => c.toUpperCase()) + '</span><small>' + (x.paused || (d.paused && !x.here) ? 'Off' : x.next ? 'Next: ' + esc(long(x.next)) : '') + '</small></div>' +
-              '<input type="checkbox" class="cd-switch" role="switch" aria-label="' + esc(x.name) + ' on"' + (x.paused ? '' : ' checked') + '><button type="button" class="gls-ib" data-edit aria-label="Change ' + esc(x.name) + '" data-tip="Change">' + ic('pen', 16) + '</button><button type="button" class="gls-ib" data-del aria-label="Delete ' + esc(x.name) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>'; }).join('') + '</ul>') +
-          (S.glOff || (!(ws && ws.length) && !wBad) ? '' : '<h2 class="gls-h2">Watching</h2>' + (wBad ? '<p class="gls-err" role="alert">' + esc(wBad) + '</p>' : '') + (ws && ws.length ? W.rows(ws, wu, !!(d && d.paused)) : ''));
-        wrap.append(hooks);
-        wrap.querySelectorAll('li[data-watch]').forEach((li) => {
-          const x = ws.find((y) => y.id === li.dataset.watch);
-          li.querySelector('.cd-switch').onchange = async (e) => { e.target.disabled = true; await redo({ action: e.target.checked ? 'resume' : 'pause', id: x.id }); const s = wrap.querySelector('li[data-watch="' + x.id + '"] .cd-switch'); if (s) s.focus(); };
-          li.querySelector('[data-edit]').onclick = () => planForm(x, post, more);
-          li.querySelector('[data-del]').onclick = async () => { if (await ask('Stop watching “' + x.name + '”?', nameOf(g(x)) + ' will not look any more.', 'Delete')) { await redo({ action: 'remove', id: x.id }); const n = wrap.querySelector('#glsAdd'); if (n) n.focus(); } };
-        });
-        wrap.querySelector('#glsAdd').onclick = () => planForm(null, post, more);
-        const on = wrap.querySelector('#glsAllOn'); if (on) on.onclick = () => post({ paused: false });
-        wrap.querySelectorAll('li[data-id]').forEach((li) => {
-          const x = all.find((y) => y.id === li.dataset.id);
-          li.querySelector('.cd-switch').onchange = async (e) => { e.target.disabled = true; await post(e.target.checked ? { resume: x.id } : { pause: x.id }); const s = wrap.querySelector('li[data-id="' + x.id + '"] .cd-switch'); if (s) s.focus(); };
-          li.querySelector('[data-edit]').onclick = () => planForm(x, post, more);
-          li.querySelector('[data-del]').onclick = async () => { if (await ask('Delete “' + x.name + '”?', nameOf(g(x)) + ' will not do it again.', 'Delete')) { await post({ remove: x.id }); const n = wrap.querySelector('#glsAdd'); if (n) n.focus(); } };
-        });
-      }
-      // WEB ADDRESSES a Mate set up for you: a call to one starts its job. Its address and key to copy, and Stop.
-      function hooksPaint(l) {
-        hooks.innerHTML = !l.length ? '' : '<h2 class="gls-h2">Web addresses</h2><p class="gls-sub">A call to one of these starts its job. Ask a Mate for one.</p><ul class="gls-list">' + l.map((x) => '<li data-hook="' + esc(x.id) + '"><div><b>' + esc(x.name) + '</b><span>' + esc(x.task) + '</span><small>' + (Number(x.calls) || 0) + (Number(x.calls) === 1 ? ' call' : ' calls') + '</small></div><button type="button" class="gls-pill" data-copy>Copy address</button><button type="button" class="gls-pill" data-key>Copy key</button><button type="button" class="gls-ib" data-del aria-label="Stop ' + esc(x.name) + '" data-tip="Stop">' + ic('bin', 16) + '</button></li>').join('') + '</ul>' + (hookBad ? '<p class="gls-err" role="alert">' + esc(hookBad) + '</p>' : '');
-        const at = '/projects/' + MAIN + '/webhooks', ask2 = (b) => call(at, { method: 'POST', body: JSON.stringify(b) });
-        const copy = async (b, t, was) => { let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch (e) { /* said below */ } b.textContent = ok ? 'Copied' : 'Could not copy'; setTimeout(() => { if (b.isConnected) b.textContent = was; }, 1800); };
-        hooks.querySelectorAll('[data-hook]').forEach((li) => {
-          const x = l.find((y) => y.id === li.dataset.hook), bad2 = (r) => { hookBad = say(r, 'That did not work. Try again.'); hooksPaint(l); };
-          li.querySelector('[data-copy]').onclick = (e) => copy(e.currentTarget, x.url, 'Copy address');
-          li.querySelector('[data-key]').onclick = async (e) => { const b = e.currentTarget, r = await ask2({ reveal: x.id }); if (r.status === 200 && r.data && r.data.key) copy(b, r.data.key, 'Copy key'); else bad2(r); };
-          li.querySelector('[data-del]').onclick = async () => { if (!(await ask('Stop “' + x.name + '”?', 'Its address stops working for good.', 'Stop'))) return; const r = await ask2({ remove: x.id }); hookBad = ''; if (r.status === 200 && r.data) hooksPaint(r.data.webhooks || []); else bad2(r); };
-        });
-      }
-      paint();
-      if (S.glOff) return;
-      if (S.glCloud !== false) call('/projects/' + MAIN + '/webhooks').then((r) => { if (r.status === 200 && r.data) { hooksPaint(r.data.webhooks || []); if (wrap.isConnected) wrap.append(hooks); } });
-      call(W.AT).then(wset);
-      const [r] = await Promise.all([call(base()), refresh()]); set(r);
-    }
-    // (A long text pasted in is kept whole and said to be too long: a box that stops at its most would lose the end of it.)
-    const LONG = 2000, tooLong = (t) => 'That is too long: it can be 2,000 characters, and it has ' + t.length.toLocaleString('en-US') + '.';
-    function planForm(x, post, more) {
-      const W = window.gfWatch, seen = x && x.kind && x.words ? x : null; let kind = seen ? x.kind : 'time';
-      const every = x ? (x.once ? 'once' : x.every || 'day') : 'day', days = x && Array.isArray(x.days) ? x.days : ['mon'];
-      const opt = (v, n, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(n) + '</option>';
-      const pad = (n) => String(n).padStart(2, '0'), at = new Date(x && x.once && x.next ? x.next : Date.now() + 36e5), atStr = at.getFullYear() + '-' + pad(at.getMonth() + 1) + '-' + pad(at.getDate()) + 'T' + pad(at.getHours()) + ':' + pad(at.getMinutes());
-      const who = x ? x.chat || MAIN : S.project ? S.project.id : MAIN, those = list().filter((g) => g.id === who || mine().includes(g));
-      const d = dialog(seen ? 'Change what it watches' : x ? 'Change schedule' : 'New schedule', '<label class="gls-l" for="glsWho">Which Mate</label><select id="glsWho" class="gls-in">' + those.map((g) => opt(g.id, nameOf(g), g.id === who)).join('') + '</select>' +
-        '<label class="gls-l" for="glsTask">What to do</label><textarea id="glsTask" class="gls-in" rows="3" placeholder="Read my email and tell me what matters.">' + esc(x ? x.task || '' : '') + '</textarea>' +
-        (x ? '' : W.pick(esc)) + '<div class="glw-ev" hidden></div><div class="glw-times"' + (seen ? ' hidden' : '') + '>' +
-        '<label class="gls-l" for="glsEvery">' + (x ? 'When' : 'How often') + '</label><div class="gls-when"><select id="glsEvery" class="gls-in">' + [['day', 'Every day'], ['weekday', 'Every weekday'], ['week', 'Every week'], ['month', 'Every month'], ['hours', 'Every few hours'], ['once', 'Once']].map((o) => opt(o[0], o[1], o[0] === every)).join('') + '</select>' +
-          '<input id="glsTime" class="gls-in" type="time" aria-label="Time" value="' + esc((x && x.time) || '08:00') + '" data-for="day weekday week month">' +
-          '<select id="glsDay" class="gls-in" aria-label="Day of the month" data-for="month">' + Array.from({ length: 28 }, (_, k) => opt(k + 1, 'Day ' + (k + 1), Number((x && x.day) || 1) === k + 1)).join('') + '</select>' +
-          '<select id="glsHours" class="gls-in" aria-label="How often" data-for="hours">' + Array.from({ length: 12 }, (_, k) => opt(k + 1, k ? k + 1 + ' hours' : '1 hour', Number((x && x.hours) || 3) === k + 1)).join('') + '</select>' +
-          '<input id="glsAt" class="gls-in" type="datetime-local" aria-label="Day and time" value="' + atStr + '" data-for="once"></div>' +
-        '<fieldset class="gls-days" data-for="week"><legend class="gls-sr-only">Days</legend>' + DAYS.map((k) => '<label><input type="checkbox" value="' + k[0] + '"' + (days.includes(k[0]) ? ' checked' : '') + '><span>' + k[1] + '</span></label>').join('') + '</fieldset></div>' + (x ? W.runs(more.log(), x.id, more.u) : '') +
-        '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (x ? 'Save' : 'Create') + '</button>');
-      const $ = (s) => d.box.querySelector(s), shows = () => d.box.querySelectorAll('[data-for]').forEach((e) => { e.hidden = !e.dataset.for.split(' ').includes($('#glsEvery').value); });
-      shows(); $('#glsEvery').addEventListener('change', shows); $('#glsTask').focus();
-      const kinds = () => { const t = kind === 'time', ev = $('.glw-ev'); $('.glw-times').hidden = !t; ev.hidden = t; if (t) ev.innerHTML = ''; else W.wire(ev, kind, seen, more.u, more.apps()[kind], () => { d.close(); more.plugins(); }); };
-      if (seen) kinds(); else if (!x) $('#glwKind').onchange = (e) => { kind = e.target.value; $('#glsTask').placeholder = kind === 'time' ? 'Read my email and tell me what matters.' : 'Tell me what is new.'; kinds(); };
-      d.box.addEventListener('input', () => d.err('')); // (What was wrong is being put right.)
-      let busy = false;
-      d.box.onsubmit = async (e) => {
-        e.preventDefault(); if (busy) return;
-        const ev = $('#glsEvery').value, task = $('#glsTask').value.trim();
-        if (!task) { d.err('Say what it should do.'); return $('#glsTask').focus(); }
-        if (task.length > LONG) { d.err(tooLong(task)); return $('#glsTask').focus(); }
-        if (kind !== 'time') {
-          const b = W.read($('.glw-ev'), kind, seen); if (b.error) { d.err(b.error); const at = $(b.at); return at && at.focus(); }
-          const go = $('[type="submit"]'), was = go.textContent; busy = true; d.err(''); go.disabled = true; go.textContent = 'Checking…';
-          const r = await more.post({ action: seen ? 'edit' : 'add', ...(seen ? { id: x.id } : {}), chat: $('#glsWho').value, task, ...b });
-          busy = false; if (r.status === 200) return d.close();
-          go.disabled = false; go.textContent = was; return d.err(say(r, 'That did not work. Try again.'));
-        }
-        const picked = [...d.box.querySelectorAll('.glw-times .gls-days input:checked')].map((c) => c.value);
-        if (ev === 'week' && !picked.length) return d.err('Choose at least one day.');
-        if (ev === 'once' ? !(new Date($('#glsAt').value) > new Date()) : ev !== 'hours' && !$('#glsTime').value) return d.err(ev === 'once' ? 'Choose a time that is still to come.' : 'Choose a time.');
-        const when = ev === 'once' ? { at: $('#glsAt').value.replace('T', ' ').slice(0, 16) } : { every: ev, ...(ev === 'hours' ? { hours: Number($('#glsHours').value) } : { time: $('#glsTime').value }), ...(ev === 'week' ? { days: picked } : {}), ...(ev === 'month' ? { day: Number($('#glsDay').value) } : {}) };
-        // (A time not touched keeps the schedule's own time zone: only what changed is sent.)
-        const same = x && !d.box.querySelector('.gls-when .is-typed, .gls-days .is-typed');
-        busy = true; d.err('');
-        const o = { chat: $('#glsWho').value, task, ...(same ? {} : { ...when, time_zone: zone() }) };
-        const r = await post(x ? { edit: { id: x.id, ...o } } : { add: o });
-        busy = false;
-        if (r.status !== 200) return d.err(say(r, 'That did not work. Try again.'));
-        d.close();
-      };
-    }
+    // ── SCHEDULE (mate-schedule.js): every Mate's tasks on the days they run, and their alerts ──
+    const SCH = window.makeMateSchedule ? window.makeMateSchedule({ S, X, MAIN, OFF, call, esc, ic, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, hm, say, ask, dialog, openOne, refresh, shutSide, PHU }) : null;
+    const schedule = () => SCH && SCH.open();
     // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
     const STEP = { allow: 0, ask: 1, deny: 2 }; // (in a team a choice can be stricter than its owner's, never looser: 2026-12-25)
     const PERM_CARDS = [

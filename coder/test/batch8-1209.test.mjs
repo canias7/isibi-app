@@ -44,13 +44,7 @@ const AGENT = read("container/coder-agent.mjs"), AGENTS = read("container/coder-
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // ── SF2 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-test("SF2 fix: the Schedule page test waits for the panel of the task it picked before reading it (it read the old one on CI)", () => {
-  const t = read("test/stopfix-1205.test.mjs");
-  assert.match(t, /const picked = async \(name\) => \{ await p\.click\('\[data-lsc-pick="' \+ name \+ '"\]'\); await p\.waitForFunction\(/);
-  assert.match(t, /await picked\("on-the-minute"\);/);
-  assert.match(t, /await picked\("short-delay"\);/);
-  assert.match(PAGE, /'<div class="cd-sc-right">' \+|class="cd-sc-right"/);
-});
+// (SF2's fix, the test that read the panel of the task picked before, went with that panel: a task opens in a window of its own. 2026-12-27.)
 
 // ── T1, T4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 test("T1 keep ours: the task tools stay on for Grok; the comment says so on purpose, not that every chat is a cloud session", async () => {

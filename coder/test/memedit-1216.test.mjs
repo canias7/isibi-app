@@ -35,7 +35,7 @@ test("MEP1 the page's code: writes through the desktop app only; switches, never
 
 test("MEP2 a change is used from the next message: the runner reads the person's files again at every turn", () => {
   // (container/coder-local.mjs: the /turn branch calls userInstructions; server.mjs reads the folder's files per job.)
-  assert.match(LOCAL, /if \(p === "\/turn" && body && typeof body === "object"\) \{\n\s+const now = userSettings\(realHome\), mine = userInstructions\(realHome\);/);
+  assert.match(LOCAL, /if \(p === "\/turn" && body && typeof body === "object"\) \{\n(?:\s+if \(Array[^\n]+\n)?\s+const now = userSettings\(realHome\), mine = userInstructions\(realHome\);/);
   const home = mkdtempSync(path.join(tmpdir(), "mep2-"));
   try {
     const m = makeMemory({ home, isTrusted: () => false });

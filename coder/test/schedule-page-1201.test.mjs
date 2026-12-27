@@ -41,7 +41,7 @@ test("the list gives each task's run_counts and the most tasks allowed", async (
   assert.deepEqual(v.triggers[0].run_counts, { total: 2, succeeded: 1, failed: 1 });
   assert.match(v.triggers[0].history_warning, /The last run failed\. tests did not pass/);
   assert.equal((await (await setup([])).go("GET", "")).status, 200);
-  assert.equal((await (await (await setup([])).go("GET", "")).json()).trigger_max, 10);
+  assert.equal((await (await (await setup([])).go("GET", "")).json()).trigger_max, 50);
 });
 
 test("?failed=true keeps the tasks whose last run failed", async () => {
@@ -71,7 +71,7 @@ test("duplicate: a copy named “<name> (copy)”, no runs or event sources, cou
   // At the most allowed: refused.
   const full = await go("POST", "", { trigger: "trig_aaaaaaaaaaaa", duplicate: true });
   assert.equal(full.status, 409);
-  assert.match((await full.json()).error, /already have 2/);
+  assert.match((await full.json()).error, /You have 2 tasks and alerts together/);
   // A long name stays within 80 characters.
   const long = await setup([trig("trig_dddddddddddd", "x".repeat(80), [])]);
   const lv = await (await long.go("POST", "", { trigger: "trig_dddddddddddd", duplicate: true })).json();

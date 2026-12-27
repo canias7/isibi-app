@@ -1063,10 +1063,20 @@
 
         <h3 id="st-cloud">Cloud tasks</h3>
         <ul>
-          <li>In the desktop app, a new task's form has <b>Where it runs</b>: This computer or Cloud. On the website and in the phone app every task is a cloud task. A cloud task works on a GitHub project instead of a folder.</li>
-          <li>It can start on a schedule, once at a set time, when something happens on GitHub (such as a new pull request), or when another program calls its web address. <b>Run now</b> starts it at once.</li>
+          <li>In the desktop app the Schedule page shows the tasks on this computer and the ones in the cloud together; each says <b>Local</b> or <b>Cloud</b>. A new task is one or the other: choose at the top of its form. On the website and in the phone app every task runs in the cloud.</li>
+          <li>Say what to do, choose the connectors it may use, and how often: once, hourly, daily, weekdays, weekly, monthly, your own times, or only with <b>Run now</b>. <b>+</b> adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.</li>
+          <li><b>Notify me</b> sends a notification when a run is done, or only when what you write under it happens.</li>
+          <li>Press a task to see it, run it now, turn it on or off, change it, make a copy of it or delete it. <b>Recents</b> has its runs. A run that waits for you says "Needs your answer".</li>
+          <li>You can have 50 tasks and alerts in the cloud together.</li>
           <li>Each run is a cloud chat you can open from the task. When the cloud computer is busy, the run waits and starts by itself.</li>
-          <li>Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; <b>Make it a cloud task</b> fills in the cloud form for you.</li>
+          <li>Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; <b>Make it an alert</b> fills in a new alert for you, which runs in the cloud.</li>
+        </ul>
+
+        <h3 id="st-alerts">Alerts</h3>
+        <ul>
+          <li><b>Alerts</b>, beside Tasks on the Schedule page, start Coder when something happens: a new pull request, or something new in one of your connectors. Say in your own words when it starts and what to do. When Coder needs to know more, it asks before it saves.</li>
+          <li>GitHub tells Coder right away. Other connectors are looked at every 15 minutes, 30 minutes, hour, 3 hours or day: <b>Check every</b>.</li>
+          <li>Alerts run in the cloud, with your computer off too. A task you made before that starts on a GitHub event or a web address is in this list, and goes on as it was.</li>
         </ul>
 
         <h3 id="st-ask">Asking Coder</h3>
@@ -1081,28 +1091,32 @@
 
         <h3 id="st-options">A task's options</h3>
         <ul>
-          <li><b>Schedule</b>: how often it runs. <b>Once</b> runs it a single time, at the date and time you set (it starts at the next full hour); a time that has already passed is refused. After it ran it is Completed. A repeating task can be changed to Once in its Edit form, and back.</li>
+          <li>These are for a task on this computer (<b>Local</b>). Press a task to see it, run it, turn it on or off, change it, make a copy of it or delete it.</li>
+          <li><b>Connectors</b>: all of them, or only the ones you pick. The ones on this computer say <b>Local</b>, and a folder's own ones show once you choose that folder. A run can't use one you didn't pick, and neither can what you write later in that run's chat.</li>
+          <li><b>Folder</b>: the folders you trust. <b>Choose another folder…</b> opens your computer's folder window; a folder you haven't trusted yet is asked about first.</li>
+          <li><b>How often</b>: <b>+</b> adds another time on the same days, at the same minutes. <b>Once</b> runs it a single time, at the date and time you set; a time that has already passed is refused. After it ran it is completed. A repeating task can be changed to Once, and back.</li>
+          <li><b>Notify me</b>: off, when a run is done, or only when what you write under it happens. A run that waits for your answer, or that breaks off while you asked to be told, is always told. A task from before this choice notifies as it did.</li>
           <li>The date and time are your computer's local time. If the clocks skip that hour (the start of daylight saving), it runs an hour later on the clock; if they repeat it, the first time. If you travel to another time zone it still runs at the same moment, shown in the time there.</li>
-          <li><b>Worktree</b>, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.</li>
-          <li><b>When it needs my OK</b>, in the new task's form and in a task's Edit form. <b>Stop and wait for me</b> (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and History says "Needs your answer". <b>Skip that step and keep going</b>: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its History entry and its chat list them under "Skipped because they needed your OK:".</li>
+          <li><b>Worktree</b>, off to start: each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.</li>
+          <li><b>When it needs my OK</b>. <b>Stop and wait for me</b> (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and Recents says "Needs your answer". <b>Skip that step and keep going</b>: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its row in Recents and its chat list them under "Skipped because they needed your OK:".</li>
           <li><b>Always allowed in</b> the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.</li>
-          <li><b>Include completed</b>: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.</li>
+          <li><b>Show completed</b>, under the list: a one-time task that already ran is kept there.</li>
         </ul>
 
-        <h3 id="st-history">History, and a run that couldn't go</h3>
+        <h3 id="st-history">Recents, and a run that couldn't go</h3>
         <ul>
-          <li>A task's page lists its runs, newest first: 30 at a time, <b>Show more</b> for the older ones, at most 200. ✓ is a run that finished, ✗ one that failed, – one that was skipped and ? one that needed your answer, each with why.</li>
-          <li>A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. History says so, and the app shows one notification. Press Edit to put it right.</li>
+          <li><b>Recents</b>, in an open task, lists its runs, newest first, at most 200: done, failed, skipped or needs your answer, each with why. Press one to open its chat.</li>
+          <li>A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. Recents says so, and the app shows one notification. Press Change to put it right.</li>
           <li>A run that broke off (an error, no connection, out of time) or was cut off because the app closed is a failed one, not a finished one.</li>
           <li>A task on 29 February waits for the next leap year; one on the 31st skips the shorter months. A date that never comes, like 30 February, is refused.</li>
-          <li>To run a one-time task again, press Edit and give it a new date and time.</li>
+          <li>To run a one-time task again, press Change and give it a new date and time.</li>
         </ul>
 
         <h3 id="st-chats">From your chats</h3>
         <ul>
           <li>Under the page's own tasks, <b>From your chats</b> lists what your chats set up while they worked, for every chat at once, grouped by chat: timed prompts (<code>cron_create</code>), a <code>/loop</code> and its next wake-up, a <code>/goal</code>, and the pages a chat watches for comments. Click a chat's name to open it.</li>
           <li>Each row says what it is, what it runs and when: "Every 10 minutes · next 2:31 PM", "wakes 2:30 PM", "5m so far", "replies to comments".</li>
-          <li>The round Stop asks "Stop this?" in the row. Yes cancels the timed prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on that page. A page whose replies are paused shows "replies paused" with no Stop; resume it from the page's menu on the Pages page.</li>
+          <li><b>Stop</b> asks "Stop this?" first. It then cancels the timed prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on that page. A page whose replies are paused shows "replies paused" with no Stop; resume it from the page's menu on the Pages page.</li>
           <li>A chat's timers run only while the desktop app is open, and come back when it opens again. The chat still shows its own: the loop line over the message box and the goal.</li>
         </ul>
 
@@ -1226,12 +1240,21 @@
         <h2>The app's three places, and the voice</h2>
         <p class="dc-lead">The icons in the bar at the top left of the desktop app switch between its places: Mates, Screen control (the arrow) and Coder. Mates opens on your latest chat. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.</p>
 
+        <h3 id="mate-schedule">Your Mates’ schedule</h3>
+        <ul>
+          <li><b>Schedule</b> has two parts. <b>Tasks</b> is a week with what your Mates do at set times; the arrows go to other weeks. <b>Alerts</b> is what they watch for you.</li>
+          <li><b>New</b> makes one: which Mate, what to do, and how often. Press a task or an alert to see it, turn it on or off, change it or delete it. <b>Recents</b> has the last times; press one to open that Mate’s chat.</li>
+          <li>On a phone, choose a day to see its tasks.</li>
+          <li>A web address that starts a Mate is made, listed and stopped by asking the Mate in its chat.</li>
+        </ul>
+
         <h3 id="mate-make">What Mate can make and watch</h3>
         <ul>
           <li><b>Pictures:</b> ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. <b>Videos:</b> 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with <b>Download</b>. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.</li>
-          <li><b>Watching a page:</b> say “tell me when this is back in stock”, or press <b>New</b> on the Schedule page and choose <b>A web page changes</b>. Mate looks every 15 minutes or less often, at up to 5 pages. It works for pages anyone can open without signing in.</li>
-          <li><b>Starting on something new:</b> new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry and PagerDuty. Connect the app in Plugins first. Apps are looked at every 10 minutes; GitHub starts it at once.</li>
-          <li>Each one is on the Schedule page with a switch, <b>Change</b> and <b>Delete</b>, and when it was last checked. It stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.</li>
+          <li><b>Alerts:</b> say “tell me when this is back in stock”, or open <b>Schedule</b>, then <b>Alerts</b>, and press <b>New</b>. Choose a web page or one of your connectors, and write in your own words when to alert you. If it is true already, you are told at once.</li>
+          <li>A page is looked at every 15 minutes or less often, a connector every 15 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.</li>
+          <li><b>In a chat</b> you can also ask a Mate to start on new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry or PagerDuty. Connect the app in Plugins first. GitHub starts it at once.</li>
+          <li><b>Check every</b> is how often it looks. <b>More options</b> has when it stops, what else the Mate should do, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.</li>
           <li>A Mate on your computer looks only while the desktop app is open.</li>
           <li><b>Create pictures</b>, <b>Create videos</b> and <b>Watch for changes</b> each have a row on the Permissions page: Always allow, Ask or Never.</li>
         </ul>

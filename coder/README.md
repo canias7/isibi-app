@@ -325,8 +325,8 @@ Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by def
 `coder/<uid>/settings.json` (`prefsOf`, `prefsChange`).
 
 - **Where it runs.** On the Worker, each time the chat list is read (`GET /api/coder/projects`, `src/coder-retention.mjs`
-  `sweepOldChats`): every start of the page or the desktop app, and the list's refreshes. No cron: the Worker's timer was
-  taken off on purpose (`wrangler.jsonc`, `"crons": []`), and the list is read at every start anyway, as Claude Code sweeps
+  `sweepOldChats`): every start of the page or the desktop app, and the list's refreshes. No cron: the Worker's timer is
+  only for the alerts, and the list is read at every start anyway, as Claude Code sweeps
   at startup.
 - **What goes.** A local chat whose record's `at` (its last activity) is older than the cutoff: its record, steps,
   conversation, queue, parked card, live steps, pictures, branch records and shared link (`dropChatRecords`). Each candidate's
@@ -1279,7 +1279,7 @@ bank's check, a passkey, card details) is handed over whatever the page says. Th
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
-Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
+Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
 
 **Mates together, and with the person's messages** (2026-12-25).
 - **The rules** are one file, `container/mate-core.mjs`, copied to `public/mate-core.js` by `node make-mate-core.mjs` (a test compares them):
@@ -1302,11 +1302,24 @@ Mate through its desktop call `mate_media`. A video is started, then looked at e
 its folder and the Worker keeps nothing of them. Models, prices and the limits (`MADE_PER_JOB`, `MADE_PER_DAY`) are constants at the top of
 `gloopy-media.mjs`. What each cost, as the AI's answer says, is in `coder/<uid>/gloopy/made.json` and in the usage. Tests: `mate-media-1225`.
 
-**What Mate watches** (2026-12-25; `container/gloopy-watch.mjs`, `src/gloopy-watches.mjs`, `public/gloopy-watch.js`): the tool `watch`, and New on the Schedule
-page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calendar`, `github`, `linear`, `sentry`, `pagerduty`, and `app` (any reading tool of a connector, named by Mate).
-- **Looking costs no AI call.** The host's tick looks at what is due (pages every 15 minutes at least, apps every 10), compares, and starts Mate
-  only for something new, with it as fenced data, as a webhook's call is. What is there when a watch is made counts as seen. Each is
-  taken with a conditional write before it is looked at, and a GitHub delivery leaves a mark in `coder/gloopy-once/`, so nothing starts twice.
+**The Mates' Schedule page** (2026-12-27; `public/mate-schedule.js`, `mate-schedule.css`; Coder's own Schedule page is another one): **Tasks**, a week
+with each task on the days it runs, and **Alerts**, what the Mates watch; the switch is a history entry of its own (`history.state.mts`).
+- `mateWeek` in that file works out the days, as `nextRun` in `container/gloopy-schedule.mjs` does (a test holds them together), in the task's own time
+  zone, on the person's own days. A day that is gone shows only what the log has, and what was set since `since` (when the task was made, its time changed, or it was turned on).
+- A phone, and a page under 700px wide, has a row of days and one day's list. A full day scrolls inside itself, without a bar.
+- Tests: `mate-schedule-week-1227`, `mate-schedule-page-1227`, `gloopys-page-1224` (GS5), `mate-watch-page-1225`.
+
+**What Mate watches** (2026-12-25; `container/gloopy-watch.mjs`, `src/gloopy-watches.mjs`, `src/mate-judge.mjs`, `public/gloopy-watch.js`): the tool `watch`, and Alerts on the
+Schedule page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calendar`, `github`, `linear`, `sentry`, `pagerduty`, and `app` (any reading tool of a connector, named by Mate).
+- **In the person's own words** (`when`, 2026-12-27; `page` and `app`): what New alert makes. A look fetches and compares, free; only when what is watched
+  really changed, and at the first look, one short AI call reads it and says whether that is what they asked for (`judge`), through `metered`, with no tools and the
+  text fenced as data. No: nothing is said or shown. At most `READS_PER_DAY` (20) reads an alert a day; past it the alert says so and goes on the next day. For a
+  connector, one more call picks which of its reading lists to look at (`pickList`), checked against what is allowed. The fixed kinds and exact words (`on`, `text`) work as before and are no longer offered as new.
+- **Looking costs no AI call** otherwise. What is due is looked at once a minute by the alerts' clock ("What the alerts share", below), compared, and Mate
+  is started only for something new, with it as fenced data, as a webhook's call is. What is there when a watch is made counts as seen. A new alert is
+  checked every 15 or 30 minutes, 1 or 3 hours, or once a day; an older one saved with 10 minutes keeps it until it is changed.
+- **What to do, and Notify me** (2026-12-27): the page sends the person's own words, the when and the what together (`instructions`), read once when they are
+  saved; `notifyOn` and `notify` as below. A purchase still asks first.
 - **Pages** are read by the Worker: https, public names only (checked again at each redirect), 2 MB, no scripts run. Clock times, "3 minutes ago" and long
   codes don't count as a change. **Apps** go through the person's connector, only with a tool marked as reading and not set to Ask or Never;
   `findTool` and `argsFor` pick it from the connector's own list. **GitHub** comes from Coder's signed webhook (`githubForMate`, called by `coder-mentions.mjs`), for a
@@ -1314,7 +1327,21 @@ page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calen
 - **A local Mate's** (chat `local-…`) are looked at while the desktop app is open: the page asks each minute (`look`), gets what is new, starts the job there and says so (`took`).
 - **Limits:** 8 a Mate, 5 pages in all, 30 days unless said (90 at most). Schedules: 50 a Mate, 20 runs kept of each, 20 runs an hour and 100 a
   day for everything that starts by itself (`container/gloopy-schedule.mjs`). A webhook call with the same delivery id starts nothing again.
-- Tests: `mate-watch-1225`, `mate-watch-page-1225`.
+- Tests: `mate-watch-1225`, `mate-watch-page-1225`, `mate-own-words-1227`.
+
+**What the alerts share**, Mate's and Coder's (2026-12-27; `src/alerts-db.mjs`, `src/alerts-clock.mjs`, `src/alert-tell.mjs`, `migrations/alerts/`):
+- **Where they are kept**: a D1 database, `ALERTS_DB`, read and written only by `alerts-db.mjs`. `alerts` has one row for each, `gh_alerts` the repositories one
+  waits for, `counters` a day's readings and jobs, `marks` what must happen once, `news` what was found and is not done yet, `pages` a page's last text. Mate's older files
+  are taken in once and stay where they were. Without the database, Mate's alerts go on in those files on the host's tick, and Coder's are not offered (`alerts_ready: false`).
+- **The clock**: the Worker's timer, once a minute (`alertsMinute` in `worker.js`), so alerts are looked at while the host is off; a job that needs a machine waits for it.
+  At most `LOOKS_A_TICK` (150) looks a minute, dealt out between the accounts. The host's tick asks the same. An alert is taken by one of them for 5 minutes, and one changed
+  or deleted during its look drops that look's result. With nothing due it is one request to the database and one list of kept deliveries. A look that finds nothing writes 3 rows.
+- **Cut off half-way**: what was found is written in the same step as what was seen, and taken up again after 5 minutes, at most 10 times; the notification, the chat and its first message
+  each have an id, so none comes twice. A GitHub delivery that comes while the database is away is kept in `coder/alerts-kept/` for the next minute.
+- **Notifications** are sent by the server, one for each thing that happened, to the browser, phone and desktop app, under the person's switches: a short line, which opens the chat.
+  `notifyOn` off: none. On: when the job is done, or could not be. On with `notify` (300 characters): only when what was found or done meets those words, by one short AI call; if it can't be read, it is sent.
+  One that needs the person's answer is always told.
+- **Set-up**: "The alerts' database", under Deploy. Tests: `alerts-db-1227`, `alerts-clock-1227`, `alerts-deploy-1227`.
 
 **Mate's effort** (`container/gloopy-effort.mjs`, 2026-12-25): each job starts on low; Mate sets it with the internal tool `effort`, and the
 app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes, or changes or closes an account. It lasts over the
@@ -1396,7 +1423,7 @@ with the switches above and below; no switch of its own.
 - **Permissions:** one list for local and cloud chats; `rowPlace` in `container/coder-toolchoices.mjs` says which rows count in only
   one of them (the page's "Local" and "Cloud" signs). Cloud chats have Bash only, never the PowerShell tool.
 - **The host's tick** does what the every-minute run did for these chats: saves running jobs, moves the line on, deletes the folders of
-  deleted chats. The Worker still has no timer.
+  deleted chats. The Worker's own timer looks at the alerts alone.
 - **Code review on GitHub, `@coder`, Auto-fix and cloud tasks** run for these accounts since 2026-12-24: "GitHub in cloud chats" below.
 - **The page** (`public/runs-on.js`; `coder.js` `runsCloud`, `CL`, `newLocalHTML`): a new chat's "Local / Cloud" button and its menu
   "Runs on". In Cloud the middle of the screen has "GitHub repository" (search, the person's repositories, any public one, Add
@@ -1425,11 +1452,10 @@ any more, and starting or continuing a cloud chat, or opening Gloopy, answers
 "Cloud chats are not on yet. Use Coder in the desktop app for now." (`CLOUD_PAUSED` in
 `src/coder-routes.mjs`; the Worker passes `cloudPaused`). Sign-in, the model
 route, local chats and their Recents, and the settings pages work as before;
-there is no every-minute run any more (code review on the server was stopped on 2026-12-05,
-below, and the timer was removed the same day: `"triggers": { "crons": [] }` in
-`wrangler.jsonc`, the form that takes the schedule off Cloudflare on a deploy; `scheduled` in
-`worker.js` stays and does nothing; to bring it back, `"crons": ["* * * * *"]` and a deploy;
-`test/no-cron-1205.test.mjs`). `container/` stays: the desktop
+no every-minute run does cloud work (code review on the server was stopped on 2026-12-05,
+below, and the Worker had no timer until 2026-12-27). The timer is the alerts' alone
+("What the alerts share", below): `"triggers": { "crons": ["* * * * *"] }` in `wrangler.jsonc`;
+the empty list stops it (`test/no-cron-1205.test.mjs`). `container/` stays: the desktop
 app's local runner uses it. `.github/workflows/delete-cloud-chats.yml` lists, or
 deletes on DELETE, the cloud chats' stored records. What follows describes the
 cloud machines as they were.
@@ -3315,7 +3341,7 @@ keeps it in R2, checked again, and its every-minute check starts the runs: a cro
 wake-up as a message in its chat, only while the chat is idle; a cloud scheduled task as
 a new chat on its repository. Caps, each a Worker variable: `CODER_CRON_MAX` (10 crons a
 chat), `CODER_CRON_MIN_MINUTES` (1), `CODER_TRIGGER_MIN_HOURS` (1), `CODER_TRIGGER_MAX`
-(10), `CODER_CRON_RUNS_PER_DAY` (24 a chat, and 24 across cloud tasks, UTC),
+(50, tasks and alerts together), `CODER_CRON_RUNS_PER_DAY` (24 a chat, and 24 across cloud tasks, UTC),
 `CODER_CRON_EFFORT` (low). Recurring crons end after 7 days; wake-ups 60-3600 seconds.
 Second pass (2026-11-23): Claude Code's full tool descriptions and output objects
 (`nextFireAt`, `maxAgeMs`, `jobs`, `scheduledFor`, `{ status, json, summary }`); crons in the
@@ -4647,8 +4673,24 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
 - **A review that could not start** (GitHub or the machine away, too many this hour) is tried again after 5, 15, 30, 60 and 120 minutes
   (`reviewsAgain`, `coder/github-reviews-again/`), and by the next news of the same commit.
 - **Cloud tasks** (`coder-schedules.mjs`): on a clock (cron, or once), on GitHub events, from a web address with a token, and Run now.
-- **On the page**: the Schedule page's cloud list and form (`showOldSchedule`; in the desktop app "Where it runs" picks This computer or Cloud),
-  and one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
+  - **GitHub is one of its connectors** (2026-12-27): `connectors` is `"all"` or a list that may hold `"github"`. No `repo`: at each run the one its words name among the
+    person's own, else by one short AI call, else a chat without one, told which there are (`src/coder-repo-pick.mjs`). `mode` is `auto`, `default` (Manual) or `plan`;
+    Auto is Manual for somebody who turned Auto off. `notifyOn` and `notify` as an alert's. A task saved before has none of these and runs as it did.
+- **Alerts** (2026-12-27; `src/coder-alerts.mjs`, beside the tasks on `/schedules`: `createAlert`, `alert`): one short AI call reads the person's words into what is watched, checked
+  against fixed lists (`EVENTS` in `src/mate-judge.mjs`, their connectors, their repositories). Not clear, not connected or not ticked: nothing is kept, and one plain sentence says why.
+  - GitHub's news starts one at once, in any repository of theirs the App has, or only in `repo`. A condition ("labeled urgent") is read by one short AI call for each such event.
+    Another connector's list is looked at every so often as Mate's are, with a tool that only reads and is on Always allow on Coder's side.
+  - What it finds starts a cloud chat with the ticked connectors. A connector's words are never in its first message, only plain ids; GitHub's are, as fenced data, and what a
+    stranger may have written is held as every job from GitHub is.
+  - 20 readings and 20 jobs a day for each; past either it rests until tomorrow and says so. 50 tasks and alerts together.
+  - It never starts itself: what its chats write on GitHub leaves a mark on the way out (`markOwn`, in `coder-egress.mjs`), and news of it, of its branches or of the App's own is passed over.
+  - A task on GitHub's events, or with a web address, and without a clock, is listed with them (`view: "alert"`). Tests: `coder-alerts-1227`, `coder-task-options-1227`.
+- **On the page**: the Schedule page is `public/coder-schedule.js` (Tasks, a week, and Alerts), on the website, the phone and in the desktop app. In the desktop app it shows this computer's tasks too
+  (`localTasks` in `coder.js` hands it `desktop/scheduled.js`; `showOldSchedule` only lists cloud tasks from before cloud chats). A task there can name the connectors its runs may use
+  (`connectors`: "account:<name>" or "local:<name>"; none named is all): the runner holds the chat to them before its first turn and in every one (`onlyOf` in `container/local-mcp.mjs`), and a run
+  that can't be held doesn't start. `notifyOn` and `notify` go with it. An app without `scheduled.can` isn't shown those fields. Tests: `coder-schedule-page-1227`, `desk-schedule-page-1227`,
+  `schedule-real-server-1227` (the real server code), `sched-connectors-1227`, `desktop/test/sched-fields-1227`.
+  Also one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
   then the pull request, its state and checks, and the Auto-fix switch.
 - **The tools**: `review` takes a pull request's number or address, and `pull` works.
 - **The switches for each repository rest** (2026-12-27: Code review and Auto-fix are ordinary tools of the chat's own repository). `REPO_SWITCHES` in
@@ -4714,7 +4756,8 @@ any account. To make it again (names only; the values are typed in by the owner)
    comment), **Pull request** (automatic code reviews), **Pull request review**
    and **Pull request review comment** (auto-fix on the owner's review, @coder in
    a review's summary or a review comment), **Issues** (@coder in a new issue's
-   title or text), **Check run** (auto-fix on a failed check). Whoever writes
+   title or text), **Check run** (auto-fix on a failed check), and **Push**,
+   **Release** and **Workflow run** (alerts and tasks on those). Whoever writes
    @coder must have write access to the repository, asked of GitHub each time.
 4. **Generate a private key**, saved as the `CODER_GITHUB_APP_PRIVATE_KEY` GitHub
    secret, and put the App ID in `wrangler.jsonc`'s `CODER_GITHUB_APP_ID`; the
@@ -5418,6 +5461,11 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take `CODER_TEST_STRIPE_SECRET_KEY`, `CODER_TEST_STRIPE_WEBHOOK_SECRET` and `CODER_TEST_STRIPE_PRICES`, and never the live ones |
 | `APNS_KEY_ID`, `APNS_KEY_P8`, `APPLE_TEAM_ID` | optional (2026-12-25), live only: notifications in the iPhone app; `APPLE_TEAM_ID` is sent only beside the key (see `coder/mobile/README.md`) |
 | `FCM_SERVICE_ACCOUNT` | optional (2026-12-25), live only: notifications in the Android app (see `coder/mobile/README.md`) |
+
+**The alerts' database** (2026-12-27). The button makes it at the first deploy and brings its tables up to date at every one, before the Worker (`alerts-db-config.mjs`):
+`gofarther-alerts` for the live app, `gofarther-alerts-test` and `gofarther-alerts-jessica` for the copies. Once, by hand: in Cloudflare, My Profile, API Tokens, the token
+the button uses, Edit, add the permission Account, D1, Edit, and save. Without it the deploy goes on with a warning, and without Coder's alerts. Once there is a database,
+one that can't be reached or brought up to date stops the deploy.
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the

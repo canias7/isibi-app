@@ -272,6 +272,8 @@
     // (A task in letters the app's names can't hold, Arabic say, is called by its first words.)
     const named = (t) => { if (/^job(-\d+)?$/.test(t.name) && t.prompt) return [...String(t.prompt).split('\n')[0]].slice(0, 60).join(''); const s = String(t.name).replace(/-/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
     const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || 0, paused: !t.enabled, ...wordsOf(t.schedule) })); };
+    // (What they did, as the cloud's history says it: for Recents, and the days gone by.)
+    const did = async () => (await tasks()).flatMap((t) => (t.history || []).slice(0, 20).map((h) => ({ at: h.at, id: HERE + t.name, name: named(t), kind: 'schedule', result: h.status === 'skipped' ? 'skipped' : 'ran', ...(h.status === 'failed' ? { outcome: 'failed' } : h.status === 'needs' ? { outcome: 'waiting' } : h.open ? {} : { outcome: 'succeeded' }), ...(h.why ? { why: h.why } : {}), ...(t.completed ? { once: true, chat: t.gloopy || '' } : {}) })));
     async function change(b) {
       const S2 = X.SCHED, name = (x) => String(x).slice(HERE.length), run = (f) => Promise.resolve().then(f).then((r) => (r && r.error ? { error: r.error } : { ok: true }), () => ({ error: 'The desktop app did not answer.' }));
       if (!S2) return { error: 'The desktop app did not answer.' };
@@ -297,7 +299,7 @@
       const r = await srv(path, mine ? undefined : init);
       if (b && !mine && r.status !== 200) return r;
       const d = r.status === 200 && r.data ? r.data : { ok: true, schedules: [] };
-      return { status: 200, data: { ...d, schedules: [...(d.schedules || []), ...(await jobs())] } };
+      return { status: 200, data: { ...d, schedules: [...(d.schedules || []), ...(await jobs())], log: [...(d.log || []), ...(await did())].sort((a, b) => a.at - b.at) } };
     }
 
     // ── ITS BROWSER, shown only when the person presses for it ──

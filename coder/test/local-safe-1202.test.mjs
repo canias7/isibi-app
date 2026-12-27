@@ -395,14 +395,13 @@ test("SC7 the app: the page's bridge, the every-minute check started when the pa
 });
 
 test("SC8 the page: Scheduled on this computer (list, Run now, Active, Edit, Delete, History, the six schedule options), each run a new local chat with its mode and model", () => {
-  assert.match(PUBLIC, /async function showLocalSchedule\(opts\)/);
-  assert.match(PUBLIC, /const LSC_KINDS = \[\['hourly', 'Hourly'\], \['daily', 'Daily'\], \['weekdays', 'Weekdays'\], \['weekly', 'Weekly'\], \['manual', 'Manual'\], \['custom', "Custom"\]\]/); // (A GitHub event starts cloud tasks only since 2026-12-24. Before: GitHub event back 2026-12-10, gh-auto-1210)
-  for (const k of ["data-lsc-run", "data-lsc-on", "data-lsc-edit", "data-lsc-del", "data-lsc-chat", "cdLscOpen"]) assert.ok(PUBLIC.includes(k), k);
+  const SP = readFileSync(new URL("../public/coder-schedule.js", import.meta.url), "utf8"); assert.match(PUBLIC, /const localTasks = \(\) =>/);
+  for (const k of ["data-run", "data-edit", "data-del", "data-chat", "mts-sw", "'hourly', 'Hourly'", "'once', 'Once'", "'custom', 'Custom'"]) assert.ok(SP.includes(k), k); // (used for real: desk-schedule-page-1227)
   // (Since 2026-12-04 the run's chat is made and started in the background, not opened: livefix-page-1204.)
   assert.match(PUBLIC, /function runScheduled\(run\)[^]*where: 'local', folder: run\.folder,[^]*keepChatPlan\(chat, run\.mode === 'plan'\);[^]*devSet\(SCHED_MODE_KEY \+ chat,[^]*DESKTOP_SCHED\.started\(\{ id: run\.id, chat \}\);[^]*const o = \{ text: run\.prompt,[^]*await ltBgTurn\(chat, o\)[^]*watchScheduled\(run, chat\);/);
   assert.match(PUBLIC, /if \(p\) schedOver\(p\.id, why\);/);
   const block = PUBLIC.slice(PUBLIC.indexOf("SCHEDULED TASKS ON THIS COMPUTER"), PUBLIC.indexOf("function showSchedule()"));
   // (Nothing a user sees names the reference product: the owner's rule of 2026-11-30.)
-  const shown = block.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+  const shown = (block + SP).split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
   assert.equal(/Claude|Anthropic/.test(shown), false);
 });

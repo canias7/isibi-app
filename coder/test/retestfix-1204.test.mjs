@@ -16,6 +16,7 @@
 //  RT5 an empty Description gave "Write a description." with nothing saying it was needed: it is optional, filled in from
 //      the instructions (as Claude Code's dialog fills it in).
 //  RT6 a 404 in the console on the link of a deleted page at each start: its preview is not asked for.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test, after } from "node:test";
 // (A turn left waiting by a failed test must not hold the whole run open: the deploy of 2026-12-12 hung here for 17
 // minutes. Once every test is done, anything still open gets 10 seconds, then the file ends. The timer does not keep it open.)
@@ -463,29 +464,18 @@ test("RT2b /rename marks the chat as named by hand too, and a 'renamed after its
 
 // ── RT3: THE DELAY, SAID ON THE PAGE ────────────────────────────────────────────────────────────────────────────────────────
 const at2308 = () => { const d = new Date(); d.setHours(23, 8, 0, 0); if (d.getTime() < Date.now()) d.setDate(d.getDate() + 1); return d.getTime(); };
-const TASK = (more = {}) => ({ name: "nightly-tests", description: "Run the tests", prompt: "Run npm test and fix what fails.", folder: FOLDER, schedule: { kind: "daily", time: "23:08" }, mode: "default", model: "", effort: "low", enabled: true, running: false, history: [], jitterMs: 187000, nextRunAt: at2308() + 187000, file: "/Users/ana/.coder/scheduled-tasks/nightly-tests/SKILL.md", ...more });
+const TASK = (more = {}) => ({ name: "nightly-tests", description: "Run the tests", prompt: "Run npm test and fix what fails.", folder: FOLDER, schedule: { kind: "daily", time: "23:08" }, cron: "8 23 * * *", mode: "default", model: "", effort: "low", enabled: true, running: false, history: [], jitterMs: 187000, nextRunAt: at2308() + 187000, file: "/Users/ana/.coder/scheduled-tasks/nightly-tests/SKILL.md", ...more });
 test("RT3 the Schedule page says a task starts a few minutes after its time, by how much for this task and why, next to both the time it is set for and its next run; the form says it too", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
-  const { p, errors } = await site(browser, { runner: R.handler, tasks: [TASK(), TASK({ name: "by-hand", schedule: { kind: "manual" }, nextRunAt: null, jitterMs: 61000 })], scale: SCALE });
+  const { p, errors } = await site(browser, { runner: R.handler, tasks: [TASK(), TASK({ name: "by-hand", schedule: { kind: "manual" }, cron: "", nextRunAt: null, jitterMs: 61000 })], scale: SCALE });
   await first(p);
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector('[data-lsc-pick="nightly-tests"]');
-  const card = await p.textContent('[data-lsc-pick="nightly-tests"]');
-  // (2026-12-05: the delay of 3 min 7 s is counted up to the whole minute the run really starts at, 11:12 PM; before, the
-  // page said "about 3 min" and "11:11 PM" and the run started at 11:12. stopfix-1205.test.mjs SF2.)
-  assert.match(card, /Every day at 11:08 PM/); assert.match(card, /starts about 4 min after its time/, "the list says the delay beside the time");
-  const right = await p.textContent(".cd-sc-right");
-  assert.match(right, /Next run (Today|Tomorrow) 11:12 PM/);
-  assert.match(right, /Every day at 11:08 PM: it starts about 4 min after its time\. Each task starts a few minutes after the time you set, always by the same amount for that task/);
-  assert.match(right, /Repeats\s*Every day at 11:08 PM · starts about 4 min after its time/);
+  await UI.schedule(p); await UI.openTask(p, "nightly-tests");
+  // (2026-12-05: the delay of 3 min 7 s is counted up to the whole minute the run really starts at, 11:12 PM. stopfix-1205.test.mjs SF2.)
+  const right = await p.textContent(".mts-open");
+  assert.match(right, /Next: (today|tomorrow) at 11:12 PM/); assert.match(right, /Every day at 11:08 PM/); assert.match(right, /starts about 4 min after its time, so that tasks don’t all start at the same moment/);
   await shot(p, "3a-schedule-delay-said");
   // A Manual task has no time, so no delay to explain.
-  assert.doesNotMatch(await p.textContent('[data-lsc-pick="by-hand"]'), /after its time/);
-  await p.click("#cdLscNew");
-  await p.waitForSelector("#cdLscDelayHint");
-  assert.match(await p.textContent("#cdLscDelayHint"), /A run starts a few minutes after its time, always by the same amount for a task/);
-  await p.selectOption("#cdLscKind", "manual");
-  assert.equal(await p.locator("#cdLscDelayHint").count(), 0);
+  await UI.openTask(p, "by-hand"); assert.doesNotMatch(await p.textContent(".mts-open"), /after its time/);
   assert.deepEqual(errors, []);
 }));
 
@@ -528,42 +518,33 @@ test("RT4 the open Schedule page follows a run without being opened again: 'Runn
     return undefined;
   };
   await first(p);
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector('[data-lsc-pick="nightly-tests"]');
-  assert.match(await p.textContent(".cd-sc-hist"), /No runs yet/);
-  assert.match(await p.textContent('[data-lsc-pick="nightly-tests"]'), /in 4 min/);
+  await UI.schedule(p); await UI.openTask(p, "nightly-tests");
+  assert.match(await p.textContent(".cds-recents"), /It has not run yet/); const next = await p.textContent(".cds-next"); assert.match(next, /^Next: /);
   // THE RUN STARTS (the app hands it to the page). The page stays open and is not touched by the test.
   R.held.add("local-run1");
   await p.evaluate((x) => { window.__runFn(x); }, RUN1);
-  await p.waitForFunction(() => /Running now/.test((document.querySelector(".cd-sc-hist") || {}).textContent || ""), null, { timeout: 10000 });
-  assert.doesNotMatch(await p.textContent(".cd-sc-hist"), /No runs yet/);
-  assert.match(await p.textContent('[data-lsc-pick="nightly-tests"]'), /Running/);
-  assert.doesNotMatch(await p.textContent('[data-lsc-pick="nightly-tests"]'), /in 4 min/);
-  assert.equal(await p.isDisabled("[data-lsc-run]"), true); assert.match(await p.textContent("[data-lsc-run]"), /Running…/);
-  assert.equal(await p.locator(".cd-sc-run.is-now [data-lsc-chat=local-run1]").count(), 1, "with its chat to open");
+  await p.waitForFunction(() => /Running now/.test((document.querySelector(".cds-recents") || {}).textContent || ""), null, { timeout: 10000 });
+  assert.doesNotMatch(await p.textContent(".cds-recents"), /It has not run yet/); assert.notEqual(await p.textContent(".cds-next"), next);
+  assert.equal(await p.isDisabled("[data-run]"), true); assert.match(await p.textContent("[data-run]"), /Running…/);
+  assert.equal(await p.locator(".cds-recents [data-chat=local-run1]").count(), 1, "with its chat to open");
   await shot(p, "4a-schedule-running-now");
   // IT ENDS.
   R.held.delete("local-run1");
-  await p.waitForFunction(() => { const h = (document.querySelector(".cd-sc-hist") || {}).textContent || ""; return !/Running now/.test(h) && /on schedule/.test(h); }, null, { timeout: 10000 });
-  assert.equal(await p.locator(".cd-sc-hist .cd-sc-ok").count(), 1);
-  assert.equal(await p.isDisabled("[data-lsc-run]"), false);
-  // (The next run is a day after this one started: read half a second later that is "in 1 day", read more than half a second
-  // later it is 23 h 59 min and the page says "in 24 h". Both are the new next run; "in 4 min" was the old one.)
-  assert.match(await p.textContent('[data-lsc-pick="nightly-tests"]'), /in 1 day|in 24 h/);
-  assert.match(await p.textContent(".cd-sc-right"), /Next run Tomorrow/);
+  await p.waitForFunction(() => { const h = (document.querySelector(".cds-recents") || {}).textContent || ""; return !/Running now/.test(h) && /Done/.test(h); }, null, { timeout: 10000 });
+  assert.equal(await p.isDisabled("[data-run]"), false); assert.match(await p.textContent(".cds-next"), /^Next: tomorrow/);
   await shot(p, "4b-schedule-run-ended");
   // SOMETHING IT WAS NOT TOLD OF (a run the app skipped): shown by its regular look.
   task().history = [{ at: Date.now(), status: "skipped", why: "Your computer was asleep or the app was closed", scheduledFor: Date.now(), via: "schedule" }, ...task().history];
-  await p.waitForFunction(() => /Skipped: Your computer was asleep/.test((document.querySelector(".cd-sc-hist") || {}).textContent || ""), null, { timeout: 5000 });
+  await p.waitForFunction(() => /Your computer was asleep[^]*Skipped/.test((document.querySelector(".cds-recents") || {}).textContent || ""), null, { timeout: 5000 });
   // THE FORM IS LEFT ALONE while the page looks: what is typed stays, and so does the cursor's box.
-  await p.click("[data-lsc-edit]"); await p.waitForSelector("#cdLscPrompt");
-  await p.fill("#cdLscPrompt", "Run npm test, then"); await p.focus("#cdLscPrompt");
+  await p.click("[data-edit]"); await p.waitForSelector(".mts-form[data-ready]");
+  await p.fill("#cdsWords", "Run npm test, then"); await p.focus("#cdsWords");
   task().description = "changed elsewhere";
   await sleep(1300);
-  assert.equal(await p.inputValue("#cdLscPrompt"), "Run npm test, then");
-  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), "cdLscPrompt");
+  assert.equal(await p.inputValue("#cdsWords"), "Run npm test, then");
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), "cdsWords");
   // Closed, the page stops looking.
-  await p.click("[data-lsc-fx]"); await p.click(".cd-page-back"); await first(p);
+  await UI.shut(p); await p.click(".cd-page-back"); await first(p);
   const n = (await p.evaluate(() => 0), state.tasks.length); await sleep(900);
   assert.equal(n, 1);
   assert.deepEqual(errors, []);
@@ -574,31 +555,18 @@ test("RT5 the new-task form says Description is optional; left empty, the task i
   const R = stubRunner();
   const { p, errors, sched } = await site(browser, { runner: R.handler, tasks: [], scale: SCALE });
   await first(p);
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector("#cdLscNew"); await p.click("#cdLscNew");
-  await p.waitForSelector("#cdLscDesc");
-  assert.match(await p.textContent('label[for="cdLscDesc"]'), /^Description \(optional\)$/);
-  assert.match(await p.getAttribute("#cdLscDesc", "placeholder"), /filled in from the instructions/);
-  await p.fill("#cdLscName", "morning-check");
-  await p.fill("#cdLscPrompt", "\n  Check the build   and say what failed.\nThen open an issue for each failure.");
-  await p.selectOption("#cdLscFolder", FOLDER);
-  await shot(p, "5a-description-optional", ".cd-sc-form");
-  await p.click("[data-lsc-fgo]");
-  assert.ok(await waitFor(() => sched.some((x) => x[0] === "create")), "the task is made");
-  assert.equal(await p.evaluate(() => document.body.textContent.includes("Write a description.")), false);
+  await UI.schedule(p); await UI.newTask(p);
+  assert.match(await p.textContent('label[for="cdsDesc"]'), /^Description \(optional\)$/);
+  const put = async (name, words, desc) => { await p.fill("#cdsName", name); if (desc) await p.fill("#cdsDesc", desc); await p.fill("#cdsWords", words); await UI.folder(p, "shop"); };
+  await put("morning-check", "\n  Check the build   and say what failed.\nThen open an issue for each failure.");
+  await shot(p, "5a-description-optional", ".mts-form"); await UI.go(p); await UI.saved(p);
   assert.equal(sched.find((x) => x[0] === "create")[1].description, "Check the build and say what failed.");
   // A description that is typed is kept as typed.
-  await p.click("#cdLscNew"); await p.waitForSelector("#cdLscDesc");
-  await p.fill("#cdLscName", "evening-check"); await p.fill("#cdLscDesc", "My own words"); await p.fill("#cdLscPrompt", "Check the build."); await p.selectOption("#cdLscFolder", FOLDER);
-  await p.click("[data-lsc-fgo]");
-  assert.ok(await waitFor(() => sched.filter((x) => x[0] === "create").length === 2));
+  await UI.newTask(p); await put("evening-check", "Check the build.", "My own words"); await UI.go(p); await UI.saved(p);
   assert.equal(sched.filter((x) => x[0] === "create")[1][1].description, "My own words");
   // The other fields are still needed, and say so.
-  await p.click("#cdLscNew"); await p.waitForSelector("#cdLscDesc");
-  await p.fill("#cdLscName", "no-instructions"); await p.selectOption("#cdLscFolder", FOLDER);
-  assert.equal(await p.getAttribute("[data-lsc-fgo]", "data-tip"), "Needs a name, instructions and a folder");
-  await p.click("[data-lsc-fgo]");
-  await p.waitForFunction(() => document.body.textContent.includes("Write the instructions."));
+  await UI.newTask(p); await p.fill("#cdsName", "no-instructions"); await UI.folder(p, "shop"); await UI.go(p);
+  assert.match(await p.innerText(".mts-form .gls-err"), /Say what it should do/);
   assert.deepEqual(errors, []);
 }));
 

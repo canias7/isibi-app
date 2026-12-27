@@ -2422,25 +2422,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-new:disabled { opacity: .6; cursor: default; }
 #gfApp .cd-sc-split { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 20px; align-items: start; }
 #gfApp .cd-sc-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-/* "From your chats" on the Schedule page (owner-approved, 2026-12-15): every chat's timers and watched pages, under the page's own tasks. */
-#gfApp .cd-lsc-chats { margin-top: 18px; padding-top: 14px; border-top: 1px solid #e8e8e8; display: flex; flex-direction: column; gap: 6px; }
-#gfApp .cd-lsc-chats-h { font: 600 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; margin: 0; }
-#gfApp .cd-lsc-chats-sub { font: 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; margin: 0 0 4px; line-height: 1.45; }
-#gfApp .cd-lsc-chat { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-#gfApp .cd-lsc-chatname { align-self: flex-start; border: 0; background: none; padding: 0 2px; font: 500 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
-#gfApp .cd-lsc-chatname:hover { color: #1e1e1e; text-decoration: underline; }
-#gfApp .cd-lsc-chatname i { font-style: normal; font-size: 11px; }
-#gfApp .cd-lsc-cr { display: flex; align-items: flex-start; gap: 10px; background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 9px 10px 9px 12px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; }
-#gfApp .cd-lsc-cr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-#gfApp .cd-lsc-cr-kind { font-size: 11.5px; font-weight: 600; color: #6a6a6a; letter-spacing: .01em; }
-#gfApp .cd-lsc-cr-text { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-lsc-cr-when { font-size: 12.5px; color: #6c6c6c; }
-#gfApp .cd-lsc-cr.is-paused .cd-lsc-cr-text { color: #6c6c6c; }
-#gfApp .cd-lsc-cr .cd-bgp-stop { margin-top: 8px; }
-#gfApp .cd-lsc-cr .cd-bgp-note { padding: 4px 0 0; font-size: 13px; color: #1e1e1e; }
-#gfApp .cd-lsc-cr .cd-bgp-link { margin: 0 0 0 8px; font-size: 13px; }
-#gfApp .cd-lsc-cr .cd-bgp-link:disabled { opacity: .5; cursor: default; }
-#gfApp .cd-lsc-empty { font: 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; background: transparent; border: 1px dashed #e8e8e8; border-radius: 12px; padding: 14px 12px; text-align: center; }
 #gfApp .cd-sc-in { box-sizing: border-box; width: 100%; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; background: #fff; border: 1px solid #d9d9d9; border-radius: 10px; padding: 8px 12px; }
 #gfApp .cd-sc-in:focus { outline: 2px solid #c5c5c5; outline-offset: 0; }
 #gfApp .cd-sc-in:disabled { color: #6a6a6a; background: #fbfbfb; }
@@ -2491,8 +2472,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 /* THE FOLDER ROW FITS THE FORM (2026-12-11, live in the desktop app: a long folder path made the picker wider than the
    form, and the form scrolled sideways): the picker shrinks and cuts the path, the form never scrolls sideways. */
 #gfApp .cd-sc-form { overflow-x: hidden; }
-#gfApp .cd-sc-ffolder > .cd-sc-pick { flex: 1 1 auto; min-width: 0; width: 0; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-#gfApp .cd-sc-ffolder > .cd-list-btn { flex: none; }
 #gfApp .cd-sc-pick { box-sizing: border-box; font: 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; background: #fff; border: 1px solid #d9d9d9; border-radius: 9px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px; }
 #gfApp .cd-sc-ibox { border: 1px solid #d9d9d9; border-radius: 12px; background: #fff; overflow: hidden; }
 #gfApp .cd-sc-ita { box-sizing: border-box; display: block; width: 100%; min-height: 110px; resize: vertical; font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; background: #fff; border: 0; padding: 10px 12px; outline: none; }
@@ -2519,12 +2498,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-active { color: #6c6c6c; font-size: 14px; }
 #gfApp .cd-sc-dsub { margin: 14px 0 0; padding-bottom: 20px; border-bottom: 1px solid #eeeeee; color: #6c6c6c; font-size: 14px; }
 /* (2026-12-04: the task's own delay said under its next run; a run going on now, in the History; "(optional)".) */
-#gfApp .cd-sc-dsub:has(+ .cd-sc-delaywhy) { padding-bottom: 0; border-bottom: 0; }
-#gfApp .cd-sc-delaywhy { margin-top: 6px; font-size: 13px; line-height: 1.45; }
-#gfApp .cd-sc-delay { color: #6c6c6c; }
 #gfApp .cd-sc-opt { font-weight: 400; opacity: .8; }
 #gfApp .cd-sc-run.is-now .cd-sc-run-w { color: #b45309; }
-#gfApp .cd-sc-nowdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e08a2e; }
 #gfApp .cd-sc-cols { display: flex; gap: 26px; margin-top: 20px; }
 #gfApp .cd-sc-hist { flex: 1.4; min-width: 0; }
 #gfApp .cd-sc-side { flex: 1; min-width: 0; }
@@ -2533,22 +2508,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-sec:last-child { border-bottom: 0; }
 #gfApp .cd-sc-sec p { margin: 0 0 4px; color: #535353; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Local scheduled tasks (2026-12-02): the cloud tasks' layout; the schedule pickers in one row, and the link to them. */
-#gfApp .cd-lsc-sched { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 #gfApp .cd-lsc-open { margin: -8px 0 14px; }
 #gfApp .cd-sc-sec code { font-size: 12.5px; overflow-wrap: anywhere; }
 /* 2026-12-15: the list's sort icon and its Include completed menu; a task's Worktree switch; its Always allowed list. */
-#gfApp .cd-lsc-bar { position: relative; display: flex; justify-content: flex-end; margin-bottom: -4px; }
-#gfApp .cd-lsc-sort { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: #696969; cursor: pointer; }
-#gfApp .cd-lsc-sort:hover, #gfApp .cd-lsc-sort.is-open { background: #f1f1f1; border-color: #e8e8e8; color: #1e1e1e; }
-#gfApp .cd-lsc-menu { position: absolute; top: 32px; right: 0; z-index: 5; min-width: 190px; padding: 6px; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
-#gfApp .cd-lsc-mi { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; font-size: 13.5px; color: #1e1e1e; cursor: pointer; }
-#gfApp .cd-lsc-mi:hover { background: #f5f5f5; }
-#gfApp .cd-lsc-wt { flex-wrap: wrap; justify-content: flex-start; cursor: pointer; }
-#gfApp .cd-lsc-wt .cd-sc-flab { min-width: 64px; }
-#gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
 /* "When it needs my OK" (2026-12-19): the row like Worktree's; a run that skipped steps lists them under its line. */
-#gfApp .cd-lsc-onask { justify-content: flex-start; }
-@media (max-width: 520px) { #gfApp .cd-lsc-sched { justify-content: flex-start; } #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } #gfApp .cd-sc-ftrig > .cd-sc-flab { flex: 1 0 100%; padding-top: 0; } }
+@media (max-width: 520px) { #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } #gfApp .cd-sc-ftrig > .cd-sc-flab { flex: 1 0 100%; padding-top: 0; } }
 @media (max-width: 1300px) { #gfApp .cd-sc-dh { flex-wrap: wrap; } #gfApp .cd-sc-dh > :first-child { flex: 1 0 100%; } } /* (its name on a line of its own) */
 @media (max-width: 520px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 40px; } } /* (Active and its switch stay together) */
 @media (max-width: 360px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 0; } #gfApp .cx-seg button { padding: 6px 11px; color: var(--seg-tx); } }
@@ -2557,13 +2521,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-run[data-tip] .cd-sc-run-w { flex: 1 1 160px; white-space: normal; overflow-wrap: anywhere; }
 #gfApp .cd-sc-run .cd-sc-link { flex: none; }
 #gfApp .cd-sc-run.has-skips { flex-wrap: wrap; }
-#gfApp .cd-sc-skips { flex-basis: 100%; margin: 2px 0 0 26px; color: #535353; font-size: 12px; }
-#gfApp .cd-sc-skips b { font-weight: 500; color: #1e1e1e; }
-#gfApp .cd-sc-skips ul { margin: 4px 0 0; padding-left: 18px; }
-#gfApp .cd-sc-skips li { margin: 2px 0; overflow-wrap: anywhere; }
-#gfApp .cd-lsc-allow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-#gfApp .cd-lsc-allow li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#gfApp .cd-lsc-allow code { min-width: 0; overflow-wrap: anywhere; }
 #gfApp .cd-sc-ri { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; color: #1e1e1e; min-width: 0; }
 #gfApp .cd-sc-ri span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-sc-ri i { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #f0f0f0; display: grid; place-items: center; color: #535353; }

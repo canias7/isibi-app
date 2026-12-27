@@ -6,6 +6,7 @@
 //   SCH2 the page's rows: the Worker's and the open app's own local timers (LCRON) merged, grouped by chat, kinds and whens.
 //   SCH3 in the browser: the section renders grouped, Stop asks then calls the right route, the chat link opens the chat,
 //        the empty state.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -95,14 +96,11 @@ test("SCH2 the rows: the Worker's and the open app's local timers merged, groupe
   assert.equal(P.chatTimerGroups([], [], now).length, 2, "the Worker answered nothing: the open app's own still show");
 });
 
-test("SCH2b the section's words and style: the approved text, no tick boxes, CSS under #gfApp; the chat still says its own", () => {
-  assert.match(PAGE, /<h3 class="cd-lsc-chats-h">From your chats<\/h3><p class="cd-lsc-chats-sub">Timers and watched pages a chat set up while it worked\. Stop one here or in its chat\.<\/p>/);
-  assert.match(PAGE, /<div class="cd-lsc-empty">Nothing scheduled from your chats<\/div>/);
-  assert.match(PAGE, /Stop this\?<button type="button" class="cd-bgp-link" data-lsc-ct-yes=/);
-  for (const sel of [".cd-lsc-chats ", ".cd-lsc-cr ", ".cd-lsc-empty ", ".cd-lsc-chatname "]) assert.ok(CSS.includes("#gfApp " + sel), sel);
+test("SCH2b the section's words: the approved text, no tick boxes; the chat still says its own", () => {
+  const SP = readFileSync(new URL("../public/coder-schedule.js", import.meta.url), "utf8"), a = SP.indexOf("function chatRows()"), sec = SP.slice(a, SP.indexOf("</ul>", a));
+  assert.match(sec, /From your chats/); assert.match(sec, /Timers and watched pages a chat set up while it worked\. Stop one here or in its chat\./); assert.match(SP, /'Stop this\?'/);
   // (Still in the chat: the loop line over the box and the goal.)
   assert.match(PAGE, /function loopLineHTML\(\)/);
-  const sec = PAGE.slice(PAGE.indexOf("let ct = null, ctAsk"), PAGE.indexOf("const ctStop"));
   assert.doesNotMatch(sec, /checkbox|Claude|Anthropic/);
 });
 
@@ -154,7 +152,6 @@ export async function schedChatsPage(browser, { chats = null, width = 1200, heig
   await post("**/api/coder/pages", (u, b) => { for (const c of state.chats) for (const w of c.watches) if (w.id === b.pauseReplies) w.paused = true; });
   await p.emulateMedia({ colorScheme: "light" });
   await openSchedule(p);
-  await p.waitForSelector("#cdLscChats");
   return { p, errors, state };
 }
 
@@ -163,60 +160,36 @@ test("SCH3 the browser: grouped rows, Stop asks then calls the right route, the 
   try {
     const { p, errors, state } = await schedChatsPage(browser);
     assert.ok(state.gets.length >= 1, "read when the page opens");
-    const names = await p.$$eval("#cdLscChats .cd-lsc-chatname", (els) => els.map((e) => e.textContent.trim()));
-    assert.deepEqual(names, ["Shop ›", "Bakery site ›"]);
-    const rows = () => p.$$eval("#cdLscChats .cd-lsc-cr", (els) => els.map((e) => [e.querySelector(".cd-lsc-cr-kind").textContent, e.querySelector(".cd-lsc-cr-text").textContent, e.querySelector(".cd-lsc-cr-when").textContent, !!e.querySelector("[data-lsc-ct-stop]")]));
-    const r0 = await rows();
-    assert.deepEqual(r0.map((r) => r[0]), ["Timed prompt", "Loop", "Goal", "Watching page", "Watching page"]);
-    assert.match(r0[0][2], /^Every 10 minutes · next \d{1,2}:\d{2}/);
-    assert.match(r0[1][1], /^\/loop · waiting for the build to finish$/);
-    assert.match(r0[1][2], /^wakes /);
-    assert.equal(r0[2][2], "5m so far");
-    assert.deepEqual(r0[3].slice(2), ["replies to comments", true]);
-    assert.deepEqual(r0[4].slice(2), ["replies paused", false], "a paused page has no Stop");
-    // The section is under the page's own tasks, in the left column.
-    assert.equal(await p.evaluate(() => document.querySelector("#cdLscChats").parentElement.classList.contains("cd-sc-left")), true);
-    // Stop asks first; No keeps it.
-    await p.click('[data-lsc-ct-stop="local-run1|cron:c1a2b3c4"]');
-    assert.match(await p.textContent('[data-lsc-ct-row="local-run1|cron:c1a2b3c4"]'), /Stop this\?YesNo/);
-    assert.equal(await p.$('[data-lsc-ct-row="local-run1|cron:c1a2b3c4"] [data-lsc-ct-stop]'), null, "the round Stop turns into the question");
-    await p.click("[data-lsc-ct-no]");
+    const rows = () => p.$$eval("li:has([data-goto])", (els) => els.map((e) => [e.querySelector("b").textContent, e.querySelector("small").textContent, !!e.querySelector("[data-stop]")])), r0 = await rows();
+    assert.deepEqual(r0.map((r) => r[1].split(" · ")[0]), ["Timed prompt", "Loop", "Goal", "Watching page", "Watching page"]);
+    assert.match(r0[0][1], /^Timed prompt · Every 10 minutes · next \d{1,2}:\d{2}.* · Shop$/); assert.equal(r0[1][0], "/loop · waiting for the build to finish"); assert.match(r0[1][1], /· wakes /);
+    assert.equal(r0[2][1], "Goal · 5m so far · Bakery site"); assert.match(r0[3][1], /replies to comments/); assert.deepEqual([/replies paused/.test(r0[4][1]), r0[4][2]], [true, false], "a paused page has no Stop");
+    // Stop asks first; Cancel keeps it.
+    const row = (t) => p.locator("li:has([data-goto])", { hasText: t }); await row("Check the deploy").locator("[data-stop]").click(); assert.match(await p.innerText(".gls-dlg.is-small"), /Stop this\?/); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector(".gls-dlg.is-small"));
     assert.equal(state.posts.length, 0);
     // Yes: each kind its route.
-    const stop = async (key) => { await p.click('[data-lsc-ct-stop="' + key + '"]'); await p.click('[data-lsc-ct-yes="' + key + '"]'); await p.waitForSelector('[data-lsc-ct-row="' + key + '"] [data-lsc-ct-stop], [data-lsc-ct-row="' + key + '"].is-paused', { timeout: 300 }).catch(() => {}); await p.waitForFunction((k) => !document.querySelector('[data-lsc-ct-yes="' + k + '"]'), key); };
-    const n0 = state.gets.length;
-    await stop("local-run1|cron:c1a2b3c4");
-    await p.waitForFunction(() => !document.querySelector('[data-lsc-ct-row="local-run1|cron:c1a2b3c4"]'));
-    assert.ok(state.gets.length > n0, "read again after a Stop");
-    await stop("local-run1|wake");
-    await stop("bake-b2|goal");
-    await stop("bake-b2|watch:pabcdefghij");
+    const stop = async (t) => { const n = state.posts.length; await row(t).locator("[data-stop]").click(); await p.click(".gls-dlg.is-small .is-bad"); for (let i = 0; i < 100 && state.posts.length === n; i++) await p.waitForTimeout(30); await p.waitForTimeout(150); };
+    const n0 = state.gets.length; await stop("Check the deploy"); assert.ok(state.gets.length > n0, "read again after a Stop"); await stop("/loop"); await stop("All pages pass"); await stop("Menu draft");
     assert.deepEqual(state.posts, [
       ["/api/coder/schedules?chat=local-run1", { cancel: "c1a2b3c4" }],
       ["/api/coder/schedules?chat=local-run1", { stopWake: true }],
       ["/api/coder/projects/bake-b2/goal", { clear: true }],
       ["/api/coder/pages", { pauseReplies: "pabcdefghij", on: true }],
     ]);
-    await p.waitForFunction(() => document.querySelectorAll("#cdLscChats .cd-lsc-cr").length === 2);
-    assert.deepEqual((await rows()).map((r) => r[2]), ["replies paused", "replies paused"]);
-    assert.equal(await p.$("#cdLscChats [data-lsc-ct-stop]"), null);
-    // The chat's name opens the chat.
-    state.chats.unshift(SERVER(Date.now())[0]);
-    await p.click("#cdSideSchedule"); await p.waitForSelector('[data-lsc-ct-chat="local-run1"]');
+    const r1 = await rows(); assert.equal(r1.length, 2); assert.ok(r1.every((r) => /replies paused/.test(r[1]) && !r[2]));
+    // A row opens its chat.
+    state.chats.unshift(SERVER(Date.now())[0]); await UI.schedule(p); await row("Check the deploy").waitFor();
     const opened = p.waitForRequest((r) => /\/api\/coder\/projects\/local-run1(\?|$)/.test(r.url()) && r.method() === "GET");
-    await p.click('[data-lsc-ct-chat="local-run1"]');
-    await opened;
-    await p.waitForFunction(() => !document.querySelector("#cdLscChats"));
+    await row("Check the deploy").locator("[data-goto]").click(); await opened; await p.waitForFunction(() => !document.querySelector(".cds"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("SCH3b the browser: nothing scheduled shows the dashed box", { skip: !chromium && "playwright not installed" }, async () => {
+test("SCH3b the browser: nothing from the chats: no section", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await schedChatsPage(browser, { chats: [] });
-    assert.equal((await p.textContent("#cdLscChats .cd-lsc-empty")).trim(), "Nothing scheduled from your chats");
-    assert.equal(await p.$("#cdLscChats .cd-lsc-cr"), null);
+    assert.equal(await p.locator("[data-goto]").count(), 0); assert.doesNotMatch(await p.innerText(".cds"), /From your chats/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -227,7 +200,7 @@ test("SCH4b the browser: a one-time timer's card reads once, in the page's clock
     const now = Date.now(), at = now + 3 * 3600000;
     const chats = [{ id: "local-run1", title: "Shop", where: "local", crons: [{ id: "c1a2b3c4", prompt: "Tell me if the deploy finished", when: "Dec 15 at 14:30", next: at, recurring: false }, { id: "c1a2b3c5", prompt: "Check the deploy and tell me if anything failed", when: "every 10 minutes", next: now + 11 * 60000, recurring: true }], wake: null, goal: null, watches: [] }];
     const { p, errors } = await schedChatsPage(browser, { chats });
-    const whens = await p.$$eval("#cdLscChats .cd-lsc-cr-when", (els) => els.map((e) => e.textContent));
+    const whens = await p.$$eval("li [data-goto] small", (els) => els.map((e) => e.textContent.replace(/^Timed prompt · | · Shop$/g, "")));
     const want = await p.evaluate((t) => "Once · " + new Date(t).toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), at);
     assert.equal(whens[0], want);
     assert.doesNotMatch(whens[0], /next|14:30/);
