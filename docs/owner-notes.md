@@ -18,6 +18,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **Three places at the top:** Skills, Connectors and From GitHub. Old links to the plugins page open From GitHub. Mates' pages did not change.
 - **Skills:** Yours lists 21 skills made by Go Farther, on for everybody, plus the ones you make. Each has an On/Off switch; one that is off is not used and does not show when you type "/". Ours can be switched off but not changed; yours can be edited and deleted. If yours has the same name as ours, yours is used. Discover is there but empty for now.
+- **An opened skill** shows words between two stars in bold instead of showing the stars, for the Mates and From GitHub too. When you edit it, you see it as it was written.
 - **Connectors** look and work like the Mates'. GitHub is always first and has its own On/Off switch: off, Coder doesn't use GitHub at all, and you stay signed in. Each GitHub tool can be Allow, Ask or Never.
 - **Code review and Auto-fix are ordinary tools now,** on the chat's own repository. The switches for each repository are gone, and Coder no longer reviews or fixes pull requests by itself unless they came from one of its chats or you ask. What people had chosen is kept.
 - **"Turn off all connectors" turns GitHub off too.** "Hide my secret keys from connectors" is in the desktop app, on by default. The Import button is gone.

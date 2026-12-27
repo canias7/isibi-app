@@ -70,7 +70,7 @@ html.ph .mks-top.is-3 { left: auto; right: 12px; transform: translateY(-50%); } 
 .mks-tip { position: absolute; z-index: 4; left: 150px; top: 29px; box-sizing: border-box; width: 310px; padding: 12px 15px; border-radius: 16px; background: var(--mks-tip); color: var(--mks-tipt); font-size: 13px; font-weight: 500; line-height: 1.5; box-shadow: 0 10px 30px #00000033; visibility: hidden; }
 .mks-rev.is-open .mks-tip, .mks-i:focus-visible + .mks-tip { visibility: visible; } @media (hover: hover) { .mks-i:hover + .mks-tip { visibility: visible; } }
 :is(.mks-body, .mks-box) h2, .mks-fd > label { display: block; margin: 18px 0 7px; font: inherit; font-weight: 600; }
-.mks-tx { padding: 14px 18px; border-radius: 18px; background: var(--mks-tx); color: var(--mks-txc); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mks-tx { padding: 14px 18px; border-radius: 18px; background: var(--mks-tx); color: var(--mks-txc); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; } .mks-tx b { font-weight: 600; }
 .mks-files { display: flex; flex-wrap: wrap; gap: 14px 34px; padding-top: 5px; }
 .mks-f { position: relative; display: flex; align-items: center; gap: 11px; min-width: 0; max-width: min(100%, 260px); padding: 0; border: 0; border-radius: 12px; background: none; text-align: start; } .mks-f > b { font-weight: 600; }
 .mks-fi { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--mks-s); }

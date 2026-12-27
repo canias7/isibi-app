@@ -35,6 +35,14 @@ T("CS3 New skill: a name in words becomes one that can be typed, pressed twice i
   await p.dblclick('.is-new button:has-text("Save")'); await p.waitForSelector(".is-new", { state: "detached" }); await p.waitForSelector(".mks-toast"); assert.equal(x.log.filter((k) => k === "POST /coder-skills").length, 1);
   assert.equal((await x.names()).filter((n) => n === "/product-photos").length, 1); assert.doesNotMatch(await x.row("/product-photos").innerText(), /Go Farther/); await add(p, "!!!"); await p.click('.is-new button:has-text("Save")'); await err(p, "Give it a name"); await p.fill(".is-new input:not([type=file])", "product-photos"); await p.click('.is-new button:has-text("Save")'); await err(p, "already"); await fine(x);
 });
+T("CS2b words between two stars are bold when a skill is read, in ours and in your own; a path, code and lone stars stay as written, nothing in them runs, and the pencil shows them as they were written", async () => {
+  const x = await skillsPage(), { p } = x, raw = "1. **Look first.** Then (**now**) go.\n**A <img src=x onerror=window.bad=1> b**\nsrc/**/*.js and lib/**/*.css, `**not this**`, 2 ** 3 ** 4, **open\n**/node_modules/** stays, ****";
+  await x.make("stars", "When asked.", raw); await x.again(); await x.skill("/stars"); const at = ".mks-tx >> nth=1";
+  assert.deepEqual(await p.$$eval(".mks-body .mks-tx b", (l) => l.map((e) => e.textContent)), ["Look first.", "now", "A <img src=x onerror=window.bad=1> b"]);
+  assert.equal(await p.textContent(at), raw.replace("**Look first.**", "Look first.").replace("**now**", "now").replace("**A <img src=x onerror=window.bad=1> b**", "A <img src=x onerror=window.bad=1> b")); assert.equal(await p.evaluate(() => window.bad), undefined);
+  await p.click('[data-mks="edit"]'); assert.ok((await p.$$eval("textarea", (l) => l.map((e) => e.value))).includes(raw), "as it was written");
+  await fine(x); const y = await skillsPage(); await y.skill("/batch"); assert.ok(await y.p.locator(".mks-body .mks-tx b").count() > 3); assert.doesNotMatch(await y.p.textContent(at), /\*\*Check/); await fine(y);
+});
 T("CS4 the pencil and the trash can on your own: written in place, a new name is a new /name, the browser's Back still finds it, a changed one says so, and Delete asks first", async () => {
   const x = await skillsPage(), { p } = x; await x.make("product-photos"); await x.again(); await x.skill("/product-photos"); await p.click('[data-mks="edit"]'); await fill(p, "Shop photos", "When there are new pictures.", "Square.\nUnder 200 KB."); await p.dblclick('[data-mks="save"]'); await p.waitForSelector('[data-mks="edit"]');
   assert.equal(x.log.filter((k) => k.startsWith("PUT")).length, 1); assert.equal(await text(p, ".mks-hd h1"), "/shop-photos"); assert.equal(await p.textContent(".mks-tx >> nth=1"), "Square.\nUnder 200 KB.");

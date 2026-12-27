@@ -9,6 +9,8 @@
 (function () {
   'use strict';
   const D = document, esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  /** Instructions to read: words between two ** are bold, without the stars; everything else, a path or code with stars too, as it was written. */
+  const bolded = (t) => esc(t).split(/(`[^`\n]*`)/).map((x, i) => (i % 2 ? x : x.replace(/(^|[\s(\[])\*\*(?![\s*/.])([^*\n]*[^\s*/])\*\*(?![\w*/])/g, '$1<b>$2</b>'))).join('');
   const svg = (d, n, w) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const I = {
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>', find: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', sort: '<path d="M7 4v16M7 20l-3-3M7 20l3-3M13 6h8M13 12h6M13 18h4"/>',
@@ -262,7 +264,7 @@
         (has && !s.edited && (s.reviewed || A.market) ? '<div class="mks-rev">' + svg(I.shield, 17) + '<span>Reviewed by Go Farther</span><button type="button" class="mks-i" data-mks="info" aria-label="About the review" aria-expanded="false" aria-describedby="mksTip">' + svg(I.info, 16) + '</button><span class="mks-tip" role="tooltip" id="mksTip">' + REVIEW + '</span></div>' : '') +
         '<p class="mks-err" role="alert"' + (V.say ? '>' + esc(V.say) : ' hidden>') + '</p>' +
         (A.err ? '<div class="mks-none" role="alert"><p>' + esc(A.err) + '</p><button type="button" class="mks-b" data-mks="reopen">Try again</button></div>' : !has ? '<p class="mks-none" role="status">Loading…</p>' :
-          (s.when ? '<h2>When to use it</h2><div class="mks-tx" dir="auto">' + esc(s.when) + '</div>' : '') + '<h2>Instructions</h2><div class="mks-tx" dir="auto">' + esc(s.text) + '</div>' + keeps(s.settings) +
+          (s.when ? '<h2>When to use it</h2><div class="mks-tx" dir="auto">' + esc(s.when) + '</div>' : '') + '<h2>Instructions</h2><div class="mks-tx" dir="auto">' + bolded(s.text) + '</div>' + keeps(s.settings) +
           (files.length ? '<h2>Files</h2><div class="mks-files">' + files.map((f) => '<button type="button" class="mks-f" data-mks="file" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name + ', ' + kindOf(f)) + '">' + fileHTML(f) + '</button>').join('') + '</div>' : ''));
     }
     /** What a skill's own settings block sets (allowed-tools, hooks, …): kept as it is through an edit, and named here. */
@@ -479,5 +481,5 @@
     if (skill && first) first.then(() => { const w = String(skill).toLowerCase(), s = alive() && !V.at && !V.edit && !pop && (V.skills || []).find((x) => x.name.toLowerCase() === w); if (s) goOpen(s.id); });
     return page;
   }
-  window.MateSkills = { hub };
+  window.MateSkills = { hub, bolded };
 })();

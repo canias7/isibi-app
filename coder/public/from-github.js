@@ -30,7 +30,7 @@
   const about = (x) => (x.kind === 'command' && x.about ? x.about : x.kind === 'connector' ? (x.runs ? 'Runs on your computer.' : 'Lets Coder use it. You sign in yourself.') : x.about);
   /** What's inside: `end(x)` is what a row has at its right. */
   const insideHTML = (p, end) => '<h2 class="fg-h">What’s inside</h2><ul class="fg-in">' + (p.inside.length ? p.inside.map((x, n) => { const k = KIND[x.kind], a = about(x); return '<li><button type="button" class="fg-n" data-fg="item" data-n="' + n + '">' + icon(k[1]) + '<span class="fg-tx"><b dir="auto">' + esc(x.name) + (x.runs ? tag : '') + '</b><small dir="auto"><i>' + k[0] + (a ? ' · ' : '') + '</i>' + esc(a) + '</small></span></button>' + (end ? end(x) : '') + '<span class="fg-k">' + k[0] + '</span></li>'; }).join('') : '<li class="fg-nothing">Nothing Coder can use was found inside.</li>') + '</ul>';
-  const boxed = (h, t, mono) => (t ? '<h2>' + h + '</h2><div class="mks-tx' + (mono ? ' fg-code' : '') + '" dir="auto">' + esc(t) + '</div>' : '');
+  const boxed = (h, t, mono, words) => (t ? '<h2>' + h + '</h2><div class="mks-tx' + (mono ? ' fg-code' : '') + '" dir="auto">' + (words ? window.MateSkills.bolded(t) : esc(t)) + '</div>' : '');
   /** One thing inside, open and read only. `shown`: the numbers of its files that are open. */
   function itemHTML(x, p, shown) {
     const k = KIND[x.kind], said = x.kind === 'skill' ? 'When to use it' : 'What it does';
@@ -39,7 +39,7 @@
     if (x.kind === 'connector' && x.address) h += boxed('Address', x.address);
     if (x.kind === 'checker' || (x.runs && x.kind !== 'auto')) h = boxed('What it does', about(x)) + boxed('When it runs', x.when);
     if (x.code && x.code.length) h += '<h2>The code it runs</h2>' + x.code.map((c) => (c.name ? '<div class="fg-cn" dir="ltr">' + esc(c.name) + '</div>' : '') + '<div class="mks-tx fg-code" dir="ltr">' + esc(c.text) + '</div>').join('');
-    else if (x.text) h += boxed('Instructions', x.text);
+    else if (x.text) h += boxed('Instructions', x.text, false, true);
     if (x.files && x.files.length) h += '<h2>Files</h2><ul class="fg-files">' + x.files.map((f, i) => { const can = typeof f.text === 'string', on = can && shown.has(i), kind = can ? 'Text file' : 'File'; return '<li>' + (can ? '<button type="button" class="fg-f" data-fg="file" data-n="' + i + '" aria-expanded="' + on + '">' : '<div class="fg-f">') + '<span class="mks-fi">' + svg(DOC, 18) + '</span><span class="fg-tx"><b dir="auto">' + esc(f.name) + '</b><small>' + kind + '</small></span>' + (can ? '</button>' : '</div>') + (on ? '<div class="mks-tx fg-code" dir="auto">' + esc(f.text || '(empty)') + '</div>' : '') + '</li>'; }).join('') + '</ul>';
     return { sub: k[0] + ' · From ' + p.title, icon: k[1], body: h + (x.runs ? '<p class="fg-warn">' + RUNS1 + '</p>' : '') };
   }
