@@ -6699,6 +6699,8 @@
       const items = Array.isArray(e.items) ? e.items.filter((x) => x && x.name).slice(0, 20) : [];
       return (items.length ? '<ul class="cd-order-items">' + items.map((x) => '<li><span>' + (Number(x.quantity) > 1 ? esc(String(x.quantity)) + ' × ' : '') + esc(x.name) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') + [['Ship to', e.shipTo], ['When', e.delivery], ['Cancellation', e.cancel], ['Was', e.was], ['Now', e.now]].filter((x) => x[1]).map((x) => '<p class="cd-order-row"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></p>').join('');
     };
+    /** What became of an order, on its card. */
+    const orderEnd = (o, done, no) => (done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + 'Paid with ' + esc(done.payWith || o.payWith || 'your card') : 'is-no">Not paid' + (done.note ? ': ' + esc(done.note) : '')) + '</p>' : no ? '<p class="cd-filled is-no">Cancelled. Nothing was charged.</p>' : '');
     const filledLine = (i, e) => {
       const f = e.filled === true ? { ok: true } : S.events.slice(i + 1).find((x) => x.type === 'filled' && x.id === e.id);
       return !f ? '' : f.ok ? '<p class="cd-filled is-ok">' + ICON.check + 'Filled into the page. Secret values were never shown to Mate.</p>'
@@ -6908,7 +6910,7 @@
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
-      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
+      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
@@ -7025,20 +7027,13 @@
         // the items, Ship to, Pay with, and the Total ... choose the pay button, which shows the total, or choose Cancel. If
         // you cancel, nothing is charged. Once the order is placed, the card shows what you Paid with"): placing the order
         // waits for you here (Buy or pay on Ask). Pay is Allow once; Cancel is Deny.
-        const live = cardOpen(i, e), o = e.order;
-        const after = orderAfter(i), done = after.find((x) => x.type === 'paid' && !x.purchase);
+        // (Its photo, the shop's address and the rows: gloopy-shop.js `order`, since 2026-12-27; a Mate on this computer has the same card.)
+        const live = cardOpen(i, e), o = e.order, SHOP = window.MateShop;
+        const after = orderAfter(i), done = after.find((x) => SHOP.isFor(x, o, e.site));
         const said = after.find((x) => x.type === 'user');
-        out.push('<div class="cd-secret cd-order"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">' + esc(e.site || 'Your order') + '</b>' +
-          (o.reason ? '<p class="cd-secret-why">' + esc(o.reason) + '</p>' : '') +
-          // What the check said of placing it (live test, 2026-11-13: Gloopy was told it and the card didn't show it).
-          (e.why ? '<p class="cd-secret-why cd-order-check">' + esc(e.why) + '</p>' : '') + orderBits(o) +
-          (o.now ? '' : '<p class="cd-order-row"><span>Pay with</span><b>' + esc(o.payWith || 'The card in the payment form') + '</b></p>') +
-          '<p class="cd-order-row is-total"><span>Total</span><b>' + esc(o.total || '') + '</b></p>' +
-          (e.bySite ? '<p class="cd-card-rule">Your setting for ' + esc(e.bySite) + ' says to ask first.</p>' : e.byRule ? '<p class="cd-card-rule">One of your rules says to ask first.</p>' : '') +
-          until(i, e) + gone(i, e) +
-          (done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + 'Paid with ' + esc(done.payWith || o.payWith || 'your card') : 'is-no">Not paid' + (done.note ? ': ' + esc(done.note) : '')) + '</p>'
-            : !live && said && /^(Denied: |Cancelled the order)/.test(String(said.text || '')) ? '<p class="cd-filled is-no">Cancelled. Nothing was charged.</p>' : '') +
-          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">Cancel</button><button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + (o.now ? 'Go on at ' + esc(o.now) : 'Pay ' + esc(o.total || '')) + '</button></div>' : '') + '</div>');
+        out.push(SHOP.order(o, { site: e.site, why: e.why, rule: e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '',
+          said: until(i, e) + gone(i, e) + orderEnd(o, done, !live && said && /^(Denied: |Cancelled the order)/.test(String(said.text || ''))) + (live && S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : ''),
+          btns: live ? '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + SHOP.payWords(o) + '</button><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">Cancel</button>' : '' }));
       }
       else if (e.type === 'approval') {
         // A BROWSER STEP WAITING FOR YOUR OK (Gloopy, 2026-11-09; like Grok Bot's approval cards and dots' Auto-review):

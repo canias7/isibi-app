@@ -781,7 +781,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2e2e2e }
 .cd-order-row { border-bottom: 1px solid #393939 }
 .cd-order-row span { color: #9f9f9f }
 .cd-order-row b { color: #ebebeb }
-.cd-order .cd-order-check { color: #9f9f9f }
 .cd-receipt small { color: #9f9f9f }
 .cd-receipt.is-ok { color: #cdd6d0; background: #2b342f }
 .cd-receipt.is-no { color: #e8b7a3; background: #332d2a }
