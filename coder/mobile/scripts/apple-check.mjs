@@ -104,6 +104,12 @@ export async function buildStatus({ kid, iss, key, bundleId, fetchFn = fetch, lo
       log("  " + (a.isInternalGroup ? "internal" : "external") + " group" + (a.isInternalGroup && a.hasAccessToAllBuilds ? ", gets every build" : "") + ": builds " + ((has.data || []).map((b) => b.attributes.version).join(", ") || "none"));
     }
     if (!(g.data || []).length) log("  no tester groups");
+    // Whether a build may be tested: by the team's own people (internal), and by others (external: Apple's beta review first).
+    for (const x of (b.data || []).slice(0, 3)) {
+      if (!x.id) continue;
+      const d = ((await get("/builds/" + x.id + "/buildBetaDetail")).data || {}).attributes || {}, t = (await get("/builds/" + x.id + "/individualTesters?limit=50")).data || [];
+      log("  build " + x.attributes.version + ": internal " + d.internalBuildState + ", external " + d.externalBuildState + ", testers " + (t.map((y) => [y.attributes && y.attributes.inviteType, y.attributes && y.attributes.state].filter(Boolean).join(" ")).join("; ") || "none"));
+    }
   } catch (e) { log("  The tester groups could not be read: " + String(e.message || e)); }
   return rows;
 }

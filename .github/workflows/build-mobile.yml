@@ -55,7 +55,7 @@ on:
         default: false
 
 concurrency:
-  group: build-mobile
+  group: build-mobile${{ inputs.status && '-status' || '' }}
   cancel-in-progress: false
 
 jobs:
