@@ -7052,7 +7052,7 @@
         // tool its server asks about every time.)
         const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
         // WHAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, container/mate-sure.mjs): its own words, and a yes or a no for that one step.
-        if (e.sure && typeof e.sure === 'object') { out.push(window.mateSureCard(e, { esc, see: seeAll, live, foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + (c === 'yes' ? 'once' : 'deny') + '" data-card="' + esc(e.id) + '">' + label + '</button>' })); return; }
+        if (e.sure && typeof e.sure === 'object') { out.push(window.mateSureCard(e, { esc, see: seeAll, live, foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + (c === 'yes' ? 'once' : c === 'clean' ? 'clean' : 'deny') + '" data-card="' + esc(e.id) + '">' + label + '</button>' })); return; }
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Mate wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +

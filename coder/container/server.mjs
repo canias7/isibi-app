@@ -10075,7 +10075,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           return send(200, { ok: true });
         }
         // (And a connector's question, MCP elicitation: Submit or "I'm done, continue" is accept, with a form's values; Decline.)
-        if (!/^p[0-9a-z]{2,24}$/.test(pid) || !(["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "saved", "answers", "skip", "approved", "refused"].includes(choice) || ["accept", "decline", "forever"].includes(choice))) return send(400, { ok: false, why: "bad answer" });
+        if (!/^p[0-9a-z]{2,24}$/.test(pid) || !(["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "clean", "saved", "answers", "skip", "approved", "refused"].includes(choice) || ["accept", "decline", "forever"].includes(choice))) return send(400, { ok: false, why: "bad answer" });
         const content = choice === "accept" && body.content !== undefined ? contentFrom(body.content) : null;
         if (choice === "accept" && body.content !== undefined && !content) return send(400, { ok: false, why: "bad answer" });
         const picks = choice === "answers" ? questionPicks(body.answers) : null;
@@ -10083,7 +10083,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if ((choice === "approved" || choice === "refused") && !(typeof body.result === "string" && body.result)) return send(400, { ok: false, why: "bad answer" });
         // (A HELPER'S CARD SHOWN AFTER THE TURN ENDED: its answer goes to the step waiting on it, in the ended turn: LATE_CARDS.)
         const lateRow = lateCardOf(project, pid);
-        if (lateRow && ["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no"].includes(choice)) { lateRow.t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }); return send(200, { ok: true, late: true }); }
+        if (lateRow && ["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "clean"].includes(choice)) { lateRow.t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }); return send(200, { ok: true, late: true }); }
         if (t && !t.running && t.result && t.result.parked && t.result.parked.pid === pid) return send(200, { ok: false, parked: true, why: "Coder paused while that card waited; your answer takes it up again." });
         if (!t || !t.running || t.result || (t.asking !== pid && !(t.askingAll && t.askingAll.has(pid)))) return send(200, { ok: false, why: "That card is no longer waiting for an answer." });
         // (And the plan as the owner edited it on the plan's card, with a Yes: Claude Code's "edit it directly before Claude
@@ -10187,6 +10187,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (!p || p.kind !== "approval" || p.id !== body.id) return send(409, { error: "nothing is waiting for an OK" });
         pending.delete(project);
         if (body.allow !== true) return send(200, { done: false, denied: true });
+        if (body.clean === true && !(p.args && p.args.cleaned)) return send(200, { done: false, pressed: false, why: "there is no copy without the secret parts" });
         // A STEP ON THE WHOLE SCREEN: only if the place still looks as it did when the owner was asked.
         if (p.kind2 === "screen") {
           try { return send(200, { done: true, did: (await screenHub().act(p.args, { cwd: projectDir(project), expect: p.expect || { id: -1 } })).did, title: "", url: "" }); }
@@ -10196,7 +10197,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (cardMoved(project)) return send(200, { done: false, pressed: false, why: BROWSER_MOVED });
         try {
           // `keep`: what the step downloads waits in the browser, for Gloopy's next turn (fix 2).
-          const r = await browserHub().act({ ...p.args, keep: true });
+          const r = await browserHub().act({ ...p.args, ...(body.clean === true && p.args.cleaned ? { staged: p.args.cleaned } : {}), keep: true });
           const line = (k) => ((new RegExp("^" + k + ": (.*)$", "m").exec(r.text) || [])[1] || "").slice(0, 500);
           return send(200, { done: true, did: line("Did"), title: line("Page"), url: line("Address") });
         } catch (e) { const why = String((e && e.message) || e).slice(0, 300); return send(200, { done: false, ...(/^the page changed since your last look/.test(why) ? { pressed: false } : {}), why }); }

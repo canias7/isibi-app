@@ -1310,6 +1310,12 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   (`money`), and `container/gloopy-money.mjs` lets it go on Always allow only when the person's own words hold both who and how much (`gaveBoth`). Each one is written down as a purchase of
   kind `send` before it goes (`moneyStep`), so the spending limits count it, and the same sent again asks. Tests: `mate-money-1227`.
 
+- **A password or a key in a file that leaves** (`container/mate-leaving.mjs`, tests `mate-leaving-1227`). An upload, a file in a connected service's input (its text, base64, or on the
+  person's computer its path), a published page and the body of a request with a saved key are looked at here, without AI (`lookInFile`): passwords, secret keys, private keys, card numbers,
+  IBANs and codes, in text, Office files, a PDF's text and zips. The card (`sure.kind` "secrets") names the file, the place and the lines, never the value; a third button, `clean`
+  ("Send without it"), sends a copy of a plain text file with those parts taken out. The answer `clean` is taken only where such a copy was made (`approvalRequest.clean`). A file given to the
+  person in their own chat is not looked at. Known examples, blanks and code that only names a password field don't count (`STAND_IN`, `IS_CODE`).
+
 **Sign-in codes from email** (row `t_codes`, 2026-12-27; `container/gloopy-codes.mjs`). `sign_in` with `code_ref` looks for the code itself when the row
 says so and a connected email connector has a reading tool on Always allow (`mailTools`; no connector is named). It searches for the site's emails, takes the newest of the last
 10 minutes from that site's own domain, waits up to 40 seconds for one, and gives the code to the browser's `fillCode` (cloud: `gloopy-browser.mjs`; computer:

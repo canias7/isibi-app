@@ -48,7 +48,7 @@
    * answered; `ans`: the answer it got; `short(folder)`; `err`: why the last answer did not go through.
    */
   function askHTML(e, { esc, line, live, ans, short, err, see = esc }) {
-    if (e.sure && typeof e.sure === 'object') return sureCard(e, { esc, see, live, err, end: !live && ans ? (ans.choice === 'no' ? 'You said no' : ans.choice === 'yes' ? 'You said yes' : 'No longer waiting') : live ? '' : 'No longer waiting', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>' });
+    if (e.sure && typeof e.sure === 'object') return sureCard(e, { esc, see, live, err, end: !live && ans ? (ans.choice === 'no' ? 'You said no' : ans.choice === 'yes' ? 'You said yes' : ans.choice === 'clean' ? 'Sent without it' : 'No longer waiting') : live ? '' : 'No longer waiting', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>' });
     const hand = e.tool === 'gloopy' && HAND.includes(e.kind), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
     const forIt = (t) => String(t || '').replace(/\bCoder\b/g, 'Mate').replace(/\bthis chat’s folders?\b|\bthis chat's folders?\b/g, 'its own folder');
     const obj = String(line.obj || ''), cmd = e.tool === 'bash' || e.tool === 'powershell', file = String(e.path || '').split(/[\\/]/).filter(Boolean).pop() || '';
@@ -68,7 +68,7 @@
       (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : typeof e.perm === 'string' && e.perm ? b('always', 'Always allow') : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
   }
   /**
-   * WHAT ASKS WHATEVER THE PERMISSIONS PAGE SAYS (2026-12-27, container/mate-sure.mjs): the card's own words, and two buttons, for this one
+   * WHAT ASKS WHATEVER THE PERMISSIONS PAGE SAYS (2026-12-27, container/mate-sure.mjs): the card's own words, and two buttons (three where a copy without what is secret can go), for this one
    * step: never "Always allow". The same for a Mate in the cloud (coder.js) and here. `press(yes|no, label, class)`; `foot`: HTML; `end`: how it ended.
    */
   function sureCard(e, { esc, see = esc, live, foot = '', err = '', end = '', press }) {
@@ -76,7 +76,7 @@
     const body = rows.length ? rows.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') : e.detail ? see(String(e.detail)) : '';
     if (!live && end) return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(s.title) + '</b><small>' + esc(end) + '</small></div>';
     return '<div class="cd-secret cd-approve gls-ok gls-sure" role="group" aria-label="Mate needs your OK"><small>Needs your OK</small><b class="cd-secret-t">' + esc(s.title) + '</b>' + lines.map((t) => '<p>' + esc(t) + '</p>').join('') + (body ? '<pre tabindex="0">' + body + '</pre>' : '') + foot +
-      (live ? (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + press('no', esc(s.no || 'Not now'), 'cd-card-no') + press('yes', esc(s.yes || 'Allow'), 'cd-card-yes') + '</div>' : '') + '</div>';
+      (live ? (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + press('no', esc(s.no || 'Not now'), 'cd-card-no') + (s.clean ? press('yes', esc(s.yes), 'cd-card-no') + press('clean', esc(s.clean), 'cd-card-yes') : press('yes', esc(s.yes || 'Allow'), 'cd-card-yes')) + '</div>' : '') + '</div>';
   }
   window.mateSureCard = sureCard;
   window.gloopyHereAsk = askHTML;
