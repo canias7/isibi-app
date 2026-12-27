@@ -47,6 +47,8 @@ test("MU3 a name or a file's name that can be saved can be used: both sides agre
   assert.equal(near.length, 7); for (const s of near) assert.equal(findSkill(near, s.name).id, s.id, s.name); assert.equal(findSkill(near, "STRASSE").id, "7");
 });
 
+// (A skill's folder is closed to writing, so whoever is no administrator opens it before it can go.)
+const open = (p) => { for (const e of readdirSync(p, { withFileTypes: true })) if (e.isDirectory()) { try { chmodSync(join(p, e.name), 0o700); } catch { /* somebody else's: an administrator needs none */ } open(join(p, e.name)); } };
 test("MU4 two chats load the same skill at the same moment, each in its own process: both get every file", { timeout: 120_000 }, async () => {
   const d = mkdtempSync(join(tmpdir(), "mu4-")), lib = fileURLToPath(new URL("../container/mate-skills.mjs", import.meta.url));
   copyFileSync(lib, join(d, "lib.mjs")); mkdirSync(join(d, "home"));
@@ -58,7 +60,7 @@ test("MU4 two chats load the same skill at the same moment, each in its own proc
   // (An administrator can write in a closed folder, so there it is run as somebody else.)
   const as = process.getuid && process.getuid() === 0 ? { uid: 65534, gid: 65534 } : {}; if (as.uid) { chmodSync(d, 0o755); chownSync(join(d, "home"), 65534, 65534); }
   const one = () => new Promise((ok) => { const p = spawn(process.execPath, [join(d, "go.mjs")], { cwd: d, env: { PATH: process.env.PATH }, ...as }); let out = "", err = ""; p.stdout.on("data", (x) => { out += x; }); p.stderr.on("data", (x) => { err += x; }); p.on("error", (e) => ok(String(e))); p.on("close", () => ok(out || err)); });
-  try { assert.deepEqual(await Promise.all([one(), one()]), ["0", "0"]); } finally { rmSync(d, { recursive: true, force: true }); }
+  try { assert.deepEqual(await Promise.all([one(), one()]), ["0", "0"]); } finally { open(d); rmSync(d, { recursive: true, force: true }); }
 });
 test("MU5 the most a skill can have: 20 files, one of 10 MB, 25 MB together; one byte more is named, the rest is there", async () => {
   const d = folder(), MB = 1024 * 1024, sizes = [10 * MB, 10 * MB, 5 * MB - 17, ...Array(17).fill(1)], bytes = {};
