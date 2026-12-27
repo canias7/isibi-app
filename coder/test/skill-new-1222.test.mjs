@@ -26,8 +26,9 @@ test("SN1 the names a skill can't take are the page's own commands and the built
   const want = [...rows.flatMap((r) => [r[0], ...[].concat(r[2] || [])]), ...more].map((n) => String(n).replace(/^\//, "")).filter((n) => /^[a-z]/.test(n));
   const builtin = [...WORKFLOW_SKILLS, ...RUN_SKILLS, ...MORE_SKILLS, ...PAGE_SKILLS].map((s) => s.name);
   for (const n of want) assert.ok(skillNameTaken(n), "/" + n + " runs a command: a skill of that name could never be typed");
-  for (const n of builtin) assert.ok(skillNameTaken(n), n);
-  assert.match(skillNameTaken("batch"), /built-in/); assert.match(skillNameTaken("CLEAR"), /own commands/);
+  // (One of a built-in skill's name is used in its place since 2026-12-27; those the pages are made with stay taken.)
+  for (const n of builtin) assert.equal(!!skillNameTaken(n), PAGE_SKILLS.some((s) => s.name === n), n);
+  assert.match(skillNameTaken("page-design"), /built-in/); assert.match(skillNameTaken("CLEAR"), /own commands/);
   for (const n of COMMAND_NAMES) assert.ok(want.includes(n), n + " is on the list, and is no command");
   assert.deepEqual([...BUILTIN_SKILL_NAMES].sort(), [...new Set(builtin)].filter((n) => BUILTIN_SKILL_NAMES.includes(n)).sort());
   assert.equal(skillNameTaken("weekly-report"), "");
@@ -35,7 +36,7 @@ test("SN1 the names a skill can't take are the page's own commands and the built
 
 test("SN2 the server says which field is wrong, never replaces one silently, and keeps one saved before a name was taken", async () => {
   const b = await bucket({ name: "mine", description: "d", body: "ONE" });
-  for (const [s, field] of [[{ name: "Weekly report", description: "d", body: "x" }, "name"], [{ name: "", description: "d", body: "x" }, "name"], [{ name: "a".repeat(65), description: "d", body: "x" }, "name"], [{ name: "clear", description: "d", body: "x" }, "name"], [{ name: "Batch", description: "d", body: "x" }, "name"],
+  for (const [s, field] of [[{ name: "Weekly report", description: "d", body: "x" }, "name"], [{ name: "", description: "d", body: "x" }, "name"], [{ name: "a".repeat(65), description: "d", body: "x" }, "name"], [{ name: "clear", description: "d", body: "x" }, "name"], [{ name: "Page-Design", description: "d", body: "x" }, "name"],
     [{ name: "ok", description: "d".repeat(251), body: "x" }, "description"], [{ name: "ok", description: "d", body: " " }, "text"], [{ name: "ok", description: "d", body: "x".repeat(20_001) }, "text"]]) {
     const [status, j] = await post(b, "POST", "owner-skills", s); assert.equal(j.field, field, JSON.stringify(j)); assert.ok(status >= 400); assert.ok(j.error.length > 10);
   }
@@ -103,6 +104,6 @@ test("SN7 the tool: what goes on the card for a new one, a change, a new name an
   assert.match(await h.say("list_skills", { read: "/week" }), /settings \(allowed-tools\)[\s\S]*Do \$ARGUMENTS$/);
   assert.match(await h.say("propose_skills", S("later", { replaces: "week" })), /to rename week to later/); assert.equal(h.events[1].skills[0].replaces, "week");
   assert.match(await h.say("propose_skills", { delete: ["week"] }), /to delete week/); assert.deepEqual(h.events[2], { type: "skills_propose", id: "t1", skills: [], remove: [{ name: "week", description: "old" }] });
-  for (const [args, re] of [[{}, /1 to 4 skills/], [S("clear"), /own commands/], [S("batch"), /built-in/], [{ delete: ["a", "b", "c", "d", "e"] }, /1 to 4 names; this has 5/], [{ delete: ["nope"] }, /no saved skill called nope/], [{ delete: ["of-folder"] }, /is a file/], [S("x", { replaces: "nope" }), /no saved skill/], [{ ...S("later", { replaces: "week" }), delete: ["week"] }, /both changed and deleted/]]) assert.match(await h.say("propose_skills", args), new RegExp("^error[\\s\\S]*" + re.source), JSON.stringify(args));
+  for (const [args, re] of [[{}, /1 to 4 skills/], [S("clear"), /own commands/], [S("page-design"), /built-in/], [{ delete: ["a", "b", "c", "d", "e"] }, /1 to 4 names; this has 5/], [{ delete: ["nope"] }, /no saved skill called nope/], [{ delete: ["of-folder"] }, /is a file/], [S("x", { replaces: "nope" }), /no saved skill/], [{ ...S("later", { replaces: "week" }), delete: ["week"] }, /both changed and deleted/]]) assert.match(await h.say("propose_skills", args), new RegExp("^error[\\s\\S]*" + re.source), JSON.stringify(args));
   assert.equal(h.events.length, 3, "nothing refused reaches the person");
 });

@@ -45,6 +45,8 @@ test("tools: all nine offered in Coder's chats, none from GitHub; four upfront, 
   assert.match(read("container/Dockerfile"), / coder-plugins\.mjs coder-plugin-names\.mjs /);
 });
 
+/** A marketplace the person added, with plugins to find. */
+const SHOP = JSON.stringify([{ name: "shop", plugins: [["code-review", "Reviews of the changes"], ["testing", "Write tests"], ["database", "Database migrations"], ["monitoring", "Sentry errors"]].map(([name, description]) => ({ name, description, source: "./" + name })) }]);
 test("Worker: install keeps the plugin and adds its connectors (not signed in); again is a no-op; remove takes back the unsigned ones", async () => {
   const b = fakeBucket();
   assert.match((await W.installPlugin(b, "u1", "nope")).error, /No plugin called "nope"/);
@@ -70,16 +72,17 @@ test("Worker: saved skills and plugins' skills (plugin:skill) are the owner's sk
   assert.equal((await W.saveSkill(b, "u1", { name: "deploy-check", description: "Before deploys", instructions: "Run the tests." })).ok, true);
   await W.installPlugin(b, "u1", "docs-writer");
   const all = await W.ownerSkills(b, "u1");
-  assert.deepEqual(all.map((s) => [s.name, s.source]), [["deploy-check", "saved"], ["docs-writer:write-docs", "plugin docs-writer"], ["docs-writer:changelog", "plugin docs-writer"]]);
+  // (Since 2026-12-27 ours are everybody's, by short names, and nothing is copied: coder-skills-1227.test.mjs has the rest.)
+  assert.deepEqual(all.filter((s) => !s.ours).map((s) => [s.name, s.source]), [["deploy-check", "saved"]]); assert.deepEqual(all.find((s) => s.name === "docs-writer").aliases, ["docs-writer:write-docs"]);
   const res = await W.handlePluginRoutes(new Request("https://x.test/", { method: "POST", body: JSON.stringify({ name: "commit-messages" }) }), b, "u1", ["owner-skills"]);
   assert.equal(res.status, 200);
   const list = await (await W.handlePluginRoutes(new Request("https://x.test/"), b, "u1", ["owner-skills"])).json();
-  assert.deepEqual(list.saved.map((s) => s.name), ["deploy-check", "commit-messages"]);
+  assert.deepEqual(list.saved.map((s) => s.name), ["deploy-check"]);
   assert.equal(list.catalog.find((s) => s.name === "commit-messages").saved, true);
-  assert.deepEqual(list.plugin.map((s) => s.name), ["docs-writer:write-docs", "docs-writer:changelog"]);
+  assert.deepEqual(list.plugin, []); assert.ok(["docs-writer", "changelog", "commit-messages"].every((n) => list.ours.some((s) => s.name === n)));
   assert.equal(list.saved[0].body, undefined, "the list carries no instructions");
   assert.equal((await W.handlePluginRoutes(new Request("https://x.test/", { method: "DELETE" }), b, "u1", ["owner-skills", "deploy-check"])).status, 200);
-  assert.deepEqual((await W.readSavedSkills(b, "u1")).map((s) => s.name), ["commit-messages"]);
+  assert.deepEqual((await W.readSavedSkills(b, "u1")).map((s) => s.name), []);
   assert.equal(await W.handlePluginRoutes(new Request("https://x.test/"), b, "u1", ["projects"]), null);
 });
 
@@ -87,19 +90,19 @@ test("Worker routes: GET /plugins (installed and catalog), POST installs, DELETE
   const b = fakeBucket();
   let r = await (await W.handlePluginRoutes(req("GET"), b, "u1", ["plugins"])).json();
   assert.deepEqual(r.installed, []);
-  assert.ok(r.catalog.length >= 5 && r.catalog.every((p) => p.installed === false && p.contents));
+  assert.deepEqual(r.catalog, [], "ours are skills now, not plugins to install (2026-12-27)");
   assert.equal((await W.handlePluginRoutes(req("POST", { name: "testing" }), b, "u1", ["plugins"])).status, 200);
   r = await (await W.handlePluginRoutes(req("GET"), b, "u1", ["plugins"])).json();
-  assert.deepEqual(r.installed.map((p) => p.name), ["testing"]);
-  assert.equal(r.catalog.find((p) => p.name === "testing").installed, true);
+  assert.deepEqual(r.installed, []);
   assert.equal((await W.handlePluginRoutes(req("POST", { name: "zzz" }), b, "u1", ["plugins"])).status, 400);
   // (The machine's: plugins_list, plugins_search, plugins_install, skills_owner, skills_catalog, guide_share.)
-  assert.deepEqual((await W.pluginsApi({}, b, "u1", {}, { action: "plugins_list" })).plugins.map((p) => p.name), ["testing"]);
+  assert.deepEqual((await W.pluginsApi({}, b, "u1", {}, { action: "plugins_list" })).plugins, []);
+  b.m.set("coder/u1/plugins.json", JSON.stringify([{ name: "testing", marketplace: "shop", description: "d", skills: [{ name: "a", description: "d", body: "b" }] }])); b.m.set("coder/u1/marketplaces.json", SHOP);
   const s = await W.pluginsApi({}, b, "u1", {}, { action: "plugins_search", query: "sentry errors" });
-  assert.equal(s.plugins[0].name, "monitoring");
+  assert.equal(s.plugins[0].name, "monitoring@shop");
   assert.equal((await W.pluginsApi({}, b, "u1", {}, { action: "plugins_search", query: "" })).plugins.find((p) => p.name === "testing").installed, true);
   assert.equal(await W.pluginsApi({}, b, "u1", {}, { action: "get" }), null);
-  assert.equal((await W.handlePluginRoutes(new Request("https://x.test/", { method: "DELETE" }), b, "u1", ["plugins", "testing"])).status, 200);
+  assert.equal((await W.handlePluginRoutes(new Request("https://x.test/", { method: "DELETE" }), b, "u1", ["plugins", "testing@shop"])).status, 200);
   assert.match(read("src/coder-envapi.mjs"), /const p = await pluginsApi\(env, bucket, uid, meta, body\); if \(p\) return answer\(p\);/);
   assert.match(read("src/coder-routes.mjs"), /const p = await handlePluginRoutes\(request, bucket, uid, parts, \{ env, ctx \}\); if \(p\) return p;/);
 });
@@ -142,20 +145,20 @@ function harness({ api = {}, answer = null, owner = null, root = "/nowhere", ski
   });
   return { events, replies, calls, run: (name, args = {}) => C.pluginTool(name, ctx(args)) };
 }
-const catalogApi = async (body) => W.pluginsApi({}, fakeBucket(), "u1", {}, body);
+const catalogApi = async (body) => { const b = fakeBucket(); b.m.set("coder/u1/marketplaces.json", SHOP); return W.pluginsApi({}, b, "u1", {}, body); };
 
 test("search_plugins and list_plugins answer from Coder's server; suggest_plugin_install shows the card and goes on", async () => {
   const h = harness({ api: { plugins_search: catalogApi, plugins_list: { ok: true, plugins: [] } } });
   await h.run("search_plugins", { query: "database migrations" });
-  assert.match(h.replies[0], /^Plugins matching "database migrations":\n- database: /);
-  assert.match(h.replies[0], /Contains: 1 skill, Neon and Supabase connectors\./);
+  assert.match(h.replies[0], /^Plugins matching "database migrations":\n- database@shop: /);
+  assert.match(h.replies[0], /Contains: from the shop marketplace\./);
   await h.run("list_plugins");
   assert.match(h.replies[1], /no plugins on their Coder account/);
-  await h.run("suggest_plugin_install", { plugins: ["database", "nope"], reason: "You asked about migrations." });
+  await h.run("suggest_plugin_install", { plugins: ["database@shop", "nope"], reason: "You asked about migrations." });
   const card = h.events.find((e) => e.type === "plugins_suggest");
-  assert.deepEqual(card.plugins.map((p) => p.name), ["database"]);
+  assert.deepEqual(card.plugins.map((p) => p.name), ["database@shop"]);
   assert.equal(card.reason, "You asked about migrations.");
-  assert.match(h.replies[2], /^ok: the owner now sees a card suggesting database \(Add, Not now; a marketplace plugin shows its trust warning first\)\. Not in the catalog, left out: nope\. Carry on/);
+  assert.match(h.replies[2], /^ok: the owner now sees a card suggesting database@shop \(Add, Not now; a marketplace plugin shows its trust warning first\)\. Not in the catalog, left out: nope\. Carry on/);
   await h.run("suggest_plugin_install", { plugins: ["zzz"] });
   assert.match(h.replies[3], /^error: no plugin in the catalog/);
 });
@@ -206,7 +209,7 @@ test("in Coder's loop: search_plugins reaches Coder's server and its answer goes
   assert.deepEqual(api, [{ action: "plugins_search", keywords: ["review"] }]);
   assert.ok(seen[0].tools.some((t) => t.function.name === "search_plugins"));
   assert.ok(!seen[0].tools.some((t) => t.function.name === "list_plugins"), "list_plugins is held back");
-  assert.match(String(seen[1].messages.filter((m) => m.role === "tool").pop().content), /- code-review: /);
+  assert.match(String(seen[1].messages.filter((m) => m.role === "tool").pop().content), /- code-review@shop: /);
   assert.ok(events.some((e) => e.type === "bash" && e.tool === "search_plugins"));
 });
 

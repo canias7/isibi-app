@@ -54,7 +54,7 @@ export function applyPluginSwitches(body, repo) {
   if (Array.isArray(body.pluginAgents)) body.pluginAgents = body.pluginAgents.filter(keep);
   if (Array.isArray(body.pluginFiles)) body.pluginFiles = body.pluginFiles.map((f) => (f && typeof f.id === "string" ? { ...f, enabled: pluginOn(f.id, f.enabled !== false, repo) } : f));
   if (Array.isArray(body.ownerSkills)) {
-    const on = body.ownerSkills.filter((s) => !s || typeof s.plugin !== "string" || pluginOn(s.plugin, true, repo));
+    const on = body.ownerSkills.filter((s) => !s || (s.ours === true && typeof s.was === "string" ? pluginOn(s.was, true, repo) : typeof s.plugin !== "string" || pluginOn(s.plugin, true, repo)));
     const back = Array.isArray(body.pluginSkillsOff) ? body.pluginSkillsOff.filter((s) => s && typeof s.plugin === "string" && pluginOn(s.plugin, false, repo)) : [];
     body.ownerSkills = [...on, ...back];
   }

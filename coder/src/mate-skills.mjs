@@ -24,7 +24,9 @@ export const skillsKey = (uid) => "coder/" + uid + "/mate-skills.json";
 export const usedKey = (uid) => "coder/" + uid + "/mate-skills-used.json";
 export const fileKeyOf = (uid, id) => "coder/" + uid + "/mate-skill-files/" + id;
 const stagedPrefix = (uid) => "coder/" + uid + "/mate-skill-staged/";
-const stagedKey = (uid, id) => stagedPrefix(uid) + id + ".json";
+/** WHERE FILES ARE KEPT: a file's bytes, the marks of those that wait for their skill, and which ones a skill has. Coder's own: coder-skills-page.mjs. */
+const MATE = { file: (uid, id) => fileKeyOf(uid, id), staged: stagedPrefix, held: async (bucket, uid) => new Set((await readDoc(bucket, uid)).skills.flatMap((s) => s.files.map((f) => f.id))) };
+const stagedKey = (uid, id, K = MATE) => K.staged(uid) + id + ".json";
 export const addsKey = (n) => "coder-shared/mate-market/adds-" + n + ".json";
 export const SHARDS = 8;
 const DAY = 86_400_000;
@@ -39,12 +41,12 @@ const newFileIds = (now, n) => { const at = "f" + Math.max(0, now).toString(36).
 const madeAt = (id) => { const m = FILE_ID.exec(id); return m ? parseInt(m[1], 36) : 0; };
 const sha = async (b) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", b)));
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const fail = (error, status = 400, more = {}) => ({ error, status, ...more });
+export const fail = (error, status = 400, more = {}) => ({ error, status, ...more });
 /** A storage step of bytes, its trouble said as coder-store.mjs says a record's. */
-const io = async (code, key, p) => { try { return await p; } catch (e) { throw e instanceof StoreError ? e : new StoreError(code, key, e); } };
+export const io = async (code, key, p) => { try { return await p; } catch (e) { throw e instanceof StoreError ? e : new StoreError(code, key, e); } };
 
 // ── THE LIST ──
-const list = (v) => (Array.isArray(v) ? v : []);
+export const list = (v) => (Array.isArray(v) ? v : []);
 const docOf = (v) => { const d = v && typeof v === "object" && !Array.isArray(v) ? v : {}; return { ...d, skills: list(d.skills).filter((s) => s && typeof s.id === "string" && typeof s.name === "string").map((s) => ({ ...s, files: list(s.files).filter((f) => f && typeof f.id === "string" && typeof f.name === "string") })), teamOff: list(d.teamOff), counted: list(d.counted) }; };
 const readDoc = async (bucket, uid) => docOf(await getJson(bucket, skillsKey(uid), null));
 const changeDoc = (bucket, uid, fn) => updateJson(bucket, skillsKey(uid), (v) => fn(docOf(v)), { fallback: null, tries: 12 });
@@ -67,11 +69,11 @@ async function teamSkills(bucket, uid) {
   return s ? s.skills.filter((x) => x && x.on !== false && typeof x.name === "string" && typeof x.body === "string").map((x) => ({ id: teamId(x.name), name: x.name, when: String(x.description || ""), text: x.body, files: [] })) : [];
 }
 /** Whose names go beside "By": the person's own and the team's. `user`: who is signed in, when known. */
-async function names(bucket, uid, user) {
+export async function names(bucket, uid, user) {
   const me = await getJson(bucket, meKey(uid), null).catch(() => null), place = (user && user.place) || null;
   return { me: String((me && me.name) || (place && place.name) || (user && user.name) || "").trim() || "you", team: String((place && place.teamName) || "").trim() || "your team" };
 }
-const fileOut = (f) => ({ id: f.id, name: f.name, size: f.size, kind: kindOf(f.name), type: typeOf(f.name).split(";")[0] });
+export const fileOut = (f) => ({ id: f.id, name: f.name, size: f.size, kind: kindOf(f.name), type: typeOf(f.name).split(";")[0] });
 function skillOut(s, used, who) {
   const u = (Object.hasOwn(used, s.id) && used[s.id]) || {}, more = s.from ? { from: s.from } : {};
   return { id: s.id, name: s.name, when: s.when, by: s.by || who.me, mine: !s.from, ...more, reviewed: !!s.from && s.edited !== true, edited: s.edited === true, on: s.on !== false, at: s.at || 0, editedAt: s.editedAt || 0, usedAt: Number(u.at) || 0, uses: Number(u.n) || 0, files: s.files.length, rev: s.rev || 1 };
@@ -79,21 +81,21 @@ function skillOut(s, used, who) {
 const teamOut = (s, off, used, who) => ({ ...skillOut({ ...s, by: who.team, on: !off.includes(s.id) }, used, who), mine: false, team: true });
 
 // ── FILES WAITING FOR THEIR SKILL ──
-async function stagedIds(bucket, uid) {
+async function stagedIds(bucket, uid, K = MATE) {
   const out = []; let cursor;
-  do { const p = await io("read", stagedPrefix(uid), bucket.list({ prefix: stagedPrefix(uid), ...(cursor ? { cursor } : {}) })); for (const o of p.objects || []) { const id = o.key.slice(stagedPrefix(uid).length, -5); if (FILE_ID.test(id)) out.push(id); } cursor = p.truncated ? p.cursor : undefined; } while (cursor);
+  do { const p = await io("read", K.staged(uid), bucket.list({ prefix: K.staged(uid), ...(cursor ? { cursor } : {}) })); for (const o of p.objects || []) { const id = o.key.slice(K.staged(uid).length, -5); if (FILE_ID.test(id)) out.push(id); } cursor = p.truncated ? p.cursor : undefined; } while (cursor);
   return out;
 }
 /** Bytes no skill holds any more. One that can't be deleted now is marked, and goes with the next cleaning. */
-async function dropFiles(bucket, uid, files, now = Date.now()) {
-  for (const f of files) { try { await bucket.delete(fileKeyOf(uid, f.id)); await bucket.delete(stagedKey(uid, f.id)).catch(() => {}); } catch { await bucket.put(stagedKey(uid, f.id), JSON.stringify({ id: f.id, name: f.name, size: f.size, at: now })).catch(() => {}); } }
+export async function dropFiles(bucket, uid, files, now = Date.now(), K = MATE) {
+  for (const f of files) { try { await bucket.delete(K.file(uid, f.id)); await bucket.delete(stagedKey(uid, f.id, K)).catch(() => {}); } catch { await bucket.put(stagedKey(uid, f.id, K), JSON.stringify({ id: f.id, name: f.name, size: f.size, at: now })).catch(() => {}); } }
 }
 /** The files uploaded over a day ago that no skill took. Never in the way of what it was called from. */
-export async function sweepStaged(bucket, uid, now = Date.now()) {
+export async function sweepStaged(bucket, uid, now = Date.now(), K = MATE) {
   try {
-    const old = (await stagedIds(bucket, uid)).filter((id) => now - madeAt(id) > STAGED_GONE_MS); if (!old.length) return 0;
-    const kept = new Set((await readDoc(bucket, uid)).skills.flatMap((s) => s.files.map((f) => f.id)));
-    for (const id of old) { if (!kept.has(id)) await bucket.delete(fileKeyOf(uid, id)); await bucket.delete(stagedKey(uid, id)); }
+    const old = (await stagedIds(bucket, uid, K)).filter((id) => now - madeAt(id) > STAGED_GONE_MS); if (!old.length) return 0;
+    const kept = await K.held(bucket, uid);
+    for (const id of old) { if (!kept.has(id)) await bucket.delete(K.file(uid, id)); await bucket.delete(stagedKey(uid, id, K)); }
     return old.length;
   } catch { return 0; }
 }
@@ -101,9 +103,9 @@ export async function sweepStaged(bucket, uid, now = Date.now()) {
  * Whether files whose marks are written have room among those that wait. MANY CAN COME AT THE SAME MOMENT, so it is looked at after the marks are
  * there: nobody stays who sees too many. The ones past the last place go at once; the others look again until those are gone.
  */
-async function haveRoom(bucket, uid, ids) {
+async function haveRoom(bucket, uid, ids, K = MATE) {
   for (let i = 0; i < 12; i++) {
-    const all = (await stagedIds(bucket, uid)).sort(); if (all.length <= STAGED_MAX) return true;
+    const all = (await stagedIds(bucket, uid, K)).sort(); if (all.length <= STAGED_MAX) return true;
     if (all.indexOf(ids.at(-1)) >= STAGED_MAX) return false;
     await new Promise((ok) => setTimeout(ok, 40 * (i + 1) + Math.floor(Math.random() * 40)));
   }
@@ -111,20 +113,39 @@ async function haveRoom(bucket, uid, ids) {
 }
 const TOO_MANY = "Too many files are waiting to be saved in a skill (" + STAGED_MAX + " at most). Save the ones you need, or try again tomorrow.";
 /** Files kept until their skill is saved: their records, or { error }. All of them or none. */
-async function stage(bucket, uid, files, now) {
+async function stage(bucket, uid, files, now, K = MATE) {
   if (!files.length) return { files: [] };
-  await sweepStaged(bucket, uid, now); if ((await stagedIds(bucket, uid)).length + files.length > STAGED_MAX) return fail(TOO_MANY, 413);
+  await sweepStaged(bucket, uid, now, K); if ((await stagedIds(bucket, uid, K)).length + files.length > STAGED_MAX) return fail(TOO_MANY, 413);
   const out = [], ids = newFileIds(now, files.length);
   try {
     // (Their marks first: bytes with no mark would never be cleaned.)
     for (const [i, { name, bytes }] of files.entries()) {
       const f = { id: ids[i], name, size: bytes.length, sha256: await sha(bytes) }; out.push(f);
-      await io("write", stagedKey(uid, f.id), bucket.put(stagedKey(uid, f.id), JSON.stringify({ ...f, at: now }), { httpMetadata: { contentType: "application/json" } }));
+      await io("write", stagedKey(uid, f.id, K), bucket.put(stagedKey(uid, f.id, K), JSON.stringify({ ...f, at: now }), { httpMetadata: { contentType: "application/json" } }));
     }
-    if (!(await haveRoom(bucket, uid, ids))) { await dropFiles(bucket, uid, out, now); return fail(TOO_MANY, 413); }
-    for (const [i, f] of out.entries()) await io("write", fileKeyOf(uid, f.id), bucket.put(fileKeyOf(uid, f.id), files[i].bytes, { httpMetadata: { contentType: "application/octet-stream" } }));
-  } catch (e) { await dropFiles(bucket, uid, out, now); throw e; }
+    if (!(await haveRoom(bucket, uid, ids, K))) { await dropFiles(bucket, uid, out, now, K); return fail(TOO_MANY, 413); }
+    for (const [i, f] of out.entries()) await io("write", K.file(uid, f.id), bucket.put(K.file(uid, f.id), files[i].bytes, { httpMetadata: { contentType: "application/octet-stream" } }));
+  } catch (e) { await dropFiles(bucket, uid, out, now, K); throw e; }
   return { files: out };
+}
+/** The files with these ids that wait for a skill: id → { id, name, size, sha256 }. */
+export async function waitingFiles(bucket, uid, ids, now = Date.now(), K = MATE) {
+  const out = new Map();
+  for (const x of ids.filter((x) => FILE_ID.test(x) && now - madeAt(x) <= STAGED_MS)) { const r = await getJson(bucket, stagedKey(uid, x, K), null); if (r && r.id === x && r.sha256) out.set(x, { id: x, name: r.name, size: r.size, sha256: r.sha256 }); }
+  return out;
+}
+export const unmark = async (bucket, uid, ids, K = MATE) => { for (const x of ids) await bucket.delete(stagedKey(uid, x, K)).catch(() => {}); };
+/** Why these can't be a skill's files together, or null. */
+export function filesNo(files) {
+  if (files.some((x) => !x)) return fail(FILE_GONE, 400, { field: "files" });
+  const seen = new Set(); for (const x of files) { if (seen.has(fileKey(x.name))) return fail("Two files are called “" + x.name + "”. Take one off, or give it another name.", 400, { field: "files" }); seen.add(fileKey(x.name)); }
+  const total = files.reduce((n, x) => n + x.size, 0); return total > SKILL_BYTES_MAX ? fail("These files are " + mb(total) + " together. A skill’s files can be 25 MB at most.", 413, { field: "files" }) : null;
+}
+/** The ids a request names, once each: { ids } (null when it names none) or { error }. */
+export function fileIdsIn(b) {
+  if (b.files !== undefined && b.files !== null && (!Array.isArray(b.files) || b.files.some((x) => typeof x !== "string"))) return fail("The files must be a list.", 400, { field: "files" });
+  const ids = Array.isArray(b.files) ? [...new Set(b.files)] : null;
+  return ids && ids.length > FILES_MAX ? fail("A skill can have " + FILES_MAX + " files at most. This one has " + ids.length.toLocaleString("en-US") + ".", 413, { field: "files" }) : { ids };
 }
 
 // ── CHANGES ──
@@ -137,13 +158,12 @@ const taken = (s) => fail("You already have a skill called " + s.name + ". Pick 
 /** A new skill (`id` "") or a changed one, whole: { skill } or { error, status }. Nothing is saved unless all of it can be. */
 export async function saveSkill(bucket, uid, id, b, now = Date.now()) {
   const f = cleanFields(b); if (f.error) return f;
-  if (b.files !== undefined && b.files !== null && (!Array.isArray(b.files) || b.files.some((x) => typeof x !== "string"))) return fail("The files must be a list.", 400, { field: "files" });
+  const given = fileIdsIn(b); if (given.error && given.field === "files" && given.status === 400) return given;
   const rev = Number(b.rev); if (id && !(Number.isInteger(rev) && rev > 0)) return fail("Open the skill again, then change it.");
-  const wanted = Array.isArray(b.files) ? [...new Set(b.files)] : null;
-  if (wanted && wanted.length > FILES_MAX) return fail("A skill can have " + FILES_MAX + " files at most. This one has " + wanted.length.toLocaleString("en-US") + ".", 413, { field: "files" });
+  if (given.error) return given;
+  const wanted = given.ids;
   // (Read before the change, which may run more than once.)
-  const waiting = new Map(), before = await readDoc(bucket, uid), held = new Set(before.skills.flatMap((s) => s.files.map((x) => x.id)));
-  for (const x of (wanted || []).filter((x) => FILE_ID.test(x) && !held.has(x) && now - madeAt(x) <= STAGED_MS)) { const r = await getJson(bucket, stagedKey(uid, x), null); if (r && r.id === x && r.sha256) waiting.set(x, { id: x, name: r.name, size: r.size, sha256: r.sha256 }); }
+  const held = await MATE.held(bucket, uid), waiting = await waitingFiles(bucket, uid, (wanted || []).filter((x) => !held.has(x)), now);
   let out = null, gone = [];
   await changeWithFiles(bucket, uid, (doc) => {
     gone = []; const stop = (r) => { out = r; return undefined; };
@@ -158,13 +178,12 @@ export async function saveSkill(bucket, uid, id, b, now = Date.now()) {
     if (files.some((x) => !x)) return stop(fail(FILE_GONE, 400, { field: "files" }));
     const other = sameName(doc, f.name, id); if (other) return stop(taken(other));
     if (!was && doc.skills.length >= SKILLS_MAX) return stop(fail(FULL, 409));
-    const seen = new Set(); for (const x of files) { if (seen.has(fileKey(x.name))) return stop(fail("Two files are called “" + x.name + "”. Take one off, or give it another name.", 400, { field: "files" })); seen.add(fileKey(x.name)); }
-    const total = files.reduce((n, x) => n + x.size, 0); if (total > SKILL_BYTES_MAX) return stop(fail("These files are " + mb(total) + " together. A skill’s files can be 25 MB at most.", 413, { field: "files" }));
+    const not = filesNo(files); if (not) return stop(not);
     const next = was ? { ...was, ...f, files, ...(was.from ? { edited: true } : {}), editedAt: now, rev: was.rev + 1 } : { id: "sk-" + random(), ...f, files, on: true, at: now, editedAt: 0, rev: 1 };
     gone = was ? was.files.filter((x) => !files.some((y) => y.id === x.id)) : []; out = { skill: next };
     return { ...doc, skills: was ? doc.skills.map((s) => (s === was ? next : s)) : [...doc.skills, next] };
   }, (doc) => !!(out && out.skill) && doc.skills.some((s) => JSON.stringify(s) === JSON.stringify(out.skill)));
-  if (out.skill) { for (const x of waiting.keys()) await bucket.delete(stagedKey(uid, x)).catch(() => {}); await dropFiles(bucket, uid, gone, now); }
+  if (out.skill) { await unmark(bucket, uid, waiting.keys()); await dropFiles(bucket, uid, gone, now); }
   return out;
 }
 /** On or off, for the person themselves; a team's skill too. → the new state, or null when there is no such skill. */
@@ -286,7 +305,7 @@ export const ownSkills = async (bucket, uid) => (await readDoc(bucket, uid)).ski
 
 // ── THE PAGE'S ──
 /** A file for the person to look at or keep: never a page that can run here. */
-function sendFile(name, type, body) {
+export function sendFile(name, type, body) {
   const plain = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
   return new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "content-disposition": 'attachment; filename="' + plain + "\"; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase()) } });
 }
@@ -297,6 +316,16 @@ export async function handleMateSkills(request, bucket, user, parts, { now = Dat
   try { return await routes(request, bucket, user, parts, now); }
   catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
 }
+/** POST …/upload?name= one file, kept until its skill is saved; POST …/read?name= a whole skill read from a file. `settings`: with what its settings block says. */
+export async function uploadRoute(request, bucket, uid, id, now, K = MATE, settings = false) {
+  const say = (r, more = {}) => { const { status = 400, ...rest } = r; return r.error ? json(rest, status) : json({ ok: true, ...more }); };
+  const name = cleanFileName(new URL(request.url).searchParams.get("name") ?? undefined); if (name.error) return json({ error: name.error, field: "files" }, 400);
+  const zip = id === "read" && /\.(?:zip|skill)$/i.test(name.name), bytes = await bodyUpTo(request, zip ? ZIP_MAX : FILE_MAX);
+  if (!bytes) return json({ error: zip ? "This file is too big. A skill’s files can be 25 MB together at most." : "“" + name.name + "” is over 10 MB, the most a file can be.", field: "files" }, 413);
+  if (id === "upload") { const r = await stage(bucket, uid, [{ name: name.name, bytes }], now, K); return say(r, r.error ? {} : { file: fileOut(r.files[0]) }); }
+  const s = await readSkill(bytes, name.name, { settings }); if (s.error) return say(s); if (s.notSkill) return json({ ok: true, notSkill: true });
+  const r = await stage(bucket, uid, s.files, now, K); return say(r, r.error ? {} : { name: s.name, when: s.when, text: (settings && s.settings) || s.text, files: r.files.map(fileOut) });
+}
 async function routes(request, bucket, user, parts, now) {
   const m = request.method, uid = user.id, id = parts[1] || "", what = parts[2] || "", none = () => json({ error: "not found" }, 404), method = () => json({ error: "method" }, 405);
   const say = (r, more = {}) => { const { status = 400, ...rest } = r; return r.error ? json(rest, status) : json({ ok: true, ...more }); };
@@ -305,12 +334,7 @@ async function routes(request, bucket, user, parts, now) {
 
   if (id === "upload" || id === "read") {
     if (parts.length !== 2) return none(); if (m !== "POST") return method();
-    const name = cleanFileName(new URL(request.url).searchParams.get("name") ?? undefined); if (name.error) return json({ error: name.error, field: "files" }, 400);
-    const zip = id === "read" && /\.(?:zip|skill)$/i.test(name.name), bytes = await bodyUpTo(request, zip ? ZIP_MAX : FILE_MAX);
-    if (!bytes) return json({ error: zip ? "This file is too big. A skill’s files can be 25 MB together at most." : "“" + name.name + "” is over 10 MB, the most a file can be.", field: "files" }, 413);
-    if (id === "upload") { const r = await stage(bucket, uid, [{ name: name.name, bytes }], now); return say(r, r.error ? {} : { file: fileOut(r.files[0]) }); }
-    const s = await readSkill(bytes, name.name); if (s.error) return say(s); if (s.notSkill) return json({ ok: true, notSkill: true });
-    const r = await stage(bucket, uid, s.files, now); return say(r, r.error ? {} : { name: s.name, when: s.when, text: s.text, files: r.files.map(fileOut) });
+    return uploadRoute(request, bucket, uid, id, now);
   }
   if (id === "market") {
     const k = marketSkill(what); if (!k) return none();

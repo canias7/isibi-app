@@ -243,7 +243,7 @@ test("on this computer: the app's calls, a private chat's too, and nobody else's
     assert.equal(await (await ask({ mateSkillFile: { skill: s.id, file: f } }, chat)).text(), "abc"); assert.deepEqual(await (await ask({ mateSkillUsed: s.id }, chat)).json(), { ok: true });
   }
   assert.equal((await p.one(s.id)).skill.uses, 2, "a private chat leaves no count"); assert.equal(b.keys("coder/u1/" + privateId).length, 0);
-  assert.deepEqual(await (await ask({ skills: true, commands: false })).json(), { ok: true, skills: [{ name: "My Way", description: "sometimes", body: "Do it." }] }, "an app from before"); assert.deepEqual((await (await ask({ skills: true })).json()).skills.map((x) => x.name), ["coders-own"], "Coder's are Coder's");
+  assert.deepEqual(await (await ask({ skills: true, commands: false })).json(), { ok: true, skills: [{ name: "My Way", description: "sometimes", body: "Do it." }] }, "an app from before"); assert.deepEqual((await (await ask({ skills: true })).json()).skills.filter((x) => !x.ours).map((x) => x.name), ["coders-own"], "Coder's are Coder's");
   assert.equal((await ask({ mateSkillUsed: "sk-nope" })).status, 200); for (const x of [{ skill: s.id }, { skill: "x", file: f }, "x", 1]) assert.equal((await ask({ mateSkillFile: x })).status, 404);
   assert.equal((await ask({ mateSkills: true }, "local-abc1", deps("u2"))).status, 403); assert.equal((await ask({ mateSkills: true }, "local-abc1", deps(), { origin: "https://gofarther.dev" })).status, 403); assert.equal((await ask({ mateSkills: true }, "local-abc1", deps(), { [L.DESKTOP_HEADER]: "x" })).status, 403);
   const bucket = env.CODER_BUCKET; env.CODER_BUCKET = { ...bucket, get: async (k, o) => { if (/mate-skills\.json/.test(k)) throw new Error("down"); return bucket.get(k, o); } }; for (const x of [{ mateSkills: true }, { skills: true, commands: false }, { mateSkillFile: { skill: s.id, file: f } }]) assert.equal((await ask(x)).status, 503);
@@ -291,7 +291,7 @@ test("in a team: its own list for each seat, the team's skill read from the team
     // Removed: out at once, their work stays with the team; the team deleted: erased with the place, and nothing of theirs at home.
     await ana.post(url + "/remove", { uid: mia.id }); assert.equal((await mia.get(M, o)).status, 403); assert.ok(B.keys("coder/" + at.place + "/mate-skill").length);
     await ana.post(url + "/delete", { confirm: "Sunny Shop" }); w.forward(15 * DAY); for (let i = 0; i < 6; i++) await eraseDue(w.env); assert.equal(B.keys("coder/" + at.place + "/mate-skill").length, 0); assert.equal((await mia.get(M)).d.skills.length, 1);
-    assert.deepEqual(await ownerSkills(B, mia.id), []);
+    assert.deepEqual((await ownerSkills(B, mia.id)).filter((x) => !x.ours), []);
   } finally { w.end(); }
 });
 test("teams off: nothing of a team is seen; signed out: nothing at all", async () => {

@@ -30,7 +30,7 @@ export function ourMarket() {
   return (OUR = { ...mk, plugins: mk.plugins.map((p) => ({ ...p, by: by.get(p.name) || "" })), ours: true, source: { kind: "url", url: "https://gofarther.dev" + MARKETPLACE_PATH } });
 }
 /** Whether a marketplace the person added is our own list. */
-export function isOurs(mk) {
+export function isOurList(mk) {
   try { const u = new URL(mk.source.url); return mk.source.kind === "url" && u.protocol === "https:" && !u.port && /^(?:[a-z0-9-]+\.)?gofarther\.dev$/.test(u.hostname) && u.pathname === MARKETPLACE_PATH; } catch { return false; }
 }
 
@@ -49,12 +49,12 @@ const onGithub = (u) => (/^https:\/\/github\.com\/[\w-]+\/[\w.-]+/.test(String(u
 const listRow = (e, mine) => { const has = mine.find((p) => p.marketplace === "gofarther" && p.name === e.name); return { name: e.name, title: e.displayName || e.name, by: e.by, description: e.description, ...(has ? { id: pluginId(has) } : {}) }; };
 /** An installed plugin's row. `markets`: the person's marketplaces. */
 function mineRow(p, markets, newer) {
-  const id = pluginId(p), mk = p.gh ? null : p.marketplace === "gofarther" && markets.every((m) => m.name !== "gofarther" || isOurs(m)) ? ourMarket() : markets.find((m) => m.name === p.marketplace), e = mk && mk.plugins.find((x) => x.name === p.name);
+  const id = pluginId(p), mk = p.gh ? null : p.marketplace === "gofarther" && markets.every((m) => m.name !== "gofarther" || isOurList(m)) ? ourMarket() : markets.find((m) => m.name === p.marketplace), e = mk && mk.plugins.find((x) => x.name === p.name);
   const at = p.gh || (e && placeOf(mk, e));
   // (Its maker: our list's own word for it, the owner of the repository a link named, else what the plugin says of itself.)
   const by = p.gh ? p.gh.repo.split("/")[0] : (mk && mk.ours && e && e.by) || p.author || (mk && mk.owner) || (at ? at.repo.split("/")[0] : "");
   const fresh = mk && mk.ours && p.sha ? !!e && e.source.sha !== p.sha : !!(newer[id] && newer[id] !== p.sha && newer[id] !== p.version);
-  return { id, name: p.name, title: (mk && mk.ours && e && e.displayName) || p.displayName || p.name, by, description: (mk && mk.ours && e && e.description) || p.description, enabled: isEnabled(p), ...(fresh ? { newer: true } : {}), see: seeOf(at) || onGithub(p.repository) || onGithub(p.homepage), ...(p.notLoaded ? { notLoaded: p.notLoaded } : {}) };
+  return { id, name: p.name, title: (mk && mk.ours && e && e.displayName) || p.displayName || p.name, by, description: (mk && mk.ours && e && e.description) || p.description, enabled: isEnabled(p), ...(fresh ? { newer: true } : {}), see: seeOf(at) || onGithub(p.repository) || onGithub(p.homepage), ...(p.notLoaded ? { notLoaded: p.notLoaded } : {}), ...(p.hooksLeftOut ? { hooksLeftOut: p.hooksLeftOut } : {}) };
 }
 const newerKey = (uid) => "coder/" + uid + "/plugins-newer.json";
 const readNewer = async (bucket, uid) => { const v = await getJson(bucket, newerKey(uid), {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
@@ -95,7 +95,7 @@ export async function checkNewer(bucket, uid, { env = null, fetchFn = fetch, now
       if (!p.sha && p.zip && p.zip.key) { const o = await bucket.get(p.zip.key, { range: { suffix: 200 } }).catch(() => null), c = o ? zipCommit(new Uint8Array(await o.arrayBuffer())) : ""; if (c) { p.sha = c; await changePlugin(bucket, uid, id, (x) => { if (!x.sha && x.zip && x.zip.key === p.zip.key) x.sha = c; }); } }
       if (p.gh) { const r = await ask(p.gh.repo); if (!r.why) { const s = shaAt(r, p.gh.ref); found[id] = s && s !== p.sha ? s : ""; } return; }
       const mk = markets.find((m) => m.name === p.marketplace);
-      if (!mk || (mk.name === "gofarther" && isOurs(mk))) return;
+      if (!mk || (mk.name === "gofarther" && isOurList(mk))) return;
       if (!lists.has(mk.name)) lists.set(mk.name, fetchMarketplace(sourceText(mk.source), { fetchFn }).then((r) => (r.ok && r.marketplace.name === mk.name ? r.marketplace : null)));
       const live = await lists.get(mk.name);
       if (live) found[id] = await marketNewest(live, p, ask, fetchFn);

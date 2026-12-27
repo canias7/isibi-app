@@ -6,6 +6,7 @@
  *   handleEnvApi: a cloud job, with its job's pass: the same, and its pull request calls (GitHub is the cloud chats' only).
  * Nothing here looks up or changes a cloud environment any more.
  */
+import { coderSkillFile } from "./coder-skills-page.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt, gh, ghTrouble, prFiles, GH_BODY_MAX, GITHUB_UNREACHED } from "./coder-github.mjs";
 import { chatLinkFor, madeWith, prStillOpen, noPrNote } from "./coder-routes.mjs";
@@ -125,6 +126,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
     if (!o) return answer({ error: "error: that plugin's files are gone; update or reinstall it" }, 404);
     return new Response(o.body, { status: 200, headers: { "content-type": "application/zip", "cache-control": "no-store" } });
   }
+  // (A file of one of the person's own skills, once it was loaded: coder-skills-page.mjs.)
+  if (body.coderSkillFile) return coderSkillFile(bucket, uid, body.coderSkillFile);
   // (Plugins, saved skills and onboarding guides: coder-plugins.mjs, 2026-11-23.)
   { const p = await pluginsApi(env, bucket, uid, meta, body); if (p) return answer(p); }
   return answer({ error: "error: Coder's server has no such action" }, 400);

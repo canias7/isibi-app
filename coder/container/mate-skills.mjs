@@ -224,10 +224,15 @@ async function ask(fetchFn, url, via, body, { ms, idle = 30_000, most = 900_000,
 }
 const FILE_WAIT = { ms: 60_000 };
 const fileOf = async (r) => { if (!r.ok) throw new Error(r.status === 404 ? "it is not there any more" : "Go Farther's server did not send it (" + r.status + ")"); return r.bytes; };
-/** One file's bytes, on a Mate's cloud computer: the way a plugin's zip comes (coder-pluginfiles.mjs zipFetcher), with the job's pass. */
-export function cloudSkillFetcher(via, fetchFn = fetch, wait = FILE_WAIT) {
+/** One file's bytes, on a Mate's cloud computer: the way a plugin's zip comes (coder-pluginfiles.mjs zipFetcher), with the job's pass. `what`: how it is asked for. */
+export function cloudSkillFetcher(via, fetchFn = fetch, wait = FILE_WAIT, what = "mateSkillFile") {
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/environment");
-  return async (skill, file, size) => fileOf(await ask(fetchFn, url, via, { action: "mate_skill_file", mateSkillFile: { skill, file } }, { ...wait, max: size }));
+  return async (skill, file, size) => fileOf(await ask(fetchFn, url, via, { action: what === "mateSkillFile" ? "mate_skill_file" : "skill_file", [what]: { skill, file } }, { ...wait, max: size }));
+}
+/** The same for one of the person's own skills in a chat on their computer (src/coder-local.mjs), with the app's sign-in. */
+export function localSkillFetcher(via, fetchFn = fetch, wait = FILE_WAIT) {
+  const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
+  return async (skill, file, size) => fileOf(await ask(fetchFn, url, via, { coderSkillFile: { skill, file } }, { ...wait, max: size }));
 }
 /**
  * THE ACCOUNT'S MATE SKILLS FOR THE RUNNER ON THE PERSON'S COMPUTER, with its sign-in: `look()` → { list, fresh }: the list, or the last one

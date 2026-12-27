@@ -142,7 +142,7 @@ test("PS5 the Worker: { plugins: true } answers the account's plugin parts; { li
   const r = await L.handleLocalMcp(req({ plugins: true }), env, deps);
   assert.equal(r.status, 200);
   const j = await r.json();
-  assert.deepEqual(j.agents.map((a) => [a.id, a.enabled]), [["deploy", true], ["quiet", false]]);
+  assert.deepEqual(j.agents.map((a) => [a.id, a.enabled]), [["code-review", true], ["deploy", true], ["quiet", false]]);
   assert.deepEqual(j.hooks.map((x) => x.id), ["deploy"]);
   // The connectors of an account plugin this computer turned off: left out of this one list, nothing saved.
   await bucket.put("connectors/" + uid + ".json", JSON.stringify([{ id: "c1", name: "plugin:deploy:api", url: "https://a.b/mcp", fromPlugin: "deploy" }, { id: "c2", name: "Mine", url: "https://c.d/mcp" }]));

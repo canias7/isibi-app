@@ -8,8 +8,8 @@
  * the plugins enabled for a claude.ai account; Coder keeps them per owner here:
  *   - coder/<uid>/plugins.json: [{ ...plugin, at }] the installed plugins (a copy, so a plugin later dropped from the catalog
  *     still works for whoever installed it);
- *   - coder/<uid>/skills.json: [{ name, description, body, at }] the owner's saved skills (Claude Code's skills on a claude.ai
- *     account), at most SAVED_SKILLS_MAX;
+ *   - coder/<uid>/skills.json: [{ name, description, body, at, off?, files? }] the owner's saved skills (Claude Code's skills on a claude.ai
+ *     account), at most SAVED_SKILLS_MAX; the bytes of their files are coder/<uid>/skill-files/<file> (2026-12-27);
  *   - coder-shared/guide-<hex>.json: { uid, id, guide: { name, text, project, at } } an ONBOARDING.md shared by share_onboarding_guide,
  *     opened through the same read-only link as a shared chat (/?share=<id>).
  * What an installed plugin does: its skills and commands are skills in every Coder chat of the owner (as Claude Code namespaces
@@ -28,11 +28,13 @@ import { fitConnectors } from "./coder-connector-fit.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { LINK_MARKET } from "./plugin-github.mjs";
-import { fromGithubRoutes, updateFromLink, ourMarket, isOurs, forgetNewer } from "./coder-fromgithub.mjs";
+import { fromGithubRoutes, updateFromLink, ourMarket, isOurList, forgetNewer } from "./coder-fromgithub.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
 import { skillNameTaken, splitSkill } from "../container/coder-skill-names.mjs";
 import { updateJson, getJson as readStored, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { mailReport } from "./coder-feedback-mail.mjs";
+import { dropFiles, filesNo } from "./mate-skills.mjs";
+import { FROM_PLUGIN, isOurs, oursForAgent, setOurs, teamSkillOff } from "./coder-skills-page.mjs";
 import { satisfies } from "../container/plugin-rules.mjs";
 
 export const SAVED_SKILLS_MAX = 50;
@@ -202,7 +204,13 @@ export async function changePlugin(bucket, uid, id, fn) {
 export async function readSavedSkills(bucket, uid) {
   return goodSkills(await readStored(bucket, skillsKey(uid), []));
 }
-const goodSkills = (v) => (Array.isArray(v) ? v : []).map((x) => { const s = cleanSkill(x); return s ? { ...s, at: Number(x.at) || 0 } : null; }).filter(Boolean).slice(0, SAVED_SKILLS_MAX);
+/** Where a saved skill's files are, for mate-skills.mjs, whose way of keeping them this is. */
+export const skillFileKey = (uid, id) => "coder/" + uid + "/skill-files/" + id;
+export const SKILL_FILES = { file: skillFileKey, staged: (uid) => "coder/" + uid + "/skill-staged/", held: async (bucket, uid) => new Set((await readSavedSkills(bucket, uid)).flatMap((s) => (s.files || []).map((f) => f.id))) };
+const goodFiles = (v) => (Array.isArray(v) ? v : []).filter((f) => f && typeof f.id === "string" && typeof f.name === "string" && typeof f.sha256 === "string").map((f) => ({ id: f.id, name: f.name, size: Number(f.size) || 0, sha256: f.sha256 }));
+/** What a saved skill has beside its words: switched off, and its files. */
+const extrasOf = (x) => { const files = goodFiles(x && x.files); return { ...(x && x.off === true ? { off: true } : {}), ...(files.length ? { files } : {}) }; };
+const goodSkills = (v) => (Array.isArray(v) ? v : []).map((x) => { const s = cleanSkill(x); return s ? { ...s, at: Number(x.at) || 0, ...extrasOf(x) } : null; }).filter(Boolean).slice(0, SAVED_SKILLS_MAX);
 
 /**
  * A PLUGIN'S ID, as Claude Code writes it in enabledPlugins (plugins/loading.md "Find where a plugin came from"):
@@ -241,6 +249,14 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
   return { ok: true, plugin: pluginOut(p, true), added, ...(connLeft.length ? { connectorsLeft: connLeft } : {}) };
 }
 
+/** A plugin asked for by its bare name: only the seven that were ours have one, and those are skills now, which everybody has. It is switched on; no connector comes with it. */
+async function addPlugin(bucket, uid, name) {
+  const p = PLUGIN_CATALOG.find((x) => x.name === String(name || "").trim().toLowerCase());
+  if (!p) return { error: "No plugin called \"" + clip(name, 64) + "\" is in the catalog." };
+  const r = await setOurs(bucket, uid, FROM_PLUGIN[p.name], true);
+  return r.error ? r : { ok: true, plugin: pluginOut(p, true), added: [], already: true, note: "/" + FROM_PLUGIN[p.name] + " is one of the skills everybody has. It is on." };
+}
+
 // ── MARKETPLACES (src/coder-marketplace.mjs: Claude Code's, added by Git URL; its download and archive limits) ──
 const marketsKey = (uid) => "coder/" + uid + "/marketplaces.json";
 export async function readMarketplaces(bucket, uid) { return goodMarkets(await readStored(bucket, marketsKey(uid), [])); }
@@ -255,7 +271,7 @@ export async function addMarketplace(bucket, uid, source, { fetchFn = fetch, now
   if (r.error) return { error: r.error };
   // (Refreshed and its list has another name now: its plugins are installed under the old one, so it is not taken as another.)
   // (Names that would read as ours, or as a plugin added from a link. 2026-12-27.)
-  if (LINK_MARKET.test(r.marketplace.name) || (r.marketplace.name === "gofarther" && !isOurs(r.marketplace))) return { error: "The marketplace name " + r.marketplace.name + " is reserved. Its owner has to give it another name" };
+  if (LINK_MARKET.test(r.marketplace.name) || (r.marketplace.name === "gofarther" && !isOurList(r.marketplace))) return { error: "The marketplace name " + r.marketplace.name + " is reserved. Its owner has to give it another name" };
   if (refresh && r.marketplace.name !== refresh) return { error: "The list at " + sourceText(r.marketplace.source) + " is called " + r.marketplace.name + " now. Remove " + refresh + ", then add it again" };
   let mk = null, error = "";
   await changeList(bucket, marketsKey(uid), (v) => {
@@ -341,7 +357,7 @@ function serverConnectors(p, id, now) {
 /** The marketplace of that name as installs read it: Go Farther's own list is always there and always as it is now, added or not. 2026-12-27. */
 export async function marketFor(bucket, uid, name) {
   const want = String(name || "").toLowerCase(), mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === want);
-  return want === "gofarther" && (!mk || isOurs(mk)) ? ourMarket() : mk;
+  return want === "gofarther" && (!mk || isOurList(mk)) ? ourMarket() : mk;
 }
 /** The plugins an installed plugin needs, as ids: [{ id, version }]; one named without a marketplace is from its own. */
 export const dependenciesOf = (p) => (Array.isArray(p && p.dependencies) ? p.dependencies : []).filter((d) => d && typeof d.name === "string").map((d) => ({ id: (d.name + "@" + (d.marketplace || p.marketplace || "")).toLowerCase(), version: String(d.version || "") }));
@@ -575,7 +591,7 @@ export async function removePlugin(bucket, uid, name, env = null, { keepData = f
 export const SKILL_DESC_KEPT = 250;
 /** What a saved skill is now, as one short text: an edit made from an older one is refused, not written over it. */
 export function skillRev(s) {
-  const t = JSON.stringify([s.name, s.description, s.body, s.asks || ""]);
+  const t = JSON.stringify([s.name, s.description, s.body, s.asks || "", ...(s.files || []).map((f) => f.id)]);
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return t.length.toString(36) + "-" + (a >>> 0).toString(36) + (b >>> 0).toString(36);
@@ -601,28 +617,51 @@ export async function saveSkill(bucket, uid, raw, now = Date.now()) {
   // (TOO LONG IS SAID, NOT CUT, 2026-12-22: the text past the limit was dropped and the skill saved as if whole.)
   { const n = String((raw && (raw.body ?? raw.instructions)) || "").trim().length; if (s && n > SKILL_BODY_MAX) return { field: "text", error: "These instructions are " + n.toLocaleString("en-US") + " characters. A saved skill can have at most " + SKILL_BODY_MAX.toLocaleString("en-US") + "." }; }
   if (!s) return { field: raw && NAME_RE.test(String(raw.name || "").trim()) ? "text" : "name", error: "A skill needs a name (letters, digits, - and _, at most 64 characters) and its instructions." };
-  let answer = null;
-  await changeList(bucket, skillsKey(uid), (v) => { const r = saveInto(goodSkills(v), s, raw, now); answer = r.answer; return r.next; });
+  let answer = null, before = [], after = null;
+  await changeList(bucket, skillsKey(uid), (v) => { before = goodSkills(v); const r = saveInto(before, s, raw, now); answer = r.answer; after = r.next || null; return r.next; });
+  if (after) await dropLeft(bucket, uid, before, after, now);
   return answer;
 }
+/** The files no skill has any more, after a change. */
+const dropLeft = async (bucket, uid, before, after, now) => { const kept = new Set(after.flatMap((x) => (x.files || []).map((f) => f.id))); await dropFiles(bucket, uid, before.flatMap((x) => x.files || []).filter((f) => !kept.has(f.id)), now, SKILL_FILES); };
+/**
+ * The files a save gives a skill: `raw.files`, ids of its own and of those `raw.waiting` (id → file) that were uploaded for it; not named, `was`'s stay.
+ * → { files } (nothing when it has none) or { error }.
+ */
+function filesFor(all, was, raw) {
+  if (!Array.isArray(raw.files)) return was && was.files ? { files: was.files } : {};
+  const else_ = new Set(all.filter((x) => x !== was).flatMap((x) => (x.files || []).map((f) => f.id))), mine = new Map(((was && was.files) || []).map((f) => [f.id, f]));
+  const files = raw.files.map((id) => mine.get(id) || (else_.has(id) || !raw.waiting ? null : raw.waiting.get(id))), no = filesNo(files);
+  return no || (files.length ? { files } : {});
+}
+const sameFiles = (a, b) => (a || []).map((f) => f.id).join() === (b || []).map((f) => f.id).join();
+/** A saved skill switched on or off. → whether there is one of that name. */
+export async function switchSaved(bucket, uid, name, on) {
+  let found = false;
+  await changeList(bucket, skillsKey(uid), (v) => { const all = goodSkills(v), s = all.find((x) => x.name.toLowerCase() === String(name || "").toLowerCase()); found = !!s; if (!s || (s.off !== true) === on) return undefined; return all.map((x) => { if (x !== s) return x; const { off: _o, ...rest } = x; return on ? rest : { ...rest, off: true }; }); });
+  return found;
+}
 function saveInto(all, s, raw, now) {
-  if (raw.edit && typeof raw.edit === "object") return editInto(all, s, raw.edit, now);
+  if (raw.edit && typeof raw.edit === "object") return editInto(all, s, raw, now);
   const same = (x) => x.name.toLowerCase() === s.name.toLowerCase();
   const was = all.find(same), list = all.filter((x) => !same(x));
   const no = (answer) => ({ answer, next: undefined });
-  if (was && was.body === s.body && was.description === s.description) return no({ ok: true, skill: s, already: true });
+  const f = filesFor(all, was, raw); if (f.error) return no(f);
+  // (`fresh`, the Skills page's New skill: pressed again because the first answer was lost, within ten minutes, it is the one just made.)
+  if (was && was.body === s.body && was.description === s.description && (!raw.fresh || (sameFiles(was.files, f.files) && now - was.at < 600_000))) return no({ ok: true, skill: was, already: true });
   if (was && raw.replace !== true) return no({ error: "You already have a saved skill called " + was.name + ". Saving this one would replace it.", exists: true, field: "name", was: { name: was.name, description: was.description } });
   const taken = was ? "" : skillNameTaken(s.name);
   if (taken) return no({ error: taken, field: "name", taken: true });
   if (list.length >= SAVED_SKILLS_MAX) return no({ error: "You have " + SAVED_SKILLS_MAX + " saved skills, the most there can be. Remove one first." });
-  return { answer: { ok: true, skill: s, ...(was ? { replaced: true } : {}) }, next: [...list, { ...s, at: now }] };
+  const next = { ...s, at: now, ...f };
+  return { answer: { ok: true, skill: next, ...(was ? { replaced: true } : {}) }, next: [...list, next] };
 }
-function editInto(all, s, edit, now) {
-  const no = (answer) => ({ answer, next: undefined }), low = (n) => String(n || "").toLowerCase();
+function editInto(all, s, raw, now) {
+  const no = (answer) => ({ answer, next: undefined }), low = (n) => String(n || "").toLowerCase(), edit = raw.edit;
   const at = all.findIndex((x) => low(x.name) === low(edit.name)), was = all[at];
   // (Saved already, its answer lost on the way: pressed again, it is what was asked for.)
   const there = all.find((x) => low(x.name) === low(s.name)), kept = there && splitSkill(there.body);
-  if (there && (!was || there === was) && there.name === s.name && there.description === s.description && (there.body === s.body || kept.text.trim() === s.body)) return no({ ok: true, skill: there, already: true });
+  if (there && (!was || there === was) && there.name === s.name && there.description === s.description && (there.body === s.body || kept.text.trim() === s.body) && (!Array.isArray(raw.files) || raw.files.join() === (there.files || []).map((f) => f.id).join())) return no({ ok: true, skill: there, already: true });
   if (!was) return no({ gone: true, error: "The skill /" + String(edit.name || "").slice(0, 64) + " isn't there any more: it was deleted or renamed somewhere else." });
   if (edit.rev !== skillRev(was)) return no({ changed: true, error: "/" + was.name + " was changed somewhere else since you opened it.", now: skillForForm(was) });
   if (low(s.name) !== low(was.name)) {
@@ -631,16 +670,18 @@ function editInto(all, s, edit, now) {
     const taken = skillNameTaken(s.name);
     if (taken) return no({ error: taken, field: "name", taken: true });
   }
+  const f = filesFor(all, was, raw); if (f.error) return no(f);
   const { head } = splitSkill(was.body);
   if (head && splitSkill(s.body).head) return no({ field: "text", error: "This skill has settings of its own, which stay as they are. Take the part between the --- lines out of the text." });
   const body = head + s.body;
   if (body.length > SKILL_BODY_MAX) return no({ field: "text", error: "With its settings this skill is " + body.length.toLocaleString("en-US") + " characters. A saved skill can have at most " + SKILL_BODY_MAX.toLocaleString("en-US") + "." });
-  const next = { name: s.name, description: s.description, body, ...(was.asks ? { asks: was.asks } : {}), at: now };
+  const next = { name: s.name, description: s.description, body, ...(was.asks ? { asks: was.asks } : {}), at: now, ...(was.off ? { off: true } : {}), ...f };
   return { answer: { ok: true, skill: next, replaced: true, ...(low(s.name) !== low(was.name) ? { renamed: was.name } : {}) }, next: all.map((x, k) => (k === at ? next : x)) };
 }
 export async function removeSkill(bucket, uid, name) {
-  let gone = false;
-  await changeList(bucket, skillsKey(uid), (v) => { const list = goodSkills(v), next = list.filter((x) => x.name.toLowerCase() !== String(name || "").toLowerCase()); gone = next.length !== list.length; return gone ? next : undefined; });
+  let gone = false, was = [], left = [];
+  await changeList(bucket, skillsKey(uid), (v) => { const list = was = goodSkills(v), next = left = list.filter((x) => x.name.toLowerCase() !== String(name || "").toLowerCase()); gone = next.length !== list.length; return gone ? next : undefined; });
+  if (gone) await dropLeft(bucket, uid, was, left, Date.now());
   return gone ? { ok: true } : { error: "No saved skill has that name." };
 }
 
@@ -679,12 +720,20 @@ export function withPluginVars(p, text) {
  */
 // (`commands: false`: without the plugins' commands, which are made for a repository: Gloopy's. 2026-12-24.)
 export async function ownerSkills(bucket, uid, { off = false, commands = true } = {}) {
-  const shared = await sharedFor(bucket, uid);
-  const out = off ? [] : (await readSavedSkills(bucket, uid)).map((s) => ({ name: s.name, description: s.description, body: s.body, ...(s.asks ? { asks: s.asks } : {}), source: "saved" }));
-  // (A TEAM'S OWN SKILLS, 2026-12-25: everybody in it has them; one's own of the same name comes first.)
-  if (shared && !off) for (const s of shared.skills) { const c = s.on !== false && cleanSkill(s); if (c && !out.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) out.push({ name: c.name, description: c.description, body: c.body, source: "team" }); }
-  for (const p of shared && shared.off.plugins === true ? [] : loadOrder(await readPlugins(bucket, uid))) {
-    if (p.notLoaded || isEnabled(p) === off) continue;
+  const shared = await sharedFor(bucket, uid), all = await readPlugins(bucket, uid), low = (n) => String(n).toLowerCase();
+  // (One that is switched off goes by its name alone: { name, off: true }. An agent from before leaves out what has no text. 2026-12-27.)
+  const out = off ? [] : (await readSavedSkills(bucket, uid)).map((s) => (s.off ? { name: s.name, off: true } : { name: s.name, description: s.description, body: s.body, ...(s.asks ? { asks: s.asks } : {}), source: "saved", ...(s.files ? { id: "own-" + low(s.name), files: s.files } : {}) }));
+  if (!off) {
+    const taken = new Set(out.map((x) => low(x.name))), team = [];
+    // (A TEAM'S OWN SKILLS, 2026-12-25: everybody in it has them; one's own of the same name comes first.)
+    if (shared) for (const s of shared.skills) { const c = s.on !== false && cleanSkill(s); if (c && !taken.has(low(c.name))) { taken.add(low(c.name)); team.push(c); } }
+    // (Ours, for everybody: coder-skills-page.mjs. A person's own of the same name, or the team's, comes first.)
+    const our = await oursForAgent(bucket, uid, { plugins: all, taken, commands });
+    for (const c of team) out.push(teamSkillOff(our.off, c.name) ? { name: c.name, off: true } : { name: c.name, description: c.description, body: c.body, source: "team" });
+    out.push(...our.skills);
+  }
+  for (const p of shared && shared.off.plugins === true ? [] : loadOrder(all)) {
+    if (p.notLoaded || isOurs(p) || isEnabled(p) === off) continue;
     for (const s of [...(p.skills || []), ...(commands ? p.commands || [] : [])]) {
       const c = cleanSkill({ ...s, body: withPluginVars(p, s.body) });
       if (!c) continue;
@@ -693,7 +742,7 @@ export async function ownerSkills(bucket, uid, { off = false, commands = true } 
       out.push({ name, description: c.description, body: c.body, ...(c.asks ? { asks: c.asks } : {}), source: "plugin " + nsOf(p), plugin: pluginId(p), ...(p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(pluginId(p)) } : {}), ...(p.marketplace && s.dir ? { dir: pluginRootOf(p.marketplace, p.name, p.version || "unknown") + "/" + s.dir } : {}) });
     }
   }
-  return out.slice(0, SAVED_SKILLS_MAX * 2);
+  return out.slice(0, SAVED_SKILLS_MAX * 2 + 30);
 }
 
 /**
@@ -709,13 +758,16 @@ export async function ownerPluginParts(bucket, uid, env = null) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("plugins:" + uid)));
   const out = { account: Array.from(digest.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join(""), hooks: [], agents: [], files: [], keepData: await readKeptData(bucket, uid).catch(() => []) };
   const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
-  for (const p of (await offHere(bucket, uid)).plugins === true ? [] : loadOrder(await readPlugins(bucket, uid))) {
+  const all = await readPlugins(bucket, uid);
+  // (Ours: their helpers are there for everybody. What one of them did by itself after a change runs only for who had installed it, while it is on.)
+  out.agents.push(...(await oursForAgent(bucket, uid, { plugins: all })).agents);
+  for (const p of (await offHere(bucket, uid)).plugins === true ? [] : loadOrder(all)) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};
     if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}), ...(p.entryParts ? { entry: p.entryParts } : {}) });
     if (hookCount(p.hooks) && !p.hooksLeftOut) out.hooks.push({ plugin: nsOf(p), id, enabled: on, ...where, ...(p.marketplace ? { options: optionValues(p, secrets[id], true) } : {}), hooks: p.hooks.hooks && typeof p.hooks.hooks === "object" ? p.hooks.hooks : p.hooks });
-    for (const a of Array.isArray(p.agents) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
+    for (const a of Array.isArray(p.agents) && !isOurs(p) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
   }
   out.agents = out.agents.slice(0, 30);
   return out;
@@ -929,13 +981,13 @@ export async function sharedGuide(bucket, id, viewer) {
 export async function pluginsApi(env, bucket, uid, meta, body) {
   const a = String((body && body.action) || "");
   if (a === "plugins_list") {
-    const mine = await readPlugins(bucket, uid);
+    const mine = (await readPlugins(bucket, uid)).filter((p) => !isOurs(p));
     const q = keywordsQuery(body);
     return { ok: true, plugins: (q.trim() ? searchRows(mine, q, pluginText) : mine).map((p) => pluginOut(p, true)) };
   }
   if (a === "plugins_search") {
-    const mine = await readPlugins(bucket, uid), names = new Set(mine.map((p) => p.name));
-    const all = [...mine, ...PLUGIN_CATALOG.filter((p) => !names.has(p.name))];
+    // (The seven that were ours are skills everybody has: nothing to suggest. 2026-12-27.)
+    const mine = (await readPlugins(bucket, uid)).filter((p) => !isOurs(p)), names = new Set(mine.map((p) => p.name)), all = mine;
     // (The owner's marketplaces' plugins too, named plugin@marketplace, as Claude Code names them.)
     const fromMarkets = [];
     for (const mk of await readMarketplaces(bucket, uid)) for (const p of mk.plugins) if (!mine.some((x) => x.name === p.name && x.marketplace === mk.name)) fromMarkets.push({ name: p.name + "@" + mk.name, description: p.description || (mine.find((x) => x.name === p.name && x.marketplace === mk.name) || {}).description || "Plugin " + p.name, category: p.category || "", contents: "from the " + mk.name + " marketplace", skills: [], commands: [], agents: [], hooks: [], connectors: [], installed: false });
@@ -947,11 +999,11 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
   }
   // (A marketplace plugin is installed on the Plugins page, after Claude Code's trust warning: plugins/security.md.)
   // (Only an installed app from before 2026-12-22 asks for this, for a role picked on its picker. Coder has no picker now.)
-  if (a === "plugins_install") { const m = /^([^@]+)@(.+)$/.exec(String(body.name || "")); return m ? installFromMarketplace(bucket, uid, m[1], m[2], { accepted: body.accepted === true }) : installPlugin(bucket, uid, body.name); }
-  if (a === "skills_owner") return { ok: true, skills: await ownerSkills(bucket, uid) };
+  if (a === "plugins_install") { const m = /^([^@]+)@(.+)$/.exec(String(body.name || "")); return m ? installFromMarketplace(bucket, uid, m[1], m[2], { accepted: body.accepted === true }) : addPlugin(bucket, uid, body.name); }
+  if (a === "skills_owner") return { ok: true, skills: (await ownerSkills(bucket, uid)).filter((s) => !s.off) };
   if (a === "skills_catalog") {
-    const have = new Set((await readSavedSkills(bucket, uid)).map((s) => s.name.toLowerCase()));
-    return { ok: true, skills: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) };
+    // (Everybody has them already.)
+    return { ok: true, skills: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: true })) };
   }
   // (The Suggested connectors card after a tool search: the ones in the directory that fit it and aren't connected. PS17, 2026-12-22.)
   if (a === "connectors_fit") {
@@ -1019,11 +1071,11 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
   if (parts[0] === "plugins") {
     if (parts[1] === "from-github") return fromGithubRoutes(request, bucket, uid, parts, { fetchFn, env, body });
     if (parts.length === 1 && m === "GET") {
-      const mine = await readPlugins(bucket, uid), names = new Set(mine.filter((p) => !p.marketplace).map((p) => p.name));
+      const mine = (await readPlugins(bucket, uid)).filter((p) => !isOurs(p));
       const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
       const order = loadOrder(mine);
       const markets = (await readMarketplaces(bucket, uid)).map((mk) => ({ name: mk.name, owner: mk.owner, source: mk.source, tier: tierOf(mk.name), autoUpdate: autoUpdateOf(mk), ...(mk.lastUpdated ? { lastUpdated: mk.lastUpdated } : {}), ...(mk.refreshError ? { refreshError: mk.refreshError, refreshFailedAt: mk.refreshFailedAt || 0 } : {}), ...(mk.leftOut && mk.leftOut.count ? { leftOut: mk.leftOut } : {}), plugins: mk.plugins.map((p) => ({ name: p.name, description: p.description || (mine.find((x) => x.name === p.name && x.marketplace === mk.name) || {}).description || "", category: p.category, ...(p.version ? { version: p.version } : {}), ...(p.homepage ? { homepage: p.homepage } : {}), ...(p.repository ? { repository: p.repository } : {}), ...(p.displayName ? { displayName: p.displayName } : {}), ...(p.lastUpdated ? { lastUpdated: p.lastUpdated } : {}), ...(p.declared ? { declared: p.declared } : {}), inMarket: typeof p.source === "string", ...(p.source && p.source.source === "github" && p.source.repo ? { repo: p.source.repo } : typeof p.source === "string" && mk.source && mk.source.kind === "github" ? { repo: mk.source.repo } : {}), installed: mine.some((x) => x.name === p.name && x.marketplace === mk.name) })) }));
-      return json({ ok: true, trustWarning: TRUST_WARNING, installed: order.map((p) => ({ ...pluginOut(p, true, Object.keys(secrets[pluginId(p)] || {})), ...(p.notLoaded ? { notLoaded: p.notLoaded } : {}), ...(p.hooksLeftOut ? { hooksLeftOut: p.hooksLeftOut } : {}) })), catalog: PLUGIN_CATALOG.map((p) => pluginOut(p, names.has(p.name))), marketplaces: markets });
+      return json({ ok: true, trustWarning: TRUST_WARNING, installed: order.map((p) => ({ ...pluginOut(p, true, Object.keys(secrets[pluginId(p)] || {})), ...(p.notLoaded ? { notLoaded: p.notLoaded } : {}), ...(p.hooksLeftOut ? { hooksLeftOut: p.hooksLeftOut } : {}) })), catalog: [], marketplaces: markets });
     }
     // (Marketplaces: POST /plugins/marketplaces { source } adds one by its Git URL; POST …/<name>/refresh reads it again; POST
     // …/<name>/auto { on } is its auto-update switch; DELETE /plugins/marketplaces/<name> removes it and its plugins.)
@@ -1034,30 +1086,34 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
       if (parts.length === 3 && m === "DELETE") { const r = await removeMarketplace(bucket, uid, decodeURIComponent(parts[2]), env); return json(r, r.ok ? 200 : 404); }
       return json({ error: "method" }, 405);
     }
-    if (parts.length === 1 && m === "POST") { const b = await body(); { const at = /^([^@]+)@(.+)$/.exec(String(b.name || "")); if (at && !b.marketplace) { b.name = at[1]; b.marketplace = at[2]; } } const r = b.marketplace ? await installFromMarketplace(bucket, uid, b.name, b.marketplace, { fetchFn, accepted: b.accepted === true, fresh: String(b.marketplace).toLowerCase() === "gofarther" }) : await installPlugin(bucket, uid, b.name); return json(r, r.ok ? 200 : 400); }
+    if (parts.length === 1 && m === "POST") { const b = await body(); { const at = /^([^@]+)@(.+)$/.exec(String(b.name || "")); if (at && !b.marketplace) { b.name = at[1]; b.marketplace = at[2]; } } const r = b.marketplace ? await installFromMarketplace(bucket, uid, b.name, b.marketplace, { fetchFn, accepted: b.accepted === true, fresh: String(b.marketplace).toLowerCase() === "gofarther" }) : await addPlugin(bucket, uid, b.name); return json(r, r.ok ? 200 : 400); }
     // (One installed plugin, by its id (name@marketplace, or a catalog plugin's name): update, its on/off switch, its settings.)
     if (parts.length === 3 && m === "POST") {
       const id = decodeURIComponent(parts[1]);
       if (parts[2] === "update") { const r = await updatePlugin(bucket, uid, id, { fetchFn, env }); return json(r, r.ok ? 200 : 400); }
       if (parts[2] === "favorite") { const r = await setPluginFavorite(bucket, uid, id, (await body()).on === true); return json(r, r.ok ? 200 : 404); }
-      if (parts[2] === "enabled") { const r = await setPluginEnabled(bucket, uid, id, (await body()).enabled === true); return json(r, r.ok ? 200 : 404); }
+      if (parts[2] === "enabled") { const on = (await body()).enabled === true, our = Object.hasOwn(FROM_PLUGIN, id) && FROM_PLUGIN[id], r = our ? await setOurs(bucket, uid, our, on).then((x) => (x.error ? x : { ok: true, enabled: on })) : await setPluginEnabled(bucket, uid, id, on); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "config") { if (!env) return json({ error: "settings are not available" }, 503); const r = await setPluginConfig(env, bucket, uid, id, (await body()).values); return json(r, r.ok ? 200 : 400); }
     }
     if (parts.length === 2 && m === "DELETE") { const keepData = new URL(request.url).searchParams.get("data") === "keep"; const r = await removePlugin(bucket, uid, decodeURIComponent(parts[1]), env, { keepData }); return json(r.ok ? { ...r, keptData: keepData } : r, r.ok ? 200 : 404); }
     return json({ error: "method" }, 405);
   }
   if (parts.length === 1 && m === "GET") {
-    const saved = await readSavedSkills(bucket, uid), have = new Set(saved.map((s) => s.name.toLowerCase()));
-    const own = new Set((await ownerSkills(bucket, uid, { commands: false })).map((s) => s.name));
-    const plugin = (await ownerSkills(bucket, uid)).filter((s) => s.source !== "saved").map(({ body: _b, ...s }) => ({ ...s, ...(own.has(s.name) ? {} : { command: true }) }));
+    const saved = await readSavedSkills(bucket, uid);
+    const own = new Set((await ownerSkills(bucket, uid, { commands: false })).map((s) => s.name)), every = await ownerSkills(bucket, uid);
+    // (`ours`: the ones made by Go Farther that this page's / list doesn't have by itself, with their old names; `off`: what is switched off.)
+    const plugin = every.filter((s) => !s.off && !s.ours && s.source !== "saved").map(({ body: _b, ...s }) => ({ ...s, ...(own.has(s.name) ? {} : { command: true }) }));
+    const our = every.filter((s) => s.ours && !s.off).map((s) => ({ name: s.name, description: s.description, aliases: s.aliases || [] })), off = every.filter((s) => s.off).map((s) => s.name);
     // (A plugin that failed to load: its skills named, with why, so the Skills page says so. 2026-12-09.)
     const failed = (loadOrder(await readPlugins(bucket, uid))).filter((p) => p.notLoaded).map((p) => ({ plugin: pluginId(p), reason: String(p.notLoaded), skills: [...(p.skills || []), ...(p.commands || [])].map((s) => nsOf(p) + ":" + s.name) }));
-    return json({ ok: true, saved: saved.map(({ body: _b, ...s }) => s), plugin, ...(failed.length ? { failed } : {}), catalog: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) });
+    return json({ ok: true, saved: saved.map(({ body: _b, files: _f, ...s }) => s), plugin, ours: our, off, ...(failed.length ? { failed } : {}), catalog: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: true })) });
   }
   if (parts.length === 1 && m === "POST") {
     const b = await body();
     const fromCatalog = !b.body && !b.instructions ? SKILL_CATALOG.find((s) => s.name === String(b.name || "")) : null;
-    const r = await saveSkill(bucket, uid, fromCatalog || b);
+    // (One of ours, asked for by a page from before: everybody has it, so it is switched on.)
+    if (fromCatalog && !(await readSavedSkills(bucket, uid)).some((s) => s.name.toLowerCase() === fromCatalog.name)) { const o = await setOurs(bucket, uid, fromCatalog.name, true); return json(o.error ? o : { ok: true, skill: fromCatalog, already: true }, o.error ? 400 : 200); }
+    const r = await saveSkill(bucket, uid, fromCatalog || { name: b.name, description: b.description, body: b.body, instructions: b.instructions, asks: b.asks, replace: b.replace, edit: b.edit });
     return json(r, r.ok ? 200 : r.exists || r.changed || r.gone ? 409 : 400);
   }
   // (One skill's text, read-only, for the Skills page's detail view: a saved one, else a catalog one. 2026-12-05.)

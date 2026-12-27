@@ -21,6 +21,7 @@ import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
 import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, readConnectorSettings, toolsFor, jobToolsKey, sideOfChat, mateMeta } from "./coder-mcp.mjs";
 import { isPrivateChat, privateMeta } from "../container/coder-private.mjs";
 import { skillsForMate, skillFile, countUses } from "./mate-skills.mjs";
+import { coderSkillFile } from "./coder-skills-page.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { metered } from "./plan-meter.mjs";
@@ -277,6 +278,7 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   // THE MATES' OWN SKILLS (mate-skills.mjs, 2026-12-26): the ones that are on, one of their files, and that one was used. (Not counted from a
   // private chat, which leaves nothing on the server.)
   if (body && body.mateSkills === true) { try { return json({ ok: true, mateSkills: await skillsForMate(bucket, uid, { user: who.user }) }); } catch { return err(STORE_TROUBLE, 503); } }
+  if (body && body.coderSkillFile) return coderSkillFile(bucket, uid, body.coderSkillFile);
   if (body && body.mateSkillFile) return skillFile(bucket, uid, body.mateSkillFile);
   if (body && typeof body.mateSkillUsed === "string") { if (!isPrivateChat(chat)) try { await countUses(bucket, uid, { [body.mateSkillUsed]: 1 }, now); } catch { return err(STORE_TROUBLE, 503); } return json({ ok: true }); }
   return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
