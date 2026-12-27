@@ -341,7 +341,7 @@ test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with 
   // One that may close an account or change a password is looked at while those are on Ask; the others aren't (no call to the check).
   { const gone = ct([{ ...one, label: "Fake: Delete account", perm: "ask", unset: true }]), use = say("", [call(one.name, { title: "x" }, "k1")]), closes = say('{"decision":"allow","kind":"close","why":"It closes the account."}');
     t = await gloopyTurn([use, closes, say("ok")], { connectors: gone }); assert.equal(t.ran.length, 0); assert.equal(t.out.approvalRequest.kind, "connector");
-    t = await gloopyTurn([use, say("ok")], { connectors: gone, permissions: { security: "allow", close: "allow" } }); assert.equal(t.ran.length, 1); }
+    t = await gloopyTurn([use, say("ok")], { connectors: gone, permissions: { security: "allow", close: "allow" } }); assert.equal(t.ran.length, 0, "it can't come back: asked on Always allow too (mate-sure-1227)"); assert.equal(t.out.approvalRequest.sure, "delete"); }
   // The connectors' own page is told which nobody set, so Mate's shows Always allow (Coder's shows its own start).
   { const { connectorOut } = await import("../src/coder-mcp.mjs"), out = (always) => connectorOut({ id: "c", name: "X", url: "https://x.example/mcp", perms: { b: "ask" }, tools: [{ name: "a", ...(always ? { always } : {}) }, { name: "b" }] }).tools.map((x) => [x.perm, x.unset]); assert.deepEqual(out(false), [["ask", true], ["ask", undefined]]); assert.deepEqual(out(true)[0], ["ask", undefined]); }
   // Changed while a turn works: the turn's own call is refused from then on (a Coder chat's too, since 2026-12-26).

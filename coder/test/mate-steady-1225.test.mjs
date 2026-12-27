@@ -109,7 +109,7 @@ test("MS9 a single key, or an address that does something when it is opened, is 
     return [acted.length, checks, !!out.approvalRequest];
   };
   for (const act of [{ action: "press", key: "Shift+3" }, { action: "open", url: "https://mail.example/delete?id=4" }]) {
-    assert.deepEqual(await go(act, { delete: "deny" }), [0, 1, false]); assert.deepEqual(await go(act, { delete: "ask" }), [0, 1, true]); assert.deepEqual(await go(act, {}), [1, 0, false], "all on Always allow: no question, and none looked at");
+    assert.deepEqual(await go(act, { delete: "deny" }), [0, 1, false]); assert.deepEqual(await go(act, { delete: "ask" }), [0, 1, true]); assert.deepEqual(await go(act, {}), [1, act.url ? 1 : 0, false], "all on Always allow: no question, and only an address that says it deletes is looked at (2026-12-27)");
   }
 });
 

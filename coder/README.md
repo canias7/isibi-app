@@ -1275,7 +1275,7 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
-page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
+page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too, but for what is in "What always asks" below. A row is one line of `TOOL_PERMISSIONS`; every
 tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
 Mate's Plugins page. What changes while a job runs counts at its next call, for Mate and Coder (`stoppedNow` in `src/coder-mcp.mjs`, 2026-12-26): all connectors
 off, one off (by the person, the team, or in the chat), a tool off or on Never is refused; one set to Ask is asked about first; a card answered late is looked at the same way (`cx-use-1226`). Two kinds start on Ask (`start`): `security` and `close` (and two rows, `ASK_FIRST`: `t_outside` and `t_codes`); the check names them, so a step it can't place still asks
@@ -1287,6 +1287,16 @@ pushed to a turn at work (`POST /permissions` of the machine service and of the 
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
+
+**What always asks** (2026-12-27; `container/mate-sure.mjs`, tests `mate-sure-1227`). Some steps ask on a card of their own even where the row says Always
+allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn by `mateSureCard`
+(`public/gloopy-here.js`) with its two buttons. A yes is for that one call: the server takes "always" as "once" (`answerCard`), and it is never answered by voice. Never
+stays Never, a helper is refused, and a scheduled run waits on the card.
+- **Deleting for good.** In the browser, on the screen, in a connected service and in a request with a saved key the check says it (`forever`: yes, maybe or no; `gone`:
+  what and how many) and `decide` asks before any row, rule or site. `foreverLook` is the look at the words without AI: it decides whether a check is worth making while every
+  row is on Always allow, counts where the check says nothing, and never lets "Delete forever" on the button itself be talked away. What goes to a trash follows
+  the row. Commands are read by `commandForever`: outside services in the cloud; on the person's computer their files too, but not what this job made, temporary
+  files, or a move to the trash. The phone's events, reminders and contacts, and Mate's own schedules, web addresses and watches: `toolForever`.
 
 **Sign-in codes from email** (row `t_codes`, 2026-12-27; `container/gloopy-codes.mjs`). `sign_in` with `code_ref` looks for the code itself when the row
 says so and a connected email connector has a reading tool on Always allow (`mailTools`; no connector is named). It searches for the site's emails, takes the newest of the last

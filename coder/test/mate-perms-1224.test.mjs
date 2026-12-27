@@ -85,7 +85,8 @@ test("MP7 every tool on the page, each of its three choices: Never refuses it an
     let ran = 0; const one = say("", [call(name, (OF[t.key] || {})[name] || ARGS[name], "x1")]), more = { tools, social: SOCIAL(), memoryFiles: ["/m/MEMORY.md"], ownSkills: () => { ran++; return { name: "report", text: "RECIPE" }; }, coderChats: async () => { ran++; return { error: "no" }; }, phone: async () => { ran++; return { act: "", error: "away" }; }, lines: async () => { ran++; return { error: "no" }; }, mateKits: [{ names: ["watch", "create_image", "create_video"], plan: (n) => ({ verb: n }), run: async () => { ran++; return { code: 0, output: "ok", reply: "ok" }; } }] };
     const no = await turn([one, say("ok")], { ...more, permissions: { [t.key]: "deny" } }); assert.match(no.reply("x1"), t.gone ? /no such tool|not available|isn.t (?:available|offered)|error/i : /never allows this tool/, name); assert.equal(no.cmds.length + ran, 0, name); assert.equal(no.out.approvalRequest, undefined);
     const ask = await turn([one, say("never")], { ...more, permissions: { [t.key]: "ask" } }), a = ask.out.approvalRequest; assert.equal(a && a.tool.key, t.key, name); assert.equal(ask.cmds.length + ran, 0, name); assert.equal(ask.events.filter((e) => e.type === "approval").length, 1);
-    for (const o of [{ permissions: { [t.key]: "ask" }, granted: [a.tool.grant] }, DEFAULTS[t.key] === "allow" ? {} : { permissions: { [t.key]: "allow" } }]) { const yes = await turn([one, say("ok")], { ...more, ...o }); if (!CARDS.includes(name)) assert.equal(yes.out.approvalRequest, undefined, name); assert.doesNotMatch(yes.reply("x1"), /Permissions page|waiting for the owner/, name); }
+    for (const o of [{ permissions: { [t.key]: "ask" }, granted: [a.tool.grant] }, DEFAULTS[t.key] === "allow" ? {} : { permissions: { [t.key]: "allow" } }]) { const yes = await turn([one, say("ok")], { ...more, ...o }); if ((/^t_ph\w+del$/.test(t.key) || name === "watch") && !o.granted) { assert.equal(yes.out.approvalRequest.sure, "delete", "it does not come back: asked on Always allow too (mate-sure-1227)"); continue; }
+      if (!CARDS.includes(name)) assert.equal(yes.out.approvalRequest, undefined, name); assert.doesNotMatch(yes.reply("x1"), /Permissions page|waiting for the owner/, name); }
     if (name === "skill") assert.equal(ran, 2);
   }
 });
@@ -203,7 +204,7 @@ test("MP12 the check gives no answer: asked once more; then the button's, page's
     t = await run(el, { page }); assert.equal(t.did, 0, el.name); assert.equal(t.card.why, "Mate's check did not answer, and this looks like “" + label + "”."); assert.ok(t.card.warn);
     const key = label === "Close an account" ? "close" : "security";
     t = await run(el, { page, permissions: { [key]: "deny" } }); assert.deepEqual([t.did, t.card], [0, undefined], el.name); assert.match(t.reply, /the owner's settings never allow this/);
-    assert.equal((await run(el, { page, permissions: { [key]: "allow" } })).did, 1, "on Always allow it is done");
+    assert.equal((await run(el, { page, permissions: { [key]: "allow" } })).did, key === "close" ? 0 : 1, "on Always allow it is done, but closing an account can't be undone (mate-sure-1227)");
   }
   // Any other row: Never is never skipped, and Ask asks.
   t = await run({ name: "Place order" }, { permissions: { buy: "deny" } }); assert.deepEqual([t.did, t.card], [0, undefined]);

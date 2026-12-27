@@ -747,7 +747,7 @@ test("GL20 (2026-11-09) the cards in the chat: Deny, Always allow and Allow once
   const { readFileSync } = await import("node:fs");
   const { pushesFor } = await import("../src/coder-push.mjs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /else if \(e\.type === 'approval'\) \{[\s\S]{0,1600}<b class="cd-secret-t">Mate wants to ' \+ esc\(step\.charAt\(0\)\.toLowerCase\(\) \+ step\.slice\(1\)\) \+ '<\/b>'/);
+  assert.match(ui, /else if \(e\.type === 'approval'\) \{[\s\S]{0,2400}<b class="cd-secret-t">Mate wants to ' \+ esc\(step\.charAt\(0\)\.toLowerCase\(\) \+ step\.slice\(1\)\) \+ '<\/b>'/);
   // (Since 2026-11-10, the docs: a card one of the owner's rules asked for says "Not now" and "Allow", as Grok Bot's.)
   assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
   assert.match(ui, /const yes = e\.byRule \|\| !ruleOffered \? 'Allow' : 'Allow once', nay = e\.byRule \? 'Not now' : 'Deny';/);
@@ -1152,10 +1152,11 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   assert.deepEqual(o1.approvalRequest.schedule, { name: "Morning news", task: "Find today's top 3 news stories and notify the owner with them.", tz: "Europe/Lisbon", every: "weekday", time: "08:00" });
   assert.equal(ev1.find((e) => e.type === "bash" && e.id === "k1").verb, "Scheduled");
   assert.equal(o1.messages.find((m) => m.tool_call_id === "k2").content, "not run: you asked the owner first");
-  // Stopping one: no card; the Worker takes it off when the turn ends. An unknown id is said.
+  // Stopping one: a card first (it can't come back: mate-sure-1227), then the Worker takes it off when the turn ends. An unknown id is said.
+  const gone = async (c, more) => { const a = await runCoder({ send: scripted([say("", [c]), say("ok")]).send, exec: async () => ({ code: 0, output: "" }), emit: () => {} }, more); assert.equal(a.approvalRequest.sure, "delete"); return [a.approvalRequest.tool.grant]; };
   const r = scripted([say("", [call("schedule", { action: "remove", id: "sabc123" }, "r1"), call("schedule", { action: "remove", id: "nope" }, "r2")]), say("Stopped.")]);
   const ev2 = [];
-  const out2 = await runCoder({ send: r.send, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev2.push(e) }, { text: "stop the morning news", ...GLOOPY, schedules: mine });
+  const out2 = await runCoder({ send: r.send, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev2.push(e) }, { text: "stop the morning news", ...GLOOPY, schedules: mine, granted: await gone(call("schedule", { action: "remove", id: "sabc123" }), { text: "stop the morning news", ...GLOOPY, schedules: mine }) });
   assert.deepEqual(out2.scheduleRemovals, ["sabc123"]);
   assert.equal(out2.messages.find((m) => m.tool_call_id === "r1").content, "stopped: Morning news (every weekday at 08:00 (Europe/Lisbon)); it will not run again");
   assert.equal(ev2.find((e) => e.type === "result" && e.id === "r1").label, "Stopped “Morning news”");
@@ -1262,6 +1263,7 @@ test("GL32 (2026-11-09) all of it: you ask for a daily brief; Mate asks on a car
     (req) => { assert.match(lastUser(req), /^\(Scheduled run of “Morning news”, every weekday at 08:00 \(Europe\/Lisbon\), which the owner approved\. It is .* now in Europe\/Lisbon\.\)\n\nFind today's top 3 news stories and notify the owner with them\.$/); return say("", [call("notify", { message: "Today's news: 1. … 2. … 3. …" }, "n1")]); },
     () => say("Sent you today's news."),
     (req) => { const id = /- (s[a-z0-9]+) · Morning news/.exec(sys(req))[1]; return say("", [call("schedule", { action: "remove", id }, "r1")]); },
+    (req) => { const id = /- (s[a-z0-9]+) · Morning news/.exec(sys(req))[1]; return say("", [call("schedule", { action: "remove", id }, "r2")]); },
     () => say("Stopped the morning news."),
     () => say("", [call("schedule", { action: "add", name: "Hourly price", task: "Check the price.", time_zone: "Europe/Lisbon", every: "hours", hours: 1 }, "a2")]),
     (req) => { assert.match(JSON.stringify(req.messages), /the owner said no to the schedule: Run “Hourly price” every hour\. Nothing was scheduled\./); return say("OK, I won't."); },
@@ -1303,7 +1305,10 @@ test("GL32 (2026-11-09) all of it: you ask for a daily brief; Mate asks on a car
     assert.ok(ran.some((e) => e.type === "notify" && /^Today's news/.test(e.text)), "Mate told you");
     assert.ok((await readSchedules(bucket, "u1")).items[0].next > item.next, "on to the next weekday");
     // You ask Gloopy to stop it: gone when that message ends.
+    // (It asks first: a removed schedule can't come back.)
     await message("Stop the morning news");
+    { const c = events().filter((e) => e.type === "approval").at(-1); assert.equal(c.sure.title, "Delete the schedule “Morning news” forever?"); assert.equal((await readSchedules(bucket, "u1")).items.length, 1);
+      const a = await (await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: c.id, decision: "always" }) })).json(); assert.match(a.said, /^Allowed: /); await message(a.said); }
     assert.deepEqual((await readSchedules(bucket, "u1")).items, []);
     assert.equal(bucket.m.has("coder/gloopy-due/u1.json"), false);
     // A schedule you deny is not kept.
@@ -2463,7 +2468,8 @@ test("GL56 (2026-11-09) Mate's webhook tool: it sets up a web address that start
   const mine = [{ id: "h00000000000000000001", name: "New issues", task: "Sum it up.", url: "https://gofarther.example/api/coder/gloopy-hook/h00000000000000000001", calls: 3, last: Date.UTC(2026, 10, 9, 12, 0) }];
   ({ said } = await run({ action: "list" }, { webhooks: mine }));
   assert.equal(said, "- h00000000000000000001 · New issues · https://gofarther.example/api/coder/gloopy-hook/h00000000000000000001 · called 3 times, last 2026-11-09 12:00 UTC · task: Sum it up.");
-  ({ out, said } = await run({ action: "remove", id: "h00000000000000000001" }, { webhooks: mine }));
+  ({ out } = await run({ action: "remove", id: "h00000000000000000001" }, { webhooks: mine })); assert.equal(out.approvalRequest.sure, "delete", "it can't come back: asked first");
+  ({ out, said } = await run({ action: "remove", id: "h00000000000000000001" }, { webhooks: mine, granted: [out.approvalRequest.tool.grant] }));
   assert.deepEqual(out.webhookRemovals, ["h00000000000000000001"]);
   assert.equal(said, "stopped: New issues; its address no longer starts anything");
   ({ said } = await run({ action: "remove", id: "hnope" }, { webhooks: mine }));

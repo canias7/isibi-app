@@ -20,7 +20,7 @@ export const PERMISSIONS = Object.freeze([
   { key: "send", label: "Send messages or emails", hint: "To anyone but you" },
   { key: "post", label: "Post or publish", hint: "Social media, reviews, comments, public forms" },
   { key: "signup", label: "Sign up or subscribe", hint: "New accounts, newsletters, accepting terms" },
-  { key: "delete", label: "Delete or cancel", hint: "Deleting things, cancelling orders or plans, unsubscribing" },
+  { key: "delete", label: "Delete or cancel", hint: "Deleting things, cancelling orders or plans, unsubscribing. What can't come back is asked about every time" },
   { key: "account", label: "Change account settings", hint: "Profile, privacy and other settings of your accounts" },
   { key: "security", label: "Change passwords and security", hint: "A password, two-step sign-in, a recovery email or phone", start: "ask" },
   { key: "close", label: "Close an account", hint: "Closing or deleting a whole account of yours", start: "ask" },
