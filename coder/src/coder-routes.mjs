@@ -2167,7 +2167,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const uid = await gloopyJob(request, env, bucket);
     if (!uid) return json({ error: "not allowed" }, 403);
     const prof = await getJson(bucket, profileKey(uid), null);
-    return json(await watchAsk(env, bucket, { uid, email: String((prof && prof.email) || ""), chat: String(request.headers.get("x-coder-chat") || "").split("/")[1] || GLOOPY_ID }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch }));
+    return json(await watchAsk(env, bucket, { uid, email: String((prof && prof.email) || ""), chat: String(request.headers.get("x-coder-chat") || "").split("/")[1] || GLOOPY_ID }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch, ctx, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }));
   }
   // ── A CODER CHAT'S ATTACHED FILE, FOR ITS MACHINE (audit M-d-14; src/coder-attach.mjs): with that chat's running job's own
   // pass, as Gloopy's; nothing else is given out. ──
@@ -3228,12 +3228,13 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "screen" && request.method === "POST") return gloopyTakeOver(g);
     if (action === "schedules") return gloopySchedules(g);
     // (What Mate watches, for the Schedule page, and for an open desktop app's own Mates.)
+    // (Its fetch is the plain one: src/mate-judge.mjs counts what it reads, as the Mate's.)
     if (action === "watches") {
       const b = request.method === "POST" ? await request.json().catch(() => null) : {}, me = { uid, email: user.email, page: true };
-      if (b && b.look === true) return json(await watchHere(env, bucket, me, b, { fetchFn }));
+      if (b && b.look === true) return json(await watchHere(env, bucket, me, b, { fetchFn: deps.fetchFn || fetch, ctx }));
       const to = String((b && b.chat) || "");
       if (b && (b.action === "add" || (b.action === "edit" && b.chat)) && !(isLocalChat(to) || (GLOOPY_CHAT_ID.test(to) && isGloopy(await getJson(bucket, keyOf(uid, to, "meta.json"), null))))) return json({ error: "Choose which Mate." }, 400);
-      const r = await watchAsk(env, bucket, { ...me, chat: to || id }, b, { fetchFn });
+      const r = await watchAsk(env, bucket, { ...me, chat: to || id }, b, { fetchFn: deps.fetchFn || fetch, ctx, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
       return json(r.ok ? r : { error: r.error }, r.ok ? 200 : 400);
     }
     if (action === "permissions") return gloopyPermissions(g);
@@ -6108,8 +6109,8 @@ async function gloopySchedules(g) {
   const { request, bucket, uid, user } = g;
   let sd = await readSchedules(bucket, uid);
   const change = async (fn) => { const r = await changeSchedules(bucket, uid, user.email, fn); sd = r.data; return r.out; };
-  // (`chat`: whose each is; `next`: when it runs next, for the page's order and the person's own clock.)
-  const shown = (d) => { const by = new Map(d.items.map((x) => [x.id, x])); return schedulesForTurn(d).map((x) => ({ ...x, task: by.get(x.id).task, chat: chatOf(by.get(x.id)), next: by.get(x.id).next })); };
+  // (`chat`: whose each is; `next`: when it runs next, for the page's order and the person's own clock.) (`at`, `anchor`: since when, and what its hours are counted from: the week shows its right days.)
+  const shown = (d) => { const by = new Map(d.items.map((x) => [x.id, x])); return schedulesForTurn(d).map((x) => ({ ...x, task: by.get(x.id).task, chat: chatOf(by.get(x.id)), next: by.get(x.id).next, at: by.get(x.id).at || 0, ...(by.get(x.id).anchor ? { anchor: by.get(x.id).anchor } : {}) })); };
   const out = (extra = {}) => json({ ok: true, schedules: shown(sd), paused: !!sd.paused, log: sd.log || [], ...extra });
   if (request.method === "GET") return out();
   if (request.method !== "POST") return json({ error: "Mate has no schedules " + request.method }, 400);

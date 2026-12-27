@@ -180,7 +180,7 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
   // (MATE ON THIS COMPUTER, 2026-12-25: a picture or a video made for it; the file goes back and nothing of it is kept here.)
   if (action === "mate_media" && !priv) return answer(await makeMedia(env, bucket, { uid, local: true }, body.ask, { now, fetchFn: metered(env, uid, { fetchFn: (deps && deps.fetchFn) || fetch, who: "media", email: who.user.email, ctx: deps && deps.ctx }) }));
-  if (action === "mate_watch" && !priv) return answer(await watchAsk(env, bucket, { uid, email: who.user.email, chat: id }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch }));
+  if (action === "mate_watch" && !priv) return answer(await watchAsk(env, bucket, { uid, email: who.user.email, chat: id }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch, ctx: deps && deps.ctx }));
   if (action === "plugin_zip") {
     const key = String(body.key || "");
     if (!key.startsWith("coder/" + uid + "/plugin-zips/") || key.includes("..")) return answer({ error: "error: not one of your plugins" }, 403);
