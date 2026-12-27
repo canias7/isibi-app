@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: a Mate's repeating task that keeps failing pauses by itself (not live yet)
+
+- After 5 failures in a row the task switches itself off, so it doesn't keep using AI for nothing. The Mate says so once, in its chat and with one notification, and says why. On the Schedule page the task shows Off with "Failed" in red, and opening it shows the same line.
+- Finding nothing new is not a failure. These don't count either way: the person stopped it, it was waiting for them, the computer was off or full, our service or the AI was down, or a membership limit was reached. One good run, turning it back on or changing it starts the count again. One-time tasks and alerts work as before.
+- It works for Mates in the cloud and on the person's own computer. Tried with a stand-in AI only.
+
 ## 2026-12-27: Mates' Permissions page looks like a connector's page, and Buy or pay starts on Ask (not live yet)
 
 - On a computer there are no boxes: each group has its name, how many rows it has, and one menu on the right (Allow, Ask or Never) that sets the whole group at once. It says Custom when the rows differ. On a phone each group is a card. A small arrow beside a name opens only that row's description. Spending limits and connectors' tools look the same.
