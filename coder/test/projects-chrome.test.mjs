@@ -91,7 +91,7 @@ test("browser: javascript_tool results up to 60,000 characters stay in the chat;
 });
 
 test("Mate's browser is as it was: no new action for its AI, 5 MB uploads, no javascript unless the hub asks for it", () => {
-  assert.deepEqual([...BROWSER_ACTIONS], ["open", "look", "click", "hover", "type", "press", "select", "scroll", "back", "screenshot", "upload"]);
+  assert.deepEqual([...BROWSER_ACTIONS], ["open", "look", "click", "hover", "type", "press", "select", "scroll", "back", "screenshot", "upload", "site_tool"]);
   assert.equal(uploadMaxOf(undefined), UPLOAD_MAX); assert.equal(uploadMaxOf("abc"), UPLOAD_MAX); assert.equal(uploadMaxOf(String(10 * 1024 * 1024)), 10 * 1024 * 1024);
   const srv = read("container/server.mjs");
   assert.match(srv, /const browserHub = \(\) => \(hub \|\|= makeBrowserHub\(\{ dir: browserRoot \|\| \(data \? join\(data, "browser"\)/, "Mate's hub made as before");

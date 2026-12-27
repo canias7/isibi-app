@@ -10073,7 +10073,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // What the form holds goes to the check and the card only for a step that may send it (a ticked box sends nothing).
           about = { ...about, sends: stepSends(act, about), ...(about.siteTool ? { given: act.input } : {}) };
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
-          const g = granted.indexOf(step);
+          // (An OK is for the words it was given to: a site's tool whose input is cut short in them is asked about again.)
+          const g = about.siteTool && step.includes("…") ? -1 : granted.indexOf(step);
           let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms });
           if (v.usage) usage.push(v.usage);
           // (Nor does a site's own tool get an easier row than its name says: never by what the site says of it.)
