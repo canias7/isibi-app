@@ -16,6 +16,7 @@
 //   POST /team/<id>/<what>            see the switch below
 //   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree: "admin" | "premium" }: what the page said others may see, agreed to
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
+import { restAlerts, eraseAlerts } from "./alerts-db.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { teamPaid } from "./plan-stripe.mjs";
 import { freeEmail, plansOn, PLAN, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
@@ -221,7 +222,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", { renews });
         if (no) return no;
         await putJson(bucket, TEAM_ERASE + id + ".json", { at: now + TEAM.undoMs });
-        for (const p of seats) { await putJson(bucket, shutKey(p.place), { at: now }); if (p.on) await putAway(bucket, p.place); }
+        for (const p of seats) { await putJson(bucket, shutKey(p.place), { at: now }); if (p.on) await putAway(env, bucket, p.place); }
         await pushSeats(env, id);
         return json({ ok: true, deleted: true, until: now + TEAM.undoMs });
       }
@@ -443,7 +444,7 @@ async function shutPlace(env, bucket, id, uid, place, pages, now) {
     if (l) await team(env, id, "freed", { uid, left: l.left }, now);
     await pushSeats(env, id, uid);
   }
-  await putAway(bucket, place);
+  await putAway(env, bucket, place);
 }
 /**
  * THE DELETED TEAMS WHOSE DAYS ARE OVER, erased: one place of each at a time, from the host's minute (src/coder-routes.mjs) and from
@@ -468,7 +469,9 @@ export async function eraseDue(env, now = Date.now(), { fetchFn = fetch, only = 
 }
 /** What would start by itself in a place nobody may use: its waiting lines and what is due. (Its schedules stay in it, to be turned on again by somebody who comes back.) */
 const DUE = ["gloopy-due", "gloopy-waiting", "gloopy-watch", "cloud-waiting", "trigger-due", "cron-due", "page-wakes", "autofix-watch"];
-export async function putAway(bucket, place) {
+export async function putAway(env, bucket, place) {
+  // (Its alerts, in their database. Not reached just now: the clock itself leaves a shut place alone, alerts-clock.mjs.)
+  await restAlerts(env, place).catch((e) => console.log("team alerts: " + String(e.message).slice(0, 120)));
   for (const d of DUE) { let cursor; do { const page = await bucket.list({ prefix: "coder/" + d + "/", cursor }); for (const x of page.objects || []) if (x.key.includes(place)) await bucket.delete(x.key).catch(() => {}); cursor = page.truncated ? page.cursor : undefined; } while (cursor); }
 }
 /** Everything kept for one place, as a deleted account's (coder-account-delete.mjs planFor), but never its person's own. */
@@ -477,6 +480,7 @@ export async function erasePlace(env, bucket, place, now = Date.now()) {
   for (const [k, v] of Object.entries(p.rewrite)) await putJson(bucket, k, v);
   const keys = p.remove.filter((k) => k !== shutKey(place));
   for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
+  await eraseAlerts(env, place);
   if (env.PLAN_ACCOUNT) await account(env, place, "wipe");
   if (env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + place + ".json", { at: now });
 }

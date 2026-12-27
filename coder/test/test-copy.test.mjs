@@ -18,8 +18,8 @@ test("TC1 (2026-11-10) wrangler.jsonc read as JSON: comments go, never a // or /
 
 test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: its own name, address, storage and machines, the page and its machines told its address; everything else as live; nothing of the live Worker's own, nor of the other copy's", () => {
   assert.deepEqual(COPIES, {
-    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test" },
-    jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica" },
+    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test" },
+    jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica" },
   });
   assert.equal(TEST, COPIES.test);
   // Everything else is the live Worker's: the code, the page, the machines' image, the empty timer list (2026-12-05), who may use it.

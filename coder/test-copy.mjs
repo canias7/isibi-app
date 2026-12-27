@@ -12,8 +12,8 @@ import { dirname, join } from "node:path";
  * and jessica.gofarther.dev (made for the connectors work).
  */
 export const COPIES = Object.freeze({
-  test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test" }),
-  jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica" }),
+  test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test" }),
+  jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica" }),
 });
 /** The first copy, test.gofarther.dev. */
 export const TEST = COPIES.test;
@@ -51,7 +51,7 @@ export function stripJsonc(text) {
 
 /**
  * A test copy's settings, from the live ones: its own name, its own address only, its own storage, the page and its
- * machines told the copy's address. Everything else (the code, the page, the machines' image, the empty timer list (no every-minute run since 2026-12-05), the
+ * machines told the copy's address. Everything else (the code, the page, the machines' image, the alerts' every-minute timer, the
  * accounts that may use it) is as live. Refuses anything that would still point at the live Worker's address or data.
  */
 export function testConfig(live, copy = TEST) {
@@ -73,6 +73,8 @@ export function testConfig(live, copy = TEST) {
     c.name === live.name ? "name" : "",
     c.routes.some((r) => liveHosts.includes(r.pattern)) ? "address" : "",
     c.r2_buckets.some((b) => b && liveBuckets.includes(b.bucket_name)) ? "storage" : "",
+    // (The alerts' database is put in before this is made, the copy's own: alerts-db-config.mjs.)
+    (Array.isArray(c.d1_databases) ? c.d1_databases : []).some((d) => d && d.database_name !== TEST.alerts) ? "alerts' database" : "",
   ].filter(Boolean);
   if (leftover.length) throw new Error("the test copy would share the live Worker's " + leftover.join(", "));
   return c;

@@ -240,6 +240,14 @@ jobs:
         run: |
           out=$(npx --yes wrangler@4.107.0 r2 bucket create "$BUCKET" 2>&1) || true
           echo "$out" | tail -n 3
+      # THE ALERTS' DATABASE (2026-12-27, coder/alerts-db-config.mjs): made the first time, its tables brought up to date, and its binding
+      # put into this run's wrangler.jsonc, which the settings below are made from. A token that may not use D1: a warning, and
+      # the deploy goes on without it.
+      - name: The alerts' database (once; its tables brought up to date)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: if [ "$TARGET" = live ]; then node alerts-db-config.mjs live; else node alerts-db-config.mjs "$COPY"; fi
       # (2026-12-18: the same pinned wrangler the test copies use, run directly, instead of a third-party action that
       # was not pinned to a commit and received every live key. Same order as the action: the keys, then the deploy.)
       - name: "Live: its keys"

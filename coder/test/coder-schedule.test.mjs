@@ -50,7 +50,7 @@ test("the tools: names, Claude Code names, upfront and held back, not from GitHu
 });
 
 test("caps: defaults and the owner's variables", () => {
-  assert.deepEqual(cronLimits({}), { max: 50, minMinutes: 1, runsPerHour: 100, runNowPerHour: 30, accountRunNowPerHour: 100, triggerMinHours: 1, triggerMax: 10, effort: "low" });
+  assert.deepEqual(cronLimits({}), { max: 50, minMinutes: 1, runsPerHour: 100, runNowPerHour: 30, accountRunNowPerHour: 100, triggerMinHours: 1, triggerMax: 50, effort: "low" });
   assert.equal(CRON_DEFAULTS.max, 50);
   const l = cronLimits({ CODER_CRON_MAX: "3", CODER_CRON_RUNS_PER_HOUR: "5", CODER_CRON_MIN_MINUTES: "10", CODER_TRIGGER_MIN_HOURS: "2", CODER_CRON_EFFORT: "medium" });
   assert.deepEqual([l.max, l.runsPerHour, l.minMinutes, l.triggerMinHours, l.effort], [3, 5, 10, 2, "medium"]);
