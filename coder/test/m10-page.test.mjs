@@ -67,42 +67,39 @@ test("M-a-15: the Rewind list says under each message how many files it changed,
   } finally { await browser.close(); }
 });
 
-test("L-ops-20: Disconnect GitHub asks first, says the sign-in stays valid on GitHub, then forgets Coder's copy", { skip: !chromium && "playwright not installed" }, async () => {
+test("L-ops-20: Disconnect GitHub asks first, then forgets Coder's copy", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, st, errors } = await openPage(browser);
     // (WHERE IT IS NOW, 2026-12-04: the Repositories page and its #cdDisconnectGh button were removed when Coder became
     // local only; Disconnect is on the GitHub card of the Connectors page. This test waited for the removed button, and
     // nobody saw it fail because the deploy ran no browser test.)
-    const OFF = '.cx-ghpanel [data-act="ghoff"]';
+    const OFF = '.mcx-m [data-cx="disconnect"]';
     await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-    await page.waitForSelector('[data-row="github"]', { timeout: 10000 });
-    await page.click('[data-row="github"]');
+    await page.waitForSelector('[data-row="github"] .is-ok', { timeout: 10000 });
+    await page.click('[data-row="github"] button');
     await page.waitForSelector(OFF, { timeout: 10000 });
-    assert.match(await page.textContent(".cx-ghpanel"), /Connected with your GitHub sign-in as ana/);
+    assert.match(await page.textContent(".mcx-m"), /Work on your repositories and pull requests in cloud chats\./);
     await page.click(OFF);
-    await page.waitForSelector(".cd-sure:not(.cd-in-page) .cd-sure-box", { timeout: 5000 });
-    const text = await page.textContent(".cd-sure:not(.cd-in-page) .cd-sure-box");
+    await page.waitForSelector('[role="alertdialog"]', { timeout: 5000 });
+    const text = await page.textContent('[role="alertdialog"]');
     assert.match(text, /Disconnect GitHub\?/);
-    // (2026-12-05: the page has no way to connect GitHub again, so the box no longer says "until you connect again".)
-    assert.match(text, /You can connect it again on the Connectors page\./);
-    assert.match(text, /stays valid on GitHub: to cancel it there, remove Coder under GitHub's Settings > Applications > Authorized GitHub Apps/);
+    assert.match(text, /Nothing in your GitHub is deleted\. You can connect it again later\./);
     // Cancel does nothing.
-    await page.click(".cd-sure-no");
+    await page.click('[role="alertdialog"] [data-no]');
     assert.equal(st.posts.length, 0);
     await page.click(OFF);
-    await page.click(".cd-sure-yes");
-    await page.waitForSelector(".cx-ghpanel", { state: "detached", timeout: 10000 });
+    await page.click('[role="alertdialog"] [data-yes]');
+    await page.waitForSelector(".mcx-m", { state: "detached", timeout: 10000 });
     assert.deepEqual(st.posts, ["/api/coder/github/disconnect"]);
     // Coder's copy is forgotten, and the page goes on working: local chats need no GitHub (no Connect screen, the sidebar live).
     // (The sidebar is hidden behind the settings screen since 2026-12-11: it is there and live.)
     await page.waitForSelector("#cdSideNew:not([disabled])", { state: "attached", timeout: 10000 });
     assert.equal(await page.$("#cdConnect"), null);
-    // The Connectors page no longer lists GitHub.
+    // The Connectors page offers to sign in again.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-    await page.waitForSelector(".cx-top", { state: "attached", timeout: 10000 });
-    assert.equal(await page.$('[data-row="github"]'), null);
+    await page.waitForSelector('[data-row="github"] [data-cx="sign"]', { state: "attached", timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

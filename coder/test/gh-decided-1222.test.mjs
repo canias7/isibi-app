@@ -14,7 +14,7 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), { status, head
 test("TF6 the words: the tool's own words and the guide say teammates count and use the owner's Grok", () => {
   assert.equal(FIXES_PER_HOUR, 6);
   assert.match(read("container/coder-toolchoices.mjs"), /Teammates' comments start work on your account too\. At most 6 an hour/);
-  assert.match(read("public/docs.html"), /It answers review comments by you, and by teammates who can push to the project\./);
+  assert.match(read("public/docs.html"), /It answers review comments by you, and by teammates who can push to the repository\./);
 });
 
 test("DP1 a plan with no drafts: a normal one is opened instead and it is told; any other refusal opens nothing", async () => {

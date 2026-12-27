@@ -333,9 +333,11 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Adding one
 
-- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. Each company is one connector: Cloudflare, for example, is its whole account through one server. The one exception is Pipeboard, which has a connector for each of its four ad networks: Meta Ads, Google Ads, Snapchat Ads and TikTok Ads.
+- In the sidebar, Plugins, then Connectors at the top. Yours is one list: GitHub first, then in the desktop app the ones that run on this computer for the chat’s folder (type Local), and your web connectors (type Web, or Custom for one you added by its address). One that came with a plugin says From GitHub; you sign in to it yourself. Discover lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): one list from A to Z, with a search by name or what it does. Each company is one connector: Cloudflare, for example, is its whole account through one server. The one exception is Pipeboard, which has a connector for each of its four ad networks: Meta Ads, Google Ads, Snapchat Ads and TikTok Ads.
 
-- + Add opens a menu: Custom connector takes any MCP server's address on the internet, and Local connector takes a web address or a command run on this computer, and needs a local chat. The name, keys and other choices are under Advanced; left empty, the name comes from the address or the command.
+- + Add opens a menu: Custom connector takes any MCP server's address on the internet, and Local connector takes a web address or a command run on this computer, in the desktop app. On a phone, + Add opens Custom connector at once. Under Advanced, a custom connector has when to sign in, your own OAuth client and scopes; a local one has its name, keys and other choices. Left empty, the name comes from the address or the command.
+
+- Manage opens a connector. Its switch turns it Off and keeps your sign-in and settings; Disconnect removes it, and nothing in the service itself is deleted. Turn off all connectors, over the list, turns them all off for Coder, GitHub too.
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
 
@@ -349,11 +351,13 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### What each tool may do
 
-- A connector's page lists its tools, each set to Always allow, Needs approval or Blocked. Tools that only read start as Always allow, the rest as Needs approval.
+- A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. A group’s menu sets all of its tools at once.
+
+- Ask shows a card in the chat first. In a cloud chat with nobody there, the card waits: nothing is done, and Coder goes on when you answer, even hours later.
 
 - A connector on this computer has Turn off and Turn on on its page too. One shared by the folder's .mcp.json waits for your yes: Use or Don’t use, there or when Coder asks before the chat's first message.
 
-- A Blocked tool is never offered. A tool whose service asks for your OK every time always asks, whatever it's set to.
+- A tool on Never is not offered, and is refused if it is called anyway. A tool whose service asks for your OK every time always asks, whatever it's set to.
 
 ### Sending a file from your computer
 
@@ -375,7 +379,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - When what you ask for needs a service you haven't connected (check my Linear issues, what's in my inbox), Coder can show a Suggested connectors card: the ones in Discover that fit, three at most, each with Connect. For Gmail, Google Calendar, Slack and others with no connector of their own there, that is Zapier. Nothing fits, or it is connected already: no card. Set Suggest connectors to Never on the Permissions page to never see it.
 
-- Needs approval asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one set to Always allow.
+- Ask asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one on Allow.
 
 - A step shows as Used DeepWiki: Read Wiki Structure, with the answer under it.
 
@@ -631,6 +635,10 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 - Your GitHub connection (Plugins, Connectors, GitHub) is for cloud chats. Everything on this part of the page happens there.
 
+- Its page has a switch, Disconnect, and each of its tools on Allow, Ask or Never: pushing the branch, pull requests, comments, Code review, Auto-fix and pulling. They work on the chat's own repository.
+
+- Turned off, your sign-in stays and Coder uses GitHub for nothing: no new chat on a repository, no push, no pull request, no @coder, no fixes. A cloud chat that has its files already goes on with them; its work can be pushed when GitHub is on again.
+
 - A chat on this computer works in a folder. It uses the Git on your computer: ask it to commit or push, and it does so with your own Git sign-in. It asks before it pushes.
 
 - Chats on this computer that began on a GitHub project still open, with their files and commits, and work like any other folder.
@@ -651,7 +659,9 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 - Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. It also fixes a merge conflict. It needs Coder's GitHub app on the repository.
 
-- Each pull request has its own switch, on its line in the chat. You can also ask: "Watch this pull request and fix what fails." To have every pull request of a project looked after, turn it on in Plugins, Connectors, GitHub.
+- Each pull request has its own switch, on its line in the chat. You can also ask: "Watch this pull request and fix what fails." On GitHub's page under Connectors, the tool Auto-fix says what happens when you ask: Allow turns it on at once, Ask shows a card first, Never refuses.
+
+- Coder looks after pull requests its chats opened, or that you ask for. It doesn't start on others by itself.
 
 - For a pull request that is there already, paste its address in a cloud chat and say "auto-fix it". Coder then works on that pull request's branch. If its repository isn't in the chat, it is added. A pull request from a fork, or in a repository you can't push to, can't be auto-fixed.
 
@@ -663,7 +673,7 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 - Coder may answer in a review comment's thread. The answer is posted from your GitHub account, marked as written by Coder.
 
-- It answers review comments by you, and by teammates who can push to the project. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.
+- It answers review comments by you, and by teammates who can push to the repository. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.
 
 - Teammates' comments use your Grok, just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row on the same pull request, Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.
 
@@ -677,9 +687,9 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 ### @coder and code review
 
-- Write @coder and what you want in a comment on a pull request or an issue. Coder works on it in a cloud chat and answers there. It must be you, or someone who can push to the project.
+- Write @coder and what you want in a comment on a pull request or an issue. Coder works on it in a cloud chat and answers there. It must be you, or someone who can push to the repository.
 
-- @coder review asks for a review of a pull request. With Code review on for a project (Plugins, Connectors, GitHub), each pull request is reviewed when it is opened and when it changes. Coder leaves comments; it never approves or blocks one.
+- @coder review asks for a review of a pull request. Coder reviews one when you ask, not by itself. It leaves comments; it never approves or blocks one.
 
 - In a cloud chat, "Review pull request 12" reviews that one.
 
@@ -1003,7 +1013,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Private chats are for local chats only.
 
-- Coder’s connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.
+- Coder’s connectors are one list for your account, used by local and cloud chats alike; GitHub is for cloud chats. Connectors that run on your own computer work in local chats only.
 
 ## Keeping chats
 

@@ -22,6 +22,7 @@ import { toolsFor } from "../src/coder-mcp.mjs";
 import { runCoder, connectorTools, connectorPictures } from "../container/coder-agent.mjs";
 
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+const LIST = readFileSync(new URL("../public/coder-connectors.js", import.meta.url), "utf8");
 const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
 
 /** A fake streamable-HTTP MCP server: `tools`, and `onList(n)` to answer the n-th tools/list differently. */
@@ -63,8 +64,8 @@ test("CX1 the runner pipes a command connector's error output, and the failure u
   assert.match(server, /detached: true, stdio: \["pipe", "pipe", "pipe"\] \};/);
   // The page: the reason, then what it printed in its own box; the label's tooltip has its last lines.
   assert.match(PAGE, /const mcpWhyHTML = \(why, cls\) =>/);
-  assert.match(PAGE, /data-tip="' \+ esc\(mcpWhyTitle\(x\.why\)\) \+ '">Not working<\/span>/);
-  assert.match(PAGE, /\(x\.why && x\.status !== 'connected' \? mcpWhyHTML\(x\.why, 'cx-warnbox'\) : ''\)/);
+  assert.match(LIST, /'Not working', lm\.whyTitle\(x\.why\)\]/);
+  assert.match(LIST, /\(x\.why && x\.status !== 'connected' \? lm\.whyHTML\(x\.why, 'cx-warnbox'\) : ''\)/);
   assert.match(PAGE, /\(x\.why && x\.status !== 'connected' \? mcpWhyHTML\(x\.why, 'cd-mcp-why'\) : ''\)/);
   assert.match(CSS, /\.cx-printed \{[^}]*max-height: 220px;[^}]*white-space: pre-wrap;/);
 });
@@ -85,11 +86,9 @@ test("CX1 a real command connector that fails: /mcp's status says what it printe
 });
 
 // ── CX2 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-test("CX2 the Connectors page says 'Connected, tools didn’t load' with Reconnect, where it said Running", () => {
-  assert.match(PAGE, /if \(x\.status === 'connected' && x\.toolsFailed\) return '<span class="pgx-st pgx-warn" data-tip="' \+ esc\(String\(x\.toolsFailed\)\.slice\(0, 600\)\) \+ '">Connected, tools didn’t load<\/span><button type="button" class="cx-btn" data-act="lreconnect"/);
-  assert.match(PAGE, /<b>Connected, but its tools didn’t load\.<\/b> /);
-  // The longer words wrap inside the 250px Status column, so Reconnect stays inside the table (seen in the screenshot).
-  assert.match(CSS, /#gfApp \.cx-one \.cx-scol \.pgx-st \{ min-width: 0; line-height: 1\.3; white-space: normal;/);
+test("CX2 the Connectors page says 'Tools didn’t load' with Reconnect, not Connected", () => {
+  assert.match(LIST, /if \(at === 'connected' && x\.toolsFailed\) return \[\['warn', 'Tools didn’t load', 'Connected, but its tools didn’t load\. ' \+ String\(x\.toolsFailed\)\.slice\(0, 600\)\], btn\('reconnect', x, 'Reconnect'\)\];/);
+  assert.match(LIST, /<b>Connected, but its tools didn’t load\.<\/b> /);
 });
 
 test("CX2 tools/list is retried up to three times after a transient error (a 5xx, a dropped connection), never after a 4xx or a timeout", async () => {

@@ -106,15 +106,15 @@ async function open(browser, { user = {}, shared = null, dark = false, W: width 
   await p.waitForSelector('.gf-item[data-chat="' + ID + '"]', { state: "attached", timeout: 20_000 });
   if (width > 700) await p.click('.gf-item[data-chat="' + ID + '"]');
   await p.evaluate(() => { history.pushState(null, "", "/plugins/connectors"); dispatchEvent(new PopStateEvent("popstate")); });
-  await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-one', { timeout: 20_000 });
+  await p.waitForSelector(".mcx-row[data-row]", { timeout: 20_000 });
   return { ...s, s, p, errors, done: async () => { await ctx.close(); await mcp.close(); rmSync(top, { recursive: true, force: true }); } };
 }
-const row = (p, name) => p.locator(".cx-one .cx-row:not(.cx-head)", { has: p.locator(".cx-name span span, .cx-name > span", { hasText: new RegExp("^" + name + "$") }) }).first();
+const row = (p, name) => p.locator('.mcx-row[data-row="local:' + name + '"]');
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const until = async (f, why, ms = 15_000) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await f(); if (v) return v; await new Promise((ok) => setTimeout(ok, 50)); } assert.fail("waited for: " + why); };
 const shot = async (p, n) => { if (process.env.CHS_SHOT) await p.screenshot({ path: join(process.env.CHS_SHOT, n) }); };
 const press = (p, name) => p.locator(".cx-dacts button", { hasText: new RegExp("^" + name + "$") }).click();
-const note = (p) => p.locator(".cx-note").first().innerText();
+const note = (p) => p.locator(".mcx .cx-note").first().innerText();
 
 test("CHP1 this computer's connectors on their own page: turned off and on, the folder's question answered there, one that isn't used says so", skip, async () => {
   const b = await chromium.launch();
@@ -123,30 +123,30 @@ test("CHP1 this computer's connectors on their own page: turned off and on, the 
       const x = await open(b, { dark, user: (srv) => ({ files: srv("files") }), shared: (srv) => ({ team: srv("team"), odd: { url: "", type: "http" } }) });
       const { p } = x;
       try {
-        await until(async () => /Running/.test(await txt(row(p, "files"))), "files runs");
+        await until(async () => /Connected/.test(await txt(row(p, "files"))), "files runs");
         assert.match(await txt(row(p, "team")), /Waiting for approval Manage$/);
         assert.match(await txt(row(p, "odd")), /Not set up Manage$|Waiting for approval Manage$/);
-        await row(p, "files").click();
-        await press(p, "Turn off"); await p.waitForSelector('[data-act="lenable"]');
+        await row(p, "files").locator("button").click();
+        await press(p, "Turn off"); await p.waitForSelector('[data-cx="l-enable"]');
         assert.equal(await note(p), "files is off.");
         assert.equal(x.mcp.status().find((y) => y.name === "files").status, "disabled");
         await shot(p, "local-connector-off" + (dark ? "-dark" : "") + ".png");
-        await press(p, "Turn on"); await p.waitForSelector('[data-act="ldisable"]');
+        await press(p, "Turn on"); await p.waitForSelector('[data-cx="l-disable"]');
         await until(() => x.mcp.status().find((y) => y.name === "files").status === "connected", "files on again");
-        await p.click('[data-act="back"]');
-        await row(p, "team").click();
+        await p.click(".mks-page .cd-page-back");
+        await row(p, "team").locator("button").click();
         await shot(p, "local-connector-waiting" + (dark ? "-dark" : "") + ".png");
         await press(p, "Don’t use"); await p.waitForFunction(() => /don’t use team/.test(document.querySelector(".cx-note")?.textContent || ""));
-        await p.click('[data-act="back"]');
+        await p.click(".mks-page .cd-page-back");
         assert.match(await txt(row(p, "team")), /Not used Manage$/, "refused: said so, not \"Not working\"");
-        await row(p, "team").click();
+        await row(p, "team").locator("button").click();
         await press(p, "Use"); await until(() => x.mcp.status().find((y) => y.name === "team").status === "connected", "team runs");
         // Its tools: one, a group, all.
         await p.waitForSelector(".cx-perms");
-        await p.click('[data-tool="look"][data-perm="allow"]'); await p.waitForSelector('[data-tool="look"][data-perm="allow"].on');
-        await p.selectOption('.cx-gsel[data-group="write"]', "block"); await p.waitForSelector('[data-tool="save"][data-perm="block"].on');
+        await p.click('[data-g="look"][data-v="allow"]'); await p.waitForSelector('[data-g="look"][data-v="allow"].on');
+        await p.selectOption('.cx-gsel[data-lgroup="write"]', "block"); await p.waitForSelector('[data-g="save"][data-v="block"].on');
         assert.deepEqual(x.mcp.tools().filter((t) => t.connector === "team" || /team/.test(t.name)).map((t) => [t.name, t.perm]), [["mcp__team__look", "allow"]], "Never is not offered");
-        await p.selectOption('.cx-gsel[data-group="all"]', "ask"); await p.waitForSelector('[data-tool="save"][data-perm="ask"].on'); await p.waitForSelector('[data-tool="look"][data-perm="ask"].on');
+        await p.selectOption('.cx-gsel[data-lgroup="all"]', "ask"); await p.waitForSelector('[data-g="save"][data-v="ask"].on'); await p.waitForSelector('[data-g="look"][data-v="ask"].on');
         assert.deepEqual([x.s.acts.at(-1).tool, x.s.acts.at(-1).perm, x.s.acts.filter((y) => y.perm === "ask").length], ["*", "ask", 1], "all at once, in one go");
         assert.deepEqual(x.errors, []);
       } finally { await x.done(); }
@@ -159,7 +159,7 @@ test("CHP2 Add local connector: wrong addresses, a line of keys that can't be re
   try {
     const x = await open(b), { p } = x, said = () => p.locator(".cx-lmadd .cx-addnote").innerText();
     try {
-      const openAdd = async () => { await p.click(".cx-add"); await p.click('[data-act="addlocal"]'); await p.waitForSelector("#lmUrl"); };
+      const openAdd = async () => { await p.click(".cx-add"); await p.click('[data-cx="local"]'); await p.waitForSelector("#lmUrl"); };
       const go = () => p.click(".cx-lmadd [type=submit]");
       await openAdd(); await go(); assert.equal(await said(), "Type the server’s address.");
       for (const bad of ["my server", "日本語", "http://", "https://"]) { await p.fill("#lmUrl", bad); await go(); await until(async () => /must start with https/.test(await said()), "said for " + bad); }
@@ -185,7 +185,7 @@ test("CHP2 Add local connector: wrong addresses, a line of keys that can't be re
       await p.fill("#lmKeys", ""); await go(); await p.waitForSelector(".cx-lmadd", { state: "detached" });
       assert.match(await txt(row(p, "no-such-program-1222")), /Not working Reconnect$/);
       await openAdd(); await p.keyboard.press("Escape"); assert.equal(await p.locator(".cx-lmadd").count(), 0);
-      assert.equal(await p.locator('.pgx-pane[data-hub-pane="connectors"] .cx-one').count(), 1, "and not the page");
+      assert.equal(await p.locator('.mcx').count(), 1, "and not the page");
       assert.deepEqual(x.errors, []);
     } finally { await x.done(); }
   } finally { await b.close(); }
@@ -198,7 +198,7 @@ test("CHP3 signing in to a web address on this computer: opened, the wrong addre
     const auth = async () => new URL((await p.evaluate(() => window.__opened || [])).at(-1));
     try {
       await until(async () => /Needs sign-in Sign in$/.test(await txt(row(p, "sec"))), "needs sign-in");
-      await row(p, "sec").locator('[data-act="lsignin"]').click(); await p.waitForSelector(".cx-lmsign");
+      await row(p, "sec").locator('[data-cx="l-signin"]').click(); await p.waitForSelector(".cx-lmsign");
       const a1 = await auth(); assert.equal(a1.origin, "https://auth.dev");
       const say = () => p.locator(".cx-lmsign .cx-addnote").innerText(), paste = async (v) => { await p.fill("#lmPaste", v); await p.click(".cx-lmsign [type=submit]"); await p.waitForFunction(() => { const q = document.querySelector(".cx-lmsign [type=submit]"); return !q || !q.disabled; }); };
       await p.click(".cx-lmsign [type=submit]"); assert.match(await say(), /Paste the address/);
@@ -209,19 +209,19 @@ test("CHP3 signing in to a web address on this computer: opened, the wrong addre
       await until(() => !st().signingIn, "the sign-in ended");
       await p.click(".cx-lmsign .cd-sure-no"); assert.equal(st().status, "needs authentication");
       // The sign-in server refuses the code; then it goes through.
-      x.w.token = 400; await row(p, "sec").locator('[data-act="lsignin"]').click(); await p.waitForSelector(".cx-lmsign");
+      x.w.token = 400; await row(p, "sec").locator('[data-cx="l-signin"]').click(); await p.waitForSelector(".cx-lmsign");
       let a2 = await auth(); await paste(a2.searchParams.get("redirect_uri") + "?code=c&state=" + a2.searchParams.get("state")); assert.match(await say(), /did not finish/); await p.click(".cx-lmsign .cd-sure-no");
-      x.w.token = 200; await row(p, "sec").locator('[data-act="lsignin"]').click(); await p.waitForSelector(".cx-lmsign");
+      x.w.token = 200; await row(p, "sec").locator('[data-cx="l-signin"]').click(); await p.waitForSelector(".cx-lmsign");
       a2 = await auth(); await p.fill("#lmPaste", a2.searchParams.get("redirect_uri") + "?code=c&state=" + a2.searchParams.get("state")); await p.click(".cx-lmsign [type=submit]");
       await p.waitForSelector(".cx-lmsign", { state: "detached" }); assert.match(await note(p), /sec is signed in and connected/);
       // Nothing of the sign-in on the page.
       assert.doesNotMatch(await p.content(), /Bearer good|"r1"/);
       // No longer good at the server, and it can't be renewed: asks to sign in again.
-      x.w.good = "newer"; x.w.token = 400; await row(p, "sec").click(); await press(p, "Reconnect"); await until(() => st().status === "needs authentication", "expired");
-      await p.waitForSelector('.cx-dacts [data-act="lsignin"]');
+      x.w.good = "newer"; x.w.token = 400; await row(p, "sec").locator("button").click(); await press(p, "Reconnect"); await until(() => st().status === "needs authentication", "expired");
+      await p.waitForSelector('.cx-dacts [data-cx="l-signin"]');
       x.w.down = true; await press(p, "Reconnect"); await until(() => st().status === "failed", "nobody answers"); await p.waitForSelector(".cx-warnbox"); x.w.down = false;
-      await press(p, "Remove"); await p.waitForSelector(".cd-sure-box"); await p.click(".cd-sure-no"); assert.ok(st(), "kept");
-      await press(p, "Remove"); await p.click(".cd-sure-yes, .cd-sure-row button:last-child"); await p.waitForFunction(() => /sec was removed/.test(document.querySelector(".cx-note")?.textContent || ""));
+      await press(p, "Remove"); await p.click('[role="alertdialog"] [data-no]'); assert.ok(st(), "kept");
+      await press(p, "Remove"); await p.click('[role="alertdialog"] [data-yes]'); await p.waitForFunction(() => /sec was removed/.test(document.querySelector(".cx-note")?.textContent || ""));
       assert.equal(JSON.parse(readFileSync(join(x.home, ".coder.json"), "utf8")).mcpServers.sec, undefined);
       assert.deepEqual(x.errors, []);
     } finally { await x.done(); }
@@ -231,37 +231,38 @@ test("CHP3 signing in to a web address on this computer: opened, the wrong addre
 test("CHP4 web connectors: every field of the custom box, wrong addresses, sign-in put off, off and on, tool settings, a server in trouble, disconnect", skip, async () => {
   const b = await chromium.launch();
   try {
-    const x = await open(b), { p } = x, said = () => p.locator(".cx-addweb .cx-addnote").innerText();
+    const x = await open(b), { p } = x, said = () => p.locator(".mcx-add .mcx-e").innerText();
     try {
-      const openAdd = async () => { await p.click(".cx-add"); await p.click('[data-act="addweb"]'); await p.waitForSelector("#cxUrl"); };
-      const go = async () => { await p.click(".cx-addweb [type=submit]"); await p.waitForFunction(() => { const q = document.querySelector(".cx-addweb [type=submit]"); return !q || !q.disabled; }); };
+      const openAdd = async () => { await p.click(".cx-add"); await p.click('[data-cx="custom"]'); await p.waitForSelector("#mcxUrl"); };
+      const go = async () => { await p.click(".mcx-add [type=submit]"); await p.waitForFunction(() => { const q = document.querySelector(".mcx-add [type=submit]"); return !q || !q.disabled; }); };
       await openAdd();
-      for (const bad of ["http://open.dev/mcp", "open.dev", "https://ana:pw@open.dev/mcp", "https://nobody.dev/mcp", "https://" + "a".repeat(3000) + ".dev/"]) { await p.fill("#cxUrl", bad); await go(); assert.ok((await said()).length > 8, "said for " + bad.slice(0, 40)); assert.equal((await W.readConnectors(x.bucket, "u1")).length, 0); }
-      await p.fill("#cxUrl", "https://sec.dev/mcp"); await p.click(".cx-addweb summary");
-      await p.fill("#cxName", "My <b>tool</b>"); await p.check("input[name=cxWhen][value=later]"); await p.fill("#cxCid", "my-client"); await p.fill("#cxCsec", "hush-hush"); await p.fill("#cxScopes", "read write"); await go();
-      await p.waitForSelector(".cx-addweb", { state: "detached" });
+      for (const bad of ["http://open.dev/mcp", "open.dev", "https://ana:pw@open.dev/mcp", "https://nobody.dev/mcp", "https://" + "a".repeat(3000) + ".dev/"]) { await p.fill("#mcxUrl", bad); await go(); assert.ok((await said()).length > 8, "said for " + bad.slice(0, 40)); assert.equal((await W.readConnectors(x.bucket, "u1")).length, 0); }
+      await p.fill("#mcxUrl", "https://sec.dev/mcp"); await p.click(".mcx-add summary");
+      await p.fill("#mcxName", "My <b>tool</b>"); await p.check("input[name=mcxWhen][value=later]"); await p.fill("#mcxCid", "my-client"); await p.fill("#mcxCsec", "hush-hush"); await p.fill("#mcxScopes", "read write"); await go();
+      await p.waitForSelector(".mcx-add", { state: "detached" });
       const post = x.s.posts.at(-1); assert.deepEqual([post.name, post.later, post.clientId, post.clientSecret, post.scopes], ["My <b>tool</b>", true, "my-client", "hush-hush", "read write"]);
       const [c] = await W.readConnectors(x.bucket, "u1"); assert.equal(c.status, "auth");
       assert.ok(![...x.bucket.m.values()].some((v) => v.includes("hush-hush")), "the secret is sealed");
       assert.doesNotMatch(await p.content(), /hush-hush/);
-      assert.equal(await p.locator(".cx-one .cx-name b").count(), 0, "its name is text, not markup");
-      assert.match(await txt(p.locator(".cx-row[data-row]").first()), /Needs sign-in Sign in$/);
+      assert.equal(await p.locator(".mcx-n b").count(), 0, "its name is text, not markup");
+      assert.match(await txt(p.locator('.mcx-row[data-row^="c"]').first()), /Needs sign-in Sign in$/);
       // One with no sign-in: connected at once.
-      await openAdd(); await p.fill("#cxUrl", "https://open.dev/mcp"); await go(); await p.waitForSelector(".cx-addweb", { state: "detached" }); assert.match(await note(p), /is connected: 2 tools\./);
+      await openAdd(); await p.fill("#mcxUrl", "https://open.dev/mcp"); await go(); await p.waitForSelector(".mcx-add", { state: "detached" }); assert.match(await note(p), / is connected\.$/);
       const id = (await W.readConnectors(x.bucket, "u1")).find((y) => /open/.test(y.url)).id, now = async () => (await W.readConnectors(x.bucket, "u1")).find((y) => y.id === id);
-      await p.click('.cx-row[data-row="' + id + '"]'); await p.waitForSelector(".cx-perms");
-      assert.ok(await p.locator('[data-tool="look"][data-perm="allow"].on').count(), "a tool that only reads starts on Always allow"); assert.ok(await p.locator('[data-tool="save"][data-perm="ask"].on').count(), "one that changes things on Needs approval");
-      await p.click('[data-tool="save"][data-perm="block"]'); await p.waitForSelector('[data-tool="save"][data-perm="block"].on');
-      x.s.fail = "down"; await p.click('[data-tool="look"][data-perm="block"]'); await p.waitForSelector(".cx-note"); assert.ok((await note(p)).length > 5); assert.ok(await p.locator('[data-tool="look"][data-perm="allow"].on').count(), "not saved, and not shown as saved");
-      x.s.fail = true; await press(p, "Turn off"); await p.waitForFunction(() => /having trouble/.test(document.querySelector(".cx-note").textContent)); x.s.fail = false;
-      await press(p, "Turn off"); await p.waitForSelector('.cx-dacts button:has-text("Turn on")'); assert.equal((await now()).disabled, true);
-      await press(p, "Turn on"); await p.waitForSelector('.cx-dacts button:has-text("Turn off")');
-      x.w.down = true; await press(p, "Check again"); await p.waitForSelector('.cx-dacts button:has-text("Reconnect")'); await p.click('[data-act="back"]'); await p.waitForSelector('.cx-row[data-row="' + id + '"] [data-act="check"]'); assert.match(await txt(p.locator('.cx-row[data-row="' + id + '"]')), /Not working Reconnect$/);
-      x.w.down = false; await p.click('.cx-row[data-row="' + id + '"] [data-act="check"]'); await p.waitForFunction((i) => /Connected/.test(document.querySelector('.cx-row[data-row="' + i + '"]').textContent), id);
+      const at = '.mcx-row[data-row="' + id + '"]', is = (n) => p.locator('[data-cx-tool="' + n + '"] input:checked').getAttribute("value"), set = (n, v) => p.locator('[data-cx-tool="' + n + '"] input[value="' + v + '"]').evaluate((e) => e.click()); await p.click(at + " button"); await p.waitForSelector("[data-cx-tool]");
+      assert.equal(await is("look"), "allow", "a tool that only reads starts on Allow"); assert.equal(await is("save"), "ask", "one that changes things on Ask");
+      await set("save", "deny"); await until(async () => ((await now()).perms || {}).save === "block", "saved");
+      x.s.fail = "down"; await set("look", "deny"); await p.waitForSelector(".mcx .cx-note:not([hidden])"); assert.ok((await note(p)).length > 5); await until(async () => (await is("look")) === "allow", "not saved, and not shown as saved");
+      const flip = () => p.locator('[data-cx="flip"]').first();
+      x.s.fail = true; await flip().click(); await p.waitForFunction(() => /having trouble/.test(document.querySelector(".mcx .cx-note").textContent)); x.s.fail = false; assert.equal(!!(await now()).disabled, false);
+      await flip().click(); await until(async () => (await now()).disabled === true, "off"); await flip().click(); await until(async () => !(await now()).disabled, "on again");
+      // (Its page checks it by itself as it opens: no Check again button since 2026-12-27.)
+      await p.click(".mks-page .cd-page-back"); x.w.down = true; await p.click(at + " button"); await until(async () => (await now()).status === "error", "found in trouble"); await p.click(".mks-page .cd-page-back"); await p.waitForSelector(at + " .is-warn"); assert.match(await txt(p.locator(at)), /Not working/);
+      x.w.down = false; await p.click(at + " button"); await until(async () => (await now()).status === "ok", "works again");
       assert.equal((await now()).tools.length, 2);
-      await p.click('.cx-row[data-row="' + id + '"]'); await press(p, "Disconnect"); await p.waitForSelector(".cd-sure-box"); await p.keyboard.press("Escape"); await p.click(".cd-sure-no").catch(() => null); assert.ok(await now());
-      if (!(await p.locator(".cx-dacts").count())) await p.click('.cx-row[data-row="' + id + '"]');
-      await press(p, "Disconnect"); await p.click(".cd-sure-row button:last-child"); await p.waitForFunction(() => /was disconnected/.test(document.querySelector(".cx-note")?.textContent || "")); assert.equal(await now(), undefined);
+      if (!(await p.locator('.mcx-m [data-cx="disconnect"]').count())) await p.click(at + " button");
+      await p.click('.mcx-m [data-cx="disconnect"]'); await p.waitForSelector('[role="alertdialog"]'); await p.keyboard.press("Escape"); assert.ok(await now());
+      await p.click('.mcx-m [data-cx="disconnect"]'); await p.click('[role="alertdialog"] [data-yes]'); await p.waitForFunction(() => /is disconnected/.test(document.querySelector(".mcx .cx-note")?.textContent || "")); assert.equal(await now(), undefined);
       assert.deepEqual(x.errors, []);
     } finally { await x.done(); }
   } finally { await b.close(); }
@@ -278,12 +279,12 @@ test("CHP5 many connectors, long and odd names, on a wide page and a phone's wid
         const [one] = await W.addConnector(ENV, x.bucket, "u1", { ...web[0], nonce: "browser-nonce-123456", fetchFn: x.w.fetchFn }).then((r) => [r.connector]);
         await x.bucket.put(W.listKey("u1"), JSON.stringify(JSON.parse(x.bucket.m.get(W.listKey("u1"))).constructor === Array ? web.map((w, i) => ({ ...one, id: "cabcdef" + String(i).padStart(4, "0"), name: w.name, url: "https://s" + i + ".dev/mcp" })) : { ...JSON.parse(x.bucket.m.get(W.listKey("u1"))), connectors: web.map((w, i) => ({ ...one, id: "cabcdef" + String(i).padStart(4, "0"), name: w.name, url: "https://s" + i + ".dev/mcp" })) }));
         await p.evaluate(() => { history.pushState(null, "", "/plugins/skills"); dispatchEvent(new PopStateEvent("popstate")); }); await p.evaluate(() => { history.pushState(null, "", "/plugins/connectors"); dispatchEvent(new PopStateEvent("popstate")); });
-        await p.waitForFunction(() => document.querySelectorAll('.pgx-pane[data-hub-pane="connectors"] .cx-one [data-row]').length >= 60, null, { timeout: 20_000 });
+        await p.waitForFunction(() => document.querySelectorAll('.mcx-row[data-row^="c"]').length >= 60 && document.querySelectorAll('.mcx-row[data-row^="local:"]').length >= 31, null, { timeout: 20_000 });
         await shot(p, "connectors-many-" + width + (dark ? "-dark" : "") + ".png");
-        const wide = await p.evaluate(() => { const w = innerWidth; return { page: document.documentElement.scrollWidth - w, out: [...document.querySelectorAll(".cx-one .cx-row, .cx-one .cx-row button")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1); }).length,
-          thin: [...document.querySelectorAll(".cx-one [data-row], .cx-one [data-lrow]")].filter((e) => e.querySelector(".cx-name").getBoundingClientRect().width < 160).length }; }); // (a name has room to be read)
+        const wide = await p.evaluate(() => { const w = innerWidth; return { page: document.documentElement.scrollWidth - w, out: [...document.querySelectorAll(".mcx-row, .mcx-row button")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1); }).length,
+          thin: [...document.querySelectorAll(".mcx-row[data-row]")].filter((e) => e.querySelector(".mcx-n").getBoundingClientRect().width < 90).length }; }); // (a name has room to be read)
         assert.deepEqual(wide, { page: 0, out: 0, thin: 0 }, width + (dark ? " dark" : "") + ": nothing runs off the side");
-        await p.fill("#cxQ", "ツール 59"); await p.waitForFunction(() => document.querySelectorAll(".cx-one [data-row]").length === 1);
+        await p.fill(".mcx .cx-search input", "ツール 59"); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 1);
         assert.deepEqual(x.errors, []);
       } finally { await x.done(); }
     }

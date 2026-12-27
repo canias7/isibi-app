@@ -3565,6 +3565,11 @@ the machine's calls go by whose chat the pass is for. A connector of the other s
 - Mates never ask for a client ID or a secret: a server that gives no codes itself is refused (`CANT_LINK` in `src/mate-connectors.mjs`) and
   leaves nothing behind.
 
+**The page** (2026-12-27): one for both, `public/mate-connectors.js`; what only Coder has is `public/coder-connectors.js`, given to it as `side`:
+GitHub's row (its calls are `/github/state`, `/github/disconnect` and `/tool-choices`), the connectors on this computer with their own page, the
+secret keys' switch and Advanced in Add custom connector. With no `side` it is the Mates' page. Tests: `test/coder-connectors-page-1227.test.mjs`,
+`test/connlist-1214.test.mjs` (the desktop app's part).
+
 Tests: `test/connector-sides-1226.test.mjs`, `test/mate-connectors-page-1226.test.mjs`, `desktop/test/connector-back-1226.test.mjs`.
 
 **A custom connector's logo** (2026-12-26; `src/connector-logo.mjs`, `lookLogo` in `src/coder-mcp.mjs`): a connector that is not in the
@@ -4596,22 +4601,31 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   repeated webhook nor a repeated start runs anything twice. An account's chats run at most as many at once as its cap allows, jobs included.
 - **Whose words count.** The account's own GitHub login, or somebody GitHub says can push to the repository (`canPush`, asked each time). A
   stranger's, a bot's and Coder's own words start nothing and never reach the AI.
-- **Auto-fix**: a failed check, a review comment or a merge conflict on a watched pull request is fixed in the chat that has its branch; with a
-  repository's switch on, any pull request there, in a new chat when none has it. At most 6 an hour on one pull request, 20 an hour in all,
+- **Auto-fix**: a failed check, a review comment or a merge conflict on a watched pull request is fixed in the chat that has its branch. At most 6 an hour on one pull request, 20 an hour in all,
   and 3 in a row on one pull request until somebody writes in the chat. Each pull request of a chat with several repositories has its own.
-- **`@coder`** in a comment, a review or a new issue; **`@coder review`** and the repository's Code review switch: the review is a cloud chat,
+- **`@coder`** in a comment, a review or a new issue; **`@coder review`**: the review is a cloud chat,
   posted by the App as comments with a neutral check, never an approval or a block.
 - **A review that could not start** (GitHub or the machine away, too many this hour) is tried again after 5, 15, 30, 60 and 120 minutes
   (`reviewsAgain`, `coder/github-reviews-again/`), and by the next news of the same commit.
 - **Cloud tasks** (`coder-schedules.mjs`): on a clock (cron, or once), on GitHub events, from a web address with a token, and Run now.
 - **On the page**: the Schedule page's cloud list and form (`showOldSchedule`; in the desktop app "Where it runs" picks This computer or Cloud),
-  the two switches per repository under Connectors, GitHub, and one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
+  and one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
   then the pull request, its state and checks, and the Auto-fix switch.
 - **The tools**: `review` takes a pull request's number or address, and `pull` works.
+- **The switches for each repository rest** (2026-12-27: Code review and Auto-fix are ordinary tools of the chat's own repository). `REPO_SWITCHES` in
+  `src/coder-ghcloud.mjs` is `false`: no pull request is reviewed or fixed because of one, a chat such a switch opened is watched only once
+  somebody turns Auto-fix on in it, and setting one answers 410. The code and what people had chosen are kept; `true` brings them back.
+- **GitHub's On and Off** (2026-12-27; `src/coder-ghgate.mjs`, `githubOffNow` in `src/coder-github.mjs`): `off` in `coder/<uid>/github.json`, set by
+  `POST /github/state`; the sign-in stays. Coder's "Turn off all connectors" counts too. Off: `userToken` gives none (reason `off`), so no tool, no
+  git pass, no repository opened, no `@coder`, task or fix; the machine is offered none of the GitHub tools, and the Worker refuses each of them.
+  The person's own views and presses in a chat (its files, its pull request's line) still work. A tool on **Never** is refused by the
+  Worker as well as left out: also for `git` and `gh` typed as commands, and for the push at the end of a turn.
+- **Ask with nobody there**: the card waits in the chat, the job is put aside after 5 minutes (`PARK_MS`) with its work saved, and an answer goes
+  on from there. In a job GitHub started nothing can be asked, so a tool on Ask is not offered.
 - Unattended jobs keep the rules of unattended work: what would ask is refused or waits, and nothing is newly allowed.
 
 Tests: `test/gh-cloud-1224.test.mjs`, `test/gh-cloud-tools-1224.test.mjs`, `test/sched-cloud-1224.test.mjs`,
-`test/gh-cloud-page-1224.test.mjs`.
+`test/gh-cloud-page-1224.test.mjs`, `test/gh-off-1227.test.mjs`.
 
 ## A cloud chat's terminal, app preview and Continue in cloud (2026-12-25)
 

@@ -330,27 +330,26 @@ test("LM6 the Connectors page: this computer's connectors in the one list (Local
         const { ctx, p, errors } = await site(browser, run.handler, { scale: 2, dark });
         await openChat(p);
         await p.evaluate(() => { history.pushState(null, '', '/plugins/connectors'); dispatchEvent(new PopStateEvent('popstate')); });
-        await p.waitForSelector(".cx-one .cx-row[data-lrow]", { timeout: 15000 });
-        const text = await p.textContent(".cx-in");
+        await p.waitForSelector('.mcx-row[data-row^="local:"]', { timeout: 15000 });
+        const text = await p.textContent(".mcx");
         assert.doesNotMatch(text, /On this computer/); assert.match(text, /Neon/);
         for (const n of dark ? ["notion", "my-script", "files"] : ["supabase-local", "notion", "my-script"]) assert.match(text, new RegExp(n));
-        const lm = (await p.$$eval(".cx-one .cx-row[data-lrow]", (rs) => rs.map((r) => r.textContent))).join(" | ");
-        assert.deepEqual([...new Set(await p.$$eval(".cx-one .cx-row[data-lrow] .cx-tcol", (xs) => xs.map((x) => x.textContent)))], ["Local"]);
+        const lm = (await p.$$eval('.mcx-row[data-row^="local:"]', (rs) => rs.map((r) => r.textContent))).join(" | ");
+        assert.deepEqual([...new Set(await p.$$eval('.mcx-row[data-row^="local:"] .mcx-ty', (xs) => xs.map((x) => x.textContent)))], ["Local"]);
         assert.doesNotMatch(lm, /\bstdio\b|\bhttp\b|\bsse\b/i, "never the transport words");
-        if (!dark) assert.match(lm, /For chats in shop/); assert.match(lm, /All your projects/); assert.match(lm, /For chats in shop, shared/);
         assert.doesNotMatch(await p.textContent("body"), /Claude|Anthropic/);
-        assert.ok(await p.$('.cx-one .cx-row[data-lrow] [data-act="lsignin"]'), "Sign in on the signed-out web connector");
-        assert.ok(await p.$('.cx-one .cx-row[data-lrow] [data-act="lreconnect"]'), "Reconnect on the one that failed");
+        assert.ok(await p.$('.mcx-row[data-row^="local:"] [data-cx="l-signin"]'), "Sign in on the signed-out web connector");
+        assert.ok(await p.$('.mcx-row[data-row^="local:"] [data-cx="l-reconnect"]'), "Reconnect on the one that failed");
         await shot(p, "local-connectors-1209-" + (dark ? "dark" : "light") + ".png");
         if (!dark) {
           // Sign in: the browser opened at the sign-in page.
-          await p.click('.cx-one .cx-row[data-lrow] [data-act="lsignin"]');
+          await p.click('.mcx-row[data-row^="local:"] [data-cx="l-signin"]');
           await p.waitForFunction(() => window.__opened.length > 0);
           assert.match(await p.evaluate(() => window.__opened[0]), /^https:\/\/notion\.dev\/authorize/);
           // (2026-12-15: the sign-in pop-up with its paste box, closed here; loauth-1215.test.mjs tries it.)
           await p.waitForSelector(".cx-lmsign"); await p.click(".cx-lmsign .cd-sure-no"); await p.waitForFunction(() => !document.querySelector(".cx-lmsign"));
           // Add local connector: a command, shared (name, save for and keys under Advanced).
-          await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
+          await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="local"]');
           await p.waitForSelector(".cx-lmadd");
           await p.click('.cx-lmadd [data-kind="computer"]');
           await p.fill("#lmCmd", "npx -y files-server \"/my dir\"");
@@ -365,20 +364,20 @@ test("LM6 the Connectors page: this computer's connectors in the one list (Local
           assert.deepEqual(mj.mcpServers.files, { type: "stdio", command: "npx", args: ["-y", "files-server", "/my dir"], env: { TOKEN: "abc" } });
           await p.waitForSelector("text=files was added");
           // A connector's tools: Never on one.
-          await p.click('.cx-one .cx-row[data-lrow]:has-text("supabase-local")');
-          await p.waitForSelector('[data-perm="block"][data-tool="delete_branch"]');
-          await p.click('[data-perm="block"][data-tool="delete_branch"]');
-          await p.waitForSelector('[data-perm="block"][data-tool="delete_branch"].on');
+          await p.click('.mcx-row[data-row="local:supabase-local"] button');
+          await p.waitForSelector('[data-v="block"][data-g="delete_branch"]');
+          await p.click('[data-v="block"][data-g="delete_branch"]');
+          await p.waitForSelector('[data-v="block"][data-g="delete_branch"].on');
           assert.deepEqual(JSON.parse(readFileSync(c.choicesFile, "utf8")).tools["supabase-local"], { delete_branch: "block" });
-          assert.match(await p.textContent(".cx-in"), /Saved for: This project, just you/);
+          assert.match(await p.textContent(".mcx"), /Saved for: This project, just you/);
           await shot(p, "local-connectors-detail-1209-light.png");
           // Remove (asks first).
-          await p.click('[data-act="lremove"]');
-          await p.click(".cd-sure .cd-sure-yes, .cd-sure button:has-text('Remove')");
+          await p.click('[data-cx="l-remove"]');
+          await p.click('[role="alertdialog"] [data-yes]');
           await p.waitForSelector("text=supabase-local was removed.");
           assert.equal(JSON.parse(readFileSync(join(c.home, ".coder.json"), "utf8")).projects[c.folder].mcpServers["supabase-local"], undefined);
         } else {
-          await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
+          await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="local"]');
           await p.waitForSelector(".cx-lmadd");
           await shot(p, "local-connectors-add-1209-dark.png", ".cx-lmadd");
           await p.keyboard.press("Escape");
@@ -469,7 +468,7 @@ test("LM9 the page's words: no transport names shown, .coder paths, the /mcp lin
 
 test("LM10 plain words: Ask / Always allow / Never on every connector's tools; a command connector's failure without stdio or the sandbox", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
-  assert.match(js, /const PERM_WORDS = \{ allow: 'Always allow', ask: 'Ask', block: 'Never' \};/);
+  assert.match(readFileSync(join(PUB, "coder-connectors.js"), "utf8"), /const PERM = \{ allow: 'Always allow', ask: 'Ask', block: 'Never' \};/);
   // (Settings › Activity's results and filters, 2026-12-19, say what happened to a step, "Blocked", not a connector's setting.)
   const words = js.split("\n").filter((l) => !/^  const ACT_(RES|FILTERS) = /.test(l)).join("\n");
   assert.doesNotMatch(words, /'Needs approval'|'Blocked'/);

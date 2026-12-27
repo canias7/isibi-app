@@ -536,7 +536,7 @@ async function site(browser, runner) {
 const withBrowser = async (f) => { const b = await chromium.launch(); try { await f(b); } finally { await b.close(); } };
 const shot = async (p, name, sel) => { if (!process.env.LOAUTH_SHOTS) return; mkdirSync(SHOTS, { recursive: true }); const el = sel ? await p.$(sel) : null; await (el || p).screenshot({ path: join(SHOTS, name) }); };
 const openChat = async (p) => { await p.click('.gf-item[data-chat="local-shop1"]'); await p.waitForSelector("text=Fixed the cart total.", { timeout: 15000 }); await sleep(250); };
-const toConnectors = async (p) => { await p.evaluate(() => { history.pushState(null, "", "/plugins/connectors"); dispatchEvent(new PopStateEvent("popstate")); }); await p.waitForSelector(".cx-one", { timeout: 15000 }); };
+const toConnectors = async (p) => { await p.evaluate(() => { history.pushState(null, "", "/plugins/connectors"); dispatchEvent(new PopStateEvent("popstate")); }); await p.waitForSelector(".mcx-row[data-row]", { timeout: 15000 }); };
 
 test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in port (Web only), saved as Claude Code saves them", skip, async () => {
   const c = computer();
@@ -547,7 +547,7 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
     await withBrowser(async (browser) => {
       const { ctx, p, errors, posts } = await site(browser, run.handler);
       await openChat(p); await toConnectors(p);
-      await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
+      await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="local"]');
       await p.waitForSelector(".cx-lmadd");
       await p.fill("#lmUrl", "https://srv.dev/mcp");
       await p.click(".cx-lmadd .cx-adv2 summary");
@@ -576,32 +576,32 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
       const sent = run.calls.find(([m, , b]) => m === "POST" && b && b.action === "add")[2];
       assert.equal(sent.clientId, "my-app"); assert.equal(sent.callbackPort, "8080");
       // A wrong port is said in the pop-up.
-      await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
+      await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="local"]');
       await p.fill("#lmUrl", "https://srv.dev/other"); await p.click(".cx-lmadd .cx-adv2 summary"); await p.fill("#lmName", "other"); await p.fill("#lmPort", "99999");
       await p.click(".cx-lmadd [type=submit]");
       await p.waitForSelector(".cx-lmadd .cx-addnote:has-text('1 to 65535')");
       await p.keyboard.press("Escape");
       // Its detail says so.
       // (The list is drawn again every few seconds while it settles: clicked in the page, not waited on as "stable".)
-      await p.waitForSelector('.cx-one .cx-row[data-lrow]:has-text("slack")');
-      await p.evaluate(() => [...document.querySelectorAll(".cx-one .cx-row[data-lrow]")].find((r) => /slack/.test(r.textContent)).querySelector(".cx-name").click());
+      await p.waitForSelector('.mcx-row[data-row^="local:"]:has-text("slack")');
+      await p.evaluate(() => document.querySelector('.mcx-row[data-row="local:slack"] .mcx-n').click());
       await p.waitForSelector("text=your own OAuth client");
-      assert.match(await p.textContent(".cx-in"), /sign-in port 8080/);
-      assert.match(await p.textContent(".cx-in"), /scopes: channels:read chat:write/);
+      assert.match(await p.textContent(".mcx"), /sign-in port 8080/);
+      assert.match(await p.textContent(".mcx"), /scopes: channels:read chat:write/);
       // The web pop-up has the same Scopes field (LO13).
-      await p.evaluate(() => document.querySelector('.cx-in [data-act="back"]').click());
+      await p.evaluate(() => document.querySelector(".mks-page .cd-page-back").click());
       await p.waitForSelector(".cx-add");
       await p.evaluate(() => document.querySelector(".cx-add").click());
-      await p.waitForSelector('.cx-addmenu [data-act="addweb"]');
-      await p.evaluate(() => document.querySelector('.cx-addmenu [data-act="addweb"]').click());
-      await p.waitForSelector(".cx-addweb");
-      await p.fill("#cxUrl", "https://mcp.acme.dev/mcp");
-      await p.click(".cx-addweb .cx-adv2 summary");
-      assert.match(await p.textContent(".cx-addweb .cx-adv2 summary"), /scopes/);
-      await p.fill("#cxScopes", "read write");
-      await shot(p, "loauth-1215-web-scopes-light.png", ".cx-addweb");
-      await p.click(".cx-addweb [type=submit]");
-      await p.waitForFunction(() => !document.querySelector(".cx-addweb"));
+      await p.waitForSelector('.cx-addmenu [data-cx="custom"]');
+      await p.evaluate(() => document.querySelector('.cx-addmenu [data-cx="custom"]').click());
+      await p.waitForSelector(".mcx-add");
+      await p.fill("#mcxUrl", "https://mcp.acme.dev/mcp");
+      await p.click(".mcx-add .cx-adv2 summary");
+      assert.match(await p.textContent(".mcx-add .cx-adv2 summary"), /scopes/);
+      await p.fill("#mcxScopes", "read write");
+      await shot(p, "loauth-1215-web-scopes-light.png", ".mcx-add");
+      await p.click(".mcx-add [type=submit]");
+      await p.waitForFunction(() => !document.querySelector(".mcx-add"));
       assert.equal(posts[0].scopes, "read write");
       assert.deepEqual(errors, []);
       await ctx.close();
@@ -619,8 +619,8 @@ test("LO11 the sign-in pop-up: the browser's address pasted when its redirect fa
     await withBrowser(async (browser) => {
       const { ctx, p, errors } = await site(browser, run.handler);
       await openChat(p); await toConnectors(p);
-      await p.waitForSelector('.cx-one .cx-row[data-lrow] [data-act="lsignin"]', { timeout: 15000 });
-      await p.click('.cx-one .cx-row[data-lrow] [data-act="lsignin"]');
+      await p.waitForSelector('.mcx-row[data-row^="local:"] [data-cx="l-signin"]', { timeout: 15000 });
+      await p.click('.mcx-row[data-row^="local:"] [data-cx="l-signin"]');
       await p.waitForSelector(".cx-lmsign");
       const opened = await p.evaluate(() => window.__opened[0]);
       const au = new URL(opened);

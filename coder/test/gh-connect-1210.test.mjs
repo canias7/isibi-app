@@ -63,7 +63,7 @@ async function site(browser, st) {
       if (m === "POST" && u.pathname === "/api/coder/github/disconnect") { st.connected = false; return j({ ok: true }); }
       if (u.pathname === "/api/coder/connectors") return j({ connectors: [], catalog: [] });
       if (u.pathname === "/api/coder/github") return j(st.connected ? { ok: true, connected: true, login: "ana" } : { ok: true, connected: false });
-      if (u.pathname === "/api/coder/github/repos") return j({ repos: [{ repo: "ana/shop" }] });
+      if (u.pathname === "/api/coder/github/repos") return st.off ? j({ error: "GitHub is off. Turn it on in Plugins, under Connectors.", githubOff: true }, 409) : j({ repos: [{ repo: "ana/shop" }] });
       if (u.pathname === "/api/coder/projects") return j({ projects: [], cloud: true });
       if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
       return j({});
@@ -111,5 +111,15 @@ test("GC4 browser: a new cloud chat's repository picker, not connected, shows th
     for (let k = 0; k < 100 && st.started < 1; k++) await new Promise((r) => setTimeout(r, 100));
     assert.equal(st.started, 1);
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("GC5 browser: GitHub is off: the repository picker says so in one line, starts no sign-in, and has the repositories once it is on (2026-12-27)", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const st = { connected: true, started: 0, off: true }, { p, errors } = await site(browser, st);
+    await p.click("#cdSideNew"); await p.waitForSelector("#cdNlRepoErr", { timeout: 10000 }).catch(async () => { await p.click("#cdNlRepo"); await p.waitForSelector("#cdNlRepoErr", { timeout: 10000 }); });
+    assert.match(await p.textContent("#cdNlRepoErr"), /^GitHub is off\. Turn it on in Plugins, under Connectors\./); assert.equal(await p.$("#cdNlGhOff"), null);
+    st.off = false; await p.click("[data-nl-reporetry]"); await p.waitForSelector('text=ana/shop', { timeout: 10000 }).catch(() => p.waitForSelector("text=shop", { timeout: 5000 })); assert.equal(st.started, 0); assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
