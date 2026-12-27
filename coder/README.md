@@ -1195,6 +1195,7 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 - **Kept** in `coder/<uid>/mate-skills.json`, changed with a conditional write. Uses are in `mate-skills-used.json`, apart, so counting never
   gets in an edit's way. A file's bytes are in `mate-skill-files/<file>` and never change. A file uploaded and in no skill yet has a mark in
   `mate-skill-staged/`; it can be saved in a skill for a day, and is deleted the next time the list is read or a file is uploaded after that.
+  A hundred can wait. Room is looked at again once a file's mark is there and before its bytes are, so files that come at the same moment keep to it too.
   It all goes with the account, or with a deleted team's places.
 - **Limits** (`src/mate-skill-read.mjs`): name 60 characters, any language, one of each whatever its capitals; when to use it 250;
   instructions 20,000; 100 skills; 20 files in a skill, 10 MB each, 25 MB together; file names 120. Over one, the answer names it; nothing is cut.

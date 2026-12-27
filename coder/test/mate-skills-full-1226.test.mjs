@@ -2,7 +2,7 @@
 // very many uploads at one moment, the flags that are written with letters nobody sees, a share link's instructions, 100 own and 50 team
 // skills at their longest, in the cloud, a group chat, a schedule and on the computer, changed in the middle, every kind of file, real
 // zips, and the deletions. No network, no AI call.
-//  FL1-2 uploads; FL3-4 names; FL5-6 a share link; FL7-9 uses and changes at once; FL10-14 the most of everything; FL15-17 files and zips; FL18 deleting.
+//  FL1-2 uploads; FL3-4 names; FL5-6 a share link; FL7-9 uses and changes at once; FL10-14 the most of everything; FL15-17 files and zips; FL18 deleting; FL19 a seat taken away in the middle.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -16,6 +16,8 @@ import { mate, computer, worker, call, say, sha } from "./fixtures/mate-skill-ri
 import * as S from "../src/mate-skills.mjs";
 import { cleanFields, cleanFileName, kindOf, nameKey, typeOf } from "../src/mate-skill-read.mjs";
 import { cleanMate } from "../src/mate-share.mjs";
+import { handleEnvApi } from "../src/coder-envapi.mjs";
+import { modelPass } from "../src/coder-model-gate.mjs";
 import { changeSchedules } from "../src/gloopy-schedules.mjs";
 import { cleanMateSkills, findSkill, fileNameOk, makeSkillFiles, sameName } from "../container/mate-skills.mjs";
 
@@ -186,4 +188,12 @@ test("FL17 zips at the edges: exactly 25 MB in twenty files, a zip in the zip st
 test("FL18 an account with 100 skills of 20 files, uses, a hundred waiting: deleting it takes every one, on every page of the list", { timeout: 60_000 }, async () => {
   const { planFor } = await import("../src/coder-account-delete.mjs"), { b, p } = one(UID), sk = fullSkills(); await b.put(S.skillsKey(UID), JSON.stringify({ skills: sk })); for (const s of sk) for (const f of s.files) await b.put(S.fileKeyOf(UID, f.id), "x"); for (let i = 0; i < 100; i++) await p.up("w" + i); await S.countUses(b, UID, { [sk[0].id]: 1 });
   const have = b.keys("coder/" + UID + "/"), plan = JSON.stringify(await planFor({ CODER_BUCKET: b }, b, UID, "u1@x.y")); assert.equal(have.length, 1 + 1 + 2000 + 200); assert.deepEqual(have.filter((k) => !plan.includes(k)), []);
+});
+test("FL19 taken out of the team while a cloud Mate of that seat works: its pass gets no more of the skills' files, and what is at home is untouched", async () => {
+  const w = world(); try {
+    const ana = w.as("ana"), mia = w.as("mia"), t = await w.team(ana), at = await w.join(t, ana, mia), o = { team: t.id }, url = "/team/" + t.id; await mia.post(url + "/agree", { ver: (await mia.get("/team")).d.teams[0].askVer });
+    const p = person(w.bucket, at.place), f = (await p.up("a.txt", "work")).file.id, s = (await p.make({ files: [f] })).skill, who = at.place + "/gloopy-main", until = String(w.clock() + 600_000); await mia.post("/mate-skills", { name: "At home", text: "Home." });
+    await w.bucket.put("coder/" + who + "/meta.json", JSON.stringify({ id: "gloopy-main", kind: "gloopy", turn: 3 })); const pass = await modelPass(w.env, who, "3", until), ask = () => handleEnvApi(new Request("https://x.dev/api/coder/environment", { method: "POST", headers: { "x-coder-chat": who, "x-coder-turn": "3", "x-coder-until": until, "x-coder-model": pass }, body: JSON.stringify({ mateSkillFile: { skill: s.id, file: f } }) }), w.env);
+    assert.equal(await (await ask()).text(), "work"); await ana.post(url + "/remove", { uid: mia.id }); assert.equal((await ask()).status, 403); assert.equal((await mia.get("/mate-skills", o)).status, 403); assert.deepEqual((await mia.get("/mate-skills")).d.skills.map((x) => x.name), ["At home"]);
+  } finally { w.end(); }
 });
