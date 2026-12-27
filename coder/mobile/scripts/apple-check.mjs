@@ -96,6 +96,15 @@ export async function buildStatus({ kid, iss, key, bundleId, fetchFn = fetch, lo
   const rows = (b.data || []).map((x) => ({ build: x.attributes.version, state: x.attributes.processingState, uploaded: x.attributes.uploadedDate, expired: !!x.attributes.expired }));
   log("App " + (app.attributes && app.attributes.name ? app.attributes.name : app.id) + ": " + (rows.length ? rows.length + " recent build(s)" : "no builds yet"));
   for (const r of rows) log("  build " + r.build + ": " + r.state + (r.expired ? " (expired)" : "") + ", uploaded " + r.uploaded);
+  // WHO GETS THEM (2026-12-27): a build reaches a tester's TestFlight only through a group that has it. Counts only: this log is public.
+  try {
+    const g = await get("/betaGroups?filter[app]=" + encodeURIComponent(app.id) + "&limit=50");
+    for (const x of g.data || []) {
+      const a = x.attributes || {}, has = await get("/betaGroups/" + x.id + "/builds?limit=5&fields[builds]=version");
+      log("  " + (a.isInternalGroup ? "internal" : "external") + " group" + (a.isInternalGroup && a.hasAccessToAllBuilds ? ", gets every build" : "") + ": builds " + ((has.data || []).map((b) => b.attributes.version).join(", ") || "none"));
+    }
+    if (!(g.data || []).length) log("  no tester groups");
+  } catch (e) { log("  The tester groups could not be read: " + String(e.message || e)); }
   return rows;
 }
 
