@@ -128,42 +128,29 @@ test("GP1 the website and the phone: Schedule is the cloud's, with its tasks, Ru
   }
 });
 
-test("GP2 the desktop app: the tasks on this computer, the cloud's beside them, and a new task's form asks where it runs", skip, async () => {
+test("GP2 the desktop app: this computer's tasks and the cloud's on one page, and a new task says where it runs", skip, async () => {
   for (const dark of [false, true]) {
     const o = await open(await browser(), { where: "desktop", dark }), { p } = o, tag = dark ? "-dark" : "";
-    await o.schedule();
-    await p.waitForFunction(() => /Cloud tasks \(1\)/.test((document.querySelector("#cdLscOld") || {}).textContent || ""));
+    await o.schedule(); await p.waitForFunction(() => /1 of \d+ used in the cloud/.test(document.querySelector(".cds").innerText));
     await shot(p, "schedule-desktop" + tag);
-    await p.click("#cdLscNew"); await p.waitForSelector("[data-sc-where]");
-    assert.deepEqual(await p.$$eval("[data-sc-where] option", (x) => x.map((y) => y.textContent)), ["This computer", "Cloud"]);
-    assert.equal(await p.inputValue("[data-sc-where]"), "local");
-    assert.equal(await p.$("#cdScfRepo"), null, "a task on this computer has a folder, not a repository");
+    await p.click("#mtsNew"); await p.waitForSelector(".mts-form[data-ready]");
+    assert.deepEqual(await p.$$eval(".cds-seg label", (x) => x.map((y) => y.textContent)), ["Local", "Cloud"]);
+    assert.equal(await p.inputValue('[name="cdsWhere"]:checked'), "local"); assert.equal(await p.$("#cdsRepo"), null, "a task on this computer has a folder, not a repository");
     await shot(p, "schedule-desktop-form-here" + tag);
-    await p.selectOption("[data-sc-where]", "cloud"); await p.waitForSelector("#cdScfRepo");
-    assert.equal(await p.inputValue("[data-sc-where]"), "cloud");
-    await shot(p, "schedule-desktop-form-cloud" + tag);
-    await p.fill("#cdScfPrompt", "Read the news"); await p.selectOption("[data-sc-where]", "local"); await p.waitForFunction(() => !document.querySelector("#cdScfRepo") && document.querySelector("[data-sc-where]"));
-    assert.match(await p.evaluate(() => [...document.querySelectorAll(".cd-sc-form textarea")].map((x) => x.value).join("|")), /Read the news/, "what was typed goes along");
+    await p.check('[value="cloud"]', { force: true }); await p.waitForSelector("#cdsRepo"); await shot(p, "schedule-desktop-form-cloud" + tag);
+    await p.fill("#cdsWords", "Read the news"); await p.check('[value="local"]', { force: true }); await p.waitForSelector(".cds-fold"); assert.equal(await p.inputValue("#cdsWords"), "Read the news", "what was typed goes along");
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
 });
-
-test("GP3 a task on this computer that started on a GitHub event says it no longer runs here and is offered in the cloud; nothing is deleted", skip, async () => {
-  const o = await open(await browser(), { where: "desktop" }), { p } = o;
-  await o.schedule(); await p.click('[data-lsc-pick="new-pull-requests"]');
-  assert.match(await p.innerText(".cd-sc-right"), /No longer runs here/);
-  await shot(p, "schedule-desktop-old-github");
-  await p.click("[data-lsc-cloud]"); await p.waitForSelector("#cdScfRepo");
-  assert.equal(await p.inputValue("#cdScfName"), "new-pull-requests");
-  assert.equal(await p.inputValue("#cdScfRepo"), "ana/shop"); assert.equal(await p.inputValue("[data-sc-tev]"), "pull_request.opened");
-  await shot(p, "schedule-desktop-old-to-cloud");
-  assert.deepEqual(o.errors, []); await o.ctx.close();
+test("GP3 a task on this computer that started on a GitHub event says so and is offered as an alert; nothing is deleted", skip, async () => {
+  const o = await open(await browser(), { where: "desktop" }), { p } = o, it = '[data-id="loc:new-pull-requests"] [data-open]';
+  await o.schedule(); await p.click(it); assert.match(await p.innerText(".mts-open"), /GitHub events start alerts in the cloud now/); await shot(p, "schedule-desktop-old-github");
+  await p.click("[data-toalert]"); await p.waitForSelector(".mts-form"); assert.equal(await p.inputValue("#cdsName"), "new-pull-requests"); assert.match(await p.inputValue("#cdsWords"), /^When a pull request is opened in ana\/shop: /);
+  await shot(p, "schedule-desktop-old-to-cloud"); assert.deepEqual(o.errors, []); await o.ctx.close();
   // Without cloud chats: said the same, with nothing offered that can't be done.
   const n = await open(await browser(), { where: "desktop", cloud: false });
-  await n.schedule(); await n.p.click('[data-lsc-pick="new-pull-requests"]');
-  assert.match(await n.p.innerText(".cd-sc-right"), /No longer runs here/); assert.equal(await n.p.$("[data-lsc-cloud]"), null);
-  await n.p.click("#cdLscNew"); await n.p.waitForSelector(".cd-sc-form"); assert.equal(await n.p.$("[data-sc-where]"), null);
-  assert.deepEqual(n.errors, []); await n.ctx.close();
+  await n.schedule(); await n.p.click(it); assert.match(await n.p.innerText(".mts-open"), /GitHub events start alerts in the cloud now/); assert.equal(await n.p.$("[data-toalert]"), null);
+  await n.p.click(".mts-open .gls-x"); await n.p.click("#mtsNew"); await n.p.waitForSelector(".mts-form"); assert.equal(await n.p.$(".cds-seg"), null); assert.deepEqual(n.errors, []); await n.ctx.close();
 });
 
 test("GP4 a cloud chat's pull request: Create PR with Draft, then its state, its checks and Auto-fix, one floating line", skip, async () => {

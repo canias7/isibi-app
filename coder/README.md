@@ -4685,8 +4685,12 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   - 20 readings and 20 jobs a day for each; past either it rests until tomorrow and says so. 50 tasks and alerts together.
   - It never starts itself: what its chats write on GitHub leaves a mark on the way out (`markOwn`, in `coder-egress.mjs`), and news of it, of its branches or of the App's own is passed over.
   - A task on GitHub's events, or with a web address, and without a clock, is listed with them (`view: "alert"`). Tests: `coder-alerts-1227`, `coder-task-options-1227`.
-- **On the page**: the Schedule page's cloud list and form (`showOldSchedule`; in the desktop app "Where it runs" picks This computer or Cloud),
-  and one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
+- **On the page**: the Schedule page is `public/coder-schedule.js` (Tasks, a week, and Alerts), on the website, the phone and in the desktop app. In the desktop app it shows this computer's tasks too
+  (`localTasks` in `coder.js` hands it `desktop/scheduled.js`; `showOldSchedule` only lists cloud tasks from before cloud chats). A task there can name the connectors its runs may use
+  (`connectors`: "account:<name>" or "local:<name>"; none named is all): the runner holds the chat to them before its first turn and in every one (`onlyOf` in `container/local-mcp.mjs`), and a run
+  that can't be held doesn't start. `notifyOn` and `notify` go with it. An app without `scheduled.can` isn't shown those fields. Tests: `coder-schedule-page-1227`, `desk-schedule-page-1227`,
+  `schedule-real-server-1227` (the real server code), `sched-connectors-1227`, `desktop/test/sched-fields-1227`.
+  Also one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
   then the pull request, its state and checks, and the Auto-fix switch.
 - **The tools**: `review` takes a pull request's number or address, and `pull` works.
 - **The switches for each repository rest** (2026-12-27: Code review and Auto-fix are ordinary tools of the chat's own repository). `REPO_SWITCHES` in

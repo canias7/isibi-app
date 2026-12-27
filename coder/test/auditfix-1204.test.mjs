@@ -499,10 +499,10 @@ test("AX6b browser: an app built before 'Needs your answer' still frees the task
     assert.equal((await T(p, () => window.__t.sched)).some((x) => x[0] === "needs" || x[0] === "failed"), false, "a card that was answered ends nothing");
     assert.deepEqual(await T(p, () => window.__t.stops), []);
     // The History row of an earlier run that waited.
-    await p.click("#cdSideSchedule"); await p.waitForSelector("[data-lsc-pick]");
-    const rows = await p.$$eval(".cd-sc-run", (xs) => xs.map((x) => x.textContent));
-    assert.match(rows[0], /Needs your answer: Bash command: npm test/); assert.match(rows[0], /Open chat/);
-    assert.equal(await p.$eval(".cd-sc-run span[aria-label]", (x) => x.getAttribute("aria-label")), "Needs your answer");
+    await p.click("#cdSideSchedule"); await p.click("#mtsNext"); await p.locator('[data-id="loc:nightly-tests"]').first().click(); await p.waitForSelector(".mts-open .mts-rec");
+    const rows = await p.$$eval(".mts-rec > button", (xs) => xs.map((x) => x.textContent));
+    assert.match(rows[0], /Bash command: npm test/); assert.match(rows[0], /Needs your answer/);
+    assert.equal(await p.$eval(".mts-rec > button", (x) => x.dataset.chat), "local-old1", "it opens the run's chat");
     assert.doesNotMatch(rows[1], /Needs your answer/);
     await shot(p, "schedule-needs-answer");
     assert.deepEqual(errors, []); }
