@@ -1225,7 +1225,8 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
 page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
 tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
-Mate's Plugins page. Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
+Mate's Plugins page. What changes while a job runs counts at its next call, for Mate and Coder (`stoppedNow` in `src/coder-mcp.mjs`, 2026-12-26): all connectors
+off, one off (by the person, the team, or in the chat), a tool off or on Never is refused; one set to Ask is asked about first; a card answered late is looked at the same way (`cx-use-1226`). Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
 nothing. When the check gives no answer twice, `plainLook` (`gloopy-check.mjs`) finds the kind by the words on the button, form and page: a row
 on Ask or Never still holds (`mate-perms-1224` MP12, MP13). To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
 the old one stays beside it (`before`) and is tried once if the new one fails to sign in. Only what a person alone can do (a CAPTCHA, a

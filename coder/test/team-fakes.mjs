@@ -24,7 +24,7 @@ export function bucket() {
     m, json: (k) => (m.has(k) ? JSON.parse(new TextDecoder().decode(m.get(k).b)) : undefined), keys: (p = "") => [...m.keys()].filter((k) => k.startsWith(p)),
     async get(k, { range } = {}) { const x = m.get(k); return x ? out(k, range ? { ...x, b: x.b.slice(range.offset || 0, range.length === undefined ? undefined : (range.offset || 0) + range.length) } : x) : null; }, async head(k) { return m.has(k) ? out(k, m.get(k)) : null; },
     async put(k, x, o = {}) {
-      const c = o.onlyIf instanceof Headers ? o.onlyIf : null, had = m.get(k), b = await bytes(x);
+      const b = await bytes(x), c = o.onlyIf instanceof Headers ? o.onlyIf : null, had = m.get(k); // (looked at as it is written: two at one moment)
       if (c && ((c.get("if-match") && (!had || c.get("if-match") !== '"' + had.v + '"')) || (c.get("if-none-match") && had))) return null;
       m.set(k, { b, v: ++v, at: Date.now(), custom: o.customMetadata, http: o.httpMetadata }); return out(k, m.get(k));
     },

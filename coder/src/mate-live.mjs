@@ -5,7 +5,7 @@
 // it. That window asks the owner Run or Cancel, with the button's real work as kept here, then calls POST …/pages with the owner's own
 // sign-in. Anyone else sees the saved values, and no buttons.
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
-import { readConnectors, callTool, permOf, unsetPerm } from "./coder-mcp.mjs";
+import { readConnectors, connectorsNow, callTool, permOf, unsetPerm } from "./coder-mcp.mjs";
 import { cleanLive, valueOf } from "../container/mate-live.mjs";
 import { PAGE_CSP, readPages } from "./gloopy-pages.mjs";
 
@@ -40,8 +40,8 @@ export async function liveFor(bucket, uid, id, schedules) {
 }
 /** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
 async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }) {
-  const c = (await readConnectors(bucket, uid)).find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
-  if (!t) return { error: "Its app isn’t connected any more." };
+  const l = await connectorsNow(bucket, uid), c = l.find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
+  if (!t) return { error: l.some((y) => y.id === x.plugin && y.disabled) ? "Its app is turned off in Plugins." : "Its app isn’t connected any more." };
   const mode = unsetPerm(c, t) ? "allow" : permOf(c, t);
   if (mode === "block" || (value && mode !== "allow")) return { error: c.name + ": " + (t.title || t.name) + " is set to " + (mode === "block" ? "Never" : "Ask") + " in Permissions." };
   if (value && !t.readOnly) return { error: "It can change things, so it is not read by itself." };

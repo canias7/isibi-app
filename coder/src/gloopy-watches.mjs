@@ -8,7 +8,7 @@
 // let nothing start twice in coder/gloopy-once/. A watch of a Mate on the person's own computer (chat "local-…") is looked at only while
 // the app is open: the page asks (`look`), and what is new waits in the item (`ready`) until that computer takes it.
 import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
-import { readConnectors, callTool, permOf, unsetPerm, asksAlways } from "./coder-mcp.mjs";
+import { connectorsNow, callTool, permOf, unsetPerm, asksAlways } from "./coder-mcp.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
@@ -81,7 +81,10 @@ export async function readPage(url, fetchFn) {
 function appFor(w, connectors) {
   const app = KINDS[w.kind].app || w.connector || "the app", f = findTool(w, connectors);
   if (!f) {
-    const there = connectors.some((c) => !c.disabled && new RegExp(w.kind === "mail" ? "mail|outlook|zapier" : w.kind === "calendar" ? "calendar|zapier" : w.kind === "app" ? "$^" : w.kind, "i").test(c.name + " " + c.url));
+    const like = new RegExp(w.kind === "mail" ? "mail|outlook|zapier" : w.kind === "calendar" ? "calendar|zapier" : w.kind === "app" ? "$^" : w.kind, "i"), there = connectors.some((c) => !c.disabled && like.test(c.name + " " + c.url));
+    // (There, but turned off, alone or with all the others: said as it is. 2026-12-26.)
+    const off = !there && connectors.find((c) => c.disabled && (like.test(c.name + " " + c.url) || (w.connector ? c.id === w.connector || String(c.name).toLowerCase() === String(w.connector).toLowerCase() : w.tool && (c.tools || []).some((t) => t.name === w.tool))));
+    if (off) return { error: off.name + " is turned off in Plugins." };
     return { error: there ? "The connected app has no list that can be looked at by itself. Ask Mate in its chat to set this up." : "Connect " + app + " in Plugins first." };
   }
   if (!f.t) return { error: "That app has no tool named " + String(w.tool || "") + "." };
@@ -98,7 +101,7 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false }) {
     const n = d.added.length + d.gone.length;
     return { page: p.lines, news: n ? { n, data: "address: " + w.url + (d.added.length ? "\n\nnew on the page:\n" + d.added.slice(0, 60).join("\n") : "") + (d.gone.length ? "\n\nno longer on the page:\n" + d.gone.slice(0, 60).join("\n") : "") } : null };
   }
-  const f = appFor(w, await readConnectors(bucket, uid)); if (f.error) return { trouble: f.error };
+  const f = appFor(w, await connectorsNow(bucket, uid)); if (f.error) return { trouble: f.error };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
   const r = await callTool(env, bucket, uid, f.c.id, f.t.name, args, { fetchFn, now }).catch(() => null);
   if (!r) return { trouble: f.c.name + " could not be reached." };
@@ -246,7 +249,7 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
 export const shownWatch = (w) => ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}) });
 /** Which kinds are ready to use, for the page's form: { mail: { ok, name } | { ok: false, why } … }. */
 async function appsReady(bucket, uid) {
-  const cs = await readConnectors(bucket, uid).catch(() => []), out = {};
+  const cs = await connectorsNow(bucket, uid).catch(() => []), out = {};
   for (const k of ["mail", "calendar", "linear", "sentry", "pagerduty"]) { const f = appFor({ kind: k, on: ["new"] }, cs); out[k] = f.error ? { ok: false, why: f.error } : { ok: true, name: f.c.name }; }
   const g = await getJson(bucket, "coder/" + uid + "/github.json", null); out.github = g && g.login ? { ok: true, name: String(g.login) } : { ok: false, why: "Connect GitHub in Plugins first." };
   return out;
