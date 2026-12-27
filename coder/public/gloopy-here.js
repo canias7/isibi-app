@@ -404,14 +404,17 @@
         // (It may have written to it since: then what it wrote is shown, and nothing of either is lost without a word.)
         const now = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null), have = String((now && now.files && now.files[f]) || '');
         if (now && now.ok && have !== was[f] && have !== t.value) { was[f] = have; b.disabled = false; out.textContent = 'It changed this meanwhile. Press Save again to keep yours.'; return; }
+        const no = await numbersIn(t.value, was[f]); if (no) { b.disabled = false; out.textContent = no; return; }
         const x = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: f, text: t.value })).catch(() => null); b.disabled = false; if (x && x.ok) was[f] = t.value; out.textContent = x && x.ok ? 'Saved' : (x && x.why) || 'It could not be saved. Try again.';
       }; });
     }
 
     const H = { rows, message, stop, api, schedules, busy: (id) => busy(id) || X.goingOut(id) || queueOf(id).length > 0, asking: (id) => running(id) && X.asking(LT.get(id).evs), fileName: (k) => (files.get(k) || {}).name || '' };
     if (T()) T().on(H);
+    /** A card or bank number, a security code or a PIN is never kept in memory (mate-core.js). → its words, or ''. */
+    async function numbersIn(text, was) { const M = await import('/mate-core.js'); return M.keptNotes(text, was).out ? M.NOT_IN_NOTES : ''; }
     const notes = async () => { const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); return r && r.ok ? String((r.files || {})['MEMORY.md'] || '') : null; };
-    const notesSave = async (text) => { if (new TextEncoder().encode(text).length > 25000) return { error: 'That is more than your Mates can remember. Take some lines off.' }; const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
+    const notesSave = async (text) => { if (new TextEncoder().encode(text).length > 25000) return { error: 'That is more than your Mates can remember. Take some lines off.' }; const no = await numbersIn(text, ''); if (no) return { error: no }; const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
     return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();

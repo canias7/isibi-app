@@ -63,7 +63,7 @@ import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
 import { socialTools, SOCIAL_LINE } from "./mate-social.mjs";
-import { cleanReply } from "./mate-core.mjs";
+import { cleanReply, keptNotes, leftOutWords } from "./mate-core.mjs";
 import { SCHEDULES_SHOWN } from "./gloopy-schedule.mjs";
 import { mediaTools, MEDIA_LINE } from "./gloopy-media.mjs";
 import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
@@ -7771,7 +7771,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // (Gloopy on this computer: which Gloopy it is, when the page says so, and its own memory, a file beside the shared notes named by the
     // chat's id. 2026-12-24.)
     const ownHere = gHere && gHere.self && memOn ? join(memDir, "mine-" + project + ".md") : "";
-    let memStart = null, ownHeld = "";
+    let memStart = null, ownHeld = "", notesWas = null;
     try {
       await mkdir(memRoot, { recursive: true, mode: 0o755 });
       await mkdir(memDir, { recursive: true });
@@ -7796,6 +7796,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // owner saves on /memory while it runs is kept, the newer one winning. mergeMemoryFiles in the Worker. 2026-12-01.)
       if (ownHere) ownHeld = (await readMemory(ownHere, RUN_UID, MEMORY_MAX)) ?? "";
       if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir), ...(LOCAL ? { load: await readMemory(memFile, RUN_UID, MEMORY_RAW_MAX) } : {}) };
+      if (gloopy || gHere) notesWas = { [memFile]: memOn ? (await readMemory(memFile, RUN_UID, MEMORY_MAX)) ?? "" : "", [ownHere || ownFile]: ownHere ? ownHeld : typeof body.ownMemory === "string" ? body.ownMemory : "" };
       // The background logs of before go, but not those of its background commands Coder may still read.
       await tidyBg(bgDir, project, { make: true });
       // The folder is root's own new folder inside root's /srv/coder-memory: the AI cannot swap it.
@@ -9653,6 +9654,16 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // Claude Code's sub-agents docs: "When a background subagent reaches a tool call that needs permission, Claude Code
         // surfaces the prompt in your main session ... Approve to let the subagent continue". asksSettled.)
         .finally(() => { t.settling = true; return asksSettled(t).then(() => { t.over = true; }); })
+        // (A MATE'S NOTES WITH A CARD OR BANK NUMBER, A SECURITY CODE OR A PIN IN THEM, by a command or a piece at a time: those lines go, and it says so. 2026-12-27, mate-core.mjs.)
+        .then(async (r) => {
+          let out = 0;
+          for (const [file, was] of Object.entries(notesWas || {})) {
+            const now = file ? await readMemory(file, RUN_UID, MEMORY_MAX) : null, k = typeof now === "string" && now !== was ? keptNotes(now, was) : null;
+            if (k && k.out) { out += k.out; await writeMemory(file, k.text, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null).catch(() => {}); }
+          }
+          if (out) t.events.push({ at: Date.now(), type: "note", warn: true, text: leftOutWords(out) });
+          return r;
+        })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
         .then(async (r) => { const memory = memOn && notesKept() ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => { setTimeout(ok, 30_000).unref(); })]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))

@@ -1316,6 +1316,10 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   ("Send without it"), sends a copy of a plain text file with those parts taken out. The answer `clean` is taken only where such a copy was made (`approvalRequest.clean`). A file given to the
   person in their own chat is not looked at. Known examples, blanks and code that only names a password field don't count (`STAND_IN`, `IS_CODE`).
 
+**What is never in its memory** (2026-12-27; `payNumber`, `keptNotes` in `container/mate-core.mjs`, tests `mate-notes-numbers-1227`): a card number, an IBAN, a security code or a PIN. A write or
+edit of a notes file with one is refused in words; at the job's end a new line that got there another way (a command) is taken out and the chat says so; the Worker and the memory
+forms refuse one, and a memory brought from another assistant leaves it out. Lines from before stay.
+
 **Sign-in codes from email** (row `t_codes`, 2026-12-27; `container/gloopy-codes.mjs`). `sign_in` with `code_ref` looks for the code itself when the row
 says so and a connected email connector has a reading tool on Always allow (`mailTools`; no connector is named). It searches for the site's emails, takes the newest of the last
 10 minutes from that site's own domain, waits up to 40 seconds for one, and gives the code to the browser's `fillCode` (cloud: `gloopy-browser.mjs`; computer:

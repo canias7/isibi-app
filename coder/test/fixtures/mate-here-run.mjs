@@ -27,7 +27,7 @@ export async function run(c, steps, { mode = "auto", answers = () => ({ choice: 
     if (/safety checker of Coder's auto mode/.test(all)) { checks.push(all); return say(verdict); }
     if (!(req.tools || []).length) { checks.push(all); return say(typeof gloopyCheck === "function" ? gloopyCheck(all) : gloopyCheck); }
     sent.push(JSON.parse(JSON.stringify(req)));
-    const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s;
+    const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s(req) : s;
   };
   const r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, send, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux", gloopy: { dirs, guard: [join(c.home, "app-data")] }, gloopyAllow: (d) => allowed.push(d), ...(browser ? { browser } : {}), ...(sched ? { peer: sched } : {}),
     ...(conn ? { chat: "gloopy-here1", model: { url: "https://gofarther.dev/api/coder/model", token: "t", proof: "p", desktop: "d", chat: "gloopy-here1" }, fetchFn: conn } : {}) });

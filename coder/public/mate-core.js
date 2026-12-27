@@ -245,6 +245,10 @@ export function ibanIn(s) {
   }
   return out;
 }
+/** A card's security code or a PIN with its digits after it: "PIN: 4821", "cvv 123", "security code is 9917". */
+export const CODES = /(?:^|[^\p{L}\p{N}])["']?(?:cvv2?|cvc2?|security code|pin(?: ?(?:code|number|no\.?))?)["']?\s*(?:[:=：#]|\bis\b)?\s*["']?(\d{3,8})["']?(?![\p{L}\p{N}])/iu;
+/** (Six digits after "pin code" are an address in India.) */
+export const postal = (m) => /pin ?code/i.test(m[0]) && m[1].length === 6;
 const SECRET = [/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abprs]|AKIA|AIza|ya29|eyJ)[-_A-Za-z0-9.]{12,}/, /-----BEGIN [A-Z ]*KEY/, /\b(?:password|passcode|passphrase|pin(?: code| number)?|secret key|api key|access token|cvv|cvc|social security(?: number)?|ssn)\b\s*(?:is|=|:)\s*\S+/i, /\b\d{3}-\d{2}-\d{4}\b/];
 /** A card's number with more digits after or before it (its expiry date, its code), which read as one long number passed no check. */
 export const cardAmong = (s) => (String(s || "").match(/\d+(?:[ -]\d+)+/g) || []).some((run) => {
@@ -257,8 +261,19 @@ export const cardAmong = (s) => (String(s || "").match(/\d+(?:[ -]\d+)+/g) || []
   }));
 });
 const cardLike = (s) => cardAmong(s) || (s.match(/\b(?:\d[ -]?){13,19}\b/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; [...d].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; }); return sum % 10 === 0; });
-/** Whether a text looks as if it holds a password, a key or a card number. */
-export const looksSecret = (s) => SECRET.some((r) => r.test(String(s || ""))) || cardLike(String(s || ""));
+/** Whether a text has a card number, a bank account number (IBAN), a security code or a PIN: what is never kept in a Mate's memory (2026-12-27). */
+export const payNumber = (s) => { const t = String(s || ""), c = CODES.exec(t); return !!(cardIn(t).length || cardAmong(t) || ibanIn(t).length || (c && !postal(c))); };
+/** Whether a text looks as if it holds a password, a key, a card number, a bank account number, a security code or a PIN. */
+export const looksSecret = (s) => SECRET.some((r) => r.test(String(s || ""))) || cardLike(String(s || "")) || payNumber(s);
+/** Notes without the lines that would put one of those in: { text, out: how many were left out }. A line that was there before (`was`) stays. */
+export function keptNotes(text, was = "") {
+  const had = new Set(String(was || "").split("\n").map((l) => l.trim())); let out = 0;
+  const t = String(text || "").split("\n").filter((l) => had.has(l.trim()) || !payNumber(l) || (out++, false)).join("\n");
+  return { text: t, out };
+}
+/** What the person is told, for what was left out by itself and for what they typed. */
+export const leftOutWords = (n) => (n > 1 ? n + " lines were left out of memory: they look like card or bank numbers, security codes or PINs." : "1 line was left out of memory: it looks like a card or bank number, a security code or a PIN.");
+export const NOT_IN_NOTES = "A card number, a bank account number, a security code or a PIN is never kept in memory. Take it off and save again.";
 export const FACT_MAX = 400, FACTS_MAX = 200;
 /** A pasted text as single facts: { facts: [text], secrets: how many lines were left out for looking like a secret, more: how many over the limit,
  *  cut: how many were longer than one can be, and shortened }. */

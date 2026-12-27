@@ -11,7 +11,7 @@ import { writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SECRET_RULES, hiddenChar } from "./coder-secretscan.mjs";
-import { cardIn, ibanIn } from "./mate-core.mjs";
+import { cardIn, ibanIn, CODES, postal } from "./mate-core.mjs";
 import { pdfPages } from "./coder-pdf.mjs";
 
 /** The most text looked at in one file, the most files in a zip, and how deep a zip in a zip is opened. */
@@ -24,7 +24,6 @@ const NAMES = String.raw`pass(?:word|wd|code|phrase)|pwd?|contrase(?:ñ|n)a|clav
 const SAID = new RegExp(String.raw`(?:^|[^\p{L}\p{N}])["']?((?:[\p{L}\p{N}]+[ _.-]){0,3}?(?:${NAMES}))["']?\s*(?:[:=：]|\bis\b)\s*(.+)$`, "iu");
 /** A line that is only "pw hunter2". */
 const SHORT = /^\s*(?:[-*•]\s*)?(?:pw|pwd|pass|password)\s+(\S{4,60})\s*$/i;
-const CODES = /(?:^|[^\p{L}\p{N}])["']?(?:cvv2?|cvc2?|security code|pin(?: ?(?:code|number|no\.?))?)["']?\s*(?:[:=：#]|\bis\b)?\s*["']?(\d{3,8})["']?(?![\p{L}\p{N}])/iu;
 const KEYED = /(?:^|[^\p{L}\p{N}])["']?([\p{L}\p{N}_ .-]{0,40}(?:secret|token|api[ _-]?key|private[ _-]?key|access[ _-]?key|client[ _-]?secret|auth[ _-]?key))["']?\s*(?:[:=：]|\bis\b)\s*["']?([A-Za-z0-9_+/=.~-]{16,})["']?/iu;
 const LOGIN_URL = /\b[a-z][a-z0-9+.-]{1,20}:\/\/([^\s:@/"'<>]{1,100}):([^\s@/"'<>]{3,200})@([^\s/"'<>:]+)/gi;
 const COLUMN = new RegExp(String.raw`^\s*["']?(?:[\p{L}\p{N}]+[ _.-]){0,3}?(?:${NAMES}|pin|cvv|cvc|secret|api[ _-]?key|token)["']?\s*$`, "iu");
@@ -71,7 +70,7 @@ export function secretsAt(text, { name = "" } = {}) {
     const k = KEYED.exec(l); if (k && !/public|publishable|next_?page|page[ _-]?token|csrf|cursor/i.test(k[1]) && /\d/.test(k[2]) && /[A-Za-z]/.test(k[2]) && !fake(k[2]) && !/^[\w]+(?:\.[a-z_]\w*)+$/i.test(k[2])) { const p = l.indexOf(k[2], k.index); add(n, KEY, from + p, from + p + k[2].length); }
     const m = SAID.exec(l); if (m && !(table && i === 0) && !(/pwd$/i.test(m[1]) && /^["']?(?:~?\/|[a-z]:\\)/i.test(m[2]))) { const v = valueOf(m[2], code); if (v) { const p = l.length - m[2].length + v[1]; add(n, PASS, from + p, from + p + v[0].length); } }
     const w = SHORT.exec(l); if (w && !code && /\d|[!@#$%^&*+=]/.test(w[1]) && !fake(w[1])) { const p = l.lastIndexOf(w[1]); add(n, PASS, from + p, from + p + w[1].length); }
-    const c = CODES.exec(l); if (c && !code && !(/pin ?code/i.test(c[0]) && c[1].length === 6)) { const p = l.indexOf(c[1], c.index); add(n, CODE, from + p, from + p + c[1].length); }
+    const c = CODES.exec(l); if (c && !code && !postal(c)) { const p = l.indexOf(c[1], c.index); add(n, CODE, from + p, from + p + c[1].length); }
   });
   return out.sort((a, b) => a.at - b.at);
 }

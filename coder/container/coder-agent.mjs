@@ -115,6 +115,7 @@ import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
 import { installs, installCard, manifests, toldToInstall } from "./install-source.mjs";
 import { foreverCard, commandForever, toolForever, SURE_WHY } from "./mate-sure.mjs";
+import { keptNotes } from "./mate-core.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { moneyCard, commandMoney } from "./gloopy-money.mjs";
 import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
@@ -8724,6 +8725,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // ITS TOOL'S CHOICE ON THE PERMISSIONS PAGE (2026-12-24): Never refuses it; Ask shows a card, before anything of the call runs.
       // (One that began ahead of its turn began while it was allowed. On this computer its schedules are the app's own tasks, so the
       // choices for repeating schedules and wake-ups are looked at here: hereTimes.)
+      // (A CARD OR BANK NUMBER, A SECURITY CODE OR A PIN IS NEVER WRITTEN IN ITS NOTES, whatever the page says; 2026-12-27, mate-core.mjs.)
+      if (offered && inNotes(c)) {
+        const k = keptNotes(c.args.content ?? c.args.new_string ?? c.args.contents ?? "", c.args.old_string || "");
+        if (k.out) { const m = "not written: it has a card number, a bank account number, a security code or a PIN in it, and those are never kept in memory. Write the rest without it, and tell the owner that part isn't remembered."; emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: "Write in its notes" }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+      }
       let its = !offered || ahead.has(c.id) ? null : (localGloopy ? hereTimes(c) : null) || rowOf(c), byRow = its ? modeOf(its, perms) : null;
       // (WHAT ASKS EVEN ON ALWAYS ALLOW, 2026-12-27, mate-sure.mjs: the OK is for this very call, once; it covers what its rows ask too.)
       let sure = !offered || ahead.has(c.id) || c.rerun ? null : sureCall(c);

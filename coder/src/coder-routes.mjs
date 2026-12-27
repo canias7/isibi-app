@@ -43,7 +43,7 @@ import { groupRoutes, groupTold, movePerson, keepHands, handsLeft, mateGone } fr
 import { shareRoutes, dropLink } from "./mate-share.mjs";
 import { keepLive, dropLive as dropPageLive, liveFor, livePress } from "./mate-live.mjs";
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
-import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
+import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, keptNotes, NOT_IN_NOTES, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
 import { cleanAl, jobOver, alertTurn } from "./alert-tell.mjs";
 import { coderOver } from "./coder-alerts.mjs";
 import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
@@ -2713,6 +2713,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (Counted as Mate's computer counts it: accents, emoji and other alphabets take more. Text kept here past that was cut there, unsaid. 2026-12-26.)
       if (utf8Size(text) > MEMORY_MAX) return json({ error: "That is more than Mate can remember. Take some lines off." }, 400);
       if (busy) return json({ error: "Mate is working. Try again when it is done." }, 409);
+      if (keptNotes(text, await textOf(bucket, key)).out) return json({ error: NOT_IN_NOTES }, 400);
       await bucket.put(key, text, { httpMetadata: { contentType: "text/markdown" } });
       return json({ ok: true });
     };
@@ -5681,6 +5682,8 @@ async function gloopyState(g) {
     if (!offered) for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i] && fresh[i].type === "routine") fresh.splice(i, 1);
     const capped = capHistoryInfo(s.result.messages);
     await putJson(bucket, keyOf(uid, id, "messages.json"), capped.messages);
+    // (A card or bank number, a security code or a PIN is never kept in its notes, however it got there: the machine leaves them out and says so, and so does this. 2026-12-27.)
+    for (const [k, key] of [["memory", gloopyNotesKey(uid)], ["ownMemory", gloopyOwnKey(uid, id)]]) if (typeof s.result[k] === "string") s.result[k] = keptNotes(s.result[k], await textOf(bucket, key)).text;
     if (typeof s.result.memory === "string") await bucket.put(gloopyNotesKey(uid), utf8Cut(s.result.memory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
     if (typeof s.result.ownMemory === "string") await bucket.put(gloopyOwnKey(uid, id), utf8Cut(s.result.ownMemory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
     const notesMark = typeof s.result.memory === "string" ? await markOfText(utf8Cut(s.result.memory, MEMORY_MAX)) : meta.notesMark || "";
