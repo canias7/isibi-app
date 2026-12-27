@@ -108,10 +108,44 @@ export async function buildStatus({ kid, iss, key, bundleId, fetchFn = fetch, lo
   return rows;
 }
 
+/**
+ * THE NEWEST BUILD, FOR THE SAME TESTERS (2026-12-27): with no tester group, a build reaches only the people added to that very build, so a
+ * new one showed to nobody. The testers of the builds before it are added to it; nobody new. `build`: the number to wait for, while Apple
+ * looks it over. Says counts only, never who: this log is public.
+ */
+export async function shareNewest({ kid, iss, key, bundleId, build = "", fetchFn = fetch, log = console.log, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 60 }) {
+  const call = async (method, path, body) => {
+    // (A token lasts 15 minutes, and the wait can be longer.)
+    const r = await fetchFn(API + path, { method, headers: { authorization: "Bearer " + appleToken({ kid, iss, key }), "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error("Apple said: " + ((j.errors && j.errors[0] && (j.errors[0].detail || j.errors[0].title)) || "HTTP " + r.status));
+    return j;
+  };
+  const app = ((await call("GET", "/apps?filter[bundleId]=" + encodeURIComponent(bundleId) + "&limit=1")).data || [])[0];
+  if (!app) throw new Error("The app is not in App Store Connect.");
+  let list = [], at = null;
+  for (let i = 0; i < tries; i++) {
+    list = (await call("GET", "/builds?filter[app]=" + encodeURIComponent(app.id) + "&sort=-uploadedDate&limit=10&fields[builds]=version,processingState,expired")).data || [];
+    at = build ? list.find((x) => x.attributes.version === String(build)) : list[0];
+    if (at && at.attributes.processingState !== "PROCESSING") break;
+    if (i < tries - 1) await wait(30_000);
+  }
+  if (!at || at.attributes.processingState !== "VALID") throw new Error("Build " + (build || "") + " is " + (at ? at.attributes.processingState : "not there") + ".");
+  const testers = async (id) => ((await call("GET", "/builds/" + id + "/individualTesters?limit=200&fields[betaTesters]=state")).data || []).map((t) => t.id);
+  const have = await testers(at.id), before = new Set();
+  for (const b of list) if (b !== at) for (const t of await testers(b.id)) before.add(t);
+  const add = [...before].filter((t) => !have.includes(t));
+  if (add.length) await call("POST", "/builds/" + at.id + "/relationships/individualTesters", { data: add.map((id) => ({ type: "betaTesters", id })) });
+  log("Build " + at.attributes.version + ": " + (have.length + add.length) + " tester(s), " + add.length + " added now.");
+  return { build: at.attributes.version, testers: have.length + add.length, added: add.length };
+}
+
 if (import.meta.url === "file://" + process.argv[1]) {
   const { KID, ISS, KEY_PATH, BUNDLE_ID = "dev.gofarther.app", APP_NAME = "Go Farther" } = process.env;
   if (process.env.STATUS === "1") {
     buildStatus({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID }).catch((e) => { console.log("::error::" + String(e.message || e)); process.exit(1); });
+  } else if (process.env.SHARE === "1") {
+    shareNewest({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, build: process.env.BUILD || "" }).catch((e) => { console.log("::error::The build is with Apple, but couldn't be given to its testers: " + String(e.message || e)); process.exit(1); });
   } else appleCheck({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, appName: APP_NAME, create: process.env.CREATE_APP === "1", push: process.env.PUSH === "1", parts: [[BUNDLE_ID + ".share", APP_NAME + " Share"]] })
     .then(({ appExists, createError, push }) => {
       // (Read by the build step: only a build whose app ID may use notifications asks for them, so signing never fails over it.)

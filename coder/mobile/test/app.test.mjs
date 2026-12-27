@@ -18,10 +18,10 @@ test("M1 the app opens gofarther.dev, says it is the app, loads no other site in
   for (const v of Object.values({ ...pkg.dependencies, ...pkg.devDependencies })) assert.match(v, /^\d+\.\d+\.\d+$/, "exact versions");
 });
 
-test("M2 the Android and iPhone projects are named Go Farther and use the </_ icons (2026-12-12; GF before)", () => {
+test("M2 the Android and iPhone projects are named Go Farther and use the arrow icons (2026-12-27; </_ before)", () => {
   assert.match(read("android/app/src/main/res/values/strings.xml"), /<string name="app_name">Go Farther<\/string>/);
   assert.match(read("ios/App/App/Info.plist"), /<key>CFBundleDisplayName<\/key>\s*<string>Go Farther<\/string>/);
-  assert.match(read("android/app/src/main/res/values/ic_launcher_background.xml"), /#1F1E1C/);
+  assert.match(read("android/app/src/main/res/values/ic_launcher_background.xml"), /#111111/);
   assert.deepEqual(png("ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"), [1024, 1024]);
   assert.deepEqual(png("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"), [192, 192]);
   // The iPhone icon has no see-through parts (Apple refuses those).
@@ -125,6 +125,29 @@ test("M6 build status: Apple's view of the latest builds (version, processing st
   assert.match(lines.join("\n"), /App GOFARTHER: 1 recent build\(s\)\n  build 12: PROCESSING, uploaded 2026-11-06T05:07:59Z/);
 });
 
+
+test("M6b (2026-12-27) a new build goes to the testers of the builds before it, once Apple has looked it over; the log says counts, never who", async () => {
+  const { shareNewest } = await import("../scripts/apple-check.mjs");
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" });
+  const json = (o, status = 200) => new Response(status === 204 ? null : JSON.stringify(o), { status }), rig = (o = {}) => {
+    const sent = [], lines = []; let looks = 0;
+    const fetchFn = async (url, { method, body }) => {
+      if (method === "POST") { sent.push([url.split("/v1")[1], JSON.parse(body)]); return json({}, 204); }
+      if (url.includes("/apps?")) return json({ data: [{ id: "A" }] });
+      if (url.includes("/builds?")) { looks++; return json({ data: [{ id: "n", attributes: { version: "12", processingState: looks > 2 ? o.state || "VALID" : "PROCESSING" } }, { id: "o", attributes: { version: "5", processingState: "VALID" } }] }); }
+      if (url.includes("/builds/o/")) return json({ data: [{ id: "t1", attributes: { state: "INSTALLED" } }, { id: "t2" }] });
+      if (url.includes("/builds/n/")) return json({ data: o.have || [] });
+      return json({ errors: [{ detail: "no" }] }, 404);
+    };
+    return { sent, lines, go: () => shareNewest({ kid: "K", iss: "I", key, bundleId: "x.y", build: "12", fetchFn, wait: async () => {}, log: (l) => lines.push(l) }) };
+  };
+  const a = rig(); assert.deepEqual(await a.go(), { build: "12", testers: 2, added: 2 });
+  assert.deepEqual(a.sent, [["/builds/n/relationships/individualTesters", { data: [{ type: "betaTesters", id: "t1" }, { type: "betaTesters", id: "t2" }] }]]);
+  assert.deepEqual(a.lines, ["Build 12: 2 tester(s), 2 added now."]);
+  const b = rig({ have: [{ id: "t1" }, { id: "t2" }] }); assert.equal((await b.go()).added, 0); assert.equal(b.sent.length, 0, "nothing asked twice");
+  await assert.rejects(rig({ state: "INVALID" }).go(), /Build 12 is INVALID/);
+  assert.match(WF(), /SHARE=1 BUILD="\$\{\{ github\.run_number \}\}"/);
+});
 
 test("M7 (2026-12-25) one version everywhere, and each Android build newer than the last", () => {
   const v = JSON.parse(read("package.json")).version;

@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: Go Farther's arrow is the app's logo, and new iPhone builds reach TestFlight
+
+- The app's icon is the white arrow from the front page's name, on black: the iPhone and Android apps, their first screen, the desktop app, the browser's tab and the store pictures. Coder keeps its own mark, `</_`, inside the app. The website and the desktop app show the arrow with their next release.
+- The iPhone build of 2026-12-25 was with Apple but never showed in TestFlight: with no tester group, a build reaches only the people added to it. The phone build button now adds the testers of the builds before it, and nobody else.
+
 ## 2026-12-27: two accounts of one connector (not live yet)
 
 - Open a connector with Manage and press "+ Add another account" to sign in with a second one, such as a personal and a work Notion (five at most). Yours keeps one row that says "2 accounts".
