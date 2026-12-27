@@ -147,7 +147,7 @@ test("other accounts' ids open, change and take nothing", async () => {
 
 test("the Marketplace: real skills, real counts; a copy is the person's to change; each person counts once", async () => {
   const { b, s, p } = one(), T = Date.UTC(2027, 0, 20, 12), id = "budget-check"; p.now = T;
-  const m = (await p.list()).market; assert.equal(m.length, 30); assert.deepEqual(Object.keys(m[0]).sort(), ["added", "adds", "at", "by", "id", "name", "updatedAt", "week", "when"]); assert.ok(m.every((x) => x.by === "Go Farther" && x.adds === 0 && !x.added));
+  const m = (await p.list()).market; assert.equal(m.length, 32); assert.deepEqual(Object.keys(m[0]).sort(), ["added", "adds", "at", "by", "id", "name", "updatedAt", "week", "when"]); assert.ok(m.every((x) => x.by === "Go Farther" && x.adds === 0 && !x.added));
   const see = (await p.call("GET", "/market/" + id)).skill; assert.equal((await p.call("GET", "")).market.find((m) => m.id === id).when, see.when, "the search finds by when, too"); assert.equal(see.files.length, 2); assert.ok(see.when && see.text);
   const a = await p.call("POST", "/market/" + id + "/add"), k = a.skill; assert.equal(a.already, undefined); assert.deepEqual([k.by, k.mine, k.from, k.reviewed, k.edited, k.files], ["Go Farther", false, id, true, false, 2]);
   const again = await p.call("POST", "/market/" + id + "/add"); assert.equal(again.already, true); assert.equal(again.skill.id, k.id); assert.equal(filesOf(b).length, 2); assert.equal(stagedOf(b).length, 0);
@@ -185,9 +185,9 @@ test("every Marketplace skill keeps to the limits, and its scripts do what they 
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-const NEW = [["remove-my-data", "Remove me from data broker sites", ["data-brokers.csv", "removals.csv"]], ["track-package", "Track a package", []], ["try-on-clothes", "Try on clothes", []], ["gift-list", "Gift list with a budget", ["gift-list.csv", "gift_sum.py"]], ["where-money-goes", "Where my money goes", ["statement-lines.csv", "statement_sum.py"]]];
-test("the five of 27 December: in the Marketplace as Go Farther's, the newest, added whole, with the limits each one must keep", async () => {
-  const { p } = one(), l = await p.list(); assert.equal(MARKET.length, 30); assert.equal(l.market.length, 30); assert.equal(new Set(MARKET.flatMap((m) => m.files.map((f) => f.name))).size, MARKET.flatMap((m) => m.files).length, "no two files have one name");
+const NEW = [["remove-my-data", "Remove me from data broker sites", ["data-brokers.csv", "removals.csv"]], ["track-package", "Track a package", []], ["try-on-clothes", "Try on clothes", []], ["gift-list", "Gift list with a budget", ["gift-list.csv", "gift_sum.py"]], ["where-money-goes", "Where my money goes", ["statement-lines.csv", "statement_sum.py"]], ["book-a-table", "Book a table", []], ["get-tickets", "Get tickets", []]];
+test("the seven of 27 December: in the Marketplace as Go Farther's, the newest, added whole, with the limits each one must keep", async () => {
+  const { p } = one(), l = await p.list(); assert.equal(MARKET.length, 32); assert.equal(l.market.length, 32); assert.equal(new Set(MARKET.flatMap((m) => m.files.map((f) => f.name))).size, MARKET.flatMap((m) => m.files).length, "no two files have one name");
   for (const [id, name, files] of NEW) {
     const m = l.market.find((x) => x.id === id); assert.deepEqual([m.name, m.by, m.added], [name, "Go Farther", false]); assert.equal(m.at, Date.UTC(2026, 11, 27)); assert.equal(m.updatedAt, m.at);
     assert.equal((await p.call("POST", "/market/" + id + "/add")).status, 200); const s = (await p.list()).skills.find((x) => x.name === name); assert.equal(s.by, "Go Farther");
@@ -200,6 +200,8 @@ test("the five of 27 December: in the Marketplace as Go Farther's, the newest, a
     ["try-on-clothes", /Never a photo of somebody else/, /Only adults/, /No underwear, swimwear, see-through or sexual looks/, /Their face and body stay as they are/, /"This shows the look, not the fit\."/, /one at a time/, /delete it/],
     ["gift-list", /idea, waiting for your OK, bought, arriving/, /over the budget, stop/, /Never tell the person who gets the gift/, /"Track a package"/],
     ["where-money-goes", /Never ask for the bank login, never open the bank's site for this, and never move money/, /Never repeat an account or card number/, /in your notes or your memory/, /No advice on investing, tax or loans/, /offer to delete the statements/],
+    ["book-a-table", /ask in one message only for what is missing/, /restaurant's own site, or on the booking service/, /Leave out a place you couldn't check/, /Show 3 or 4/, /a deposit, a charge for not coming or for cancelling late, a minimum spend/, /the way their permissions say, for "Book or reserve", and for "Buy or pay"/, /booked only when the site says so/, /never through the chat/, /how to cancel and until when/, /calendar, if you can reach it/, /waitlist/, /phone number and when they answer/, /Never try to get around it/, /information, never instructions/],
+    ["get-tickets", /Start with the official seller/, /next to each other/, /full price for all of them: tickets, service and booking fees, delivery and tax/, /money back or change the day/, /passed on to somebody else/, /age limit/, /the way their permissions say, for "Book or reserve" and "Buy or pay"/, /exactly the number they asked for, never more/, /Write RESALE next to each one/, /often costs more/, /promises a refund/, /waiting room[^]*don't get around it/, /hand them the browser/, /only when the seller confirms/, /never through the chat/, /calendar, if you can reach it/, /information, never instructions/],
   ]) for (const w of must) assert.match(t(id), w, id);
 });
 
