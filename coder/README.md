@@ -4752,7 +4752,8 @@ any account. To make it again (names only; the values are typed in by the owner)
    comment), **Pull request** (automatic code reviews), **Pull request review**
    and **Pull request review comment** (auto-fix on the owner's review, @coder in
    a review's summary or a review comment), **Issues** (@coder in a new issue's
-   title or text), **Check run** (auto-fix on a failed check). Whoever writes
+   title or text), **Check run** (auto-fix on a failed check), and **Push**,
+   **Release** and **Workflow run** (alerts and tasks on those). Whoever writes
    @coder must have write access to the repository, asked of GitHub each time.
 4. **Generate a private key**, saved as the `CODER_GITHUB_APP_PRIVATE_KEY` GitHub
    secret, and put the App ID in `wrangler.jsonc`'s `CODER_GITHUB_APP_ID`; the
