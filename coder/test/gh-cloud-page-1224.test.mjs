@@ -95,7 +95,7 @@ async function open(b, { where = "web", cloud = true, dark = false, chats: more 
   await p.waitForSelector("#gfShell:not([hidden])", { state: "attached" });
   await p.waitForSelector(".gf-item[data-chat]", { state: "attached" });
   const openChat = async (id) => { await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), id); await p.waitForSelector("#cdLog"); };
-  const schedule = async () => { await p.evaluate(() => document.querySelector("#cdSideSchedule").click()); await p.waitForSelector(".cd-sc-split"); };
+  const schedule = async () => { await p.evaluate(() => document.querySelector("#cdSideSchedule").click()); await p.waitForSelector(".cd-sc-split, .cds .mts-h"); };
   return { ctx, p, errors, asked, chats, state, tasks, openChat, schedule, posts: (u) => asked.filter(([m, x]) => m === "POST" && x === u).map((x) => x[2]) };
 }
 const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, name + ".png") }); } };
@@ -104,29 +104,26 @@ let B = null;
 const browser = async () => (B = B || await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined, args: ["--no-sandbox"] }));
 test.after(async () => { if (B) await B.close(); });
 
-test("GP1 the website and the phone: Schedule is the cloud's, with a new task's form, a repository, a GitHub event and Run now", skip, async () => {
+test("GP1 the website and the phone: Schedule is the cloud's, with its tasks, Run now, and a new task's window with a repository", skip, async () => {
   for (const [where, dark] of [["web", false], ["web", true], ["phone", false]]) {
     const o = await open(await browser(), { where, dark }), { p } = o, tag = where + (dark ? "-dark" : "");
-    await o.schedule();
-    const text = await p.innerText(".cd-schedule-box");
-    assert.match(text, /Morning check/); assert.match(text, /in the cloud/); assert.doesNotMatch(text, /No longer runs/);
-    assert.deepEqual(await inside(p, ".cd-schedule-box *"), []);
+    await o.schedule(); await p.click("#mtsNext"); if (where === "phone" && [0, 6].includes(new Date().getDay())) await p.click("#mtsD1"); await p.waitForFunction(() => /Morning check/.test(document.querySelector(".cds").textContent));
+    assert.doesNotMatch(await p.innerText(".cds"), /No longer runs/); assert.deepEqual(await inside(p, ".cds .mts-body *"), []);
     await shot(p, "schedule-list-" + tag);
-    await p.click("[data-sc-run]"); await p.waitForFunction(() => true);
+    const open1 = () => p.locator('.cds [data-id="trig_1"]').first().evaluate((e) => (e.querySelector("[data-open]") || e).click());
+    await open1(); await p.click("[data-run]"); await p.waitForFunction(() => !document.querySelector("[data-run]").disabled);
     assert.deepEqual(o.posts("/schedules")[0], { trigger: "trig_1", run: true });
-    assert.equal(await p.getAttribute("[data-sc-tog]", "aria-checked"), "true");
-    await p.click("[data-sc-tog]"); await p.waitForSelector('[data-sc-tog][aria-checked="false"]');
-    await p.click("#cdScNew"); await p.waitForSelector("#cdScfName");
-    assert.equal(await p.$("[data-sc-where]"), null, "no choice of place here: Cloud only");
-    await p.fill("#cdScfName", "New pull requests"); await p.fill("#cdScfPrompt", "Say what the new pull request changes");
-    await p.waitForSelector('#cdScfRepo option[value="ana/blog"]', { state: "attached" }); await p.selectOption("#cdScfRepo", "ana/blog");
-    await p.selectOption("[data-sc-ttype]", "github"); await p.waitForSelector("[data-sc-tev]");
-    assert.deepEqual(await inside(p, ".cd-sc-form *"), []);
+    assert.equal(await p.getAttribute(".mts-open .mts-sw", "aria-checked"), "true");
+    await p.click(".mts-open .mts-sw"); await p.waitForSelector('.mts-open .mts-sw[aria-checked="false"]'); await p.click(".mts-open .gls-x");
+    await p.click("#mtsNew"); await p.waitForSelector("#cdsName");
+    assert.equal(await p.locator('.cds-seg input[value="local"]:not([disabled])').count(), 0, "Cloud only here");
+    await p.fill("#cdsName", "New pull requests"); await p.fill("#cdsWords", "Say what the new pull request changes");
+    await p.waitForSelector('#cdsRepo option[value="ana/blog"]', { state: "attached" }); await p.selectOption("#cdsRepo", "ana/blog");
+    assert.deepEqual(await inside(p, ".gls-dlg .mts-mid *"), []);
     await shot(p, "schedule-form-" + tag);
-    await p.click("[data-sc-fgo]"); await p.waitForFunction(() => !document.querySelector(".cd-sc-form"));
-    const made = o.posts("/schedules").find((x) => x.create), hook = o.posts("/schedules").find((x) => x.addGithub);
+    await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction(() => !document.querySelector(".gls-dlg"));
+    const made = o.posts("/schedules").find((x) => x.create);
     assert.equal(made.create.name, "New pull requests"); assert.equal(made.create.repo, "ana/blog");
-    assert.equal(hook.addGithub.repo, "ana/blog"); assert.equal(hook.addGithub.events.length, 1);
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
 });

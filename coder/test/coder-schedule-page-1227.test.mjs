@@ -9,9 +9,9 @@ const T = (id, o) => ({ view: "task", id, name: id, prompt: "Do " + id, cron_exp
 const A = (id, o) => ({ id, name: id, instructions: "When a pull request is opened, read it.", connectors: ["github"], minutes: 15, model: null, effort: "low", mode: "auto", repo: null, notifyOn: true, notify: "", enabled: true, words: "When a pull request is opened", source: "github", source_name: "GitHub", repos: [], instant: true, checked: 0, runs: [], at: now - D, ...o });
 const CONS = [{ id: "github", name: "GitHub", ok: true }, { id: "c1", name: "Linear", ok: true }, { id: "c2", name: "Notion", ok: true }];
 /** The page, with these. `s.sent`: what was asked of the server; `s.fail`: what it answers next. */
-async function page({ tasks = [], alerts = [], cons = CONS, devices = { count: 1 }, chats = [], size, ready = true, hub = true, ...o } = {}) {
+async function page({ tasks = [], alerts = [], cons = CONS, devices = { count: 1 }, chats = [], size, ready = true, hub = true, envs = [], ...o } = {}) {
   const s = { tasks, alerts, sent: [], fail: null, ready };
-  const all = () => ({ ok: true, cloud: true, trigger_max: 50, triggers: s.tasks, alerts: s.alerts, alerts_ready: s.ready, alert_connectors: cons, devices, crons: [], wake: null });
+  const all = () => ({ ok: true, cloud: true, trigger_max: 50, triggers: s.tasks, alerts: s.alerts, alerts_ready: s.ready, alert_connectors: cons, devices, environments: envs, crons: [], wake: null });
   const x = await open({ at: "/schedule", wait: false, ...o, answer: (k, b, u) => {
     const p = u.pathname; if (/\/github$/.test(p)) return { connected: hub, login: "ana" }; if (/github\/repos$/.test(p)) return { repos: [{ repo: "ana/shop" }, { repo: "ana/site" }] };
     if (/\/schedules\/all$/.test(p)) return { ok: true, items: chats }; if (!/coder\/schedules$/.test(p)) return undefined; if (u.searchParams.get("runs")) return { ok: true, data: Array.from({ length: 4 }, (_, i) => ({ started_at: iso(now - (i + 1) * D), status: "started", session_id: "c" + i })), has_more: false };
@@ -114,4 +114,19 @@ for (const [w, h, phone] of [[390, 844, true], [360, 640, true], [768, 900], [12
 
 test("CS16 by keyboard alone: the tabs, a task, its window and back to where it was", async () => {
   const { p, end } = await page({ tasks: [T("Daily")] }); await p.click("#mtsNext"); await p.locator(".mts-it").nth(2).focus(); const id = await p.evaluate(() => document.activeElement.id); await p.keyboard.press("Enter"); await p.waitForSelector(".mts-open"); await p.keyboard.press("Escape"); assert.equal(await p.evaluate(() => document.activeElement.id), id); await p.focus("#mtsNew"); await p.keyboard.press("Enter"); assert.equal(await p.evaluate(() => document.activeElement.id), "cdsName"); await p.keyboard.press("Tab"); assert.equal(await p.evaluate(() => document.activeElement.id), "cdsWords"); await p.keyboard.press("Tab"); assert.equal(await p.evaluate(() => document.activeElement.id), "cdsMode"); await end();
+});
+
+test("CS17 a run that waits for an answer says so, in the week, in the list and on an alert, and not in red; Failed lists only failed ones", async () => {
+  const { p, alertsTab, names, end } = await page({ tasks: [T("Asks", { cron_expression: "59 23 * * *", runs: [{ at: +mid() + 1000, result: "started", chat: "c1", needs: true }] })], alerts: [A("Asks too", { runs: [{ at: now - H, state: "waiting", chat: "c2" }] })] });
+  assert.equal(await p.innerText('.mts-it[data-id="Asks"] .is-wait'), "Needs your answer"); assert.equal(await p.locator('.mts-it[data-id="Asks"] .is-wait').count(), 1); assert.match(await p.getAttribute('.mts-it[data-id="Asks"]', "aria-label"), /needs your answer/); await p.click('[data-only="failed"]'); assert.deepEqual(await names(), []); await p.click('[data-only=""]');
+  await alertsTab(); assert.match(await p.innerText("li[data-id]"), /Needs your answer/); await end();
+});
+
+test("CS18 Esc closes an empty window; once something is typed it stays, and Cancel closes it", async () => {
+  const { p, end } = await page(); await p.click("#mtsNew"); await p.keyboard.press("Escape"); await p.waitForSelector(".gls-dlg", { state: "detached" }); await p.click("#mtsNew"); await p.fill("#cdsWords", "Half a line"); await p.keyboard.press("Escape"); await p.waitForTimeout(200); assert.equal(await p.inputValue("#cdsWords"), "Half a line"); await p.click("[data-no]"); await p.waitForSelector(".gls-dlg", { state: "detached" }); await end();
+});
+
+test("CS19 with environments of their own a person can choose one, under Advanced settings; with none there is no such row", async () => {
+  const { p, last, end } = await page({ envs: [{ id: "default", name: "Default", isDefault: true }, { id: "e1", name: "Staging" }], cons: CONS }); await p.click("#mtsNew"); await p.fill("#cdsWords", "Do it"); await p.click(".mts-more"); await p.selectOption("#cdsEnv", "e1"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.equal(last().create.environment_id, "e1"); await end();
+  const y = await page(); await y.p.click("#mtsNew"); assert.equal(await y.p.locator("#cdsEnv, .mts-more").count(), 0); await y.end();
 });

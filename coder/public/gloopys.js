@@ -31,7 +31,7 @@
     const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
     const key = (e) => {
       if ([...document.querySelectorAll('.gls-veil')].pop() !== veil) return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return box.classList.contains('is-kept') && box.parentNode.querySelector('.is-typed') ? undefined : close(); } // (`is-kept`: what was typed is not lost to a key.)
       if (e.key !== 'Tab') return;
       const f = [...box.querySelectorAll('button,input,select,textarea')].filter((x) => !x.disabled && x.getClientRects().length && !(x.type === 'radio' && !x.checked)), a = document.activeElement;
       if (!f.length) return;

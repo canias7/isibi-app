@@ -1063,10 +1063,20 @@
 
         <h3 id="st-cloud">Cloud tasks</h3>
         <ul>
-          <li>In the desktop app, a new task's form has <b>Where it runs</b>: This computer or Cloud. On the website and in the phone app every task is a cloud task. A cloud task works on a GitHub project instead of a folder.</li>
-          <li>It can start on a schedule, once at a set time, when something happens on GitHub (such as a new pull request), or when another program calls its web address. <b>Run now</b> starts it at once.</li>
+          <li>In the desktop app, a new task runs <b>Local</b>, on this computer, or in the <b>Cloud</b>. On the website and in the phone app every task runs in the cloud.</li>
+          <li>Say what to do, choose the connectors it may use, and how often: once, hourly, daily, weekdays, weekly, monthly, your own times, or only with <b>Run now</b>. <b>+</b> adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.</li>
+          <li><b>Notify me</b> sends a notification when a run is done, or only when what you write under it happens.</li>
+          <li>Press a task to see it, run it now, turn it on or off, change it, make a copy of it or delete it. <b>Recents</b> has its runs. A run that waits for you says "Needs your answer".</li>
+          <li>You can have 50 tasks and alerts in the cloud together.</li>
           <li>Each run is a cloud chat you can open from the task. When the cloud computer is busy, the run waits and starts by itself.</li>
           <li>Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; <b>Make it a cloud task</b> fills in the cloud form for you.</li>
+        </ul>
+
+        <h3 id="st-alerts">Alerts</h3>
+        <ul>
+          <li><b>Alerts</b>, beside Tasks on the Schedule page, start Coder when something happens: a new pull request, or something new in one of your connectors. Say in your own words when it starts and what to do. When Coder needs to know more, it asks before it saves.</li>
+          <li>GitHub tells Coder right away. Other connectors are looked at every 15 minutes, 30 minutes, hour, 3 hours or day: <b>Check every</b>.</li>
+          <li>Alerts run in the cloud, with your computer off too. A task you made before that starts on a GitHub event or a web address is in this list, and goes on as it was.</li>
         </ul>
 
         <h3 id="st-ask">Asking Coder</h3>
@@ -1238,7 +1248,7 @@
         <ul>
           <li><b>Pictures:</b> ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. <b>Videos:</b> 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with <b>Download</b>. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.</li>
           <li><b>Alerts:</b> say “tell me when this is back in stock”, or open <b>Schedule</b>, then <b>Alerts</b>, and press <b>New</b>. Choose a web page or one of your connectors, and write in your own words when to alert you. If it is true already, you are told at once.</li>
-          <li>A page is looked at every 15 minutes or less often, a connector every 10 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.</li>
+          <li>A page is looked at every 15 minutes or less often, a connector every 15 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.</li>
           <li><b>In a chat</b> you can also ask a Mate to start on new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry or PagerDuty. Connect the app in Plugins first. GitHub starts it at once.</li>
           <li><b>Check every</b> is how often it looks. <b>More options</b> has when it stops, what else the Mate should do, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.</li>
           <li>A Mate on your computer looks only while the desktop app is open.</li>

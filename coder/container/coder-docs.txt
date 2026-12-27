@@ -1057,13 +1057,27 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### Cloud tasks
 
-- In the desktop app, a new task's form has Where it runs: This computer or Cloud. On the website and in the phone app every task is a cloud task. A cloud task works on a GitHub project instead of a folder.
+- In the desktop app, a new task runs Local, on this computer, or in the Cloud. On the website and in the phone app every task runs in the cloud.
 
-- It can start on a schedule, once at a set time, when something happens on GitHub (such as a new pull request), or when another program calls its web address. Run now starts it at once.
+- Say what to do, choose the connectors it may use, and how often: once, hourly, daily, weekdays, weekly, monthly, your own times, or only with Run now. + adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.
+
+- Notify me sends a notification when a run is done, or only when what you write under it happens.
+
+- Press a task to see it, run it now, turn it on or off, change it, make a copy of it or delete it. Recents has its runs. A run that waits for you says "Needs your answer".
+
+- You can have 50 tasks and alerts in the cloud together.
 
 - Each run is a cloud chat you can open from the task. When the cloud computer is busy, the run waits and starts by itself.
 
 - Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; Make it a cloud task fills in the cloud form for you.
+
+### Alerts
+
+- Alerts, beside Tasks on the Schedule page, start Coder when something happens: a new pull request, or something new in one of your connectors. Say in your own words when it starts and what to do. When Coder needs to know more, it asks before it saves.
+
+- GitHub tells Coder right away. Other connectors are looked at every 15 minutes, 30 minutes, hour, 3 hours or day: Check every.
+
+- Alerts run in the cloud, with your computer off too. A task you made before that starts on a GitHub event or a web address is in this list, and goes on as it was.
 
 ### Asking Coder
 
@@ -1265,7 +1279,7 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - Alerts: say “tell me when this is back in stock”, or open Schedule, then Alerts, and press New. Choose a web page or one of your connectors, and write in your own words when to alert you. If it is true already, you are told at once.
 
-- A page is looked at every 15 minutes or less often, a connector every 10 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.
+- A page is looked at every 15 minutes or less often, a connector every 15 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.
 
 - In a chat you can also ask a Mate to start on new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry or PagerDuty. Connect the app in Plugins first. GitHub starts it at once.
 

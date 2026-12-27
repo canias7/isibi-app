@@ -1,7 +1,7 @@
 /* CODER'S SCHEDULE PAGE (2026-12-27; coder-schedule.js): what it has besides the Mates' own (mate-schedule.css), whose week, rows, switch,
    windows and colours it uses, light and dark. */
 .gls-page.cds { max-width: 900px; } .cds .mts-list { margin-top: 0; }
-.mts-fail { font-style: normal; font-weight: 600; color: var(--mks-red); }
+.mts-fail { font-style: normal; font-weight: 600; color: var(--mks-red); } .mts-fail.is-wait { color: var(--mks-t); }
 /* ── Under the week's name: search, which ones, how many are used ── */
 .cds-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; } .cds .mts-h { margin-bottom: 16px; }
 .cds-find { flex: 0 1 240px; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; height: 36px; padding: 0 13px; border: 1px solid var(--mks-ed); border-radius: 18px; background: var(--mts-card); color: var(--mks-ph); cursor: text; } .cds-find:focus-within { outline: 2px solid var(--mks-t); outline-offset: 1px; }
