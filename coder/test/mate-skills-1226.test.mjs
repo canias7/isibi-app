@@ -147,7 +147,7 @@ test("other accounts' ids open, change and take nothing", async () => {
 
 test("the Marketplace: real skills, real counts; a copy is the person's to change; each person counts once", async () => {
   const { b, s, p } = one(), T = Date.UTC(2027, 0, 20, 12), id = "budget-check"; p.now = T;
-  const m = (await p.list()).market; assert.equal(m.length, 25); assert.deepEqual(Object.keys(m[0]).sort(), ["added", "adds", "at", "by", "id", "name", "updatedAt", "week", "when"]); assert.ok(m.every((x) => x.by === "Go Farther" && x.adds === 0 && !x.added));
+  const m = (await p.list()).market; assert.equal(m.length, 30); assert.deepEqual(Object.keys(m[0]).sort(), ["added", "adds", "at", "by", "id", "name", "updatedAt", "week", "when"]); assert.ok(m.every((x) => x.by === "Go Farther" && x.adds === 0 && !x.added));
   const see = (await p.call("GET", "/market/" + id)).skill; assert.equal((await p.call("GET", "")).market.find((m) => m.id === id).when, see.when, "the search finds by when, too"); assert.equal(see.files.length, 2); assert.ok(see.when && see.text);
   const a = await p.call("POST", "/market/" + id + "/add"), k = a.skill; assert.equal(a.already, undefined); assert.deepEqual([k.by, k.mine, k.from, k.reviewed, k.edited, k.files], ["Go Farther", false, id, true, false, 2]);
   const again = await p.call("POST", "/market/" + id + "/add"); assert.equal(again.already, true); assert.equal(again.skill.id, k.id); assert.equal(filesOf(b).length, 2); assert.equal(stagedOf(b).length, 0);
@@ -169,7 +169,7 @@ test("every Marketplace skill keeps to the limits, and its scripts do what they 
   const ids = new Set(), names = new Set();
   for (const m of MARKET) {
     const c = cleanFields(m); assert.equal(c.error, undefined, m.id); assert.deepEqual([c.name, c.when, c.text], [m.name, m.when, m.text], m.id); assert.match(m.id, /^[a-z][a-z-]{2,40}$/); assert.ok(m.text.length > 700, m.id); ids.add(m.id); names.add(nameKey(m.name));
-    for (const f of m.files) { assert.equal(cleanFileName(f.name).name, f.name); assert.ok(m.text.includes(f.name), m.id + " tells of " + f.name); assert.doesNotMatch(f.text, /https?:|urllib|requests|socket|subprocess|eval\(|exec\(|\r/); }
+    for (const f of m.files) { assert.equal(cleanFileName(f.name).name, f.name); assert.ok(m.text.includes(f.name), m.id + " tells of " + f.name); assert.doesNotMatch(f.text, /https?:|\r/); if (/\.py$/.test(f.name)) assert.doesNotMatch(f.text, /urllib|requests|socket|subprocess|eval\(|exec\(/); }
     assert.doesNotMatch(m.text + m.name + m.when, /https?:|claude|anthropic|grok|gloopy|\u2014/i, m.id);
   }
   assert.equal(ids.size, MARKET.length); assert.equal(names.size, MARKET.length);
@@ -182,6 +182,53 @@ test("every Marketplace skill keeps to the limits, and its scripts do what they 
     assert.equal(py("scale_recipe.py", "--people", "4", "--for", "8", "i.txt"), "3 cups flour\n500 g butter\n4-6 cloves garlic\n1 tsp salt\nsalt to taste\n- 6 eggs\n1/0 x\n1 l water\n"); assert.match(py("scale_recipe.py", "--people", "4", "--for", "6", "i.txt"), /^2 1\/4 cups flour\n375 g butter\n3-4 1\/2 cloves garlic\n3\/4 tsp salt\n/);
     assert.match(py("settle_up.py", "shared-costs.csv"), /Total: 318\.00\nAna: owes 63\.00\nBen: owes 81\.00\nCleo: gets back 144\.00\n\nBen pays Cleo 81\.00\nAna pays Cleo 63\.00\n$/);
     for (const a of [["budget_sum.py", "none.csv"], ["scale_recipe.py", "--people", "0", "--for", "2", "i.txt"], ["settle_up.py", "eu.csv"], ["budget_sum.py", "budget-template.csv", "--limit", "Food"]]) { const r = bad(...a); assert.notEqual(r.status, 0); assert.doesNotMatch(r.stderr, /Traceback/, a.join(" ")); }
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+const NEW = [["remove-my-data", "Remove me from data broker sites", ["data-brokers.csv", "removals.csv"]], ["track-package", "Track a package", []], ["try-on-clothes", "Try on clothes", []], ["gift-list", "Gift list with a budget", ["gift-list.csv", "gift_sum.py"]], ["where-money-goes", "Where my money goes", ["statement-lines.csv", "statement_sum.py"]]];
+test("the five of 27 December: in the Marketplace as Go Farther's, the newest, added whole, with the limits each one must keep", async () => {
+  const { p } = one(), l = await p.list(); assert.equal(MARKET.length, 30); assert.equal(l.market.length, 30); assert.equal(new Set(MARKET.flatMap((m) => m.files.map((f) => f.name))).size, MARKET.flatMap((m) => m.files).length, "no two files have one name");
+  for (const [id, name, files] of NEW) {
+    const m = l.market.find((x) => x.id === id); assert.deepEqual([m.name, m.by, m.added], [name, "Go Farther", false]); assert.equal(m.at, Date.UTC(2026, 11, 27)); assert.equal(m.updatedAt, m.at);
+    assert.equal((await p.call("POST", "/market/" + id + "/add")).status, 200); const s = (await p.list()).skills.find((x) => x.name === name); assert.equal(s.by, "Go Farther");
+    const full = (await p.call("GET", "/market/" + id)).skill; assert.deepEqual(full.files.map((f) => f.name), files); assert.ok(full.text.length < 5000, id);
+  }
+  const t = (id) => MARKET.find((m) => m.id === id).text;
+  for (const [id, ...must] of [
+    ["remove-my-data", /Only for the person you work for/, /Before you ask any site for anything, show one table/, /Never upload one/, /Never pay/, /robot check, or a phone call with a code, is theirs/, /a week later/, /three months/, /a site can refuse/],
+    ["track-package", /Never follow a tracking link from a text or an email/, /remove the check/, /unless they say yes to exactly that/],
+    ["try-on-clothes", /Never a photo of somebody else/, /Only adults/, /No underwear, swimwear, see-through or sexual looks/, /Their face and body stay as they are/, /"This shows the look, not the fit\."/, /one at a time/, /delete it/],
+    ["gift-list", /idea, waiting for your OK, bought, arriving/, /over the budget, stop/, /Never tell the person who gets the gift/, /"Track a package"/],
+    ["where-money-goes", /Never ask for the bank login, never open the bank's site for this, and never move money/, /Never repeat an account or card number/, /in your notes or your memory/, /No advice on investing, tax or loans/, /offer to delete the statements/],
+  ]) for (const w of must) assert.match(t(id), w, id);
+});
+
+test("the list of data broker sites: each with one plain address of its own, and what it asks for", () => {
+  const f = MARKET.find((m) => m.id === "remove-my-data").files[0], rows = f.text.trim().split("\n").map((r) => [...r.matchAll(/(?:^|,)(?:"([^"]*)"|([^",]*))/g)].map((m) => m[1] ?? m[2])); assert.ok(rows.every((r) => r.length === 5), "five columns in each");
+  const sites = rows.slice(1); assert.equal(sites.length, 21); assert.match(sites[0][0], /^California DROP/); assert.equal(sites[0][2], "privacy.ca.gov/drop"); assert.equal(new Set(sites.map((r) => r[2])).size, 21); assert.equal(new Set(sites.map((r) => r[0])).size, 21);
+  for (const r of sites) { assert.match(r[2], /^(?:[a-z0-9-]+\.)+[a-z]{2,3}\/[a-z/-]+$/, r[0]); assert.ok(r[3], r[0]); assert.match(r[4], /^(?:opened|robot check|blocked the look)$/); assert.doesNotMatch(r[0] + r[2], /radaris|rehold|peekyou/i, "closed by a court in 2026"); }
+});
+
+test("the gift list and the statement: sums to the cent, checked, and what can't be read is said and never guessed", () => {
+  const d = mkdtempSync(join(tmpdir(), "mkt2-")), run = (...a) => spawnSync("python3", a, { cwd: d, encoding: "utf8" }), ok = (...a) => { const r = run(...a); assert.equal(r.status, 0, r.stderr); return r.stdout; }, bad = (w, ...a) => { const r = run(...a); assert.notEqual(r.status, 0, a.join(" ")); assert.doesNotMatch(r.stderr, /Traceback/); assert.match(r.stderr, w); };
+  try {
+    for (const id of ["gift-list", "where-money-goes"]) for (const f of MARKET.find((m) => m.id === id).files) writeFileSync(join(d, f.name), f.text);
+    assert.equal(ok("gift_sum.py", "gift-list.csv", "--budget", "300"), "Budget: 300.00\nSpent: 0.00, 300.00 left\n");
+    const H = "who,idea,price,state,shop,link,order by,note\n", G = (t) => writeFileSync(join(d, "g.csv"), H + t);
+    G("Ana,Book,24.90,bought,,,,\nana,Mug,,idea,,,,\nBen,Game,60.10,Arriving,,,,\nCleo,\"Lamp, small\",40,waiting for your OK,,,,\nDan,Hat,,idea,,,,\n,,,,,,,\n");
+    assert.equal(ok("gift_sum.py", "g.csv", "--budget", "120"), "Budget: 120.00\nSpent: 85.00, 35.00 left\nWaiting for an OK: 40.00. With those bought: 5.00 OVER\nNothing chosen yet for: Dan\n");
+    G("Ana,Book,about 20,bought,,,,\n"); bad(/Line 2: the price could not be read/, "gift_sum.py", "g.csv", "--budget", "120"); G("Ana,Book,20,maybe,,,,\n"); bad(/Line 2: the state is one of/, "gift_sum.py", "g.csv", "--budget", "120"); bad(/Write the budget/, "gift_sum.py", "g.csv", "--budget", "-5"); bad(/could not be read/, "gift_sum.py", "none.csv", "--budget", "5"); bad(/no column called who, price, state/, "gift_sum.py", "gift_sum.py", "--budget", "5");
+    // (The template, with the totals its own help and the skill's words use.)
+    const one = ok("statement_sum.py", "statement-lines.csv", "--in", "2400.00", "--out", "1112.40", "--start", "310.00", "--end", "1597.60");
+    assert.match(one, /Money in: {3}2400\.00\nMoney out: {2}1112\.40 \(of it 200\.00 to their own accounts\)/); assert.match(one, /money in: matches\nmoney out: matches\nbalance at the end: matches\n/); assert.match(one, /Home: 850\.00 \(93%\)\nFood: 62\.40 \(7%\)\n/); assert.doesNotMatch(one, /Own transfer|AGAINST/); assert.match(one, /None found\./);
+    const S = (n, t) => writeFileSync(join(d, n), "date,what,kind,amount\n" + t);
+    S("dec.csv", "2026-12-02,Rent,Home,-850.00\n2026-12-03,Film club 1202,Subscriptions,-9.99\n2026-12-09,Shoes,Shopping,-80.00\n2026-12-11,Market,Food,-100.10\n");
+    S("jan.csv", "2027-01-02,Rent,Home,-850.00\n2027-01-03,FILM CLUB 0103,subscriptions,-10.49\n2027-01-04,Market,Food,-160.30\n2027-01-05,Smudged,Other,?\n2027-01-06,Dot,Other,\"1.250,00\"\n");
+    const two = ok("statement_sum.py", "jan.csv", "--before", "dec.csv", "--out", "1030.79", "--start", "-50.00", "--end", "10");
+    assert.match(two, /money out: DOES NOT MATCH\. The lines give 1020\.79, the statement says 1030\.79, 10\.00 apart/); assert.match(two, /balance at the end: DOES NOT MATCH/); assert.match(two, /left out: 5, 6/);
+    assert.match(two, /AGAINST THE ONE BEFORE\nShopping: -80\.00 \(80\.00 to 0\.00\)\nFood: \+60\.20 \(100\.10 to 160\.30\)\nsubscriptions: \+0\.50 \(9\.99 to 10\.49\)\n\n/); assert.match(two, /Rent: 850\.00 \(before: 850\.00\)\nFILM CLUB 0103: 10\.49 \(before: 9\.99\)\n$/); assert.match(ok("statement_sum.py", "jan.csv"), /Not checked: no totals/);
+    S("empty.csv", ""); assert.match(ok("statement_sum.py", "empty.csv"), /Money out: {2}0\.00/);
+    bad(/--start and --end together/, "statement_sum.py", "jan.csv", "--start", "1"); bad(/write an amount like/, "statement_sum.py", "jan.csv", "--in", "1,000"); bad(/could not be read/, "statement_sum.py", "none.csv"); bad(/could not be read/, "statement_sum.py", "jan.csv", "--before", "none.csv"); bad(/no column called/, "statement_sum.py", "g.csv");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
