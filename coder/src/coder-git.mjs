@@ -15,7 +15,8 @@
 // repository's main branch, which Coder makes when it opens one. No tags.
 
 import { chatShut } from "./team-place.mjs";
-import { userToken } from "./coder-github.mjs";
+import { userToken, GITHUB_OFF } from "./coder-github.mjs";
+import { githubGate } from "./coder-ghgate.mjs";
 import { branchIn } from "./coder-prfix.mjs";
 
 export const GIT_PATH = "/api/coder/git/";
@@ -124,6 +125,11 @@ export async function handleGit(request, env, { fetchFn = fetch, now = Date.now(
   // A READ-ONLY REPOSITORY (owner item 5): the owner may read it, never push to it; Coder's work stays on its machine.
   const readOnly = mine.repo === meta.repo ? meta.readOnly === true : mine.readOnly === true;
   if (readOnly && service === "git-receive-pack") return text("you can read " + mine.repo + " but not push to it, so Coder keeps its work on its machine", 403);
+  // (GITHUB OFF: neither read nor pushed. "Push branch" on Never: nothing a working chat pushes gets through, by the tool or by a
+  // git command; the person's own Push button, pressed once the chat is done, still does. 2026-12-27.)
+  const gate = await githubGate(bucket, uid);
+  if (gate.off) return text(GITHUB_OFF, 403);
+  if (service === "git-receive-pack" && meta.status === "running") { const no = gate.no("push_branch"); if (no) return text(no, 403); }
   let body;
   if (request.method === "POST") {
     if (Number(request.headers.get("content-length")) > GIT_BODY_MAX) return text("that push is too large", 413);

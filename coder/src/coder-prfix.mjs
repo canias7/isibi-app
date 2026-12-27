@@ -20,6 +20,8 @@ export function fixOf(meta, repo) {
   if (repo && meta.repo && !sameRepo(repo, meta.repo)) return null;
   return { repo: meta.repo, first: true, on: meta.autofix === true, chosen: meta.autofix !== undefined, tries: Number(meta.autofixTries) || 0, pr: meta.pr || null, readOnly: !!meta.readOnly, branch: meta.branch || "", base: meta.base };
 }
+/** A chat Coder opened for a pull request that wasn't its own, whose Auto-fix the person never turned on in it (REPO_SWITCHES, coder-ghcloud.mjs). */
+export const openedByRepo = (meta) => !!meta && meta.auto === "fix" && meta.autofixAsked !== true;
 /** What changes on the chat's record: `on` true, false, or null (nobody chose), and the tries counted from 0 again. */
 export function fixSet(meta, repo, on) {
   const f = fixOf(meta, repo);

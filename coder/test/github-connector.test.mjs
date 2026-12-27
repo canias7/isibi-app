@@ -55,7 +55,10 @@ test("GH3 rules: mcp__github__<tool>, mcp__github, mcp__github__* and the bare n
   assert.deepEqual(m.toolChoices.ask, ["push_branch"]);
   // (The risky command rows' own ask rules are there since 2026-12-15; none names a GitHub tool.)
   assert.deepEqual(m.ask.filter((r) => !/^(Bash|PowerShell)\(/.test(r)), [], "carried as a tool choice, not a rule");
-  assert.deepEqual(applyToolChoices({ allow: [], ask: ["mcp__github"], deny: [] }, { "github:review": "deny" }).toolChoices.aside, ["github:review"]);
+  assert.deepEqual(applyToolChoices({ allow: [], ask: ["mcp__github"], deny: [] }, { "github:review": "ask" }).toolChoices.aside, ["github:review"]);
+  // (Never stays Never, 2026-12-27: no written rule sets it aside.)
+  const never = applyToolChoices({ allow: ["mcp__github"], ask: [], deny: [] }, { "github:review": "deny" }).toolChoices;
+  assert.deepEqual([never.aside, never.deny], [[], ["review"]]);
 });
 
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });

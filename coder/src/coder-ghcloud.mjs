@@ -23,14 +23,24 @@
 //   coder/gh-auto-repos/<owner__repo>.json { uids } which accounts want news of a repository (one read per webhook)
 //   coder/github-once/<key>.json           news already taken, kept ONCE_DAYS
 //   coder/github-reviews-again/<key>.json  a review that could not start, and when it is tried again
-import { fixOf, fixSet } from "./coder-prfix.mjs";
+import { fixOf, fixSet, openedByRepo } from "./coder-prfix.mjs";
 import { profileKey, installationToken, appJwt, branchKey, startAutofix, startMention, readAutofix, readMention, queueStart, seenKeyOf, watchAutofix, fixEnded, reviewFix, commentFix, checkFix, WATCH_PREFIX, AUTOFIX_MAX, UNTRUSTED, accountForLogin } from "./coder-mentions.mjs";
 import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
 import { readPullRequestDiff } from "./coder-envapi.mjs";
 import { githubTriggerEvent } from "./coder-schedules.mjs";
 import { gh, ghPages, postReview, userToken, repoAccess, isOwnText, OWN_MARK, REPO } from "./coder-github.mjs";
+import { githubToolNo } from "./coder-ghgate.mjs";
 import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { cloudShortWords } from "./coder-cloud.mjs";
+
+/**
+ * THE SWITCHES FOR EACH REPOSITORY ARE OFF, FOR EVERYONE (2026-12-27). Code review and Auto-fix are ordinary tools of Coder's now:
+ * they work on the repository of the chat they are used in. Coder no longer reviews or fixes, by itself, pull requests that did
+ * not come from one of its chats. What people had chosen stays stored and does nothing; true brings it back.
+ * (`deps.repoSwitches`, `opts.repoSwitches`: the tests of what is kept.)
+ */
+export const REPO_SWITCHES = false;
+export const SWITCHES_GONE = "Code review and Auto-fix now work in a chat on the repository. Ask Coder there.";
 
 /** How many accounts a repository's index keeps. */
 export const INDEX_MAX = 50;
@@ -161,6 +171,7 @@ export async function cloudGithubEvent(env, deps, event, p, now = Date.now()) {
 
 /** The accounts whose switch `kind` is on for a repository, and whom the cloud is open to: [{ uid, email, login, s }]. */
 async function accountsFor(env, deps, repo, kind) {
+  if (!(deps.repoSwitches ?? REPO_SWITCHES)) return [];
   const bucket = env.CODER_BUCKET, out = [];
   const idx = await getJson(bucket, repoIndexKey(repo), null);
   for (const uid of (idx && Array.isArray(idx.uids) ? idx.uids : []).slice(-INDEX_MAX)) {
@@ -196,18 +207,20 @@ async function fixWanted(env, deps, fx, p, now) {
 /** A pull request opened or pushed to, in a repository with Auto-fix on: the chat that has its branch watches it from now on. */
 async function watchByRepo(env, deps, p, now) {
   const bucket = env.CODER_BUCKET, repo = p.repository.full_name, pr = p.pull_request;
+  if (!(deps.repoSwitches ?? REPO_SWITCHES)) return false;
   if (!pr || !pr.head || !pr.head.repo || pr.head.repo.id !== p.repository.id) return false;
   const owner = await getJson(bucket, branchKey(repo, pr.head.ref), null);
   if (!owner) return false;
   const prof = await getJson(bucket, profileKey(owner.uid), null);
   if (!prof || !deps.allowed(prof.email)) return false;
-  return !!(await watchedByRepo(bucket, owner, repo, { number: pr.number, url: String(pr.html_url || "") }, now));
+  return !!(await watchedByRepo(bucket, owner, repo, { number: pr.number, url: String(pr.html_url || "") }, now, true));
 }
 /**
  * A CHAT WHOSE REPOSITORY HAS AUTO-FIX ON, and that nobody switched off itself: its own switch goes on (the page shows it so).
  * → the chat's record, or null.
  */
-export async function watchedByRepo(bucket, owner, repo, pr, now = Date.now()) {
+export async function watchedByRepo(bucket, owner, repo, pr, now = Date.now(), on_ = REPO_SWITCHES) {
+  if (!on_) return null;
   const s = stateOf(await getJson(bucket, ghAutoKey(owner.uid), null));
   if (!on(s.autofix, repo) || !pr || !(Number(pr.number) > 0)) return null;
   const { value, wrote } = await updateJson(bucket, metaKey(owner.uid, owner.id), (m) => {
@@ -246,6 +259,8 @@ export async function autofixLooks(env, deps, now = Date.now()) {
       const meta = await getJson(bucket, metaKey(w.uid, w.id), null);
       const fix = fixOf(meta, w.repo);
       if (!fix || !fix.on || !fix.pr || Number(fix.pr.number) !== Number(w.pr)) { await bucket.delete(key); continue; }
+      if (!(deps.repoSwitches ?? REPO_SWITCHES) && openedByRepo(meta)) continue;
+      if (await githubToolNo(bucket, w.uid, "auto_fix")) continue;
       // (Archived: nothing is looked at; what is still open is found once it is unarchived. 2026-12-24.)
       if (meta.archived) continue;
       // (Three in a row with nobody writing in the chat: nothing is asked of GitHub until they do.)
@@ -325,6 +340,7 @@ async function reviewWanted(env, deps, rv, p, now) {
     if (rv.bot || !rv.login) return { ok: false, why: "not a person" };
     const acct = await accountForLogin(bucket, rv.login);
     if (!acct || !deps.allowed(acct.email)) return { ok: false, why: "not allowed" };
+    if (await githubToolNo(bucket, acct.uid, "review")) return { ok: false, why: "off" };
     token = await tokenOf(env, deps, rv.installation);
     if (!(await canPush(token, rv.repo, rv.login, fetchFn))) return { ok: false, why: "no write access" };
     who = { uid: acct.uid, email: acct.email, login: rv.login };
@@ -434,7 +450,7 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, opts) {
   try { return await switches(request, env, bucket, uid, parts, opts); }
   catch (e) { if (e instanceof StoreError) return opts.json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
 }
-async function switches(request, env, bucket, uid, parts, { fetchFn = fetch, json, cloud = false }) {
+async function switches(request, env, bucket, uid, parts, { fetchFn = fetch, json, cloud = false, repoSwitches = REPO_SWITCHES }) {
   const what = parts[1] || "";
   if (!what && request.method === "GET") {
     const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
@@ -449,6 +465,7 @@ async function switches(request, env, bucket, uid, parts, { fetchFn = fetch, jso
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
     const name = kind === "review" ? "Code review" : "Auto-fix";
     if (b.on === true) {
+      if (!repoSwitches) return json({ error: SWITCHES_GONE, gone: true }, 410);
       if (!cloud) return json({ error: CLOUD_ONLY, paused: true }, 503);
       const t = await userToken(env, bucket, uid, { fetchFn });
       if (!t) return json({ error: "Connect GitHub first." }, 400);

@@ -44,8 +44,8 @@ export const GITHUB_ROWS = Object.freeze([
   {"id": "github:pr_read", "group": "GitHub", "connector": "github", "tool": "pr_read", "name": "Read pull request", "line": "Read a pull request's reviews and comments", "tip": "Lets Coder read the reviews and comments on a pull request. It never changes anything.", "rules": ["pr_read"], "def": "allow"},
   {"id": "github:pr_comments", "group": "GitHub", "connector": "github", "tool": "pr_comments", "name": "Post review comments", "line": "Post review findings on a pull request's lines", "tip": "Lets Coder post its review findings as comments on the lines of its pull request, when you ask for that.", "rules": ["pr_comments"], "def": "ask"},
   {"id": "github:reply_review", "hidden": true, "group": "GitHub", "connector": "github", "tool": "reply_review", "name": "Reply to a review comment", "line": "Answer the review comment an auto-fix job was started for", "tip": "Lets Coder answer, in its thread on GitHub, the review comment that started an auto-fix job.", "rules": ["reply_review"], "def": "ask"},
-  {"id": "github:auto_fix", "group": "GitHub", "connector": "github", "tool": "auto_fix", "name": "Auto-fix a pull request", "line": "Fix a pull request on its own", "tip": "Lets Coder fix its pull request by itself when a check fails, or you or a teammate who can push leaves a review comment. Teammates' comments use your Grok too. At most 6 an hour and 3 in a row.", "rules": ["auto_fix"], "def": "ask"},
-  {"id": "github:review", "group": "GitHub", "connector": "github", "tool": "review", "name": "Review a pull request", "line": "Review the branch's changes (code or security)", "tip": "Lets Coder read the changes on its branch to review them for bugs or security problems. It changes nothing.", "rules": ["review"], "def": "allow"},
+  {"id": "github:auto_fix", "group": "GitHub", "connector": "github", "tool": "auto_fix", "name": "Auto-fix", "line": "Fix the chat's pull request on its own", "tip": "Lets Coder fix its pull request by itself when a check fails, or you or a teammate who can push leaves a review comment. Teammates' comments start work on your account too. At most 6 an hour and 3 in a row.", "rules": ["auto_fix"], "def": "ask"},
+  {"id": "github:review", "group": "GitHub", "connector": "github", "tool": "review", "name": "Code review", "line": "Review the branch's changes (code or security)", "tip": "Lets Coder read the changes on the chat's branch, or a pull request, to review them for bugs or security problems. It changes nothing.", "rules": ["review"], "def": "allow"},
   {"id": "github:pull", "group": "GitHub", "connector": "github", "tool": "pull", "name": "Pull from GitHub", "line": "Bring GitHub's newer commits into this copy", "tip": "Lets Coder fetch from GitHub and bring a branch's newer commits into the chat's copy of the repository. It never pushes.", "rules": ["pull"], "def": "ask"},
 ].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
 /** The old Tools page's GitHub rows, and the connector's rows each one's choice moves to. */
@@ -526,7 +526,9 @@ function applyList(r, c, list) {
     // so it does not set the row aside: Never still refuses every site and Always allow still opens every site, with the
     // owner's site rules on top, deny first. A rule on the whole tool, or on one of its inputs, sets it aside as before.)
     // (A PER-FOLDER ROW, WebSearch, 2026-12-14: the same for the plain WebSearch rule its card saves for a folder.)
-    if (row.rules.some((n) => all.some((x) => names(x, n) && !ownRuleOf(row, x)))) { tc.aside.push(row.id); continue; }
+    // (A GITHUB TOOL ON NEVER STAYS SO, 2026-12-27: no written rule, the person's or the repository's, sets it aside. The server
+    // refuses it as well, coder-ghgate.mjs.)
+    if (!(row.connector === "github" && v === "deny") && row.rules.some((n) => all.some((x) => names(x, n) && !ownRuleOf(row, x)))) { tc.aside.push(row.id); continue; }
     // (Its Ask adds no rule: Claude Code's default then decides, fetchDecision: a card for each new site; searchDecision: a
     // card for each search until "Always in this folder".)
     if ((row.perSite || row.perFolder || row.ownCard) && v === "ask") continue;

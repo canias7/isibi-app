@@ -19,7 +19,7 @@ import { ghEventMatches, ghFiltersMatch, ghSourceOf } from "../container/coder-s
 import { readConnectors } from "./coder-mcp.mjs";
 import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
 import { queueStart } from "./coder-mentions.mjs";
-import { isOwnText } from "./coder-github.mjs";
+import { isOwnText, githubOffNow } from "./coder-github.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { gate } from "./plan-meter.mjs";
@@ -748,6 +748,7 @@ export async function githubTriggerEvent(env, deps, event, p, now = Date.now()) 
     if (!it.enabled || !ghEventMatches(h.events, event, action) || !ghFiltersMatch(h.filters, p)) continue;
     const last = (it.runs || []).filter((r) => r.via === "github").at(-1);
     if (last && now - last.at < TRIGGER_HOOK_GAP_MS) continue;
+    if (await githubOffNow(bucket, rec.uid)) continue;
     if (runsLastHour(t.items, now, ["github"]) >= cronLimits(env).runsPerHour) continue;
     // (The same delivery sent again starts nothing more.)
     if (deps.cloud && deps.delivery && !(await updateJson(bucket, "coder/github-once/" + encodeURIComponent("task " + rec.hook + " " + deps.delivery) + ".json", (x) => (x ? undefined : { at: now }))).wrote) continue;
