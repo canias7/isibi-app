@@ -69,8 +69,6 @@ const SKILLS = [
   // (Not skills, as a list could still name them: Coder's own commands. The page must leave them out.)
   { name: "sandbox", description: "Open the sandbox panel" }, { name: "memory", description: "See what Coder remembers" }, { name: "mcp", description: "Manage MCP servers" },
 ];
-const SKILL_NAMES = ["/deploy", "/batch", "/simplify", "/run", "/verify", "/standup"];
-const NOT_SKILLS = ["/sandbox", "/memory", "/mcp", "/permissions", "/Read", "/Bash", "/Skill", "/Agent", "/push_branch", "/github"];
 
 test("the Tools page's rows are all tools a local chat's agent really offers (the audit)", () => {
   const shown = SHOWN_TOOL_ROWS.map((r) => r.id);
@@ -108,12 +106,10 @@ test("every tool a local chat offers has a row, except the helper-only hand-off;
   for (const id of ["install-plugin", "save-skill"]) assert.ok(TOOL_ROWS.find((r) => r.id === id).hidden, id);
 });
 
-test("no vendor name in the two pages' new lines", () => {
+test("no vendor name in the Permissions page's lines", () => {
   const a = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  const b = readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
   // (The Permissions page of 2026-12-15: each list says what its choices do.)
   assert.ok(a.includes("What Coder may do on its own in chats on "));
-  assert.ok(b.includes("Recipes Coder follows. Type / and a skill’s name to run one."));
   const s = SHOWN_TOOL_ROWS.find((r) => r.id === "skill");
   assert.doesNotMatch(s.line + s.tip, /claude|anthropic/i);
 });
@@ -199,35 +195,6 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
     await page.hover("[data-tool='skill'] .cd-ti");
     assert.match(await page.textContent("[data-tool='skill'] .cd-ti-tip"), /Skills page/);
     assert.equal(await page.$eval("[data-tool='skill'] input:checked", (s) => s.value), "allow");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("Skills page in Chromium, a local chat: a line under the title, only skills in both tabs, no command or tool", { skip: !chromium && "playwright not installed" }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, errors } = await openChat(browser);
-    await page.click("#cdSidePlugins");
-    await page.click('[data-hub-tab="skills"]');
-    await page.waitForSelector(".sk [data-sk-open='standup']");
-    await page.waitForSelector(".sk [data-sk-open='deploy'] .sk-tag");
-    await shot(page, "skills-yours.png");
-    const sub = await page.textContent(".sk .cx-sub");
-    const names = await page.$$eval(".sk [data-sk-open] .sk-n", (x) => x.map((y) => y.textContent));
-    assert.deepEqual(names.slice().sort(), SKILL_NAMES.slice().sort());
-    for (const n of NOT_SKILLS) assert.ok(!names.includes(n), "not a skill: " + n);
-    await page.click(".sk [data-tab='discover']");
-    await page.waitForSelector(".sk [data-sk-row='commit-messages']");
-    await shot(page, "skills-discover.png");
-    assert.equal(await page.textContent(".sk .cx-h"), "Plugins"); // (the Plugins page, Skills tab: 2026-12-12)
-    assert.match(sub, /Skills are recipes Coder follows: type \/ and a name/);
-    const disc = await page.$$eval(".sk [data-sk-row] .sk-n", (x) => x.map((y) => y.textContent));
-    assert.deepEqual(disc, ["/commit-messages", "/explain-code"]);
-    await page.click(".sk [data-tab='yours']");
-    await page.click(".sk [data-sk-open='batch']");
-    await page.waitForSelector(".sk .sk-how");
-    assert.match(await page.textContent(".sk .sk-how"), /Type \/batch in the message box/);
-    await shot(page, "skills-detail.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -131,7 +131,7 @@ test("pages: opening /tools or /plugins/skills directly shows that page, and a r
     await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-pm-fold", { timeout: 15000 });
     assert.equal(at(page), "/permissions");
     const p2 = await openApp(browser, "/plugins/skills");
-    await p2.page.waitForSelector(".cd-page .sk", { timeout: 15000 });
+    await p2.page.waitForSelector(".cd-page .mks-tabs", { timeout: 15000 });
     assert.equal(at(p2.page), "/plugins/skills");
     assert.deepEqual([...errors, ...p2.errors], []);
   } finally { await browser.close(); }
