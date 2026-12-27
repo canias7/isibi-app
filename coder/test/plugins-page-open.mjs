@@ -1,10 +1,11 @@
 // THE PLUGINS PAGE IN CHROMIUM over Coder's real server code for plugins, marketplaces and skills, a stand-in GitHub, and a stand-in
-// for the chat's runner: used by features-plugins-page-1222.test.mjs and skill-new-page-1222.test.mjs. No network, no AI call.
+// for the chat's runner: used by skill-new-page-1222.test.mjs and skill-new-1222.test.mjs. No network, no AI call.
 // FP_SHOT=<dir> saves pictures; FP_PUB: another copy of the page.
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { handleCoderSkills } from "../src/coder-skills-page.mjs";
 import { handlePluginRoutes, readSuggestCards } from "../src/coder-plugins.mjs";
 import { skillEventList } from "../container/coder-skills.mjs";
 import { github } from "./features-plugins-scenarios.mjs";
@@ -33,12 +34,12 @@ async function open(browser, { dark = false, W = 1300, H = 900, skills = [], new
     const req = route.request(), u = new URL(req.url()), m = req.method(), parts = u.pathname.split("/").slice(3);
     const j = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
-    if (["plugins", "owner-skills", "suggest-cards"].includes(parts[0])) {
+    if (["plugins", "owner-skills", "coder-skills", "suggest-cards"].includes(parts[0])) {
       if (m !== "GET") s.calls.push(m + " " + parts.join("/"));
       if (s.fail === "offline") return route.abort();
       if (s.fail) return j({ error: "Coder's storage is having trouble. Try again in a minute." }, 503);
       if (s.slow) await new Promise((r) => setTimeout(r, s.slow));
-      const r = await handlePluginRoutes(new Request(u.href, { method: m, ...(m === "GET" || m === "DELETE" ? {} : { body: req.postData() || "{}" }) }), bucket, "u1", parts, { fetchFn: g.fetchFn, env: ENV });
+      const q = new Request(u.href, { method: m, ...(m === "GET" || m === "DELETE" ? {} : { body: req.postData() || "{}" }) }), r = await handleCoderSkills(q, bucket, { id: "u1", email: "ana@test.dev" }, parts) || await handlePluginRoutes(q, bucket, "u1", parts, { fetchFn: g.fetchFn, env: ENV });
       return route.fulfill({ status: r.status, contentType: "application/json", body: await r.text() });
     }
     if (u.pathname.startsWith("/api/")) {
@@ -60,10 +61,9 @@ async function open(browser, { dark = false, W = 1300, H = 900, skills = [], new
   await p.waitForSelector('.gf-item[data-chat="' + ID + '"]', { state: "attached", timeout: 20_000 });
   await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID);
   await p.waitForTimeout(400);
-  const skillsPage = async () => { await p.evaluate(() => { history.pushState(null, "", "/plugins/skills"); dispatchEvent(new PopStateEvent("popstate")); }); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .cx-table', { timeout: 20_000 }); };
-  const again = async () => { await p.click('[data-hub-tab="connectors"]'); await p.click('[data-hub-tab="skills"]'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .cx-table'); };
-  const panel = async (o = {}) => { await p.evaluate((x) => { window.CoderPluginsUI.pluginsPanel(x); }, o); await p.waitForSelector(".cpx-panel [data-pp-tab]"); };
-  return { s, p, g, ctx, bucket, errors, skillsPage, again, panel, done: () => ctx.close() };
+  const skillsPage = async () => { await p.evaluate(() => { history.pushState(null, "", "/plugins/skills"); dispatchEvent(new PopStateEvent("popstate")); }); await p.waitForSelector('.cd-page :is([data-row], .mks-none button)', { timeout: 20_000 }); };
+  const again = async () => { await p.click('[data-mks-top="connectors"]'); await p.click('[data-mks-top="skills"]'); await p.waitForSelector(".cd-page [data-row]"); };
+  return { s, p, g, ctx, bucket, errors, skillsPage, again, done: () => ctx.close() };
 }
 const text = async (p, sel) => ((await p.textContent(sel).catch(() => "")) || "").replace(/\s+/g, " ").trim();
 const said = (p, re) => p.waitForFunction((r) => new RegExp(r).test((document.querySelector(".cpx-panel .cpx-note") || {}).textContent || ""), re.source, { timeout: 15_000 }).catch(async () => assert.fail("waited for " + re + ", the page says: " + await text(p, ".cpx-panel .cpx-note") + " " + await text(p, ".cpx-panel .cpx-err")));

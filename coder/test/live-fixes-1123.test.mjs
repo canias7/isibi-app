@@ -70,9 +70,9 @@ test("LF2 worktreeNow refuses a folder that is not the chat's, a link on the way
   assert.equal((await worktreeNow({ ...o, quiet: async () => null, op: "add", main: d, name: "y" })).ok, false);
 });
 
-test("LF3 search_plugins and suggest_plugin_install through envCaller: the Worker's { ok, plugins } reaches the tool (built-in catalog plus a marketplace), and the install card shows", async () => {
+test("LF3 search_plugins and suggest_plugin_install through envCaller: the Worker's { ok, plugins } reaches the tool (a marketplace's; Go Farther's own are skills since 2026-12-27), and the install card shows", async () => {
   const { envCaller } = await import("../container/coder-servercall.mjs");
-  const { pluginsApi, PLUGIN_CATALOG } = await import("../src/coder-plugins.mjs");
+  const { pluginsApi } = await import("../src/coder-plugins.mjs");
   const { pluginTool } = await import("../container/coder-plugins.mjs");
   const store = new Map([["coder/u1/marketplaces.json", JSON.stringify([{ name: "acme", plugins: [{ name: "lintfix", description: "Lint and format code" }] }])]]);
   const bucket = { get: async (k) => (store.has(k) ? { text: async () => store.get(k) } : null), put: async (k, v) => { store.set(k, String(v)); } };
@@ -81,11 +81,9 @@ test("LF3 search_plugins and suggest_plugin_install through envCaller: the Worke
   const ctx = (args) => ({ args, id: "p1", deps: { envApi }, emit: (e) => ev.push(e), reply: (t) => said.push(t) });
   await pluginTool("search_plugins", ctx({ keywords: ["lint"] }));
   assert.match(said.at(-1), /lintfix@acme/, said.at(-1));
-  await pluginTool("search_plugins", ctx({ keywords: [PLUGIN_CATALOG[0].name] }));
-  assert.match(said.at(-1), new RegExp(PLUGIN_CATALOG[0].name));
-  await pluginTool("suggest_plugin_install", ctx({ plugins: [PLUGIN_CATALOG[0].name], reason: "fits" }));
+    await pluginTool("suggest_plugin_install", ctx({ plugins: ["lintfix@acme"], reason: "fits" }));
   assert.match(said.at(-1), /^ok: the owner now sees a card/);
-  assert.ok(ev.some((e) => e.type === "plugins_suggest" && e.plugins[0].name === PLUGIN_CATALOG[0].name));
+  assert.ok(ev.some((e) => e.type === "plugins_suggest" && e.plugins[0].name === "lintfix@acme"));
 });
 
 test("LF4 a subagent with subagent_handback that answers in words is told once to hand back; the handback shows as a step", async () => {

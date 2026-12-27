@@ -67,7 +67,7 @@
       <a class="dc-sub" href="#conn-more">Prompts, resources and big answers</a>
       <a href="#plugins">Plugins</a>
       <a class="dc-sub" href="#plug-install">Installing one</a>
-      <a class="dc-sub" href="#plug-skills">Your own skills</a>
+      <a class="dc-sub" href="#plug-skills">Skills</a>
       <a class="dc-sub" href="#plug-manage">Managing the ones you have</a>
       <a class="dc-sub" href="#plug-markets">Marketplaces</a>
       <a href="#browser">Browser</a>
@@ -503,12 +503,14 @@
           <li>When Coder suggests a plugin in a chat, or a skill it wrote for you, the card shows at once, in Manual and Plan too. Nothing is installed or saved until you press <b>Add</b> or <b>Save</b>. Once a plugin is added, <b>Manage</b> opens it under Installed. A rule of yours still counts: deny <code>suggest_plugin_install</code> or <code>propose_skills</code> to stop these cards, or ask to be asked first.</li>
         </ul>
 
-        <h3 id="plug-skills">Your own skills</h3>
-        <p>A skill is a set of instructions Coder follows. Yours are saved to your account and work in all your chats.</p>
+        <h3 id="plug-skills">Skills</h3>
+        <p>A skill is a set of instructions Coder follows. Type <code>/</code> and its name to use it, or let Coder pick it up by itself when it fits. Skills work in all your chats, on this computer and in the cloud.</p>
         <ul>
-          <li>In <b>Plugins</b>, <b>Skills</b>, press <b>+ New skill</b>. Give it a name (<code>weekly-report</code> is used with <code>/weekly-report</code>), say when Coder should use it, and what it should do. Then <b>Save skill</b>. It works from your next message, in chats that are open too.</li>
-          <li>What you typed is kept until you save it or press <b>Cancel</b>, even if you leave the page or the connection drops.</li>
-          <li>Open one of your skills to <b>Edit</b> or <b>Delete</b> it. A new name moves it. Skills from a folder or a plugin, and Coder's own, can only be read there.</li>
+          <li>In <b>Plugins</b>, <b>Skills</b>, <b>Yours</b> has 21 skills made by Go Farther and the ones you make. Each one’s switch turns it on or off. One that is off is not used and is not in the <code>/</code> list. Press a name to read it. Skills made by Go Farther can be switched off, but not edited or deleted.</li>
+          <li><b>+ New skill</b>: a name (<code>weekly-report</code> is used with <code>/weekly-report</code>), when to use it, and the instructions. <b>Add files</b> puts files in it, or fills everything in from a file that is a whole skill (<code>SKILL.md</code>, or a zip with one). It works from your next message, in chats that are open too.</li>
+          <li>Open one of yours and press the pencil to change it, or the trash can to delete it. If you give a skill the same name as one of Go Farther’s, yours is used.</li>
+          <li><b>Discover</b> will show skills made by other people. There are none yet.</li>
+          <li>Up to 50 skills of your own. In each: a name of 64 letters, digits, <code>-</code> or <code>_</code>, 250 characters for when to use it, 20,000 for the instructions, and 20 files of 10 MB each, 25 MB together.</li>
           <li>Or just ask in a chat: "save this as a skill", "make a skill that writes my weekly report", "change my weekly-report skill so it adds a chart", "delete it". Coder shows a card with the whole text. You can press <b>Edit</b> and change it first. For a skill you already have, the card marks what changes. Nothing is saved, changed or deleted until you press the button.</li>
           <li>For a skill only one project should have, say so: Coder writes it as a file in that folder's <code>.coder/skills</code>.</li>
         </ul>

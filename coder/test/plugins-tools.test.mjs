@@ -222,7 +222,7 @@ async function openPage(browser, { events = [], width = 1000 } = {}) {
   const catalog = W.PLUGIN_CATALOG.map((p) => W.pluginOut(p, false));
   const api = (m, p, body) => {
     if (m !== "GET") posts.push([m, p, body]);
-    if (p === "/api/coder/plugins" && m === "POST") { const n = JSON.parse(body).name; installed.push(n); return [200, { ok: true, plugin: { name: n }, added: n === "database" ? ["Neon", "Supabase"] : [] }]; }
+    if (p === "/api/coder/plugins" && m === "POST") { const n = JSON.parse(body).name; installed.push(n); return [200, { ok: true, plugin: { name: n }, added: n === "schema-kit" ? ["Neon", "Supabase"] : [] }]; }
     if (p.startsWith("/api/coder/plugins/") && m === "DELETE") { installed = installed.filter((x) => x !== decodeURIComponent(p.split("/").pop())); return [200, { ok: true }]; }
     if (p === "/api/coder/plugins") return [200, { ok: true, installed: catalog.filter((x) => installed.includes(x.name)).map((x) => ({ ...x, installed: true })), catalog: catalog.map((x) => ({ ...x, installed: installed.includes(x.name) })) }];
     if (p === "/api/coder/owner-skills" && m === "POST") { saved.push(JSON.parse(body)); return [200, { ok: true }]; }
@@ -258,8 +258,8 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     const at = Date.now();
     const events = [
       { type: "user", text: "Set me up, and suggest what would help with our database work", at: at - 9000 },
-      { type: "plugins_suggest", id: "t1", reason: "You work on database migrations.", plugins: [{ name: "database", description: W.PLUGIN_CATALOG[3].description, contents: W.contentsOf(W.PLUGIN_CATALOG[3]), installed: false }, { name: "code-review", description: W.PLUGIN_CATALOG[0].description, contents: W.contentsOf(W.PLUGIN_CATALOG[0]), installed: false }], at: at - 8000 },
-      { type: "skills_suggest", id: "t2", reason: "Clear commit messages help your team.", skills: [{ name: "commit-messages", description: W.SKILL_CATALOG[0].description, saved: false }], at: at - 7000 },
+      { type: "plugins_suggest", id: "t1", reason: "You work on database migrations.", plugins: [{ name: "schema-kit", description: "Helps with migrations.", contents: "1 skill", installed: false }, { name: "code-review", description: W.PLUGIN_CATALOG[0].description, contents: W.contentsOf(W.PLUGIN_CATALOG[0]), installed: false }], at: at - 8000 },
+      { type: "skills_suggest", id: "t2", reason: "Clear commit messages help your team.", skills: [{ name: "commit-messages", description: W.SKILL_CATALOG[0].description, saved: false }, { name: "tidy-notes", description: "Tidy notes.", saved: false }], at: at - 7000 },
       { type: "skills_propose", id: "t3", skills: [{ name: "release-notes", description: "Write release notes from merged pull requests.", body: "List the pull requests merged since the last tag, group them, and write short notes." }], at: at - 6000 },
       { type: "guide_shared", id: "t4", name: "ONBOARDING.md", url: "https://gofarther.dev/?share=guide-0123456789abcdef", at: at - 5000 },
     ];
@@ -268,11 +268,13 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     const cards = page.locator("#gfApp .cpx-card");
     assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skill", "Onboarding guide shared"]);
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-suggested-plugins.png") });
+    // (What everybody has since 2026-12-27, Go Farther's own, has nothing to add on a card from before.)
+    assert.deepEqual([await cards.nth(0).locator('.cpx-on').allInnerTexts(), await cards.nth(1).locator('.cpx-on').allInnerTexts()], [["Added"], ["Added"]]);
     // Install: Coder's Worker installs it, and the card says so.
-    await cards.nth(0).locator('[data-cpx="install"][data-cpx-name="database"]').click();
-    await page.waitForFunction(() => /database is added for your account, in every chat\. Sign in to Neon and Supabase in Connectors\./.test((document.querySelector("#gfApp .cpx-card .cpx-note") || {}).textContent || ""));
-    assert.deepEqual(posts.find((x) => x[1] === "/api/coder/plugins").slice(0, 3), ["POST", "/api/coder/plugins", '{"name":"database"}']);
-    assert.equal(await cards.nth(0).locator('[data-cpx="manage"][data-cpx-name="database"]').innerText(), "Manage");
+    await cards.nth(0).locator('[data-cpx="install"][data-cpx-name="schema-kit"]').click();
+    await page.waitForFunction(() => /schema-kit is added for your account, in every chat\. Sign in to Neon and Supabase in Connectors\./.test((document.querySelector("#gfApp .cpx-card .cpx-note") || {}).textContent || ""));
+    assert.deepEqual(posts.find((x) => x[1] === "/api/coder/plugins").slice(0, 3), ["POST", "/api/coder/plugins", '{"name":"schema-kit"}']);
+    assert.equal(await cards.nth(0).locator('[data-cpx="manage"][data-cpx-name="schema-kit"]').innerText(), "Manage");
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-plugin-installed.png") });
     // Not now closes the card's buttons.
     await cards.nth(0).locator('[data-cpx="close"]').click();
@@ -280,8 +282,8 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     // Add a suggested skill.
     if (SHOTS) await cards.nth(1).screenshot({ path: path.join(SHOTS, "card-suggested-skills.png") });
     await cards.nth(1).locator('[data-cpx="add-skill"]').click();
-    await page.waitForFunction(() => /commit-messages is added/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
-    assert.deepEqual(saved[0], { name: "commit-messages" });
+    await page.waitForFunction(() => /tidy-notes is added/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
+    assert.deepEqual(saved[0], { name: "tidy-notes" });
     // Review and save a proposed skill (its instructions go with it).
     assert.match(await cards.nth(2).locator(".cpx-body").innerText(), /List the pull requests merged/);
     if (SHOTS) await cards.nth(2).screenshot({ path: path.join(SHOTS, "card-proposed-skills.png") });

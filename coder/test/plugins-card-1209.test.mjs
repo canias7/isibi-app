@@ -111,7 +111,7 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
   const posts = [];
   const proj = { id: "a", title: "Chat a", repo: "ana/a", base: "main", branch: "coder/a", status: "idle", mode: "default", turn: 1, at: Date.now() };
   const card = { type: "plugins_suggest", id: "t1", reason: "These help with reviews and release notes.", plugins: [
-    { name: "code-review", description: "A careful review of the chat's changes before they are pushed.", skills: ["review-changes"], commands: [], connectors: [] },
+    { name: "change-check", description: "A careful review of the chat's changes before they are pushed.", skills: ["review-changes"], commands: [], connectors: [] },
     { name: "release-notes@acme-tools", description: "Write release notes from merged PRs.", skills: [], commands: [], connectors: [] },
     { name: "broken", description: "A plugin whose install fails.", skills: [], commands: [], connectors: [] }] };
   const events = [{ type: "user", text: "help me review", at: Date.now() }, card, { type: "text", text: "I suggested two plugins.", at: Date.now() }];
@@ -163,20 +163,26 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
     const cardText = await page.textContent('[data-cpx-card="t1"]');
     assert.match(cardText, /turns it on for your account, in every chat, and it stays on/);
     assert.match(cardText, /run code on your computer, with access to your files and shell/);
-    // One of ours is a skill everybody has since 2026-12-27: said, with nothing to press.
-    assert.match(await page.textContent('[data-cpx-card="t1"]'), /code-review[\s\S]*Added/); assert.equal(await page.locator('[data-cpx-name="code-review"]').count(), 0);
-    assert.equal(await page.textContent('[data-cpx="install"][data-cpx-name="broken"]'), "Add");
+    // (One of ours is a skill everybody has since 2026-12-27: the card says Added, plugins-limits-1222.)
+    assert.equal(await page.textContent('[data-cpx="install"][data-cpx-name="change-check"]'), "Add");
     if (SHOTS) await page.locator('[data-cpx-card="t1"]').screenshot({ path: path.join(SHOTS, "plugins-card-1209-card.png") });
+    // Add a catalog plugin → Manage, which for a plugin from before, without a marketplace, is Skills.
+    await page.click('[data-cpx="install"][data-cpx-name="change-check"]');
+    await page.waitForSelector('[data-cpx="manage"][data-cpx-name="change-check"]');
+    assert.deepEqual(posts[0], { name: "change-check" });
     // A failed install.
     await page.click('[data-cpx="install"][data-cpx-name="broken"]');
     await page.waitForSelector('[data-cpx="details"][data-cpx-name="broken"]');
     assert.match(await page.textContent('[data-cpx-card="t1"] .cpx-note'), /Couldn’t install: broken \(No plugin called "broken" is in the catalog\)/);
     if (SHOTS) await page.locator('[data-cpx-card="t1"]').screenshot({ path: path.join(SHOTS, "plugins-card-1209-after.png") });
+    await page.click('[data-cpx="manage"][data-cpx-name="change-check"]');
+    await page.waitForSelector('[data-mks-top="skills"][aria-selected="true"]');
+    await page.click(".cd-page-back"); await page.waitForSelector(".cd-page", { state: "detached" });
     // A GitHub plugin's Add opens its page in From GitHub.
     await page.click('[data-cpx="install"][data-cpx-name="release-notes@acme-tools"]');
     await page.waitForSelector(".fg-in");
     assert.equal(await page.textContent(".fg-warn"), "This plugin can run code on your computer. Go Farther doesn’t check it.");
-    assert.equal(posts.length, 1, "nothing before Install is pressed");
+    assert.equal(posts.length, 2, "nothing before Install is pressed");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "plugins-card-1209-trust.png") });
     await page.click('[data-fg="install"]');
     await page.waitForSelector('[data-fg="remove"]');

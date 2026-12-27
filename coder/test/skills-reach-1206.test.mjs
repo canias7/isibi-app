@@ -129,7 +129,9 @@ test("Worker: /api/coder/mcp { skills: true } from a local chat's runner gives t
   const ok = await handleLocalMcp(req({ skills: true }), env, deps());
   assert.equal(ok.status, 200);
   const j = await ok.json();
-  assert.deepEqual(j.skills.map((s) => [s.name, s.source, s.body]), [["explain-code", "saved", EXPLAIN]]);
+  // (Go Farther's follow since 2026-12-27; one of the person's own of the same name is sent in its place.)
+  assert.deepEqual(j.skills.filter((s) => s.name === "explain-code").map((s) => [s.name, s.source, s.body]), [["explain-code", "saved", EXPLAIN]]);
+  assert.deepEqual(j.skills.filter((s) => s.source === "saved").map((s) => s.name), ["explain-code"]);
 });
 
 // THE PAGE: a local chat in the desktop app, whose runner's list changes between asks.
@@ -157,6 +159,12 @@ async function openChat(browser, { scale = 1 } = {}) {
   const events = [{ type: "user", text: "hi" }, { type: "skills", list: STEP }, { type: "done", text: "Hello." }];
   const state = { saved: [] };
   const api = (m, p, body) => {
+    if (p.startsWith("/api/coder/coder-skills")) {
+      const row = (x) => ({ id: "own-" + x.name, name: x.name, when: x.description, by: "Ana", mine: true, on: true, at: 1, files: 0, rev: "1" }), at = p.split("/")[4], n = at && at.slice(4);
+      if (m === "POST") { const b = JSON.parse(body); state.saved.push({ name: b.name, description: b.when }); return [200, { ok: true, skill: row(state.saved.at(-1)) }]; }
+      if (m === "DELETE") { state.saved = state.saved.filter((x) => x.name !== n); return [200, { ok: true }]; }
+      return [200, { ok: true, ...(at ? { skill: { ...row(state.saved.find((x) => x.name === n)), text: "Do it.", settings: [], files: [] } } : { skills: state.saved.map(row), market: [] }) }];
+    }
     if (p === "/api/coder/owner-skills" && m === "GET") return [200, { ok: true, saved: state.saved, plugin: [], catalog: [{ name: "explain-code", description: "Explain code clearly" }].filter((c) => !state.saved.some((s) => s.name === c.name)) }];
     if (p === "/api/coder/owner-skills" && m === "POST") { const n = JSON.parse(body || "{}").name; state.saved.push({ name: n, description: "Explain code clearly" }); return [200, { ok: true }]; }
     if (p.startsWith("/api/coder/owner-skills/") && m === "DELETE") { const n = decodeURIComponent(p.split("/").pop()); state.saved = state.saved.filter((s) => s.name !== n); return [200, { ok: true }]; }
@@ -228,45 +236,28 @@ test("page in Chromium: a name the runner doesn't know either goes to Coder as t
   } finally { await browser.close(); }
 });
 
-test("page in Chromium: Add and Remove on the Skills page refresh the chat's / list", { skip: !chromium && "playwright not installed" }, async () => {
+test("page in Chromium: New skill and Delete on the Skills page refresh the chat's / list", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser);
-    await page.click("#cdSidePlugins");
-    await page.click('[data-hub-tab="skills"]');
-    await page.click(".sk [data-tab='discover']");
-    await page.waitForSelector(".sk [data-sk='add'][data-sk-name='explain-code']");
+    const out = async () => { await page.click(".cd-page-back"); await page.waitForSelector(".cd-page", { state: "detached" }); };
+    await page.click("#cdSidePlugins"); await page.click('[data-mks="new"]');
     // The runner now names it too (the account's skills reach it).
-    await page.evaluate(() => { window.__skills = [...window.__skills, { name: "explain-code", description: "Explain code clearly SAVEDMARK", source: "saved" }]; });
+    await page.evaluate(() => { window.__skills = [...window.__skills, { name: "tidy-notes", description: "Tidy my notes SAVEDMARK", source: "saved" }]; });
     const before = await asks(page);
-    await page.click(".sk [data-sk='add'][data-sk-name='explain-code']");
-    await page.waitForFunction((n) => window.__calls.filter((c) => /skills=1/.test(c[1] || "")).length > n, before);
-    await page.click("[data-hub='close']");
-    await page.waitForSelector(".sk", { state: "detached" });
-    await typeSlash(page, "expl");
-    await page.waitForFunction(() => /SAVEDMARK/.test(document.body.textContent || ""));
-    // Removed: gone from the list after the page's refresh.
-    await page.fill("#cdIn", "");
-    await page.click("#cdSidePlugins");
-    await page.click('[data-hub-tab="skills"]');
-    await page.waitForSelector(".sk [data-sk-open='explain-code']");
-    await page.click(".sk [data-sk-open='explain-code']");
-    await page.evaluate(() => { window.__skills = window.__skills.filter((s) => s.name !== "explain-code"); });
+    await page.fill("#mks-name", "tidy-notes"); await page.fill("#mks-when", "Tidy my notes SAVEDMARK"); await page.fill("#mks-text", "Do it."); await page.click('.is-new button:has-text("Save")');
+    await page.waitForFunction((n) => window.__calls.filter((c) => /skills=1/.test(c[1] || "")).length > n, before); await page.waitForSelector(".is-new", { state: "detached" });
+    await out(); await typeSlash(page, "tidy"); await page.waitForFunction(() => /SAVEDMARK/.test(document.body.textContent || ""));
+    // Deleted: gone from the list after the page's refresh.
+    await page.fill("#cdIn", ""); await page.click("#cdSidePlugins"); await page.click('.mks-n:has(b:text-is("/tidy-notes"))');
+    await page.evaluate(() => { window.__skills = window.__skills.filter((s) => s.name !== "tidy-notes"); });
     const b2 = await asks(page);
-    await page.click(".sk [data-sk='remove']"); await page.click(".cd-sure-yes"); // (Asked first since 2026-12-22.)
-    await page.waitForFunction((n) => window.__calls.filter((c) => /skills=1/.test(c[1] || "")).length > n, b2);
-    await page.click("[data-hub='close']");
-    await page.waitForSelector(".sk", { state: "detached" });
-    await page.fill("#cdIn", "/explain-code x");
-    await page.press("#cdIn", "Enter");
-    await page.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn" && c[2] && /explain-code is not a command or skill in this chat/.test(String(c[2].text || ""))));
+    await page.click('[data-mks="delete"]'); await page.click("[data-yes]");
+    await page.waitForFunction((n) => window.__calls.filter((c) => /skills=1/.test(c[1] || "")).length > n, b2); await page.waitForSelector(".mks-none");
+    await out(); await page.fill("#cdIn", "/tidy-notes x"); await page.press("#cdIn", "Enter");
+    await page.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn" && c[2] && /tidy-notes is not a command or skill in this chat/.test(String(c[2].text || ""))));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
-});
-
-test("the Skills page's subtitle no longer says plugin skills come only from the Suggested plugins card", () => {
-  const src = readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
-  assert.match(src, /Suggested plugins card, and with the plugins turned on for this computer\./);
 });
 
 test("skillEventList: a plugin skill's text has no frontmatter block", () => {
@@ -276,20 +267,10 @@ test("skillEventList: a plugin skill's text has no frontmatter block", () => {
 
 // (skills-match-1209 S13 and S1, 2026-12-09: the Skills page lists the skill files that did not load, or loaded with a warning,
 // as the runner names them; an unknown /name goes to Coder shown as typed. Light screenshots for the owner.)
-test("page in Chromium: the Skills page shows the skill files that did not load; an unknown /name shows as typed", { skip: !chromium && "playwright not installed" }, async () => {
+test("page in Chromium: an unknown /name shows as typed", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser, { scale: 2 });
-    await page.evaluate(() => { window.__issues = ["Skill name refused: \"bad\\u200bname\" (it holds a zero-width, control or direction-changing character) in /home/ana/shop4/.coder/skills/bad\u200bname/SKILL.md", "Two skills are named fmt: /home/ana/shop4/.coder/skills/fmt/SKILL.md and /home/ana/shop4/.coder/commands/fmt.md. The first one is used."]; });
-    await page.click("#cdSidePlugins");
-    await page.click('[data-hub-tab="skills"]');
-    await page.waitForSelector(".sk .sk-issue");
-    const notes = await page.$$eval(".sk .sk-issue", (r) => r.map((e) => e.textContent));
-    assert.equal(notes.length, 2);
-    assert.match(notes[1], /Two skills are named fmt/);
-    await page.screenshot({ path: screensDir() + "skills-match-1209-skills-page.png" });
-    await page.click("[data-hub='close']");
-    await page.waitForSelector(".sk", { state: "detached" });
     await page.fill("#cdIn", "/nosuchthing tidy the readme");
     await page.press("#cdIn", "Enter");
     await page.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn"));

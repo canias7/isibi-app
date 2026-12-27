@@ -33,6 +33,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-legal.mjs` | The public Privacy Policy and Terms pages (`/privacy`, `/terms`) |
 | `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
 | `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Coder's plugins, saved skills and plugin marketplaces |
+| `src/coder-skills-page.mjs`, `src/coder-builtin-skills.json` | Coder's Skills page: Go Farther's 21 skills and the person's own, their switches and files; the texts it shows of the ones in `container/` (made by `make-builtin-skills.mjs`). See "Coder's skills" |
 | `src/mate-skills.mjs`, `src/mate-skill-read.mjs`, `src/mate-market.mjs` | The Mates' own skills: the list, their files and routes; the limits and reading a SKILL.md or a zip; the Marketplace's skills. See "The Mates' skills" |
 | `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (they answer "paused" while their switch is off) |
 | `src/coder-kept.mjs` | The small record of a local chat whose history is kept on its computer, and the copy a shared link shows; see "Where a local chat's history is kept" |
@@ -222,6 +223,27 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
   `desktop/test/mate-local-1225.test.mjs` (the real app; the second uses it like a person, at its limits). These two run on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
   key by a path it makes as it goes. Commands that erase are never run by any test, only read as text (GH2).
 
+
+## Coder's skills (2026-12-27)
+
+The Plugins page has three places in one switch at the top: Skills, Connectors, From GitHub. It is the Mates' page (`public/mate-skills.js` `hub`, given
+`coder` by `public/coder-plugins.js`); what is Coder's own in it is `CODERS` there and `.is-cp` in `mate-skills.css`. How the other two plug in is said
+above `HUB_TABS` in `coder-plugins.js`.
+
+- **Go Farther's 21** are there for everybody, on, and kept nowhere: ten in `container/`, four and seven in `src/coder-plugins.mjs` (`SKILL_CATALOG`,
+  `PLUGIN_CATALOG`; the seven were plugins until then, and their old names, such as `/testing:write-tests`, go on working). Their connectors are not added
+  and testing's reminder does not run. Someone who had installed one keeps what it brought; the skill is shown once. After changing one of
+  the ten, run `node make-builtin-skills.mjs` (`--check` says whether it is needed).
+- **Off** is `coder/<uid>/skills-off.json` for Go Farther's and a team's, and `off` on the skill for the person's own. The Worker sends the agent a name with `off: true`
+  and no text (`ownerSkills`); the agent offers it to nobody, in a local or a cloud chat, by `/` or by itself. An older app gets the same list and ignores what it does not know.
+- **The person's own** are still `coder/<uid>/skills.json`, now with `files` (bytes in `skill-files/<id>`; a file in no skill yet has a mark in `skill-staged/`). One
+  with a name of Go Farther's is used in its place. The agent fetches a file when the skill is loaded, to `~/.coder-skills/` in the cloud and
+  `~/.coder/skill-files/` on the person's computer.
+- **Routes** under `/api/coder/coder-skills`: as the Mates' (below), without a marketplace. An id is `gf-`, `own-` or `team-` and the name, so a rename changes it.
+  A skill's settings block (`allowed-tools`, `hooks`, …) is named in `settings` and kept through an edit.
+- **Limits:** 50 of your own; name 64 letters, digits, `-` or `_`; when to use it 250; instructions 20,000; files as the Mates'.
+- Skills from a folder, from `~/.coder/skills` and inside a plugin are not on this page. They work with `/` as before.
+- Tests: `test/coder-skills-1227.test.mjs`, `test/coder-skills-page-1227.test.mjs`.
 
 ## Mates' skills, the agent's part (2026-12-26)
 

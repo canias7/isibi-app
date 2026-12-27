@@ -151,7 +151,6 @@ test("CL1 one list: GitHub and Linear are Web, this computer's are Local, each w
       assert.doesNotMatch(pane, /On this computer|Built in|Claude|Anthropic/);
       assert.equal(await p.$(".cx-lm-head"), null); assert.equal(await p.$('[data-act="ladd"]'), null); assert.equal(await p.$('[data-act="limport"]'), null);
       assert.equal(await p.locator(".cx-add").count(), 1, "one + Add");
-      assert.equal(await p.textContent('[data-hub-tab="connectors"] i'), "4");
       // The headers sit over their values: the Type and Status headers start where the values start.
       const al = await p.evaluate(() => { const h = document.querySelector(".cx-one .cx-head"), r = document.querySelector(".cx-one .cx-row[data-row=c1]"); const x = (el, s) => el.querySelector(s).getBoundingClientRect().left; return [x(h, ".cx-tcol") - x(r, ".cx-tcol"), x(h, ".cx-scol") - x(r, ".cx-scol"), x(r, ".cx-scol .cx-btn") - x(document.querySelector(".cx-one .cx-row[data-lrow]"), ".cx-scol .cx-btn")]; });
       assert.deepEqual(al.map((v) => Math.round(v)), [0, 0, 0]);
@@ -201,7 +200,7 @@ test("CL2 + Add opens a menu: Custom connector, Local connector; keys move, Esca
         assert.equal(await p.evaluate(() => document.activeElement.className), "cx-btn cx-add");
         // A click outside closes it.
         await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");
-        await p.click(".pgx .cx-h");
+        await p.click(".cd-page-bar", { position: { x: 300, y: 8 } });
         await p.waitForFunction(() => !document.querySelector(".cx-addmenu"));
         // Enter opens the one the keys are on.
         await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");

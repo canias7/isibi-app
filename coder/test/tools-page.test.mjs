@@ -200,11 +200,11 @@ test("side menu: Plugins is one item that opens Skills (settings screen, 2026-12
     for (const id of ["cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideProjects"]) assert.equal(await page.$("#" + id), null, id);
     assert.equal(await page.$(".gf-sinfo"), null, "no i buttons");
     await page.click("#cdSidePlugins");
-    await page.click('[data-hub-tab="skills"]');
-    await page.waitForSelector(".cd-page .sk", { timeout: 15000 });
+    await page.click('[data-mks-top="skills"]');
+    await page.waitForSelector(".cd-page .mks-tabs", { timeout: 15000 });
     for (const p of ["/plugins", "/plugins/commands", "/plugins/hooks"]) {
       await page.goto("https://gofarther.test" + p, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector(".cd-page .sk, .cd-page .gf-sidelist", { timeout: 15000 });
+      await page.waitForSelector(".cd-page .mks-top, .cd-page .gf-sidelist", { timeout: 15000 });
       assert.match(await page.textContent(".cd-page"), /Skills/, p);
     }
     assert.deepEqual(errors, []);

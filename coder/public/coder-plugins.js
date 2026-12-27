@@ -456,20 +456,13 @@
   }
   /** FROM GITHUB, the Plugins page's third tab (from-github.js), from /plugin and a chat's card: `o` is what to open in it, ctx.popts. */
   const fromGithub = (o) => hub(X && X.chat ? X.chat() : null, 'github', o || {});
-  /** A skill's one line: its argument hint taken off the front, and a cut description ending in "…" at a word, never mid-word. */
-  function skillLine(d, max) {
-    let t = String(d || '').replace(/\s+/g, ' ').trim().replace(/^(?:<[^>]{1,80}>|\[[^\]]{1,80}\])(?:\s+(?:<[^>]{1,80}>|\[[^\]]{1,80}\]))*\s*·\s*/, '');
-    const cap = max || 200;
-    if (t.length >= cap - 1 && !/[.!?…]$/.test(t)) { t = t.slice(0, cap); const sp = t.lastIndexOf(' '); t = (sp > 40 ? t.slice(0, sp) : t).replace(/[\s,;:·-]+$/, '') + '…'; }
-    return t;
-  }
   /**
    * THE PLUGINS PAGE (2026-12-27): Skills, Connectors, From GitHub, one white-pill switch in the page's bar, the same page the Mates have
    * (mate-skills.js hub, with `coder`). Each has its own address: /plugins/skills, /plugins/connectors, and /plugins for From GitHub, which every
    * installed desktop app knows (an address an app doesn't know gets no bridge: desktop/preload.js). `tab`: 'skills', 'connectors' or 'github'
    * ('installed', its name before, opens it too); `popts` go to From GitHub (a plugin to confirm, a tab, a search, a note).
    *
-   * WHAT A TAB SHOWS comes from the file that draws it (Skills and Connectors: when that is there, else today's panel):
+   * WHAT A TAB SHOWS comes from the file that draws it (Connectors: when that is there, else today's panel; Skills is mate-skills.js itself):
    *   Connectors   window.CoderConnectors.make(ctx)
    *   From GitHub  window.CoderFromGithub.panel(host, ctx)   host is the empty element it draws in
    * Both give { root, at(), back(quiet), open(id, quiet), say(note), end(), word? }, all optional: `at()` is the id of what is opened in it ('' for its
@@ -496,7 +489,7 @@
       });
       return { ...none, root: host, redo: true }; // (drawn anew each time its tab is opened)
     };
-    return window.MateSkills.hub({ X, tab: tab === 'installed' ? 'github' : tab, note: cnote, coder: { tabs: HUB_TABS, pane, changed: () => { loadSaved(true); if (chat && typeof chat.changed === 'function') chat.changed(); } }, skill });
+    return window.MateSkills.hub({ X, tab: tab === 'installed' ? 'github' : tab, note: cnote, coder: { tabs: HUB_TABS, pane, notes: (t) => notesOf(t, []), changed: () => { loadSaved(true); if (chat && typeof chat.changed === 'function') chat.changed(); } }, skill });
   }
 
   /**
@@ -534,7 +527,6 @@
     take,
     cardHTML,
     hub,
-    skillLine,
     /** The account's saved skills as this page last knew them ({ name, description }), or null when not read yet; `loadSaved` reads them. */
     savedSkills: () => (st.saved ? [...st.saved.values()] : null),
     /** Go Farther's skills that are on, { name, description, aliases }, and the names of those switched off; null until they are known (asked for once). */

@@ -136,10 +136,10 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
     await page.waitForFunction(() => !document.querySelector(".cd-page"));
     await page.click("#cdSidePlugins");
     // (Since 2026-12-13: the Plugins page opens on its Skills tab; it has no Plugins tab, pluginstabs-1212.)
-    await page.waitForSelector(".cd-page .pgx");
+    await page.waitForSelector(".cd-page.mks-page");
     assert.equal(at(page), "/plugins/skills");
-    await page.click('[data-hub-tab="skills"]');
-    await page.waitForSelector(".cd-page .sk [data-sk-open]");
+    await page.click('[data-mks-top="skills"]');
+    await page.waitForSelector(".cd-page .mks-none, .cd-page .mks-row");
     assert.equal(at(page), "/plugins/skills");
     await page.click("#gfGear");
     await page.click('.ac-row[data-ac="appearance"]');

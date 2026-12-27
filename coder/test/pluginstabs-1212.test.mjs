@@ -102,25 +102,20 @@ async function site(browser, EVS, W = 1280, H = 800) {
 
 
 const go = (p, path) => p.evaluate((u) => { history.pushState(null, '', u); dispatchEvent(new PopStateEvent('popstate')); }, path);
-const tabs = (p) => p.evaluate(() => Array.from(document.querySelectorAll('.pgx-tab')).map((b) => (b.classList.contains('on') ? '*' : '') + b.textContent));
+const tabs = (p) => p.evaluate(() => Array.from(document.querySelectorAll('.mks-top button')).map((b) => (b.getAttribute('aria-selected') === 'true' ? '*' : '') + b.textContent));
 
-test("sidebar Plugins opens the Skills tab; Skills, Connectors and Installed tabs, with counts and addresses; no unwanted words", skip, async () => {
+test("sidebar Plugins opens the Skills tab; Skills, Connectors and From GitHub at the top, with their addresses; no unwanted words", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b, []);
     await p.click('#cdSidePlugins');
-    await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .sk-row');
-    await p.waitForFunction(() => document.querySelectorAll('.pgx-tab i').length === 3);
+    await p.waitForSelector('.mks-tabs');
     assert.equal(new URL(p.url()).pathname, '/plugins/skills');
-    assert.deepEqual(await tabs(p), ['*Skills' + (await p.evaluate(() => document.querySelectorAll('.pgx-tab i')[0].textContent)), 'Connectors5', 'Installed' + PLUGS.installed.length]);
-    assert.equal(await p.$('[data-hub-tab="plugins"]'), null);
-    assert.equal(await p.textContent('.pgx .cx-h'), 'Plugins');
-    const txt = await p.textContent('.pgx');
+    assert.deepEqual(await tabs(p), ['*Skills', 'Connectors', 'From GitHub']);
+    const txt = await p.textContent('.cd-page');
     assert.doesNotMatch(txt, /Also in plugins|Claude|Anthropic/);
-    // The saved skills arrive after the built-in list is drawn; wait for them.
-    await p.waitForFunction(() => /\/release-notes/.test(document.querySelector('.pgx-pane[data-hub-pane="skills"]')?.textContent || ''), null, { timeout: 10000 });
     // Connectors tab: status words and buttons.
-    await p.click('[data-hub-tab="connectors"]');
+    await p.click('[data-mks-top="connectors"]');
     await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row[data-row="c2"]');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
     const st = (id) => p.textContent('.cx-row[data-row="' + id + '"] .cx-scol');
@@ -138,17 +133,17 @@ test("sidebar Plugins opens the Skills tab; Skills, Connectors and Installed tab
   } finally { await b.close(); }
 });
 
-test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins/plugins open their tabs (/plugins and the old /plugins/plugins open Installed); Settings has no Connectors", skip, async () => {
+test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins/plugins open their tabs (/plugins and the old /plugins/plugins open From GitHub); Settings has no Connectors", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b, []);
-    await go(p, '/plugins/skills'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"]');
+    await go(p, '/plugins/skills'); await p.waitForSelector('.mks-tabs');
     assert.match((await tabs(p)).find((x) => x[0] === '*'), /^\*Skills/);
     await go(p, '/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
-    await go(p, '/plugins/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="installed"]');
+    await go(p, '/plugins/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="github"]');
     assert.equal(await p.$('.pgx-pane[data-hub-pane="plugins"]'), null);
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="installed"]');
+    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="github"]');
     assert.equal(new URL(p.url()).pathname, '/plugins');
     // (Connectors left Settings, owner 2026-12-12: its old address opens the Plugins page's tab, and the menu has no item.)
     await go(p, '/settings/profile'); await p.waitForSelector('.cd-set-page');
@@ -156,7 +151,7 @@ test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins
     await go(p, '/settings/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
     // (Anything that opened the Connectors page now opens this tab.)
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="installed"]');
+    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="github"]');
     await p.evaluate(() => window.dispatchEvent(new Event('gf:connectors')));
     await p.waitForFunction(() => location.pathname === '/plugins/connectors' && document.querySelector('.pgx-pane[data-hub-pane="connectors"] .cx-row'));
     assert.deepEqual(errors, []);
@@ -168,8 +163,8 @@ test("phone width: the tab row fits without a sideways page scroll", skip, async
   try {
     const { p } = await site(b, []);
     await p.setViewportSize({ width: 390, height: 800 });
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-tabs .pgx-tab');
-    const w = await p.evaluate(() => ({ doc: document.documentElement.scrollWidth, tabs: document.querySelector('.pgx-tabs').getBoundingClientRect().right }));
+    await go(p, '/plugins'); await p.waitForSelector('.mks-top button');
+    const w = await p.evaluate(() => ({ doc: document.documentElement.scrollWidth, tabs: document.querySelector('.mks-top').getBoundingClientRect().right }));
     assert.ok(w.doc <= 390 && w.tabs <= 390, JSON.stringify(w));
   } finally { await b.close(); }
 });
