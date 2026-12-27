@@ -41,7 +41,7 @@ walk("WM3: Settings, Computer: how it is, and Update, Restart and Reset, each as
   assert.equal(await p.$eval("#gsRoute, .cd-gset", (e) => !!e), true);
 });
 
-walk("WM4: the pages it made are listed under Files, to open and delete; its web addresses on Schedule, to copy and stop; its keys in the Vault, to remove", DESK, async (x) => {
+walk("WM4: the pages it made are listed under Files, to open and delete; its web addresses stay kept and in use, and are not on Schedule (asked for in the chat); its keys in the Vault, to remove", DESK, async (x) => {
   const { p, r } = x, uid = "u1";
   await keepPages(r.bucket, uid, [{ id: "pabcdefghij", title: "Trip plan", html: "<h1>Trip</h1>" }]);
   const pages = (await r.json("projects/gloopy-main/pages")).pages; assert.equal(pages.length, 1, JSON.stringify(pages));
@@ -52,10 +52,8 @@ walk("WM4: the pages it made are listed under Files, to open and delete; its web
   await p.click('.gls-set [data-name="Trip plan"]'); await p.click(".gls-dlg .is-bad"); await p.waitForFunction(() => !document.querySelector(".gls-set [data-open]")); assert.equal((await r.json("projects/gloopy-main/pages")).pages.length, 0);
   await p.click('[data-gs-page="vault"]'); await p.click('[data-vault-tab="keys"]'); await p.click("[data-key-remove]"); assert.equal((await r.json("projects/gloopy-main/secret")).secrets.length, 1, "asked once more first");
   await p.click("[data-key-remove]"); await x.p.waitForFunction(() => /No keys yet/.test(document.querySelector(".cd-vault").innerText)); assert.equal((await r.json("projects/gloopy-main/secret")).secrets.length, 0); await p.click(".cd-set-back");
-  await p.evaluate(() => { window._copied = []; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window._copied.push(t); } }, configurable: true }); });
-  await p.click("#glsSched"); await p.waitForSelector("[data-hook]"); await p.click("[data-hook] [data-copy]"); await p.click("[data-hook] [data-key]"); await p.waitForFunction(() => window._copied.length === 2);
-  const c = await p.evaluate(() => window._copied); assert.match(c[0], /^https:\/\//); assert.ok(c[1].length > 20 && c[1] !== c[0]);
-  await p.click("[data-hook] [data-del]"); await p.click(".gls-dlg .is-bad"); await p.waitForFunction(() => !document.querySelector("[data-hook]")); assert.equal((await r.json("projects/gloopy-main/webhooks")).webhooks.length, 0);
+  await p.click("#glsSched"); await p.waitForSelector(".mts-week:not(:has(.mts-wait))"); assert.doesNotMatch(await p.innerText(".gls-page"), /New sale|web address/i); await p.click('[data-mts-top="alerts"]'); await p.waitForSelector(".mts-none"); assert.doesNotMatch(await p.innerText(".gls-page"), /New sale|web address/i);
+  assert.deepEqual((await r.json("projects/gloopy-main/webhooks")).webhooks.map((h) => h.name), ["New sale"], "kept");
 });
 
 walk("WM5: Mate's switches are black and white", DESK, async (x) => {

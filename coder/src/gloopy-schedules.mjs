@@ -57,10 +57,10 @@ function schedulesOf(d) {
     const s = cleanSchedule(x);
     // A webhook call waiting while Gloopy was busy (2026-11-09) is a one-time item carrying what the call brought.
     const ev = Number.isFinite(s && s.once) && x.event && typeof x.event === "object" && typeof x.event.data === "string" ? { event: { hook: String(x.event.hook || "").slice(0, 30), data: x.event.data.slice(0, HOOK_TEXT_MAX + 2000), at: Number(x.event.at) || 0 } } : {};
-    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...ev } : null;
+    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...(Number(x.since) > 0 ? { since: Number(x.since) } : {}), ...ev } : null;
   }).filter((x) => x && x.next !== null); // (All of them: a limit is for making one, never a reason to lose one that is there.)
   const plain = (t, max) => [...visible(String(t == null ? "" : t).replace(/\s+/g, " ")).trim()].slice(0, max).join("");
-  const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}) })).slice(-LOG_ALL_MAX);
+  const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}), ...(e.once === true ? { once: true, chat: chatOf(e) } : {}) })).slice(-LOG_ALL_MAX);
   return { items, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0, ...(d && d.paused === true ? { paused: true, pausedAt: Number(d.pausedAt) || 0 } : {}), log, began: (d && Array.isArray(d.began) ? d.began : []).filter(Number.isFinite).slice(-RUNS_PER_HOUR) };
 }
 
@@ -113,10 +113,10 @@ export function schedulesForTurn(data, chat = "") {
 const kindOf = (it) => (it.event ? "event" : Number.isFinite(it.once) && it.self ? "wake" : "schedule");
 /**
  * A run kept in the history (the last LOG_MAX of that schedule): { at, id, name, kind, result: ran | skipped | test, why?, outcome? }; a
- * run that started gets its outcome when its job ends (endRun).
+ * run that started gets its outcome when its job ends (endRun). One for a single time says so and whose it was: it is gone from the list then.
  */
 export function logRun(data, it, result, why = "", now = Date.now()) {
-  data.log = [...(Array.isArray(data.log) ? data.log : []), { at: now, id: String(it.event ? it.event.hook || it.id : it.id), name: it.name, kind: kindOf(it), result, ...(why ? { why: String(why).slice(0, 200) } : {}) }];
+  data.log = [...(Array.isArray(data.log) ? data.log : []), { at: now, id: String(it.event ? it.event.hook || it.id : it.id), name: it.name, kind: kindOf(it), result, ...(Number.isFinite(it.once) && !it.event ? { once: true, chat: chatOf(it) } : {}), ...(why ? { why: String(why).slice(0, 200) } : {}) }];
   // (Counted apart from the history, which keeps only the last few of each one: runs of the last hour never drop out of the count.)
   if (result === "ran") data.began = [...(Array.isArray(data.began) ? data.began : []), now].slice(-RUNS_PER_HOUR);
   const id = data.log.at(-1).id, over = data.log.filter((e) => e.id === id).length - LOG_MAX;
@@ -153,7 +153,7 @@ export function setPaused(data, id, paused, now = Date.now()) {
   const it = own(data).find((x) => x.id === id);
   if (!it) return null;
   if (paused) { it.paused = true; return it; }
-  delete it.paused;
+  delete it.paused; it.since = now; // (`since`: when it runs has been this from then on, so the week's past days show only what was planned)
   if (!(it.next > now)) {
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
     if (n === null) { data.items = data.items.filter((x) => x !== it); logRun(data, it, "skipped", "its time passed while it was paused", now); return { ...it, gone: true }; }
@@ -173,6 +173,7 @@ export function pauseAll(data, paused, now = Date.now()) {
   delete data.paused; delete data.pausedAt;
   const skipped = [];
   for (const it of [...data.items]) {
+    if (!it.event) it.since = now;
     if (it.paused || it.next > now) continue;
     skipped.push(it.name);
     logRun(data, it, "skipped", "Mate was paused", now);
@@ -194,7 +195,7 @@ export function editSchedule(data, id, { name = "", task = "", spec = null } = {
   const next = nextRun(merged, now);
   if (next === null) throw new Error("that schedule's time has passed");
   for (const k of ["name", "task", "tz", "once", "every", "hours", "anchor", "time", "days", "day", "until"]) delete it[k];
-  Object.assign(it, merged, { next });
+  Object.assign(it, merged, { next }); if (spec) it.since = now;
   if (!Number.isFinite(merged.once)) delete it.self;
   return it;
 }
@@ -211,7 +212,7 @@ export function addSchedule(data, spec, now = Date.now(), chat = "") {
   if (ofMate(data, chat).length >= SCHEDULES_MAX) throw new Error("Mate has " + SCHEDULES_MAX + " schedules already. Delete one first.");
   const next = nextRun(s, now);
   if (next === null) throw new Error("that schedule's time has passed");
-  const item = { id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...s, next, last: 0, runs: 0, at: now, ...(chatOf({ chat }) !== GLOOPY_CHAT ? { chat } : {}) };
+  const item = { id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...s, next, last: 0, runs: 0, at: now, since: now, ...(chatOf({ chat }) !== GLOOPY_CHAT ? { chat } : {}) };
   data.items.push(item);
   return item;
 }

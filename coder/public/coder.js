@@ -1275,7 +1275,7 @@
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
   const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
-    voice: () => MV,
+    voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
   const mateNow = (id) => (S.gloopys || []).find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null);

@@ -7,7 +7,7 @@ import { checkWatch } from "../../container/gloopy-watch.mjs";
 import { shownWatch } from "../../src/gloopy-watches.mjs";
 import { okHost } from "../../container/coder-secrets.mjs";
 export const MAIN = "gloopy-main";
-export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], watches = [], apps = {}, log = [], files = [], local = false, plugins = null } = {}) {
+export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], watches = [], apps = {}, connectors = [], log = [], files = [], local = false, plugins = null } = {}) {
   const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 - (1440 - h * 60 - m) : t.getTime(); }; // (before that hour of the day: a minute ago, in the same order)
   const one = (id, name, shape, last, when, extra) => ({ id, kind: "gloopy", name, title: name, look: { shape }, job: "", last, at: when, where: "cloud", status: "idle", waiting: null, pending: null, turn: 1, ...extra });
   const g = { chats: [one(MAIN, "Mate", "drip", "", at(7, 0)), ...(empty ? [] : [
@@ -76,7 +76,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
         if (b.action === "pause") x.paused = true;
         if (b.action === "resume") { delete x.paused; delete x.ended; }
       } catch (e) { return say({ error: e.message }, 400); }
-      return say({ ok: true, ...(b.action ? {} : { watches: g.watches.map((w) => ({ ...shownWatch(w), chat: w.chat })), apps: { mail: ready("Gmail"), calendar: ready("Google Calendar"), github: ready("ana"), linear: { ok: false, why: "Connect Linear in Plugins first." }, sentry: ready("Sentry"), pagerduty: ready("PagerDuty"), ...apps } }) });
+      return say({ ok: true, ...(b.action ? {} : { watches: g.watches.map((w) => ({ ...shownWatch(w), chat: w.chat, at: w.at, alerts: w.alerts || [] })), connectors, apps: { mail: ready("Gmail"), calendar: ready("Google Calendar"), github: ready("ana"), linear: { ok: false, why: "Connect Linear in Plugins first." }, sentry: ready("Sentry"), pagerduty: ready("PagerDuty"), ...apps } }) });
     }
     if (action === "permissions") {
       if (b.set) g.perms = cleanPermissions({ ...g.perms, ...b.set });

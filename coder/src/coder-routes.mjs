@@ -6109,8 +6109,8 @@ async function gloopySchedules(g) {
   const { request, bucket, uid, user } = g;
   let sd = await readSchedules(bucket, uid);
   const change = async (fn) => { const r = await changeSchedules(bucket, uid, user.email, fn); sd = r.data; return r.out; };
-  // (`chat`: whose each is; `next`: when it runs next, for the page's order and the person's own clock.) (`at`, `anchor`: since when, and what its hours are counted from: the week shows its right days.)
-  const shown = (d) => { const by = new Map(d.items.map((x) => [x.id, x])); return schedulesForTurn(d).map((x) => ({ ...x, task: by.get(x.id).task, chat: chatOf(by.get(x.id)), next: by.get(x.id).next, at: by.get(x.id).at || 0, ...(by.get(x.id).anchor ? { anchor: by.get(x.id).anchor } : {}) })); };
+  // (`chat`: whose each is; `next`: when it runs next, for the page's order and the person's own clock.) (`since`: from when on it has been so, 0 when not known; `anchor`: what its hours are counted from. The week shows its right days.)
+  const shown = (d) => { const by = new Map(d.items.map((x) => [x.id, x])); return schedulesForTurn(d).map((x) => ({ ...x, task: by.get(x.id).task, chat: chatOf(by.get(x.id)), next: by.get(x.id).next, since: by.get(x.id).since || 0, ...(by.get(x.id).anchor ? { anchor: by.get(x.id).anchor } : {}) })); };
   const out = (extra = {}) => json({ ok: true, schedules: shown(sd), paused: !!sd.paused, log: sd.log || [], ...extra });
   if (request.method === "GET") return out();
   if (request.method !== "POST") return json({ error: "Mate has no schedules " + request.method }, 400);

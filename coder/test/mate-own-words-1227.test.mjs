@@ -120,5 +120,5 @@ test("OW11 a Mate on the person's computer: the same readings, handed to its app
   assert.ok(r.watches().some((w) => w.when === "it costs less than $50" && !w.task), JSON.stringify(r.watches()));
 }));
 test("OW12 the week's page gets what it needs to show the right days", () => run(async (r) => {
-  const a = await r.json("projects/" + G + "/schedules", { method: "POST", body: { add: { chat: G, task: "Check.", every: "hours", hours: 3, time_zone: "UTC" } } }); assert.equal(a.status, 200, a.error); assert.ok(Math.abs(a.schedules[0].anchor - Date.now()) < 60_000 && a.schedules[0].at > 0);
+  const a = await r.json("projects/" + G + "/schedules", { method: "POST", body: { add: { chat: G, task: "Check.", every: "hours", hours: 3, time_zone: "UTC" } } }); assert.equal(a.status, 200, a.error); assert.ok(Math.abs(a.schedules[0].anchor - Date.now()) < 60_000 && a.schedules[0].since > 0);
 }));
