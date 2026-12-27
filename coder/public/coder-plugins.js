@@ -32,14 +32,17 @@
 
   // (THE ACCOUNT'S SAVED SKILLS BY NAME, once: a suggested skill says Added while it is saved, however long ago it was added,
   // and Add again once it was removed. PS15, 2026-12-22.)
-  async function loadSaved() {
-    if (!X || st.saved || st.savedAsked) return;
-    st.savedAsked = true;
+  async function loadSaved(again) {
+    if (!X || (!again && (st.saved || st.savedAsked))) return;
+    st.savedAsked = true; const n = st.savedN = (st.savedN || 0) + 1;
     const r = await X.call('/owner-skills');
-    if (r && r.status === 200 && r.data && Array.isArray(r.data.saved)) { takeSaved(r.data.saved); redraw(); }
+    // (Go Farther's, and the names of what is switched off on the Skills page: the / list, coder.js skillsSlash. 2026-12-27.)
+    if (n === st.savedN && r && r.status === 200 && r.data && Array.isArray(r.data.saved)) { st.ours = Array.isArray(r.data.ours) ? r.data.ours : []; st.off = Array.isArray(r.data.off) ? r.data.off.map(low) : []; takeSaved(r.data.saved); redraw(); }
   }
+  /** What stopped being a plugin or a skill to add (2026-12-27): everybody has these, so a card from before offers no button for them. */
+  const OURS_NOW = new Set(['code-review', 'testing', 'frontend', 'database', 'project-tracking', 'monitoring', 'docs-writer', 'commit-messages', 'explain-code', 'refactor-safely', 'security-check']);
   const takeSaved = (list) => { st.saved = new Map((list || []).map((s) => [String(s && s.name).toLowerCase(), s])); };
-  const isSaved = (name, else_) => (st.saved ? st.saved.has(String(name).toLowerCase()) : else_);
+  const isSaved = (name, else_) => OURS_NOW.has(low(name)) || (st.saved ? st.saved.has(String(name).toLowerCase()) : else_);
   // (What was answered on a chat's cards, kept with the chat: `suggestCards`, read with it; each answer is saved. PS15.)
   function take(cards) {
     for (const id of Object.keys(cards && typeof cards === 'object' ? cards : {})) {
@@ -358,7 +361,7 @@
         // (Add, then Manage, as the reference app's card: Manage opens the plugin on the Plugins page. 2026-12-09.)
         const on = p.installed || (st.installed && st.installed.has(p.name)) || st.done[key + ':' + p.name] === 'ok';
         const busy = st.done[key + ':' + p.name] === 'busy';
-        const btn = on ? '<button type="button" class="cpx-btn" data-cpx="manage" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Manage</button>'
+        const btn = OURS_NOW.has(low(p.name)) ? '<span class="cpx-on">Added</span>' : on ? '<button type="button" class="cpx-btn" data-cpx="manage" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Manage</button>'
           : busy ? '<button type="button" class="cpx-btn" disabled>Adding…</button>'
           : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="install" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Add</button>';
         return rowHTML(ICON.plug, p.name, p.description, p.name + ': ' + shownContents(p), btn);
@@ -815,209 +818,6 @@
     if (t.length >= cap - 1 && !/[.!?…]$/.test(t)) { t = t.slice(0, cap); const sp = t.lastIndexOf(' '); t = (sp > 40 ? t.slice(0, sp) : t).replace(/[\s,;:·-]+$/, '') + '…'; }
     return t;
   }
-  // (Personal: the person's own skills in ~/.claude/skills on their computer. Yours: the ones saved in their Coder account with
-  // Add. 2026-12-06.)
-  const SK_TAG = { saved: 'Yours', personal: 'Personal', builtin: 'Built in', plugin: 'Plugin', connector: 'Connector' };
-  const SK_SOURCES = ['folder', 'personal', 'saved', 'plugin', 'connector', 'builtin'];
-  async function skillsPanel(chat, opts) {
-    // (opts.into, 2026-12-12: drawn in the Plugins page's Skills tab; opts.close closes that page, opts.count(n) its number.)
-    const hub = opts && opts.into ? opts : null;
-    const page = hub ? hub.into : document.createElement('div');
-    if (!hub) { page.className = 'cx sk'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Skills'); }
-    // (Leaving the page: the chat's / list is asked for again, as a skill may have been added or removed. 2026-12-06.)
-    const close = () => { document.removeEventListener('keydown', key); if (hub) hub.close(); else page.remove(); if (chat && typeof chat.changed === 'function') chat.changed(); };
-    const key = (e) => { if (hub && !page.isConnected) return document.removeEventListener('keydown', key); if (e.key === 'Escape' && !e.isComposing && !document.querySelector('.cd-sure')) { if (v.form) leaveForm(); else if (v.open) { v.open = ''; paint(); } else close(); } };
-    if (hub) {} else if (window.CoderPage) window.CoderPage.mount(page, 'skills', () => close()); else document.body.append(page);
-    const v = { saved: [], plugin: [], catalog: [], err: '', note: '', tab: 'yours', q: '', open: '', text: {}, busy: '', loaded: false, fresh: '', form: '' };
-    document.addEventListener('keydown', key);
-    const load = async () => {
-      const r = await X.call('/owner-skills');
-      if (r && r.status === 200 && r.data) { v.saved = r.data.saved || []; takeSaved(v.saved); v.plugin = r.data.plugin || []; v.catalog = r.data.catalog || []; v.failed = r.data.failed || []; v.err = ''; }
-      else v.err = (r && r.data && r.data.error) || 'Your skills could not be loaded.';
-      v.loaded = true;
-    };
-    const folder = chat && chat.folder ? String(chat.folder) : '';
-    /** Every skill this chat can use, one per name: the chat's own list first, then your saved and plugin ones it hasn't named. */
-    const yours = () => {
-      const builtin = new Set(((chat && chat.builtin) || []).map(low));
-      const savedSet = new Set(v.saved.map((s) => low(s.name)));
-      const plugSet = new Set(v.plugin.map((s) => low(s.name)));
-      const out = [], seen = new Map();
-      v.dupes = [];
-      // (Two skills of one name: the first one is used, and the page says so, as the reference app warns. 2026-12-09.)
-      const put = (s, src) => { const k = low(s.name); if (!k) return; if (seen.has(k)) { const first = seen.get(k); if (first !== src && !v.dupes.some((d) => d.name === k)) v.dupes.push({ name: String(s.name).replace(/^\//, ''), used: first, other: src }); return; } seen.set(k, src); out.push({ ...s, name: String(s.name).replace(/^\//, ''), source: src }); };
-      for (const s0 of (chat && chat.skills) || []) {
-        let s = s0; const k = low(s.name);
-        // (A saved one is as the account has it now: one renamed, changed or deleted since the chat's last message isn't shown as it was.)
-        if (s.source === 'saved' && v.loaded && !v.err) { const own = v.saved.find((x) => low(x.name) === k.slice(k.lastIndexOf(':') + 1)); if (!own) continue; s = { ...s, description: own.description }; }
-        // (A source the list doesn't give is never guessed to be the folder's: a chat saved before the list named it showed a
-        // personal skill as the folder's. Unknown: no tag. 2026-12-06.)
-        put(s, SK_SOURCES.includes(s.source) ? s.source : savedSet.has(k) ? 'saved' : plugSet.has(k) || k.includes(':') ? 'plugin' : builtin.has(k) ? 'builtin' : '');
-      }
-      for (const s of v.saved) put(s, 'saved');
-      for (const s of v.plugin) put({ ...s, plugin: String(s.source || '').replace(/^plugin\s*/, '') }, 'plugin');
-      const rank = { folder: 0, personal: 1, saved: 2, plugin: 3, connector: 4, builtin: 5, '': 0 };
-      return out.map((s, i) => [s, i]).sort((a, b) => ((rank[a[0].source] || 0) - (rank[b[0].source] || 0)) || a[1] - b[1]).map(([s]) => s);
-    };
-    const srcName = (src) => src === 'folder' ? (folder || 'this folder') : SK_TAG[src] || 'another place';
-    const tagOf = (s) => s.source === 'folder' ? (folder || 'This folder') : SK_TAG[s.source] || '';
-    const tagHTML = (s, attr) => tagOf(s) ? '<span class="sk-tag"' + (attr ? ' data-src="' + esc(s.source) + '"' : '') + '>' + esc(tagOf(s)) + '</span>' : '';
-    const match = (s) => !v.q || (s.name + ' ' + (s.description || '')).toLowerCase().includes(v.q.toLowerCase());
-    const badge = '<span class="cx-badge sk-ic">' + ICON.skill + '</span>';
-    const nameCell = (s) => '<div class="cx-name">' + badge + '<span><span class="sk-n">/' + esc(s.name) + '</span><span class="cx-about sk-line">' + esc(skillLine(s.description) || 'No description.') + '</span></span></div>';
-    const topRow = (title) => '<div class="cx-top"><div class="cx-h">' + title + '</div><button type="button" class="cx-x" data-sk="close" aria-label="Close">' + SK_ICON.close + '</button></div>';
-    const listView = () => {
-      const all = yours();
-      const have = new Set(all.map((s) => low(s.name)));
-      const rows = v.tab === 'yours'
-        ? all.filter(match).map((s) => '<div class="cx-row cx-click sk-row" data-sk-open="' + esc(s.name) + '" tabindex="0" role="button" aria-label="/' + esc(s.name) + ', open">' + nameCell(s) + '<div class="cx-tcol">' + tagHTML(s, true) + '</div><div class="cx-scol sk-go">' + SK_ICON.chev + '</div></div>').join('')
-        : v.catalog.filter((s) => !have.has(low(s.name)) && match(s)).map((s) => '<div class="cx-row sk-row" data-sk-row="' + esc(s.name) + '">' + nameCell(s) + '<div class="cx-tcol"><span class="sk-tag">Coder</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-sk="add" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>' + (v.busy === s.name ? 'Adding…' : 'Add') + '</button></div></div>').join('');
-      const none = v.tab === 'yours'
-        ? (v.q && all.length ? 'No skill matches.' : 'No skills yet. Make one with New skill, or add one from Discover.')
-        : (v.q ? 'No skill matches.' : 'Nothing more to add here. Every skill in Discover is in Yours.');
-      return (hub ? '' : topRow('Skills') +
-        '<div class="cx-sub">Recipes Coder follows. Type / and a skill’s name to run one. Coder also loads one by itself when a task matches. Plugin skills come with the plugins you install from a chat’s Suggested plugins card, and with the plugins turned on for this computer.</div>') +
-        '<div class="cx-bar"><div class="cx-seg" role="tablist"><button type="button" role="tab" aria-selected="' + (v.tab === 'yours') + '" data-tab="yours"' + (v.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" role="tab" aria-selected="' + (v.tab === 'discover') + '" data-tab="discover"' + (v.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
-        '<label class="cx-search">' + SK_ICON.search + '<input id="skQ" placeholder="Search" aria-label="Search skills" value="' + esc(v.q) + '" autocomplete="off"></label>' +
-        '<button type="button" class="cx-btn cx-add" data-sk="new">+ New skill</button></div>' + unsaved() +
-        (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cx-note cpx-err">' + esc(v.err) + '</div>' : '') +
-        (v.tab === 'yours' ? (v.dupes || []).map((d) => '<div class="cx-note sk-dupe" role="status">Two skills are named /' + esc(d.name) + ' (' + esc(srcName(d.used)) + ' and ' + esc(srcName(d.other)) + '). The one from ' + esc(srcName(d.used)) + ' is used; rename the other to use both.</div>').join('') +
-          (chat && typeof chat.issues === 'function' ? chat.issues() || [] : []).map((t) => '<div class="cx-note cpx-err sk-issue" role="status">' + esc(t) + '</div>').join('') +
-          (v.failed || []).map((f) => '<div class="cx-note cpx-err sk-failed" role="status">The plugin ' + esc(f.plugin) + ' failed to load (' + esc(f.reason) + '), so its skills are not available' + (f.skills.length ? ': ' + esc(f.skills.map((n) => '/' + n).join(', ')) : '') + '.</div>').join('') : '') +
-        (v.tab === 'yours' && (!chat || chat.noChat) ? '<div class="cx-note">Open a chat to see its folder’s own skills too.</div>' : '') +
-        '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Skill</div><div class="cx-tcol">From</div><div class="cx-scol"></div></div>' + (rows || (v.loaded && v.err && (v.tab === 'discover' || !all.length) ? '' : v.loaded ? '<div class="cx-empty sk-empty">' + esc(none) + '</div>' : '<div class="cx-empty">Loading…</div>')) + '</div>';
-    };
-    const detailView = (s) => {
-      const t = v.text[low(s.name)];
-      const where = s.source === 'folder' ? (s.file ? (folder ? folder + '/' : '') + s.file : 'In ' + (folder || 'this folder') + '’s .coder folder')
-        : s.source === 'personal' ? (s.file ? s.file + ' · on this computer, for all your folders' : 'In your own ~/.coder/skills on this computer, for all your folders')
-        : s.source === 'saved' ? 'Saved in your Coder account, for all your chats'
-        : s.source === 'builtin' ? 'Built into Coder'
-        : s.source === 'plugin' ? 'From the plugin ' + (s.plugin || String(s.name).split(':')[0]) + (s.file ? ' · ' + s.file : '')
-        : s.source === 'connector' ? 'From a connector' : '';
-      const body = typeof t === 'string' ? t : s.text || '';
-      return '<div class="cx-top"><button type="button" class="cx-backb" data-sk="back">' + SK_ICON.back + 'All skills</button><button type="button" class="cx-x" data-sk="close" aria-label="Close">' + SK_ICON.close + '</button></div>' +
-        '<div class="cx-dhead"><div class="cx-name cx-dname">' + badge + '<span class="sk-dn">/' + esc(s.name) + '</span>' + tagHTML(s) + '</div><div class="cx-dacts">' +
-        (s.source === 'saved' ? '<button type="button" class="cx-btn" data-sk="edit" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>' + (v.busy === 'edit' ? 'Opening…' : 'Edit') + '</button><button type="button" class="cx-btn" data-sk="remove" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>Delete</button>' : '') + '</div></div>' +
-        (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') +
-        '<p class="cx-desc sk-full">' + esc(String(s.description || 'No description.')) + '</p>' +
-        '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + (s.manual ? '. It runs only when you type it.</p>' : '. Coder also loads it by itself when a task matches.</p>') +
-        (where ? '<div class="cx-ph">Where it lives</div><p class="cx-desc sk-where">' + esc(where) + '</p>' : '') +
-        '<div class="cx-ph">Its instructions</div>' + (body ? '<pre class="sk-text" tabindex="0" aria-label="The skill’s instructions, read-only">' + esc(body) + (s.cut ? '\n…' : '') + '</pre>' + (s.cut ? '<p class="cx-desc">The first part is shown. The whole text is in its file.</p>' : '')
-          : '<p class="cx-desc">' + (t === null || v.fresh === 'asking' ? 'Loading…' : s.source === 'builtin' ? 'One of Coder’s own skills: its text is part of Coder and isn’t shown here.'
-            : s.source === 'connector' || s.source === 'saved' ? 'Its text isn’t shown here.'
-            : v.fresh === 'yes' ? 'Its text could not be read from its file.' : 'Its text shows here once a chat in this folder has started.') + '</p>');
-    };
-    // (A new skill begun and left with All skills: it waits here, not in the way.)
-    const unsaved = () => { const k = drafts().forms.new; return k ? '<div class="cx-note sk-unsaved" role="status">You have a new skill you haven’t saved yet' + (tidyName(k.name) ? ': <b>/' + esc(tidyName(k.name)) + '</b>' : '') + '. <button type="button" class="skf-link" data-sk="new">Keep writing</button></div>' : ''; };
-    const formView = (f) => '<form class="skf" novalidate data-form="' + esc(f.key) + '" aria-labelledby="skfTitle"><button type="button" class="cx-backb" data-sk="form-back">' + SK_ICON.back + 'All skills</button><h2 class="skf-title" id="skfTitle">' + (f.start.name ? 'Edit /' + esc(f.start.name) : 'New skill') + '</h2>' + (f.back ? '<div class="cx-note skf-back" role="status">What you typed before is still here.</div>' : '') + fieldsHTML(f) + '</form>';
-    const paint = () => {
-      if (hub && hub.count && v.loaded && page.isConnected) hub.count(yours().length);
-      const f = v.form && FORMS.get(v.form);
-      if (v.form && !f) v.form = '';
-      if (f) {
-        // (A list that arrives never draws the form again: the cursor and a word being composed stay.)
-        const el = page.querySelector('.skf'); if (el && el.dataset.form === f.key) return showForm(f);
-        if (hub && !page.isConnected) return;
-        page.innerHTML = '<div class="cx-in">' + formView(f) + '</div>';
-        page.querySelector('[data-sk="form-back"]').onclick = leaveForm;
-        return growForm(f);
-      }
-      const s = v.open && yours().find((x) => low(x.name) === low(v.open));
-      if (v.open && !s) v.open = '';
-      const qFocus = document.activeElement && document.activeElement.id === 'skQ';
-      if (hub && !page.isConnected) return;
-      page.innerHTML = '<div class="cx-in">' + (s ? detailView(s) : listView()) + '</div>';
-      const q = page.querySelector('#skQ');
-      if (q) { q.oninput = () => { v.q = q.value; paint(); }; if (qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
-      page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { v.tab = b.dataset.tab; v.note = ''; paint(); const t = page.querySelector('[data-tab="' + v.tab + '"]'); if (t) t.focus(); }; });
-      page.querySelectorAll('[data-sk-open]').forEach((r) => { const go = () => openSkill(r.dataset.skOpen); r.onclick = go; r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
-      page.querySelectorAll('[data-sk]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); act(b); }; });
-    };
-    const toTop = () => { page.scrollTop = 0; const pg = page.closest('.cd-page'); if (pg) pg.scrollTop = 0; };
-    const openSkill = async (name) => {
-      v.open = name; v.note = ''; paint(); toTop();
-      const back = page.querySelector('[data-sk="back"]'); if (back) back.focus();
-      const s = yours().find((x) => low(x.name) === low(name));
-      if (s && s.source === 'saved' && !s.text) {
-        // (Read again each time: it may have been changed on another computer or in a chat.)
-        if (v.text[low(name)] === undefined) { v.text[low(name)] = null; paint(); }
-        const r = await X.call('/owner-skills/' + encodeURIComponent(s.name));
-        v.text[low(name)] = r && r.status === 200 && r.data && r.data.skill ? String(r.data.skill.body || '') : '';
-        if (v.open === name) paint();
-      }
-    };
-    // ── New skill and Edit ──
-    // (Left with All skills or Escape: what is typed stays, in the note on the list or behind Edit.)
-    const leaveForm = () => { const f = FORMS.get(v.form); if (f && f.busy) return; const was = f && f.start.name; if (f && !dirty(f)) dropForm(f.key); drafts().open = ''; v.form = ''; v.open = was || ''; v.note = ''; if (kept) keepDrafts(); paint(); toTop(); const b = page.querySelector(was ? '[data-sk="edit"]' : '.cx-add'); if (b) b.focus(); };
-    const showNew = (f, first) => {
-      v.form = f.key; v.note = '';
-      f.done = async (got) => {
-        const was = f.start.name;
-        v.form = '';
-        if (got) { delete v.text[low(was)]; delete v.text[low(got.skill.name)]; v.open = was ? got.skill.name : ''; v.q = ''; v.tab = 'yours'; await Promise.all([load(), refresh()]); v.note = '/' + got.skill.name + ' is saved: it is in Yours, and Coder can use it from your next message.'; if (chat && typeof chat.changed === 'function') chat.changed(); }
-        else { v.open = was || ''; v.note = ''; }
-        if (!page.isConnected) return;
-        if (v.open) { const n = v.note; await openSkill(v.open); v.note = n; paint(); const e = page.querySelector('[data-sk="edit"]'); if (e) e.focus(); return; }
-        paint(); toTop();
-        const r = got && Array.from(page.querySelectorAll('[data-sk-open]')).find((x) => low(x.dataset.skOpen) === low(got.skill.name)), b = r || page.querySelector('.cx-add'); if (b) b.focus();
-      };
-      drafts().open = f.key; if (kept) keepDrafts();
-      paint(); toTop();
-      if (first) { const n = document.getElementById(fid(f, 'name')); if (n) n.focus({ preventScroll: true }); }
-    };
-    const edit = async (name) => {
-      const k = 'edit:' + low(name);
-      if (FORMS.has(k) || drafts().forms[k]) return showNew(openForm(k), true);
-      v.busy = 'edit'; v.note = ''; paint();
-      const r = await X.call('/owner-skills/' + encodeURIComponent(name)).catch(() => null), s = r && r.status === 200 && r.data && r.data.skill;
-      v.busy = '';
-      if (!s || s.source !== 'saved') { v.note = r && (r.status === 404 || s) ? '/' + name + ' isn’t there any more: it was deleted or renamed somewhere else.' : '/' + name + ' could not be opened: ' + ((r && r.data && r.data.error) || 'try again in a moment.'); if (r && (r.status === 404 || s)) { v.open = ''; await load(); } return paint(); }
-      if (!page.isConnected || low(v.open) !== low(name)) return;
-      showNew(openForm(k, { name: s.name, when: s.description || '', text: s.text, orig: { name: s.name, rev: s.rev }, settings: s.settings || [] }), true);
-    };
-    const act = async (b) => {
-      const a = b.dataset.sk;
-      if (a === 'new') return showNew(openForm('new'), true);
-      if (a === 'edit') return edit(b.dataset.skName);
-      if (a === 'close') return close();
-      if (a === 'back') { const was = v.open; v.open = ''; v.note = ''; paint(); const r = Array.from(page.querySelectorAll('[data-sk-open]')).find((x) => x.dataset.skOpen === was); if (r) r.focus(); return; }
-      const name = b.dataset.skName;
-      if (a === 'add') {
-        v.busy = name; paint();
-        const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name }) });
-        v.busy = '';
-        v.note = r && r.status === 200 ? '/' + name + ' is added: it is in Yours, and Coder can use it from your next message.' : (r && r.data && r.data.error) || '/' + name + ' could not be added.';
-        await Promise.all([load(), refresh()]); return paint();
-      }
-      if (a === 'remove') {
-        // (Asked first: one typed by hand is nowhere else. 2026-12-22.)
-        if (X.sure && !(await X.sure('Delete /' + name + '?', 'It goes from all your chats and can’t be brought back.', 'Delete'))) { const d = page.querySelector('[data-sk="remove"]'); if (d) d.focus(); return; }
-        b.disabled = true;
-        const r = await X.call('/owner-skills/' + encodeURIComponent(name), { method: 'DELETE' });
-        if (r && (r.status === 200 || r.status === 404)) { v.open = ''; delete v.text[low(name)]; dropForm('edit:' + low(name)); v.note = '/' + name + ' is deleted.'; } else v.note = '/' + name + ' could not be deleted: ' + ((r && r.data && r.data.error) || 'try again in a moment.');
-        await Promise.all([load(), refresh()]); return paint();
-      }
-    };
-    // (THE CHAT'S RUNNER ASKED AGAIN, 2026-12-06: when it is running, its list as it is now replaces the saved one's skills
-    // by name; the saved one's others (built in, connectors) stay. Not running: the saved list as it is.)
-    const refresh = async () => {
-      if (!chat || typeof chat.refresh !== 'function') return;
-      v.fresh = 'asking';
-      let got = null; try { got = await chat.refresh(); } catch (er) { got = null; }
-      if (Array.isArray(got)) {
-        const names = new Set(got.map((s) => low(s.name)));
-        chat.skills = [...got, ...((chat.skills || []).filter((s) => !names.has(low(s.name)) && (s.source === 'builtin' || s.source === 'connector')))];
-        v.fresh = 'yes';
-      } else v.fresh = 'no';
-    };
-    // (Coming back, or the page loaded again, with a form half typed: it is there as it was left.)
-    if (!(hub && hub.open)) { const k = drafts().open; if (k && (drafts().forms[k] || (FORMS.has(k) && dirty(FORMS.get(k)))) && (k === 'new' || k.startsWith('edit:'))) { const f = openForm(k); f.back = true; showNew(f, false); } }
-    paint();
-    await Promise.all([load(), refresh()]);
-    if (hub && hub.open && !v.form && !v.open) await openSkill(hub.open); else paint();
-  }
-
   /**
    * THE PLUGINS PAGE (2026-12-27): Skills, Connectors, From GitHub, one white-pill switch in the page's bar, the same page the Mates have
    * (mate-skills.js hub, with `coder`). Each has its own address: /plugins/skills, /plugins/connectors, and /plugins for From GitHub, which every
@@ -1038,6 +838,7 @@
     if (chat && chat.gloopy) return window.MateSkills.hub({ X, tab, note: cnote });
     const none = { at: () => '', back: () => false, open: () => {}, say: () => {}, end: () => {} };
     const pane = (k, x) => {
+      if (k === 'skills') return null; // (mate-skills.js draws it itself, from /coder-skills)
       const ctx = { X, chat, popts: k === 'github' ? popts || {} : {}, ...x }, host = document.createElement('div'); host.className = 'pgx-pane'; host.dataset.hubPane = k;
       if (k === 'github') popts = null;
       const made = k === 'connectors' && window.CoderConnectors ? window.CoderConnectors.make(ctx) : k === 'github' && window.CoderFromGithub ? window.CoderFromGithub.panel(host, ctx) : null;
@@ -1046,13 +847,12 @@
       // (Drawn once it is on the page: these panels look for it there.)
       Promise.resolve().then(() => {
         if (!x.alive()) return;
-        if (k === 'skills') { host.classList.add('cpx-modal'); skillsPanel(chat, { ...o, ...(skill ? { open: skill } : {}) }); skill = ''; }
-        else if (k === 'github') { host.classList.add('cpx-modal'); pluginsPanel({ ...ctx.popts, ...o, note: ctx.popts.note || '' }); }
+        if (k === 'github') { host.classList.add('cpx-modal'); pluginsPanel({ ...ctx.popts, ...o, note: ctx.popts.note || '' }); }
         else if (X && X.connectors) X.connectors(o); else host.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>';
       });
       return { ...none, root: host, redo: true }; // (drawn anew each time its tab is opened)
     };
-    return window.MateSkills.hub({ X, tab: tab === 'installed' ? 'github' : tab, note: cnote, coder: { tabs: HUB_TABS, pane } });
+    return window.MateSkills.hub({ X, tab: tab === 'installed' ? 'github' : tab, note: cnote, coder: { tabs: HUB_TABS, pane, changed: () => { loadSaved(true); if (chat && typeof chat.changed === 'function') chat.changed(); } }, skill });
   }
 
   /**
@@ -1088,11 +888,12 @@
     pluginsPanel,
     willInstall,
     problemsOf,
-    skillsPanel,
     hub,
     skillLine,
     /** The account's saved skills as this page last knew them ({ name, description }), or null when not read yet; `loadSaved` reads them. */
     savedSkills: () => (st.saved ? [...st.saved.values()] : null),
+    /** Go Farther's skills that are on, { name, description, aliases }, and the names of those switched off; null until they are known (asked for once). */
+    accountSkills: () => { loadSaved(); return st.saved && st.off ? { ours: st.ours, off: st.off } : null; },
     loadSaved,
     _state: st,
   };
