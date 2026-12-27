@@ -19,7 +19,7 @@
 import { cleanSchedule, shownSchedule, nextRun, whenWords, whenLocal, SCHEDULES_MAX, SCHEDULES_SHOWN, RUNS_PER_HOUR, RUNS_PER_DAY, WAKEUPS_MAX } from "../container/gloopy-schedule.mjs";
 export { LOG_MAX } from "../container/gloopy-schedule.mjs";
 import { updateJson, readJson } from "./coder-store.mjs";
-import { visible } from "../container/mate-core.mjs";
+import { visible, countFail, pausedLine } from "../container/mate-core.mjs";
 import { WATCH_ID } from "../container/gloopy-watch.mjs";
 import { LOG_MAX, LOG_ALL_MAX } from "../container/gloopy-schedule.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
@@ -55,13 +55,13 @@ const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMet
 /** A person's schedules, each checked again: { items: [{ id, ...schedule, next, last, runs, at }], day, runs }. To change them: changeSchedules. */
 export const readSchedules = async (bucket, uid) => schedulesOf(await getJson(bucket, schedulesKey(uid), null));
 function schedulesOf(d) {
+  const plain = (t, max) => [...visible(String(t == null ? "" : t).replace(/\s+/g, " ")).trim()].slice(0, max).join("");
   const items = (d && Array.isArray(d.items) ? d.items : []).map((x) => {
     const s = cleanSchedule(x);
     // A webhook call waiting while Gloopy was busy (2026-11-09) is a one-time item carrying what the call brought.
     const ev = Number.isFinite(s && s.once) && x.event && typeof x.event === "object" && typeof x.event.data === "string" ? { event: { hook: String(x.event.hook || "").slice(0, 30), data: x.event.data.slice(0, HOOK_TEXT_MAX + 2000), at: Number(x.event.at) || 0, ...(typeof x.event.task === "string" && x.event.task ? { task: x.event.task.slice(0, 7000) } : {}), ...(cleanAl(x.event.al) ? { al: cleanAl(x.event.al) } : {}) } } : {};
-    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...(Number(x.since) > 0 ? { since: Number(x.since) } : {}), ...ev } : null;
+    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...(Number(x.since) > 0 ? { since: Number(x.since) } : {}), ...(Number(x.fails) > 0 ? { fails: Math.floor(Number(x.fails)) } : {}), ...(Number(x.countFrom) > 0 ? { countFrom: Number(x.countFrom) } : {}), ...(x.paused === true && typeof x.failed === "string" && x.failed ? { failed: plain(x.failed, 400) } : {}), ...ev } : null;
   }).filter((x) => x && x.next !== null); // (All of them: a limit is for making one, never a reason to lose one that is there.)
-  const plain = (t, max) => [...visible(String(t == null ? "" : t).replace(/\s+/g, " ")).trim()].slice(0, max).join("");
   const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}), ...(e.once === true ? { once: true, chat: chatOf(e) } : {}) })).slice(-LOG_ALL_MAX);
   return { items, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0, ...(d && d.paused === true ? { paused: true, pausedAt: Number(d.pausedAt) || 0 } : {}), log, began: (d && Array.isArray(d.began) ? d.began : []).filter(Number.isFinite).slice(-RUNS_PER_HOUR) };
 }
@@ -133,19 +133,38 @@ export const OUTCOMES = Object.freeze(["succeeded", "failed", "waiting"]);
  * one with its reason): the latest run of `id` still going (no outcome, or waiting for the owner's answer on its card)
  * gets one. Only the history changes. Answers whether there was such a run.
  */
-export async function endRun(bucket, uid, id, outcome, why = "") {
-  if (typeof id !== "string" || !id || !OUTCOMES.includes(outcome)) return false;
-  let there = false;
+export const endRun = async (bucket, uid, id, outcome, why = "") => (await endRunCounted(bucket, uid, id, outcome, why)).there;
+/**
+ * THE SAME, AND ITS TASK'S FAILURES IN A ROW COUNTED (2026-12-27), in the one write: a repeating task that failed FAILS_MAX times is paused as by
+ * its switch, with the line that says why kept on it (`failed`). `count`: { verdict (mate-core.mjs runVerdict), at: when the run started, test:
+ * the person's Run now, known, tidy: hides what must not be said }. One run counts once (its place in the history), and one from before the task
+ * was changed or turned on doesn't. Answers { there, paused: { id, name, line } | null }: `paused` to the one that paused it, only.
+ */
+export async function endRunCounted(bucket, uid, id, outcome, why = "", count = null, now = Date.now()) {
+  if (typeof id !== "string" || !id || !OUTCOMES.includes(outcome)) return { there: false, paused: null };
+  let there = false, paused = null, email = "";
   await updateJson(bucket, schedulesKey(uid), (d) => {
     const data = schedulesOf(d), log = data.log, i = log.findLastIndex((e) => e.id === id && (e.result === "ran" || e.result === "test") && (!e.outcome || e.outcome === "waiting"));
-    there = i >= 0;
+    there = i >= 0; paused = null;
     if (!there) return undefined;
     const { why: _old, ...rest } = log[i];
     log[i] = { ...rest, outcome, ...(why ? { why: String(why).slice(0, 200) } : {}) };
+    const it = count && count.verdict ? own(data).find((x) => x.id === id && x.every) : null;
+    const n = it && !it.paused && (Number(count.at) || now) >= (it.countFrom || 0) ? countFail(it, count.verdict, { test: count.test === true }) : null;
+    if (n) { if (n.fails) it.fails = n.fails; else delete it.fails; }
+    if (n && n.pause) {
+      const line = pausedLine(it.name, count.verdict, { known: count.known !== false });
+      setPaused(data, id, true, now); it.failed = typeof count.tidy === "function" ? count.tidy(line) : line;
+      paused = { id, name: it.name, line: it.failed };
+    }
     return stored(data);
   }, { tries: 12 });
-  return there;
+  // (Its next run is off the clock now. The clock's own record has the person's address when it isn't given.)
+  if (paused) { email = count.email || String((await getJson(bucket, dueKey(uid), {})).email || ""); await noteDue(bucket, uid, email); }
+  return { there, paused };
 }
+/** Counted from here on: turned on again, or changed. */
+const freshCount = (it, now) => { delete it.fails; delete it.failed; it.countFrom = now; };
 
 /**
  * ONE SCHEDULE PAUSED, OR GOING AGAIN: paused, it does not run; going again, its next run is the next one from now (a
@@ -155,7 +174,7 @@ export function setPaused(data, id, paused, now = Date.now()) {
   const it = own(data).find((x) => x.id === id);
   if (!it) return null;
   if (paused) { it.paused = true; return it; }
-  delete it.paused; it.since = now; // (`since`: when it runs has been this from then on, so the week's past days show only what was planned)
+  delete it.paused; freshCount(it, now); it.since = now; // (`since`: when it runs has been this from then on, so the week's past days show only what was planned)
   if (!(it.next > now)) {
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
     if (n === null) { data.items = data.items.filter((x) => x !== it); logRun(data, it, "skipped", "its time passed while it was paused", now); return { ...it, gone: true }; }
@@ -197,6 +216,7 @@ export function editSchedule(data, id, { name = "", task = "", spec = null } = {
   const next = nextRun(merged, now);
   if (next === null) throw new Error("that schedule's time has passed");
   for (const k of ["name", "task", "tz", "once", "every", "hours", "anchor", "time", "days", "day", "until"]) delete it[k];
+  freshCount(it, now);
   Object.assign(it, merged, { next }); if (spec) it.since = now;
   if (!Number.isFinite(merged.once)) delete it.self;
   return it;
@@ -332,6 +352,17 @@ async function runDue(env, deps, rec, now, { back = 0, once = false } = {}) {
   // (One whose chat waits for the person's answer on a card lets the next one go.)
   let due = ready[0], chat = await target(due);
   for (const s of ready) { const c = await target(s); if (!cardHolds(await metaOf(c), now)) { due = s; chat = c; break; } }
+  // A CARD WHOSE TIME IS UP IS CLOSED BEFORE THE NEXT RUN STARTS (2026-12-27): it ends the run that asked, and when that was the last failure
+  // its task may have (endRunCounted), the task is off, and this run doesn't start.
+  {
+    const m = await metaOf(chat), p = m && m.status !== "running" && m.pending;
+    if (p && Number(p.expires) > 0 && now > Number(p.expires) && m.run) {
+      await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + chat + "/state"), { id: rec.uid, email: rec.email }).catch(() => null);
+      chats.delete(chat);
+      const it = (await readSchedules(bucket, rec.uid)).items.find((x) => x.id === due.id);
+      if (!it || it.paused) return "none";
+    }
+  }
   // Its next time (a run that was once is then gone).
   // (Each change is made to the schedules as they are then: a start can take a while, and the person may have changed them meanwhile.)
   const time = due.next, keep = (fn) => changeSchedules(bucket, rec.uid, rec.email, (d) => fn(d, d.items.find((x) => x.id === due.id && x.next === time)));

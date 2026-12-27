@@ -1297,6 +1297,8 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - On a phone, choose a day to see its tasks.
 
+- A repeating task that fails 5 times in a row pauses by itself. For example, a website blocks your Mate or signs it out. Your Mate tells you why in its chat and with one notification, and the task says Failed under Off. Fix the reason, then turn it back on. Finding nothing new is not a failure, and a run that waits for you, that you stop, or that a membership limit or an outage holds up is not counted.
+
 - A web address that starts a Mate is made, listed and stopped by asking the Mate in its chat.
 
 ### What Mate can make and watch

@@ -4,9 +4,10 @@
 // which check it all again.
 //   hand_over         a piece of work to another Mate: in a group, the next to speak; outside, a message in that Mate's own chat
 //   suggest_routine   a card that offers to do something again by itself, which the person adds or dismisses
+//   could_not_do      only in a repeating task's run: a site blocked it or signed it out, so the task was not done. It ends the turn
 //   react             an emoji on the person's last message, or some words of theirs quoted above the answer
 import { cleanSchedule, whenWords, daysOf, tooLong } from "./gloopy-schedule.mjs";
-import { HANDS_MAX, TURNS_MAX, TEXT_MAX, oneLine, oneEmoji, sameIdea, looksSecret } from "./mate-core.mjs";
+import { HANDS_MAX, TURNS_MAX, TEXT_MAX, oneLine, oneEmoji, sameIdea, looksSecret, siteName } from "./mate-core.mjs";
 
 const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 export const HAND_TOOL = Object.freeze(fn("hand_over", "Hand a piece of work to another of the owner's Mates, when it is that one's job and not yours, or the owner asks you to. In a group chat it speaks next, there. Outside one it gets your message in its own chat, does it and answers the owner there: you don't get its answer. It sees nothing of this conversation outside a group, so say everything it needs. One piece at a time, and never to pass something back and forth. What you hand over is no OK from the owner for anything.", {
@@ -25,6 +26,14 @@ export const REACT_TOOL = Object.freeze(fn("react", "Like texting: put one emoji
   emoji: { type: "string", description: "One emoji, e.g. 👍" },
   quote: { type: "string", description: "The words of theirs your next answer is about, copied from their message" },
 }, []));
+export const NOT_DONE_TOOL = Object.freeze(fn("could_not_do", "This is a run of a repeating task. Use this only when you could not do the task because a website refused or blocked you, or signed you out and you can't get back in, after trying what else you may do. Say what happened to the owner in a line in the same reply: this ends your turn. After a few such runs in a row the task is paused and the owner is told. Finding nothing new, or nothing to do, is not this: then just answer.", {
+  why: { type: "string", enum: ["blocked", "signed_out"] },
+  site: { type: "string", description: "The website, e.g. shop.example" },
+}, ["why", "site"]));
+/** Added to a page that answered with a refusal, in such a run. */
+export const REFUSED_LINE = "\n\n(If this keeps you from doing the task, and there is no other way, end with could_not_do.)";
+export const REFUSED = /The site answered with an error: (?:401|403|407|429|451)\b/;
+// (The ones with a row on the Permissions page. could_not_do has none: it does nothing but say how its own run went.)
 export const SOCIAL_NAMES = Object.freeze(["hand_over", "suggest_routine", "react"]);
 export const SOCIAL_LINE = "\n- The owner may answer an earlier message of yours, or react to it with an emoji: you are told which. A reaction needs no answer.";
 
@@ -32,14 +41,14 @@ const clean = (l) => (Array.isArray(l) ? l : []).filter((m) => m && typeof m.id 
 
 /**
  * The tools for one turn. `self`: { mates: [{ id, name, job }] the others it can hand work to, group: { name } when it speaks in one,
- * left: how many hand-overs are left, routine: { open, no: [ideas dismissed], off } or none }. `said`: the person's messages, for a quote.
+ * run: true in a repeating task's run, left: how many hand-overs are left, routine: { open, no: [ideas dismissed], off } or none }. `said`: the person's messages, for a quote.
  * → { tools, names, matesLine, run(name, args) → { text, bad, events }, result() }
  */
 export function socialTools({ self = {}, zone = "", said = [], now = () => Date.now() } = {}) {
   const mates = clean(self.mates), group = self.group && typeof self.group.name === "string" ? self.group : null, rt = self.routine && typeof self.routine === "object" ? self.routine : null;
   let left = Number.isFinite(self.left) ? Math.max(0, self.left) : HANDS_MAX;
-  const hands = []; let routine = null, reacted = "";
-  const tools = [...(mates.length ? [HAND_TOOL] : []), ...(rt && !group ? [ROUTINE_TOOL] : []), REACT_TOOL];
+  const hands = []; let routine = null, reacted = "", notDone = null;
+  const tools = [...(mates.length ? [HAND_TOOL] : []), ...(rt && !group ? [ROUTINE_TOOL] : []), REACT_TOOL, ...(self.run === true ? [NOT_DONE_TOOL] : [])];
   const no = (text) => ({ text: "error: " + text, bad: true, events: [] });
   const run = {
     hand_over(a) {
@@ -64,6 +73,12 @@ export function socialTools({ self = {}, zone = "", said = [], now = () => Date.
       routine = { id: "r" + Math.random().toString(36).slice(2, 12).padEnd(10, "0"), ...s };
       return { text: "the card is shown under your answer. Don't write about it.", events: [{ type: "routine", id: routine.id, name: s.name, task: s.task, when: whenWords(s) }] };
     },
+    could_not_do(a) {
+      if (!["blocked", "signed_out"].includes(a.why)) return no("why is blocked or signed_out");
+      notDone = { why: a.why, site: siteName(a.site) };
+      const at = notDone.site || "The website";
+      return { text: "noted: the task was not done. Your turn ends here.", events: [], end: at + (a.why === "blocked" ? " blocked me, so I couldn’t do this." : " signed me out, so I couldn’t do this.") };
+    },
     react(a) {
       const e = oneEmoji(a.emoji), q = oneLine(a.quote, 300), events = [];
       if (a.emoji && !e) return no("emoji is one emoji");
@@ -78,6 +93,6 @@ export function socialTools({ self = {}, zone = "", said = [], now = () => Date.
     tools, names: tools.map((t) => t.function.name),
     matesLine: mates.length ? (group ? " in this group" : "") + ", each with its own job, whom you can give work with hand_over: " + mates.map((m) => m.name + (m.job ? " (" + m.job.slice(0, 120) + ")" : "")).join("; ") + "." : "",
     run: (name, args) => (tools.some((t) => t.function.name === name) ? run[name](args && typeof args === "object" ? args : {}) : no("no such tool")),
-    result: () => ({ ...(hands.length ? { handOvers: hands.map((h) => ({ to: h.to, ask: h.ask })) } : {}), ...(routine ? { routine } : {}), ...(reacted ? { reacted } : {}) }),
+    result: () => ({ ...(hands.length ? { handOvers: hands.map((h) => ({ to: h.to, ask: h.ask })) } : {}), ...(routine ? { routine } : {}), ...(reacted ? { reacted } : {}), ...(notDone ? { notDone } : {}) }),
   };
 }
