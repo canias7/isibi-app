@@ -32,10 +32,9 @@ test("a page opened signed in still goes back to sign-in once when its session e
 });
 
 // (Since 2026-12-24 GitHub starts no work on a computer, so the page no longer asks for its events as it loads.)
-test("nothing about GitHub automation is asked as the page loads: only from its settings, with GitHub connected", () => {
+test("nothing about GitHub automation is asked by the page", () => {
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   assert.doesNotMatch(ui, /ghaSyncEvents/);
-  const calls = ui.split("\n").filter((l) => /\bghaLoad\(\)/.test(l) && !/function ghaLoad/.test(l));
-  assert.deepEqual(calls.map((l) => /^      /.test(l) || /GHA\.rvAsked/.test(l)), calls.map(() => true));
-  assert.match(ui, /if \(!\(S\.github && S\.github\.connected\)\) return;/);
+  // (2026-12-27: nothing on the page asks for it any more: the switches for each repository are gone.)
+  assert.doesNotMatch(ui, /ghaLoad|gh-auto\//);
 });

@@ -16,10 +16,11 @@ import { githubForMate } from "./gloopy-watches.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { githubTriggerEvent } from "./coder-schedules.mjs";
 import { readReviewEvent, handleReviewEvent } from "./coder-review.mjs";
-import { isOwnText } from "./coder-github.mjs";
+import { isOwnText, githubOffNow } from "./coder-github.mjs";
 import { updateJson } from "./coder-store.mjs";
-import { fixOf, fixSet, reposIn, sameRepo } from "./coder-prfix.mjs";
-import { cloudGithubEvent, canPush, watchedByRepo, takeRoom, finishReview, boxed, waitSaid } from "./coder-ghcloud.mjs";
+import { fixOf, fixSet, reposIn, sameRepo, openedByRepo } from "./coder-prfix.mjs";
+import { githubToolNo } from "./coder-ghgate.mjs";
+import { cloudGithubEvent, REPO_SWITCHES, canPush, watchedByRepo, takeRoom, finishReview, boxed, waitSaid } from "./coder-ghcloud.mjs";
 
 const enc = new TextEncoder();
 // A whole word: "@coder-bot" or "@coder_x" is someone else (Claude Code: "a complete word, not @claude-bot").
@@ -248,6 +249,7 @@ export async function startMention(env, deps, m) {
   // use it can start it; others are ignored): a stranger's @coder gets no reply
   // at all. Before, every stranger's mention made the app post a comment.
   if (!acct || !mayUse(env, deps, acct.email)) return { ok: false, why: "not allowed" };
+  if (await githubOffNow(bucket, acct.uid)) return { ok: false, why: "github off" };
   const botToken = await tokenFor(env, deps, m.installation, fetchFn);
   // WRITE ACCESS, asked of GitHub for the person who wrote it, every time (Claude Code: "the triggering user must have
   // write access to the repository"). A saved user name alone can change hands.
@@ -560,6 +562,8 @@ export async function startAutofix(env, deps, f, now = Date.now()) {
   const prof = await getJson(bucket, profileKey(owner.uid));
   const gh = await getJson(bucket, "coder/" + owner.uid + "/github.json");
   if (!prof || !mayUse(env, deps, prof.email)) return { ok: false, why: "not allowed" };
+  // (GITHUB OFF, OR AUTO-FIX ON NEVER, 2026-12-27: nothing starts by itself, in a chat where it was turned on before too.)
+  if (await githubToolNo(bucket, owner.uid, "auto_fix")) return { ok: false, why: "auto-fix off" };
   // WHOSE REVIEW COUNTS (the owner's decision, 2026-12-22): the owner's own and a teammate's who can push there, by GitHub's own
   // answer. Anyone else's starts nothing. (Off the owner's host, as before: the owner's own only.)
   const own = f.kind !== "review" || String(f.login).toLowerCase() === String(gh && gh.login || "").toLowerCase();
@@ -577,10 +581,13 @@ export async function startAutofix(env, deps, f, now = Date.now()) {
   // (A repository no longer in the chat: its branch's record is dropped.)
   if (!fixOf(meta, f.repo)) { await bucket.delete(branchKey(f.repo, f.branch)).catch(() => {}); return { ok: false, why: "not a Coder branch" }; }
   // (PER REPOSITORY, 2026-12-24: with its switch on, a chat nobody switched off itself watches its pull request from now on.)
-  if (deps.cloud && !fixOf(meta, f.repo).chosen && f.number) meta = (await watchedByRepo(bucket, owner, f.repo, { number: f.number }, now)) || meta;
+  if (deps.cloud && !fixOf(meta, f.repo).chosen && f.number) meta = (await watchedByRepo(bucket, owner, f.repo, { number: f.number }, now, deps.repoSwitches ?? REPO_SWITCHES)) || meta;
   // OFF UNTIL TURNED ON, for each pull request (owner item 2, like Claude Code: "turn on Auto-fix" in the
   // pull request's menu, or tell Claude to auto-fix it).
   // (EACH PULL REQUEST'S OWN, 2026-12-24: another one from the same branch, or in another of the chat's repositories, is not this one.)
+  // (A CHAT CODER OPENED FOR A PULL REQUEST THAT WASN'T ITS OWN, when repositories had a switch of their own: REPO_SWITCHES. It
+  // goes on only where the person turned Auto-fix on in that chat. 2026-12-27.)
+  if (deps.cloud && !(deps.repoSwitches ?? REPO_SWITCHES) && openedByRepo(meta)) return { ok: false, why: "auto-fix off" };
   const fix = fixOf(meta, f.repo), wk = watchKeyOf(owner.uid, owner.id, fix);
   if (!fix.on || fix.pr && f.number && Number(fix.pr.number) !== Number(f.number)) return { ok: false, why: "auto-fix off" };
   // (Seen already, before anything is asked of GitHub.)
@@ -784,10 +791,12 @@ export async function runMentionJobs(env, deps, now = Date.now()) {
         if (r.status === 200) { const t = Number(r.data && r.data.project && r.data.project.turn); await putJson(bucket, o.key, { ...rest, at: now, sentAt, ...(Number.isInteger(t) ? { turn: t } : {}) }); started++; return; }
         // AUTO-FIX WHILE THE CHAT IS BUSY: kept for the next minute's check (up to JOB_MAX_MS), never dropped unseen.
         if (r.status === 409 && r.data.archived === true && !job.ackId && !job.number) { await bucket.delete(o.key); return; }
-        if (r.status === 409 && start && start.autofix === true && now - Number(job.at || 0) < JOB_MAX_MS) { await putJson(bucket, o.key, { ...rest, start: send }); return; }
+        // (GitHub was switched off, or Auto-fix set to Never, while it waited: it does not start later.)
+        if (r.data.githubOff === true && !job.ackId && !job.number) { await bucket.delete(o.key); return; }
+        if (r.status === 409 && r.data.githubOff !== true && start && start.autofix === true && now - Number(job.at || 0) < JOB_MAX_MS) { await putJson(bucket, o.key, { ...rest, start: send }); return; }
         // NO MACHINE NOW, OR THE CHAT IS BUSY, on the owner's host: kept, and tried again in a minute. Said once, in the chat and
         // in the "On it" comment. Anything else may be over in a minute too: START_TRIES tries.
-        if (deps.cloud && r.data.archived !== true && r.status !== 402 && now - Number(job.at || 0) < START_KEEP_MS && r.data.connect !== true && r.data.disk !== true && r.status !== 400 && r.status !== 404 && r.status !== 413) {
+        if (deps.cloud && r.data.archived !== true && r.status !== 402 && now - Number(job.at || 0) < START_KEEP_MS && r.data.connect !== true && r.data.githubOff !== true && r.data.disk !== true && r.status !== 400 && r.status !== 404 && r.status !== 413) {
           const wait = r.data.waiting === true || r.data.busy === true || r.status === 409 || r.status === 429, tries = (job.tries || 0) + (wait ? 0 : 1), why = r.data.waiting === true ? String(r.data.why || "error") : "";
           if (wait || tries < START_TRIES) {
             const say = why && why !== rest.waitSaid;

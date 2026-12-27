@@ -69,7 +69,10 @@ export async function githubApi(request, env, bucket, uid, meta, target, { fetch
   // A REPOSITORY THE OWNER CAN ONLY READ (owner item 5): gh only reads it too (nothing is written as them there).
   const ro = full === String(meta.repo).toLowerCase() ? meta.readOnly === true : (Array.isArray(meta.repos) ? meta.repos : []).some((r) => r && typeof r.repo === "string" && r.repo.toLowerCase() === full && r.readOnly === true);
   if (ro && !["GET", "HEAD"].includes(method)) return ghRefused("you can read " + full + " but not push to it, so gh may only read it", 403);
-  const { userToken } = await import("./coder-github.mjs");
+  // (GITHUB OFF, OR WHAT THIS REQUEST DOES ON NEVER: gh is no way round either. 2026-12-27.)
+  const [{ userToken }, { githubGate, ghRequestTool }] = await Promise.all([import("./coder-github.mjs"), import("./coder-ghgate.mjs")]);
+  const gate = await githubGate(bucket, uid), tool = ghRequestTool(method, path), no = gate.no(tool);
+  if (gate.off || (tool && no)) return ghRefused(no, 403);
   const t = await userToken(env, bucket, uid, { fetchFn });
   if (!t) return ghRefused("connect GitHub again on gofarther.dev: the connection has ended", 403);
   let asked = {};

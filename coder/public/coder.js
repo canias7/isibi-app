@@ -958,9 +958,8 @@
   function lost(say) { if (/^Connection lost/.test(say)) lostAt = Date.now(); return say; }
   function netBack() { if (!/^Connection lost/.test(S.error || '') || Date.now() - lostAt < 5000) return; S.error = ''; if (S.root && S.root.isConnected) draw(); }
 
-  // DISCONNECT GITHUB (like the reference app's, under its connectors): Coder forgets its copy of the sign-in; it is not cancelled
-  // on GitHub (the reference app: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
-  const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in. You can connect it again on the Connectors page. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
+  // DISCONNECT GITHUB (asked first on the Connectors page): Coder forgets its copy of the sign-in; it is not cancelled on GitHub (the reference
+  // app: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
   // CONNECT GITHUB AGAIN (live test, 2026-12-10: the local repository picker pointed to Settings, which had no way to connect):
   // the server's GitHub App sign-in (GET /github/start), opened in this window. In the desktop app GitHub's sign-in pages stay in
   // the window (desktop/links.js GITHUB_INSIDE) and its return comes back here with ?github=connected.
@@ -975,19 +974,17 @@
     if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); }
     if (mates) { window.MateConnectors.back({ how: ok ? 'connected' : 'failed', id: ok ? r.data.id : '', name: ok ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.');
   }
+  const ghStart = async () => { const r = await call('/github/start').catch(() => null); if (r && r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return { status: 200 }; } return r && r.status !== 200 ? r : { status: 0, data: { error: 'GitHub could not be opened. Try again.' } }; };
   async function connectGithub() {
-    const r = await call('/github/start');
-    if (r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return true; }
+    const r = await ghStart(); if (r.status === 200) return true;
     S.error = (r.data && r.data.error) || 'GitHub could not be opened. Try again.'; draw();
     return false;
   }
   async function disconnectGithub() {
-    if (window.GloopyView && window.GloopyView.off && window.GloopyView.off()) return window.GloopyView.offSay();
-    if (!(await askSure('Disconnect GitHub?', GH_OFF_TEXT, 'Disconnect'))) return;
-    const r = await call('/github/disconnect', { method: 'POST' });
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'GitHub was not disconnected.'; return draw(); }
+    const r = await call('/github/disconnect', { method: 'POST' }).catch(() => null);
+    if (!r || r.status !== 200) return r;
     S.repos = null; S.github = null; S.ghAt = 0; S.error = '';
-    return load();
+    load(); return r;
   }
 
   // BACK AFTER A WHILE AWAY (2026-12-25; a phone puts the app to sleep, or the connection comes back): the open chat's job is looked at
@@ -3991,7 +3988,6 @@
     // (The search box's magnifier: missing, it was written as the word "undefined" before "Search"; retest of 2026-11-24.)
     search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
   };
-  const PERM_WORDS = { allow: 'Always allow', ask: 'Ask', block: 'Never' };
   // THE APPS' OWN LOGOS (the owner, 2026-11-15: "they dont have the actual logos"): Simple Icons' (CC0), served from
   // /logos; a connector without one keeps its letter.
   // (Since 2026-12-15 every company in Discover has its logo: the catalog's `logo`, src/coder-catalog.mjs, also given with an
@@ -4017,498 +4013,8 @@
     const def = { 'https:': '443', 'http:': '80', 'wss:': '443', 'ws:': '80' }[u.protocol];
     return u.protocol + '//' + (u.username ? u.username + (u.password ? ':' + u.password : '') + '@' : '') + u.hostname.toLowerCase() + (u.port && u.port !== def ? ':' + u.port : '') + u.pathname.replace(/\/+$/, '') + u.search;
   }
-  // (opts.into, 2026-12-12: drawn inside the Plugins page's Connectors tab instead of its own page; opts.close closes that page,
-  // opts.count(n) gets how many there are for the tab's number.)
-  async function showConnectors(note, opts) {
-    const hub = opts && opts.into ? opts : null;
-    // (Coder's Connectors page is the Plugins page's Connectors tab since 2026-12-12; Gloopy keeps its own page.)
-    // (The Mates' are their own list on their own page: mate-connectors.js. 2026-12-26.)
-    if (!hub && window.CoderPluginsUI && window.CoderPluginsUI.hub) { window.CoderPluginsUI.hub(GLOOPY ? { gloopy: true } : skillsPage(), 'connectors', null, note); return; }
-    const r = await call('/connectors');
-    if (r.status !== 200 && hub) { hub.into.innerHTML = '<div class="cx-note cpx-err">' + esc((r.data && r.data.error) || 'Connectors could not be opened.') + '</div>'; return; }
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Connectors could not be opened.'; return draw(); }
-    let list = r.data.connectors || [];
-    const catalog = r.data.catalog || [];
-    const cb = r.data.callback || '';
-    const st = { tab: 'yours', q: '', open: '', note: note || '', busy: '', shut: {}, allOff: r.data.allOff === true, grp: '', card: '', ticks: {}, cards: null };
-    // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
-    // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
-    st.lm = { p: DESKTOP_LOCAL ? mcpTarget() : null, servers: null, err: '' };
-    // HIDE MY SECRET KEYS FROM CONNECTORS (2026-12-19): this computer's switch, in the desktop app only (~/.coder/settings.json,
-    // desktop/connector-secrets.js); on by default. Connectors on this computer then start with a safe baseline environment
-    // plus their own settings' variables (container/connector-secret-env.mjs).
-    st.sec = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.connectorSecrets === 'function' ? await Promise.resolve(DESKTOP_LOCAL.connectorSecrets()).catch(() => null) : null;
-    // (The GitHub connector's tools and the owner's choices for them. Its row is always there, owner 2026-12-11: Connect while
-    // GitHub isn't connected; this page is the only place GitHub is connected or disconnected.)
-    const gh = { rows: [], choices: {}, busy: '' };
-    if (!ghKnown() || ghStale()) await ghEnsure();
-    if (S.github && S.github.connected) { const t = await call('/tool-choices'); if (t.status === 200 && t.data && Array.isArray(t.data.github)) { gh.rows = t.data.github; gh.choices = t.data.choices || {}; } }
-    const ghOn = () => !!(S.github && S.github.connected && gh.rows.length);
-    const GH_NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
-    const page = hub ? hub.into : document.createElement('div');
-    if (!hub) { page.className = 'cx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Connectors'); PAGE.mount(page, 'connectors', () => close()); }
-    const close = () => { document.removeEventListener('keydown', key); document.removeEventListener('mousedown', outside, true); if (hub) hub.close(); else page.remove(); };
-    const key = (e) => { if (hub && !page.isConnected) return document.removeEventListener('keydown', key); if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (st.menu) menuShut(true); else if (st.open) { st.open = ''; paint(); } else close(); } };
-    document.addEventListener('keydown', key);
-    const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
-    const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
-    const TEAM_OFF = '<span class="pgx-st pgx-off">Turned off by your team’s admin</span>'; // (2026-12-25)
-    const statusCell = (c) => c.teamOff ? TEAM_OFF : c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
-      : c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
-      : c.status === 'ok' ? '<span class="cx-ok" data-tip="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '')
-      : '<span class="cx-warn" data-tip="' + esc(c.status === 'auth' ? 'Needs sign-in' : (c.error || 'Not working')) + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
-    // ONE CONNECTOR, TWO PLACES (2026-12-11, the reference app: a server added locally "takes precedence over a web connector
-    // that points at the same URL", which /mcp lists as hidden): a web connector at the same URL as one on this computer that
-    // is on is hidden; turning the computer's off uses the web one again. Same rule as container/mcp-endpoint.mjs urlKey.
-    const cxHiddenBy = (c) => (st.lm && st.lm.servers || []).find((x) => x.scope !== 'account' && x.kind === 'web' && x.status !== 'disabled' && x.status !== 'skipped' && cxUrlKey(x.shown) && cxUrlKey(x.shown) === cxUrlKey(c.url)) || null;
-    // (THE PLUGINS PAGE'S CONNECTORS TAB, owner-approved mockup 2026-12-12: the status in words with its button: Connected and
-    // Manage, Needs sign-in and Sign in, Off.)
-    const hubStatus = (c) => {
-      const open = '<button type="button" class="cx-btn" data-act="open" data-id="' + esc(c.id) + '">Manage</button>';
-      if (c.status !== 'disabled' && cxHiddenBy(c)) return statusCell(c);
-      if (c.teamOff) return TEAM_OFF;
-      if (c.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + open;
-      if (c.status === 'ok') return (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '<span class="pgx-st pgx-ok">Connected</span>') + open;
-      if (c.status === 'auth') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="check" data-id="' + esc(c.id) + '">Sign in</button>';
-      return '<span class="pgx-st pgx-warn" data-tip="' + esc(c.error || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
-    };
-    const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
-    // DISCOVER, ONE CARD PER COMPANY (owner, 2026-12-15: "add the 282. make sure they have their logos ... we have like 3
-    // different connectors for Cloudflare. It's only supposed to be one"): the catalog's servers by company, each with its logo;
-    // a search over name, group and what it does; group chips with counts. Since 2026-12-16 ("One for every app") the
-    // catalog has one server per company, so every card connects at once; a card with several parts (ticked, each its own
-    // connector) is drawn only if the catalog lists them again.
-    const dCards = () => {
-      if (st.cards) return st.cards;
-      const by = new Map();
-      // (Entries of one company with no `part` are separate connectors, each its own card titled by its name: Pipeboard's four
-      // ad networks, owner 2026-12-16, "they are 4 different ad networks". Same rule as cardKeyOf in src/coder-mcp.mjs.)
-      const nCo = {};
-      for (const k of catalog) if (!k.part) nCo[k.company || k.name] = (nCo[k.company || k.name] || 0) + 1;
-      for (const k of catalog) { const co = !k.part && nCo[k.company || k.name] > 1 ? k.name : (k.company || k.name); if (!by.has(co)) by.set(co, { co, group: k.group || '', parts: [] }); by.get(co).parts.push(k); }
-      st.cards = [...by.values()].map((c) => ({ ...c, main: c.parts.find((k) => k.main) || c.parts[0], logo: (c.parts.find((k) => k.logo) || {}).logo || '',
-        hay: (c.co + ' ' + c.group + ' ' + c.parts.map((k) => k.name + ' ' + (k.part || '') + ' ' + k.about).join(' ')).toLowerCase() }));
-      return st.cards;
-    };
-    const dAdded = () => new Set(list.map((c) => cxUrlKey(c.url)));
-    const dShown = () => {
-      const have = dAdded(), words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
-      return dCards().filter((c) => c.parts.some((k) => !have.has(cxUrlKey(k.url))) && words.every((w) => c.hay.includes(w)));
-    };
-    const dTicks = (c) => { if (!st.ticks[c.co]) st.ticks[c.co] = new Set([c.main.url]); return st.ticks[c.co]; };
-    const dChips = () => {
-      if (st.tab !== 'discover') return '';
-      const shown = dShown(), n = {};
-      for (const c of shown) n[c.group] = (n[c.group] || 0) + 1;
-      const groups = [...new Set(dCards().map((c) => c.group))].filter((g) => n[g]);
-      if (st.grp && !n[st.grp]) st.grp = '';
-      const chip = (g, label, k) => '<button type="button" class="cx-chip' + (st.grp === g ? ' on' : '') + '" data-grp="' + esc(g) + '" aria-pressed="' + (st.grp === g) + '">' + esc(label) + ' <span>' + k + '</span></button>';
-      return '<div class="cx-chips" role="group" aria-label="Groups">' + chip('', 'All', shown.length) + groups.map((g) => chip(g, g, n[g])).join('') + '</div>';
-    };
-    const discoverRows = () => {
-      const have = dAdded();
-      const shown = dShown().filter((c) => !st.grp || c.group === st.grp);
-      const n = {};
-      for (const c of shown) n[c.group] = (n[c.group] || 0) + 1;
-      return shown.map((c, i) => {
-        const multi = c.parts.length > 1, open = multi && st.card === c.co;
-        const head = i === 0 || shown[i - 1].group !== c.group ? '<div class="cx-group-h">' + esc(c.group) + ' <span class="cx-gn">' + n[c.group] + '</span></div>' : '';
-        const btn = c.parts.every((k) => k.teamOff) ? TEAM_OFF : multi
-          ? '<button type="button" class="cx-btn cx-btn-dark" data-act="card" data-co="' + esc(c.co) + '" aria-expanded="' + open + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.co ? 'Connecting…' : 'Connect') + '</button>'
-          : '<button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(c.main.url) + '" data-name="' + esc(c.main.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.main.url ? 'Connecting…' : 'Connect') + '</button>';
-        const row = '<div class="cx-row' + (multi ? ' cx-click cx-card' + (open ? ' cx-card-open' : '') : '') + '"' + (multi ? ' data-card="' + esc(c.co) + '" tabindex="0"' : '') + '><div class="cx-name">' + cxBadge(c.co, c.logo) + '<span><span>' + esc(c.co) + (multi ? '<span class="cx-nparts">' + c.parts.length + ' parts</span>' : '') + '</span><span class="cx-about">' + esc(c.main.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol">' + btn + '</div></div>';
-        if (!open) return head + row;
-        const ticks = dTicks(c), picked = c.parts.filter((k) => ticks.has(k.url) && !have.has(cxUrlKey(k.url))).length;
-        const parts = c.parts.map((k) => { const got = have.has(cxUrlKey(k.url)); return '<label class="cx-part' + (got ? ' cx-part-got' : '') + '"><input type="checkbox" class="cd-switch" role="switch" data-part="' + esc(k.url) + '"' + (got || ticks.has(k.url) ? ' checked' : '') + (got ? ' disabled' : '') + '><span><span class="cx-ptop"><b>' + esc(k.part || k.name) + '</b>' + (k.main ? '<span class="cx-pill">Main</span>' : '') + (got ? '<span class="cx-pill">Added</span>' : '') + '</span><span class="cx-about">' + esc(k.about) + '</span></span></label>'; }).join('');
-        return head + row + '<div class="cx-partbox" role="group" aria-label="' + esc(c.co) + ': which parts to add">' + parts +
-          '<div class="cx-partgo"><span class="cx-about">Each part is its own connector with its own sign-in.</span><button type="button" class="cx-btn" data-act="cardshut">Cancel</button><button type="button" class="cx-btn cx-btn-dark" data-act="parts" data-co="' + esc(c.co) + '"' + (picked && !st.busy ? '' : ' disabled') + '>' + (picked > 1 ? 'Connect ' + picked : 'Connect') + '</button></div></div>';
-      }).join('');
-    };
-    const listView = () => {
-      const ghIn = !!(S.github && S.github.connected);
-      // ONE LIST (owner-approved mockup, 2026-12-14): GitHub, the account's web connectors and this computer's connectors for
-      // the open local chat, in one table: Connector | Type (Web or Local) | Status, each with its button.
-      const ghRow = st.tab === 'yours' && ghKnown() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row' + (ghOn() ? ' cx-click' : '') + ' cx-gh" id="cxGhRow"' + (ghOn() ? ' data-row="github" tabindex="0"' : '') + '><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Used in cloud chats.</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol cx-ghstat' + (hub ? ' pgx-scol' : '') + '">' +
-        (ghIn ? '<span class="cx-conn' + (hub ? ' pgx-st pgx-ok' : '') + '">Connected</span><span class="cx-about cx-as">as ' + esc(S.github.login || '') + '</span>' + (ghOn() ? '<button type="button" class="cx-btn" data-act="ghopen">Manage</button>' : '') : '<button type="button" class="cx-btn cx-btn-dark" data-act="ghon" id="cxGhConnect"' + (st.busy === 'github' ? ' disabled' : '') + '>' + (st.busy === 'github' ? 'Connecting…' : 'Connect') + '</button>') + '</div></div>' : '';
-      const lrows = st.tab === 'yours' ? lmRows().map((x, i) => [x, i]).filter(([x]) => match({ name: x.name, url: x.shown || '' })).map(([x, i]) => '<div class="cx-row cx-click cx-lrow" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(lmWhere(x)) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Local</span></div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + lmStatus(x, i) + '</div></div>').join('') : '';
-      const lnote = st.tab === 'yours' && st.lm.p ? (st.lm.err ? '<div class="cx-empty cx-lmnote">' + esc(st.lm.err) + '</div>' : !st.lm.servers ? '<div class="cx-empty cx-lmnote">Reading this computer’s connectors…</div>' : '') : '';
-      const rows = ghRow + (st.tab === 'yours'
-        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name, c.logo, c.custom) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
-        : discoverRows());
-      const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : (st.q ? 'No connector in Discover matches “' + st.q + '”. + Add takes any MCP server’s address.' : 'Nothing more to add here. + Add takes any MCP server’s address.');
-      if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0) + lmRows().length);
-      return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-        '<div class="cx-sub">Connect apps and services through MCP. They work in every chat with Coder. Your sign-ins are kept encrypted on our server.</div>') +
-        // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
-        (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b>' + ' · Coder uses none of them in any chat until you turn this off.' + '</span></label>' : '') +
-        (st.sec ? '<label class="cx-alloff cx-hidesec"><input type="checkbox" class="cd-switch" role="switch" id="cxHideSecrets"' + (st.sec.hide !== false ? ' checked' : '') + '><span><b>Hide my secret keys from connectors</b> · Connectors on this computer start without the keys, tokens and passwords in your environment, with only what they need to run and the variables their own settings give them. For this computer only.</span></label>' + (st.sec.error ? '<div class="cx-note cpx-err">' + esc(st.sec.error) + '</div>' : '') : '') +
-        '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
-        '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" aria-label="Search connectors" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
-        '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
-        (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') + dChips() +
-        '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + '</div>';
-    };
-    // THE + ADD MENU (2026-12-14): a custom (web) connector, or one on this computer, which needs a local chat here (its runner),
-    // so without one it is greyed with why. (Import from another app was taken out: the owner's decision, 2026-12-26.)
-    const localWhy = () => !DESKTOP_LOCAL ? 'Only in the desktop app, in a local chat.' : !st.lm.p ? 'Start a chat on this computer first.' : '';
-    const addMenu = () => {
-      const why = localWhy();
-      const item = (act, b, small) => '<button type="button" role="menuitem" class="cd-mdd-row" data-act="' + act + '"' + (why && act !== 'addweb' ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + esc(why && act !== 'addweb' ? why : small) + '</small></span></button>';
-      return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('addweb', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('addlocal', 'Local connector', 'A program or address on this computer') + '</div>';
-    };
-    const menuShut = (focusAdd) => { if (!st.menu) return; st.menu = false; paint(); if (focusAdd) { const a = page.querySelector('.cx-add'); if (a) a.focus(); } };
-    const outside = (e) => { if (!page.isConnected) return document.removeEventListener('mousedown', outside, true); if (st.menu && !e.target.closest('.cx-addwrap')) menuShut(false); };
-    document.addEventListener('mousedown', outside, true);
-    // ── THIS COMPUTER'S CONNECTORS in the one list: the status in words with its button, as the web ones (2026-12-14). ──
-    const lmRows = () => (st.lm.servers || []).filter((x) => x.scope !== 'account');
-    const lmFolder = () => { const p = st.lm.p; return p ? String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '' : ''; };
-    const lmWhere = (x) => x.scope === 'user' ? 'All your projects' : 'For chats in ' + lmFolder() + (x.scope === 'project' ? ', shared' : '');
-    const lmStatus = (x, i) => {
-      const man = '<button type="button" class="cx-btn" data-act="lopen" data-li="' + i + '">Manage</button>';
-      // (CONNECTED, BUT ITS TOOLS DIDN'T LOAD, 2026-12-15; the reference app's "Connected · tools fetch failed": said here too,
-      // with Reconnect, where it read "Running" with no tools.)
-      if (x.status === 'connected' && x.toolsFailed) return '<span class="pgx-st pgx-warn" data-tip="' + esc(String(x.toolsFailed).slice(0, 600)) + '">Connected, tools didn’t load</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
-      if (x.status === 'connected') return '<span class="pgx-st pgx-ok">' + (x.kind === 'web' ? 'Connected' : 'Running') + '</span>' + man;
-      if (x.status === 'needs authentication') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>';
-      if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
-      if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
-      if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
-      // (2026-12-22: these read "Not working" with a Reconnect that could do nothing.)
-      if (x.status === 'rejected') return '<span class="pgx-st pgx-off">Not used</span>' + man;
-      if (x.status === 'skipped' || x.status === 'not configured') return '<span class="pgx-st pgx-off">' + (x.status === 'skipped' ? 'Skipped' : 'Not set up') + '</span>' + man;
-      return '<span class="pgx-st pgx-warn" data-tip="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
-    };
-    const lmLoad = async (tries = 0) => {
-      // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
-      if (!st.lm.p && DESKTOP_LOCAL) st.lm.p = mcpTarget();
-      if (!st.lm.p && DESKTOP_LOCAL && tries < 10 && page.isConnected) { setTimeout(() => lmLoad(tries + 1), 500); return; }
-      if (!st.lm.p) return paint();
-      const p = st.lm.p;
-      const x = await mcpAsk(p, 'GET');
-      if (!page.isConnected) return;
-      if (!x || x.status !== 200 || !x.body) st.lm.err = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.';
-      else { st.lm.err = ''; st.lm.servers = Array.isArray(x.body.servers) ? x.body.servers : []; }
-      paint();
-    };
-    const lmDo = async (body, said) => {
-      const x = await mcpAsk(st.lm.p, 'POST', body);
-      if (x && x.body && Array.isArray(x.body.servers)) st.lm.servers = x.body.servers;
-      if (!x || x.status !== 200) { st.note = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return null; }
-      if (x.body.signIn) { mcpOpenSignIn(x.body.signIn); st.note = 'Finish signing in to ' + body.server + ' in your browser, then come back here.'; lmPoll(body.server); mcpSignInBox(st.lm.p, body.server, x.body.signIn, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; if (page.isConnected) paint(); }); return x; }
-      if (said) st.note = said;
-      return x;
-    };
-    // (After a sign-in opened in the browser: the list read again every few seconds, for up to five minutes, until it is signed in.)
-    const lmPoll = (name) => { let n = 0; const tick = async () => { if (!page.isConnected || ++n > 60) return; const x = await mcpAsk(st.lm.p, 'GET'); if (x && x.body && Array.isArray(x.body.servers)) { st.lm.servers = x.body.servers; const s = st.lm.servers.find((y) => y.name === name); if (s && s.status === 'connected') { st.note = name + ' is signed in and connected.'; return paint(); } paint(); } setTimeout(tick, 5000); }; setTimeout(tick, 4000); };
-    const lmSettle = () => { let n = 0; const tick = async () => { if (!page.isConnected || ++n > 40) return; const busy = (st.lm.servers || []).some((y) => y.status === 'connecting'); if (!busy && n > 1) return; const x = await mcpAsk(st.lm.p, 'GET'); if (x && x.body && Array.isArray(x.body.servers)) { st.lm.servers = x.body.servers; paint(); } setTimeout(tick, 3000); }; setTimeout(tick, 1500); };
-    const lmConn = (name) => { const x = lmRows().find((y) => y.name === name); return x ? { local: true, id: 'local:' + x.name, name: x.name, x, tools: (x.toolList || []).map((t) => ({ name: t.tool, perm: t.perm, readOnly: t.readOnly, description: t.description })) } : null; };
-    const localDetailView = (c) => {
-      const x = c.x, i = lmRows().indexOf(x), web = x.kind === 'web';
-      const st0 = MCP_STATUS[x.status] || ['·', x.status];
-      return '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-        '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(x.name) + '<span>' + esc(x.name) + '</span></div><div class="cx-dacts">' +
-        (x.status === 'needs authentication' || (web && !x.signedIn && x.status === 'failed') ? '<button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>' : '') +
-        (web && x.signedIn ? '<button type="button" class="cx-btn" data-act="lsignout" data-li="' + i + '">Clear sign-in</button>' : '') +
-        (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
-        // (TURN OFF AND ON, AND THE FOLDER'S QUESTION, 2026-12-22: only /mcp had these, so one turned off, or a folder's shared one waiting
-        // for a yes, could not be used again from this page.)
-        (x.status === 'pending' ? '<button type="button" class="cx-btn" data-act="lreject" data-li="' + i + '">Don’t use</button>' : '') +
-        (x.status === 'pending' || x.status === 'rejected' ? '<button type="button" class="cx-btn cx-btn-dark" data-act="lapprove" data-li="' + i + '">Use</button>' : '') +
-        (x.status === 'disabled' ? '<button type="button" class="cx-btn" data-act="lenable" data-li="' + i + '">Turn on</button>' : ['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="ldisable" data-li="' + i + '">Turn off</button>' : '') +
-        (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
-        '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
-        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.scopes ? ' · scopes: ' + esc(x.scopes) : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
-        (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cx-warnbox') : '') +
-        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox"><b>Connected, but its tools didn’t load.</b> ' + esc(x.toolsFailed) + '</div>' : '') +
-        mcpSkippedHTML(x, 'cx-warnbox') +
-        (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cx-warnbox">' + esc(w) + '</div>').join('') : '') +
-        (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
-        (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option>' + ['allow', 'ask', 'block'].map((p) => '<option value="' + p + '">All: ' + PERM_WORDS[p] + '</option>').join('') + '</select></div>' +
-          group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
-          : '<p class="cx-desc">No tools yet: ' + (x.status === 'connected' ? (x.toolsFailed ? 'its list of tools could not be read. Use Reconnect to try again.' : 'this server offers none.') : 'connect it to see them.') + '</p>');
-    };
-    const permRow = (c, t) => '<div class="cx-tool"><span class="cx-tname">' + esc(cxTitle(t)) + (t.description ? '<span class="cx-info" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span>' +
-      '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" data-tip="' + PERM_WORDS[p] + '" aria-pressed="' + (t.perm === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
-    const group = (c, g, label, tools) => {
-      if (!tools.length) return '';
-      const all = ['allow', 'ask', 'block'].find((p) => tools.every((t) => t.perm === p));
-      const shut = !!st.shut[g];
-      return '<div class="cx-group"><div class="cx-ghead"><button type="button" class="cx-gtoggle" data-shut="' + g + '"><span class="cx-chev' + (shut ? ' shut' : '') + '">' + CX_ICON.down + '</span>' + label + '<span class="cx-count">' + tools.length + '</span></button>' +
-        '<select class="cx-gsel" data-group="' + g + '" aria-label="' + label + ': all at once">' + (all ? '' : '<option value="" selected>Custom</option>') + ['allow', 'ask', 'block'].map((p) => '<option value="' + p + '"' + (all === p ? ' selected' : '') + '>' + PERM_WORDS[p] + '</option>').join('') + '</select></div>' +
-        (shut ? '' : tools.map((t) => permRow(c, t)).join('')) + '</div>';
-    };
-    const detailView = (c) => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-      '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(c.name, c.logo, c.custom) + '<span>' + esc(c.name) + '</span></div><div class="cx-dacts">' +
-      '<button type="button" class="cx-btn" data-act="toggle" data-id="' + esc(c.id) + '">' + (c.disabled ? 'Turn on' : 'Turn off') + '</button>' +
-      (c.disabled ? '' : '<button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">' + (c.status === 'ok' ? 'Check again' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
-      '<button type="button" class="cx-btn" data-act="remove" data-id="' + esc(c.id) + '">Disconnect</button></div></div>' +
-      (c.disabled ? '<div class="cx-note">Turned off: Coder doesn’t use it in any chat. Your sign-in and tool settings are kept.</div>' : '') +
-      (!c.disabled && cxHiddenBy(c) ? '<div class="cx-note"><b>Hidden: using the one on this computer.</b> ' + esc(cxHiddenBy(c).name) + ' on this computer points at the same address, so chats here use that one. To use this web connector instead, turn the one on this computer off. <button type="button" class="cx-btn" data-act="lunhide" data-name="' + esc(cxHiddenBy(c).name) + '">Turn off the one on this computer</button></div>' : '') +
-      // NOT VERIFIED (the reference app's warning for custom connectors).
-      (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make Coder do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
-      // ITS TOOLS CHANGED (the reference app: "Monitor changes in tool behavior").
-      (c.changes ? '<div class="cx-warnbox"><b>Its tools changed since you last looked.</b>' +
-        (c.changes.added.length ? '<br>New: ' + c.changes.added.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
-        (c.changes.changed.length ? '<br>Changed: ' + c.changes.changed.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
-        (c.changes.removed.length ? '<br>Removed: ' + c.changes.removed.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
-        '<br><button type="button" class="cx-btn" data-act="seen" data-id="' + esc(c.id) + '">Mark as seen</button></div>' : '') +
-      (c.about ? '<p class="cx-desc">' + esc(c.about) + '</p>' : '') +
-      '<p class="cx-url">' + esc(c.url) + (c.auth === 'oauth' ? ' · signed in' : c.auth === 'key' ? ' · with a key' : '') + (c.ownClient ? ' · your own OAuth client' : '') + (c.scopes ? ' · scopes: ' + esc(c.scopes) : '') + (c.status !== 'ok' ? ' · <span class="cx-bad">' + esc(c.status === 'auth' ? 'needs sign-in' : (c.error || 'not working')) + '</span>' : '') + '</p>' +
-      (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
-      (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option><option value="allow">All: Always allow</option><option value="ask">All: Needs approval</option><option value="block">All: Blocked</option></select></div><p class="cx-desc">' + (hub && hub.gloopy ? 'Choose when Mate may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. Blocked: never offered.' : 'Choose when Coder may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan. Blocked: never offered.') + '</p>' +
-        group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
-        : '<p class="cx-desc">No tools yet: ' + (c.status === 'ok' ? 'this server offers none.' : 'reconnect it to see them.') + '</p>') +
-      // ITS PROMPTS AND RESOURCES (the reference app: prompts typed as /connector:prompt, resources with @): what to type in a message.
-      ((c.prompts || []).length ? '<div class="cx-ph">Prompts</div><p class="cx-desc">Type one as a message, with what it asks for after it.</p><ul class="cx-plist">' + c.prompts.map((x) => '<li><code>' + esc(x.command) + '</code>' + (x.description ? ' <span>' + esc(x.description) + '</span>' : '') + '</li>').join('') + '</ul>' : '') +
-      ((c.resources || []).length ? '<div class="cx-ph">Resources</div><p class="cx-desc">Put one in a message and it is attached for Coder.</p><ul class="cx-plist">' + c.resources.map((x) => '<li><code>' + esc(x.mention) + '</code>' + (x.name ? ' <span>' + esc(x.name) + '</span>' : '') + '</li>').join('') + '</ul>' : '');
-    const ghToolRow = (t) => {
-      const v = gh.choices[t.id], now = v || t.def;
-      return '<div class="cd-tl-row" data-ghtool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
-          '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<code class="cx-ghcode">github · ' + esc(t.tool) + '</code></div>' +
-        '<label class="cd-tl-pick is-' + now + '">' +
-          '<select aria-label="' + esc(t.name) + '"' + (gh.busy === t.id ? ' disabled' : '') + '>' +
-            // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)
-            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + GH_NAMES[k] + '</option>').join('') +
-          '</select></label></div>';
-    };
-    const ghView = () => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-      '<div class="cx-ghpanel"><div class="cx-dhead"><div class="cx-name cx-dname"><span class="cx-badge cx-ghmark">' + GH_MARK(22) + '</span><span>GitHub</span></div><div class="cx-dacts">' +
-      '<button type="button" class="cx-btn" data-act="ghoff">Disconnect</button></div></div>' +
-      '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Used in cloud chats that work on a repository. Chats in a folder on your computer use the computer’s own Git.</p>' +
-      (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
-      // (CODE REVIEW AND AUTO-FIX, moved here from Settings > GitHub, owner 2026-12-13.)
-      // (Only where cloud chats are on: both work in cloud chats. 2026-12-24.)
-      (S.cloudOn ? '<div class="cx-ph">Code review and Auto-fix</div><div id="cdSetRvBox">' + rvSetHTML() + '</div>' : '') +
-      '<div class="cx-ph">Tools</div><p class="cx-desc">For each tool: ask you first, always allow it, or never use it. Your permission rules come first: they can name these tools as <code>mcp__github__push_branch</code>, or all of them as <code>mcp__github</code>.</p>' +
-      '<div class="cd-tl-card cx-ghtools">' + gh.rows.map(ghToolRow).join('') + '</div></div>';
-    const paint = () => {
-      if (st.open === 'github') {
-        if (!ghOn()) st.open = '';
-        else {
-          page.innerHTML = '<div class="cx-in">' + ghView() + '</div>';
-          rvSetWire(page);
-          page.querySelectorAll('[data-act]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); act(b.getAttribute('data-act'), b); }; });
-          page.querySelectorAll('.cd-ti').forEach((i) => {
-            i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); page.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); if (on) i.classList.add('show'); else i.blur(); };
-            i.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); i.click(); } };
-          });
-          page.querySelectorAll('[data-ghtool] select').forEach((sel) => {
-            sel.onchange = async () => {
-              const id = sel.closest('[data-ghtool]').dataset.ghtool, value = sel.value;
-              if (!value) return;
-              gh.busy = id; st.note = ''; paint();
-              const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value }) });
-              gh.busy = '';
-              if (x.status === 200 && x.data && x.data.choices) { gh.choices = x.data.choices; st.note = 'Saved. It applies from the next message in each chat.'; } else st.note = (x.data && x.data.error) || 'That choice could not be saved.';
-              paint();
-              const back = page.querySelector('[data-ghtool="' + id + '"] input:checked'); if (back) back.focus({ preventScroll: true });
-            };
-          });
-          return;
-        }
-      }
-      const c = st.open && (st.open.startsWith('local:') ? lmConn(st.open.slice(6)) : list.find((x) => x.id === st.open));
-      if (st.open && !c) st.open = '';
-      const qFocus = document.activeElement && document.activeElement.id === 'cxQ';
-      page.innerHTML = '<div class="cx-in">' + (c ? (c.local ? localDetailView(c) : detailView(c)) : listView()) + '</div>';
-      page.querySelectorAll('[data-lrow]').forEach((b) => { const x = lmRows()[Number(b.getAttribute('data-lrow'))]; const go = (e) => { if (e.target.closest('button') || !x) return; st.open = 'local:' + x.name; st.note = ''; paint(); page.scrollTop = 0; }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
-      const q = page.querySelector('#cxQ');
-      if (q) { q.oninput = () => { st.q = q.value; paint(); }; if (qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
-      page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { st.tab = b.getAttribute('data-tab'); st.note = ''; st.card = ''; paint(); }; });
-      page.querySelectorAll('[data-row]').forEach((b) => { const go = (e) => { if (e.target.closest('button')) return; st.open = b.getAttribute('data-row'); st.note = ''; paint(); page.scrollTop = 0; }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
-      page.querySelectorAll('[data-grp]').forEach((b) => { b.onclick = () => { st.grp = b.getAttribute('data-grp'); st.card = ''; paint(); const on = page.querySelector('.cx-chip.on'), row = page.querySelector('.cx-chips'); if (on && row) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 40); }; });
-      page.querySelectorAll('[data-card]').forEach((b) => { const go = (e) => { if (e.target.closest('button')) return; const co = b.getAttribute('data-card'); st.card = st.card === co ? '' : co; paint(); }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
-      page.querySelectorAll('[data-part]').forEach((x) => { x.onchange = () => { const c = dCards().find((y) => y.co === st.card); if (!c) return; const t = dTicks(c); if (x.checked) t.add(x.getAttribute('data-part')); else t.delete(x.getAttribute('data-part')); paint(); }; });
-      page.querySelectorAll('[data-shut]').forEach((b) => { b.onclick = () => { const g = b.getAttribute('data-shut'); st.shut[g] = !st.shut[g]; paint(); }; });
-      page.querySelectorAll('[data-perm]').forEach((b) => { b.onclick = () => perm(c, { tool: b.getAttribute('data-tool'), perm: b.getAttribute('data-perm') }); });
-      page.querySelectorAll('.cx-gsel').forEach((sel) => { sel.onchange = () => { if (sel.value) perm(c, { group: sel.getAttribute('data-group'), perm: sel.value }); }; });
-      page.querySelectorAll('[data-act]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); act(b.getAttribute('data-act'), b); }; });
-      const menu = page.querySelector('.cx-addmenu');
-      if (menu) menu.onkeydown = (e) => {
-        const items = [...menu.querySelectorAll('[role=menuitem]:not([disabled])')], at = items.indexOf(document.activeElement);
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return menuShut(true); }
-        if (e.key === 'Tab') return menuShut(false);
-        const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
-        if (to >= 0 && items.length) { e.preventDefault(); items[to].focus(); }
-      };
-      const hs = page.querySelector('#cxHideSecrets');
-      if (hs) hs.onchange = async () => {
-        try { st.sec = await DESKTOP_LOCAL.setConnectorSecrets({ hide: hs.checked }); st.note = (hs.checked ? 'Secret keys are hidden from connectors on this computer.' : 'Connectors on this computer get your whole environment again.') + ' Saved. A connector already running uses it the next time it starts.'; }
-        catch (e) { st.note = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'Not saved. Try again.'; }
-        paint();
-      };
-      const ao = page.querySelector('#cxAllOff');
-      if (ao) ao.onchange = async () => { const x = await call('/connectors/settings', { method: 'POST', body: JSON.stringify({ allOff: ao.checked }) }); if (x.status === 200) { st.allOff = ao.checked; st.note = ao.checked ? 'All connectors are off.' : 'Connectors are back on.'; } else st.note = (x.data && x.data.error) || 'Not saved.'; paint(); };
-    };
-    const perm = async (c, body) => {
-      // (A connector on this computer: each tool's choice kept for its folder by the runner, local-mcp.mjs act "tool".)
-      if (c.local) {
-        // (Every tool at once in one go, the ones past the 200 shown here too. 2026-12-22.)
-        const names = body.tool ? [body.tool] : body.group === 'all' ? ['*'] : c.tools.filter((t) => body.group === 'all' || (body.group === 'read') === !!t.readOnly).map((t) => t.name);
-        for (const t of names) await lmDo({ action: 'tool', server: c.name, tool: t, perm: body.perm });
-        return paint();
-      }
-      const x = await call('/connectors/' + encodeURIComponent(c.id) + '/perms', { method: 'POST', body: JSON.stringify(body) });
-      if (x.status === 200) list = list.map((y) => (y.id === c.id ? x.data.connector : y)); else st.note = (x.data && x.data.error) || 'Not saved.';
-      paint();
-    };
-    // (A CUSTOM CONNECTOR'S LOGO is found a few seconds after it is added: looked for again a few times, and put in its place without
-    // drawing the page anew. 2026-12-26.)
-    const logoSoon = (n = 0) => {
-      if (st.soon && !n) return;
-      st.soon = n < 4 && list.some((c) => c.logoSoon);
-      if (st.soon) setTimeout(async () => {
-        const x = page.isConnected ? await call('/connectors') : null;
-        if (!x || !page.isConnected) { st.soon = false; return; }
-        for (const y of (x.status === 200 && x.data && x.data.connectors) || []) {
-          const c = list.find((z) => z.id === y.id); if (!c || !c.logoSoon) continue;
-          c.logoSoon = y.logoSoon; if (!y.logo) continue;
-          c.logo = y.logo;
-          for (const b of page.querySelectorAll('[data-row="' + CSS.escape(c.id) + '"] .cx-badge' + (st.open === c.id ? ', .cx-dname .cx-badge' : ''))) b.outerHTML = cxBadge(c.name, c.logo, c.custom);
-        }
-        logoSoon(n + 1);
-      }, [2000, 3000, 5000, 8000][n]);
-    };
-    const done = (x) => {
-      st.busy = '';
-      if (x.status !== 200) { st.note = (x.data && x.data.error) || 'It could not be connected.'; return paint(); }
-      if (x.data.signIn) { st.note = 'Opening its sign-in…'; paint(); outSignIn(x.data.signIn); return; }
-      const c = x.data.connector;
-      list = [...list.filter((y) => y.id !== c.id), c];
-      st.tab = 'yours';
-      logoSoon();
-      st.note = c.status === 'ok' ? c.name + ' is connected: ' + c.tools.length + ' tool' + (c.tools.length === 1 ? '' : 's') + '.' : c.name + ': ' + (c.error || 'not working');
-      paint();
-    };
-    // ADD CUSTOM CONNECTOR (owner-approved mockup, 2026-12-14): one Server URL; its name (from the address when left empty), when
-    // to sign in and your own OAuth client are under Advanced. Continue does what Add did. Escape and Cancel close it.
-    const addForm = () => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-      const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-addweb'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add custom connector');
-      box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect Coder to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
-        '<label class="cx-lab" for="cxUrl">Server URL</label><input class="cd-sure-in" id="cxUrl" placeholder="https://mcp.example.com/mcp" required autocomplete="off" inputmode="url">' +
-        CX_TRUST +
-        '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client, scopes ' + CX_CHEV + '</summary>' +
-        '<label class="cx-lab" for="cxName">Name</label><input class="cd-sure-in" id="cxName" placeholder="From the address if left empty" maxlength="40" autocomplete="off">' +
-        // (Sign-in only, no API keys: owner, 2026-11-11.) WHEN TO SIGN IN (the reference app's "Sign in now" or "Sign in when needed").
-        '<div class="cx-when"><label><input type="radio" name="cxWhen" value="now" checked> Sign in now</label><label><input type="radio" name="cxWhen" value="later"> Sign in when needed</label></div>' +
-        // YOUR OWN OAUTH CLIENT (the reference app's "Use your own OAuth client"), for apps that don't let Go Farther register itself.
-        '<p>Your own OAuth client, for apps that only let approved apps sign in (Google, Microsoft, Slack, Zoom): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb">' + esc(cb) + '</code>' +
-        '<input class="cd-sure-in" id="cxCid" placeholder="Client ID" autocomplete="off"><input class="cd-sure-in" id="cxCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off">' +
-        // SCOPES (2026-12-15; the reference app's oauth.scopes, "Restrict OAuth scopes"): the only ones asked for at sign-in.
-        '<label class="cx-lab" for="cxScopes">Scopes</label><input class="cd-sure-in cx-mono" id="cxScopes" placeholder="Any the server asks for if left empty" autocomplete="off" spellcheck="false"><p class="cx-scopehelp">Separated by spaces, e.g. <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p></details>' +
-        '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Continue</button></div>';
-      wrap.append(box); cxHost().append(wrap);
-      const end = () => wrap.remove();
-      box.querySelector('.cd-sure-no').onclick = end;
-      wrap.onclick = (e) => { if (e.target === wrap) end(); };
-      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
-      box.querySelector('#cxUrl').focus();
-      box.onsubmit = async (e) => {
-        e.preventDefault();
-        const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Connecting…';
-        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: box.querySelector('#cxName').value.trim(), url: box.querySelector('#cxUrl').value.trim(), later: (box.querySelector('input[name=cxWhen]:checked') || {}).value === 'later', clientId: box.querySelector('#cxCid').value, clientSecret: box.querySelector('#cxCsec').value, ...(box.querySelector('#cxScopes').value.trim() ? { scopes: box.querySelector('#cxScopes').value.trim() } : {}) }) });
-        if (x.status !== 200) { btn.disabled = false; btn.textContent = 'Continue'; box.querySelector('.cx-addnote').textContent = (x.data && x.data.error) || 'It could not be connected.'; return; }
-        end(); done(x);
-      };
-    };
-    const keyForm = (k) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-      const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-      box.innerHTML = '<div class="cd-sure-title">Connect ' + esc(k.name) + '</div><div class="cd-sure-text">' + esc(k.keyHelp || 'Paste its API key.') + ' It is kept encrypted on our server and never shown again.</div>' +
-        '<input class="cd-sure-in" id="cxKey" type="password" placeholder="API key" required autocomplete="off">' +
-        '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Connect</button></div>';
-      wrap.append(box); document.body.append(wrap);
-      const end = () => wrap.remove();
-      box.querySelector('.cd-sure-no').onclick = end;
-      wrap.onclick = (e) => { if (e.target === wrap) end(); };
-      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
-      box.querySelector('#cxKey').focus();
-      box.onsubmit = async (e) => {
-        e.preventDefault();
-        const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Connecting…';
-        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: k.name, url: k.url, key: box.querySelector('#cxKey').value }) });
-        if (x.status !== 200) { btn.disabled = false; btn.textContent = 'Connect'; box.querySelector('.cx-addnote').textContent = (x.data && x.data.error) || 'It could not be connected.'; return; }
-        end(); done(x);
-      };
-    };
-    const act = async (what, b) => {
-      if (what === 'close') return close();
-      if (what === 'open') { st.open = b.getAttribute('data-id'); st.note = ''; paint(); page.scrollTop = 0; return; }
-      if (what === 'back') { st.open = ''; st.note = ''; return paint(); }
-      if (what === 'add') { st.menu = !st.menu; paint(); if (st.menu) { const f = page.querySelector('.cx-addmenu [role=menuitem]:not([disabled])'); if (f) f.focus(); } return; }
-      if (what === 'addweb' || what === 'addlocal') { st.menu = false; paint(); if (what !== 'addweb' && localWhy()) return; }
-      if (what === 'addweb') return addForm();
-      if (what === 'ghopen') { st.open = 'github'; st.note = ''; paint(); page.scrollTop = 0; return; }
-      if (what === 'lopen') { const x = lmRows()[Number(b.getAttribute('data-li'))]; if (x) { st.open = 'local:' + x.name; st.note = ''; paint(); page.scrollTop = 0; } return; }
-      // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
-      // (An add answers before a slow connection ends, 2026-12-11: the list is read again until nothing is "connecting".)
-      if (what === 'addlocal') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); lmSettle(); });
-      if (what === 'lunhide') { b.disabled = true; await lmDo({ action: 'disable', server: b.getAttribute('data-name') }, b.getAttribute('data-name') + ' on this computer is off. Chats here use the web connector.'); return paint(); }
-      if (/^l(signin|signout|reconnect|remove|enable|disable|approve|reject)$/.test(what)) {
-        const x = lmRows()[Number(b.getAttribute('data-li'))];
-        if (!x) return;
-        if (what === 'lremove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
-        b.disabled = true;
-        const done2 = { lsignout: x.name + ' is signed out.', lreconnect: 'Reconnected ' + x.name + '.', lremove: x.name + ' was removed.', lenable: x.name + ' is on.', ldisable: x.name + ' is off.', lapprove: 'Chats in this folder use ' + x.name + '.', lreject: 'Chats in this folder don’t use ' + x.name + '.' }[what];
-        const r2 = await lmDo({ action: what.slice(1), server: x.name }, done2);
-        if (r2 && what === 'lremove') st.open = '';
-        return paint();
-      }
-      // (GitHub, built in: disconnected through the GitHub sign-in's own Disconnect, which asks first.)
-      if (what === 'ghon') { st.busy = 'github'; st.note = ''; paint(); if (!(await connectGithub())) { st.busy = ''; st.note = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; } return paint(); }
-      if (what === 'ghoff') { await disconnectGithub(); if (!(S.github && S.github.connected)) { st.open = ''; st.note = 'GitHub was disconnected.'; } return paint(); }
-      if (what === 'card') { const co = b.getAttribute('data-co'); st.card = st.card === co ? '' : co; return paint(); }
-      if (what === 'cardshut') { st.card = ''; return paint(); }
-      if (what === 'parts') {
-        // (The ticked parts, each its own connector: the others kept on the list for a sign-in later, then the main one (or the
-        // last ticked) signs in now, as one Connect does.)
-        const c = dCards().find((y) => y.co === b.getAttribute('data-co'));
-        if (!c) return;
-        const have = dAdded(), ticks = dTicks(c);
-        const pick = c.parts.filter((k) => ticks.has(k.url) && !have.has(cxUrlKey(k.url))).sort((x, y) => (x.main ? 1 : 0) - (y.main ? 1 : 0));
-        if (!pick.length) return;
-        st.busy = c.co; st.note = ''; paint();
-        for (const k of pick.slice(0, -1)) {
-          const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: k.name, url: k.url, later: true }) });
-          if (x.status !== 200) { st.busy = ''; st.note = k.name + ': ' + ((x.data && x.data.error) || 'it could not be added.'); return paint(); }
-          list = [...list.filter((y) => y.id !== x.data.connector.id), x.data.connector];
-        }
-        const last = pick[pick.length - 1];
-        st.card = '';
-        return done(await call('/connectors', { method: 'POST', body: JSON.stringify({ name: last.name, url: last.url }) }));
-      }
-      if (what === 'connect') {
-        const k = catalog.find((y) => y.url === b.getAttribute('data-url'));
-        // A server that takes a key (Render): asked for in a box, never shown again.
-        if (k && k.key) return keyForm(k);
-        st.busy = b.getAttribute('data-url'); paint(); return done(await call('/connectors', { method: 'POST', body: JSON.stringify({ name: b.getAttribute('data-name'), url: b.getAttribute('data-url') }) }));
-      }
-      const id = b.getAttribute('data-id'), c = list.find((y) => y.id === id);
-      if (!c) return;
-      if (what === 'toggle' || what === 'seen') {
-        const x = await call('/connectors/' + encodeURIComponent(id) + '/state', { method: 'POST', body: JSON.stringify(what === 'toggle' ? { disabled: !c.disabled } : { seen: true }) });
-        if (x.status === 200) { list = list.map((y) => (y.id === id ? x.data.connector : y)); st.note = what === 'seen' ? '' : (x.data.connector.disabled ? c.name + ' is off.' : c.name + ' is on.'); } else st.note = (x.data && x.data.error) || 'Not saved.';
-        return paint();
-      }
-      if (what === 'remove') {
-        if (st.removing === id) return;
-        st.removing = id;
-        const yes = await askSure('Disconnect ' + c.name + '?', 'Coder can no longer use it. You can connect it again later.', 'Disconnect');
-        st.removing = '';
-        if (!yes || !page.isConnected) return;
-        const x = await call('/connectors/' + encodeURIComponent(id), { method: 'DELETE' });
-        if (x.status === 200) { list = list.filter((y) => y.id !== id); st.open = ''; st.note = c.name + ' was disconnected.'; } else st.note = (x.data && x.data.error) || 'Not disconnected.';
-        return paint();
-      }
-      st.note = 'Checking ' + c.name + '…'; paint();
-      done(await call('/connectors/' + encodeURIComponent(id), { method: 'POST', body: '{}' }));
-    };
-    paint();
-    lmLoad();
-    logoSoon();
-  }
+  /** The Connectors page: the Plugins page's Connectors tab, Coder's (coder-connectors.js) or the Mates' (mate-connectors.js). `note`: said on it. */
+  function showConnectors(note) { if (window.CoderPluginsUI && window.CoderPluginsUI.hub) window.CoderPluginsUI.hub(GLOOPY ? { gloopy: true } : skillsPage(), 'connectors', null, note); }
   // THIS CHAT'S CONNECTORS (the reference app: "enable connectors for individual conversations", and "disable any tools that aren't
   // relevant to the current conversation"): each connector on or off here, each of its tools too; from the next message on.
   // NOTIFICATIONS, A SECTION OF GENERAL (owner's design "1", 2026-12-13): no page of their own any more. Anything that opened
@@ -18223,15 +17729,6 @@
     if (RC.settings && RC.settings.hidden && !open) mode = mode === 'plan' ? 'plan' : 'default';
     return { chat: id, name: (RC.on.get(id) || {}).name || '', title: e.title || e.name || '', folder: e.folder || '', branch: (wt && (wt.branch || wt.name)) || e.branch || '', status: cards.length ? 'waiting' : running ? 'working' : 'idle', mode: ['default', 'plan', 'auto'].includes(mode) ? mode : 'default', folderGone: !!(RC.st[id] && RC.st[id].folderGone), events: evs.map((x) => { const { thumbs, ...rest } = x; return rest; }), cards };
   }
-  // GITHUB AUTOMATION, PER REPOSITORY (2026-12-10; in cloud chats only since 2026-12-24, src/coder-ghcloud.mjs): the switches below.
-  // Nothing from GitHub starts work on this computer.
-  const GHA = { state: null, loading: null };
-  async function ghaLoad() {
-    if (GLOOPY) return null;
-    if (GHA.loading) return GHA.loading;
-    GHA.loading = call('/gh-auto').then((r) => { if (r.status === 200 && r.data && r.data.ok) GHA.state = r.data; return GHA.state; }).catch(() => GHA.state).finally(() => { GHA.loading = null; });
-    return GHA.loading;
-  }
   /** Sends `text` in an existing local chat on this computer: the open one, or in the background (queued when it is busy). */
   // (`person`: the words are the person's own, sent on by the split view. Else nobody is there, `nobody`: a pull request opens as a draft.)
   async function ghaSendIn(id, text, person) {
@@ -18245,40 +17742,6 @@
     }
     if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, ...(nobody ? { auto: true } : {}) }).catch(() => null); return true; }
     return ltBgTurn(id, { text, nobody });
-  }
-  // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; in the cloud since 2026-12-24: src/coder-ghcloud.mjs /gh-auto/review
-  // and /gh-auto/autofix-repo). Code review: a pull request opened or pushed to is reviewed in a cloud chat; findings are posted as
-  // comments, never an approval or a block. Auto-fix: a failing check, a conflict, or a review comment by someone who can push, is
-  // fixed in the cloud chat that has its branch, or in a new one. Each repository has its own switch for both.
-  function rvSetHTML() {
-    const rv = (GHA.state && GHA.state.review) || {}, af = (GHA.state && GHA.state.autofix) || {};
-    const isOn = (m, r) => Object.keys(m).some((k) => k.toLowerCase() === r.toLowerCase() && m[k] && m[k].on);
-    const shown = [...new Set([...Object.keys(rv).filter((k) => rv[k] && rv[k].on), ...Object.keys(af).filter((k) => af[k] && af[k].on), ...(GHA.rvExtra || [])])];
-    const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !shown.some((x) => x.toLowerCase() === n.toLowerCase()));
-    const sel = (kind, r, on, label) => '<input type="checkbox" class="cd-switch" role="switch" data-' + kind + '-repo="' + esc(r) + '" aria-label="' + label + ' for ' + esc(r) + '"' + (on ? ' checked=""' : '') + '>'; // (Switches, not On/Off lists, as every other on/off setting. 2026-12-22.)
-    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Both run in cloud chats, with your computer off too. Code review: pull requests are reviewed as they open and change, with findings posted as comments, never an approval or a block. Auto-fix: failing checks, conflicts, and review comments by you or by teammates who can push to the repository, are fixed on the pull request’s branch. Teammates’ comments use your Grok too: at most 6 fixes an hour on a pull request, and 3 in a row until you write in the chat. Comments by anyone else are ignored.</span></div>' +
-      (shown.length ? '<div class="cd-set-row cd-set-rvrow cd-set-rvhead"><span></span><span class="cd-set-rvcols"><span>Code review</span><span>Auto-fix</span></span></div>' : '') +
-      shown.map((r) => '<div class="cd-set-row cd-set-rvrow" data-gh-repo-row="' + esc(r) + '"><span><code>' + esc(r) + '</code></span><span class="cd-set-rvcols">' + sel('rv', r, isOn(rv, r), 'Code review') + sel('af', r, isOn(af, r), 'Auto-fix') + '</span></div>').join('') +
-      '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Add a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Add a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select>' + (S.reposErr ? ' <span class="cd-set-err" role="alert">' + esc(S.reposErr) + '</span> <button type="button" class="cd-btn-2" data-rv-reporetry="">Try again</button>' : '') + '</div>' +
-      (GHA.rvErr ? '<p class="cd-set-err" role="alert">' + esc(GHA.rvErr) + '</p>' : '');
-  }
-  function rvSetWire(box) {
-    if (!(S.github && S.github.connected)) return;
-    // (Only its own block is drawn again, and only when it changed: the rest of Settings is left as it is.)
-    const paint = (now) => { const el = box.querySelector('#cdSetRvBox'); if (!el || !box.isConnected) return; const h = rvSetHTML(); if (now === true || el.innerHTML !== h) { el.innerHTML = h; rvSetWire(box); } };
-    if (!GHA.state && !GHA.rvAsked) { GHA.rvAsked = true; ghaLoad().then(paint); }
-    if (S.repos == null && !GHA.reposAsked) { GHA.reposAsked = true; call('/github/repos').then(reposTake, () => reposTake(null)).then(() => paint()); }
-    const again = box.querySelector('[data-rv-reporetry]'); if (again) again.onclick = () => { S.repos = null; S.reposErr = ''; GHA.reposAsked = false; paint(true); };
-    const set = async (path, repo, on) => {
-      const r = await call('/gh-auto/' + path, { method: 'POST', body: JSON.stringify({ repo, on }) }).catch(() => null);
-      GHA.rvErr = r && r.status === 200 ? '' : (r && r.data && r.data.error) || 'It could not be changed.';
-      await ghaLoad();
-      if (box.isConnected) paint(true);
-    };
-    box.querySelectorAll('[data-rv-repo]').forEach((el) => { el.onchange = () => set('review', el.getAttribute('data-rv-repo'), el.checked); });
-    box.querySelectorAll('[data-af-repo]').forEach((el) => { el.onchange = () => set('autofix-repo', el.getAttribute('data-af-repo'), el.checked); });
-    const pick = box.querySelector('#cdSetRvPick');
-    if (pick) pick.onchange = () => { if (pick.value) { GHA.rvExtra = [...new Set([...(GHA.rvExtra || []), pick.value])]; paint(); } };
   }
   async function rcTick() {
     if (GLOOPY || !DESKTOP_REMOTE || RC.busy) return;
@@ -18773,7 +18236,7 @@
   const cprOf = (p, repo) => { const m = S.cpr && S.cpr.id === p.id ? S.cpr : (S.cpr = { id: p.id, of: {} }); const k = repo || ''; return m.of[k] || (m.of[k] = { id: p.id, repo: k, at: 0, turn: -1, pr: null, asking: false, err: '', busy: '', draft: false }); };
   /** What the chat's record says of one of its repositories: { repo, base, readOnly, pr, work } (work: commits of the chat's are in it). */
   const cprAt = (p, repo) => {
-    if (!repo) return { repo: p.repo, base: p.base, readOnly: p.readOnly, pr: p.pr, fix: p.autofix === true, tries: Number(p.autofixTries) || 0, pushed: p.pushed, work: !!(Array.isArray(p.commits) && p.commits.length) || !!p.pushed };
+    if (!repo) return { repo: p.repo, base: p.base, readOnly: p.readOnly, pr: p.pr, fix: p.autofix === true && !(p.auto === 'fix' && !p.autofixAsked), tries: Number(p.autofixTries) || 0, pushed: p.pushed, work: !!(Array.isArray(p.commits) && p.commits.length) || !!p.pushed };
     const x = (p.repos || []).find((y) => y.repo === repo) || {}, w = (p.repoWork || {})[repo] || {}, f = (p.fixes || {})[repo] || {};
     return { repo, base: x.base, readOnly: x.readOnly, pr: (p.prs || {})[repo], fix: f.on === true, tries: Number(f.tries) || 0, pushed: w.pushed, work: !!w.pushed || Number(w.unpushed) > 0 };
   };
@@ -21924,7 +21387,7 @@
     },
     drawSide,
     /** The Connectors page. `keep`: left as it is when it is the one that shows. */
-    connectors: (keep, note) => { const p = PAGE.cur && PAGE.cur.page; if (!(keep && p && p.querySelector('.mcx'))) showConnectors(note); },
+    connectors: (keep, note) => { const p = PAGE.cur && PAGE.cur.page; if (!(keep && p && p.querySelector(GLOOPY ? '.mcx:not([data-coder])' : '.mcx[data-coder]'))) showConnectors(note); },
     // Whether Gloopy waits for you, for its tab's mark (the page asks when it opens, and on coming back to it).
     attention: async () => {
       if (!GLOOPY) return false;
@@ -21995,7 +21458,11 @@
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, fold: foldText, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), mateConnectors: { call, signIn: outSignIn, badge: cxBadge, title: cxTitle, urlKey: cxUrlKey }, chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, fold: foldText, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], mateConnectors: { call, signIn: outSignIn, badge: cxBadge, title: cxTitle, urlKey: cxUrlKey },
+    coderConnectors: { call, signIn: outSignIn, badge: cxBadge, title: cxTitle, urlKey: cxUrlKey, esc, icon: CX_ICON, desk: DESKTOP_LOCAL,
+      gh: { mark: GH_MARK, read: () => ghEnsure(true).then(() => { if (S.reposErr) { S.repos = null; S.reposErr = ''; } return S.ghFail ? null : S.github; }), connect: ghStart, disconnect: disconnectGithub },
+      lm: { target: mcpTarget, ask: mcpAsk, openSignIn: mcpOpenSignIn, signInBox: mcpSignInBox, addForm: mcpAddForm, whyTitle: mcpWhyTitle, whyHTML: mcpWhyHTML, skippedHTML: mcpSkippedHTML, STATUS: MCP_STATUS, KIND: MCP_KIND, TOOLS_FAILED: MCP_TOOLS_FAILED, CHEV: CX_CHEV } },
+    chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
   return view;
   }
   window.CoderView = makeView('coder');

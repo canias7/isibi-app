@@ -1,4 +1,4 @@
-/* MATES' CONNECTORS (2026-12-26; mate-connectors.js): their lists, an opened one, and Add custom connector. The bar, the badges and the
+/* THE PLUGINS PAGE'S CONNECTORS (2026-12-26; mate-connectors.js; Coder's own parts: coder-connectors.js): their lists, an opened one, and Add custom connector. The bar, the badges and the
    buttons are the connectors' own (coder.css .cx-…); the switch and the boxes are mate-skills.css's, and so are the colours. */
 .mcx { color: var(--mks-t); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .mcx > .cx-alloff { margin: 0; } .mcx > .cx-alloff[hidden], .mcx .cx-note[hidden] { display: none; } .mcx > .cx-alloff[hidden] + .cx-bar { margin-top: 0; }
@@ -42,6 +42,14 @@ html[data-theme="dark"] .mcx-st.is-ok { color: #6fcf97; } html[data-theme="dark"
 .mcx-add input { display: block; box-sizing: border-box; width: 100%; height: 42px; margin: 0; padding: 0 13px; border: 1px solid var(--mks-ed); border-radius: 11px; outline: 0; background: var(--mks-bx); } .mcx-add input::placeholder { color: var(--mks-ph); opacity: 1; } .mcx-add input:focus { border-color: var(--mks-t); } .mcx-add input[aria-invalid="true"] { border-color: var(--mks-red); }
 .mcx-add .mcx-e { margin-top: 10px; color: var(--mks-red); overflow-wrap: anywhere; } .mcx-add .mcx-tr { margin-top: 14px; font-size: 13px; }
 .mcx-add .mks-end .cx-btn { height: 40px; padding: 0 16px; border-radius: 11px; font-size: 14px; } .mcx-add .mks-end .cx-btn-dark { background: var(--mks-k); border-color: var(--mks-k); color: var(--mks-kt); }
+
+/* ── Coder's: GitHub's mark, the secret keys' switch, a connector on this computer, Advanced ── */
+.mcx .cx-ghmark { color: var(--mks-t); background: none; } .mcx-sec { display: flex; align-items: center; gap: 12px; margin-top: 10px; } .mcx-sec .cx-alloff { margin: 0; }
+.mcx-local .mcx-hd { flex-wrap: wrap; row-gap: 12px; } .mcx-local .cx-dacts { flex-wrap: wrap; } .mcx-local > p { overflow-wrap: anywhere; } .mcx-local .cx-tname { min-width: 0; overflow-wrap: anywhere; }
+.mcx-add .cx-adv2 { margin-top: 16px; font-size: 13px; color: var(--mks-d); } .mcx-add .cx-adv2 summary { display: inline-flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; } .mcx-add .cx-adv2 summary::-webkit-details-marker { display: none; }
+.mcx-add .cx-adv2 summary:focus-visible { outline: 2px solid var(--mks-t); outline-offset: 2px; border-radius: 4px; } .mcx-add .cx-adv2 summary svg { flex: none; width: 12px; height: 12px; transition: transform .15s; } .mcx-add .cx-adv2[open] summary svg { transform: rotate(90deg); }
+.mcx-add .cx-adv2 p { margin: 12px 0 6px; line-height: 1.45; } .mcx-add .cx-adv2 .cx-scopehelp { margin-top: 6px; font-size: 12.5px; } .mcx-add .cx-adv2 input:not([type="radio"]) { margin-top: 8px; } .mcx-add .cx-adv2 > label { display: block; margin: 14px 0 0; font-weight: 600; color: var(--mks-t); }
+.mcx-add .cx-when { flex-wrap: wrap; color: var(--mks-t); } .mcx-add .cx-when input { width: auto; height: auto; margin: 0; accent-color: var(--mks-k); } .mcx-add .cx-cb { background: var(--mks-top); color: var(--mks-t); }
 
 /* ── A narrow window and a phone ── */
 @media (max-width: 760px) {

@@ -29,10 +29,8 @@ test("GU1 the chat has no GitHub buttons, pull request link or #N; the kind icon
 });
 
 test("GU2 Connect/Disconnect GitHub only on the Connectors page; its text says where it is used", () => {
-  const conn = PAGE.slice(PAGE.indexOf("  async function showConnectors("), PAGE.indexOf("  async function showConnectors(") + 40000);
-  assert.match(conn, /data-act="ghon" id="cxGhConnect"/);
-  assert.match(conn, /data-act="ghoff">Disconnect<\/button>/);
-  assert.match(conn, /Used in cloud chats\./);
+  const conn = readFileSync(new URL("../public/coder-connectors.js", import.meta.url), "utf8");
+  assert.match(conn, /Work on your repositories and pull requests in cloud chats\./);
   assert.doesNotMatch(PAGE, /cloud chats, which are paused\. Built in/);
   for (const gone of ['id="cdRpConnect"', 'id="cdRpDisconnect"', 'id="cdSetGhOn"', 'id="cdSetGhOff"']) assert.equal(PAGE.includes(gone), false, gone);
 });
@@ -42,10 +40,8 @@ test("GU3 the Repositories item is gone (owner, 2026-12-11); greyed nav items ke
   assert.match(CSS, /\.gf-nav\.is-off[^{]*\{ opacity: \.5; \}/);
 });
 
-test("GU4 Settings > GitHub: Code review and Auto-fix per repository", () => {
-  assert.match(PAGE, /data-' \+ kind \+ '-repo="/);
-  assert.match(PAGE, /set\('review', el\.getAttribute\('data-rv-repo'\)/);
-  assert.match(PAGE, /set\('autofix-repo', el\.getAttribute\('data-af-repo'\)/);
+test("GU4 no Code review or Auto-fix switch for each repository anywhere on the page: they are tools of the chat's own repository (2026-12-27)", () => {
+  for (const gone of ["data-rv-repo", "data-af-repo", "gh-auto/review", "autofix-repo", "data-gh-repo-row", "rvSetHTML"]) assert.equal(PAGE.includes(gone), false, gone);
 });
 
 // ── In Chromium ──
@@ -96,10 +92,10 @@ test("GU6 browser: not connected, Connectors has GitHub's Connect, which starts 
   const st = fresh();
   const { p, errors } = await site(browser, st);
   await p.goto("https://gofarther.test/plugins/connectors", { waitUntil: "domcontentloaded" });
-  await p.waitForSelector("#cxGhRow #cxGhConnect", { timeout: 10000 });
-  assert.match(await p.textContent("#cxGhRow"), /Used in cloud chats\./);
+  await p.waitForSelector('.mcx-row[data-row="github"] [data-cx="sign"]', { timeout: 10000 });
+  assert.match(await p.textContent('.mcx-row[data-row="github"]'), /Needs sign-inSign in$/);
   await shot(p, "connectors-not-connected");
-  await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cxGhConnect")]);
+  await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click('.mcx-row[data-row="github"] [data-cx="sign"]')]);
   assert.equal(st.started, 1);
   assert.deepEqual(errors, []);
 }));
@@ -108,39 +104,29 @@ test("GU7 browser: connected, Connectors shows GitHub Connected; its page has it
   const st = fresh({ connected: true });
   const { p, errors } = await site(browser, st);
   await p.goto("https://gofarther.test/plugins/connectors", { waitUntil: "domcontentloaded" });
-  await p.waitForSelector("#cxGhRow .cx-conn", { timeout: 15000 });
-  await p.click("#cxGhRow");
-  await p.waitForSelector('.cx-ghpanel [data-act="ghoff"]');
-  const text = await p.textContent(".cx-ghpanel");
-  assert.match(text, /Used in cloud chats that work on a repository\./);
+  await p.waitForSelector('.mcx-row[data-row="github"] .is-ok', { timeout: 15000 });
+  await p.click('.mcx-row[data-row="github"] button');
+  await p.waitForSelector('.mcx-m [data-cx="disconnect"]'); await p.waitForSelector(".mcx-m li");
+  const text = await p.textContent(".mcx-m");
+  assert.match(text, /Work on your repositories and pull requests in cloud chats\./);
   assert.match(text, /Push branch/);
   await shot(p, "connectors-github");
-  await p.click('.cx-ghpanel [data-act="ghoff"]');
-  await p.click(".cd-sure .cd-sure-yes");
+  await p.click('.mcx-m [data-cx="disconnect"]');
+  await p.click('[role="alertdialog"] [data-yes]');
   for (let i = 0; i < 100 && st.connected; i++) await new Promise((ok) => setTimeout(ok, 50));
   assert.equal(st.connected, false);
   assert.deepEqual(errors, []);
 }));
 
-// (Since 2026-12-13 on Plugins > Connectors > GitHub: GitHub left Settings, and its old route opens Connectors.)
-test("GU8 browser: Connectors > GitHub has per-repository Code review and Auto-fix; each saves on its own", skip, () => withBrowser(async (browser) => {
+// (Until 2026-12-27 GitHub's page had a switch for each repository; a stored choice is kept, and shows nowhere.)
+test("GU8 browser: GitHub's page has no switches for each repository, whatever was chosen before, and never asks for them", skip, () => withBrowser(async (browser) => {
   const st = fresh({ connected: true, review: { "ana/shop": { on: true } } });
   const { p, errors } = await site(browser, st);
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" })));
-  await p.click("#cxGhRow", { timeout: 10000 });
-  await p.waitForSelector('[data-gh-repo-row="ana/shop"]', { timeout: 10000 });
-  assert.equal(await p.$("#cdSetGhOn"), null); assert.equal(await p.$("#cdSetGhOff"), null);
-  assert.equal(await p.$eval('[data-rv-repo="ana/shop"]', (s) => [s.getAttribute("role"), s.checked].join()), "switch,true");
-  assert.equal(await p.$eval('[data-af-repo="ana/shop"]', (s) => s.checked), false);
-  await p.click('[data-af-repo="ana/shop"]');
-  await p.waitForFunction(() => document.querySelector('[data-af-repo="ana/shop"]') && document.querySelector('[data-af-repo="ana/shop"]').checked);
-  assert.deepEqual(st.posts[0], ["autofix-repo", { repo: "ana/shop", on: true }]);
-  await p.waitForSelector('#cdSetRvPick option[value="ana/blog"]', { state: "attached", timeout: 10000 });
-  await p.selectOption("#cdSetRvPick", "ana/blog");
-  await p.waitForSelector('[data-gh-repo-row="ana/blog"]');
-  assert.equal(await p.$eval('[data-rv-repo="ana/blog"]', (s) => s.checked), false);
-  await shot(p, "settings-github");
-  if (SHOT) { await p.setViewportSize({ width: 1280, height: 1500 }); await p.locator("#cdSetRvBox").scrollIntoViewIfNeeded(); await shot(p, "github-whole"); }
+  await p.click('.mcx-row[data-row="github"] button', { timeout: 10000 });
+  await p.waitForSelector(".mcx-m li");
+  assert.doesNotMatch(await p.textContent(".mcx-m"), /ana\/|Choose a repository|every pull request/); assert.equal(await p.locator('.mcx-m select, .mcx-m [data-gh-repo-row]').count(), 0);
+  assert.deepEqual(st.posts, []);
   assert.deepEqual(errors, []);
 }));
 

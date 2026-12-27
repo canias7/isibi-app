@@ -169,11 +169,11 @@ test("CS6 a real connector (node) on this computer starts with the switch on and
 });
 
 test("CS7 code: the switch on the Connectors page, a real switch, in the desktop app only, saved through the bridge", () => {
-  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /<input type="checkbox" class="cd-switch" role="switch" id="cxHideSecrets"/);
+  const js = readFileSync(new URL("../public/coder-connectors.js", import.meta.url), "utf8");
+  assert.match(js, /<input type="checkbox" class="cd-switch" role="switch" data-cx-sec/);
   assert.match(js, /<b>Hide my secret keys from connectors<\/b>/);
-  assert.match(js, /st\.sec = DESKTOP_LOCAL && typeof DESKTOP_LOCAL\.connectorSecrets === 'function'/);
-  assert.match(js, /DESKTOP_LOCAL\.setConnectorSecrets\(\{ hide: hs\.checked \}\)/);
+  assert.match(js, /if \(desk && typeof desk\.connectorSecrets === 'function'\)/);
+  assert.match(js, /desk\.setConnectorSecrets\(\{ hide: on \}\)/);
   assert.doesNotMatch(js.slice(js.indexOf("Hide my secret keys"), js.indexOf("Hide my secret keys") + 400), /Claude/);
   const pre = readFileSync(new URL("../desktop/preload.js", import.meta.url), "utf8"), main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
   assert.match(pre, /connectorSecrets: \(\) => ipcRenderer\.invoke\("local:connectorSecrets"\)/);
@@ -260,8 +260,8 @@ test("CS9 page: the switch on the Connectors page, on by default, turned off and
     await p.click('.gf-item[data-chat="local-hk1"]');
     await p.click("#cdSidePlugins");
     await p.click('[data-mks-top="connectors"]');
-    await p.waitForSelector("#cxHideSecrets", { timeout: 15000 });
-    const look = await p.$eval("#cxHideSecrets", (x) => ({ role: x.getAttribute("role"), app: getComputedStyle(x).appearance, w: getComputedStyle(x).width, checked: x.checked, text: x.closest("label").textContent }));
+    await p.waitForSelector("[data-cx-sec]", { timeout: 15000 });
+    const look = await p.$eval("[data-cx-sec]", (x) => ({ role: x.getAttribute("role"), app: getComputedStyle(x).appearance, w: getComputedStyle(x).width, checked: x.checked, text: x.closest("label").textContent }));
     assert.equal(look.role, "switch");
     assert.equal(look.app, "none", "drawn as a switch, not a tick box");
     assert.equal(look.w, "36px");
@@ -269,15 +269,15 @@ test("CS9 page: the switch on the Connectors page, on by default, turned off and
     assert.match(look.text, /Hide my secret keys from connectors/);
     assert.doesNotMatch(look.text, /Claude|Anthropic/);
     if (process.env.CS_SHOT) { await p.waitForTimeout(250); await p.screenshot({ path: process.env.CS_SHOT }); }
-    await p.click(".cx-hidesec b");
+    await p.click(".mcx-sec b");
     await p.waitForFunction(() => window.__secSets.length === 1);
-    assert.equal(await p.isChecked("#cxHideSecrets"), false);
+    assert.equal(await p.isChecked("[data-cx-sec]"), false);
     assert.deepEqual(await p.evaluate(() => window.__secSets), [{ hide: false }]);
-    assert.match(await p.textContent(".cx-note"), /whole environment again/);
-    await p.locator("#cxHideSecrets").focus(); await p.keyboard.press("Space");
+    assert.match(await p.textContent(".mcx .cx-note"), /whole environment again/);
+    await p.locator("[data-cx-sec]").focus(); await p.keyboard.press("Space");
     await p.waitForFunction(() => window.__secSets.length === 2);
-    assert.equal(await p.isChecked("#cxHideSecrets"), true);
-    assert.match(await p.textContent(".cx-note"), /Secret keys are hidden/);
+    assert.equal(await p.isChecked("[data-cx-sec]"), true);
+    assert.match(await p.textContent(".mcx .cx-note"), /Secret keys are hidden/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

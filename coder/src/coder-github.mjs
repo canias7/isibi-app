@@ -13,6 +13,8 @@
 // CODER_TOKEN_KEY (32 random bytes, base64) as secrets.
 
 import { branchNameOk } from "../container/coder-branch.mjs";
+import { getJson, updateJson } from "./coder-store.mjs";
+import { readConnectorSettings } from "./coder-mcp.mjs";
 export { branchNameOk };
 import { reviewHead } from "../container/coder-prref.mjs";
 
@@ -117,8 +119,25 @@ export async function unseal(env, box) {
 
 const tokenKey = (uid) => "coder/" + uid + "/github.json";
 
-export async function saveConnection(env, bucket, uid, tok, login = "") {
-  await bucket.put(tokenKey(uid), JSON.stringify({ login, at: Date.now(), box: await seal(env, tok) }), { httpMetadata: { contentType: "application/json" } });
+export async function saveConnection(env, bucket, uid, tok, login = "", { off = false } = {}) {
+  await bucket.put(tokenKey(uid), JSON.stringify({ login, at: Date.now(), ...(off ? { off: true } : {}), box: await seal(env, tok) }), { httpMetadata: { contentType: "application/json" } });
+}
+/**
+ * GITHUB'S ON/OFF (2026-12-27, the Connectors page): `off` in the connection's record. Off, Coder uses GitHub for nothing, and the
+ * sign-in stays; signing in again turns it on. "Turn off all connectors" turns it off too, as every other one in that list.
+ */
+export const GITHUB_OFF = "GitHub is off. Turn it on in Plugins, under Connectors.";
+export async function githubOffNow(bucket, uid) {
+  const [o, s] = await Promise.all([bucket.get(tokenKey(uid)), readConnectorSettings(bucket, uid, "coder")]);
+  if (s.allOff) return true;
+  if (!o) return false;
+  try { return JSON.parse(await o.text()).off === true; } catch { return false; }
+}
+/** → false when GitHub is not connected. */
+export async function setGithubOff(bucket, uid, off) {
+  let found = false;
+  await updateJson(bucket, tokenKey(uid), (r) => { found = !!(r && r.box); if (!found || (r.off === true) === off) return undefined; const { off: _o, ...rest } = r; return off ? { ...rest, off: true } : rest; });
+  return found;
 }
 export async function forgetConnection(bucket, uid) { if (typeof bucket.delete === "function") await bucket.delete(tokenKey(uid)); }
 
@@ -126,14 +145,17 @@ export async function forgetConnection(bucket, uid) { if (typeof bucket.delete =
  * The user's GitHub token, refreshed when it is about to expire; `null` when they
  * never connected, or the connection can no longer be renewed (they sign in again).
  */
-export async function userToken(env, bucket, uid, { fetchFn = fetch, now = Date.now(), onFail = null } = {}) {
+export async function userToken(env, bucket, uid, { fetchFn = fetch, now = Date.now(), onFail = null, evenOff = false } = {}) {
+  // (`evenOff`: for what the person looks at themselves, in a chat that is there. Coder itself has no token while GitHub is off.)
   // WHY THERE IS NONE (onFail: "auth", GitHub is disconnected: never connected, a renewal token expired or refused; or
-  // "network": GitHub could not be reached or answered 5xx, an ordinary failure). Scheduled tasks use it (coder-schedules.mjs).
+  // "network": GitHub could not be reached or answered 5xx, an ordinary failure; or "off": switched off on the Connectors page). Scheduled tasks use it (coder-schedules.mjs).
   const fail = (kind) => { if (typeof onFail === "function") { try { onFail(kind); } catch { /* none */ } } return null; };
-  const o = await bucket.get(tokenKey(uid));
+  const [o, set] = await Promise.all([bucket.get(tokenKey(uid)), evenOff ? null : readConnectorSettings(bucket, uid, "coder")]);
   if (!o) return fail("auth");
   let rec, tok;
-  try { rec = JSON.parse(await o.text()); tok = await unseal(env, rec.box); } catch { return fail("auth"); }
+  try { rec = JSON.parse(await o.text()); } catch { return fail("auth"); }
+  if (!evenOff && (rec.off === true || set.allOff)) return fail("off");
+  try { tok = await unseal(env, rec.box); } catch { return fail("auth"); }
   if (!tok.expires || tok.expires - now > REFRESH_EARLY_MS) return { token: tok.access, login: rec.login || "" };
   if (!tok.refresh || (tok.refreshExpires && tok.refreshExpires <= now)) return fail("auth");
   // ONE RENEWAL AT A TIME (Claude Code's shared refresh lock: "If another process completes the refresh first, this session
@@ -154,7 +176,9 @@ export async function userToken(env, bucket, uid, { fetchFn = fetch, now = Date.
     await bucket.put(renewKey(uid), JSON.stringify({ at: Date.now() })).catch(() => {});
     try {
       const fresh = await refreshToken(env, tok.refresh, fetchFn);
-      await saveConnection(env, bucket, uid, fresh, rec.login || "");
+      // (Switched off meanwhile: it stays off.)
+      const cur = await getJson(bucket, tokenKey(uid), null).catch(() => null);
+      await saveConnection(env, bucket, uid, fresh, rec.login || "", { off: !!(cur || rec).off });
       return { token: fresh.access, login: rec.login || "" };
     } catch (e) {
       // Renewed elsewhere meanwhile: that login is used. Else the old token, while it still works (it is renewed

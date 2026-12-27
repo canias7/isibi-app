@@ -19,6 +19,7 @@ import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
 import { canPush } from "./coder-ghcloud.mjs";
+import { githubToolNo, ACTION_TOOL } from "./coder-ghgate.mjs";
 import { branchIn } from "./coder-prfix.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { metered } from "./plan-meter.mjs";
@@ -95,6 +96,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   // (Up to 64 MB: an artifact's page, up to 32 MiB as Claude Code's, comes this way.)
   const body = await bodyFields(request);
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
+  // (GITHUB OFF, OR THIS TOOL ON NEVER, 2026-12-27: refused here too, whatever the chat's machine was told when its turn began.)
+  if (Object.hasOwn(ACTION_TOOL, String(body.action))) { const no = await githubToolNo(bucket, uid, ACTION_TOOL[body.action]); if (no) return answer({ error: "error: " + no }); }
   // CODER'S pr_read (2026-11-16): a pull request's comments, read here with the owner's GitHub token (never sent to the machine).
   if (body.action === "pr_read") return answer(await prRead(env, bucket, uid, meta, body));
   // CODER'S pull_request, NOW (2026-11-16, like Claude Code's cloud session): the machine pushed first; the pull request opens

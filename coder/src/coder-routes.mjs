@@ -318,6 +318,7 @@ export function rowSize(row) {
   const tools = Object.entries(TOOL_SIZES).filter(([name]) => (row.rules || []).some((r) => name === r || name.endsWith("__" + r))).map(([name, z]) => ({ name: name.replace(/^mcp__[^_]+(?:-[^_]+)*__/, ""), instructions: z.instructions, input: z.input }));
   return tools.length ? { tools } : null;
 }
+import { githubGate, githubToolNo, ALL_NEVER } from "./coder-ghgate.mjs";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, PLACED_TOOL_ROWS, CLOUD_GITHUB_ROWS, rowPlace, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
@@ -397,7 +398,7 @@ import { whyNotConnected } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
-import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, seal, unseal } from "./coder-github.mjs";
+import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, setGithubOff, githubOffNow, GITHUB_OFF, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, seal, unseal } from "./coder-github.mjs";
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
 const MAX_PROJECTS = 50;
@@ -895,7 +896,11 @@ export async function toolChoicesOf(bucket, uid) {
 }
 /** What a turn is sent: every row's value, its starting one unless the owner saved another (2026-11-28); a job from GitHub,
  * where no one can answer a card, only the owner's saved choices, as before. */
-export async function toolsPageFor(bucket, uid, fromGithub = false) { const saved = await toolChoicesOf(bucket, uid); return fromGithub ? saved : { ...startingChoices(), ...saved }; }
+export async function toolsPageFor(bucket, uid, fromGithub = false) {
+  // (GitHub off: every one of its tools is on Never, in cloud and local chats alike, whatever was chosen for each. 2026-12-27.)
+  const [saved, off] = await Promise.all([toolChoicesOf(bucket, uid), githubOffNow(bucket, uid)]);
+  return { ...(fromGithub ? {} : startingChoices()), ...saved, ...(off ? ALL_NEVER : {}) };
+}
 /**
  * WHOSE RULES A CHAT USES (2026-12-04, Coder is local only): a repository's chat, its repository's; a LOCAL chat, its
  * folder's on its computer ("local-<computer>/<folder's hash>": every chat in that folder on that computer shares them, as
@@ -1115,6 +1120,12 @@ export function coderAllowed(env, user) {
   return !!user && typeof user.email === "string" && openToEmail(env, user.email);
 }
 
+/** The person's GitHub token, { token, login }, or { res }: why there is none (never signed in, ended, or GitHub is switched off). */
+async function ghToken(env, bucket, uid, fetchFn, said, status) {
+  let why = "";
+  const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { why = k; } });
+  return t || { res: why === "off" ? json({ error: GITHUB_OFF, githubOff: true }, 409) : json({ error: said, ...(status === 409 ? { connect: true } : {}) }, status) };
+}
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const keyOf = (uid, ...rest) => ["coder", uid, ...rest].join("/");
 /**
@@ -2222,7 +2233,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).
   // The job then runs as the person who connected that GitHub account. ──
   if (parts[0] === "github" && parts[1] === "webhook" && request.method === "POST") {
-    return handleWebhook(request, env, ctx, { fetchFn, cloud: coderHost, mate: gloopyHost, installToken: deps.installToken, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+    return handleWebhook(request, env, ctx, { fetchFn, ...(deps.repoSwitches === undefined ? {} : { repoSwitches: deps.repoSwitches }), cloud: coderHost, mate: gloopyHost, installToken: deps.installToken, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   }
 
   const user = await deps.authUser(request);
@@ -2317,8 +2328,14 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!what && request.method === "GET") {
       // The account's email, so @coder on GitHub can check it is allowed.
       if (user.email) await bucket.put(profileKey(uid), JSON.stringify({ email: String(user.email) }), { httpMetadata: { contentType: "application/json" } });
-      const t = await userToken(env, bucket, uid, { fetchFn });
-      return json({ ok: true, connected: !!t, login: t ? t.login : "", install: installUrl(env) });
+      const t = await userToken(env, bucket, uid, { fetchFn, evenOff: true });
+      return json({ ok: true, connected: !!t, ...(t && ((await getJson(bucket, "coder/" + uid + "/github.json", null)) || {}).off === true ? { off: true } : {}), login: t ? t.login : "", install: installUrl(env) });
+    }
+    // GITHUB'S ON/OFF (2026-12-27): off, Coder uses GitHub for nothing; the sign-in stays.
+    if (what === "state" && request.method === "POST") {
+      const b = await request.json().catch(() => null);
+      if (!b || typeof b.off !== "boolean") return json({ error: "On or off?" }, 400);
+      return (await setGithubOff(bucket, uid, b.off)) ? json({ ok: true, off: b.off }) : json({ error: "connect GitHub first", connect: true }, 409);
     }
     if (what === "start" && request.method === "GET") {
       // The random value goes in a cookie for the whole gofarther.dev (the callback is on coder.gofarther.dev).
@@ -2345,14 +2362,14 @@ export async function handleCoder(request, env, ctx, deps) {
     if (what === "pulls" && request.method === "GET") {
       const repo = String(new URL(request.url).searchParams.get("repo") || "");
       if (!REPO.test(repo)) return json({ error: "bad repository" }, 400);
-      const t = await userToken(env, bucket, uid, { fetchFn });
-      if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+      const t = await ghToken(env, bucket, uid, fetchFn, "connect GitHub first", 409);
+      if (t.res) return t.res;
       try { const pulls = await prStatuses(t.token, repo, fetchFn); return pulls ? json({ ok: true, pulls }) : json({ error: "GitHub would not list them" }, 502); }
       catch { return json({ error: "GitHub could not be reached" }, 502); }
     }
     if (what === "repos" && request.method === "GET") {
-      const t = await userToken(env, bucket, uid, { fetchFn });
-      if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+      const t = await ghToken(env, bucket, uid, fetchFn, "connect GitHub first", 409);
+      if (t.res) return t.res;
       try { const repos = await listRepos(t.token, fetchFn); return json({ ok: true, repos, ...(repos.partial ? { partial: true } : {}), ...(repos.ssoHidden ? { ssoHidden: true } : {}), install: installUrl(env) }); }
       catch { return json({ error: "GitHub could not be reached" }, 502); }
     }
@@ -2361,8 +2378,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (coderPaused) return pausedAnswer(false);
       const repo = String(url.searchParams.get("repo") || "");
       if (!REPO.test(repo)) return json({ error: "pick one of your GitHub projects" }, 400);
-      const t = await userToken(env, bucket, uid, { fetchFn });
-      if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+      const t = await ghToken(env, bucket, uid, fetchFn, "connect GitHub first", 409);
+      if (t.res) return t.res;
       const [r, b] = await Promise.all([ghRead(t.token, "/repos/" + repo, { fetchFn }), branchNames(t.token, repo, fetchFn)]);
       if (!r.ok) return json({ error: r.status === 404 ? "GitHub shows you no project named " + repo + "." : "GitHub could not be reached" }, r.status === 404 ? 404 : 502);
       if (!b.ok) return json({ error: "GitHub could not list the branches" }, 502);
@@ -2432,7 +2449,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // Coder's app is installed (its reviews are posted as the app). Off: no record.
   // GITHUB AUTOMATION FOR CLOUD CHATS (2026-12-24; src/coder-ghcloud.mjs): the switches per repository, and plain answers to what an
   // older page or app still asks for a chat on the computer.
-  if (parts[0] === "gh-auto") return ghAutoRoute(request, env, bucket, uid, parts, { fetchFn, cloud: !coderPaused, json });
+  if (parts[0] === "gh-auto") return ghAutoRoute(request, env, bucket, uid, parts, { fetchFn, cloud: !coderPaused, json, ...(deps.repoSwitches === undefined ? {} : { repoSwitches: deps.repoSwitches }) });
   if (parts[0] === "review" && parts[1] === "settings") {
     if (request.method === "GET") return json({ ok: true, repos: await reviewSettingsOf(bucket, uid) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -2446,8 +2463,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const runs = String(body.runs || "");
     if (runs !== "off" && !REVIEW_RUNS.includes(runs)) return json({ error: "pick when reviews run" }, 400);
     const level = REVIEW_LEVELS.includes(body.level) ? body.level : "standard";
-    const t = await userToken(env, bucket, uid, { fetchFn });
-    if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+    const t = await ghToken(env, bucket, uid, fetchFn, "connect GitHub first", 409);
+    if (t.res) return t.res;
     const r = await repoAccess(t.token, repo, { fetchFn });
     if (!r.ok || !r.data.permissions) return json({ error: "Add " + repo + " to Coder in GitHub first: Code review works where Coder's app is installed.", install: installUrl(env) }, 403);
     if (r.readOnly) return json({ error: "Code review needs write access to " + repo + "." }, 403);
@@ -2809,6 +2826,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let tokenFail = "";
     const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { tokenFail = k; } });
     // (github_disconnected: a scheduled task's run skips, routines.md "the scheduled task skips runs until you reconnect".)
+    if (!t && tokenFail === "off") return json({ error: GITHUB_OFF, githubOff: true }, 409);
     if (!t) return json({ error: "connect GitHub first", connect: true, ...(tokenFail === "auth" ? { github_disconnected: true } : {}) }, 409);
     // ANY REPOSITORY THIS USER CAN READ, LIKE CLAUDE CODE (owner item 5; its docs: "a session can clone any
     // public repository", and push back "only when your GitHub connection has push access"): GitHub itself
@@ -3295,7 +3313,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const soon = (f) => { const q = Promise.resolve().then(f); q.catch(() => {}); return q; };
       // WHAT DOES NOT DEPEND ON THE CHAT'S TURN, ASKED AT ONCE (2026-11-16): the GitHub sign-in (maybe refreshed), the
       // account's settings (also read for the mode just below), the chat's environment and the repository's memory. They run while the chat is read again and claimed.
-      const tokenP = soon(() => userToken(env, bucket, uid, { fetchFn }));
+      let ghWhy = "";
+      const tokenP = soon(() => userToken(env, bucket, uid, { fetchFn, onFail: (k) => { ghWhy = k; } }));
       const savedP = soon(() => settingsOf(bucket, uid));
       const envP = soon(async () => { const envId = await envIdOf(bucket, uid, meta); return { envId, setup: await readEnvData(env, bucket, uid, envId) }; });
       // A job started from GitHub neither sees nor changes the repository's memory (Claude Code: memory stays on the machine that wrote it).
@@ -3563,7 +3582,12 @@ export async function handleCoder(request, env, ctx, deps) {
       const readyP = ccloud ? soon(cloudReady) : null;
       const t = await tokenP;
       mark("token");
-      if (!t && !isNoRepo(meta)) return unclaimed(json({ error: "connect GitHub again: the connection has ended", connect: true }, 409));
+      // (GITHUB OFF, 2026-12-27: a chat whose files are on its machine goes on without GitHub. One that must first ask GitHub for
+      // them, and anything GitHub's news started, does not start.)
+      if (!t && ghWhy === "off" && !isNoRepo(meta) && fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review: !!review })) return unclaimed(json({ error: GITHUB_OFF, githubOff: true }, 409));
+      // (A fix that waited while Auto-fix was set to Never.)
+      if (body.autofix === true) { const no = await githubToolNo(bucket, uid, "auto_fix"); if (no) return unclaimed(json({ error: no, githubOff: true }, 409)); }
+      if (!t && ghWhy !== "off" && !isNoRepo(meta)) return unclaimed(json({ error: "connect GitHub again: the connection has ended", connect: true }, 409));
       const running = await runningP;
       if (running >= limit) return unclaimed(json({ error: limit + " chats are already working. Wait for one to finish, or stop one." }, 429));
       const noMachine = readyP ? await readyP.catch(() => ({ why: "error" })) : null;
@@ -3970,7 +3994,11 @@ export async function handleCoder(request, env, ctx, deps) {
       if (claim.result && typeof claim.result === "object") s.result = claim.result;
       // NOTHING TO COMMIT, NOTHING ASKED OF GITHUB (2026-11-16): no commit step, no token, no chat link.
       const res = s.result;
-      const pushNow = !meta.readOnly && !isNoRepo(meta) && pushWanted(res, meta);
+      // WHAT GITHUB'S SWITCH AND ITS TOOLS' CHOICES SAY NOW (coder-ghgate.mjs, 2026-12-27): the work is always committed on the chat's
+      // machine; what is off or on Never is not done on GitHub, and the chat says why.
+      const gate = isNoRepo(meta) ? { off: false, no: () => "" } : await githubGate(bucket, uid);
+      const noPush = meta.readOnly ? "" : gate.no("push_branch");
+      const pushNow = !meta.readOnly && !isNoRepo(meta) && !noPush && pushWanted(res, meta);
       const gitWork = !isNoRepo(meta) && !(res.dirty === false && !pushNow && !res.undoRequest && !res.prRequest && !(Array.isArray(res.prExtra) && res.prExtra.length) && !res.reviewPost && !(Array.isArray(res.reviewReplies) && res.reviewReplies.length) && !res.autofixRequest);
       // THE SAVE'S READS, TOGETHER (2026-11-16).
       const [old, t, chatLink, hidden, oldMemory, oldMemoryFiles] = await Promise.all([
@@ -3995,6 +4023,15 @@ export async function handleCoder(request, env, ctx, deps) {
       // (The repository's attribution keys, as the machine read them at the last save: M-c-40.)
       let attribution = meta.attribution && typeof meta.attribution === "object" ? meta.attribution : null;
       const extraNotes = [];
+      if (!meta.readOnly) {
+        const drop = (k, tool, said) => { const why = res[k] && !(Array.isArray(res[k]) && !res[k].length) ? gate.no(tool) : ""; if (why) { delete res[k]; extraNotes.push(said + " " + why); } };
+        drop("prRequest", "pull_request", "No pull request."); drop("prExtra", "pull_request", "No pull request.");
+        drop("reviewPost", "pr_comments", "The review stays in this chat."); drop("reviewReplies", "reply_review", "No answer was posted on GitHub.");
+        drop("undoRequest", "push_branch", "Not undone.");
+        // (Turning Auto-fix off is always done.)
+        const why = gate.no("auto_fix"), asks = [res.autofixRequest].flat().filter(Boolean), offs = asks.filter((a) => a.on === false);
+        if (why && asks.length > offs.length) { res.autofixRequest = offs; extraNotes.push("Auto-fix was not turned on. " + why); }
+      }
       // (What each of the chat's other repositories has that GitHub does not: extraWork.)
       let work = meta.repoWork || null;
       // What an auto-fix asked for in the chat changes on the chat (autofixFor).
@@ -4024,7 +4061,7 @@ export async function handleCoder(request, env, ctx, deps) {
       }
       for (const n of meta.readOnly ? [] : Array.isArray(res.midNotes) ? res.midNotes.slice(0, 5) : []) if (typeof n === "string" && n) extraNotes.push(n.slice(0, 400));
       if (!gitWork) { /* nothing changed and nothing asked: no commit step (meta.unpushed stays as it is) */ }
-      else if (!t && !meta.readOnly) { pushNote = "Not sent to GitHub: the connection has ended. Connect GitHub again and send a message to push it."; unpushed = Math.max(unpushed, 1); if (!unpushedSince) unpushedSince = Date.now(); }
+      else if (!t && !meta.readOnly && !gate.off) { pushNote = "Not sent to GitHub: the connection has ended. Connect GitHub again and send a message to push it."; unpushed = Math.max(unpushed, 1); if (!unpushedSince) unpushedSince = Date.now(); }
       else {
         const p0 = await post("/push", { project: id, repo: meta.repo, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn), message: turnTitle(s.result), chatUrl: chatLink, coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), extra: extraFor(meta), ...(meta.readOnly ? { noPush: true } : pushNow ? {} : { commitOnly: true }) }).then((r) => r.json()).catch(() => ({ ok: false, why: "the machine could not be reached" }));
         // (A machine answer with no reason, {"error":"busy"} while a job still runs there, had read "the push failed": named.)
@@ -4065,6 +4102,7 @@ export async function handleCoder(request, env, ctx, deps) {
           unpushed = Number(p.unpushed) || 0;
           if (unpushed && !unpushedSince) unpushedSince = Date.now();
           if (!unpushed) unpushedSince = 0;
+          if (noPush && p.changed) pushNote = "Not pushed. " + noPush + " The work is kept in this chat.";
         } else {
           if (p.changed && p.sha) commits = [...commits, { sha: p.sha, turn: meta.turn, title: turnTitle(s.result), at: Date.now(), ...commitTracking(commits, s.result, p) }].slice(-50);
           commits = commits.map((c) => (c.local ? { ...c, local: undefined } : c));
@@ -4143,8 +4181,8 @@ export async function handleCoder(request, env, ctx, deps) {
       // tell Claude to auto-fix it", or "tell Claude to stop watching the PR").
       // (Several in one turn, one after the other, each on what the one before it left: 2026-12-24.)
       for (const afWant of [s.result.autofixRequest].flat().filter(Boolean).slice(0, 5)) {
-        const r = t ? await autofixFor(env, bucket, uid, { ...meta, pr, prs, pushed, unpushed, ...(work ? { repoWork: work } : {}), ...afMeta }, afWant, t.token, fetchFn) : { note: "Auto-fix was not changed: connect GitHub again first." };
-        if (r.meta) { Object.assign(afMeta, r.meta); afRepos.push(r.repo); }
+        const r = t || afWant.on === false ? await autofixFor(env, bucket, uid, { ...meta, pr, prs, pushed, unpushed, ...(work ? { repoWork: work } : {}), ...afMeta }, afWant, t ? t.token : "", fetchFn) : { note: "Auto-fix was not changed: connect GitHub again first." };
+        if (r.meta) { Object.assign(afMeta, r.meta, afWant.on === false ? {} : { autofixAsked: true }); afRepos.push(r.repo); }
         extraNotes.push(r.note + (r.pending ? " A check is failing on it now, so Coder starts fixing it." : ""));
         if (r.pending) afPending.push(r.pending);
       }
@@ -4316,7 +4354,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // THE SAFETY NET (owner, 2026-11-16): unpushed work is pushed in the background once there are PUSH_AFTER_COMMITS commits
       // or the oldest has waited PUSH_AFTER_MS, so nothing stays only on Coder's machine for long. (Not while a next message
       // starts: its end pushes or counts again.)
-      if (!parkRec && safetyPushDue(ended) && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(pushChat(env, bucket, uid, id, ended, post, { mark: markUnpushed }).catch(() => null));
+      if (!parkRec && !noPush && safetyPushDue(ended) && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(pushChat(env, bucket, uid, id, ended, post, { mark: markUnpushed }).catch(() => null));
       return json({ ok: true, events: [...(s.events || []), ...(pushNote ? [fresh.at(-1)] : [])], next: s.next || since, running: false, project: ended, queue: waiting });
     }
   }
@@ -4418,6 +4456,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // PUSH (the page's Push button, owner 2026-11-16): the commits Coder made on its machine go to the chat's branch on GitHub.
   if (action === "push" && request.method === "POST") {
+    if (await githubOffNow(bucket, uid)) return json({ error: GITHUB_OFF, githubOff: true }, 409);
     if (meta.readOnly) return json({ error: "This chat's repository is read-only: its work stays on Coder's machine (download it as a patch)." }, 409);
     if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
     const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });
@@ -4475,7 +4514,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // opened on GitHub from the chat's branch is found by the branch, and kept.
   if (action === "pr" && request.method === "GET") {
     if (!meta.repo || meta.where === "local") return json({ ok: true, pr: null });
-    const t = await userToken(env, bucket, uid, { fetchFn });
+    const t = await userToken(env, bucket, uid, { fetchFn, evenOff: true });
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
     // (`repo`: one of the chat's other repositories, each with a pull request of its own. 2026-12-24.)
     const at = repoOf(meta, url.searchParams.get("repo"));
@@ -4498,8 +4537,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!at) return json({ error: "that repository is not in this chat" }, 404);
     if (at.readOnly) return json({ error: noPrNote(at.repo) }, 409);
     if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
-    const t = await userToken(env, bucket, uid, { fetchFn });
-    if (!t) return json({ error: "Connect GitHub again first." }, 401);
+    const t = await ghToken(env, bucket, uid, fetchFn, "Connect GitHub again first.", 401);
+    if (t.res) return t.res;
     // ONE OF THE CHAT'S OTHER REPOSITORIES (2026-12-24): the same, in it.
     if (at.extra) {
       if (at.unpushed > 0) { const pu = await pushExtra(at.repo); if (pu.why) return json({ error: "The branch could not be pushed first: " + pu.why }, 502); meta = pu.meta; at.pushed = true; }
@@ -4538,8 +4577,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const held = await holdForRewind(bucket, metaKey, meta, "undo");
     if (!held) return json({ error: "Coder is still working. Stop it first, or wait." }, 409);
     try { return await (async () => {
-    const t = await userToken(env, bucket, uid, { fetchFn });
-    if (!t) return json({ error: "Connect GitHub again first." }, 401);
+    const t = await ghToken(env, bucket, uid, fetchFn, "Connect GitHub again first.", 401);
+    if (t.res) return t.res;
     let r;
     try { r = await post("/undo", { project: id, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn), ...(await commitWho(env, bucket, uid, meta, id, fetchFn)), sha: last.sha, ...(meta.readOnly ? { noPush: true } : {}) }).then((x) => x.json()); }
     catch { r = { ok: false, why: "Coder's machine could not be reached" }; }
@@ -4671,8 +4710,8 @@ export async function handleCoder(request, env, ctx, deps) {
     let restored = null, skippedFiles = [], restoreLeft = "", removedFiles = [], restoredPrior = null;
     if (code && later.length && plan && !plan.items.length) restored = [];
     else if (code && later.length && plan) {
-      const t = await userToken(env, bucket, uid, { fetchFn });
-      if (!t && !meta.readOnly) return json({ error: "Connect GitHub again first." }, 401);
+      const t = await ghToken(env, bucket, uid, fetchFn, "Connect GitHub again first.", 401);
+      if (t.res && !meta.readOnly) return t.res;
       let r;
       try { r = await post("/restore", { project: id, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn), ...(await commitWho(env, bucket, uid, meta, id, fetchFn)), items: plan.items, message: "Rewind: files back as they were before \"" + String(plan.later[0].title || "an earlier job").replace(/\s+/g, " ").slice(0, 120) + "\"", ...(meta.readOnly ? { noPush: true } : {}) }).then((x) => x.json()); }
       catch { r = { ok: false, why: "Coder's machine could not be reached" }; }
@@ -4689,8 +4728,8 @@ export async function handleCoder(request, env, ctx, deps) {
       // Nothing put back and something skipped: a failure; the later jobs stay so Rewind can be tried again.
       if (!(restored.length === 0 && skippedFiles.length > 0)) commits = commits.filter((c) => !later.includes(c));
     } else if (code && later.length) {
-      const t = await userToken(env, bucket, uid, { fetchFn });
-      if (!t) return json({ error: "Connect GitHub again first." }, 401);
+      const t = await ghToken(env, bucket, uid, fetchFn, "Connect GitHub again first.", 401);
+      if (t.res) return t.res;
       for (const c of later) {
         let r;
         try { r = await post("/undo", { project: id, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn), ...(await commitWho(env, bucket, uid, meta, id, fetchFn)), sha: c.sha, ...(meta.readOnly ? { noPush: true } : {}) }).then((x) => x.json()); }
@@ -4739,9 +4778,10 @@ export async function handleCoder(request, env, ctx, deps) {
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const at = repoOf(meta, body.repo), on = body.on !== false;
     if (!at) return json({ error: "that repository is not in this chat" }, 404);
+    if (on) { const no = await githubToolNo(bucket, uid, "auto_fix"); if (no) return json({ error: no, githubOff: true }, 409); }
     if (on && at.readOnly) return json({ error: "You can read " + at.repo + " but not push to it, so Coder could not push a fix." }, 409);
     if (on && at.extra && !at.pr) return json({ error: "There is no pull request in " + at.repo + " yet." }, 409);
-    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, ...fixSet(cur, at.repo, on) }));
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, ...fixSet(cur, at.repo, on), ...(on ? { autofixAsked: true } : {}) }));
     if (res) return res;
     // Watched from now on (or no longer): new review comments, reviews and failed checks (autofixLooks).
     await watchAutofix(bucket, uid, next, Date.now(), at.repo).catch(() => {});
@@ -4760,7 +4800,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // branch in the control after the repository selector"; owner: "Finish all
   // this"): the repo's branches, and the pick, until the chat's first message.
   if (action === "branches" && request.method === "GET") {
-    const t = await userToken(env, bucket, uid, { fetchFn });
+    const t = await userToken(env, bucket, uid, { fetchFn, evenOff: true });
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
     const at = repoOf(meta, url.searchParams.get("repo"));
     if (!at) return json({ error: "that repository is not in this chat" }, 404);
@@ -4807,8 +4847,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const list = Array.isArray(meta.repos) ? meta.repos : [], repo = String(body.repo || "").trim();
     if (REPO.test(repo) && [meta.repo, ...list.map((r) => r.repo)].some((r) => String(r).toLowerCase() === repo.toLowerCase())) return json({ error: repo + " is already in this chat" }, 400);
     if (list.length >= REPOS_MORE) return json({ error: "at most " + REPOS_MORE + " more repositories in one chat" }, 400);
-    const t = await userToken(env, bucket, uid, { fetchFn });
-    if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+    const t = await ghToken(env, bucket, uid, fetchFn, "connect GitHub first", 409);
+    if (t.res) return t.res;
     const got = await extraRepoFor(t.token, { repo, base: body.base }, { env, fetchFn });
     if (got.res) return got.res;
     // (A chat that works on an existing pull request's branch: that name is not for another repository.)
@@ -4838,8 +4878,8 @@ export async function handleCoder(request, env, ctx, deps) {
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const base = typeof body.base === "string" ? body.base : "";
     if (!isBranch(base) || base.startsWith("coder/")) return json({ error: "pick one of the repository's branches" }, 400);
-    const t = await userToken(env, bucket, uid, { fetchFn });
-    if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+    const t = await ghToken(env, bucket, uid, fetchFn, "connect GitHub first", 409);
+    if (t.res) return t.res;
     const r = await ghRead(t.token, "/repos/" + meta.repo + "/branches/" + encodeURIComponent(base), { fetchFn });
     if (!r.ok) return json({ error: meta.repo + " has no branch named " + base }, 404);
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, base }));
@@ -4944,7 +4984,7 @@ export async function handleCoder(request, env, ctx, deps) {
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, file: { id: r.id, name: r.name, size: r.size } });
   }
   if (action === "files" && request.method === "GET") {
-    const t = await userToken(env, bucket, uid, { fetchFn });
+    const t = await userToken(env, bucket, uid, { fetchFn, evenOff: true });
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
     let tree = meta.readOnly ? { ok: false } : await gh(t.token, "/repos/" + meta.repo + "/git/trees/" + encodeURIComponent(meta.branch) + "?recursive=1", { fetchFn });
     if (!tree.ok) tree = await ghRead(t.token, "/repos/" + meta.repo + "/git/trees/" + encodeURIComponent(meta.base) + "?recursive=1", { fetchFn });
@@ -4985,7 +5025,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   if (action === "changes" && request.method === "GET") {
-    const t = await userToken(env, bucket, uid, { fetchFn });
+    const t = await userToken(env, bucket, uid, { fetchFn, evenOff: true });
     if (!t) return json({ error: "connect GitHub again", connect: true }, 409);
     // COMPARE AGAINST ANOTHER BRANCH, like Claude Code ("the diff view compares the session's changes
     // against its base branch by default. To compare against any other branch in the repository, select

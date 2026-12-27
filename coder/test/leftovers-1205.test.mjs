@@ -35,7 +35,7 @@ test("LO2 the page's code: no Connect GitHub screen, button or sign-in start; Di
   assert.doesNotMatch(PAGE, /async function connect\(\)/);
   // (the new-chat page's Connect GitHub card, owner 2026-12-13, is the one place it is offered)
   assert.equal(PAGE.split('Connect your GitHub').length - 1, 1);
-  assert.match(PAGE, /data-act="ghoff">Disconnect<\/button>/);
+  assert.match(readFileSync(new URL("../public/coder-connectors.js", import.meta.url), "utf8"), /drop: async \(\) => \{ const r = await gh\.disconnect\(\);/);
   assert.match(PAGE, /call\('\/github\/disconnect', \{ method: 'POST' \}\)/);
   assert.match(ROUTES, /\/api\/coder\/github\/start/); assert.match(ROUTES, /\/api\/coder\/github\/disconnect/);
 });
@@ -171,28 +171,25 @@ test("LO5 browser: a message from a local chat carries no bypass flag, whatever 
 
 test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect it again, and nothing starts GitHub's sign-in", skip, () => withBrowser(async (browser) => {
   const { p, st } = await site(browser, { github: true });
-  const OFF = '.cx-ghpanel [data-act="ghoff"]';
+  const OFF = '.mcx-m [data-cx="disconnect"]', ROW = '.mcx-row[data-row="github"]';
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-  await p.waitForSelector('[data-row="github"]', { timeout: 10000 });
-  await p.click('[data-row="github"]');
+  await p.waitForSelector(ROW + " .is-ok", { timeout: 10000 });
+  await p.click(ROW + " button");
   await p.waitForSelector(OFF, { timeout: 10000 });
-  // The card: Disconnect is its one button (the only way to disconnect, so it stays), and it promises no way back.
-  assert.deepEqual(await p.$$eval(".cx-ghpanel .cx-dacts button", (bs) => bs.map((b) => b.textContent.trim())), ["Disconnect"]);
-  const card = await p.textContent(".cx-ghpanel");
+  const card = await p.textContent(".mcx-m");
   await shot(p, "2-github-card");
   await p.click(OFF);
-  await p.waitForSelector(".cd-sure:not(.cd-in-page) .cd-sure-box", { timeout: 5000 });
-  const ask = await p.textContent(".cd-sure:not(.cd-in-page) .cd-sure-box");
+  await p.waitForSelector('[role="alertdialog"]', { timeout: 5000 });
+  const ask = await p.textContent('[role="alertdialog"]');
   await shot(p, "2-github-disconnect-ask");
-  await p.click(".cd-sure-yes");
-  await p.waitForSelector(".cx-ghpanel", { state: "detached", timeout: 10000 });
-  await p.waitForFunction(() => /GitHub was disconnected\./.test((document.querySelector(".cx") || document.body).textContent), null, { timeout: 10000 });
-  // The Connectors page (2026-12-11): GitHub's row stays, with Connect, the only place to connect it again.
-  assert.equal(await p.$('[data-row="github"]'), null);
-  assert.ok(await p.$("#cxGhRow #cxGhConnect"));
+  await p.click('[role="alertdialog"] [data-yes]');
+  await p.waitForSelector(".mcx-m", { state: "detached", timeout: 10000 });
+  await p.waitForFunction(() => /GitHub is disconnected\./.test((document.querySelector(".mcx") || document.body).textContent), null, { timeout: 10000 });
+  // The Connectors page (2026-12-11): GitHub's row stays, with Sign in, the only place to connect it again.
+  assert.ok(await p.$(ROW + ' [data-cx="sign"]'));
   await shot(p, "2-github-after-disconnect-connectors");
   await p.click(".cd-page-back"); // (Connectors is the Plugins page's tab since 2026-12-12)
-  await p.waitForSelector(".cx", { state: "detached" });
+  await p.waitForSelector(".mcx", { state: "detached" });
   // The app itself: the chat, then New chat, with the sidebar live and no Connect GitHub anywhere.
   await p.waitForSelector("#cdSideNew:not([disabled])");
   for (const sel of ["#cdConnect", "#cdReconnectGh"]) assert.equal(await p.$(sel), null, sel);
@@ -202,11 +199,10 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
   assert.equal(await p.$$eval("button, a", (xs) => xs.filter((x) => /connect\s+(your\s+)?github/i.test(x.textContent)).length), 0);
   await shot(p, "2-github-after-disconnect-new-chat");
   // The words on the way there promise no way back: there is none on the page.
-  assert.match(card, /Used in cloud chats that work on a repository\./);
+  assert.match(card, /Work on your repositories and pull requests in cloud chats\./);
   assert.match(ask, /Disconnect GitHub\?/);
   assert.doesNotMatch(ask, /until you connect again/);
-  assert.match(ask, /You can connect it again on the Connectors page\./);
-  assert.match(ask, /stays valid on GitHub: to cancel it there, remove Coder under GitHub's Settings > Applications > Authorized GitHub Apps/);
+  assert.match(ask, /Nothing in your GitHub is deleted\. You can connect it again later\./);
   assert.deepEqual(st.hits.filter((h) => /github\/disconnect/.test(h)), ["POST /api/coder/github/disconnect"]);
   assert.deepEqual(st.hits.filter((h) => /github\/(start|finish)/.test(h)), []);
   assert.deepEqual(st.errors, []);

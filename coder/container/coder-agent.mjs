@@ -2404,7 +2404,7 @@ export const autofixStep = (args) => {
 const fixReadOnly = (readOnly, a) => { if (!(readOnly && readOnly.main === true)) return false; const at = pullRefOf(a && a.pr).repo || String((a && a.repo) || "").trim(); return !at || !readOnly.repo || at.toLowerCase() === String(readOnly.repo).toLowerCase(); };
 /** What Coder reads after the owner denies auto-fix: it answers in words, never silently (live, 2026-11-25). */
 export const AUTOFIX_DENIED = "The owner said no: auto-fix was NOT turned on, and nothing else changed. Do not call auto_fix again in this turn. Answer the owner now in words: say auto-fix stays off and that they can turn it on later with the Auto-fix button.";
-export const GH_AUTOFIX_ASK_WHY = "Your GitHub connector asks before Coder turns on auto-fix (Connectors, GitHub, Auto-fix a pull request: Ask).";
+export const GH_AUTOFIX_ASK_WHY = "Your GitHub connector asks before Coder turns on auto-fix (Connectors, GitHub, Auto-fix: Ask).";
 export const manualCallWhy = (tool) => "Coder wants to use " + tool + ".";
 /** A file edit's ask in Manual mode, in Claude Code's words for its edit prompt: "Do you want to make this edit to <file>?" */
 /** What the checker is told of an action that changes a script a permission hook runs (safety item 3, 2026-12-15). */
@@ -5785,7 +5785,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // that no longer offers the tool, or one of Coder's own tools that left for another reason (its "withdrawn").
   const tsGone = !github && connectorsGone && typeof connectorsGone === "object" && !Array.isArray(connectorsGone) ? connectorsGone : {};
   const tsCause = (name) => {
-    if (toolDenied(name)) return pageNever(name) ? "page_never" : "denied";
+    if (toolDenied(name)) return pageNever(name) ? (GITHUB_CONNECTOR_TOOLS.includes(name) ? "github_never" : "page_never") : "denied";
     if (github || !isMcpName(name)) return null;
     const why = mcpFailedTools.has(name) ? "failed" : Object.hasOwn(tsGone, name) ? String(tsGone[name]) : "";
     if (why) return retracts(why) ? why : null;

@@ -10,7 +10,8 @@ const going = async (t, f, opts) => { const r = await ghRig(opts); try { await f
 const post = (body, user) => ({ method: "POST", body, user });
 const asked = (r, i = -1) => JSON.stringify(r.seen.at(i).messages);
 const chats = (r, uid = "u1") => r.keys("coder/" + uid + "/").filter((k) => /\/meta\.json$/.test(k)).map((k) => r.bucket.read(k));
-const switchOn = async (r, kind, on = true, user) => { const x = await r.json("gh-auto/" + kind, post({ repo: REPO, on }, user)); assert.equal(x.status, 200, JSON.stringify(x)); return x; };
+// (THE SWITCHES FOR EACH REPOSITORY ARE OFF SINCE 2026-12-27, REPO_SWITCHES: here they are on, as what they did is kept.)
+const switchOn = async (r, kind, on = true, user) => { r.deps.repoSwitches = true; const x = await r.json("gh-auto/" + kind, post({ repo: REPO, on }, user)); assert.equal(x.status, 200, JSON.stringify(x)); return x; };
 const settle = async (r) => { await r.tick(); await r.settle(); await r.tick(); };
 
 test("the per-repository switches: a cloud account's own, for a repository it can push to; nobody else's can be turned on", () => going(0, async (r) => {
@@ -110,7 +111,7 @@ test("a conflict with the base branch is found by the look after a push to it, o
   assert.equal(r.bucket.read(r.keys("coder/autofix-watch/")[0]).soon, true);
   const { autofixLooks } = await import("../src/coder-ghcloud.mjs");
   const cloud = { allowed: () => true, status: async () => ({}) }, { handleCoder } = await import("../src/coder-routes.mjs");
-  const deps = { lookNow: true, cloud, allowed: () => true, fetchFn: r.deps.fetchFn, installToken: r.deps.installToken, coder: (q, who) => handleCoder(q, r.env, {}, { ...r.deps, authUser: async () => who }) };
+  const deps = { lookNow: true, repoSwitches: true, cloud, allowed: () => true, fetchFn: r.deps.fetchFn, installToken: r.deps.installToken, coder: (q, who) => handleCoder(q, r.env, {}, { ...r.deps, authUser: async () => who }) };
   assert.equal((await autofixLooks(r.env, deps)).found, 1);
   assert.match(g.jobs()[0].start.text, /has conflicts with its base branch main/); assert.match(g.jobs()[0].start.text, /never force-push/);
   await r.bucket.put(r.keys("coder/autofix-watch/")[0], JSON.stringify({ ...r.bucket.read(r.keys("coder/autofix-watch/")[0]), soon: true }));

@@ -2,6 +2,7 @@
 // code, and the Mates' (or Coder's) page asking it. No network. Used by mate-connectors-page-1226.test.mjs.
 import * as M from "../../src/coder-mcp.mjs";
 import { handleCoder } from "../../src/coder-routes.mjs";
+import { saveConnection, setGithubOff } from "../../src/coder-github.mjs";
 import { open, done } from "./mate-skills-open.mjs";
 export { done, M };
 const j = (v, s = 200, h = {}) => new Response(JSON.stringify(v), { status: s, headers: { "content-type": "application/json", ...h } });
@@ -35,14 +36,15 @@ export function net(o = {}) {
   return w;
 }
 export const rec = (id, name, x = {}) => { const k = M.CATALOG.find((c) => c.company === name || c.name === name); return { id, name, url: k ? k.url : "https://" + id + ".example.com/mcp", auth: "none", status: "ok", at: 1, tools: TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, readOnly: !!t.annotations.readOnlyHint })), logoLook: { at: 1, said: "" }, ...x }; };
-/** `have`: the records of the person's shared list as they were kept. `app`: the page is in the desktop app ("new" with the way back). */
-export async function connectors({ have = [], mates = null, w = net(), bucket = bucketOf(), at = "/gloopy/plugins/connectors", desk = "", slow = 0, ...o } = {}) {
+/** `gh`: Coder's page, with GitHub "out" (not signed in), "on" or "off", over its real routes too. `have`: the records of the person's shared list as they were kept. `app`: the page is in the desktop app ("new" with the way back). */
+export async function connectors({ have = [], mates = null, w = net(), bucket = bucketOf(), at = "/gloopy/plugins/connectors", desk = "", slow = 0, gh = null, ...o } = {}) {
   if (have.length) await bucket.put(M.listKey("u1"), JSON.stringify(have)); if (mates) await bucket.put(M.matesKey("u1"), JSON.stringify(mates));
   const env = { CODER_ON: "on", CODER_USERS: "ana@test.dev", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, CODER_PUBLIC_URL: "https://gofarther.test", APP_ORIGIN: "https://gofarther.test" }, later = [], x = { w, bucket, env, asked: [], slow, cut: false, out: false, answer: null, jar: "" };
+  if (gh) { Object.assign(env, { GITHUB_APP_CLIENT_ID: "x", GITHUB_APP_CLIENT_SECRET: "x" }); if (gh !== "out") await saveConnection(env, bucket, "u1", { access: "ana-token" }, "ana"); if (gh === "off") await setGithubOff(bucket, "u1", true); if (at === "/gloopy/plugins/connectors") at = "/plugins/connectors"; }
   x.raw = (m, p, b, h = {}) => handleCoder(new Request("https://gofarther.test" + (p.startsWith("/api/") ? p : "/api/coder" + p), { method: m, redirect: "manual", headers: { Authorization: "Bearer ok", ...(b ? { "content-type": "application/json" } : {}), ...(x.jar ? { cookie: x.jar } : {}), ...h }, ...(b ? { body: JSON.stringify(b) } : {}) }), env, { waitUntil: (p2) => later.push(p2) }, { authUser: async () => (x.out ? null : { id: "u1", email: "ana@test.dev" }), fetchFn: w.fetchFn, cloudPaused: true });
   x.list = async (side = "mates") => (await M.readConnectors(bucket, "u1", side)).map((c) => c.name);
   const init = desk ? "window.gofartherDesktop = {" + (desk === "new" ? " connectorBack: (fn) => { window.__back = fn; }" : "") + " };" + (o.init || "") : o.init;
-  const y = await open({ at, wait: false, ...o, init, answer: (k, b, u) => (u.pathname.startsWith("/api/coder/connectors") || /\/connectors$/.test(u.pathname) ? reply(k, b, u) : undefined) });
+  const y = await open({ at, wait: false, ...o, init, answer: (k, b, u) => (u.pathname.startsWith("/api/coder/connectors") || /\/connectors$/.test(u.pathname) || (gh && /^\/api\/coder\/(github|tool-choices)/.test(u.pathname)) ? reply(k, b, u) : undefined) });
   async function reply(k, b, u) {
     x.asked.push(k + u.search); if (x.slow) await new Promise((r) => setTimeout(r, x.slow)); const a = x.answer && x.answer(k, b, u); if (a) return a;
     const r = await x.raw(k.split(" ")[0], u.pathname + u.search, k.startsWith("GET") ? null : b, x.head || {}), set = r.headers.get("set-cookie"); if (set) x.jar = set.split(";")[0]; return [r.status, await r.json()];

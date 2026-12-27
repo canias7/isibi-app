@@ -45,6 +45,7 @@ async function site(browser, st, { desktop = true, path = "/" } = {}) {
       const j = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
       if (u.pathname === "/api/coder/github/start") { st.started++; return j({ ok: true, url: "https://gofarther.test/?github=connected" }); }
       if (m === "POST" && u.pathname === "/api/coder/github/disconnect") { st.connected = false; return j({ ok: true }); }
+      if (u.pathname === "/api/coder/connectors") return j({ connectors: [], catalog: [] });
       if (u.pathname === "/api/coder/github") { const n = ++st.asks; if (st.delay && n <= (st.slow || 1)) await new Promise((r) => setTimeout(r, st.delay)); if (st.fail && n > 1) return j({ error: "down" }, 500); return j(st.connected ? { ok: true, connected: true, login: "ana" } : { ok: true, connected: false }); }
       if (u.pathname === "/api/coder/github/repos") return j({ repos: [{ repo: "ana/shop" }, { repo: "ana/blog", private: true }], install: "https://github.com/apps/gofarther-coder/installations/new" });
       if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
@@ -65,13 +66,13 @@ const withBrowser = async (fn) => { const b = await chromium.launch(); try { awa
 const noConnect = (p, sel) => p.evaluate((s) => { window.__sawConnect = false; const o = new MutationObserver(() => { if (document.querySelector(s)) window.__sawConnect = true; }); o.observe(document.body, { childList: true, subtree: true }); }, sel);
 
 // (GitHub left Settings on 2026-12-13: its old route opens Plugins > Connectors, whose GitHub row waits for the status too.)
-test("RR4 browser: the GitHub route opens Connectors; its GitHub row waits for the status (no Connect), then shows Connected as ana", skip, () => withBrowser(async (browser) => {
+test("RR4 browser: the GitHub route opens Connectors; its GitHub row waits for the status (no Connect), then shows Connected", skip, () => withBrowser(async (browser) => {
   const st = { connected: true, started: 0, asks: 0, delay: 3000 };
   const { p } = await site(browser, st);
-  await noConnect(p, "#cxGhConnect");
+  await noConnect(p, '.mcx-row[data-row="github"] [data-cx="sign"]');
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" })));
-  await p.waitForSelector("#cxGhRow .cx-conn", { timeout: 15000 });
-  assert.match(await p.textContent("#cxGhRow"), /Connected[\s\S]*as ana/);
+  await p.waitForSelector('.mcx-row[data-row="github"] .is-ok', { timeout: 15000 });
+  assert.match(await p.textContent('.mcx-row[data-row="github"]'), /^GitHub\s*Web\s*Connected\s*Manage$/);
   assert.equal(await p.evaluate(() => window.__sawConnect), false);
   assert.equal(await p.$(".cd-set-page"), null);
 }));
