@@ -7,7 +7,7 @@ const SRC = new URL("../src/", import.meta.url), read = (f) => readFileSync(new 
 const REACH = /api\.x\.ai|api\.grok\.com|\bCODER_ENDPOINT\b|api\.twilio\.com|recall\.ai\/|\bcoderSend\s*\(|\benv\.AI\b|fetchFn\)?\([^)]*XAI/;
 /** file → how it is counted: by itself ("metered(" or "hold(" in it), by the `fetchFn` its caller hands it, or as a whole call or meeting (src/plan-lines.mjs). */
 const HOOKED = {
-  "coder-model-gate.mjs": "own", "coder-local.mjs": "own", "coder-review.mjs": "own", "coder-artifact-live.mjs": "own", "coder-voice.mjs": "own", "plan-voice.mjs": "own", "plan-meter.mjs": "own",
+  "coder-model-gate.mjs": "own", "coder-local.mjs": "own", "coder-review.mjs": "own", "coder-artifact-live.mjs": "own", "coder-voice.mjs": "own", "plan-voice.mjs": "own", "mate-judge.mjs": "own", "plan-meter.mjs": "own",
   "coder-summary.mjs": "routes", "gloopy-cardscan.mjs": "routes", "coder-voice-live.mjs": "routes",
   "gloopy-phone.mjs": "lines", "gloopy-meeting.mjs": "lines", "gloopy-media.mjs": "callers",
   "coder-page.mjs": "header", // (only the page's security header: with plans off a Mate's voice goes straight there; with plans on, PW-MV)

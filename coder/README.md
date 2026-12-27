@@ -1279,7 +1279,7 @@ bank's check, a passkey, card details) is handed over whatever the page says. Th
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
-Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
+Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
 
 **Mates together, and with the person's messages** (2026-12-25).
 - **The rules** are one file, `container/mate-core.mjs`, copied to `public/mate-core.js` by `node make-mate-core.mjs` (a test compares them):
@@ -1302,9 +1302,20 @@ Mate through its desktop call `mate_media`. A video is started, then looked at e
 its folder and the Worker keeps nothing of them. Models, prices and the limits (`MADE_PER_JOB`, `MADE_PER_DAY`) are constants at the top of
 `gloopy-media.mjs`. What each cost, as the AI's answer says, is in `coder/<uid>/gloopy/made.json` and in the usage. Tests: `mate-media-1225`.
 
-**What Mate watches** (2026-12-25; `container/gloopy-watch.mjs`, `src/gloopy-watches.mjs`, `public/gloopy-watch.js`): the tool `watch`, and New on the Schedule
-page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calendar`, `github`, `linear`, `sentry`, `pagerduty`, and `app` (any reading tool of a connector, named by Mate).
-- **Looking costs no AI call.** The host's tick looks at what is due (pages every 15 minutes at least, apps every 10), compares, and starts Mate
+**The Mates' Schedule page** (2026-12-27; `public/mate-schedule.js`, `mate-schedule.css`; Coder's own Schedule page is another one): **Tasks**, a week
+with each task on the days it runs, and **Alerts**, what the Mates watch; the switch is a history entry of its own (`history.state.mts`).
+- `mateWeek` in that file works out the days, as `nextRun` in `container/gloopy-schedule.mjs` does (a test holds them together), in the task's own time
+  zone, on the person's own days. A day that is gone shows only what the log has, and what was set since `since` (when the task was made, its time changed, or it was turned on).
+- A phone, and a page under 700px wide, has a row of days and one day's list. A full day scrolls inside itself, without a bar.
+- Tests: `mate-schedule-week-1227`, `mate-schedule-page-1227`, `gloopys-page-1224` (GS5), `mate-watch-page-1225`.
+
+**What Mate watches** (2026-12-25; `container/gloopy-watch.mjs`, `src/gloopy-watches.mjs`, `src/mate-judge.mjs`, `public/gloopy-watch.js`): the tool `watch`, and Alerts on the
+Schedule page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calendar`, `github`, `linear`, `sentry`, `pagerduty`, and `app` (any reading tool of a connector, named by Mate).
+- **In the person's own words** (`when`, 2026-12-27; `page` and `app`): what New alert makes. A look fetches and compares, free; only when what is watched
+  really changed, and at the first look, one short AI call reads it and says whether that is what they asked for (`judge`), through `metered`, with no tools and the
+  text fenced as data. No: nothing is said or shown. At most `READS_PER_DAY` (20) reads an alert a day; past it the alert says so and goes on the next day. For a
+  connector, one more call picks which of its reading lists to look at (`pickList`), checked against what is allowed. The fixed kinds and exact words (`on`, `text`) work as before and are no longer offered as new.
+- **Looking costs no AI call** otherwise. The host's tick looks at what is due (pages every 15 minutes at least, apps every 10), compares, and starts Mate
   only for something new, with it as fenced data, as a webhook's call is. What is there when a watch is made counts as seen. Each is
   taken with a conditional write before it is looked at, and a GitHub delivery leaves a mark in `coder/gloopy-once/`, so nothing starts twice.
 - **Pages** are read by the Worker: https, public names only (checked again at each redirect), 2 MB, no scripts run. Clock times, "3 minutes ago" and long
@@ -1314,7 +1325,7 @@ page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calen
 - **A local Mate's** (chat `local-…`) are looked at while the desktop app is open: the page asks each minute (`look`), gets what is new, starts the job there and says so (`took`).
 - **Limits:** 8 a Mate, 5 pages in all, 30 days unless said (90 at most). Schedules: 50 a Mate, 20 runs kept of each, 20 runs an hour and 100 a
   day for everything that starts by itself (`container/gloopy-schedule.mjs`). A webhook call with the same delivery id starts nothing again.
-- Tests: `mate-watch-1225`, `mate-watch-page-1225`.
+- Tests: `mate-watch-1225`, `mate-watch-page-1225`, `mate-own-words-1227`.
 
 **Mate's effort** (`container/gloopy-effort.mjs`, 2026-12-25): each job starts on low; Mate sets it with the internal tool `effort`, and the
 app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes, or changes or closes an account. It lasts over the

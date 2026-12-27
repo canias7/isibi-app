@@ -59,6 +59,9 @@ test("D3 what it changed earlier in the same turn is seen by the next step: two 
   // Web addresses the same.
   const w = await turn(r, [[call("webhook", { action: "add", name: "Orders", task: "Read it." }), call("webhook", { action: "add", name: "Issues", task: "Read it." }), call("webhook", { action: "list" })], (a) => [call("webhook", { action: "remove", id: /- (h\w+) · Issues/.exec(a.at(-1))[1] }), call("webhook", { action: "list" })]]);
   assert.match(w[2], /Orders[^]*Issues/); assert.doesNotMatch(w[4], /Issues/); assert.deepEqual(r.bucket.read("coder/u1/gloopy/webhooks.json").map((x) => x.name), ["Orders"]);
+  // Made without being asked about, it still has its card in the chat, with its address (the key on request, never kept in the chat): the Schedule page shows neither.
+  const [hook] = r.bucket.read("coder/u1/gloopy/webhooks.json"), card = r.events(G).filter((e) => e.type === "hook" && e.id === hook.id); assert.equal(card.length, 1); assert.match(card[0].url, new RegExp(hook.id)); assert.equal("key" in card[0], false);
+  const key = await r.json("projects/" + G + "/webhooks", { method: "POST", body: { reveal: hook.id } }); assert.ok(key.key.length > 20);
 }));
 
 test("D4 thirty paused in one message are all paused", () => with_(async (r) => {
