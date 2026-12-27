@@ -184,20 +184,37 @@ test("M10 (2026-12-25) the Apple check switches notifications on for the app ID 
 const PT = () => read("ios/App/App/PhoneTools.swift"), DROID = () => read("android/app/src/main/java/dev/gofarther/app/PhoneToolsPlugin.java");
 test("M11 (2026-12-25) Mate's phone tools: both apps do each thing the page may ask, say why with the page's words, and are switched on in the app", async () => {
   const { phoneAsk, PHONE_CODES } = await import("../../container/gloopy-phonetools.mjs"), S = "2026-12-27T09:00";
-  const acts = [["phone_calendar", "see"], ["phone_calendar", "add"], ["phone_calendar", "change"], ["phone_calendar", "delete"], ["phone_contacts", ""], ["phone_location", ""], ["phone_alarm", "alarm"], ["phone_alarm", "timer"], ["phone_open", "map"], ["phone_open", "call"], ["phone_open", "message"]];
+  const acts = [["phone_calendar", "see"], ["phone_calendar", "add"], ["phone_calendar", "change"], ["phone_calendar", "delete"], ["phone_contacts", ""], ["phone_contacts", "add"], ["phone_contacts", "change"], ["phone_contacts", "delete"], ["phone_location", ""], ["phone_alarm", "alarm"], ["phone_alarm", "timer"], ["phone_open", "map"], ["phone_open", "call"], ["phone_open", "message"]];
   const only = [["phone_reminders", "see"], ["phone_reminders", "add"], ["phone_reminders", "change"], ["phone_reminders", "delete"], ["phone_alarm", "list"], ["phone_alarm", "cancel"]]; // (an Android keeps no reminders, and its Clock app says nothing back)
-  const act = ([t, op]) => { const r = phoneAsk(t, { op, id: "1", title: "a", query: "a", name: "a", start: S, at: S, minutes: 5, place: "a", to: t === "phone_open" ? "+15550100" : "", text: "a" }); assert.ok(r.act, t + op + r.error); return r.act; };
+  const act = ([t, op]) => { const r = phoneAsk(t, { op, id: "1", title: "a", query: "a", name: "a", who: "b", start: S, at: S, minutes: 5, place: "a", to: t === "phone_open" ? "+15550100" : "", text: "a" }); assert.ok(r.act, t + op + r.error); return r.act; };
   for (const a of [...acts, ...only]) assert.ok(PT().includes('"' + act(a) + '"'), "iPhone: " + act(a)); for (const a of acts) assert.ok(DROID().includes('case "' + act(a) + '"'), "Android: " + act(a));
   const page = readFileSync(new URL("../../public/phone-tools.js", import.meta.url), "utf8"), why = page.match(/return \[('denied'[^\]]+)\]/)[1];
   for (const c of [...PT().matchAll(/Why\("([a-z0-9]+)"\)/g), ...DROID().matchAll(/new Why\("([a-z0-9]+)"\)/g)].map((m) => m[1])) { assert.ok(PHONE_CODES.includes(c), c); assert.ok(c === "failed" || why.includes("'" + c + "'"), "the page passes on " + c); }
   assert.match(read("android/app/src/main/java/dev/gofarther/app/MainActivity.java"), /registerPlugin\(PhoneToolsPlugin\.class\)/); assert.match(PT(), /registerPluginInstance\(PhoneTools\(\)\)/); assert.match(read("ios/App/App/SceneDelegate.swift"), /rootViewController = MainViewController\(\)/);
 });
 
+test("M11b (2026-12-27) contacts added, changed and deleted: both apps say they can, check the person first, one at a time, and write all or nothing", async () => {
+  const { PHONE_NEWER } = await import("../../container/gloopy-phonetools.mjs"), swift = PT(), java = DROID(), part = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i + 1); assert.ok(i >= 0 && j > i, from); return s.slice(i, j); };
+  const quoted = (s) => [...s.matchAll(/"([a-z.]+)"/g)].map((m) => m[1]), page = readFileSync(new URL("../../public/phone-tools.js", import.meta.url), "utf8");
+  // The three lists of what is newer are one list, and each app tells it with its state.
+  assert.deepEqual(quoted(swift.match(/static let newer = \[[^\]]+\]/)[0]), [...PHONE_NEWER]); assert.deepEqual(quoted(java.match(/String\[\] NEWER = \{[^}]+\}/)[0]), [...PHONE_NEWER]); assert.deepEqual([...page.match(/const NEWER = \[[^\]]+\]/)[0].matchAll(/'([a-z.]+)'/g)].map((m) => m[1]), [...PHONE_NEWER]);
+  assert.match(part(swift, "@objc func state(", "@objc func allow("), /"acts": acts/); assert.match(part(java, "public void state(", "public void allow("), /r\.put\("acts", acts\)/);
+  // A change and a delete start with the person as an earlier look gave them; an add with whether they are there.
+  for (const f of ["func changePerson", "func deletePerson"]) assert.match(part(swift, f, "\n    }\n"), /^[^\n]*\n        let m = try person\(a\)\n/, f); for (const f of ["JSObject changePerson", "JSObject deletePerson"]) assert.match(part(java, f, "\n    }\n"), /String id = same\(to, a\);/, f);
+  assert.match(part(swift, "func person(", "\n    }\n"), /idOf\(c\) == id\[0\][\s\S]*"who"[\s\S]*Why\("changed"\)/); assert.match(part(java, "String same(ContentResolver", "\n    }\n"), /given\.equals\(now\.getString\("id"\)\)[\s\S]*"who"[\s\S]*Why\("changed"\)/);
+  assert.ok(part(swift, "func addPerson", "\n    }\n").indexOf('"double": true') < part(swift, "func addPerson", "\n    }\n").indexOf(".add(m,")); assert.ok(part(java, "JSObject addPerson", "\n    }\n").indexOf('"double", true') < part(java, "JSObject addPerson", "\n    }\n").indexOf("applyBatch"));
+  assert.equal((swift.match(/\$0\.delete\(m\)/g) || []).length, 1); assert.equal((java.match(/Contacts\.CONTENT_URI, Long\.parseLong\(id\)\), null, null\) < 1/g) || []).length, 1, "one person, by id"); assert.equal((java.match(/applyBatch\(/g) || []).length, 2, "each write in one go");
+  // Limited access is said; Android asks to write only when a contact is first written, and looks for a place that may be written in.
+  assert.match(swift, /private var limited: Bool[^\n]*rawValue == 4/); assert.match(part(swift, "func addPerson", "\n    }\n"), /"some": limited/); assert.match(java, /alias = "contacts", strings = \{ Manifest\.permission\.READ_CONTACTS \}/); assert.match(java, /alias = "contactsWrite", strings = \{ Manifest\.permission\.READ_CONTACTS, Manifest\.permission\.WRITE_CONTACTS \}/);
+  assert.match(part(java, "public void allow(", "public void openSettings("), /needs\(call\.getString\("thing", ""\), call\.getString\("act", ""\)\)[\s\S]*needs\(/); assert.match(java, /RAW_CONTACT_IS_READ_ONLY/);
+  assert.match(read("ios/App/App/Info.plist"), /contacts and adds, changes or deletes one only when you ask/); assert.match(read("store/galaxy-store.md"), /only the person looked up, added, changed or deleted/);
+});
+
 test("M12 (2026-12-25) what the phone asks and the stores read: a plain reason for each thing on the iPhone, only the permissions used on Android, and nothing that calls, texts or follows by itself", () => {
   const plist = read("ios/App/App/Info.plist"), droid = read("android/app/src/main/AndroidManifest.xml"), priv = read("ios/App/App/PrivacyInfo.xcprivacy");
   for (const k of ["NSCalendarsFullAccess", "NSCalendars", "NSRemindersFullAccess", "NSReminders", "NSContacts", "NSLocationWhenInUse", "NSAlarmKit"]) assert.match(plist, new RegExp("<key>" + k + "UsageDescription</key>\\s*<string>Go Farther [^<]*only when[^<]{10,}</string>"), k);
   assert.doesNotMatch(plist, /NSLocationAlways|UIBackgroundModes[\s\S]*location/);
-  assert.deepEqual([...droid.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1].split(".").pop()).sort(), ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "INTERNET", "MODIFY_AUDIO_SETTINGS", "READ_CALENDAR", "READ_CONTACTS", "RECORD_AUDIO", "SET_ALARM", "WRITE_CALENDAR"], "a new one is a new question at the store");
+  assert.deepEqual([...droid.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1].split(".").pop()).sort(), ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "INTERNET", "MODIFY_AUDIO_SETTINGS", "READ_CALENDAR", "READ_CONTACTS", "RECORD_AUDIO", "SET_ALARM", "WRITE_CALENDAR", "WRITE_CONTACTS"], "a new one is a new question at the store");
   assert.doesNotMatch(DROID(), /ACTION_CALL\b(?!, which)|SmsManager/); assert.match(DROID(), /ACTION_DIAL/); assert.match(PT(), /MFMessageComposeViewController/);
   for (const c of ["Contacts", "PreciseLocation", "CoarseLocation", "PhotosorVideos", "OtherUserContent"]) assert.match(priv, new RegExp("NSPrivacyCollectedDataType" + c + "<")); assert.match(priv, /CategoryUserDefaults[\s\S]*CA92\.1/); assert.doesNotMatch(priv, /Tracking<\/key>\s*<true/);
 });

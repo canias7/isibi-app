@@ -1,6 +1,7 @@
 import Capacitor
 import Contacts
 import CoreLocation
+import CryptoKit
 import EventKit
 import MessageUI
 import UIKit
@@ -95,7 +96,9 @@ class PhoneTools: CAPPlugin, CAPBridgedPlugin {
             var things: [String: String] = [:]
             for t in ["calendar", "contacts", "reminders", "alarm", "location", "photo", "open"] { things[t] = self.state(of: t) }
             let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-            call.resolve(["name": UIDevice.current.model, "app": app, "things": things])
+            // (The iPhone asks once for looking and writing.)
+            let acts = Dictionary(uniqueKeysWithValues: Self.newer.map { ($0, things["contacts"] ?? "no") })
+            call.resolve(["name": UIDevice.current.model, "app": app, "things": things, "acts": acts])
         }
     }
 
@@ -173,6 +176,9 @@ class PhoneTools: CAPPlugin, CAPBridgedPlugin {
             case "reminders.change": call.resolve(try changeReminder(a))
             case "reminders.delete": call.resolve(try deleteReminder(a))
             case "contacts.find": call.resolve(try people(a))
+            case "contacts.add": call.resolve(try addPerson(a))
+            case "contacts.change": call.resolve(try changePerson(a))
+            case "contacts.delete": call.resolve(try deletePerson(a))
             case "location.now":
                 DispatchQueue.main.async {
                     self.place.now { r in
@@ -342,36 +348,183 @@ class PhoneTools: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: Contacts
 
+    /// What came after the first phone apps with these tools: the page asks for these only when the app says it knows them (state).
+    static let newer = ["contacts.add", "contacts.change", "contacts.delete"]
+
+    /// Everything a Mate sees or changes of a person. (Only what was fetched may be changed.)
+    private var parts: [CNKeyDescriptor] {
+        let keys = [
+            CNContactTypeKey, CNContactNamePrefixKey, CNContactGivenNameKey, CNContactMiddleNameKey, CNContactFamilyNameKey, CNContactNameSuffixKey,
+            CNContactOrganizationNameKey, CNContactPhoneNumbersKey, CNContactEmailAddressesKey
+        ]
+        return [CNContactFormatter.descriptorForRequiredKeys(for: .fullName)] + keys.map { $0 as CNKeyDescriptor }
+    }
+
+    /// Only the people the owner chose (iOS 18 and newer): the others can't be seen, found or checked against.
+    private var limited: Bool { CNContactStore.authorizationStatus(for: .contacts).rawValue == 4 }
+
+    /// A person's name; without one, the company, a number or an address, so that they can be told apart.
+    private static func called(_ c: CNContact) -> String {
+        let name = (CNContactFormatter.string(from: c, style: .fullName) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { return name }
+        if !c.organizationName.isEmpty { return c.organizationName }
+        guard c.isKeyAvailable(CNContactPhoneNumbersKey), c.isKeyAvailable(CNContactEmailAddressesKey) else { return "" }
+        return c.phoneNumbers.first?.value.stringValue ?? c.emailAddresses.first.map { $0.value as String } ?? ""
+    }
+
+    /// An id with a mark of how the person was when they were looked at: a later change of anything a Mate saw gives another mark.
+    private static func idOf(_ c: CNContact) -> String {
+        let all = [called(c), c.organizationName, "phones"] + c.phoneNumbers.map { $0.value.stringValue } + ["emails"] + c.emailAddresses.map { $0.value as String }
+        let mark = SHA256.hash(data: Data(all.joined(separator: "\n").utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        return mark + "~" + c.identifier
+    }
+
+    private static func shown(_ c: CNContact) -> [String: Any] {
+        [
+            "id": idOf(c), "name": called(c), "company": c.organizationName,
+            "phones": c.phoneNumbers.map { $0.value.stringValue }, "emails": c.emailAddresses.map { $0.value as String }
+        ]
+    }
+
+    /// The same words, whatever their spaces, signs and capitals (the page cleans what it passes on).
+    private static func same(_ x: String, _ y: String) -> Bool {
+        let l = { (s: String) -> String in String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+        return l(x).isEmpty && l(y).isEmpty ? x.trimmingCharacters(in: .whitespacesAndNewlines) == y.trimmingCharacters(in: .whitespacesAndNewlines) : l(x) == l(y)
+    }
+
+    private static func sameNumber(_ x: String, _ y: String) -> Bool {
+        let l = { (s: String) -> String in String(s.filter { $0.isNumber || "+*#,;".contains($0) }) }
+        return l(x).isEmpty ? same(x, y) : l(x) == l(y)
+    }
+
     private func people(_ a: Args) throws -> [String: Any] {
         let all = a.yes("all")
-        let name = CNContactFormatter.descriptorForRequiredKeys(for: .fullName)
-        // (The whole list is names only.)
-        let keys: [CNKeyDescriptor] = all ? [name] : [name, CNContactOrganizationNameKey as CNKeyDescriptor, CNContactPhoneNumbersKey as CNKeyDescriptor, CNContactEmailAddressesKey as CNKeyDescriptor]
         var found: [CNContact] = []
         let most = all ? 300 : 25
         if all {
-            let ask = CNContactFetchRequest(keysToFetch: keys)
+            // (The whole list is names only.)
+            let ask = CNContactFetchRequest(keysToFetch: [CNContactFormatter.descriptorForRequiredKeys(for: .fullName), CNContactOrganizationNameKey as CNKeyDescriptor])
             ask.sortOrder = .userDefault
             try contacts.enumerateContacts(with: ask) { c, stop in
                 found.append(c)
                 if found.count > most { stop.pointee = true }
             }
         } else {
-            found = try contacts.unifiedContacts(matching: CNContact.predicateForContacts(matchingName: a.text("name") ?? ""), keysToFetch: keys)
+            found = try contacts.unifiedContacts(matching: CNContact.predicateForContacts(matchingName: a.text("name") ?? ""), keysToFetch: parts)
         }
         return [
-            "people": found.prefix(most).map { c -> [String: Any] in
-                var p: [String: Any] = ["name": CNContactFormatter.string(from: c, style: .fullName) ?? ""]
-                if !all {
-                    p["company"] = c.organizationName
-                    p["phones"] = c.phoneNumbers.map { $0.value.stringValue }
-                    p["emails"] = c.emailAddresses.map { $0.value as String }
-                }
-                return p
-            },
+            "people": found.prefix(most).map { c -> [String: Any] in all ? ["name": Self.called(c)] : Self.shown(c) },
             "more": found.count > most,
-            "some": CNContactStore.authorizationStatus(for: .contacts).rawValue == 4
+            "some": limited
         ]
+    }
+
+    /// One save, with the iPhone's reason when it refuses.
+    private func save(_ fill: (CNSaveRequest) -> Void) throws {
+        let r = CNSaveRequest()
+        fill(r)
+        do {
+            try contacts.execute(r)
+        } catch let e as CNError {
+            switch e.code {
+            case .recordDoesNotExist: throw Why("gone")
+            case .authorizationDenied: throw Why("denied")
+            case .recordNotWritable, .policyViolation, .noAccessableWritableContainers: throw Why("fixed")
+            default: throw Why("failed")
+            }
+        }
+    }
+
+    private func name(_ m: CNMutableContact, _ name: String) {
+        let p = PersonNameComponentsFormatter().personNameComponents(from: name)
+        m.contactType = .person
+        m.namePrefix = p?.namePrefix ?? ""
+        m.givenName = p?.givenName ?? ""
+        m.middleName = p?.middleName ?? ""
+        m.familyName = p?.familyName ?? ""
+        m.nameSuffix = p?.nameSuffix ?? ""
+        // (The iPhone's own reading leaves out what it doesn't know, such as words in brackets: then the name is kept whole.)
+        if !Self.same(CNContactFormatter.string(from: m, style: .fullName) ?? "", name) {
+            m.namePrefix = ""
+            m.givenName = name
+            m.middleName = ""
+            m.familyName = ""
+            m.nameSuffix = ""
+        }
+    }
+
+    private func addPerson(_ a: Args) throws -> [String: Any] {
+        guard let called = a.text("name"), !called.isEmpty else { throw Why("failed") }
+        let phones = a.texts("phones")
+        if !a.yes("anyway") {
+            var there = try contacts.unifiedContacts(matching: CNContact.predicateForContacts(matchingName: called), keysToFetch: parts).filter { Self.same(Self.called($0), called) }
+            for p in phones {
+                let more = try contacts.unifiedContacts(matching: CNContact.predicateForContacts(matching: CNPhoneNumber(stringValue: p)), keysToFetch: parts)
+                let known = Set(there.map { $0.identifier })
+                there.append(contentsOf: more.filter { !known.contains($0.identifier) })
+            }
+            if !there.isEmpty { return ["double": true, "people": there.prefix(10).map { Self.shown($0) }] }
+        }
+        let m = CNMutableContact()
+        name(m, called)
+        m.organizationName = a.text("company") ?? ""
+        // (What kind of number it is was not said, so nothing is claimed.)
+        m.phoneNumbers = phones.map { CNLabeledValue(label: CNLabelOther, value: CNPhoneNumber(stringValue: $0)) }
+        m.emailAddresses = a.texts("emails").map { CNLabeledValue(label: CNLabelOther, value: $0 as NSString) }
+        try save { $0.add(m, toContainerWithIdentifier: nil) }
+        // (An app that sees only some people always sees the ones it added.)
+        let now = try? contacts.unifiedContact(withIdentifier: m.identifier, keysToFetch: parts)
+        return ["id": now.map { Self.idOf($0) } ?? "", "some": limited]
+    }
+
+    /// The person an earlier look gave, still as they were then: else nothing is written.
+    private func person(_ a: Args) throws -> CNMutableContact {
+        let id = (a.text("id") ?? "").split(separator: "~", maxSplits: 1).map(String.init)
+        guard id.count == 2 else { throw Why("gone") }
+        let c: CNContact
+        do {
+            c = try contacts.unifiedContact(withIdentifier: id[1], keysToFetch: parts)
+        } catch let e as CNError where e.code == .recordDoesNotExist {
+            throw Why("gone")
+        }
+        guard Self.idOf(c) == id[0] + "~" + c.identifier, Self.same(Self.called(c), a.text("who") ?? ""), let m = c.mutableCopy() as? CNMutableContact else { throw Why("changed") }
+        return m
+    }
+
+    private func changePerson(_ a: Args) throws -> [String: Any] {
+        let m = try person(a)
+        if let n = a.text("name"), !n.isEmpty { name(m, n) }
+        if let c = a.text("company") {
+            guard Self.same(m.organizationName, a.text("company_was") ?? "") else { throw Why("changed") }
+            m.organizationName = c
+        }
+        m.phoneNumbers = try swap(m.phoneNumbers, a.text("phone"), a.text("phone_was"), { Self.sameNumber($0.stringValue, $1) }, { CNPhoneNumber(stringValue: $0) })
+        m.emailAddresses = try swap(m.emailAddresses, a.text("email"), a.text("email_was"), { ($0 as String).caseInsensitiveCompare($1) == .orderedSame }, { $0 as NSString })
+        try save { $0.update(m) }
+        let now = try? contacts.unifiedContact(withIdentifier: m.identifier, keysToFetch: parts)
+        return ["id": now.map { Self.idOf($0) } ?? ""]
+    }
+
+    /// A list of numbers or addresses with one of them changed, taken off (`was` alone) or added (`now` alone). The others stay as they are.
+    private func swap<T: NSCopying & NSSecureCoding>(_ list: [CNLabeledValue<T>], _ now: String?, _ was: String?, _ same: (T, String) -> Bool, _ make: (String) -> T) throws -> [CNLabeledValue<T>] {
+        guard now != nil || was != nil else { return list }
+        var l = list
+        guard let w = was else {
+            if let n = now {
+                if l.contains(where: { same($0.value, n) }) { throw Why("same") }
+                l.append(CNLabeledValue(label: CNLabelOther, value: make(n)))
+            }
+            return l
+        }
+        guard let i = l.firstIndex(where: { same($0.value, w) }) else { throw Why("changed") }
+        if let n = now { l[i] = l[i].settingValue(make(n)) } else { l.remove(at: i) }
+        return l
+    }
+
+    private func deletePerson(_ a: Args) throws -> [String: Any] {
+        let m = try person(a)
+        try save { $0.delete(m) }
+        return [:]
     }
 
     // MARK: A map, a call or a message, ready — the person presses the last button
@@ -463,6 +616,7 @@ struct Args {
     init(_ o: [String: Any]) { of = o }
     func has(_ k: String) -> Bool { of[k] != nil && !(of[k] is NSNull) }
     func text(_ k: String) -> String? { of[k] as? String }
+    func texts(_ k: String) -> [String] { (of[k] as? [Any] ?? []).compactMap { $0 as? String } }
     func yes(_ k: String) -> Bool { of[k] as? Bool ?? false }
     func number(_ k: String) -> Double? { (of[k] as? NSNumber)?.doubleValue }
     func time(_ k: String) throws -> Moment? {

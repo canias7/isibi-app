@@ -19,7 +19,7 @@
 	<key>NSRemindersUsageDescription</key>
 	<string>Go Farther looks at your reminders and adds, changes or deletes them only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Go Farther looks up a person’s number or email in your contacts only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
+	<string>Go Farther looks up people in your contacts and adds, changes or deletes one only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Go Farther checks where you are once, only when something you asked your Mate for needs it. What it finds goes into that chat and to the outside AI service that answers there.</string>
 	<key>NSAlarmKitUsageDescription</key>

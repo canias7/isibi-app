@@ -52,7 +52,7 @@ and the plugin `PhoneTools` in each app does the one thing it is given.
 | Thing | iPhone | Android |
 |---|---|---|
 | Calendar | see, add, change, delete | the same |
-| Contacts | find a person | the same |
+| Contacts | find, add, change, delete one person; with limited access, only the people the owner shared and the ones added here | the same; written to the account the person is in |
 | Reminders | see, add, change, delete | none on Android: an event with an alert instead |
 | Alarms, timers | iOS 26 and newer (AlarmKit); lists and cancels its own | handed to the Clock app, which says nothing back; 24 hours ahead at most |
 | Location | once | the same |
@@ -71,6 +71,12 @@ The rules it keeps:
   in Mate's Settings, has a switch for each.
 - An event that repeats or has guests is never changed: that would reach other
   people. Nobody is invited, called or texted by the app.
+- A contact is changed or deleted one at a time, by the id a look gave, and only
+  if the person is still as they were then. A new one who is there already (the
+  same name or number) is said, not added.
+- What came after 1.2.0's first builds (adding, changing and deleting contacts)
+  is asked only of an app that says it can (`acts`, in the plugin's `state`). An
+  older one is told apart before anything is sent to it.
 - What another app gives is only put in the message box. Only a question from
   the person's own Siri or Shortcuts is sent by itself.
 - No packages were added: the calendar and contacts packages for Capacitor 8
@@ -211,7 +217,7 @@ Still needed:
 For the phone tools (from 1.2), the reasons the iPhone shows are in
 `ios/App/App/Info.plist`: calendar, reminders, contacts, location while in use
 and alarms. Android's permissions are in `AndroidManifest.xml`: `READ_CALENDAR`,
-`WRITE_CALENDAR`, `READ_CONTACTS`, `ACCESS_COARSE_LOCATION`,
+`WRITE_CALENDAR`, `READ_CONTACTS`, `WRITE_CONTACTS`, `ACCESS_COARSE_LOCATION`,
 `ACCESS_FINE_LOCATION`, `SET_ALARM`. In the stores' forms:
 
 - **App Store, App Privacy:** Contacts, Precise Location, Coarse Location,

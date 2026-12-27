@@ -4060,6 +4060,12 @@ Used when the person has the phone app; the whole picture, by phone, is in
 5. Not reached: a card waits an hour on the phone, and how it went comes to that
    Mate as a message.
 
+A new act on a thing the app has already (such as `contacts.add`, 2026-12-27) goes in
+`PHONE_NEWER` and in the plugin's `state` (`acts`): a phone that doesn't say it can is
+answered `old` ("needs the newest phone app") before anything is sent to it. A contact's
+id carries a mark of how the person was, so a change or a delete after someone else's
+change is refused (`changed`).
+
 Tests: `test/mate-phone-1225.test.mjs`, `test/mate-phone-page-1225.test.mjs`,
 `mobile/test/app.test.mjs`.
 

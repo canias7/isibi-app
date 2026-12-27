@@ -2,11 +2,14 @@ package dev.gofarther.app;
 
 import android.Manifest;
 import android.content.ActivityNotFoundException;
+import android.content.ContentProviderOperation;
+import android.content.ContentProviderResult;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.OperationApplicationException;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.location.Location;
@@ -17,6 +20,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.RemoteException;
 import android.provider.AlarmClock;
 import android.provider.CalendarContract;
 import android.provider.ContactsContract;
@@ -38,15 +42,21 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -62,6 +72,8 @@ import org.json.JSONException;
     permissions = {
         @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR }),
         @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
+        // (Asked only when a contact is first added, changed or deleted.)
+        @Permission(alias = "contactsWrite", strings = { Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS }),
         @Permission(alias = "location", strings = { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION })
     }
 )
@@ -95,6 +107,9 @@ public class PhoneToolsPlugin extends Plugin {
             case "contacts":
                 if (granted(Manifest.permission.READ_CONTACTS)) return "on";
                 break;
+            case "contactsWrite":
+                if (granted(Manifest.permission.READ_CONTACTS) && granted(Manifest.permission.WRITE_CONTACTS)) return "on";
+                break;
             case "location":
                 // (The person may give only the rough place: that is enough.)
                 if (granted(Manifest.permission.ACCESS_COARSE_LOCATION)) return "on";
@@ -108,6 +123,15 @@ public class PhoneToolsPlugin extends Plugin {
                 return "no"; // (Android has no reminders of its own.)
         }
         return getPermissionState(thing) == PermissionState.DENIED ? "denied" : "ask";
+    }
+
+    /** What came after the first phone apps with these tools: the page asks for these only when the app says it knows them (state). */
+    private static final String[] NEWER = { "contacts.add", "contacts.change", "contacts.delete" };
+
+    /** What an act needs of the phone: its thing, or for writing in the contacts more than looking. */
+    private static String needs(String thing, String act) {
+        for (String x : NEWER) if (x.equals(act)) return "contactsWrite";
+        return thing;
     }
 
     @PluginMethod
@@ -124,12 +148,15 @@ public class PhoneToolsPlugin extends Plugin {
             r.put("app", "");
         }
         r.put("things", things);
+        JSObject acts = new JSObject();
+        for (String x : NEWER) acts.put(x, stateOf(needs("contacts", x)));
+        r.put("acts", acts);
         call.resolve(r);
     }
 
     @PluginMethod
     public void allow(PluginCall call) {
-        String thing = call.getString("thing", "");
+        String thing = needs(call.getString("thing", ""), call.getString("act", ""));
         if ("ask".equals(stateOf(thing))) requestPermissionForAlias(thing, call, "answered");
         else answered(call);
     }
@@ -138,7 +165,7 @@ public class PhoneToolsPlugin extends Plugin {
     private void answered(PluginCall call) {
         if (call == null) return;
         JSObject r = new JSObject();
-        String s = stateOf(call.getString("thing", ""));
+        String s = stateOf(needs(call.getString("thing", ""), call.getString("act", "")));
         r.put("state", "ask".equals(s) ? "denied" : s);
         call.resolve(r);
     }
@@ -158,6 +185,7 @@ public class PhoneToolsPlugin extends Plugin {
         String act = call.getString("act", "");
         JSObject a = call.getObject("args", new JSObject());
         String thing = act.contains(".") ? act.substring(0, act.indexOf('.')) : act;
+        thing = needs(thing, act);
         if (!"on".equals(stateOf(thing))) {
             call.reject("denied", "no".equals(stateOf(thing)) ? "no" : "denied");
             return;
@@ -178,6 +206,15 @@ public class PhoneToolsPlugin extends Plugin {
                     break;
                 case "contacts.find":
                     call.resolve(people(a));
+                    break;
+                case "contacts.add":
+                    call.resolve(addPerson(a));
+                    break;
+                case "contacts.change":
+                    call.resolve(changePerson(a));
+                    break;
+                case "contacts.delete":
+                    call.resolve(deletePerson(a));
                     break;
                 case "alarm.alarm":
                 case "alarm.timer":
@@ -427,6 +464,12 @@ public class PhoneToolsPlugin extends Plugin {
 
     // ── CONTACTS ──
 
+    private static final Uri DATA = ContactsContract.Data.CONTENT_URI;
+    private static final String PHONE = ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE;
+    private static final String EMAIL = ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE;
+    private static final String NAME = ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE;
+    private static final String COMPANY = ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE;
+
     private JSObject people(JSObject a) {
         boolean all = a.optBoolean("all", false);
         int most = all ? 300 : 25;
@@ -460,22 +503,299 @@ public class PhoneToolsPlugin extends Plugin {
         return r;
     }
 
+    /** The company, numbers and addresses of a person, and their id with a mark of all of it. */
     private void details(ContentResolver from, String id, JSObject p) {
         JSArray phones = new JSArray();
         JSArray emails = new JSArray();
+        String company = "";
         String[] want = { ContactsContract.Data.MIMETYPE, ContactsContract.Data.DATA1 };
-        try (Cursor c = from.query(ContactsContract.Data.CONTENT_URI, want, ContactsContract.Data.CONTACT_ID + "=?", new String[] { id }, null)) {
+        try (Cursor c = from.query(DATA, want, ContactsContract.Data.CONTACT_ID + "=?", new String[] { id }, ContactsContract.Data._ID + " ASC")) {
             while (c != null && c.moveToNext()) {
                 String kind = c.getString(0);
                 String value = c.getString(1);
-                if (value == null) continue;
-                if (ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE.equals(kind)) phones.put(value);
-                else if (ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE.equals(kind)) emails.put(value);
-                else if (ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE.equals(kind)) p.put("company", value);
+                if (value == null || value.isEmpty()) continue;
+                if (PHONE.equals(kind)) phones.put(value);
+                else if (EMAIL.equals(kind)) emails.put(value);
+                else if (COMPANY.equals(kind) && company.isEmpty()) company = value;
             }
         }
+        if (!company.isEmpty()) p.put("company", company);
         p.put("phones", phones);
         p.put("emails", emails);
+        p.put("id", mark(p.getString("name", "") + "\n" + company + "\n" + phones + "\n" + emails) + "~" + id);
+    }
+
+    /** How a person was when they were looked at, in a few letters: a later change of anything a Mate saw gives others. */
+    private static String mark(String all) {
+        try {
+            byte[] h = MessageDigest.getInstance("SHA-256").digest(all.getBytes(StandardCharsets.UTF_8));
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < 6; i++) s.append(String.format(Locale.ROOT, "%02x", h[i]));
+            return s.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // (Every Android has it.)
+        }
+    }
+
+    /** The same words, whatever their spaces, signs and capitals (the page cleans what it passes on). */
+    private static boolean same(String x, String y) {
+        String a = x.replaceAll("[^\\p{L}\\p{N}]+", "").toLowerCase(Locale.ROOT);
+        String b = y.replaceAll("[^\\p{L}\\p{N}]+", "").toLowerCase(Locale.ROOT);
+        return a.isEmpty() && b.isEmpty() ? x.trim().equals(y.trim()) : a.equals(b);
+    }
+
+    private static boolean sameNumber(String x, String y) {
+        String a = x.replaceAll("[^\\p{N}+*#,;]+", "");
+        return a.isEmpty() ? same(x, y) : a.equals(y.replaceAll("[^\\p{N}+*#,;]+", ""));
+    }
+
+    /** One person as they are now, or null: { name, company, phones, emails, id }. */
+    private JSObject person(ContentResolver from, String id) {
+        String[] want = { ContactsContract.Contacts.DISPLAY_NAME_PRIMARY };
+        try (Cursor c = from.query(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, Long.parseLong(id)), want, null, null, null)) {
+            if (c == null || !c.moveToFirst()) return null;
+            JSObject p = new JSObject();
+            p.put("name", c.getString(0));
+            details(from, id, p);
+            return p;
+        }
+    }
+
+    /** The person an earlier look gave, still as they were then: else nothing is written. → their id on this phone */
+    private String same(ContentResolver from, JSObject a) throws Why {
+        String given = a.getString("id", "");
+        if (!given.matches("[0-9a-f]{12}~\\d{1,18}")) throw new Why("gone");
+        String id = given.substring(13);
+        JSObject now = person(from, id);
+        if (now == null) throw new Why("gone");
+        if (!given.equals(now.getString("id")) || !same(now.getString("name", ""), a.getString("who", ""))) throw new Why("changed");
+        if (a.has("company") && !same(now.getString("company", ""), a.getString("company_was", ""))) throw new Why("changed");
+        return id;
+    }
+
+    private static List<String> texts(JSObject a, String key) {
+        List<String> l = new ArrayList<>();
+        JSONArray from = a.optJSONArray(key);
+        for (int i = 0; from != null && i < from.length(); i++) if (!from.optString(i).isEmpty()) l.add(from.optString(i));
+        return l;
+    }
+
+    /** The people with this very name, or with one of these numbers. */
+    private JSArray alike(ContentResolver from, String name, List<String> phones) {
+        Set<String> ids = new LinkedHashSet<>();
+        String[] want = { ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY };
+        try (Cursor c = from.query(Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_FILTER_URI, Uri.encode(name)), want, null, null, null)) {
+            while (c != null && c.moveToNext()) if (c.getString(1) != null && same(c.getString(1), name)) ids.add(c.getString(0));
+        }
+        // (By the phone's own way to tell who calls: with or without the country's number.)
+        String[] whose = { ContactsContract.PhoneLookup.CONTACT_ID };
+        for (String p : phones) {
+            try (Cursor c = from.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(p)), whose, null, null, null)) {
+                while (c != null && c.moveToNext()) ids.add(c.getString(0));
+            }
+        }
+        JSArray l = new JSArray();
+        for (String id : ids) {
+            JSObject p = l.length() < 10 ? person(from, id) : null;
+            if (p != null) l.put(p);
+        }
+        return l;
+    }
+
+    /**
+     * The account a new person goes in, or null for the phone's own choice. From Android 16 on the phone has a default account, used when
+     * none is named. Before, one named nowhere would stay on this phone only: then it is the account most of the person's contacts are in.
+     */
+    private String[] account(ContentResolver from) {
+        if (Build.VERSION.SDK_INT >= 36) {
+            try {
+                if (
+                    ContactsContract.RawContacts.DefaultAccount.getDefaultAccountForNewContacts(from).getState() !=
+                    ContactsContract.RawContacts.DefaultAccount.DefaultAccountAndState.DEFAULT_ACCOUNT_STATE_NOT_SET
+                ) return null;
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        // (Only the part that gives a person their name: what a chat app hangs on to them is not a place to write.)
+        Set<String> named = new HashSet<>();
+        try (Cursor c = from.query(ContactsContract.Contacts.CONTENT_URI, new String[] { ContactsContract.Contacts.NAME_RAW_CONTACT_ID }, null, null, null)) {
+            while (c != null && c.moveToNext()) named.add(c.getString(0));
+        }
+        String[] want = { ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_NAME, ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.DATA_SET };
+        String which = ContactsContract.RawContacts.DELETED + "=0 AND " + ContactsContract.RawContacts.RAW_CONTACT_IS_READ_ONLY + "=0";
+        Map<String, Integer> count = new LinkedHashMap<>();
+        Map<String, String[]> is = new LinkedHashMap<>();
+        String most = "";
+        try (Cursor c = from.query(ContactsContract.RawContacts.CONTENT_URI, want, which, null, null)) {
+            while (c != null && c.moveToNext()) {
+                if (!named.contains(c.getString(0)) || (c.getString(3) != null && !c.getString(3).isEmpty())) continue;
+                String[] one = { c.getString(1), c.getString(2) };
+                String key = one[0] + "\n" + one[1];
+                Integer n = count.get(key);
+                count.put(key, n == null ? 1 : n + 1);
+                is.put(key, one);
+                if (most.isEmpty() || count.get(key) > count.get(most)) most = key;
+            }
+        }
+        String[] best = most.isEmpty() ? null : is.get(most);
+        return best == null || best[0] == null || best[1] == null ? null : best;
+    }
+
+    private static ContentProviderOperation.Builder row(String raw, String kind) {
+        // (`raw` empty: a new person's, made just before in the same go.)
+        ContentProviderOperation.Builder b = ContentProviderOperation.newInsert(DATA).withValue(ContactsContract.Data.MIMETYPE, kind);
+        return raw.isEmpty() ? b.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0) : b.withValue(ContactsContract.Data.RAW_CONTACT_ID, Long.parseLong(raw));
+    }
+
+    /** A new number or address. (What kind it is was not said, so nothing is claimed.) */
+    private static ContentProviderOperation line(String raw, String kind, String value) {
+        int other = PHONE.equals(kind) ? ContactsContract.CommonDataKinds.Phone.TYPE_OTHER : ContactsContract.CommonDataKinds.Email.TYPE_OTHER;
+        return row(raw, kind).withValue(ContactsContract.Data.DATA1, value).withValue(ContactsContract.Data.DATA2, other).build();
+    }
+
+    private JSObject addPerson(JSObject a) throws Why, RemoteException, OperationApplicationException {
+        ContentResolver to = getContext().getContentResolver();
+        String name = a.getString("name", "");
+        if (name.isEmpty()) throw new Why("failed");
+        List<String> phones = texts(a, "phones");
+        JSObject r = new JSObject();
+        if (!a.optBoolean("anyway", false)) {
+            JSArray there = alike(to, name, phones);
+            if (there.length() > 0) {
+                r.put("double", true);
+                r.put("people", there);
+                return r;
+            }
+        }
+        ArrayList<ContentProviderOperation> all = new ArrayList<>();
+        ContentProviderOperation.Builder in = ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI);
+        String[] account = account(to);
+        if (account != null) in.withValue(ContactsContract.RawContacts.ACCOUNT_NAME, account[0]).withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, account[1]);
+        // (With nothing named, a row still needs a value to be made.)
+        else in.withValue(ContactsContract.RawContacts.STARRED, 0);
+        all.add(in.build());
+        // (Android reads the first and last name out of the whole one.)
+        all.add(row("", NAME).withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name).build());
+        for (String p : phones) all.add(line("", PHONE, p));
+        for (String e : texts(a, "emails")) all.add(line("", EMAIL, e));
+        String company = a.getString("company", "");
+        if (!company.isEmpty()) all.add(row("", COMPANY).withValue(ContactsContract.CommonDataKinds.Organization.COMPANY, company).build());
+        ContentProviderResult[] made = to.applyBatch(ContactsContract.AUTHORITY, all);
+        if (made.length == 0 || made[0].uri == null) throw new Why("failed");
+        String[] want = { ContactsContract.RawContacts.CONTACT_ID };
+        try (Cursor c = to.query(made[0].uri, want, null, null, null)) {
+            JSObject now = c != null && c.moveToFirst() && !c.isNull(0) ? person(to, c.getString(0)) : null;
+            if (now != null) r.put("id", now.getString("id"));
+        }
+        return r;
+    }
+
+    /** The parts a person is made of that may be written in, the one that gives the name first. A part is one account's. */
+    private List<String> writable(ContentResolver from, String id) {
+        String first = "";
+        String[] name = { ContactsContract.Contacts.NAME_RAW_CONTACT_ID };
+        try (Cursor c = from.query(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, Long.parseLong(id)), name, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) first = c.getString(0);
+        }
+        List<String> l = new ArrayList<>();
+        String which = ContactsContract.RawContacts.CONTACT_ID + "=? AND " + ContactsContract.RawContacts.DELETED + "=0 AND " + ContactsContract.RawContacts.RAW_CONTACT_IS_READ_ONLY + "=0";
+        String[] want = { ContactsContract.RawContacts._ID };
+        try (Cursor c = from.query(ContactsContract.RawContacts.CONTENT_URI, want, which, new String[] { id }, ContactsContract.RawContacts._ID + " ASC")) {
+            while (c != null && c.moveToNext()) {
+                if (first.equals(c.getString(0))) l.add(0, first);
+                else l.add(c.getString(0));
+            }
+        }
+        return l;
+    }
+
+    /** The rows of one kind a person has: { id, its part, value }. */
+    private List<String[]> rows(ContentResolver from, String id, String kind) {
+        List<String[]> l = new ArrayList<>();
+        String[] want = { ContactsContract.Data._ID, ContactsContract.Data.RAW_CONTACT_ID, ContactsContract.Data.DATA1 };
+        String which = ContactsContract.Data.CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?";
+        try (Cursor c = from.query(DATA, want, which, new String[] { id, kind }, ContactsContract.Data._ID + " ASC")) {
+            while (c != null && c.moveToNext()) l.add(new String[] { c.getString(0), c.getString(1), c.getString(2) == null ? "" : c.getString(2) });
+        }
+        return l;
+    }
+
+    private static Uri rowAt(String id) {
+        return ContentUris.withAppendedId(DATA, Long.parseLong(id));
+    }
+
+    /** One number or address changed, taken off (`was` alone) or added (`now` alone). The others stay as they are. */
+    private void swap(ArrayList<ContentProviderOperation> all, List<String[]> rows, List<String> parts, String kind, String now, String was) throws Why {
+        if (now.isEmpty() && was.isEmpty()) return;
+        boolean phone = PHONE.equals(kind);
+        boolean there = false;
+        int done = 0;
+        for (String[] x : rows) {
+            if (was.isEmpty()) {
+                if (phone ? sameNumber(x[2], now) : x[2].trim().equalsIgnoreCase(now)) throw new Why("same");
+                continue;
+            }
+            if (!(phone ? sameNumber(x[2], was) : x[2].trim().equalsIgnoreCase(was))) continue;
+            there = true;
+            if (!parts.contains(x[1])) continue;
+            // (The same number may stand in two accounts: in each that may be written in.)
+            if (now.isEmpty()) all.add(ContentProviderOperation.newDelete(rowAt(x[0])).withExpectedCount(1).build());
+            else all.add(ContentProviderOperation.newUpdate(rowAt(x[0])).withValue(ContactsContract.Data.DATA1, now).withExpectedCount(1).build());
+            done++;
+        }
+        if (was.isEmpty()) {
+            all.add(line(parts.get(0), kind, now));
+            return;
+        }
+        if (!there) throw new Why("changed");
+        if (done == 0) throw new Why("fixed");
+    }
+
+    private JSObject changePerson(JSObject a) throws Why, RemoteException, OperationApplicationException {
+        ContentResolver to = getContext().getContentResolver();
+        String id = same(to, a);
+        List<String> parts = writable(to, id);
+        if (parts.isEmpty()) throw new Why("fixed");
+        ArrayList<ContentProviderOperation> all = new ArrayList<>();
+        String name = a.getString("name", "");
+        if (!name.isEmpty()) {
+            String at = "";
+            for (String[] x : rows(to, id, NAME)) if (at.isEmpty() && x[1].equals(parts.get(0))) at = x[0];
+            // (The whole name alone: Android reads its parts again.)
+            ContentProviderOperation.Builder b = at.isEmpty() ? row(parts.get(0), NAME) : ContentProviderOperation.newUpdate(rowAt(at)).withExpectedCount(1);
+            all.add(b.withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name).build());
+        }
+        if (a.has("company")) {
+            String company = a.getString("company", "");
+            String was = a.getString("company_was", "");
+            int done = 0;
+            for (String[] x : rows(to, id, COMPANY)) {
+                if (!parts.contains(x[1]) || !same(x[2], was)) continue;
+                // (Taken off: a job title beside it stays.)
+                all.add(ContentProviderOperation.newUpdate(rowAt(x[0])).withValue(ContactsContract.CommonDataKinds.Organization.COMPANY, company.isEmpty() ? null : company).withExpectedCount(1).build());
+                done++;
+            }
+            if (done == 0 && !was.isEmpty()) throw new Why("fixed");
+            if (done == 0) all.add(row(parts.get(0), COMPANY).withValue(ContactsContract.CommonDataKinds.Organization.COMPANY, company).build());
+        }
+        swap(all, rows(to, id, PHONE), parts, PHONE, a.getString("phone", ""), a.getString("phone_was", ""));
+        swap(all, rows(to, id, EMAIL), parts, EMAIL, a.getString("email", ""), a.getString("email_was", ""));
+        if (all.isEmpty()) throw new Why("same");
+        // (All of it or none of it.)
+        to.applyBatch(ContactsContract.AUTHORITY, all);
+        JSObject now = person(to, id);
+        JSObject r = new JSObject();
+        if (now != null) r.put("id", now.getString("id"));
+        return r;
+    }
+
+    private JSObject deletePerson(JSObject a) throws Why {
+        ContentResolver to = getContext().getContentResolver();
+        String id = same(to, a);
+        if (writable(to, id).isEmpty()) throw new Why("fixed");
+        if (to.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, Long.parseLong(id)), null, null) < 1) throw new Why("gone");
+        return new JSObject();
     }
 
     // ── ALARMS AND TIMERS ── handed to the phone's own Clock app, which says nothing back.
