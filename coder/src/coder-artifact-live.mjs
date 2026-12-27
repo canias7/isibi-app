@@ -334,7 +334,10 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   // change things with one, asks again. It was a yes to whatever any later version named.)
   const said = !asOwner && viewerKey && approved[viewerKey] && Array.isArray(approved[viewerKey].tools) ? approved[viewerKey].tools : [];
   const allowed = (k, changes = false) => asOwner ? !!approved[k] : said.includes(changes ? k + " write" : k);
-  if (op === "list") return json({ ok: true, value: servers.map((s) => ({ server: s.server, tools: s.tools.map((t) => ({ name: t, allowed: allowed(s.server + "/" + t) })) })), runsAs: asOwner ? "owner" : "viewer" });
+  // (WHICH ACCOUNT of a connector with several, 2026-12-27: for its owner, and with live sharing for everyone, the one the page was published
+  // with, whatever a visitor asks for, and its OK is for that account. Somebody else's own connectors: the one their call says.)
+  const keyOf = (x, t) => x.server + (asOwner && x.account ? " (" + x.account + ")" : "") + "/" + t;
+  if (op === "list") return json({ ok: true, value: servers.map((s) => ({ server: s.server, tools: s.tools.map((t) => ({ name: t, allowed: allowed(keyOf(s, t)) })) })), runsAs: asOwner ? "owner" : "viewer" });
   const s = servers.find((x) => sameConnector(x.server, args.server));
   if (!s || !s.tools.includes(args.tool)) return err("not_declared", "The page does not declare that connector tool.", 403);
   if (!a.user) return err("not_granted", "Sign in to use this page's connectors.", 403);
@@ -348,7 +351,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   // (The connector's account's Settings, 2026-12-07: "Pages can change things in your connected apps", only marked pages or any page.)
   const anyPage = (await getJson(bucket, "coder/" + whose + "/settings.json", {})).pagesWriteApps === "any";
   if (!t.readOnly && s.write !== true && !anyPage) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);
-  const k = s.server + "/" + t.name;
+  const k = keyOf(s, t.name), ofPage = asOwner || whose === a.f.uid;
   if (op === "approve") {
     if (asOwner && a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
     await updateJson(bucket, okKey, (v) => ({ ...(v || {}), ...(asOwner ? { [k]: now } : { [viewerKey]: { at: now, tools: servers.flatMap((x) => x.tools.flatMap((n) => [x.server + "/" + n, ...(x.write === true ? [x.server + "/" + n + " write"] : [])])) } }) }), { fallback: {}, tries: 12 });
@@ -361,7 +364,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   }
   if (!(await room(bucket, base(a, "mcp-calls", a.f.page.id + ".json"), MCP_PER_HOUR, now))) return err("rate_limited", "This page has called its connectors " + MCP_PER_HOUR + " times in the last hour.", 429);
   const input = args.input && typeof args.input === "object" && !Array.isArray(args.input) ? args.input : {};
-  const r = await (deps.callTool || callTool)(env, bucket, whose, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now });
+  const r = await (deps.callTool || callTool)(env, bucket, whose, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now, ...(ofPage ? { account: s.account || c.id } : c.accounts ? { one: c.id } : {}) });
   if (r && r.isError) return err("tool_error", String(r.text || "the tool failed").slice(0, 2000), 502);
   let payload = r && r.text; try { payload = JSON.parse(payload); } catch { /* text */ }
   return json({ ok: true, value: { payload } });

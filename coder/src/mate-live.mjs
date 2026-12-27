@@ -11,7 +11,7 @@ import { PAGE_CSP, readPages } from "./gloopy-pages.mjs";
 
 const PAGE = /^p[a-z0-9]{10}$/, FRESH_MS = 60_000, RUNS_PER_HOUR = 60;
 const key = (uid, id) => "coder/" + uid + "/gloopy/live/" + id + ".json";
-const clean = (r) => { const c = r && cleanLive(r, (t) => (typeof t === "string" && t ? { tool: t, reads: true } : null)); if (!c || !c.live) return null; for (const k of ["values", "buttons"]) c.live[k].forEach((x, i) => { if (!x.routine) x.plugin = String(r[k][i].plugin || ""); }); return c.live; };
+const clean = (r) => { const c = r && cleanLive(r, (t) => (typeof t === "string" && t ? { tool: t, reads: true } : null)); if (!c || !c.live) return null; for (const k of ["values", "buttons"]) c.live[k].forEach((x, i) => { if (!x.routine) { x.plugin = String(r[k][i].plugin || ""); if (r[k][i].account) x.account = String(r[k][i].account); } }); return c.live; };
 export async function readLive(bucket, uid, id) { const r = PAGE.test(String(id)) ? await getJson(bucket, key(uid, id), null) : null, l = clean(r); return l && { ...l, now: (r.now && typeof r.now === "object" && r.now) || {}, ran: Array.isArray(r.ran) ? r.ran : [] }; }
 /** A turn's published pages: each one's `live` kept, changed, or (null) taken away. */
 export async function keepLive(bucket, uid, requests) {
@@ -20,6 +20,9 @@ export async function keepLive(bucket, uid, requests) {
     if (!r || !have.has(r.id) || r.live === undefined) continue;
     const l = clean(r.live), was = l ? await readLive(bucket, uid, r.id) : null;
     if (!l) { await dropLive(bucket, uid, r.id); continue; }
+    // (Which account each uses, of an app with several, is kept with it: said in its input, or the only one ticked. 2026-12-27.)
+    const apps = await readConnectors(bucket, uid, "mates").catch(() => []);
+    for (const x of [...l.values, ...l.buttons]) { const c = x.plugin && apps.find((y) => y.id === x.plugin), a = c && (c.accounts ? (c.accounts.find((y) => y.id === x.input.account || y.id === x.input.connector_account) || {}).id : c.aid); if (a) x.account = a; }
     // (A value read the same way as before keeps what was read last.)
     const same = (v) => was && was.values.some((w) => JSON.stringify(w) === JSON.stringify(v));
     await putJson(bucket, key(uid, r.id), { ...l, now: Object.fromEntries(l.values.filter(same).map((v) => [v.id, was.now[v.id]]).filter((x) => x[1])), ran: was ? was.ran : [] });
@@ -35,7 +38,8 @@ export async function liveFor(bucket, uid, id, schedules) {
   return { values: saved(l), buttons: l.buttons.map((b) => {
     if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs “" + s.name + "” from your Schedule now.", detail: s.task } : { gone: "That was deleted from your Schedule." }) }; }
     const c = list.find((x) => x.id === b.plugin), t = c && (c.tools || []).find((x) => x.name === b.tool);
-    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + ": " + (t.title || t.name) + ".", detail: Object.entries(b.input).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more." }) };
+    const who = c && c.every && (c.every.find((a) => a.id === (b.account || c.id)) || {}).name;
+    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + (who ? " · " + who : "") + ": " + (t.title || t.name) + ".", detail: Object.entries(b.input).filter(([, v]) => !b.account || v !== b.account).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more." }) };
   }) };
 }
 /** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
@@ -45,7 +49,7 @@ async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }
   const mode = unsetPerm(c, t) ? "allow" : permOf(c, t);
   if (mode === "block" || (value && mode !== "allow")) return { error: c.name + ": " + (t.title || t.name) + " is set to " + (mode === "block" ? "Never" : "Ask") + " in Permissions." };
   if (value && !t.readOnly) return { error: "It can change things, so it is not read by itself." };
-  try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now, side: "mates" }); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) } : { text: String((r && r.text) || "") }; } catch { return { error: c.name + " could not be reached." }; }
+  try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now, side: "mates", account: x.account || "", one: c.id }); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) } : { text: String((r && r.text) || "") }; } catch { return { error: c.name + " could not be reached." }; }
 }
 /**
  * THE OWNER'S PRESSES (POST /projects/<chat>/pages): { refresh: page } reads its values again (at most once a minute); { run: page,

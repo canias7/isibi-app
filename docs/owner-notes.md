@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: two accounts of one connector (not live yet)
+
+- Open a connector with Manage and press "+ Add another account" to sign in with a second one, such as a personal and a work Notion (five at most). Yours keeps one row that says "2 accounts".
+- In Manage each account has a tick box: ticked ones are used, the others stay connected but are left alone. With none ticked, the connector isn't used. Tool permissions are the same for all.
+- Cards and steps say which account. With several ticked, a Mate says which one it means each time, and asks before writing when it isn't clear.
+- Works for Mates and Coder, apart from each other; what was connected before is unchanged. In a team, nobody gets another person's account. Not yet tried with real accounts.
+
 ## 2026-12-27: Mates can use a website's own tools (not live yet)
 
 - Some sites now offer tools made for AI assistants, such as "find a table". When a page has them, a Mate can use them instead of clicking around, and the chat says so: Used shop.example's own tool "find times".

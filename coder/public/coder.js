@@ -970,9 +970,9 @@
   const SIGN_BACK = typeof window !== 'undefined' && window.gofartherDesktop && typeof window.gofartherDesktop.connectorBack === 'function' ? window.gofartherDesktop.connectorBack : null;
   async function signedBack(q) {
     const r = q && q.connector === 'finish' ? await call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q.code || '', state: q.state || '', iss: q.iss || '' }) }) : { status: 0 };
-    const ok = r.status === 200, mates = ok ? r.data.for === 'mates' : !!q && q.for === 'mates', want = mates ? 'assistant' : 'coder';
+    const ok = r.status === 200, bad = (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || '', mates = ok || bad ? r.data.for === 'mates' : !!q && q.for === 'mates', want = mates ? 'assistant' : 'coder';
     if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); }
-    if (mates) { window.MateConnectors.back({ how: ok ? 'connected' : 'failed', id: ok ? r.data.id : '', name: ok ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.');
+    if (mates) { window.MateConnectors.back({ how: ok ? 'connected' : bad ? r.data.why : 'failed', account: bad ? r.data.account : '', id: ok || bad ? r.data.id : '', name: ok || bad ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok ? 'Signed in: the connector is ready.' : bad || 'The sign-in did not finish. Try again.');
   }
   const ghStart = async () => { const r = await call('/github/start').catch(() => null); if (r && r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return { status: 200 }; } return r && r.status !== 200 ? r : { status: 0, data: { error: 'GitHub could not be opened. Try again.' } }; };
   async function connectGithub() {
@@ -21226,11 +21226,11 @@
         // (A link to one row of the Permissions page, data-pm-go="<row id>": the page opens with that row's group open. 2026-12-17.)
         if (!GLOOPY) document.addEventListener('click', (e) => { const a = e.target && e.target.closest && e.target.closest('[data-pm-go]'); if (!a || !S.root || !S.root.isConnected || !S.root.getClientRects().length || (PAGE.cur && PAGE.cur.page.contains(a))) return; e.preventDefault(); showSetTools(a.dataset.pmGo); });
         // Back from a connector's sign-in: the list opens with how it went.
-        const back = new URLSearchParams(location.search).get('connector');
+        const back = new URLSearchParams(location.search).get('connector'); const backAs = new URLSearchParams(location.search).get('account') || '';
         // (Started in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
-        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.')); }
+        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || 'The sign-in did not finish. Try again.')); }
         // (One begun in Mates comes back to theirs: mate-connectors.js took it off the address already.)
-        else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }
+        else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : window.MateConnectors.wrongOne({ how: back, account: backAs }) || 'The sign-in did not finish. Try again.'); }
       }
       if (SIGN_BACK && !window.gfSignBack) { window.gfSignBack = true; SIGN_BACK((q) => signedBack(q)); }
       const q = new URLSearchParams(location.search);

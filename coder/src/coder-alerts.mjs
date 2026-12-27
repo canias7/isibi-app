@@ -19,7 +19,7 @@ import { lookOwn, readAlert, judgeEvent, EVENTS } from "./mate-judge.mjs";
 import { tellAlert, jobOver, devicesOf, cleanAl, oneShort } from "./alert-tell.mjs";
 import { listTools, everyOf, notifyOf, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { modelOf, taskModeOf, ghEventMatches, EFFORTS } from "../container/coder-schedule.mjs";
-import { connectorsNow, permOf } from "./coder-mcp.mjs";
+import { accountForTask, connectorsNow, permOf } from "./coder-mcp.mjs";
 import { callApp, readsOf } from "./gloopy-watches.mjs";
 import { reposOf, namedIn, repoForRun } from "./coder-repo-pick.mjs";
 import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
@@ -52,6 +52,7 @@ export const alertCount = async (env, uid) => (alertsDb(env) ? (await readAlerts
 /** Which of a Coder connector's tools may be looked at with nobody there: one that only reads and is on Always allow. */
 export const mayLookCoder = (c, t) => !!t.readOnly && !t.always && permOf(c, t) === "allow";
 function whyNot(c) {
+  if (c.noneOn) return "No account of " + c.name + " is ticked in Plugins.";
   if (c.disabled) return c.name + " is turned off in Plugins.";
   if ((c.status || "ok") !== "ok") return "Connect " + c.name + " again in Plugins.";
   return listTools({ when: "x", kind: "app", on: ["changed"] }, c, mayLookCoder).length ? "" : c.name + " has no list set to Always allow on the Permissions page, so it can’t be looked at by itself.";
@@ -94,9 +95,15 @@ async function readInto(env, uid, x, how) {
   const c = cs.find((k) => k.id === r.connector) || cs.find((k) => lower(k.name) === lower(r.connector));
   if (!c) return no("Connect " + r.connector + " in Plugins first.");
   if (!ticked(c)) return no("Tick " + c.name + " in this alert first."); if (!c.ok) return no(c.why);
-  for (const k of ["kind", "events", "also", "condition", "repos", "when", "connector", "app", "tool", "args", "seen", "ids", "met", "metNotify", "title", "trouble", "fails", "rest", "resting", "next"]) delete x[k];
+  const had = { account: x.account, name: x.accountName };
+  for (const k of ["kind", "events", "also", "condition", "repos", "when", "connector", "account", "accountName", "looked", "app", "tool", "args", "seen", "ids", "met", "metNotify", "title", "trouble", "fails", "rest", "resting", "next"]) delete x[k];
   x.when = r.when;
-  if (c.id !== "github") return Object.assign(x, { kind: "app", connector: c.id, app: c.name });
+  if (c.id !== "github") {
+    // (Of several accounts: the one its words name; else every ticked one, as they are when it looks. 2026-12-27.)
+    const all = (how.cs || []).find((k) => k.id === c.id), a = all ? accountForTask(all, x.words, "", had) : {};
+    if (a.question) return no(a.question, { question: true });
+    return Object.assign(x, { kind: "app", connector: c.id, ...(a.account ? { account: a.account, accountName: a.name } : {}), app: c.name });
+  }
   if (!r.events.length) return no("Coder can’t see that on GitHub. An alert can start when: " + EVENTS.map((e) => e[1].charAt(0).toLowerCase() + e[1].slice(1)).join(", ") + ".", { question: true });
   const l = await reposOf(env, uid, how.fetchFn); if (l.why) return no(l.why); if (!l.list.length) return no("Coder’s GitHub App has none of your repositories yet. Add one in Plugins first.");
   const find = (name) => l.list.find((k) => lower(k) === lower(name)) || (() => { const s = l.list.filter((k) => lower(k.split("/")[1]) === lower(name)); return s.length === 1 ? s[0] : ""; })();
@@ -152,7 +159,7 @@ export async function alertAsk(env, { uid, email }, b, { fetchFn = fetch, now = 
   const r = await change(env, uid, email, (l) => {
     over = false; const i = l.findIndex((y) => y.id === x.id); if (was && i < 0) return false; if (!was && l.length + tasks >= most) { over = true; return false; }
     // (Only what the person changed, onto how it is now: a run that ended meanwhile stays as it ended.)
-    if (was) { x.runs = [...(l[i].runs || []), ...x.runs.filter((q) => !(l[i].runs || []).some((o) => o.id === q.id))].slice(-RUNS_KEPT); if (!afresh) for (const k of ["seen", "ids", "met", "metNotify", "checked", "trouble", "rest", "resting", "tool", "args", "off"]) if (l[i][k] === undefined) delete x[k]; else x[k] = l[i][k]; l[i] = x; } else l.push(x);
+    if (was) { x.runs = [...(l[i].runs || []), ...x.runs.filter((q) => !(l[i].runs || []).some((o) => o.id === q.id))].slice(-RUNS_KEPT); if (!afresh) for (const k of ["seen", "ids", "looked", "met", "metNotify", "checked", "trouble", "rest", "resting", "tool", "args", "off"]) if (l[i][k] === undefined) delete x[k]; else x[k] = l[i][k]; l[i] = x; } else l.push(x);
     return { change: true, out: true, news: alerted ? [alerted] : [] };
   }, { now });
   if (r.out !== true) return over ? full() : { status: 404, error: "There is no such alert." };
@@ -180,7 +187,7 @@ function shown(x, cs, asks, now) {
 // ── LOOKING AT A CONNECTOR ──
 async function look(env, uid, x, { email, fetchFn, ctx, now, first = false, cs = null }) {
   const l = cs || (await connectorsNow(env.CODER_BUCKET, uid, SIDE)), app = () => { const c = l.find((k) => k.id === x.connector); return !c ? { trouble: "Connect " + (x.app || "it") + " in Plugins first." } : whyNot(c) ? { trouble: whyNot(c) } : c; };
-  return lookOwn(env, uid, x, { side: SIDE, email, fetchFn, ctx, now, first, count: readsOf(env, x, now), may: mayLookCoder, app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, side: SIDE }) });
+  return lookOwn(env, uid, x, { side: SIDE, email, fetchFn, ctx, now, first, count: readsOf(env, x, now), may: mayLookCoder, app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, side: SIDE, account: x.account }) });
 }
 /** What a look saw, onto the alert. → its news, or null. (With the day's jobs used up, what was seen stays unseen, so it is found again tomorrow.) */
 async function seen(env, x, r, now) {

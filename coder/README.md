@@ -45,7 +45,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-auth.mjs` | Go Farther sign-in (Supabase), the Worker's proof that the emailed code was taken here, and the counts of codes sent and code checks |
 | `src/coder-signin.mjs` | `/api/auth/...`: the code sent from the email alone (no password), the code taken, refresh, sign-out |
 | `src/coder-page.mjs` | Serves the page with its safety headers |
-| `src/coder-mcp.mjs` | Connectors (MCP): each person's list, sign-in to each app (OAuth, kept sealed), its tools, and the machine's connector calls, which go through the Worker (`/api/coder/mcp`) with the job's pass |
+| `src/coder-mcp.mjs` | Connectors (MCP): each person's list, sign-in to each app (OAuth, kept sealed), its tools, its accounts ("Several accounts" under Connectors), and the machine's connector calls, which go through the Worker (`/api/coder/mcp`) with the job's pass |
 | `container/coder-toolchoices.mjs` | The Permissions page (Settings, Permissions; it was the Tools page under the sidebar's More from 2026-11-24, and `/tools` still leads there): its rows in groups, each with its "!" explanation, and how the owner's Ask / Always allow / Never choices (kept per owner in `coder/<uid>/tools.json`, route `/api/coder/tool-choices`) become Coder's permission rules after the owner's and the repository's own; rows never changed add nothing. The Read row is locked at Always allow (2026-12-09; typed rules like `Read(.env)` still apply; `test/notebook-1209.test.mjs`). Tests: `test/tool-choices.test.mjs`, `test/tools-page.test.mjs`. The sidebar's Plugins is one item that opens the Plugins page (Skills, Connectors); there is no More menu any more |
 | `test-copy.mjs` | The two test copies' settings (test.gofarther.dev, where Gloopy was built, and jessica.gofarther.dev, where the connectors were: each its own Worker, storage and machines), made from `wrangler.jsonc` for the deploy button's "test" and "jessica" choices |
 | `public/runs-on.js` | The "Runs on" button, Local or Cloud, for Coder and Gloopy (2026-12-24): see "Coder's cloud chats" |
@@ -3644,6 +3644,27 @@ the machine's calls go by whose chat the pass is for. A connector of the other s
   with the connectors' calls and hands the link to its page (`desktop/links.js` `connectorBackOf`, `signedBack` in `coder.js`).
 - Mates never ask for a client ID or a secret: a server that gives no codes itself is refused (`CANT_LINK` in `src/mate-connectors.mjs`) and
   leaves nothing behind.
+
+**Several accounts** (2026-12-27; `container/connector-accounts.mjs`, `viewOf` in `src/coder-mcp.mjs`): one connector, one row, one switch and one
+set of tool permissions, with up to `ACCOUNTS_MAX` (5) sign-ins behind it.
+- The record's own sign-in is the first account and its id is the connector's, so what was there before is not rewritten. The others are in
+  `accounts: [{ id, side, auth, box, status, as, n }]`, each for the side that added it, also on a record both sides share. `gone` names the
+  sides that disconnected the first while they had another; `unused: { <side>: [ids] }` those not ticked. An id is never used again.
+- `viewOf` gives a reader the sign-in of one ticked account that works (`aid`), `accounts` (the ticked ones, when several), `only` (the name of
+  the one there is) and `every` (all, for the page). None ticked reads as off (`noneOn`).
+- `POST /connectors/<id>/accounts` starts the sign-in of another one, `/accounts/<account>` of one there is, `/accounts/<account>/use`
+  `{ on }` ticks, `DELETE` disconnects. Nothing is kept until the sign-in ends. The name is the address or workspace the service gives (ID
+  token, userinfo when the sign-in allows it, the workspace beside the token), else "Account 1". The same person twice is refused, and so is
+  signing one in again as somebody else (`why`: "same", "other"). Where the server's settings list `prompt` values it is asked to let them
+  choose; else the page says to switch account there first (`tell`).
+- The model: with several ticked each tool takes `account` (`connector_account` when the tool has its own `account`), and the accounts are told
+  once (`accountsNote`). `accountForCall` picks the sign-in: only one that is said and ticked; with none said, nothing is called, to read
+  or to write. The agent refuses such a call before its card. Cards, steps and receipts say "Notion · ana@example.com: …" (`toolOfCall`).
+- What runs by itself: an alert or a watch keeps the account its words name (`accountForTask`), else looks in every ticked one
+  (`callApp`'s `parts`, `inAccounts`); a Mate's live value or button and a published page keep the one they were made with. One that is gone or
+  not ticked is said, never replaced.
+- Teams: sharing a connector shares its name and address, never an account. A page shared live uses only the account it was published with.
+- Tests: `test/connector-accounts-1227.test.mjs`, `test/connector-accounts-page-1227.test.mjs`.
 
 **The page** (2026-12-27): one for both, `public/mate-connectors.js`; what only Coder has is `public/coder-connectors.js`, given to it as `side`:
 GitHub's row (its calls are `/github/state`, `/github/disconnect` and `/tool-choices`), the connectors on this computer with their own page, the

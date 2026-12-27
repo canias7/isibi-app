@@ -12,13 +12,13 @@
 import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
-import { connectorsNow, callTool, permOf, unsetPerm, asksAlways, badgeOf } from "./coder-mcp.mjs";
+import { accountForTask, connectorsNow, callTool, permOf, unsetPerm, asksAlways, badgeOf } from "./coder-mcp.mjs";
 import { lookOwn, canWatch, splitWords } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
-import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, newItems, findTool, argsFor, jobOf, ALERTS_KEPT, READS_PER_DAY } from "../container/gloopy-watch.mjs";
+import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, inAccounts, newItems, findTool, argsFor, jobOf, ALERTS_KEPT, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { taskText } from "../container/gloopy-schedule.mjs";
 import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent, cardHolds, noteInChat, RUNS_PREFIX } from "./gloopy-schedules.mjs";
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
@@ -138,22 +138,35 @@ function appFor(w, connectors) {
   return f;
 }
 /** A connected app's list, read: { text } or { trouble } in plain words. */
-export async function callApp(env, uid, c, t, args, { fetchFn, now, side = "mates" }) {
-  const r = await callTool(env, env.CODER_BUCKET, uid, c.id, t.name, args, { fetchFn, now, side }).catch(() => null);
-  if (!r) return { trouble: c.name + " could not be reached." };
-  return r.isError ? { trouble: /sign.?in|unauthori|expired|reconnect/i.test(r.text) ? "Connect " + c.name + " again in Plugins." : c.name + " didn't answer the way it should." } : side === "mates" && isMail({ connector: c.name, tool: t.name }, r.text) ? { ...r, text: await withoutCodes(env.CODER_BUCKET, uid, r.text) } : r;
+// (`account`: one of its accounts, when the task names one; else every ticked one, as they are now, each in `parts`. One that can't be read is
+// said, never left out without a word. 2026-12-27.)
+export async function callApp(env, uid, c, t, args, { fetchFn, now, side = "mates", account = "" }) {
+  const l = account ? [(c.every || []).find((a) => a.id === account) || { id: account, name: "" }] : c.accounts || [{ id: c.aid || c.id, name: "" }];
+  const got = await Promise.all(l.map(async (a) => {
+    const name = c.name + (a.name ? " · " + a.name : ""), r = await callTool(env, env.CODER_BUCKET, uid, c.id, t.name, args, { fetchFn, now, side, account: a.id }).catch(() => null);
+    if (!r) return { trouble: name + " could not be reached." };
+    if (r.isError && /^error: that account of the .* was disconnected/.test(r.text)) return { trouble: "The " + c.name + " account it looks at was disconnected. Name another one in it, or none to look in every ticked one." };
+    if (r.isError && /^error: that account of the .* isn't ticked/.test(r.text)) return { trouble: name + " isn’t ticked in Plugins." };
+    return r.isError ? { trouble: /sign.?in|unauthori|expired|reconnect/i.test(r.text) ? "Connect " + name + " again in Plugins." : name + " didn't answer the way it should." } : { r, part: { id: a.id === c.id ? "" : a.id, name: a.name, text: r.text } };
+  }));
+  const bad = got.find((x) => x.trouble); if (bad) return bad;
+  // (Email: each account's text without the sign-in codes.)
+  if (side === "mates") for (const x of got) if (isMail({ connector: c.name, tool: t.name }, x.r.text)) { x.part.text = await withoutCodes(env.CODER_BUCKET, uid, x.r.text); x.r = { ...x.r, text: x.part.text }; }
+  return { ...got[0].r, parts: got.map((x) => x.part) };
 }
 /** Email without the sign-in codes the person's choice keeps from Mate (container/gloopy-codes.mjs). */
 export async function withoutCodes(bucket, uid, text) {
   return blankCodes(text, codesMode(await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null)))).text;
 }
+/** The connector a watch looks at, as it is now. */
+const appNow = (w, cs) => (w.when || w.connector ? cs.find((x) => x.id === w.connector) || cs.find((x) => String(x.name).toLowerCase() === String(w.connector).toLowerCase()) : appFor(w, cs).c);
 /** One look: { news, keep, ...} or { trouble }. `first`: what is there now counts as seen. */
 async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = "", ctx }) {
   if (w.when) {
     const count = readsOf(env, w, now), done = (r) => (count.reads ? { ...r, reads: count.reads() } : r);
     const cs = w.kind === "app" ? await connectorsNow(bucket, uid, "mates") : [], mine = (c) => c.id === w.connector || String(c.name).toLowerCase() === String(w.connector).toLowerCase();
-    const app = () => { const c = cs.find((x) => mine(x) && !x.disabled) || cs.find(mine); return !c ? { trouble: "Connect " + (w.app || w.connector) + " in Plugins first." } : c.disabled ? { trouble: c.name + " is turned off in Plugins." } : c; };
-    return done(await lookOwn(env, uid, w, { email, fetchFn, ctx, now, first, count, lines: () => pageOf(env, uid, w.id), read: (u) => readPage(u, fetchFn), app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now }) }));
+    const app = () => { const c = cs.find((x) => mine(x) && !x.disabled) || cs.find(mine); return !c ? { trouble: "Connect " + (w.app || w.connector) + " in Plugins first." } : c.noneOn ? { trouble: "No account of " + c.name + " is ticked in Plugins." } : c.disabled ? { trouble: c.name + " is turned off in Plugins." } : c; };
+    return done(await lookOwn(env, uid, w, { email, fetchFn, ctx, now, first, count, lines: () => pageOf(env, uid, w.id), read: (u) => readPage(u, fetchFn), app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, account: w.account }) }));
   }
   if (w.kind === "page") {
     const p = await readPage(w.url, fetchFn); if (p.trouble) return p;
@@ -164,9 +177,9 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
   }
   const f = appFor(w, await connectorsNow(bucket, uid, "mates")); if (f.error) return { trouble: f.error };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
-  const r = await callApp(env, uid, f.c, f.t, args, { fetchFn, now }); if (r.trouble) return r;
-  const items = itemsOf(r.text), got = newItems(w, items, first ? null : w.seen || {});
-  return { set: { seen: got.seen, app: f.c.name }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
+  const r = await callApp(env, uid, f.c, f.t, args, { fetchFn, now, account: w.account }); if (r.trouble) return r;
+  const at = inAccounts({ ...w, seen: w.seen || {} }, r.parts, itemsOf), items = at.items, got = newItems(w, items, first ? null : at.seen);
+  return { set: { looked: at.looked, seen: got.seen, app: f.c.name }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
 }
 const near = (lines, text) => { const i = Math.max(0, lineWith(lines, text)); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };
 
@@ -447,6 +460,17 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   w.at = now; w.rev = now; w.next = now + (w.minutes || 0) * MIN; if (off) w.paused = true;
   const full = (l) => roomFor(l, w);
   if (full(all)) return no(full(all));
+  // WHICH ACCOUNT, OF AN APP WITH SEVERAL (2026-12-27): said by its id with `args`, or by name in its words, and kept with it; else every ticked one.
+  if (goesOn || b.action === "resume") { for (const k of ["account", "accountName", "looked"]) if (was[k]) w[k] = was[k]; }
+  else if (byApp(w.kind)) {
+    const c = appNow(w, await connectorsNow(bucket, uid, "mates"));
+    if (c) {
+      const same = was && was.connector === w.connector ? was : null, said = w.args && (w.args.account || w.args.connector_account);
+      const a = accountForTask(c, [b.instructions, w.when, w.task].filter(Boolean).join("\n"), said || (same && b.instructions === undefined && b.when === undefined ? same.account : "") || "", same && { account: same.account, name: same.accountName });
+      if (a.question) return { ...no(a.question), question: true };
+      delete w.account; delete w.accountName; if (a.account) { w.account = a.account; w.accountName = a.name; if (!w.connector) w.connector = c.id; }
+    }
+  }
   if (goesOn) { /* nothing to look at: below, onto how it is now */ }
   else if (w.kind === "github") {
     if (!(await seesRepo(env, bucket, uid, w.repo, fetchFn))) return no("Coder can't see " + w.repo + " with your GitHub. Connect GitHub in Plugins, and give Coder's app that repository.");

@@ -14,7 +14,7 @@ export function bucketOf() {
     async put(k, v, o) { const c = o && o.onlyIf, at = c && c.get && c.get("if-match"); if (c && c.get && ((at && at !== '"' + tag.get(k) + '"') || (c.get("if-none-match") === "*" && m.has(k)))) return null; m.set(k, typeof v === "string" ? v : Buffer.from(v).toString()); tag.set(k, "e" + ++n); return of(k); },
     async delete(k) { for (const x of [].concat(k)) m.delete(x); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
-/** `w`: `signIn` (hosts that ask for one), `refuse` (they give no codes), `dead`, `broken`, `hang` (hosts), `tools`. */
+/** `w`: `signIn` (hosts that ask for one), `refuse` (they give no codes), `dead`, `broken`, `hang` (hosts), `tools`, `who` (the address that signs in, when the service says it). */
 export function net(o = {}) {
   const w = { signIn: [], refuse: false, dead: [], broken: [], hang: [], tools: TOOLS, n: 0, calls: [], ...o };
   w.fetchFn = async (url, init = {}) => {
@@ -22,7 +22,7 @@ export function net(o = {}) {
     if (w.dead.includes(H)) throw new TypeError("fetch failed"); if (w.hang.includes(H)) return new Promise((_, no) => init.signal && init.signal.addEventListener("abort", () => no(new DOMException("timeout", "TimeoutError"))));
     if (H === "auth.example.com") {
       if (u.includes("/.well-known/")) return j({ issuer: "https://auth.example.com", authorization_endpoint: "https://auth.example.com/authorize", token_endpoint: "https://auth.example.com/token", ...(w.refuse ? {} : { registration_endpoint: "https://auth.example.com/register" }), code_challenge_methods_supported: ["S256"] });
-      if (u.endsWith("/register")) return j({ client_id: "client-1" }, 201); if (u.endsWith("/token")) { w.n++; return j({ access_token: "a" + w.n, refresh_token: "r" + w.n, expires_in: 3600 }); }
+      if (u.endsWith("/register")) return j({ client_id: "client-1" }, 201); if (u.endsWith("/token")) { w.n++; return j({ access_token: "a" + w.n, refresh_token: "r" + w.n, expires_in: 3600, ...(w.who ? { id_token: "x." + Buffer.from(JSON.stringify({ iss: "https://auth.example.com", aud: new URLSearchParams(init.body).get("client_id") || "client-1", sub: w.who, email: w.who })).toString("base64url") + ".x" } : {}) }); }
     }
     if (w.broken.includes(H)) return new Response("<html>hello</html>", { headers: { "content-type": "text/html" } });
     if (w.signIn.includes(H)) {
