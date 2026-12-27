@@ -17,6 +17,7 @@ import { seal, unseal } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
+import { blockedHost } from "./coder-marketplace.mjs";
 import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
@@ -27,8 +28,8 @@ import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./c
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
 // (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
-import { askedScopes, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, bodyWords, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
-import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
+import { askedScopes, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
+import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, METHOD_NOT_FOUND, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
  * THE PROTOCOL VERSION, AS CLAUDE CODE 2.1.325 NEGOTIATES IT ON ITS EARLIER HANDSHAKE (its MCP client's _legacyHandshake;
@@ -230,7 +231,8 @@ export function toolChanges(before, after, kept = null) {
 }
 /** The owner's own connector settings: allOff turns every connector off for every chat (Claude Code: a deny rule "mcp__*"). */
 export const settingsKeyOf = (uid) => "connectors/" + uid + "-settings.json";
-export async function readConnectorSettings(bucket, uid) { const v = await getJson(bucket, settingsKeyOf(uid), {}); return { allOff: v && v.allOff === true }; }
+/** (A read that fails throws: "turn off all" is never taken for off because storage had a bad moment. 2026-12-26.) */
+export async function readConnectorSettings(bucket, uid) { const { value: v } = await readJson(bucket, settingsKeyOf(uid), {}); return { allOff: v && v.allOff === true }; }
 export async function writeConnectorSettings(bucket, uid, v) { await putJson(bucket, settingsKeyOf(uid), { allOff: v.allOff === true }); }
 /** Switch a whole connector off or on (Claude's "disabled"), or mark its tool changes seen. */
 export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
@@ -247,21 +249,29 @@ export function connectorOut(c, uid = "", now = Date.now()) {
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
+export const URL_MAX = 2000;
 export function cleanUrl(raw) {
   let u;
+  if (typeof raw !== "string" || raw.trim().length > URL_MAX) return "";
   try { u = new URL(String(raw || "").trim()); } catch { return ""; }
   if (u.username || u.password) return "";
   if (u.protocol !== "https:" && !(u.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) return "";
   u.hash = "";
   return u.href;
 }
+/** An address only a person's own network has (their computer, their office): this site can't reach it. */
+export function insideAddress(url) {
+  let h; try { h = new URL(url).hostname.replace(/\.$/, ""); } catch { return false; }
+  return blockedHost(h) || !/[.:]/.test(h) || /\.(?:local|localdomain|lan|home\.arpa|intranet)$/.test(h);
+}
+const INSIDE_WHY = "that address is on a private network, which this site can't reach: use the server's public https:// address";
 /** The same MCP server, written two ways? (case of scheme and host, a default port, a trailing slash) */
 export function sameServer(a, b) {
   const n = (u) => { try { const x = new URL(u); return x.protocol.toLowerCase() + "//" + x.hostname.toLowerCase() + (x.port && !((x.protocol === "https:" && x.port === "443") || (x.protocol === "http:" && x.port === "80")) ? ":" + x.port : "") + (x.pathname.replace(/\/+$/, "") || "") + x.search; } catch { return String(u); } };
   return n(a) === n(b);
 }
 export function cleanName(raw, url) {
-  const n = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const n = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 40).replace(/[\ud800-\udbff]$/, "").trim();
   if (n) return n;
   try { return new URL(url).hostname.replace(/^(www|mcp|api)\./, "").split(".")[0].slice(0, 40) || "Connector"; } catch { return "Connector"; }
 }
@@ -296,7 +306,10 @@ export function fullToolName(connectorName, tool) {
 export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {}) {
   const tools = [], map = {}, gone = {}, later = [], left = [];
   const used = new Set();
-  const nameFor = (c, t) => { let name = toolName(c.name, t.name); for (let k = 2; used.has(name); k++) name = toolName(c.name + k, t.name); used.add(name); return name; };
+  // (The number goes inside the 20 characters a connector's name has here: after a longer name it was cut off again, every
+  // number gave the same taken name, and this never ended. 2026-12-26.)
+  const numbered = (n, k) => (slug(n + k).endsWith(String(k)) ? n + k : slug(n).slice(0, 20 - String(k).length) + k);
+  const nameFor = (c, t) => { let name = toolName(c.name, t.name); for (let k = 2; used.has(name); k++) name = toolName(numbered(c.name, k), t.name); used.add(name); return name; };
   for (const c of list) {
     if (!Array.isArray(c.tools)) continue;
     // (Switched off, here or for this chat: Claude's "disabled" status and its per-conversation Connectors toggle.)
@@ -373,6 +386,34 @@ export async function readAnswer(res, id, { onChunk = null, signal = null, onMes
   return m.result;
 }
 
+/**
+ * AN EVENT STREAM CUT INTO ITS EVENTS as its pieces come: `push(piece)` gives the events it ends, `rest()` what is left. Only the
+ * new piece is searched, so one event of many megabytes is read once, not once for each piece of it (2026-12-26).
+ */
+export function eventCutter() {
+  let parts = [], tail = "", held = 0;
+  return {
+    push(piece) {
+      const near = tail + piece, out = [];
+      if (!/\r?\n\r?\n/.test(near)) { parts.push(piece); held += piece.length; tail = near.slice(-3); return out; }
+      let buf = parts.join("") + piece, cut;
+      while ((cut = buf.search(/\r?\n\r?\n/)) >= 0) { out.push(buf.slice(0, cut)); buf = buf.slice(cut).replace(/^\r?\n\r?\n/, ""); }
+      parts = [buf]; held = buf.length; tail = buf.slice(-3);
+      return out;
+    },
+    rest() { const b = parts.join(""); parts = []; held = 0; tail = ""; return b; },
+    size: () => held,
+  };
+}
+/** The start of a failed answer's body, at most `max` characters, and no longer than `signal` gives it: what came by then. */
+async function bodyStart(res, signal, max = 64 * 1024) {
+  if (!res.body || typeof res.body.getReader !== "function") return (await res.text().catch(() => "")).slice(0, max);
+  const reader = res.body.getReader(), dec = new TextDecoder(); let text = "";
+  const stopped = new Promise((ok) => { if (signal.aborted) ok({ done: true }); else signal.addEventListener("abort", () => ok({ done: true }), { once: true }); });
+  try { while (text.length < max) { const { value, done } = await Promise.race([reader.read(), stopped]); if (done) break; text += dec.decode(value, { stream: true }); } } catch { /* what came */ }
+  reader.cancel().catch(() => {});
+  return text.slice(0, max);
+}
 /** One event of an event stream as the SSE format reads it: its id, its retry (ms), its name and its data lines joined. */
 export function sseEvent(block) {
   let id = "", retry = null, event = "";
@@ -416,7 +457,8 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
   let reader = res.body.getReader(), dec = new TextDecoder();
   const stopped = signal ? new Promise((_, no) => { const go = () => { reader.cancel().catch(() => {}); no(new Error("stopped")); }; if (signal.aborted) go(); else signal.addEventListener("abort", go, { once: true }); }) : null;
   if (stopped) stopped.catch(() => {});
-  let buf = "", size = 0, found = null, lastId = "", retry = null, resumed = false, reopened = 0;
+  const cutter = eventCutter();
+  let size = 0, found = null, lastId = "", retry = null, resumed = false, reopened = 0;
   const take = (block) => {
     const ev = sseEvent(block);
     if (ev.id) lastId = ev.id;
@@ -437,15 +479,12 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
       const piece = dec.decode(value, { stream: true });
       size += piece.length;
       if (size > 20_000_000) throw new Error("the MCP server's answer is too large");
-      buf += piece;
-      let cut;
-      while (!found && (cut = buf.search(/\r?\n\r?\n/)) >= 0) { take(buf.slice(0, cut)); buf = buf.slice(cut).replace(/^\r?\n\r?\n/, ""); }
+      for (const block of cutter.push(piece)) { if (found) break; take(block); }
       if (found) { reader.cancel().catch(() => {}); break; }
       continue;
     }
-    buf += dec.decode();
-    if (buf.trim()) take(buf);
-    buf = "";
+    const left = cutter.rest() + dec.decode();
+    if (left.trim()) take(left);
     // (Ended with no answer: taken up again where it stopped, when it gave ids, or when it is a stream taken up already.)
     if (found || typeof resume !== "function" || !(lastId || resumed)) break;
     let next = null;
@@ -545,6 +584,9 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
     const said = () => why === "total" ? "the MCP server's tool call went on for over " + Math.round(CALL_TOTAL_MS / 60000) + " minutes" : "the MCP server said nothing for " + Math.round(ms / 1000) + " seconds";
     const lost = () => why === "total" && talk.open() > 0 ? Object.assign(new Error(talk.timedOut(totalMs || CALL_TOTAL_MS)), { timedOut: true }) : Object.assign(transient(new Error(said())), { first: method === "initialize", timedOut: true });
     const withSession = !!session && method !== "initialize";
+    // (GIVEN UP FOR TIME, TOLD TO THE SERVER: "the sender SHOULD issue a cancellation notification", so it can stop too; not on a
+    // 2026-07-28 session, where closing the request says it, nor for `initialize`. At most two seconds. 2026-12-26.)
+    const tellCancelled = async () => { if (modern || notify || method === "initialize") return; let t; await Promise.race([reply({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: msg.id, reason: said() } }), new Promise((ok) => { t = setTimeout(ok, 2000); })]); clearTimeout(t); };
     const ctx = { during: method, reply, hold: () => { held++; clearTimeout(idle); }, release: () => { held = Math.max(0, held - 1); arm(); } };
     const done = () => { over = true; clearTimeout(idle); clearTimeout(total); armers.delete(arm); if (!notify) current = ""; };
     if (!notify) current = method;
@@ -552,13 +594,13 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
     arm();
     try { res = await fetchFn(url, { method: "POST", headers, body: JSON.stringify(msg), signal: ctl.signal }); }
     // (A network error as Claude Code counts it, `network`: netError; one of Coder's own time limits is not one: `timedOut`.)
-    catch (e) { done(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}) }); }
+    catch (e) { done(); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}) }); }
     // (Claude Code: a server "needs auth" on 401 Unauthorized or 403 Forbidden.)
     if (res.status === 401 || res.status === 403) { done(); throw new NeedsSignIn(res.headers.get("www-authenticate")); }
     // (MCP 2026-07-28: a 400 whose body is the JSON-RPC error for this request is its answer, as Claude Code's transport reads
     // it: an unsupported version, a missing capability, a header that doesn't match the body.)
     if (modern && res.status === 400) {
-      const text = await res.text().catch(() => "");
+      const text = await bodyStart(res, ctl.signal);
       let j = null;
       try { j = JSON.parse(text); } catch { j = null; }
       if (j && typeof j === "object" && j.jsonrpc === "2.0" && j.id === msg.id && j.error && typeof j.error === "object" && Number.isSafeInteger(j.error.code) && typeof j.error.message === "string") { done(); throw mark(Object.assign(new Error("the MCP server said: " + errText(j.error.message)), { rpcCode: j.error.code }), method, withSession); }
@@ -567,11 +609,12 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
       throw mark(Object.assign(new Error("the MCP server answered 400" + (w400 ? ": " + errText(w400) : "")), { status: 400, body: text.slice(0, 16_384) }), method, withSession);
     }
     if (!res.ok && !(notify && res.status === 202)) {
-      done();
       // (A 4xx's body, read for what Claude Code reads in it: a session that expired, an era error. Round 6 follow-up.)
       // (And its own words in the error, 2026-12-15, a 5xx's too: Claude Code shows the server's text with the status.)
-      const body = await res.text().catch(() => "");
-      const words = wordsOf(body.slice(0, 64 * 1024));
+      // (Read within the request's own time: words that never end held the call for ever. 2026-12-26.)
+      const body = await bodyStart(res, ctl.signal);
+      done();
+      const words = wordsOf(body);
       const e = Object.assign(new Error("the MCP server answered " + res.status + (words ? ": " + errText(words) : "")), { status: res.status, first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
       throw mark(res.status >= 500 ? transient(e) : e, method, withSession);
     }
@@ -585,7 +628,7 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
     // questions come in results. Its notices are read as before.)
     const onMessage = (m) => { if (modern && (typeof m.id === "string" || typeof m.id === "number")) return; talk.message(m, ctx); };
     try { arm(); return await readAnswer(res, msg.id, { onChunk: arm, signal: ctl.signal, onMessage, resume, wait }); }
-    catch (e) { throw why ? lost() : mark(netError(e) ? Object.assign(e, { network: true }) : e, method, withSession); }
+    catch (e) { if (why) { const l = lost(); await tellCancelled(); throw l; } throw mark(netError(e) ? Object.assign(e, { network: true }) : e, method, withSession); }
     finally { done(); talk.end(ctx); }
   };
   // THE SERVER'S OWN STREAM (Claude Code 2.1.325's MCP client: its transport opens it with a GET once the server accepts the
@@ -604,16 +647,13 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
       const reader = r.body.getReader(), dec = new TextDecoder();
       const stop = () => { reader.cancel().catch(() => {}); };
       listenCtl.signal.addEventListener("abort", stop, { once: true });
-      let buf = "";
+      const cutter = eventCutter();
       try {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
-          buf += dec.decode(value, { stream: true });
-          let cut;
-          while ((cut = buf.search(/\r?\n\r?\n/)) >= 0) {
-            const ev = sseEvent(buf.slice(0, cut));
-            buf = buf.slice(cut).replace(/^\r?\n\r?\n/, "");
+          for (const block of cutter.push(dec.decode(value, { stream: true }))) {
+            const ev = sseEvent(block);
             if (ev.id) lastId = ev.id;
             if (ev.retry !== null) retry = ev.retry;
             if (!ev.data) continue;
@@ -622,7 +662,7 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
             for (const x of Array.isArray(j) ? j : [j]) if (x && typeof x === "object" && typeof x.method === "string") talk.message(x, listenCtx);
           }
           // (Claude Code caps one SSE event at 16 MB.)
-          if (buf.length > 16_777_216) break;
+          if (cutter.size() > 16_777_216) break;
         }
       } catch { /* closed */ } finally { listenCtl.signal.removeEventListener("abort", stop); }
     };
@@ -703,7 +743,7 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
         if (modern) r = await settle(method, params, r, send);
         out.push(r);
       }
-    } catch (e) { if (e && typeof e === "object" && !(e instanceof NeedsSignIn) && e.era === undefined) e.era = modern ? "modern" : "legacy"; throw e; }
+    } catch (e) { if (e && typeof e === "object" && !(e instanceof NeedsSignIn)) { if (e.era === undefined) e.era = modern ? "modern" : "legacy"; e.init = init; } throw e; }
     deadline = 0;
     out.init = init;
     out.era = modern ? "modern" : "legacy";
@@ -742,7 +782,8 @@ export async function mcpSession(url, token, steps, opts = {}) {
       const started = steps.some(([m]) => m === "tools/call") && !(e && e.first);
       // (A resources/list that timed out is not tried again, as Claude Code retries short network errors but not timeouts.
       // 2026-12-09.)
-      const listTimedOut = !!(e && e.timedOut) && steps.some(([m]) => m === "resources/list");
+      // (Nor is a tools/list, once the connection was made. 2026-12-26.)
+      const listTimedOut = !!(e && e.timedOut) && steps.some(([m]) => m === "resources/list" || (m === "tools/list" && !e.first));
       if (!(e && e.transient) || started || listTimedOut || attempt >= CONNECT_TRIES) throw e;
       await wait(1000 * attempt);
     }
@@ -753,7 +794,7 @@ export async function mcpSession(url, token, steps, opts = {}) {
  * THE OLDER SSE TRANSPORT (MCP 2024-11-05): a GET opens an event stream whose first event, "endpoint", says where to POST
  * messages; the answers come back on the stream.
  */
-export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 0, totalMs = 0, talk: talk0 = null } = {}) {
+export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null } = {}) {
   const auth = token ? { authorization: "Bearer " + token } : {};
   // (The version the server answered, in the header of every message after `initialize`, as Claude Code's SSE transport.)
   let version = "";
@@ -762,18 +803,21 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
   const talk = talk0 || serverTalk();
   const ctl = new AbortController();
   let res;
-  try { res = await fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }); }
-  catch { throw new Error("the MCP server could not be reached"); }
+  // (The timer is cleared once the answer comes, so it never holds anything open.)
+  const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error("the MCP server did not answer within " + Math.round(ms / 1000) + " seconds"), { timedOut: true })), ms); })]).finally(() => clearTimeout(t)); };
+  const askMs = requestMs || REQUEST_TIMEOUT_MS;
+  // (The connection and each message have the time a request has: a server that took one and never answered was waited for without end. 2026-12-26.)
+  try { res = await within(fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }), askMs); }
+  catch (e) { ctl.abort(); if (e && e.timedOut) throw e; throw new Error("the MCP server could not be reached"); }
   if (res.status === 401 || res.status === 403) throw new NeedsSignIn(res.headers.get("www-authenticate"));
-  if (!res.ok || !res.body) { const w = res.ok ? "" : await bodyWords(res); throw new Error("the MCP server answered " + res.status + (w ? ": " + errText(w) : "")); }
+  if (!res.ok || !res.body) { const w = res.ok ? "" : wordsOf(await bodyStart(res, AbortSignal.timeout(askMs))); throw new Error("the MCP server answered " + res.status + (w ? ": " + errText(w) : "")); }
   const reader = res.body.getReader(), dec = new TextDecoder();
-  let buf = "";
+  const cutter = eventCutter(), blocks = [];
   /** The next event (type and data) from the stream. */
   const nextEvent = async () => {
     for (;;) {
-      const cut = buf.search(/\r?\n\r?\n/);
-      if (cut >= 0) {
-        const block = buf.slice(0, cut); buf = buf.slice(cut).replace(/^\r?\n\r?\n/, "");
+      if (blocks.length) {
+        const block = blocks.shift();
         let type = "message", data = [];
         for (const l of block.split(/\r?\n/)) { if (l.startsWith("event:")) type = l.slice(6).trim(); else if (l.startsWith("data:")) data.push(l.slice(5).replace(/^ /, "")); }
         if (data.length) return { type, data: data.join("\n") };
@@ -781,13 +825,12 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
       }
       const { value, done } = await reader.read();
       if (done) throw new Error("the MCP server closed the connection");
-      buf += dec.decode(value, { stream: true });
+      blocks.push(...cutter.push(dec.decode(value, { stream: true })));
+      if (cutter.size() > 20_000_000) throw new Error("the MCP server's answer is too large");
     }
   };
-  // (The timer is cleared once the answer comes, so it never holds anything open.)
-  const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error("the MCP server did not answer within " + Math.round(ms / 1000) + " seconds")), ms); })]).finally(() => clearTimeout(t)); };
   try {
-    const first = await within(nextEvent(), REQUEST_TIMEOUT_MS);
+    const first = await within(nextEvent(), askMs);
     if (first.type !== "endpoint") throw new Error("the MCP server did not say where to send messages");
     const endpoint = new URL(first.data.trim(), url);
     if (endpoint.origin !== new URL(url).origin) throw new Error("the MCP server sent messages elsewhere");
@@ -798,12 +841,12 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
     };
     const post = async (method, params, notify = false) => {
       const msg = { jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id: ++id }) };
-      const r = await fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(msg) });
+      const r = await within(fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(msg), signal: ctl.signal }), method === "tools/call" ? totalMs || CALL_TOTAL_MS : askMs);
       if (r.status === 401 || r.status === 403) throw new NeedsSignIn(r.headers.get("www-authenticate"));
-      if (!r.ok) { const w = await bodyWords(r); throw new Error("the MCP server answered " + r.status + (w ? ": " + errText(w) : "")); }
+      if (!r.ok) { const w = wordsOf(await bodyStart(r, AbortSignal.timeout(askMs))); throw new Error("the MCP server answered " + r.status + (w ? ": " + errText(w) : "")); }
       if (notify) return null;
       const call = method === "tools/call";
-      const ms = call ? idleMs || CALL_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+      const ms = call ? idleMs || CALL_TIMEOUT_MS : askMs;
       // (A tool call's limit is still while the server's question waits for the owner, and starts again when it closes; in
       // all it ends at CALL_TOTAL_MS, as over Streamable HTTP.)
       let fail = () => {}, timer = null, held = 0, over = false;
@@ -819,7 +862,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
           if (!m) continue;
           if (typeof m.method === "string") { talk.message(m, ctx); continue; }
           if (m.id !== msg.id) continue;
-          if (m.error) throw new Error("the MCP server said: " + errText(m.error.message || "error"));
+          if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(m.error.message || "error")), { rpcCode: m.error.code });
           return m.result;
         }
       };
@@ -838,7 +881,8 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
     const out = [];
     // (Kept with the connector when Coder reads its tools this way: its later calls go over this transport at once.)
     try { for (const [method, params] of steps) out.push(await post(method, params)); }
-    catch (e) { if (e && typeof e === "object" && !(e instanceof NeedsSignIn) && e.era === undefined) e.era = "sse"; throw e; }
+    catch (e) { if (e && typeof e === "object" && !(e instanceof NeedsSignIn) && e.era === undefined) { e.era = "sse"; e.init = init; } throw e; }
+    out.init = init;
     out.era = "sse";
     return out;
   } finally { ctl.abort(); try { await reader.cancel(); } catch { /* closed */ } }
@@ -857,7 +901,7 @@ export function cleanSchema(raw) {
     if (!Array.isArray(s[k])) continue;
     for (const part of s[k]) {
       if (!part || typeof part !== "object") continue;
-      Object.assign(out.properties, part.properties || {});
+      if (part.properties && typeof part.properties === "object" && !Array.isArray(part.properties)) Object.assign(out.properties, part.properties);
       // Only allOf's required names stay required (any one of the others may be the one given).
       if (k === "allOf" && Array.isArray(part.required)) part.required.forEach((r) => req.add(r));
     }
@@ -886,16 +930,21 @@ export async function listTools(url, token, opts = {}) {
   for (let page = 0; page < LIST_PAGES_MAX; page++) {
     // (Claude Code: discovery requests such as tools/list "retry up to three times".)
     let got;
-    for (let attempt = 1; ; attempt++) {
-      try { got = await mcpSession(url, token, [["tools/list", cursor ? { cursor } : {}]], { ...opts, wait, era }); break; }
-      catch (e) { if (!(e && e.transient) || attempt >= CONNECT_TRIES) throw e; await wait(1000 * attempt); }
+    // (mcpSession's own three tries: with three more around them a server that was down was asked nine times. 2026-12-26.)
+    try { got = await mcpSession(url, token, [["tools/list", cursor ? { cursor } : {}]], { ...opts, wait, era }); }
+    catch (e) {
+      // (A server of prompts or resources only, which says it has no tools and doesn't know the request: none.)
+      if (page > 0 || !e || e.rpcCode !== METHOD_NOT_FOUND || !e.init || !e.init.capabilities || e.init.capabilities.tools) throw e;
+      got = Object.assign([{ tools: [] }], { init: e.init, era: e.era });
     }
     const [r] = got;
+    // (An answer that is no list is an error, never "no tools": the ones it had are kept. 2026-12-26.)
+    if (!r || typeof r !== "object" || !Array.isArray(r.tools)) throw new Error("the MCP server's answer held no list of tools");
     if (page === 0) { firstInit = got.init || null; era = got.era || ""; }
     if (page === 0 && got.init && typeof got.init.instructions === "string") instructions = got.init.instructions.slice(0, INSTRUCTIONS_MAX);
-    for (const t of (r && Array.isArray(r.tools) ? r.tools : [])) {
+    for (const t of r.tools) {
       // (A name listed again, by a server whose pages repeat, is the same tool.)
-      if (!t || typeof t.name !== "string" || seenNames.has(t.name.slice(0, 100))) continue;
+      if (!t || typeof t.name !== "string" || !t.name.trim() || seenNames.has(t.name.slice(0, 100))) continue;
       seenNames.add(t.name.slice(0, 100));
       const schema = cleanSchema(t.inputSchema);
       if (!schema) continue;
@@ -1004,8 +1053,10 @@ export const withBlocks = (r) => (r && Array.isArray(r.content) ? { ...r, conten
 
 // ── SIGN-IN (OAuth 2.1, PKCE, the client registered on the fly) ──────────────────────────────────────────────────
 
-const getMeta = async (u, fetchFn) => {
-  try { const r = await fetchFn(u, { headers: { accept: "application/json", "mcp-protocol-version": MCP_VERSION } }); return r.ok ? await r.json() : null; } catch { return null; }
+/** How long a sign-in server has for each thing asked of it: its settings, then a registration or a token. */
+export const META_MS = 10_000, SIGNIN_MS = 30_000;
+const getMeta = async (u, fetchFn, ms = META_MS) => {
+  try { const r = await fetchFn(u, { headers: { accept: "application/json", "mcp-protocol-version": MCP_VERSION }, signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; }
 };
 /** RFC 8414 / 9728's well-known address for an issuer or resource with a path: the path goes after the well-known part. */
 const wellKnown = (base, name) => { const u = new URL(base); const path = u.pathname.replace(/\/+$/, ""); return u.origin + "/.well-known/" + name + (path && path !== "/" ? path : ""); };
@@ -1022,17 +1073,18 @@ export function scopeWhy(c, needed) {
 // (`scopes`, 2026-12-15: the connector's pinned scopes, Claude Code's oauth.scopes ("Restrict OAuth scopes"): a space-separated
 // list requested in place of the discovered ones, with offline_access added when the sign-in server lists it.)
 export const cleanScopes = (raw) => String(raw || "").split(/\s+/).filter((x) => /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)).slice(0, 50).join(" ");
-export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "", had = "" } = {}) {
-  const m = /resource_metadata="([^"]+)"/i.exec(String(wwwAuth || ""));
-  let prm = m ? await getMeta(m[1], fetchFn) : null;
-  if (!prm) prm = await getMeta(wellKnown(url, "oauth-protected-resource"), fetchFn);
-  if (!prm) prm = await getMeta(new URL(url).origin + "/.well-known/oauth-protected-resource", fetchFn);
+export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "", had = "", signInMs = META_MS } = {}) {
+  const m = /resource_metadata=(?:"([^"]+)"|([^\s",]+))/i.exec(String(wwwAuth || ""));
+  let prm = m ? await getMeta(m[1] || m[2], fetchFn, signInMs) : null;
+  if (!prm) prm = await getMeta(wellKnown(url, "oauth-protected-resource"), fetchFn, signInMs);
+  if (!prm) prm = await getMeta(new URL(url).origin + "/.well-known/oauth-protected-resource", fetchFn, signInMs);
   const issuer = prm && Array.isArray(prm.authorization_servers) && prm.authorization_servers[0] ? String(prm.authorization_servers[0]) : new URL(url).origin;
-  let as = await getMeta(wellKnown(issuer, "oauth-authorization-server"), fetchFn);
-  if (!as) as = await getMeta(wellKnown(issuer, "openid-configuration"), fetchFn);
+  if (!URL.canParse(issuer)) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
+  let as = await getMeta(wellKnown(issuer, "oauth-authorization-server"), fetchFn, signInMs);
+  if (!as) as = await getMeta(wellKnown(issuer, "openid-configuration"), fetchFn, signInMs);
   // (OpenID Connect's own place, for an issuer with a path: after the path. 2026-12-26.)
-  if (!as && new URL(issuer).pathname.length > 1) as = await getMeta(issuer.replace(/\/+$/, "") + "/.well-known/openid-configuration", fetchFn);
-  if (!as) as = await getMeta(new URL(issuer).origin + "/.well-known/oauth-authorization-server", fetchFn);
+  if (!as && new URL(issuer).pathname.length > 1) as = await getMeta(issuer.replace(/\/+$/, "") + "/.well-known/openid-configuration", fetchFn, signInMs);
+  if (!as) as = await getMeta(new URL(issuer).origin + "/.well-known/oauth-authorization-server", fetchFn, signInMs);
   if (!as || !as.authorization_endpoint || !as.token_endpoint) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
   // (Claude Code: "If the authorization server advertises offline_access in scopes_supported, Claude Code appends it", so a
   // refresh token comes back and the connector stays signed in.)
@@ -1042,7 +1094,12 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.authorization_endpoint))) throw new Error("this MCP server's sign-in page is not an https address, so Go Farther will not open it");
-  return { resource: prm && prm.resource ? String(prm.resource) : url, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true, ...(Array.isArray(as.token_endpoint_auth_methods_supported) && as.token_endpoint_auth_methods_supported.includes("client_secret_post") && !as.token_endpoint_auth_methods_supported.includes("client_secret_basic") ? { postOnly: true } : {}) };
+  // (MCP: no sign-in with a server whose settings say it has no S256.)
+  if (Array.isArray(as.code_challenge_methods_supported) && !as.code_challenge_methods_supported.includes("S256")) throw new Error("this MCP server's sign-in does not support PKCE (S256), so Go Farther will not sign in to it");
+  // (THE SIGN-IN IS FOR THIS SERVER: MCP's `resource` "MUST identify the MCP server that the client intends to use the token with".
+  // One on another company's site is not it, so this server's own address is asked for. 2026-12-26.)
+  const named = prm && typeof prm.resource === "string" ? prm.resource : "", resource = named && (sameSite(named, url) || catalogEntryOf(url)) ? named : url;
+  return { resource, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true, ...(Array.isArray(as.token_endpoint_auth_methods_supported) && as.token_endpoint_auth_methods_supported.includes("client_secret_post") && !as.token_endpoint_auth_methods_supported.includes("client_secret_basic") ? { postOnly: true } : {}) };
 }
 
 /** RFC 9207: the sign-in's answer must name its issuer when it names one (and must name it when the server promised to). */
@@ -1081,7 +1138,7 @@ export async function register(where, redirect, { fetchFn = fetch, env = null } 
   if (where.cimd && env) return { id: clientDocUrl(env), secret: "" };
   if (!where.register) throw new Error("this MCP server's sign-in does not let new apps register; it may need a key instead");
   let r;
-  try { r = await fetchFn(where.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: CLIENT.name, redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }) }); }
+  try { r = await fetchFn(where.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: CLIENT.name, redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(SIGNIN_MS) }); }
   catch { throw new Error("the sign-in server could not be reached"); }
   const j = r.ok ? await r.json().catch(() => null) : null;
   if (!j || !j.client_id) throw new Error("the sign-in server did not register Go Farther (" + r.status + ")");
@@ -1131,10 +1188,10 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   let r;
   if (!/^https:\/\//i.test(String(endpoint))) throw new Error("the sign-in server's token address is not https");
   // (No redirects on a token call: the code and secrets go only where the server's settings said.)
-  try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString() }); } catch { throw new Error("the sign-in server could not be reached"); }
+  try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw new Error("the sign-in server could not be reached"); }
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw new Error("the sign-in server answered with a redirect, which Go Farther does not follow");
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j || !j.access_token) throw new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")");
+  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) });
   return j;
 }
 const tokenRecord = (j, now, old = {}) => ({ access: String(j.access_token), refresh: j.refresh_token ? String(j.refresh_token) : old.refresh || "", expires: Number(j.expires_in) > 0 ? now + Number(j.expires_in) * 1000 : 0 });
@@ -1200,14 +1257,51 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
   if (s.key) return String(s.key);
   const o = s.oauth;
   if (!o) return "";
-  if (!force && (!o.expires || o.expires - now > 60_000)) return o.access;
-  if (!o.refresh) return force ? "" : o.access;
-  const j = await tokenCall(o.endpoint, { grant_type: "refresh_token", refresh_token: o.refresh, resource: o.resource }, o.client, fetchFn);
-  const next = { ...o, ...tokenRecord(j, now, o) };
+  const good = (x) => !x.expires || x.expires - now > 60_000;
+  if (!force && good(o)) return o.access;
+  // THE SIGN-IN AS IT IS SAVED NOW (2026-12-26): many calls start from one reading of the list, and a refresh token is often good
+  // once. A call that came after another's refresh spent the old one again, and the sign-in server ended the whole sign-in.
+  const newer = async () => {
+    const mine = (await readConnectors(bucket, uid)).find((x) => x.id === c.id);
+    if (!mine || !mine.box || mine.box.ct === c.box.ct) return null;
+    const n = (await unseal(env, mine.box)).oauth || null;
+    if (n) c.box = mine.box;
+    return n;
+  };
+  const saved = await newer();
+  if (saved && saved.access !== o.access && good(saved)) return saved.access;
+  const cur = saved || o;
+  if (!cur.refresh) return force ? "" : cur.access;
+  let j;
+  try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, cur.client, fetchFn); }
+  catch (e) {
+    if (e && e.refused) {
+      // (Spent by another copy of this server at the same moment: what that one saved. Else the sign-in has ended.)
+      const n = await newer();
+      if (n && n.access !== cur.access && (!n.expires || n.expires > now)) return n.access;
+      throw Object.assign(new NeedsSignIn(""), { ended: true });
+    }
+    // (A bad moment of the sign-in server's, with the token still good for a little.)
+    if (!force && cur.expires > now) return cur.access;
+    throw e;
+  }
+  const next = { ...cur, ...tokenRecord(j, now, cur) };
   const box = await seal(env, { oauth: next });
-  await changeConnector(bucket, uid, c.id, (x) => { x.box = box; });
+  // (Not over a sign-in made meanwhile: that one is the newer.)
+  const kept = await changeConnector(bucket, uid, c.id, (x) => { if (x.box && x.box.ct !== c.box.ct) return false; x.box = box; return undefined; });
+  if (!kept) { const n = await newer(); if (n) return n.access; }
   c.box = box;
   return next.access;
+}
+/** `fn(token, again)` with a connector's token; one turned away is refreshed and tried once more, as for a tool's call. */
+async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
+  try { return await fn(await tokenOf(env, bucket, uid, c, { fetchFn, now }), false); }
+  catch (e) {
+    if (!(e instanceof NeedsSignIn) || e.ended || c.auth !== "oauth") throw e;
+    const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true });
+    if (!token) throw e;
+    return await fn(token, true);
+  }
 }
 
 // ── THE CONNECTION'S PROTOCOL, KEPT WITH THE CONNECTOR (round 6 follow-up; coder-mcp-era.mjs) ─────────────────────────
@@ -1300,7 +1394,9 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   let c = id ? list.find((x) => x.id === id) : null;
   if (id && !c) throw new Error("no such connector");
   if (!c) {
+    if (typeof url === "string" && url.trim().length > URL_MAX) throw new Error("that address is too long: at most " + URL_MAX.toLocaleString("en-US") + " characters");
     const clean = cleanUrl(url);
+    if (clean.startsWith("https:") && insideAddress(clean)) throw new Error(INSIDE_WHY);
     if (!clean) throw new Error("give the MCP server's address, starting with https://");
     if (list.length >= CONNECTORS_MAX) throw new Error("at most " + CONNECTORS_MAX + " connectors");
     // (Claude Code: duplicate addresses are compared without the case of the scheme and host, a default port or a trailing slash.)
@@ -1369,7 +1465,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       return { connector: c, signIn: await startSignIn(env, bucket, { uid, connector: c, wwwAuth: e.header, nonce, fetchFn, now }) };
     }
     // A new one that does not work is not kept.
-    if (!id) throw e instanceof NeedsSignIn ? new Error("the MCP server refused that key") : e;
+    if (!id) throw e instanceof NeedsSignIn ? new Error("the MCP server refused that key") : insideAddress(c.url) && /could not be reached/.test(String(e.message)) ? new Error(INSIDE_WHY) : e;
     c.status = e instanceof NeedsSignIn ? "auth" : "error";
     c.error = e instanceof NeedsSignIn ? (e.scope ? scopeWhy(c, e.needed) : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : errText(e.message || e);
     await save();
@@ -1387,7 +1483,7 @@ export const TOOLS_FRESH_MS = 60 * 60 * 1000;
 export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Date.now(), only = "", force = false, logos = false } = {}) {
   const list = await readConnectors(bucket, uid);
   // (The ones read again here: their connection's protocol is the newest; any other's is as saved now, a call's included.)
-  const reread = new Set();
+  const reread = new Set(), asked = new Set();
   let changed = false;
   for (const c of list) {
     if (only && c.id !== only) continue;
@@ -1395,12 +1491,13 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
     // again in its next session: its tools are back for the next job once it answers. 2026-11-14.)
     const failed = c.status === "error" && !c.disabled;
     if (!failed && (c.status !== "ok" || (!force && now - (Number(c.toolsAt) || 0) < TOOLS_FRESH_MS))) continue;
-    try { const before = c.tools; c.tools = await listTools(c.url, await tokenOf(env, bucket, uid, c, { fetchFn, now }), { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
-    catch (e) { if (e instanceof NeedsSignIn) { c.status = "auth"; changed = true; } }
+    try { const before = c.tools; c.tools = await withToken(env, bucket, uid, c, { fetchFn, now }, (token) => listTools(c.url, token, { fetchFn })); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
+    catch (e) { if (e instanceof NeedsSignIn) { c.status = "auth"; asked.add(c.id); changed = true; } }
   }
   if (changed) {
-    // The latest of each (a refreshed login saved meanwhile is kept).
-    await changeConnectors(bucket, uid, (fresh) => { for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } } });
+    // The latest of each (a refreshed login saved meanwhile is kept). Only the ones read here: another one signed in or checked
+    // meanwhile was put back as it had been, "Needs sign-in" and without its tools (2026-12-26).
+    await changeConnectors(bucket, uid, (fresh) => { for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine && asked.has(c.id)) c.status = "auth"; else if (mine && reread.has(c.id)) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } } });
   }
   if (logos) for (const c of list) if (reread.has(c.id)) await lookLogo(bucket, uid, c.id, { icons: c.tools.icons, fetchFn, now });
   return changed;
@@ -1461,6 +1558,10 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
   const list = await readConnectors(bucket, uid);
   const c = list.find((x) => x.id === connectorId);
   if (!c) return { text: "error: that connector was removed", isError: true };
+  // SWITCHED OFF WHILE THE WORK GOES ON (2026-12-26): this connector, or all of them (or by the team), after the job was given its tools.
+  let off = !!c.disabled;
+  if (!off) { try { off = (await readConnectorSettings(bucket, uid)).allOff; } catch { return { text: "error: the connectors' switches could not be read; try again in a minute", isError: true }; } }
+  if (off) return { text: "not done: the " + c.name + " connector is switched off. Don't do it another way; say that it is off.", isError: true };
   let meta = (c.tools || []).find((t) => t.name === tool) || {};
   const talk = serverTalk({ ask, server: c.name, tool, roots });
   const argv = args && typeof args === "object" && !Array.isArray(args) ? args : {};
@@ -1507,8 +1608,9 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
   }
   catch (e) {
     if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
-    if (e instanceof NeedsSignIn && c.auth === "oauth") {
-      try { return await send(true); } catch { /* below */ }
+    if (e instanceof NeedsSignIn && c.auth === "oauth" && !e.ended) {
+      // (Failing now for another reason, that is what is said, and it stays signed in. 2026-12-26.)
+      try { return await send(true); } catch (e2) { if (!(e2 instanceof NeedsSignIn)) e = e2; }
     }
     if (e instanceof NeedsSignIn) {
       // (`needScope`: what the server said it needs, so Reconnect opens a sign-in that asks for it, though the list still works. 2026-12-26.)
@@ -1553,7 +1655,7 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
   const ids = new Set(kept && String(kept.turn) === String(turn) && kept.map && typeof kept.map === "object" ? Object.values(kept.map).map((x) => x && x.id).filter(Boolean) : []);
   const list = ids.size ? await readConnectors(bucket, uid) : [];
   const c = list.find((x) => x.name === server && ids.has(x.id) && !x.disabled && x.status !== "auth" && x.status !== "error");
-  if (!c) return { ok: false, body: "", error: hookNotConnected(server) };
+  if (!c || (await readConnectorSettings(bucket, uid).catch(() => ({ allOff: true }))).allOff) return { ok: false, body: "", error: hookNotConnected(server) };
   const t = (Array.isArray(c.tools) ? c.tools : []).find((x) => x && x.name === tool);
   const toolsOff = meta && Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
   if ((t && permOf(c, t) === "block") || toolsOff.includes(c.id + ":" + tool)) return { ok: false, body: "", withheld: true, error: hookToolBlocked(server, tool) };
@@ -1566,7 +1668,7 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
   };
   try {
     try { return await once(false); }
-    catch (e) { if (e instanceof NeedsSignIn && c.auth === "oauth") return await once(true); throw e; }
+    catch (e) { if (e instanceof NeedsSignIn && !e.ended && c.auth === "oauth") return await once(true); throw e; }
   } catch (e) {
     if (e instanceof NeedsSignIn) { await changeConnector(bucket, uid, c.id, (x) => { x.status = "auth"; }); return { ok: false, body: "", error: "the " + c.name + " connector needs the owner to sign in again (Settings, Connectors)" }; }
     const msg = String((e && e.message) || e);
@@ -1631,7 +1733,7 @@ export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fe
   const find = (name) => list.find((c) => slug(c.name) === String(name).toLowerCase());
   const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
   const cmd = typed ? promptNamed(t, list.map((c) => slug(c.name)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
-  const session = async (c, steps) => keptSession(bucket, uid, c, await tokenOf(env, bucket, uid, c, { fetchFn, now }), steps, { fetchFn });
+  const session = async (c, steps) => withToken(env, bucket, uid, c, { fetchFn, now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again }));
   if (cmd) {
     const c = find(cmd.server), name = cmd.prompt;
     const p = c && (c.prompts || []).find((x) => x.name === name);
@@ -1700,7 +1802,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
   const named = typeof body.server === "string" && body.server.trim() ? body.server.trim().slice(0, 100) : "";
   const pick = named ? working.filter((c) => serverMatch(c, named)) : working;
   if (named && !pick.length) return { error: "error: Server \"" + named + "\" not found. Available servers: " + (working.map((c) => c.name).join(", ") || "none") };
-  const session = async (c, steps) => keptSession(bucket, uid, c, await tokenOf(env, bucket, uid, c, { fetchFn, now }), steps, { fetchFn });
+  const session = async (c, steps) => withToken(env, bucket, uid, c, { fetchFn, now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again }));
   if (op === "refresh") return refreshCall(env, bucket, uid, all, on, named, { fetchFn, now });
   if (op === "dir") {
     // CLAUDE CODE'S ReadMcpResourceDirTool: a folder resource's direct children (not recursive), from the server's
@@ -1918,7 +2020,7 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   // (Mate has no hooks: 2026-12-25.)
   if (body && body.hook && meta && meta.kind === "gloopy") return answer({ error: "not one of this job's connector tools" }, 403);
   if (body && body.hook && typeof body.hook === "object" && !Array.isArray(body.hook)) return answer(await hookCall(env, bucket, uid, id, turn, meta, body.hook, { fetchFn, now }));
-  if (!body || typeof body.tool !== "string") return answer({ error: "that tool call could not be read" }, 400);
+  if (!body || typeof body.tool !== "string") return answer({ error: "that tool call could not be read, or is over the 2 MB one may be" }, 400);
   const which = await jobTool(bucket, uid, id, turn, body.tool);
   if (!which) return answer({ error: "not one of this job's connector tools" }, 403);
   // MATE'S PERMISSIONS PAGE CHANGED WHILE IT WORKS (2026-12-25): its tools came with the turn, so what was allowed then is looked at
