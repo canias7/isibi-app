@@ -192,8 +192,8 @@ test("RN7 the tests' screenshots go to a temp folder; only UPDATE_SCREENS=1 writ
   assert.equal(screensDir({}), tmp, "one folder for the whole test file");
   assert.equal(screensDir({ UPDATE_SCREENS: "0" }), tmp);
   assert.equal(path.resolve(screensDir({ UPDATE_SCREENS: "1" })) + path.sep, kept);
-  // The eleven files that wrote there on every run now ask the helper.
-  for (const f of ["background-1201d", "helpers-chat-1130", "live-fixes-1130c", "own-market-1209", "pages-b-1207", "pages-grid-1130", "pages-round3-1130", "plugins-page-1209", "skills-reach-1206", "wfcard-1209", "workflow-1201"]) {
+  // The files that wrote there on every run now ask the helper.
+  for (const f of ["background-1201d", "helpers-chat-1130", "live-fixes-1130c", "pages-b-1207", "pages-grid-1130", "pages-round3-1130", "skills-reach-1206", "wfcard-1209", "workflow-1201"]) {
     const src = read("test/" + f + ".test.mjs");
     assert.match(src, /import \{ screensDir \} from "\.\/shots\.mjs";/, f);
     assert.match(src, /screensDir\(\)/, f);

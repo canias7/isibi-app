@@ -192,7 +192,7 @@ test("SW1b code: the question cards keep checkboxes for several answers, drawn a
 });
 
 test("SW2 code: the settings' on/off rows use the shared switch: the Permissions page's Check every Always allow command, the Sandbox page, Settings General, voice, Remote Control, connectors, plugins and the share box", () => {
-  const js = readFileSync(PUB + "coder.js", "utf8"), pl = readFileSync(PUB + "coder-plugins.js", "utf8"), sh = readFileSync(PUB + "page-share.js", "utf8");
+  const js = readFileSync(PUB + "coder.js", "utf8"), pl = readFileSync(PUB + "from-github.js", "utf8"), sh = readFileSync(PUB + "page-share.js", "utf8");
   // (The Permissions page's switch since 2026-12-15: Check every Always allow command. Its Auto check of hook scripts became
   // a special permission, Ask or Never, that day.)
   assert.match(js, /<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll"/);
@@ -202,9 +202,10 @@ test("SW2 code: the settings' on/off rows use the shared switch: the Permissions
     assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"'), id);
   for (const k of ["enabled", "autoSubmit", "live"]) assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" data-voice-set="' + k + '"'));
   assert.match(js, /const row = \(id, on, title, text\) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="'/);
-  assert.match(pl, /'<input type="checkbox" class="cd-switch" role="switch" name="'/);
-  assert.match(pl, /<input type="checkbox" class="cd-switch" role="switch" data-pp-auto="/);
-  assert.match(pl, /<input type="checkbox" class="cd-switch" role="switch" data-pp-here="/);
+  // (The plugins' own settings, and "Use it on this computer": From GitHub's page since 2026-12-27.)
+  assert.match(pl, /<input type="checkbox" class="cd-switch" role="switch" id="' \+ id/);
+  assert.match(pl, /<input type="checkbox" class="cd-switch" role="switch" id="fgHere"/);
+  assert.equal((pl.match(/type="checkbox"/g) || []).length, 2);
   assert.equal((sh.match(/el\('input', 'cd-switch'\); \w+\.type = 'checkbox'; \w+\.setAttribute\('role', 'switch'\);/g) || []).length, 3);
   // One look, light and dark: the shared rules draw any input.cd-switch, inside #gfApp or not (the plugin panels sit on the body).
   const css = readFileSync(PUB + "coder.css", "utf8"), dark = readFileSync(PUB + "coder-dark.css", "utf8");

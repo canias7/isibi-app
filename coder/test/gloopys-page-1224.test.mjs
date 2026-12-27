@@ -150,7 +150,7 @@ test("GS8 Files and Memory are in Settings: a file saved here or deleted after a
 // (Mates have skills of their own since 2026-12-26: their Plugins page is mate-skills-page-1226.test.mjs's. Coder's list stays Coder's.)
 test("GS9 Plugins in Mate is Mates' own page: none of Coder's skills or plugins, nothing Installed; in Coder it says what it always did", { skip }, async () => {
   const { p, end } = await open({ g: { plugins: PLUGINS } }); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .mks-tabs"); assert.doesNotMatch(await p.innerText("#gfGloopyApp .mks"), /weekly-report|office|Installed|For Coder/); assert.equal(await p.locator("#gfGloopyApp .sk-row, [data-hub-tab]").count(), 0);
-  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => window.CoderPluginsUI.hub({ skills: [], builtin: [] }, "installed")); await p.waitForSelector('[data-pp-row="lint-guard"]'); 
+  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => window.CoderPluginsUI.hub({ skills: [], builtin: [] }, "installed")); await p.waitForSelector('[data-mks-top="github"][aria-selected="true"]'); await p.waitForSelector('.fg-row [data-id="i:lint-guard@acme"]'); 
   await end();
 });
 test("GS15 the \u22ef on each one in the list: Edit and Delete, by mouse and by keys; right-click still opens Edit; on a phone a finger held on a row opens the same from the bottom, without opening the chat", { skip }, async () => {

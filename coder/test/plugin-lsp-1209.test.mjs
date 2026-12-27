@@ -179,9 +179,7 @@ test("per-server fields: requestTimeout, startupTimeout, maxRestarts, restartOnC
   assert.equal(L.languageOf({ extensionToLanguage: { ".c": "c", ".C": "cpp" } }, "/a/x.c"), "c");
 });
 
-test("the plugin details list LSP servers (the page, from a plugin's folder)", async () => {
-  const src = await (await import("node:fs/promises")).readFile(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
-  assert.match(src, /part\('MCP server', 'MCP servers', p\.connectors\), part\('LSP server', 'LSP servers', p\.lspServers\)/);
+test("a plugin's LSP servers reach the page (shown as Code checker under What's inside: from-github-page-1227.test.mjs FGP2)", async () => {
   const out = (await import("../src/coder-plugins.mjs")).pluginOut({ name: "go-tools", description: "d", lspServers: ["gopls"] });
   assert.deepEqual(out.lspServers, ["gopls"]);
 });

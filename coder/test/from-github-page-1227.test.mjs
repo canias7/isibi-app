@@ -192,3 +192,9 @@ T("FGP21 settings that could not be saved: said beside them, and what was typed 
   await x.row("ticket-sync").locator(".fg-n").click(); await p.click('[data-fg="cfg"]'); await p.fill('[data-key="PROJECT"]', "SHOP"); await p.fill('[data-key="N"]', "9"); await p.click(".fg-cfg [type=submit]"); await p.waitForSelector(".fg-cfg .mcx-e:not([hidden])"); assert.equal(await p.inputValue('[data-key="PROJECT"]'), "SHOP"); assert.equal(await p.inputValue('[data-key="N"]'), "9");
   await p.fill('[data-key="N"]', "3"); await p.click(".fg-cfg [type=submit]"); await p.waitForSelector(".mks-toast"); assert.equal(await p.inputValue('[data-key="PROJECT"]'), "SHOP"); await ok(x);
 });
+
+T("FGP22 in the desktop app: a plugin's Settings has Use it on this computer, kept on the computer; off, the page says so", async () => {
+  const init = "window.gofartherDesktop = { local: { pluginSync: async () => ({ all: true, off: window.__off || [] }), setPluginSync: async (o) => { window.__sent = o; window.__off = o.on ? [] : [o.name]; return { all: true, off: window.__off }; } } };";
+  const x = await fromGithub({ have: ["acme/kit"], init }), { p } = x; await x.row("release-notes").locator(".fg-n").click(); await inside(p); await p.click('[data-fg="cfg"]'); assert.equal(await p.isChecked("#fgHere"), true); await p.click("#fgHere"); await p.waitForFunction(() => /It is off on this computer/.test(document.querySelector(".fg-m").textContent));
+  assert.deepEqual(await p.evaluate(() => window.__sent), { name: "release-notes", on: false }); await p.click("#fgHere"); await p.waitForFunction(() => !/It is off on this computer/.test(document.querySelector(".fg-m").textContent)); assert.equal((await x.get("/plugins/from-github")).installed[0].enabled, true, "the account's own switch is another"); await x.end();
+});
