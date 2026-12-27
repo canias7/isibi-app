@@ -140,10 +140,18 @@ export function cleanOption(raw, { currency = "", at = 0, n = 1 } = {}) {
 }
 /** A result in one line, for Mate. */
 export const optionLine = (o) => "[" + o.id + "] " + o.name + " · " + (o.price ? moneyText(o.price) + (o.per ? " per " + o.per : "") : "no price shown") + " · " + o.site + (o.gone ? " · not available" : "");
-/** What is in an order, as `pay` was given it: [{ name, quantity, price }]. `clean`: words the owner may see. */
+/** An address that may be a link or a picture on the page: https, no user or password in it, not too long. Else "". */
+export const webAddress = web;
+/** An item's own page at the shop the order is at (`site`), or "": never another site's. */
+export const itemLink = (u, site) => { const x = web(u); return x && sameShop(x, site) ? x : ""; };
+/** What is in an order, as `pay` was given it: [{ name, quantity, price, link, picture }]. `clean`: words the owner may see. */
 export const orderItems = (v, clean = String) => listOf(v).filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim()).slice(0, 20).map((x) => {
   const n = Number(x.quantity), price = ["string", "number"].includes(typeof x.price) ? clean(String(x.price)).trim().slice(0, 30) : "";
-  return { name: clean(x.name).slice(0, 120), ...(Number.isInteger(n) && n > 0 ? { quantity: Math.min(n, 9999) } : {}), ...(price ? { price } : {}) };
+  // (An address with something of the owner's taken out of it is no address any more.)
+  const at = (u) => { const t = typeof u === "string" ? u.trim() : ""; return t && clean(t) === t ? web(t) : ""; }, link = at(x.link), picture = at(x.picture);
+  return { name: clean(x.name).slice(0, 120), ...(Number.isInteger(n) && n > 0 ? { quantity: Math.min(n, 9999) } : {}), ...(price ? { price } : {}), ...(link ? { link } : {}), ...(picture ? { picture } : {}) };
 });
+/** The same items for a card the server had no part in: a link only to that shop, and no picture (only the server gives its address). */
+export const itemsShown = (items, site) => items.map(({ picture: _p, link, ...x }) => ({ ...x, ...(itemLink(link, site) ? { link: itemLink(link, site) } : {}) }));
 /** The results the person chose, by what they wrote (the Choose button writes the id), the newest first. */
 export const chosenIn = (texts) => [...new Set((Array.isArray(texts) ? texts : []).flatMap((t) => [...String(t || "").matchAll(/\(option (o[a-z0-9]{8})\)/g)].map((m) => m[1])).reverse())].slice(0, 8);

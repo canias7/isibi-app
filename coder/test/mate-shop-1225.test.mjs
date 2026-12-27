@@ -38,7 +38,8 @@ async function turn(steps, { bucket = bucketOf(), at = shop(), perms = {}, ask =
   const events = [], q = ask || asker(bucket, { perms: { ...ALLOW, ...perms } }); let i = 0;
   const order0 = { v: null, get: () => order0.v, set: (o) => { order0.v = o; }, done: () => { order0.v = null; } };
   const out = await runCoder({ send: async (req) => (String(req.messages[0].content).startsWith(CHECK_SYSTEM) ? say(JSON.stringify({ decision: "allow", why: "moves on", kind: judge })) : steps[Math.min(i++, steps.length - 1)]), exec: async () => ({ code: 0, output: "" }), browser: at.hub, shop: q, shopChat: "gloopy", order: order0, emit: (e) => events.push(e) },
-    { text: "buy the lamp", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { ...perms }, savedCards: [{ id: "c1", label: "Visa ending 4242", default: true, code: true }], ...extra });
+    { text: "buy the lamp", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { ...ALLOW, ...perms }, // (Buy or pay starts on Ask since 2026-12-27: MS6 has its card.)
+      savedCards: [{ id: "c1", label: "Visa ending 4242", default: true, code: true }], ...extra });
   return { out, events, bucket, at, ask: q, last: (t) => events.filter((e) => e.type === t).at(-1), reply: (id) => (out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content, book: async () => (await readPurchases(bucket, "u1")).list };
 }
 const LOOK = say("", [call("browser", { action: "look" }, "l0")]);

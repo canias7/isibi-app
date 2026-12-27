@@ -53,7 +53,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
     /** A look at a page of a site, since its order was placed. */
     looked(site) { if (site) seen.add(siteOf(site)); },
     lookedAt: (site) => [...seen].some((s) => sameShop(s, site)),
-    /** The order at a checkout, written down → { order } | { no } | { price: { step, was, now, name } }. */
+    /** The order at a checkout, written down → { order } | { no } | { price: { step, was, now, name }, items }. */
     async start({ site, total, currency = "", kind = "buy", what, items, delivery, cancellation, again = false, priceOk = () => false }) {
       const book = kind === "book", t = total ? parseMoney(total, currency) : null;
       if (total && !t) return { no: "error: “" + total + "” is not one total with its currency: give the amount exactly as the page shows it, and currency (USD, EUR…) when the page only shows a number" };
@@ -63,7 +63,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       let r = await said(body);
       if (r.price) {
         const p = r.price, step = ("Buy " + p.name + " on " + site + " for " + p.now + (p.per ? " per " + p.per : "") + " (it was " + p.was + " when you chose it)").slice(0, 300);
-        if (!priceOk(step)) return { price: { ...p, step } };
+        if (!priceOk(step)) return { price: { ...p, step }, items: Array.isArray(r.items) ? r.items : null };
         r = await said({ ...body, priceOk: true });
       }
       return r.ok ? { order: r.order } : { no: "not done: " + String(r.error || "the order could not be written down") + (r.unsure || r.twice || r.limit ? "" : ".") };
