@@ -1185,6 +1185,8 @@ Mate is an assistant that does jobs for you: files, the web, research, forms, re
 
 - Permissions. Press Permissions in Mate’s sidebar. Everything it can do has a row, in a card for its subject: ✓ Allow does it, ? Ask asks you first, ✕ Never doesn’t do it. Show all opens a long card. The choices are the same for Mates here and in the cloud; a row marked Local or Cloud is only for that one. Files outside its folder starts on Ask.
 
+- Sign-in codes. Get sign-in codes from email is for when a site Mate signs in to for you emails a one-time code. It needs a connected email plugin. ✓ Allow: Mate’s app finds that site’s newest email, types the code in and says so. ? Ask, how it starts: it asks you first, each time. ✕ Never: you type the code on a private card. The AI isn’t given the code it types in, and on Ask and Never the sign-in codes Mate can recognize in your email are hidden from it. You always type the code yourself for banks and money, for your email account, and for changing a password. Never for Sign in with saved logins is never for this too.
+
 - Never, whatever you choose: saved passwords and keys, and erasing a disk or your home folder.
 
 - Its browser is its own, apart from yours. You see it when you press Open its browser, for example to sign in. Settings, This computer, lists where it is signed in, with Sign out.

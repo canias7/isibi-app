@@ -61,6 +61,10 @@ const formJs = (secret) => `const all = (b) => [...b.querySelectorAll('input, te
     out.push({ label, value: v }); total += v.length + label.length;
   }
   return { fields: out };`;
+/** A code's boxes: the field itself, or every one-character box beside it. All marked, so what they hold is never shown to Mate. */
+const CODE_BOXES = "const c = el.tagName === 'LABEL' && el.control ? el.control : el, split = Number(c.maxLength) === 1, all = split ? [...(c.form || c.parentElement || document).querySelectorAll('input')].filter((i) => Number(i.maxLength) === 1) : [c];";
+const CODE_BOXES_JS = CODE_BOXES + " all.forEach((i) => i.setAttribute('data-gloopy-secret', '')); return { n: all.length };";
+const codeBoxJs = (k) => CODE_BOXES + " const b = all[" + Number(k) + "]; if (!b || b.disabled || b.readOnly) return {}; b.focus(); if (b.select) b.select(); return { ok: true };";
 const HIDE_JS = "const c = el.tagName === 'LABEL' && el.control ? el.control : el; c.setAttribute('data-gloopy-secret', ''); return { ok: true };";
 /** Puts text in a box that is still what it was said to be (`kind`: a card's part, or "user"), as typing would; a list gets the option. */
 const putJs = (kind, tries, secret) => ABOUT + ` const kind = ${JSON.stringify(kind)}, tries = ${JSON.stringify(tries)};
@@ -292,17 +296,33 @@ function makeGloopyPane(P, { vault, secretFields }) {
     await P.settle(v);
     return { ok: true, label: String(c.label || "") };
   }
+  /** A code the site emailed, found by Mate's app (container/gloopy-codes.mjs): typed into its box, or one character in each when it is split, and sent. */
+  async function code(v, a) {
+    const site = String(a.site || ""), ref = String(a.codeRef || ""), submit = String(a.submitRef || ""), text = String(a.code || "").replace(/\s+/g, "");
+    if (!/^[A-Za-z0-9-]{3,16}$/.test(text)) return no("no code was given");
+    const bad = await boxOn(v, ref, site, (el) => ["input", "textarea"].includes(el.tag) && !el.card && !/^(checkbox|radio|file|hidden|submit|button|reset|image|range|color)$/.test(el.type)); if (bad) return no(bad);
+    // (Hidden before it is typed, so no look at the page ever has it.)
+    P.remember(v, [text]);
+    const boxes = await P.inRef(v, ref, CODE_BOXES_JS); if (!boxes || !boxes.n) return no("the code field moved");
+    for (const [k, t] of boxes.n > 1 ? [...text.replace(/-/g, "")].slice(0, boxes.n).entries() : [[0, text]]) {
+      const at = await P.inRef(v, ref, codeBoxJs(k)); if (!at || !at.ok) return no("the code field moved");
+      await P.insert(v, t);
+    }
+    if (submit) await P.click(v, submit); else await P.press(v, "Enter");
+    await P.settle(v);
+    return { ok: true, url: v.wc.getURL(), title: v.wc.getTitle() };
+  }
   const one = async (f, v, a) => { try { return await f(v, a); } catch (e) { return no((e && e.message) || e); } };
   return {
     describe,
     hide: async (v, ref) => { const r = await P.inRef(v, ref, HIDE_JS); return { ok: !!(r && r.ok) }; },
-    /** `what`: signin, make or pay (the page's boxes), or edit (a nickname, hints or contact info: no page). */
+    /** `what`: signin, make, pay or code (the page's boxes), or edit (a nickname, hints or contact info: no page). */
     vault: async (v, a) => {
       const what = String((a && a.what) || "");
       if (what === "edit") { const { edit, contact, cardEdit } = a; const r = await vault(edit ? { edit } : contact ? { contact } : { cardEdit }).catch(() => null); return r && r.ok ? { ok: true, ...(r.login ? { login: r.login } : {}), ...(r.contact ? { contact: r.contact } : {}), ...(r.card ? { card: r.card } : {}) } : no((r && r.error) || "Coder's server did not answer"); }
       // (An order written down, or how it went: Coder's server's answer, which never holds a card or a password.)
       if (what === "purchase") { const r = await vault({ purchase: a.purchase }).catch(() => null); return r && typeof r === "object" ? r : { error: "Coder's server did not answer" }; }
-      const f = { signin, make, pay }[what];
+      const f = { signin, make, pay, code }[what];
       return f ? one(f, v, a) : no("not something the app does");
     },
   };

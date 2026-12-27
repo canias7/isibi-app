@@ -362,6 +362,8 @@ export function makeGloopyBrowser(ask) {
     /** Signed in there: kept by the app for its list of sites. (An app from before it says nothing.) */
     signed: async (site, how) => { try { await main.say("signed", { site, how }); } catch { /* not kept */ } },
     signInSaved: (x) => secret("signin", x), payWithSaved: (x) => secret("pay", x), makeLogin: (x) => secret("make", x),
+    /** A sign-in code from the owner's email (gloopy-codes.mjs), typed in by the app. (An app from before it says no, and the owner types it.) */
+    fillCode: (x) => secret("code", x),
     /** The Vault's names, hints and contact info, changed when the owner asks: no page, and no password. */
     vault: (x) => secret("edit", x),
     /** A box the person is about to type a code or a card into is marked, so what it holds never comes back in a look at the page. */

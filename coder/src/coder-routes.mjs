@@ -369,6 +369,8 @@ import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile,
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, countCall, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText } from "./gloopy-webhooks.mjs";
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
+import { codesMode, blankCodes, hiddenNote, isMail } from "../container/gloopy-codes.mjs";
+import { withoutCodes } from "./gloopy-watches.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, toolPermission, modeOf, permissionOn, permissionLabel } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
@@ -5981,7 +5983,8 @@ async function answerCard(g, action, body, meta, p) {
       const r = stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates" }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
       // (The marks around it can't be closed early by what the answer says.)
-      const out = String((r && r.text) || "").replace(/<{3,}\s*CONNECTOR|CONNECTOR\s*>{3,}/gi, "CONNECTOR");
+      const said0 = String((r && r.text) || ""), mail = isMail({ tool: p.connector.tool, connector: which && which.name }, said0) ? codesMode(await readPermissions(bucket, uid)) : "", hid = mail ? blankCodes(said0, mail) : { text: said0, n: 0 };
+      const out = (hid.n ? hid.text + hiddenNote(mail) : said0).replace(/<{3,}\s*CONNECTOR|CONNECTOR\s*>{3,}/gi, "CONNECTOR");
       const shown = out.length > CONNECTOR_NOTE_MAX ? out.slice(0, CONNECTOR_NOTE_MAX) + "\n…(cut: the answer was " + out.length.toLocaleString("en-US") + " characters)" : out;
       note = r && r.isError
         ? "(Note from Mate's app, not the owner: the owner allowed: " + p.step + ", but the call failed: " + shown.slice(0, 2000).replace(/\.$/, "") + ". Say so, or try another way if it makes sense.)"
@@ -5992,7 +5995,9 @@ async function answerCard(g, action, body, meta, p) {
     // A TOOL SET TO ASK ON THE PERMISSIONS PAGE (2026-12-24): nothing ran yet. Allowed, the next run may make that call (or use
     // that tool for the job); "always" also sets the tool to Always allow there.
     const t = TOOL_PERMISSIONS.find((x) => x.key === p.tool.key), decision = ["once", "always"].includes(body.decision) ? body.decision : "deny";
-    if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step; }
+    if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step;
+      // (A code from their email: they type it themselves then, on the private card.)
+      if (t.key === "t_codes") note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". They type the code themselves: use sign_in with code_ref again now, and the app shows them a private card for it. Don't look for the code in their email.)"; }
     else {
       if (decision === "always") await changePermissions(bucket, uid, { [t.key]: "allow" });
       grant = p.tool.grant;
@@ -6724,7 +6729,8 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   // THE SAME CALL SENT AGAIN (its own id: GitHub's, Sentry's, Linear's, the Standard Webhooks one, or an Idempotency-Key) starts nothing.
   const callId = ["x-github-delivery", "webhook-id", "linear-delivery", "request-id", "idempotency-key", "x-webhook-id"].map((h) => request.headers.get(h)).find(Boolean);
   if (callId && !(await firstTime(bucket, hook + " " + String(callId).slice(0, 120), now))) return json({ ok: true, repeated: true });
-  const data = callData(request.headers, raw);
+  // (An email passed on to it goes without its sign-in codes, by the row for them: gloopy-codes.mjs.)
+  const sent = callData(request.headers, raw), data = isMail(null, sent) ? await withoutCodes(bucket, uid, sent) : sent;
   await countCall(bucket, uid, hook, now);
   let chat = chatOf(w), meta = await getJson(bucket, keyOf(uid, chat, "meta.json"), null);
   if (!meta && chat !== GLOOPY_ID) { chat = GLOOPY_ID; meta = await getJson(bucket, keyOf(uid, chat, "meta.json"), null); }
