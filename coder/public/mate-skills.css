@@ -85,7 +85,7 @@ html.ph .mks-top { padding: 4px; } html.ph .mks-top button { font-size: 14.5px; 
 .mks-end { display: flex; justify-content: flex-end; gap: 9px; margin-top: 22px; } .mks-gap { flex: 1; }
 
 /* ── The boxes over the page ── */
-.mks-veil { position: fixed; inset: 0; z-index: 200; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px; background: var(--mks-veil); } .mks-veil.is-ask { z-index: 210; }
+.mks-veil { position: fixed; inset: 0; z-index: 200; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px 16px calc(16px + var(--mks-kb, 0px)); background: var(--mks-veil); } .mks-veil.is-ask { z-index: 210; }
 .mks-box { display: flex; flex-direction: column; box-sizing: border-box; width: 500px; max-width: 100%; max-height: calc(var(--mks-h, 100vh) - 32px); padding: 26px; border-radius: 28px; background: var(--mks-bx); box-shadow: 0 20px 60px #00000033; }
 .mks-dh { flex: none; display: flex; align-items: center; gap: 12px; } .mks-box .mks-dh h2 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .is-new .mks-form { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px 2px; }
@@ -110,6 +110,9 @@ html.ph .mks-top { padding: 4px; } html.ph .mks-top button { font-size: 14.5px; 
   .mks-veil.is-new { place-items: end stretch; padding: 0 0 var(--mks-kb, 0px); } .is-new .mks-box { width: 100%; max-height: calc(var(--mks-h, 100vh) - 24px); padding: 22px 20px calc(24px + env(safe-area-inset-bottom, 0px)); border-radius: 30px 30px 0 0; }
 }
 .mks-body > .mks-form > .mks-fd:first-child > label { margin-top: 4px; } html.ph .mks-page .cx-in { padding-top: 14px; padding-bottom: 24px; } html.ph .mks-toast { bottom: calc(var(--ph-foot) + 16px); } html.ph.ph-keys .is-new .mks-box { padding-bottom: 14px; }
+/* (So little can be seen, a phone turned round with its keyboard up: the whole box scrolls, its title and buttons with it.) */
+.mks-veil.is-low { padding-top: 6px; padding-bottom: calc(6px + var(--mks-kb, 0px)); } @media (max-width: 760px) { .mks-veil.is-low.is-new { padding-top: 0; padding-bottom: var(--mks-kb, 0px); } }
+.mks-veil.is-low .mks-box { display: block; max-height: calc(var(--mks-h, 100vh) - 12px); overflow-y: auto; } .mks-veil.is-low.is-new .mks-box { padding-top: 14px; } .mks-veil.is-low .mks-form { overflow: visible; } .mks-veil.is-low .mks-view { max-height: 60vh; }
 @media (prefers-reduced-motion: reduce) { .mks-sw, .mks-sw::after { transition: none; } }
 
 /* THE SIDEBAR'S ROW OF THE PAGE THAT IS OPEN, for Mates and Coder (coder.js PAGE.mark): it is the selected one, and no chat is. */

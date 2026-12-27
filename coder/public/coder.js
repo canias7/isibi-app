@@ -21985,7 +21985,7 @@
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, fold: foldText, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
   return view;
   }
   window.CoderView = makeView('coder');
