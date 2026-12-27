@@ -69,5 +69,7 @@ html.ph .mts-none { padding: 90px 24px; } html.ph .mts-none p { max-width: 300px
 .mts-lg { flex: none; display: grid; place-items: center; width: 22px; height: 22px; } .mts-lg .cx-badge { width: 22px; height: 22px; border: 0; border-radius: 6px; font-size: 12px; } .mts-lg .cx-badge.cx-logo { background: none; } html[data-theme="dark"] .mts-lg .cx-badge.cx-logo { background: #ffffff; } .mts-lg img { width: 22px; height: 22px; object-fit: contain; } html[data-theme="dark"] .mts-lg img { width: 16px; height: 16px; }
 .mts-choosing .mts-rest { display: none; } .mts-link[hidden] { display: none; } .mts-here { margin-top: 7px; } .mts-here[hidden] { display: none; }
 .mts-form .gls-in:not(textarea) { height: 46px; }
+/* (Its lists have the arrow the ones above them have.) */
+.mts-form select.gls-in { appearance: none; padding-inline-end: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
 .mts-more { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; padding: 4px 0; border: 0; background: none; color: var(--mts-d); font: inherit; cursor: pointer; } .mts-more svg { transition: transform .15s; } .mts-more[aria-expanded="true"] svg { transform: rotate(180deg); } #mtsMore[hidden] { display: none; }
 .mts-form .is-wide { margin-top: 20px; }

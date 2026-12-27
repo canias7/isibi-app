@@ -1261,7 +1261,7 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - In a chat you can also ask a Mate to start on new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry or PagerDuty. Connect the app in Plugins first. GitHub starts it at once.
 
-- More options has how often it checks, when it stops, what else the Mate should do, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.
+- Check every is how often it looks. More options has when it stops, what else the Mate should do, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.
 
 - A Mate on your computer looks only while the desktop app is open.
 

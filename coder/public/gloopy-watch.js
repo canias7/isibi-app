@@ -20,11 +20,13 @@
     return x.rest > Date.now() ? 'It was read as often as it can be today. It goes on tomorrow.' : '';
   }
   // ── THE WINDOW'S PART ──
-  /** How often it looks, when it stops, and whether it goes on after the first time. */
-  function often(kind, x, esc, again) {
+  /** How often it looks, when it stops, and whether it goes on after the first time. `part`: 'every' or 'rest' of them alone. */
+  function often(kind, x, esc, again, part) {
     x = x || {}; const left = x.until ? Math.max(1, Math.round((x.until - Date.now()) / DAY)) : 30, stop = STOP.some((s) => s[0] === left) ? STOP : [[left, left + ' days'], ...STOP].sort((a, b) => a[0] - b[0]);
     const every = EVERY.filter((e) => kind !== 'page' || e[0] >= 15), least = every[0][0], m = x.minutes || least, list = every.some((e) => e[0] === m) ? every : [[m, m + ' minutes'], ...every];
-    return '<div class="gls-when">' + (kind === 'github' ? '' : '<div><label class="gls-l" for="glwEvery">Check every</label><select id="glwEvery" class="gls-in">' + opt(esc, list, m) + '</select></div>') + '<div><label class="gls-l" for="glwStop">Stop after</label><select id="glwStop" class="gls-in" data-was="' + left + '">' + opt(esc, stop, left) + '</select></div></div>' +
+    const often = '<label class="gls-l" for="glwEvery">Check every</label><select id="glwEvery" class="gls-in">' + opt(esc, list, m) + '</select>';
+    if (part === 'every') return often;
+    return '<div class="gls-when">' + (kind === 'github' || part === 'rest' ? '' : '<div>' + often + '</div>') + '<div><label class="gls-l" for="glwStop">Stop after</label><select id="glwStop" class="gls-in" data-was="' + left + '">' + opt(esc, stop, left) + '</select></div></div>' +
       '<label class="glw-again"><span>Keep going after the first time</span><input type="checkbox" class="cd-switch" role="switch" id="glwAgain"' + (again ? ' checked' : '') + '></label>';
   }
   /** What a kind needs, `x`: the one being changed. */
