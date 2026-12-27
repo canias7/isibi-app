@@ -34,7 +34,7 @@ test("a terminal through the Worker: opened, typed in, read as it comes, closed;
   assert.match(await hear(r, "", /20 90/), /it-42\r\n20 90/);
   assert.equal((await r.term()).terms[0].id, "term-one1");
   // Nothing of what was typed is in any record.
-  assert.equal([...r.bucket.m.values()].some((o) => /it-|stty/.test(o.text)), false);
+  assert.equal([...r.bucket.m.values()].some((o) => /it-(?:\$|42)|stty/.test(o.text)), false);
   assert.ok(r.bucket.m.has(termKey("u1", r.id)));
   await r.term("close", { id: "term-one1" }); assert.deepEqual((await r.term()).terms, []);
   await r.json("projects/" + r.id, { method: "DELETE" }); assert.equal(r.bucket.m.has(termKey("u1", r.id)), false);

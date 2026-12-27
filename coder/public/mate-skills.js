@@ -167,7 +167,7 @@
     // (Not in the desktop app: it asks nothing for this, and the window would only refuse to close or to load again.)
     const unload = (e) => { if (dirty() && !window.gofartherDesktop) { e.preventDefault(); e.returnValue = ''; } };
     const tip = () => $('.mks-rev.is-open'), noTip = () => { const r = tip(); if (r) { r.classList.remove('is-open'); r.querySelector('.mks-i').setAttribute('aria-expanded', 'false'); } };
-    const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented || e.isComposing) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); else if (C && !pane()) { e.preventDefault(); if (!cur.step()) P.close(); } }; // (Coder's page is left by Escape, as its other pages are)
+    const keys = (e) => { if (e.key !== 'Escape' || open.length || e.defaultPrevented || e.isComposing) return; if (V.menu) { e.preventDefault(); shutMenu(true); } else if (tip()) noTip(); else if (V.edit) cancel(); else if (C) { e.preventDefault(); if (!cur.step()) P.close(); } }; // (Coder's page is left by Escape, as its other pages are)
     const outside = (e) => { if (V.menu && !(e.target.closest && e.target.closest('.mks-sort'))) shutMenu(); const r = tip(); if (r && !r.contains(e.target)) noTip(); };
     window.addEventListener('popstate', popped, true); window.addEventListener('keydown', byKeys, true); D.addEventListener('click', pressed, true); window.addEventListener('beforeunload', unload); D.addEventListener('keydown', keys); D.addEventListener('pointerdown', outside, true);
     // ── FILES DROPPED ── anywhere over New skill's window, or on the page while it is edited: added, as Add files does. Anywhere else a word says

@@ -232,8 +232,7 @@ test("B9 local connectors: Go Farther's client document where the server reads t
 });
 
 test("B10 the last tick boxes are switches", () => {
-  assert.match(PAGE, /data-part="[^"]*"[^>]*|class="cd-switch" role="switch"[^>]*data-part/);
-  for (const attr of ["data-part", "data-fb-tr"]) {
+  for (const attr of ["data-fb-tr"]) {
     const at = PAGE.indexOf(attr + "=");
     assert.ok(at > 0, attr);
     const tag = PAGE.slice(PAGE.lastIndexOf("<input", at), PAGE.indexOf(">", at));

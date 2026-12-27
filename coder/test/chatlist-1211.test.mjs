@@ -111,9 +111,10 @@ test("CL7 'are you sure?' closes on answer, on a second one and on navigation", 
   assert.match(PAGE, /P\.close = \(keepHash\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
   assert.match(PAGE, /async function openProject\(id, own, known\) \{\s*navMark\(own\);[\s\S]{0,300}?stopPoll\(\);\s*keepDraft\(S, id\);\s*sureCloseAll\(\);/);
   assert.match(PAGE, /async function showPicker\(mode, own\) \{\s*navMark\(own\);(?:\s*\/\/[^\n]*)*\s*S\.openSeq = [^\n]*\n\s*sureCloseAll\(\);/);
-  // Disconnect: not twice, and nothing after the page closed.
-  assert.match(PAGE, /if \(st\.removing === id\) return;/);
-  assert.match(PAGE, /if \(!yes \|\| !page\.isConnected\) return;/);
+  // Disconnect: nothing after the page closed; one already gone counts as disconnected.
+  const pane = readFileSync(new URL("../public/mate-connectors.js", import.meta.url), "utf8"), gone = pane.slice(pane.indexOf("async function disconnect(c)"), pane.indexOf("const leave = ", pane.indexOf("async function disconnect(c)")));
+  assert.match(gone, /ui\.ask\('Disconnect '[^\n]*\) \|\| !alive\(\)\) return;/);
+  assert.match(gone, /r\.status !== 200 && r\.status !== 404/);
 });
 
 test("CL8 the side panel's branch is this chat's and follows changes", () => {

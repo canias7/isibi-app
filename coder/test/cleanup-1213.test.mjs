@@ -50,7 +50,7 @@ test("CL3 words: the schedule form offers Manual, Plan and Auto; Remote Control'
 test("CL4 the guide: no setting named after the reference product, and no gear's menu", () => {
   assert.doesNotMatch(DOCS, /CLAUDE_CODE_/);
   assert.doesNotMatch(DOCS, /gear's menu/);
-  assert.match(DOCS, /In the sidebar, <b>Plugins<\/b>, then the <b>Connectors<\/b> tab\./);
+  assert.match(DOCS, /In the sidebar, <b>Plugins<\/b>, then <b>Connectors<\/b> at the top\./);
   assert.match(DOCS, /<code>CODER_FILE_READ_MAX_OUTPUT_TOKENS<\/code>/);
 });
 

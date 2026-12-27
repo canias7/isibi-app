@@ -184,7 +184,7 @@ test("LE6 tools page: the cloud-only rows (RemoteTrigger, Undo) are hidden, not 
   for (const id of ["read", "write", "artifact", "browser", "enterworktree"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id), id);
   // The GitHub card on Connectors (shown only while GitHub is connected) says what it is for now.
   // (The GitHub connector's text: cloud chats only since 2026-12-24.)
-  assert.match(PAGE, /Used in cloud chats that work on a repository\./);
+  assert.match(readFileSync(new URL("../public/coder-connectors.js", import.meta.url), "utf8"), /Work on your repositories and pull requests in cloud chats\./);
 });
 
 // ── 7. SHARE, RENAME, ARCHIVE, DELETE ─────────────────────────────────────────────────────────────────────────────────────

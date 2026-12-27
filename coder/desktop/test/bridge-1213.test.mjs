@@ -109,7 +109,7 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   // working on that page: public/coder.js gives each page the address PATHS[key], or '/' + key. The keys are read from the
   // page's own code here, so a page added later without its address on the list fails this test.)
   const page = read("../../public/coder.js");
-  const paths = new Set(["/plans", "/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors"]);
+  const paths = new Set(["/plans", "/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors", "/plugins/github"]);
   for (const k of ["skills", "commands", "helpers", "hooks"]) paths.add("/plugins/" + k);
   assert.match(page, /\['skills', 'commands', 'helpers', 'hooks'\]\.forEach\(\(k\) => \{ PATHS\[k\] = '\/plugins\/' \+ k; \}\);/);
   assert.match(page, /const PATHS = \{ plans: '\/plans', pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions', 'mate-permissions': '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
@@ -132,7 +132,8 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   for (const m of page.matchAll(/\blistPage\('([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/\bfbDialog\((?:page \|\| )?'([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/\bsideList\('([A-Za-z-]+)'/g)) keys.add(m[1].toLowerCase());
-  for (const k of ["remote", "feedback-write", "connectors", "permissions", "memory", "pages", "schedule", "skills"]) assert.ok(keys.has(k), "found in the page: " + k);
+  for (const k of ["remote", "feedback-write", "permissions", "memory", "pages", "schedule", "skills"]) assert.ok(keys.has(k), "found in the page: " + k);
+  // (Connectors and From GitHub are parts of the Plugins page, 2026-12-27: their addresses are in the list above.)
   // (Every PAGE.mount in the page is one of the shapes read above: a new shape must be added here.)
   for (const k of ["settings", "profile", "report"]) assert.ok(setKeys.has(k), k);
   const mounts = [...page.matchAll(/PAGE\.mount\(([^)]*)\)/g)].map((m) => m[1]);

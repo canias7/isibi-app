@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: Coder's Plugins page is new (not live yet)
+
+- **Three places at the top:** Skills, Connectors and From GitHub. Old links to the plugins page open From GitHub. Mates' pages did not change.
+- **Skills:** Yours lists 21 skills made by Go Farther, on for everybody, plus the ones you make. Each has an On/Off switch; one that is off is not used and does not show when you type "/". Ours can be switched off but not changed; yours can be edited and deleted. If yours has the same name as ours, yours is used. Discover is there but empty for now.
+- **Connectors** look and work like the Mates'. GitHub is always first and has its own On/Off switch: off, Coder doesn't use GitHub at all, and you stay signed in. Each GitHub tool can be Allow, Ask or Never.
+- **Code review and Auto-fix are ordinary tools now,** on the chat's own repository. The switches for each repository are gone, and Coder no longer reviews or fixes pull requests by itself unless they came from one of its chats or you ask. What people had chosen is kept.
+- **"Turn off all connectors" turns GitHub off too.** "Hide my secret keys from connectors" is in the desktop app, on by default. The Import button is gone.
+- **From GitHub:** Yours has the plugins you installed. Discover has 274 made by other people and companies, from A to Z. Press a name to see what's inside before you install it, with the code it runs. + Add takes a GitHub link or one of your own repositories, private ones too. A dot shows when there is a new version, and nothing updates until you press Update. Plugins you already had work as before. Gone: favourites, the Marketplaces and Errors tabs, and automatic updates.
+- **Esc closes the page** from Connectors and From GitHub too; from an opened connector or plugin it goes back one step. The full round of checks found that it did nothing there.
+- **Checked here** with a full round of the app's own tests and made-up answers. Not tried on the live site yet.
+
 ## 2026-12-27: two of our own checks repaired
 
 - **The last try at going live was stopped by our checks, not by the app.** One check couldn't tidy up its own folder on GitHub's machines, and two on the team pages looked before the people had appeared. The checks now open the folder first and wait for the people. Nothing in the app changed.

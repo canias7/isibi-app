@@ -508,7 +508,8 @@ test("MC15 (2026-11-11, Claude Code's MCP docs) prompts as /connector:prompt, re
   assert.equal(res.summary, "all done");
   assert.ok(events.some((e) => e.type === "note" && /Background connector call connector-1 \(X: slow\) finished\./.test(e.text)));
   // The page lists a connector's prompts and resources.
-  assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /'<div class="cx-ph">Prompts<\/div>/);
+  const pane = readFileSync(new URL("../public/mate-connectors.js", import.meta.url), "utf8");
+  assert.match(pane, /extra\('Prompts',[^\n]*c\.prompts/); assert.match(pane, /extra\('Resources',[^\n]*c\.resources/);
 });
 
 test("MC16 (2026-11-11, Claude.ai's connector pages) per-chat connectors and tools, a connector switched off, every connector off, sign in when needed, tool changes, the custom warning", async () => {
@@ -566,7 +567,9 @@ test("MC16 (2026-11-11, Claude.ai's connector pages) per-chat connectors and too
   assert.match(routes, /if \(cid === "settings" && request\.method === "POST"\)/);
   assert.ok(routes.indexOf('cid === "settings"') < routes.indexOf("if (cid && !/^c[a-z0-9]{6,20}$/.test(cid))"));
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const want of ["Turn off all connectors", "data-act=\"toggle\"", "Its tools changed since you last looked", "Custom connector.</b> It isn’t one of the connectors Go Farther checked", "Sign in when needed", "data-group=\"all\""]) assert.ok(page.includes(want), want);
+  // (The list and a connector's own page are in the panes' files since 2026-12-27.)
+  const panes = ["mate-connectors.js", "coder-connectors.js"].map((f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8")).join("\n");
+  for (const want of ["Turn off all connectors", "data-cx=\"flip\"", "Its tools changed since you last looked", "'Custom connector') + '.</b> It isn’t one of the connectors Go Farther checked", "Sign in when needed", "data-cx=\"group\""]) assert.ok(panes.includes(want), want);
   for (const gone of ["id=\"cdAttachConn\"", "Connectors in this chat", "showChatConnectors"]) assert.ok(!page.includes(gone), gone + " (left the + menu, owner, 2026-12-13)");
   void i;
 });
@@ -592,8 +595,8 @@ test("MC17 (2026-11-11, Claude's \"Use your own OAuth client\") a custom connect
   assert.equal(c.status, "ok");
   assert.equal(c.tools.length, 2);
   await assert.rejects(addConnector(env, b, "u1", { url: "https://mcp.example.com/other", clientId: "bad id with spaces", fetchFn }), /doesn't look right/);
-  const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../public/coder-connectors.js", import.meta.url), "utf8");
   // (Since 2026-12-14 the custom connector's own client sits under one Advanced section with the name and the sign-in
   // choice: connlist-1214.test.mjs.)
-  assert.ok(page.includes("<summary>Advanced: name, sign-in, your own OAuth client"));
+  assert.ok(page.includes("<summary>Advanced: sign-in, your own OAuth client, scopes"));
 });
