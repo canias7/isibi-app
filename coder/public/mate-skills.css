@@ -11,7 +11,11 @@ html.ph:not([data-theme="dark"]) { --mks-pg: #ffffff; }
 .mks-top button[aria-selected="true"] { background: var(--mks-topon); color: var(--mks-t); box-shadow: 0 1px 4px #0000001f; }
 html.ph .mks-top { padding: 4px; } html.ph .mks-top button { font-size: 14.5px; }
 @media (max-width: 359px) { html.ph .mks-top button { padding: 8px 13px; } }
-#gfGloopyApp .mks-page > .cd-page-bar { box-sizing: border-box; min-height: 53px; }
+/* (Coder's three: at the right of the round arrow on a phone, as wide as there is room for.) */
+html.ph .mks-top.is-3 { left: auto; right: 12px; transform: translateY(-50%); } html.ph .mks-top.is-3 button { padding: 8px 12px; }
+@media (max-width: 379px) { html.ph .mks-top.is-3 button { padding: 8px 9px; font-size: 13px; } } @media (max-width: 339px) { html.ph .mks-top.is-3 { right: 8px; } html.ph .mks-top.is-3 button { padding: 8px 7px; font-size: 12.5px; } }
+@media (max-width: 1000px) { html:not(.ph) .mks-top.is-3 { left: auto; right: 16px; transform: translateY(-50%); } } @media (max-width: 480px) { html:not(.ph) .mks-top.is-3 { right: 8px; } html:not(.ph) .mks-top.is-3 button { padding: 8px 9px; font-size: 12.5px; } }
+:is(#gfApp, #gfGloopyApp) .mks-page > .cd-page-bar { box-sizing: border-box; min-height: 53px; }
 
 /* ── What is the same everywhere ── */
 .mks-body, .mks-box { color: var(--mks-t); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
