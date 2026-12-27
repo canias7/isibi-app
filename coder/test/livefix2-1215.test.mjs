@@ -8,6 +8,7 @@
 // No model call: the agent runs on a scripted model; the page runs in Chromium with the desktop bridge stubbed.
 //
 //   LF2_SHOTS=<folder> node --test test/livefix2-1215.test.mjs   saves the screenshots (1280x800, scale 1)
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -254,14 +255,11 @@ test("LF3c browser: the create card says 'Weekdays at 10:00 AM' and the instruct
     if (SHOTS) { await p.waitForTimeout(600); await shot(p, "3a-create-card"); }
     await card.locator('[data-perm-choice="yes"]').click();
     await p.waitForFunction(() => document.body.textContent.includes("Made it."));
-    await p.click("#cdSideSchedule");
-    await p.waitForSelector("[data-lsc-pick]");
-    const when = (n) => p.locator('[data-lsc-pick="' + n + '"] .cd-sc-when').textContent();
+    await UI.schedule(p);
+    const when = async (n) => { await UI.openTask(p, n); return p.evaluate(() => [...document.querySelectorAll(".mts-open .mts-l")].find((h) => h.textContent === "When").nextElementSibling.firstChild.textContent); };
     assert.equal(await when("made-from-chat"), await when("made-here"));
     assert.equal(await when("made-from-chat"), "Weekdays at 9:00 AM");
-    assert.equal(await when("every-half-hour"), "Custom: */30 * * * * (your local time)");
-    await p.click('[data-lsc-pick="made-from-chat"]');
-    await p.waitForFunction(() => /Repeats\s*Weekdays at 9:00 AM/.test(document.body.innerText));
+    assert.match(await when("every-half-hour"), /\*\/30 \* \* \* \*|30 minutes/);
     await shot(p, "3b-schedule-page");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

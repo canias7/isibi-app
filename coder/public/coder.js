@@ -2050,7 +2050,6 @@
   const READ_ONLY_TEXT = 'Coder can read and explain the code, but can’t run commands, change files or go online.';
   const TRUST_TEXT = 'Coder will read, change and run files in this folder on this computer. If the folder has settings of its own, its hooks run once you trust it; its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page. Only trust a folder whose contents you know.';
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
-  const LSC_KINDS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['manual', 'Manual'], ['custom', "Custom"]]; // (A task on a GitHub event is a cloud task since 2026-12-24.)
   // GITHUB-EVENT TASKS (owner, 2026-12-10, back for local): the task starts when the event happens in the repository, while the
   // desktop app is open (Coder's Worker queues the event; desktop/scheduled.js fireEvent starts the run).
   const SC_EVENTS = [['pull_request.opened', 'A pull request is opened'], ['pull_request.labeled', 'A pull request is labeled'], ['pull_request.closed', 'A pull request is closed'], ['push', 'Code is pushed'], ['issues.opened', 'An issue is opened'], ['issue_comment.created', 'Someone comments on an issue'], ['release.published', 'A release is published'], ['workflow_run.completed', 'A workflow run finishes']];
@@ -2354,7 +2353,7 @@
   if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onChanged === 'function') DESKTOP_SCHED.onChanged(() => lscChanged());
   if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.list === 'function') Promise.resolve().then(() => DESKTOP_SCHED.list()).then(lscCacheAll, () => {});
   // THE SCHEDULE PAGE (2026-12-04, Coder is local only): in the desktop app it is the tasks on this computer
-  // (showLocalSchedule: a folder, a time, a new local chat for each run); a plain browser cannot make or run one, so it says
+  // (localTasks: a folder, a time, a new local chat for each run); a plain browser cannot make or run one, so it says
   // where they run. The tasks made for cloud chats are kept on Coder's server, but their runs fail since cloud chats were
   // paused: showOldSchedule lists them, to read and delete (their form, with its GitHub Repository picker, Run now, Duplicate
   // and the Active switch are gone).

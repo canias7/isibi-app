@@ -1129,7 +1129,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### From your chats
 
-- Under the page's own tasks, In your chats lists what your chats set up while they worked, for every chat at once, grouped by chat: timed prompts (cron_create), a /loop and its next wake-up, a /goal, and the pages a chat watches for comments. Click a chat's name to open it.
+- Under the page's own tasks, From your chats lists what your chats set up while they worked, for every chat at once, grouped by chat: timed prompts (cron_create), a /loop and its next wake-up, a /goal, and the pages a chat watches for comments. Click a chat's name to open it.
 
 - Each row says what it is, what it runs and when: "Every 10 minutes · next 2:31 PM", "wakes 2:30 PM", "5m so far", "replies to comments".
 

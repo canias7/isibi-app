@@ -16,6 +16,7 @@
 //      the Trust window (the short text).
 //  LP8 console noise: the page card's preview refused by the browser (CORS), GitHub's repositories asked while GitHub is not
 //      connected, Gloopy asked while signed out or paused.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, statSync, realpathSync } from "node:fs";
@@ -349,44 +350,27 @@ test("LP3 the schedule form offers Manual, Plan or Auto (not five modes; the own
   const R = stubRunner();
   const { p, errors, sched } = await site(browser, { runner: R.handler, tasks: [OLD_TASK], scale: SCALE });
   await first(p);
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector(".cd-lsc-box [data-lsc-pick]");
-  await p.click("#cdLscNew");
-  await p.waitForSelector("#cdLscMode");
-  const opts = (sel) => p.$$eval(sel + " option", (els) => els.map((e) => e.textContent));
-  assert.deepEqual(await opts("#cdLscMode"), ["Manual", "Plan", "Auto"], "a local chat's three modes (Manual back, the owner 2026-12-15), no Accept edits or Bypass permissions");
-  assert.deepEqual(await opts("#cdLscEffort"), ["Low effort", "Medium effort", "High effort", "Extra high effort"], "the efforts a chat has under its box");
-  // (A new task starts in Auto, like a new chat, the owner 2026-12-15; Manual says what a run nobody watches does.)
-  assert.equal(await p.inputValue("#cdLscMode"), "auto");
-  assert.match(await p.textContent("#cdLscModeHint"), /Auto: Coder works on its own, following the Auto list on your Permissions page; the safety checker stops risky actions\. A row set to Ask still waits for you: not answered in 5 minutes, the run stops and History says “Needs your answer”/);
-  await p.selectOption("#cdLscMode", "default");
-  const hint = await p.textContent("#cdLscModeHint");
-  assert.match(hint, /A card not answered in 5 minutes stops the run, and History says “Needs your answer”/);
-  assert.match(hint, /pick Auto, or set what it needs to Always allow \(Permissions, in the sidebar under More\)/);
-  await p.fill("#cdLscName", "morning-check"); await p.fill("#cdLscDesc", "Look at the build"); await p.fill("#cdLscPrompt", "Check the build and say what failed.");
-  await p.selectOption("#cdLscFolder", FOLDER);
-  await p.selectOption("#cdLscEffort", "high");
-  await shot(p, "3a-schedule-form", ".cd-sc-form");
-  await p.selectOption("#cdLscMode", "plan");
-  assert.match(await p.textContent("#cdLscModeHint"), /Plan: Coder only looks and writes a plan, then waits for you to approve it/);
-  assert.equal(await p.inputValue("#cdLscPrompt"), "Check the build and say what failed.", "what was typed stays when the mode changes");
-  await p.selectOption("#cdLscMode", "default");
-  await p.click("[data-lsc-fgo]");
+  await UI.schedule(p); await UI.newTask(p);
+  const opts = (sel) => p.$$eval(sel + " option", (els) => els.map((e) => e.textContent)), tip = () => p.getAttribute("#cdsMode", "data-tip");
+  assert.deepEqual(await opts("#cdsMode"), ["Auto", "Manual", "Plan"], "a local chat's three modes, no Accept edits or Bypass permissions");
+  assert.deepEqual(await opts("#cdsEffort"), ["Low effort", "Medium effort", "High effort", "Extra high effort"], "the efforts a chat has under its box");
+  assert.equal(await p.inputValue("#cdsMode"), "auto");
+  assert.match(await tip(), /Auto: Coder works on its own, following the Auto list on your Permissions page; the safety checker stops risky actions/);
+  await p.selectOption("#cdsMode", "default");
+  assert.match(await tip(), /A card not answered in 5 minutes stops the run/); assert.match(await tip(), /pick Auto, or set what it needs to Always allow/);
+  await p.fill("#cdsName", "morning-check"); await p.fill("#cdsDesc", "Look at the build"); await p.fill("#cdsWords", "Check the build and say what failed."); await UI.folder(p, "shop"); await p.selectOption("#cdsEffort", "high");
+  await shot(p, "3a-schedule-form", ".mts-form");
+  await p.selectOption("#cdsMode", "plan"); assert.match(await tip(), /Plan: Coder only looks and writes a plan, then waits for you to approve it/); assert.equal(await p.inputValue("#cdsWords"), "Check the build and say what failed.", "what was typed stays when the mode changes");
+  await p.selectOption("#cdsMode", "default"); await UI.go(p);
   assert.ok(await waitFor(() => sched.some((x) => x[0] === "create")));
   const made = sched.find((x) => x[0] === "create")[1];
-  assert.deepEqual([made.name, made.mode, made.effort, made.model], ["morning-check", "default", "high", ""]);
-  await p.waitForFunction(() => /High effort/.test((document.querySelector(".cd-sc-right") || {}).textContent || ""));
-  assert.match(await p.textContent(".cd-sc-right"), /Manual · Default · Grok 4\.7 · High effort/);
+  assert.deepEqual([made.name, made.mode, made.effort, made.model || ""], ["morning-check", "default", "high", ""]); await UI.saved(p);
+  await UI.openTask(p, "morning-check"); assert.match(await p.textContent(".mts-open"), /Manual · Grok 4\.7 · High effort/);
   // A task saved earlier in Accept edits: the form shows it as saved earlier, and saving keeps it.
-  await p.click('[data-lsc-pick="nightly-tests"]'); await p.click("[data-lsc-edit]");
-  await p.waitForSelector("#cdLscMode");
-  assert.deepEqual(await opts("#cdLscMode"), ["Manual", "Plan", "Auto", "Accept edits (saved earlier)"]);
-  assert.equal(await p.inputValue("#cdLscMode"), "acceptEdits");
-  assert.match(await p.textContent("#cdLscModeHint"), /Accept edits was saved with this task earlier and its runs still use it/);
-  await shot(p, "3b-schedule-form-old-task", ".cd-sc-form");
-  await p.click("[data-lsc-fgo]");
-  assert.ok(await waitFor(() => sched.some((x) => x[0] === "edit")));
-  assert.equal(sched.find((x) => x[0] === "edit")[1].mode, "acceptEdits");
+  await UI.editTask(p, "nightly-tests");
+  assert.deepEqual(await opts("#cdsMode"), ["Auto", "Manual", "Plan", "Accept edits (saved earlier)"]); assert.equal(await p.inputValue("#cdsMode"), "acceptEdits"); assert.match(await tip(), /Accept edits was saved with this task earlier and its runs still use it/);
+  await shot(p, "3b-schedule-form-old-task", ".mts-form"); await UI.go(p);
+  assert.ok(await waitFor(() => sched.some((x) => x[0] === "edit"))); assert.equal(sched.find((x) => x[0] === "edit")[1].mode, "acceptEdits");
   assert.deepEqual(errors, []);
 }));
 
@@ -418,8 +402,7 @@ test("LP4 a scheduled run does not take the screen: you stay on the Schedule pag
   const R = stubRunner();
   const { p, errors, sched } = await site(browser, { runner: R.handler, tasks: [OLD_TASK], scale: SCALE });
   await first(p);
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector(".cd-lsc-box [data-lsc-pick]");
+  await UI.schedule(p);
   R.held.add("local-run1");
   await fire(p, RUN1);
   assert.ok(await waitFor(() => R.turns.length === 1), "the run's turn started");
@@ -428,7 +411,7 @@ test("LP4 a scheduled run does not take the screen: you stay on the Schedule pag
   assert.ok(sched.some((x) => x[0] === "started" && x[1].id === "r1" && x[1].chat === "local-run1"));
   // THE SCREEN IS WHERE IT WAS: the Schedule page is still open, and the chat under it is still the owner's.
   await p.waitForSelector('.gf-item[data-chat="local-run1"] .gf-dot');
-  assert.equal(await p.locator(".cd-lsc-box").count(), 1, "the Schedule page was not closed");
+  assert.equal(await p.locator(".cds").count(), 1, "the Schedule page was not closed");
   assert.equal(await p.evaluate(() => window.CoderView._state.project.id), "local-shop1");
   assert.match(await p.textContent('.gf-item[data-chat="local-run1"]'), /nightly-tests/);
   await shot(p, "7a-scheduled-run-in-background");
@@ -611,8 +594,7 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   await shot(p, "6c-trust-window");
   await p.click("#cdTrustNo");
   // The same text where the Schedule form asks.
-  await p.click("#cdSideSchedule"); await p.click("#cdLscNew"); await p.waitForSelector("[data-lsc-choose]");
-  await p.click("[data-lsc-choose]");
+  await UI.schedule(p); await UI.newTask(p); await UI.folder(p, "Choose another folder");
   await p.waitForSelector(".cd-sure-yes");
   const asked = await p.evaluate(() => [...document.querySelectorAll(".cd-sure-text")].map((e) => e.textContent).find((t) => /Users\/ana\/blog/.test(t)));
   assert.equal(asked, "/Users/ana/blog: " + trust, "one text, in both places");

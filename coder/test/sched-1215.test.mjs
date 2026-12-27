@@ -3,6 +3,7 @@
 // desktop/local.js, desktop/scheduled.js); a task's Worktree switch, its "Always allowed" approvals, "Include completed",
 // Keep computer awake; and "Chat finished" for every chat that finishes while the owner isn't looking at it. Grok is scripted
 // here: no paid call. The desktop app's own side: coder/desktop/test/sched-1215.test.mjs.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, mkdirSync, rmSync, realpathSync } from "node:fs";
@@ -171,8 +172,6 @@ test("SC8 the page: run approvals go to the task, a run's turn carries them, the
   assert.equal((ui.match(/saveRuleOf\((run\.id|p\.id), (e\.rule|rule)\)/g) || []).length, 3);
   assert.match(ui, /devSet\(SCHED_TASK_KEY \+ chat, String\(run\.name \|\| ''\)\)/);
   assert.match(ui, /worktree: true/);
-  assert.match(read("public/coder.css"), /#gfApp \.cd-lsc-allow/);
-  assert.match(read("public/coder-dark.css"), /\.cd-lsc-menu \{/);
   const docs = read("public/docs.html");
   for (const id of ["scheduled", "st-ask", "st-options", "st-awake", "st-done"]) assert.match(docs, new RegExp("id=\"" + id + "\""), id);
 });
@@ -185,28 +184,18 @@ test("SC9 browser: Always allowed with Remove, the Edit form's Worktree switch, 
   try {
     const { p, errors } = await site15(browser);
     await openSchedule(p);
-    // Include completed: hidden until ticked; the choice is kept.
-    assert.equal(await p.locator('[data-lsc-pick="check-deploy"]').count(), 0);
-    await p.click("[data-lsc-sort]"); await p.click("#cdLscDone");
-    await p.waitForSelector('[data-lsc-pick="check-deploy"]');
-    assert.match(await p.locator('[data-lsc-pick="check-deploy"]').innerText(), /Completed/);
+    // Show completed: one done in another week is hidden until asked for; the choice is kept. (Done this week: on its day.)
+    await p.click("#mtsNext"); assert.equal(await p.locator('[data-id="loc:check-deploy"]').count(), 0);
+    await p.click("#cdsDone"); await p.waitForSelector('[data-id="loc:check-deploy"]');
     assert.equal(await p.evaluate(() => localStorage.getItem("coder.lscIncludeCompleted")), "1");
-    // Always allowed, and Remove.
-    await p.click('[data-lsc-pick="daily-code-review"]');
-    await p.waitForSelector("#cdLscAllow");
-    // (The folder's list, shared by every task working there: the owner, 2026-12-15.)
-    assert.equal(await p.locator("#cdLscAllow").evaluate((u) => u.closest(".cd-sc-sec").querySelector("h4").textContent), "Always allowed in shop");
-    assert.equal(await p.locator("#cdLscAllow li").count(), 3);
-    await p.click('[data-lsc-revoke="2"]');
-    await p.waitForFunction(() => document.querySelectorAll("#cdLscAllow li").length === 2);
+    // Always allowed, and Remove. (The folder's list, shared by every task working there.)
+    await UI.openTask(p, "daily-code-review"); await p.waitForSelector(".cds-rules li");
+    assert.equal(await p.locator(".cds-allowed .mts-l").innerText(), "Always allowed in shop"); assert.equal(await p.locator(".cds-rules li").count(), 3);
+    await p.click('[aria-label="Remove Edit"]'); await p.waitForFunction(() => document.querySelectorAll(".cds-rules li").length === 2);
     assert.deepEqual(await p.evaluate(() => window.__s15.filter((x) => x[0] === "revoke")), [["revoke", { name: "daily-code-review", rule: "Edit" }]]);
     // The Worktree switch: on for a Git folder; sent with Save.
-    await p.click("[data-lsc-edit]"); await p.waitForSelector("#cdLscWt");
-    assert.equal(await p.locator("#cdLscWt").isChecked(), true);
-    assert.equal(await p.locator("#cdLscWt").isDisabled(), false);
-    await p.uncheck("#cdLscWt");
-    await p.click("[data-lsc-fgo]");
-    await p.waitForFunction(() => window.__s15.some((x) => x[0] === "edit"));
+    await p.click("[data-edit]"); await p.waitForSelector(".mts-form[data-ready]"); assert.equal(await p.getAttribute("#cdsWt", "aria-checked"), "true"); assert.equal(await p.isVisible("#cdsWt"), true);
+    await p.click("#cdsWt"); await UI.go(p); await p.waitForFunction(() => window.__s15.some((x) => x[0] === "edit"));
     const ed = await p.evaluate(() => window.__s15.find((x) => x[0] === "edit")[1]);
     assert.equal(JSON.stringify(ed).includes("\"worktree\":false"), true, JSON.stringify(ed));
     // Keep computer awake.
@@ -227,17 +216,9 @@ test("SC10 browser: the new task's form has the Worktree switch, off to start; o
   try {
     const { p, errors } = await site15(browser);
     await openSchedule(p);
-    await p.click("#cdLscNew");
-    await p.waitForSelector("#cdLscName");
-    const folder = await p.$eval("#cdLscFolder", (s) => s.value).catch(() => "");
-    if (!folder) { await p.selectOption("#cdLscFolder", { index: 1 }); }
-    await p.waitForFunction(() => { const w = document.querySelector("#cdLscWt"); return !!w && !w.disabled; }, null, { timeout: 10000 });
-    assert.equal(await p.locator("#cdLscWt").isChecked(), false, "off to start");
-    assert.match(await p.textContent("#cdLscWtHint"), /its own isolated Git worktree/);
-    if (process.env.SCHED_NEW_SHOT) await p.locator(".cd-sc-form").screenshot({ path: process.env.SCHED_NEW_SHOT });
-    await p.check("#cdLscWt");
-    await p.fill("#cdLscName", "nightly-tests"); await p.fill("#cdLscPrompt", "Run the tests.");
-    await p.click("[data-lsc-fgo]");
+    await UI.newTask(p); await UI.folder(p, "shop"); await p.waitForSelector("#cdsWt:visible");
+    assert.equal(await p.getAttribute("#cdsWt", "aria-checked"), "false", "off to start"); assert.match(await p.getAttribute("#cdsWt", "data-tip"), /its own Git worktree/);
+    await p.click("#cdsWt"); await p.fill("#cdsName", "nightly-tests"); await p.fill("#cdsWords", "Run the tests."); await UI.go(p);
     await p.waitForFunction(() => window.__sched.some((x) => x[0] === "create"), null, { timeout: 10000 });
     const made = await p.evaluate(() => window.__sched.find((x) => x[0] === "create")[1]);
     assert.equal(made.worktree, true, JSON.stringify(made));

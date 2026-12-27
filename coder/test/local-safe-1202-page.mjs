@@ -1,5 +1,6 @@
 // SCREENSHOTS AND AN IN-BROWSER CHECK of Scheduled on this computer (2026-12-02), the desktop bridge stubbed.
 // `node test/local-safe-1202-page.mjs <out-dir>` writes the screenshots; local-safe-1202.test.mjs SC9 runs its check.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -75,8 +76,7 @@ export async function site(browser, { width = 1280, height = 860 } = {}) {
 }
 export async function openLocal(p) {
   // (2026-12-04: the sidebar's Schedule is this page itself; there is no cloud page before it.)
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector("[data-lsc-pick]");
+  await UI.schedule(p);
 }
 
 if (import.meta.url === "file://" + process.argv[1]) {
@@ -86,21 +86,11 @@ if (import.meta.url === "file://" + process.argv[1]) {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.click("#cdSideSchedule"); await p.waitForSelector("[data-lsc-pick]");
-    await p.screenshot({ path: path.join(out, "2-local-tasks.png") });
-    await p.click("#cdLscNew"); await p.waitForSelector("#cdLscName");
-    await p.fill("#cdLscName", "Nightly tests"); await p.fill("#cdLscDesc", "Run the test suite");
-    await p.fill("#cdLscPrompt", "Run npm test and tell me what failed.");
-    await p.selectOption("#cdLscFolder", "/Users/ana/projects/shop");
-    await p.selectOption("#cdLscKind", "weekly");
-    await p.screenshot({ path: path.join(out, "3-new-local-task.png") });
-    await p.selectOption("#cdLscKind", "custom");
-    await p.fill("#cdLscCron", "*/30 * * * *");
-    await p.click("[data-lsc-fgo]"); await p.waitForSelector(".cd-sc-form .cd-list-err");
-    await p.screenshot({ path: path.join(out, "4-custom-too-often.png") });
-    await p.click("[data-lsc-fx]");
-    await p.click('[data-lsc-pick="dependency-audit"]');
-    await p.screenshot({ path: path.join(out, "5-paused-task.png") });
+    await UI.schedule(p); await p.screenshot({ path: path.join(out, "2-local-tasks.png") });
+    await UI.newTask(p); await p.fill("#cdsName", "Nightly tests"); await p.fill("#cdsDesc", "Run the test suite"); await p.fill("#cdsWords", "Run npm test and tell me what failed."); await UI.folder(p, "shop");
+    await p.selectOption("#cdsOften", "weekly"); await p.screenshot({ path: path.join(out, "3-new-local-task.png") });
+    await p.selectOption("#cdsOften", "custom"); await p.fill("#cdsCron", "*/30 * * * *"); await UI.go(p); await p.waitForSelector(".mts-form .gls-err:not([hidden])"); await p.screenshot({ path: path.join(out, "4-custom-too-often.png") });
+    await UI.shut(p); await UI.openTask(p, "dependency-audit"); await p.screenshot({ path: path.join(out, "5-paused-task.png") }); await UI.shut(p);
     // A due run from the app: a new local chat in the folder, with the task's mode.
     await p.evaluate(() => window.__fire({ id: "r1", name: "daily-code-review", prompt: "Only review today's commits.", folder: "/Users/ana/projects/shop", mode: "acceptEdits", model: "", catchUp: true, via: "schedule" }));
     // (The run starts in the background since 2026-12-04: its chat shows in the sidebar, the screen stays here.)

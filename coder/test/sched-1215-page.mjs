@@ -1,6 +1,7 @@
 // SCREENSHOTS AND AN IN-BROWSER CHECK of the Schedule page's new task options (2026-12-15), the desktop bridge stubbed
 // (local-safe-1202-page.mjs's, with the tasks, isGit, allow, revoke and Keep computer awake added). `node
 // test/sched-1215-page.mjs <out-dir>` writes the screenshots; sched-1215.test.mjs SC8 runs its check.
+import * as UI from "./fixtures/sched-ui.mjs";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -31,10 +32,7 @@ export async function site15(browser, opts = {}) {
   browser.newContext = async (o) => { const ctx = await realNew(o); const add = ctx.addInitScript.bind(ctx); ctx.addInitScript = async (s) => { await add(s); await add(MORE); }; return ctx; };
   try { return await site(browser, opts); } finally { browser.newContext = realNew; }
 }
-export async function openSchedule(p) {
-  await p.click("#cdSideSchedule");
-  await p.waitForSelector("[data-lsc-pick]");
-}
+export const openSchedule = UI.schedule;
 
 if (import.meta.url === "file://" + process.argv[1]) {
   const out = process.argv[2];
@@ -45,20 +43,13 @@ if (import.meta.url === "file://" + process.argv[1]) {
     const { p, errors } = await site15(browser);
     await p.emulateMedia({ colorScheme: "light" });
     await openSchedule(p);
-    await p.click('[data-lsc-pick="daily-code-review"]');
-    await p.waitForSelector("#cdLscAllow");
+    await UI.openTask(p, "daily-code-review"); await p.waitForSelector(".cds-rules");
     await p.screenshot({ path: path.join(out, "s15-1-always-allowed.png") });
-    await p.click("[data-lsc-edit]"); await p.waitForSelector("#cdLscWt");
-    await p.locator(".cd-lsc-wt").scrollIntoViewIfNeeded();
-    await p.screenshot({ path: path.join(out, "s15-2-worktree-switch.png") });
-    await p.click("[data-lsc-fx]").catch(() => {});
-    await openSchedule(p);
-    await p.click("[data-lsc-sort]"); await p.waitForSelector("#cdLscDone");
-    await p.screenshot({ path: path.join(out, "s15-3-include-completed-menu.png") });
-    await p.click("#cdLscDone");
-    await p.waitForSelector('[data-lsc-pick="check-deploy"]');
-    await p.screenshot({ path: path.join(out, "s15-4-include-completed-on.png") });
-    await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
+    await UI.editTask(p, "daily-code-review"); await p.locator(".cds-wt").scrollIntoViewIfNeeded();
+    await p.screenshot({ path: path.join(out, "s15-2-worktree-switch.png") }); await UI.shut(p);
+    await p.click("#mtsNext"); await p.click("#cdsDone"); await p.waitForSelector('[data-id="loc:check-deploy"]');
+    await p.screenshot({ path: path.join(out, "s15-3-completed-shown.png") });
+    await p.goto("https://gofarther.test/settings/coder", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cdSetAwake", { timeout: 15000 });
     await p.locator("#cdSetAwake").scrollIntoViewIfNeeded();
     await p.screenshot({ path: path.join(out, "s15-5-keep-awake.png") });

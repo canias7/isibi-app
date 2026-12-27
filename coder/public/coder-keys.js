@@ -155,7 +155,7 @@
     // (Changes and Files beside the chat, with the keyboard in them: closed, as their ✕ does. Not while words are typed there.)
     if (was.id === 'cdSidePane') { const x = was.querySelector('.cd-sp-x'), a = D.activeElement; if (x && !e.defaultPrevented && seen(was) && was.contains(a) && !typing(a)) x.click(); return; }
     // (A scheduled task's window: closed as its ✕ does, unless something was written in it.)
-    if (was.matches('.cd-sc-form')) { const o = open.find((x) => x.e === was), x = was.querySelector('[data-sc-fx], [data-lsc-fx]'); if (o && x && !e.defaultPrevented && seen(was) && top() === was && o.was === words(was)) x.click(); return; }
+    if (was.matches('.cd-sc-form')) { const o = open.find((x) => x.e === was), x = was.querySelector('[data-sc-fx]'); if (o && x && !e.defaultPrevented && seen(was) && top() === was && o.was === words(was)) x.click(); return; }
     if (!isMenu(was) || !seen(was)) return;
     const o = open.find((x) => x.e === was), b = o && find(o.from);
     if (b && b.getAttribute('aria-expanded') === 'true') b.click();

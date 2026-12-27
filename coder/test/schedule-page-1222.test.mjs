@@ -1,6 +1,7 @@
 // THE SCHEDULE PAGE'S LIMITS (2026-12-22): why a run could not start or broke off reaches its History, runs going when the
 // page was loaded again are settled, a one-time task's form, History's "Show more", far dates, a form nobody draws over. In a
 // real browser with the desktop bridge stubbed. The scheduler's side is coder/desktop/test/schedule-1222.test.mjs.
+import * as UI from "./fixtures/sched-ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -78,41 +79,37 @@ live("SP8 the page loaded again: a run still going is left alone", { open: true,
   assert.equal((await said(p, "failed")).length + (await said(p, "ended")).length, 0);
 });
 
-const open = async (p, name) => { if (await p.evaluate(() => document.documentElement.classList.contains("ph"))) { if (!(await p.locator("#gfSideBtn").isVisible())) await p.click("#gfApp #cdMenu"); await p.click("#gfSideBtn"); await p.click('.ph-pop [data-go="schedule"]'); } else await p.click("#cdSideSchedule"); await p.waitForSelector("[data-lsc-pick]"); if (name) await p.click('[data-lsc-pick="' + name + '"]'); };
-live("SP9 History shows 30 runs, then 50 more at each Show more, until all are there", {}, async (p) => {
-  await open(p, "many-runs");
-  const n = () => p.locator(".cd-sc-hist .cd-sc-run").count();
-  assert.equal(await n(), 30);
-  for (const want of [80, 130, 180, 190]) { await p.click("[data-lsc-more]"); assert.equal(await n(), want); }
-  assert.equal(await p.locator("[data-lsc-more]").count(), 0);
-  await p.click('[data-lsc-pick="leap"]'); await p.click('[data-lsc-pick="many-runs"]');
-  assert.equal(await n(), 190, "kept while you look elsewhere");
+const open = async (p, name) => { if (await p.evaluate(() => document.documentElement.classList.contains("ph"))) { if (!(await p.locator("#gfSideBtn").isVisible())) await p.click("#gfApp #cdMenu"); await p.click("#gfSideBtn"); await p.click('.ph-pop [data-go="schedule"]'); } else await p.click("#cdSideSchedule"); await p.waitForSelector("#mtsNew"); await p.waitForFunction(() => !document.querySelector(".mts-wait")); if (name) await UI.openTask(p, name); };
+live("SP9 Recents shows the last 3 runs, then 30, then 50 more at each Show more, until all are there", {}, async (p) => {
+  await open(p, "many-runs"); const n = () => p.locator(".mts-rec > button:not(.cds-all)").count(); assert.equal(await n(), 3); assert.equal(await p.innerText("[data-all]"), "Show all 190 runs");
+  for (const want of [30, 80, 130, 180, 190]) { await p.click("[data-all]"); assert.equal(await n(), want); }
+  assert.equal(await p.locator("[data-all]").count(), 0);
 });
 live("SP10 a next run in another year says the year", {}, async (p) => {
-  await open(p, "leap"); assert.match(await p.locator(".cd-sc-dsub").first().innerText(), /2032/);
+  await open(p, "leap"); assert.match(await p.innerText(".cds-next"), /2032/);
 });
 live("SP11 a one-time task's form is Once with its date and time; unchanged it goes back exactly, changed it is the new time", {}, async (p) => {
-  await open(p, "one-time"); await p.click("[data-lsc-edit]");
-  assert.equal(await p.locator("#cdLscKind").inputValue(), "once");
+  await open(p); await UI.editTask(p, "one-time");
+  assert.equal(await p.locator("#cdsOften").inputValue(), "once");
   const at = await p.evaluate(() => window.gofartherDesktop.scheduled.list().then((l) => l.find((t) => t.name === "one-time").schedule.at));
-  await p.fill("#cdLscPrompt", "New words."); await p.click("[data-lsc-fgo]"); await waitSaid(p, "edit");
+  await p.fill("#cdsWords", "New words."); await UI.go(p); await waitSaid(p, "edit");
   let e = (await said(p, "edit"))[0]; assert.deepEqual([e.schedule.kind, e.schedule.at, e.prompt], ["once", at, "New words."]);
-  await p.click("[data-lsc-edit]"); await p.fill("#cdLscAt", "2031-03-09T14:30"); await p.selectOption("#cdLscMode", "plan");
-  assert.equal(await p.locator("#cdLscAt").inputValue(), "2031-03-09T14:30", "kept through a redraw");
-  await p.click("[data-lsc-fgo]"); await p.waitForFunction(() => window.__s.filter((x) => x[0] === "edit").length === 2);
+  await UI.saved(p); await UI.editTask(p, "one-time"); await p.fill("#cdsAt", "2031-03-09T14:30"); await p.selectOption("#cdsMode", "plan");
+  assert.equal(await p.locator("#cdsAt").inputValue(), "2031-03-09T14:30", "kept through a redraw");
+  await UI.go(p); await p.waitForFunction(() => window.__s.filter((x) => x[0] === "edit").length === 2);
   e = (await said(p, "edit"))[1];
   assert.equal(e.schedule.at, await p.evaluate(() => new Date(2031, 2, 9, 14, 30).getTime()));
   // (A task on a repeat is offered Once too since the form has it: schedule-once-1222.test.mjs.)
 });
-live("SP12 Active refused by the app says why", {}, async (p) => {
-  await open(p, "one-time"); await p.click("[data-lsc-on]");
-  await p.waitForSelector(".cd-list-err"); assert.match(await p.locator(".cd-list-err").innerText(), /Its time has passed/);
+live("SP12 turning it on or off refused by the app says why", {}, async (p) => {
+  await open(p, "one-time"); await p.click(".mts-open .mts-sw");
+  await p.waitForSelector(".mts-open .gls-err:not([hidden])"); assert.match(await p.innerText(".mts-open .gls-err"), /Its time has passed/);
 });
 live("SP13 what the page learns while a form is filled in never draws over it", {}, async (p) => {
   let give = null; const held = new Promise((ok) => { give = ok; });
   await p.route("**/api/coder/chat-timers", async (r) => { await held; return r.fulfill({ contentType: "application/json", body: '{"chats":[]}' }); });
-  await open(p); await p.click("#cdLscNew"); await p.fill("#cdLscName", "typed"); await p.fill("#cdLscPrompt", "half a sentence");
+  await open(p); await UI.newTask(p); await p.fill("#cdsName", "typed"); await p.fill("#cdsWords", "half a sentence");
   give(); await p.waitForTimeout(700);
-  assert.equal(await p.locator("#cdLscPrompt").inputValue(), "half a sentence");
-  assert.equal(await p.evaluate(() => document.activeElement.id), "cdLscPrompt");
+  assert.equal(await p.locator("#cdsWords").inputValue(), "half a sentence");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "cdsWords");
 });

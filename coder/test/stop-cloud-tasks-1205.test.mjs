@@ -205,8 +205,8 @@ test("ST8 local scheduling is untouched: a local chat is still made and listed w
   // A cloud chat is still refused, as since 2026-12-03.
   assert.equal((await api("projects", { repo: "o/r" })).status, 503);
   // The page's Schedule opens "Scheduled on this computer" and only links to the old cloud tasks.
-  const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /Old cloud tasks \(' \+ n \+ '\): they no longer run/);
+  const page = readFileSync(new URL("../public/coder-schedule.js", import.meta.url), "utf8");
+  assert.match(page, /Old cloud tasks \(' \+ old \+ '\): they no longer run/);
   // The desktop app's scheduler reads and writes its own file, and never asks the server for its tasks.
   const sch = readFileSync(new URL("../desktop/scheduled.js", import.meta.url), "utf8");
   assert.match(sch, /scheduled-tasks\.json/);
