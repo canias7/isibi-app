@@ -495,6 +495,7 @@
     const schedule = () => SCH && SCH.open();
     // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
     const STEP = { allow: 0, ask: 1, deny: 2 }; // (in a team a choice can be stricter than its owner's, never looser: 2026-12-25)
+    // (Each one's sign, the second word, isn't drawn on this page now: 2026-12-27.)
     const PERM_CARDS = [
       ['money', 'card', 'Money and bookings', ['buy', 'book', 'delete', 't_finder', 't_options']],
       ['messages', 'chat', 'Messages and posts', ['send', 't_call', 'post', 't_meet']],
@@ -508,41 +509,68 @@
       ['helpers', 'folk', 'Helpers and other Mates', ['t_helpers', 't_mates', 't_new', 't_coder', 't_skill']],
       ['phone', 'phone', 'Your phone', null],
     ];
-    const opened = new Set(), P = window.gfPerm; // (the cards opened with Show all, while the page is up)
+    const P = window.gfPerm;
     async function permissions() {
       shutSide();
       const wrap = document.createElement('div'), at = '/projects/' + MAIN + '/permissions'; wrap.className = 'gls-page gfp-page';
-      window.CoderPage.mount(wrap, 'mate-permissions', () => wrap.remove());
-      let d = null, bad = '';
+      const outside = (e) => { if (menu && !(e.target.closest && e.target.closest('.mcx-sel'))) shut(); };
+      window.CoderPage.mount(wrap, 'mate-permissions', () => { document.removeEventListener('pointerdown', outside, true); wrap.remove(); }); document.addEventListener('pointerdown', outside, true);
+      let d = null, bad = '', menu = null; // (`menu`: the group whose one choice is open)
       const on = (k) => ({ local: 'Local', cloud: 'Cloud' })[(d.on || {})[k]] || ''; // (which rows only one kind of Mate has)
       // (`x.at`: a plugin's tool, { plugin, tool }; `x.always`: its service asks every time, so it is never on Always allow.)
       const greys = (x) => ['allow', 'ask', 'deny'].filter((m) => (x.always && m === 'allow') || (!x.at && STEP[(d.team || {})[x.key]] > STEP[m]) || (d.team && x.off && /team/.test(x.off)));
-      const row = (x) => '<li><div><b>' + esc(x.label) + (on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '') + '</b>' + (x.off ? '<small class="gls-notyet">' + esc(x.off) + '</small>' : '') + '<small>' + esc(x.hint) + (!x.at && d.team && d.team[x.key] ? ' Your team’s admin set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '') + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div>' +
+      // (What always shows on a row: not set up yet, what a team's admin set, and a tool that asks every time. The rest is its description.)
+      const notes = (x) => [!x.at && d.team && d.team[x.key] ? 'Your team’s admin set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '', x.always ? 'It asks every time.' : ''].filter(Boolean).join(' ');
+      const row = (x) => '<li>' + P.row({ key: x.key, name: x.label, tag: on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '', hint: x.hint, warn: x.off, note: notes(x) }) +
         P.pick({ label: x.label, name: x.key, now: x.at ? x.mode : d.permissions[x.key], grey: greys(x), cls: 'gls-perm', attrs: x.at ? 'data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '' }) + '</li>';
-      const group = (k, icon, t, l) => '<section class="gfp-card' + (opened.has(k) ? ' is-open' : '') + '" data-card="' + esc(k) + '">' + P.head(icon, t, 'gls-h2') + '<ul class="gls-list">' + l.map(row).join('') + '</ul>' + P.more(l.length, opened.has(k)) + '</section>';
+      const group = (k, t, l) => '<section class="gfp-card" data-card="' + esc(k) + '">' + P.top(t, l.length, '<span class="mcx-sel"></span>') + '<ul class="gls-list">' + l.map(row).join('') + '</ul></section>';
       // (Every row by its subject; one no card names goes in Other, so none is lost.)
       const byCard = () => { const all = [...(d.list || []), ...(d.tools || [])], left = new Set(all);
-        const l = PERM_CARDS.map(([k, icon, t, keys]) => { const r = (keys ? keys.map((q) => all.find((x) => x.key === q)).filter(Boolean) : all.filter((x) => x.key.startsWith('t_ph') && left.has(x))); r.forEach((x) => left.delete(x)); return r.length ? group(k, icon, t, r) + (k === 'money' ? '<section class="gfp-card" data-limits></section>' : '') : ''; });
-        return l.join('') + (left.size ? group('other', 'dots', 'Other', [...left]) : ''); };
-      const plug = (c) => group('plugin:' + c.id, 'plug', c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
-      const plugs = () => (d.plugins && d.plugins.length ? d.plugins.map(plug).join('') : '<section class="gfp-card">' + P.head('plug', 'Plugins', 'gls-h2') + '<p class="gls-sub">No plugins connected yet. <button type="button" class="gls-lnk" data-plugins>Open Plugins</button></p></section>');
+        const l = PERM_CARDS.map(([k, , t, keys]) => { const r = (keys ? keys.map((q) => all.find((x) => x.key === q)).filter(Boolean) : all.filter((x) => x.key.startsWith('t_ph') && left.has(x))); r.forEach((x) => left.delete(x)); return r.length ? group(k, t, r) + (k === 'money' ? '<section class="gfp-card" data-limits></section>' : '') : ''; });
+        return l.join('') + (left.size ? group('other', 'Other', [...left]) : ''); };
+      const plug = (c) => group('plugin:' + c.id, c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
+      const plugs = () => (d.plugins && d.plugins.length ? d.plugins.map(plug).join('') : '<section class="gfp-card">' + P.top('Plugins') + '<p class="gls-sub">No plugins connected yet. <button type="button" class="gls-lnk" data-plugins>Open Plugins</button></p></section>');
       const kept = (g, key) => { if (!g.plugin) return d.permissions[key]; const c = (d.plugins || []).find((x) => x.id === g.plugin), t = c && c.tools.find((x) => x.name === g.tool); return t ? t.mode : ''; };
+      // A GROUP'S ONE CHOICE: what its rows are on now, and those of the choices one of them can take.
+      const rows = (c) => [...c.querySelectorAll('.gls-perm')], picked = (f) => (f.querySelector('input:checked') || {}).value, takes = (f, v) => [...f.querySelectorAll('input')].find((i) => i.value === v && !i.disabled); // (its own `disabled`: not the one of a row being saved)
+      function all(c) {
+        const s = c.querySelector('.mcx-sel'), l = rows(c), v = l.map(picked), had = s.contains(document.activeElement);
+        s.outerHTML = P.all({ g: c.dataset.card, label: c.querySelector('h2').textContent, now: v.every((x) => x === v[0]) ? v[0] : '', open: menu === c, can: ['allow', 'ask', 'deny'].filter((m) => l.some((f) => takes(f, m))) });
+        if (had) c.querySelector('.mcx-sb').focus({ preventScroll: true });
+      }
+      const shut = () => { const c = menu; menu = null; if (c) all(c); };
+      // SAVING, one after the other: rows `l` of the card `c`, already on what was chosen. Not kept: they go back to what they were, and the page says so. (A row changed again meanwhile waits for its last save.)
+      let line = Promise.resolve(), n = 0; const last = new Map();
+      function keep(c, l, body) {
+        const mine = ++n, e = wrap.querySelector('.gls-err'); e.hidden = true; for (const f of l) { last.set(f, mine); f.disabled = true; } all(c);
+        const go = async () => {
+          const r = await call(at, { method: 'POST', body: JSON.stringify(body) }), ok = r.status === 200 && r.data && r.data.permissions;
+          if (ok) d = r.data; else { e.textContent = say(r, 'That did not work. Try again.'); e.hidden = false; }
+          for (const f of l) if (last.get(f) === mine) { f.querySelectorAll('input').forEach((x) => { x.checked = kept(f.dataset, x.name) === x.value; }); f.disabled = false; }
+          all(c);
+        };
+        return (line = line.then(go, go));
+      }
+      wrap.addEventListener('change', async (e) => {
+        const f = e.target.closest('.gls-perm'), g = f && f.dataset; if (!f) return;
+        await keep(f.closest('.gfp-card'), [f], g.plugin ? { plugin: g.plugin, tool: g.tool, mode: e.target.value } : { set: { [e.target.name]: e.target.value } });
+        const c = f.querySelector('input:checked'); if (c && wrap.isConnected && (!document.activeElement || document.activeElement === document.body)) c.focus();
+      });
+      wrap.addEventListener('click', (e) => {
+        const b = e.target.closest('.mcx-sel button'), c = b && b.closest('.gfp-card'), was = menu; if (!b) return; shut(); if (was) c.querySelector('.mcx-sb').focus({ preventScroll: true });
+        if (b.dataset.cx === 'group') { if (was !== c) { menu = c; all(c); P.menuUp(c.querySelector('.mcx-menu')); } return; }
+        const v = b.dataset.v, l = v ? rows(c).filter((f) => picked(f) !== v && takes(f, v)) : [], g = l.length && l[0].dataset; if (!l.length) return;
+        for (const f of l) takes(f, v).checked = true;
+        keep(c, l, g.plugin ? { plugin: g.plugin, tools: l.map((f) => f.dataset.tool), mode: v } : { set: Object.fromEntries(l.map((f) => [takes(f, v).name, v])) });
+      });
+      wrap.addEventListener('keydown', (e) => { const m = e.target.closest('.mcx-menu'); if (m) P.menuKey(e, m, shut); });
       function paint() {
         wrap.innerHTML = '<div class="gls-ph"><h1>Permissions</h1></div><p class="gls-sub">What your Mates may do on their own.</p><p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>' +
           (d ? '<div class="gfp-grid">' + byCard() + plugs() + '</div><div data-rules></div>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
-        wrap.querySelectorAll('.gfp-card[data-card]').forEach((c) => { P.fit(c, 'li'); const m = c.querySelector('.gfp-more'); if (m) m.onclick = () => { const k = c.dataset.card, go = !opened.has(k); if (go) opened.add(k); else opened.delete(k); P.open(c, go); c.scrollIntoView({ block: 'nearest' }); }; });
+        wrap.querySelectorAll('.gfp-card[data-card]').forEach(all);
         { const b = wrap.querySelector('[data-plugins]'); if (b) b.onclick = () => X.plugins(); }
         { const l = wrap.querySelector('[data-limits]'); if (l && window.MateShop) window.MateShop.limits(l, { call, at: '/projects/' + MAIN + '/purchases' }); }
         { const r = wrap.querySelector('[data-rules]'); if (r && X.rules) X.rules(r); } // (watching each run, and your own rules: coder.js)
-        wrap.querySelectorAll('.gls-perm input').forEach((i) => { i.onchange = async () => {
-          const f = i.closest('fieldset'), g = f.dataset; f.disabled = true;
-          const r = await call(at, { method: 'POST', body: JSON.stringify(g.plugin ? { plugin: g.plugin, tool: g.tool, mode: i.value } : { set: { [i.name]: i.value } }) }), ok = r.status === 200 && r.data && r.data.permissions, e = wrap.querySelector('.gls-err');
-          if (ok) d = r.data;
-          // (Not kept: the choice goes back to what it was, and says so.)
-          f.querySelectorAll('input').forEach((x) => { x.checked = kept(g, i.name) === x.value; }); f.disabled = false;
-          e.textContent = ok ? '' : say(r, 'That did not work. Try again.'); e.hidden = ok;
-          const c = f.querySelector('input:checked'); if (c && wrap.isConnected) c.focus();
-        }; });
       }
       paint();
       if (S.glOff) return;

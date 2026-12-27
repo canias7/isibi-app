@@ -30,5 +30,3 @@ export async function pmPick(page, row, v) {
   await page.evaluate((r) => { const e = document.querySelector(r), c = e && e.closest(".gfp-card"), b = c && c.querySelector(".gfp-more"); if (b && e.closest(".is-more") && !c.classList.contains("is-open")) b.click(); }, row);
   await page.click(row + ' .gfp-sw label:has(input[value="' + v + '"])');
 }
-/** Every card of Mates' page opened too (its rows are the same). */
-export const openAllCards = (page) => page.evaluate(() => document.querySelectorAll('.gfp-more[aria-expanded="false"]').forEach((b) => b.click()));

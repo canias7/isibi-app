@@ -94,9 +94,7 @@
     // ── MANAGE ──
     const GROUPS = [['read', 'Read-only tools', (t) => t.readOnly], ['write', 'Write/delete tools', (t) => !t.readOnly]];
     const allOne = (l) => ['allow', 'ask', 'deny'].find((p) => l.every((t) => permOf(t) === p)) || '';
-    const PICK = [['', 'Custom'], ['allow', 'Allow'], ['ask', 'Ask'], ['deny', 'Never']], CHECK = svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14);
-    // (A group's menu: Custom is what it says while its tools differ; the others set them all.)
-    const selHTML = (g, label, l) => { const a = allOne(l), on = V.group === g; return '<span class="mcx-sel"><button type="button" class="mcx-sb" data-cx="group" data-g="' + g + '" aria-haspopup="menu" aria-expanded="' + on + '" aria-label="' + label + ', all at once: ' + PICK.find((x) => x[0] === a)[1] + '"><span>' + PICK.find((x) => x[0] === a)[1] + '</span>' + DOWN + '</button>' + (on ? '<div class="mcx-menu" role="menu" aria-label="' + label + '">' + PICK.filter((x) => x[0] || !a).map(([v, w]) => '<button type="button" role="menuitemradio" tabindex="-1" data-cx="pick" data-g="' + g + '" data-v="' + v + '" aria-checked="' + (v === a) + '"><span>' + w + '</span>' + (v === a ? CHECK : '') + '</button>').join('') + '</div>' : '') + '</span>'; };
+    const selHTML = (g, label, l) => W.gfPerm.all({ g, label, now: allOne(l), open: V.group === g });
     const toolHTML = (t, i) => '<li><span class="mcx-tn" dir="auto">' + esc(X.title(t)) + (t.description ? '<span class="cx-info" tabindex="0" role="note" aria-label="' + esc(t.description) + '" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span>' + W.gfPerm.pick({ label: X.title(t), now: permOf(t), name: 'mcx' + i, attrs: 'data-cx-tool="' + esc(t.name) + '"' }) + '</li>';
     function groupHTML(c, [g, label, is]) {
       const l = c.tools.filter(is); if (!l.length) return ''; const shut = !!V.shut[g] && !phone();
@@ -253,7 +251,7 @@
       else if (k === 'connect') { const x = V.cat.find((y) => y.url === b.dataset.url); if (x) connect(x.url, '', { name: x.name, url: x.url }, x.title + ' could not be connected. Try again.'); }
       else if (k === 'sign') { const x = one(id); if (x) connect(id, '/' + encodeURIComponent(id), {}, nameOf(x) + ' could not be connected. Try again.', x.via && x.via.sign); }
       else if (!c) return; else if (k === 'flip') flip(c); else if (k === 'disconnect') disconnect(c); else if (k === 'another') signAccount(c); else if (k === 'asign' || k === 'adrop') { const a = (c.accounts || []).find((y) => y.id === id); if (a) (k === 'asign' ? signAccount : dropAccount)(c, a); }
-      else if (k === 'group') { const g = b.dataset.g, was = V.group; shutMenu(true); if (was !== g) { V.group = g; groups(c); const m = $('.mcx-menu'); (m.querySelector('[aria-checked="true"]') || m.firstChild).focus({ preventScroll: true }); m.scrollIntoView({ block: 'nearest' }); } }
+      else if (k === 'group') { const g = b.dataset.g, was = V.group; shutMenu(true); if (was !== g) { V.group = g; groups(c); W.gfPerm.menuUp($('.mcx-menu')); } }
       else if (k === 'pick') { const g = b.dataset.g, p = b.dataset.v; if (!p || b.getAttribute('aria-checked') === 'true') return shutMenu(true); choose(c, { group: g, perm: p }); for (const r of root.querySelectorAll('section[data-g="' + g + '"] input[value="' + p + '"]')) r.checked = true; }
       else if (k === 'fold') { const g = b.dataset.g, on = V.shut[g] = !V.shut[g]; b.setAttribute('aria-expanded', String(!on)); b.closest('.mcx-g').classList.toggle('is-shut', on); }
       else if (k === 'seen') { delete c.changes; draw(); save('/' + encodeURIComponent(c.id) + '/state', { seen: true }, c.id); }
@@ -268,8 +266,7 @@
     root.addEventListener('keydown', (e) => {
       const m = e.target.closest('.cx-addmenu, .mcx-menu');
       if (m) {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shutMenu(true); } else if (e.key === 'Tab') shutMenu(true);
-        else if (/^(Arrow(Up|Down)|Home|End)$/.test(e.key)) { e.preventDefault(); const l = [...m.querySelectorAll('button:not(:disabled)')], i = l.indexOf(D.activeElement); l[e.key === 'Home' ? 0 : e.key === 'End' ? l.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus({ preventScroll: true }); }
+        W.gfPerm.menuKey(e, m, () => shutMenu(true));
         return;
       }
       if (e.target.matches('[data-cx-tab]') && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); $('[data-cx-tab]:not(.on)').click(); }
