@@ -172,7 +172,7 @@
     const under = (k) => (SETS[k] ? SETS[k][2] : k === 'team-person' ? 'team-people' : !boss() ? (k === 'team-you' ? 'general' : 'team-you') : k === 'team-you' ? 'general' : /-(usage|billing)$/.test(k) && planOn() ? 'plan' : 'set-team');
     // (The old addresses lead to their pages: /tools, /memory, /connectors, /permission-rules, /notifications, a team's Settings.)
     const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', ...(NO_PROFILE ? { '/settings/profile': 'general' } : {}), '/notifications': 'notifications', '/appearance': 'appearance', '/settings/mate': 'mate-settings', '/team/settings': 'team-security',
-      '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
+      '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins', '/plugins/installed': 'plugins', '/plugins/discover': 'plugins', '/plugins/marketplaces': 'plugins', '/plugins/github': 'plugins' };
     const isSet = (h) => Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (PATHS[h] || '/' + h);
@@ -21508,7 +21508,7 @@
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },
     };
-    // (THE PLUGINS PAGE, owner 2026-12-12: /plugins its Installed tab, /plugins/skills Skills, /plugins/connectors Connectors. The
+    // (THE PLUGINS PAGE: /plugins/skills Skills, /plugins/connectors Connectors, /plugins From GitHub. The
     // pages taken off the menu still open Skills: the owner, 2026-11-29.)
     if (!GLOOPY && ['commands', 'helpers', 'hooks'].includes(h)) h = 'skills';
     if (!R[h]) return false;

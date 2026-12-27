@@ -1019,64 +1019,40 @@
   }
 
   /**
-   * THE PLUGINS PAGE (owner-approved mockups, 2026-12-12: "everything in one place"): the sidebar's Plugins, with the title
-   * "Plugins" and an underlined tab row, Skills N · Connectors N · Installed N. Skills: the Skills page; Connectors: the Connectors
-   * page; Installed (2026-12-22): the plugins panel. Each has its own address: /plugins/skills, /plugins/connectors, and /plugins
-   * for Installed, which the panel always had and every installed desktop app knows (an address an app doesn't know gets no
-   * bridge: desktop/preload.js). The sidebar opens Skills. `tab` is 'skills', 'connectors' or 'installed'; `popts` go to
-   * Installed (a plugin to confirm, a tab, a search, a note).
+   * THE PLUGINS PAGE (2026-12-27): Skills, Connectors, From GitHub, one white-pill switch in the page's bar, the same page the Mates have
+   * (mate-skills.js hub, with `coder`). Each has its own address: /plugins/skills, /plugins/connectors, and /plugins for From GitHub, which every
+   * installed desktop app knows (an address an app doesn't know gets no bridge: desktop/preload.js). `tab`: 'skills', 'connectors' or 'github'
+   * ('installed', its name before, opens it too); `popts` go to From GitHub (a plugin to confirm, a tab, a search, a note).
+   *
+   * WHAT A TAB SHOWS comes from the file that draws it, when that is there; else today's panel:
+   *   Connectors   window.CoderConnectors.make(ctx)
+   *   From GitHub  window.CoderFromGithub.panel(host, ctx)   host is the empty element it draws in
+   * Both give { root, at(), back(quiet), open(id, quiet), say(note), end(), word? }, all optional: `at()` is the id of what is opened in it ('' for its
+   * list), `back()` goes one step back in it and says whether there was one (`quiet`: the address has moved already, so without ctx.unstep),
+   * `word` is what the arrow says over what is opened (else the tab's name). ctx: { X, ui: { layer, ask, why, toast }, step({ at: 'cx', id }), unstep(depth),
+   * top() (the bar is drawn again: call it when at() changes), alive(), note, close(), popts, chat }. A pop-up is step({ at: 'cxnew' }).
    */
-  const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors'], ['installed', 'Installed', 'plugins']];
-  const HUB_SUB = {
-    skills: 'Everything that extends Coder, in one place. Skills are recipes Coder follows: type / and a name, or Coder loads one when a task matches.',
-    connectors: 'Connectors let Coder use your apps and services (MCP). Web connectors work in every chat; ones on this computer only in local chats.',
-    installed: 'A plugin bundles skills and connectors, and is installed or removed as one. Installed plugins work in all your chats; their skills are named plugin:skill.',
-  };
+  const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors'], ['github', 'From GitHub', 'plugins']];
   function hub(chat, tab, popts, cnote, skill) {
-    // (MATES HAVE SKILLS OF THEIR OWN, 2026-12-26: their Plugins page is mate-skills.js.)
+    // (MATES HAVE SKILLS OF THEIR OWN, 2026-12-26: the same page, with theirs.)
     if (chat && chat.gloopy) return window.MateSkills.hub({ X, tab, note: cnote });
-    const t0 = HUB_TABS.some((x) => x[0] === tab) ? tab : 'skills';
-    const page = document.createElement('div'); page.className = 'cx sk pgx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Plugins');
-    const h = { tab: t0, n: { skills: null, connectors: null, installed: null } };
-    const P = window.CoderPage;
-    const key = (k) => (HUB_TABS.find((x) => x[0] === k) || HUB_TABS[0])[2];
-    const close = () => { if (P && P.cur && P.cur.wrap === page) P.close(); else page.remove(); };
-    if (P) P.mount(page, key(t0), () => page.remove()); else document.body.append(page);
-    page.innerHTML = '<div class="cx-in"><div class="cx-top"><div class="cx-h">Plugins</div><button type="button" class="cx-x" data-hub="close" aria-label="Close">' + SK_ICON.close + '</button></div>' +
-      '<div class="cx-sub pgx-sub"></div><div class="pgx-tabs" role="tablist" aria-label="Skills, Connectors and Installed"></div><div class="pgx-body"></div></div>';
-    const tabsEl = page.querySelector('.pgx-tabs'), body = page.querySelector('.pgx-body'), sub = page.querySelector('.pgx-sub');
-    const drawTabs = () => {
-      const had = tabsEl.contains(document.activeElement); // (A number that arrives draws the row again: the keyboard stays on it.)
-      tabsEl.innerHTML = HUB_TABS.map(([k, label]) => '<button type="button" role="tab" class="pgx-tab' + (h.tab === k ? ' on' : '') + '" data-hub-tab="' + k + '" aria-selected="' + (h.tab === k) + '">' + label + (h.n[k] == null ? '' : '<i>' + h.n[k] + '</i>') + '</button>').join('');
-      tabsEl.querySelectorAll('[data-hub-tab]').forEach((b) => { b.onclick = () => show(b.dataset.hubTab, true); });
-      if (had) tabsEl.querySelector('.on').focus();
+    const none = { at: () => '', back: () => false, open: () => {}, say: () => {}, end: () => {} };
+    const pane = (k, x) => {
+      const ctx = { X, chat, popts: k === 'github' ? popts || {} : {}, ...x }, host = document.createElement('div'); host.className = 'pgx-pane'; host.dataset.hubPane = k;
+      if (k === 'github') popts = null;
+      const made = k === 'connectors' && window.CoderConnectors ? window.CoderConnectors.make(ctx) : k === 'github' && window.CoderFromGithub ? window.CoderFromGithub.panel(host, ctx) : null;
+      if (made) return Object.assign(made, { ...none, root: host, ...made });
+      const o = { into: host, close: x.close, note: x.note };
+      // (Drawn once it is on the page: these panels look for it there.)
+      Promise.resolve().then(() => {
+        if (!x.alive()) return;
+        if (k === 'skills') { host.classList.add('cpx-modal'); skillsPanel(chat, { ...o, ...(skill ? { open: skill } : {}) }); skill = ''; }
+        else if (k === 'github') { host.classList.add('cpx-modal'); pluginsPanel({ ...ctx.popts, ...o, note: ctx.popts.note || '' }); }
+        else if (X && X.connectors) X.connectors(o); else host.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>';
+      });
+      return { ...none, root: host, redo: true }; // (drawn anew each time its tab is opened)
     };
-    const counter = (k) => (n) => { if (h.n[k] === n) return; h.n[k] = n; drawTabs(); };
-    const show = (k, byClick) => {
-      h.tab = k; sub.textContent = HUB_SUB[k];
-      drawTabs();
-      if (byClick) { if (P && P.cur && P.cur.wrap === page) { P.cur.hash = key(k); P.setHash(key(k)); } const b = tabsEl.querySelector('[data-hub-tab="' + k + '"]'); if (b) b.focus(); }
-      const into = document.createElement('div'); into.className = 'pgx-pane cpx-modal'; into.dataset.hubPane = k;
-      body.replaceChildren(into);
-      const o = { into, close, count: counter(k), note: k === 'connectors' ? cnote || '' : '' };
-      if (k === 'connectors') cnote = '';
-      if (k === 'skills') { if (skill) o.open = skill; skill = ''; skillsPanel(chat, o); }
-      else if (k === 'installed') { const po = popts || {}; popts = null; pluginsPanel({ ...po, ...o, note: po.note || '' }); }
-      else { if (X && X.connectors) X.connectors(o); else into.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>'; }
-    };
-    page.querySelector('[data-hub="close"]').onclick = close;
-    show(t0, false);
-    // (The other tabs' numbers, read once: each tab sets its own exactly when it is drawn.)
-    if (X && X.call) {
-      if (t0 !== 'skills') X.call('/owner-skills').then((r) => {
-        if (h.n.skills != null || !(r && r.status === 200 && r.data)) return;
-        const names = new Set([...((chat && chat.skills) || []), ...(r.data.saved || []), ...(r.data.plugin || [])].map((s) => String(s.name || '').replace(/^\//, '').toLowerCase()).filter(Boolean));
-        counter('skills')(names.size);
-      }, () => {});
-      if (t0 !== 'installed') X.call('/plugins').then((r) => { if (h.n.installed == null && r && r.status === 200 && r.data && Array.isArray(r.data.installed)) counter('installed')(r.data.installed.length); }, () => {});
-      if (t0 !== 'connectors') Promise.all([X.call('/connectors'), X.call('/github')]).then(([r, g]) => { if (h.n.connectors == null && r && r.status === 200 && r.data) counter('connectors')((r.data.connectors || []).length + (g && g.status === 200 && g.data && g.data.connected ? 1 : 0)); }, () => {});
-    }
-    return page;
+    return window.MateSkills.hub({ X, tab: tab === 'installed' ? 'github' : tab, note: cnote, coder: { tabs: HUB_TABS, pane } });
   }
 
   /**
