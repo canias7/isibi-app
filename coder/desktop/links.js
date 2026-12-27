@@ -136,4 +136,14 @@ function signinIdOf(raw) {
   return m ? m[1] : "";
 }
 
-module.exports = { HOME, APP_PATHS, MORE_PATHS, isAppPath, isAppRoute, isInsideFrame, whereTo, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, guardIpc, mayAllow, mayCheckMedia };
+/** A connector's sign-in that comes back from the computer's browser (2026-12-26): what gofarther://back?connector=… says, only the parts the page needs;
+ *  null for anything else. The page finishes it, signed in, and only for the account that began it (src/coder-mcp.mjs finishSignIn). */
+function connectorBackOf(raw) {
+  const m = /^gofarther:\/\/back\/?\?([^#]{1,8000})$/.exec(String(raw || "")); if (!m) return null;
+  const q = new URLSearchParams(m[1]), how = q.get("connector"); if (how !== "finish" && how !== "failed") return null;
+  const o = { connector: how }; if (q.get("for") === "mates") o.for = "mates";
+  for (const k of ["code", "state", "iss"]) { const v = q.get(k); if (v) o[k] = v; }
+  return how === "finish" && !(o.code && o.state) ? null : o;
+}
+
+module.exports = { connectorBackOf, HOME, APP_PATHS, MORE_PATHS, isAppPath, isAppRoute, isInsideFrame, whereTo, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, guardIpc, mayAllow, mayCheckMedia };

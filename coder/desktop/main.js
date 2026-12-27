@@ -10,7 +10,7 @@ const CW = require("./coder-window");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, signinIdOf, isInsideApp, isSafeOutside, whereTo, fromAppFrame, guardIpc, mayAllow, mayCheckMedia, isAppRoute } = require("./links");
+const { HOME, signinIdOf, connectorBackOf, isInsideApp, isSafeOutside, whereTo, fromAppFrame, guardIpc, mayAllow, mayCheckMedia, isAppRoute } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
@@ -238,6 +238,8 @@ function createWindow(at) {
   // (2026-12-13, the safety audit: links.js whereTo. gofarther.dev also serves pages the AI wrote, under /api/coder/...; those
   // are never loaded in this window, by window.open, a link or a redirect: they go to the computer's browser, which has no bridge.)
   w.webContents.setWindowOpenHandler(({ url }) => { if (whereTo(url, "open") === "inside") win.loadURL(url); else openOutside(url); return { action: "deny" }; });
+  // (One that stayed in this window, GitHub's own connector say, comes back by the app's link too.)
+  for (const ev of ["will-navigate", "will-redirect"]) w.webContents.on(ev, (e, url, _inPlace, isMain) => { if (isMain !== false && connectorBackOf(url)) { e.preventDefault(); signinBack(url); } });
   w.webContents.on("will-navigate", (e, url) => { if (whereTo(url, "navigate") !== "inside") { e.preventDefault(); openOutside(url); } });
   w.webContents.on("will-redirect", (e, url, _inPlace, isMainFrame) => { if (whereTo(url, "redirect", isMainFrame === false || e.isMainFrame === false ? false : true) !== "inside") { e.preventDefault(); openOutside(url); } });
 
@@ -1026,6 +1028,14 @@ if (process.defaultApp) app.setAsDefaultProtocolClient("gofarther", process.exec
 else app.setAsDefaultProtocolClient("gofarther");
 let pendingSignin = "";
 function signinBack(raw) {
+  // (A connector's sign-in: the page that began it hears of it, and finishes it. 2026-12-26.)
+  const con = connectorBackOf(raw);
+  if (con) {
+    if (!win || win.isDestroyed()) return; showWin();
+    // (A page that is not the app's own just now, a sign-in kept in this window say: the app's page again, with what came back in its address.)
+    if (isAppRoute(win.webContents.getURL())) sendPage("connector:back", con); else win.webContents.loadURL(HOME + "?" + new URLSearchParams(con));
+    return;
+  }
   const id = signinIdOf(raw);
   if (!id) return;
   // (THE VOICE VIEW'S CARD started it, stage 2 2026-12-19: this process takes the sign-in with the secret it kept, account.js.)

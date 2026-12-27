@@ -918,7 +918,7 @@
       const raw = init && init.raw ? init.raw : null;
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
-      r = await (init && init.progress ? sendFile : fetch)(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
+      r = await (init && init.progress ? sendFile : fetch)(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : SIGN_BACK && /^\/connectors/.test(path) ? { 'x-gf-app': 'desktop' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
     } catch (e) { return { status: 0, data: { error: (GLOOPY ? 'Mate' : 'Coder') + ' could not be reached. Check your connection.' } }; }
     if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
@@ -966,6 +966,15 @@
   // the window (desktop/links.js GITHUB_INSIDE) and its return comes back here with ?github=connected.
   /** To a sign-in page: in this window, or, in the phone app, on top of it (phone-app.js). */
   const outSignIn = (url) => { if (window.gfPhone) window.gfPhone.signIn(url); else window.location.href = url; };
+  // A CONNECTOR'S SIGN-IN IN THE DESKTOP APP (2026-12-26): its page opens in the computer's browser, and comes back to the app by the app's own
+  // link, as the phone app's does. An app from before has no `connectorBack`. Finished here, signed in; then the page it was begun on says so.
+  const SIGN_BACK = typeof window !== 'undefined' && window.gofartherDesktop && typeof window.gofartherDesktop.connectorBack === 'function' ? window.gofartherDesktop.connectorBack : null;
+  async function signedBack(q) {
+    const r = q && q.connector === 'finish' ? await call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q.code || '', state: q.state || '', iss: q.iss || '' }) }) : { status: 0 };
+    const ok = r.status === 200, mates = ok ? r.data.for === 'mates' : !!q && q.for === 'mates', want = mates ? 'assistant' : 'coder';
+    if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); }
+    if (mates) { window.MateConnectors.back({ how: ok ? 'connected' : 'failed', id: ok ? r.data.id : '', name: ok ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.');
+  }
   async function connectGithub() {
     const r = await call('/github/start');
     if (r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return true; }
@@ -4013,7 +4022,8 @@
   async function showConnectors(note, opts) {
     const hub = opts && opts.into ? opts : null;
     // (Coder's Connectors page is the Plugins page's Connectors tab since 2026-12-12; Gloopy keeps its own page.)
-    if (!hub && !GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.hub) { window.CoderPluginsUI.hub(skillsPage(), 'connectors', null, note); return; }
+    // (The Mates' are their own list on their own page: mate-connectors.js. 2026-12-26.)
+    if (!hub && window.CoderPluginsUI && window.CoderPluginsUI.hub) { window.CoderPluginsUI.hub(GLOOPY ? { gloopy: true } : skillsPage(), 'connectors', null, note); return; }
     const r = await call('/connectors');
     if (r.status !== 200 && hub) { hub.into.innerHTML = '<div class="cx-note cpx-err">' + esc((r.data && r.data.error) || 'Connectors could not be opened.') + '</div>'; return; }
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Connectors could not be opened.'; return draw(); }
@@ -4128,9 +4138,9 @@
       const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : (st.q ? 'No connector in Discover matches “' + st.q + '”. + Add takes any MCP server’s address.' : 'Nothing more to add here. + Add takes any MCP server’s address.');
       if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0) + lmRows().length);
       return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-        '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Mate. Your sign-ins are kept encrypted on our server.</div>') +
+        '<div class="cx-sub">Connect apps and services through MCP. They work in every chat with Coder. Your sign-ins are kept encrypted on our server.</div>') +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
-        (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b>' + (GLOOPY || (page.closest && page.closest('#gfGloopyApp')) ? '' : ' · Coder uses none of them in any chat until you turn this off.') + '</span></label>' : '') +
+        (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b>' + ' · Coder uses none of them in any chat until you turn this off.' + '</span></label>' : '') +
         (st.sec ? '<label class="cx-alloff cx-hidesec"><input type="checkbox" class="cd-switch" role="switch" id="cxHideSecrets"' + (st.sec.hide !== false ? ' checked' : '') + '><span><b>Hide my secret keys from connectors</b> · Connectors on this computer start without the keys, tokens and passwords in your environment, with only what they need to run and the variables their own settings give them. For this computer only.</span></label>' + (st.sec.error ? '<div class="cx-note cpx-err">' + esc(st.sec.error) + '</div>' : '') : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" aria-label="Search connectors" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
@@ -4217,13 +4227,11 @@
           group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
           : '<p class="cx-desc">No tools yet: ' + (x.status === 'connected' ? (x.toolsFailed ? 'its list of tools could not be read. Use Reconnect to try again.' : 'this server offers none.') : 'connect it to see them.') + '</p>');
     };
-    // (Mate uses a tool nobody chose for without asking, so on its Plugins page that one shows Always allow. 2026-12-25.)
-    const permNow = (t) => ((GLOOPY || (hub && hub.gloopy)) && t.unset ? 'allow' : t.perm);
     const permRow = (c, t) => '<div class="cx-tool"><span class="cx-tname">' + esc(cxTitle(t)) + (t.description ? '<span class="cx-info" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span>' +
-      '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (permNow(t) === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" data-tip="' + PERM_WORDS[p] + '" aria-pressed="' + (permNow(t) === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
+      '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" data-tip="' + PERM_WORDS[p] + '" aria-pressed="' + (t.perm === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
     const group = (c, g, label, tools) => {
       if (!tools.length) return '';
-      const all = ['allow', 'ask', 'block'].find((p) => tools.every((t) => permNow(t) === p));
+      const all = ['allow', 'ask', 'block'].find((p) => tools.every((t) => t.perm === p));
       const shut = !!st.shut[g];
       return '<div class="cx-group"><div class="cx-ghead"><button type="button" class="cx-gtoggle" data-shut="' + g + '"><span class="cx-chev' + (shut ? ' shut' : '') + '">' + CX_ICON.down + '</span>' + label + '<span class="cx-count">' + tools.length + '</span></button>' +
         '<select class="cx-gsel" data-group="' + g + '" aria-label="' + label + ': all at once">' + (all ? '' : '<option value="" selected>Custom</option>') + ['allow', 'ask', 'block'].map((p) => '<option value="' + p + '"' + (all === p ? ' selected' : '') + '>' + PERM_WORDS[p] + '</option>').join('') + '</select></div>' +
@@ -4237,7 +4245,7 @@
       (c.disabled ? '<div class="cx-note">Turned off: Coder doesn’t use it in any chat. Your sign-in and tool settings are kept.</div>' : '') +
       (!c.disabled && cxHiddenBy(c) ? '<div class="cx-note"><b>Hidden: using the one on this computer.</b> ' + esc(cxHiddenBy(c).name) + ' on this computer points at the same address, so chats here use that one. To use this web connector instead, turn the one on this computer off. <button type="button" class="cx-btn" data-act="lunhide" data-name="' + esc(cxHiddenBy(c).name) + '">Turn off the one on this computer</button></div>' : '') +
       // NOT VERIFIED (the reference app's warning for custom connectors).
-      (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make ' + (hub && hub.gloopy ? 'Mate' : 'Coder') + ' do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
+      (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make Coder do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
       // ITS TOOLS CHANGED (the reference app: "Monitor changes in tool behavior").
       (c.changes ? '<div class="cx-warnbox"><b>Its tools changed since you last looked.</b>' +
         (c.changes.added.length ? '<br>New: ' + c.changes.added.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
@@ -4378,7 +4386,7 @@
     const addForm = () => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure';
       const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-addweb'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add custom connector');
-      box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect ' + (hub && hub.gloopy ? 'your Mates' : 'Coder') + ' to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
+      box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect Coder to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
         '<label class="cx-lab" for="cxUrl">Server URL</label><input class="cd-sure-in" id="cxUrl" placeholder="https://mcp.example.com/mcp" required autocomplete="off" inputmode="url">' +
         CX_TRUST +
         '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client, scopes ' + CX_CHEV + '</summary>' +
@@ -4487,7 +4495,7 @@
       if (what === 'remove') {
         if (st.removing === id) return;
         st.removing = id;
-        const yes = await askSure('Disconnect ' + c.name + '?', 'Coder and Mate can no longer use it, and its sign-in is deleted. You can connect it again later.', 'Disconnect');
+        const yes = await askSure('Disconnect ' + c.name + '?', 'Coder can no longer use it. You can connect it again later.', 'Disconnect');
         st.removing = '';
         if (!yes || !page.isConnected) return;
         const x = await call('/connectors/' + encodeURIComponent(id), { method: 'DELETE' });
@@ -12976,6 +12984,8 @@
   // (NEVER LOADING FOR GOOD, 2026-12-16 live: a card with a query made this chat's record without its list, then skipped the
   // list's own load, and a refused answer left the list unset, so the card said "Loading your connectors…" forever. Each
   // answer now ends in a list, or in an error line when none could be read.)
+  // (In a Mate's chat: the Mates' own connectors.)
+  const cxFor = (p) => (GLOOPY ? p + (p.includes('?') ? '&' : '?') + 'for=mates' : p);
   function sgLoad(force, q) {
     const id = S.project && S.project.id;
     q = String(q || '');
@@ -12989,7 +12999,7 @@
     // (Each card's query has its own suggestions: the reference app suggests the connectors that match it. Live 2026-11-27.)
     if (q && !(q in s.q)) {
       s.q[q] = null;
-      call('/projects/' + encodeURIComponent(id) + '/connectors?q=' + encodeURIComponent(q)).catch(() => null).then((r) => {
+      call(cxFor('/projects/' + encodeURIComponent(id) + '/connectors?q=' + encodeURIComponent(q))).catch(() => null).then((r) => {
         const c = mine(); if (!c) return;
         c.q = c.q || {};
         c.q[q] = ok(r) && r.data.suggest ? r.data.suggest : { generic: true };
@@ -12999,7 +13009,7 @@
     }
     if (!force && s.asked) return;
     s.asked = true;
-    call('/projects/' + encodeURIComponent(id) + '/connectors').catch(() => null).then((r) => {
+    call(cxFor('/projects/' + encodeURIComponent(id) + '/connectors')).catch(() => null).then((r) => {
       const c = mine(); if (!c) return;
       if (ok(r)) { c.list = r.data.connectors; c.err = ''; c.allOff = r.data.allOff === true; }
       else if (!Array.isArray(c.list)) c.err = fail(r);
@@ -13047,7 +13057,7 @@
       // (A catalog connector the owner has not added yet: the Connectors page's own Connect.)
       const say2 = (t) => { if (S.sgConn) S.sgConn.note = t; draw(); };
       say2('Connecting ' + id.name + '…');
-      const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: id.name, url: id.url }) });
+      const x = await call(cxFor('/connectors'), { method: 'POST', body: JSON.stringify({ name: id.name, url: id.url }) });
       if (x.status !== 200) return say2((x.data && x.data.error) || id.name + ' could not be connected.');
       if (x.data && x.data.signIn) { say2('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
       if (S.sgConn) S.sgConn.q = {};
@@ -13059,18 +13069,18 @@
     if (!pid || !c) return;
     const say = (t) => { if (S.sgConn) S.sgConn.note = t; draw(); };
     if (act === 'use') {
-      if (c.status === 'disabled') { const x = await call('/connectors/' + encodeURIComponent(id) + '/state', { method: 'POST', body: JSON.stringify({ disabled: false }) }); if (x.status !== 200) return say((x.data && x.data.error) || 'Not saved.'); }
+      if (c.status === 'disabled') { const x = await call(cxFor('/connectors/' + encodeURIComponent(id) + '/state'), { method: 'POST', body: JSON.stringify({ disabled: false }) }); if (x.status !== 200) return say((x.data && x.data.error) || 'Not saved.'); }
       const off = list.filter((y) => y.on === false && y.id !== id).map((y) => y.id);
       const toolsOff = list.flatMap((y) => (y.tools || []).filter((t) => t.on === false).map((t) => y.id + ':' + t.name));
       // (A local chat has no per-chat switches to save: turning the connector back on is all Use does there.)
-      const x = S.project && S.project.where === 'local' ? { status: 200, data: {} } : await call('/projects/' + encodeURIComponent(pid) + '/connectors', { method: 'POST', body: JSON.stringify({ off, toolsOff }) });
+      const x = S.project && S.project.where === 'local' ? { status: 200, data: {} } : await call(cxFor('/projects/' + encodeURIComponent(pid) + '/connectors'), { method: 'POST', body: JSON.stringify({ off, toolsOff }) });
       if (x.status !== 200) return say((x.data && x.data.error) || 'Not saved.');
       S.sgConn.list = (x.data && x.data.connectors) || list.map((y) => (y.id === id ? { ...y, on: true, status: y.status === 'disabled' ? 'ok' : y.status } : y));
       return say(c.name + ' is on for this session.');
     }
     // Connect and Reconnect: the Connectors page's own sign-in (a sign-in page, or a check of the server).
     say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + c.name + '…');
-    const x = await call('/connectors/' + encodeURIComponent(id), { method: 'POST', body: '{}' });
+    const x = await call(cxFor('/connectors/' + encodeURIComponent(id)), { method: 'POST', body: '{}' });
     if (x.status !== 200) return say((x.data && x.data.error) || c.name + ' could not be connected.');
     if (x.data && x.data.signIn) { say('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
     const k = x.data && x.data.connector;
@@ -21886,8 +21896,10 @@
         const back = new URLSearchParams(location.search).get('connector');
         // (Started in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
         if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.')); }
+        // (One begun in Mates comes back to theirs: mate-connectors.js took it off the address already.)
         else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }
       }
+      if (SIGN_BACK && !window.gfSignBack) { window.gfSignBack = true; SIGN_BACK((q) => signedBack(q)); }
       const q = new URLSearchParams(location.search);
       // (A payment account connected in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
       if (q.get('pay') === 'finish' && !GLOOPY) { history.replaceState(history.state, '', location.pathname); call('/projects/gloopy-main/wallets', { method: 'POST', body: JSON.stringify({ finish: { code: q.get('code') || '', state: q.get('state') || '' } }) }).then((r) => { if (window.MateShop) window.MateShop.told((r.status === 200 && r.data && r.data.done) || ''); }); }
@@ -21915,6 +21927,8 @@
       draw();
     },
     drawSide,
+    /** The Connectors page. `keep`: left as it is when it is the one that shows. */
+    connectors: (keep, note) => { const p = PAGE.cur && PAGE.cur.page; if (!(keep && p && p.querySelector('.mcx'))) showConnectors(note); },
     // Whether Gloopy waits for you, for its tab's mark (the page asks when it opens, and on coming back to it).
     attention: async () => {
       if (!GLOOPY) return false;
@@ -21985,7 +21999,7 @@
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), mateConnectors: { call, signIn: outSignIn, badge: cxBadge, title: cxTitle, urlKey: cxUrlKey }, chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
   return view;
   }
   window.CoderView = makeView('coder');

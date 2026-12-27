@@ -1,7 +1,7 @@
 // MATES' SKILLS (2026-12-26): the Plugins page as it is for Mates. A small switch in the top bar, Skills or Connectors; under Skills, Yours
 // and the Marketplace. Coder's Plugins page is its own (coder-plugins.js hub, which hands Mates' over to this file).
 //
-//   MateSkills.hub({ X, tab, note })   opens it; X is what the page gives coder-plugins.js: call(path, init) and connectors({ into, … })
+//   MateSkills.hub({ X, tab, note })   opens it; X is what the page gives coder-plugins.js: call(path, init) and mateConnectors (mate-connectors.js)
 //
 // The server's side is /mate-skills. A skill is a name, when to use it, instructions and files; the texts are shown as they were typed,
 // never as a page. The browser's and the phone's Back go one step at a time: a pop-up, editing, the opened skill, the list, out. Each step
@@ -77,7 +77,7 @@
 
   function hub({ X, tab, note }) {
     const P = window.CoderPage, call = (p, i) => X.call('/mate-skills' + p, i), at1 = (id, market) => '/' + (market ? 'market/' : '') + encodeURIComponent(id);
-    let kept = {}; try { kept = JSON.parse(localStorage.getItem(KEPT) || '{}') || {}; } catch (e) { /* none */ }
+    let cx = null, kept = {}; try { kept = JSON.parse(localStorage.getItem(KEPT) || '{}') || {}; } catch (e) { /* none */ }
     const sortOf = (t) => (Object.prototype.hasOwnProperty.call(ORDER[t], kept[t]) ? kept[t] : SORTS[t][0][0]);
     // (`at`: the opened skill, { id, market, s, err }; `edit`: what is typed in it; `fresh`: the one just made, first in the list whatever the order.)
     const V = { top: tab === 'connectors' ? 'connectors' : 'skills', tab: 'yours', q: { yours: '', market: '' }, skills: null, market: [], err: '', say: '', fresh: '', at: null, edit: null, busy: new Set(), n: 0, scroll: 0, menu: false }; // (`n`: how many changes were saved)
@@ -93,19 +93,19 @@
     sw.className = 'mks-top'; sw.setAttribute('role', 'tablist'); sw.setAttribute('aria-label', 'Skills or Connectors'); bar.append(sw);
     // (ONE ARROW, 2026-12-26: over an opened skill the page's own says where one step back leads, and goes there, as a phone's round one does.)
     const arrow = bar.querySelector('.cd-page-back'), words = arrow.lastChild, out = words.nodeType === 3 ? words.textContent : '';
-    const drawTop = () => { if (out) words.textContent = !V.at ? out : V.at.market ? 'Marketplace' : 'Skills'; sw.hidden = !!V.at; sw.innerHTML = [['skills', 'Skills'], ['connectors', 'Connectors']].map(([k, n]) => '<button type="button" role="tab" data-mks-top="' + k + '" aria-selected="' + (V.top === k) + '"' + (V.top === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join(''); };
+    const drawTop = () => { const m = V.top === 'connectors' && cx && cx.at(); if (out) words.textContent = m ? 'Your connectors' : !V.at ? out : V.at.market ? 'Marketplace' : 'Skills'; sw.hidden = !!V.at; sw.innerHTML = [['skills', 'Skills'], ['connectors', 'Connectors']].map(([k, n]) => '<button type="button" role="tab" data-mks-top="' + k + '" aria-selected="' + (V.top === k) + '"' + (V.top === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join(''); };
     sw.onclick = (e) => { const b = e.target.closest('[data-mks-top]'); if (b && b.dataset.mksTop !== V.top) { toTop(b.dataset.mksTop, true); sw.querySelector('[aria-selected="true"]').focus({ preventScroll: true }); } };
     const arrows = (box) => box.addEventListener('keydown', (e) => { if (!/^Arrow(Left|Right)$/.test(e.key) || !e.target.matches('.mks-top [role="tab"], .mks-tabs [role="tab"]')) return; const o = [...e.target.parentNode.children].find((x) => x !== e.target); if (o) { e.preventDefault(); o.click(); } });
     arrows(sw); arrows(body);
     let path = location.pathname + location.search;
-    function toTop(k, push) { V.top = k; V.say = ''; V.menu = false; if (push) P.setHash(keyOf()); path = location.pathname + location.search; cur.hash = keyOf(); draw(); cur.page.scrollTop = 0; if (k === 'skills' && !V.skills) load(); }
+    function toTop(k, push) { if (push && cx) while (cx.back(true)); V.top = k; V.say = ''; V.menu = false; if (push) P.setHash(keyOf()); path = location.pathname + location.search; cur.hash = keyOf(); draw(); cur.page.scrollTop = 0; if (k === 'skills' && !V.skills) load(); }
 
     // ── ONE STEP BACK AT A TIME ──
     let skip = 0, pop = null, seen = null; // (`pop`: New skill's window; `seen`: a file's)
     // (A step taken while one back is on its way waits for it: pushed at once, the back would take that one away.)
     let late = []; const step = (x) => { if (skip) { late.push(x); return; } try { history[deep() >= DEEP[x.at] ? 'replaceState' : 'pushState']({ mks: x }, '', path); } catch (e) { /* none */ } };
     // (How deep an entry is: the list 0, an opened skill or New skill 1, editing or a file 2. After a reload or a Forward an entry can be deeper than what shows.)
-    const DEEP = { open: 1, new: 1, edit: 2, file: 2 }, deep = () => { const m = history.state && history.state.mks; return (m && DEEP[m.at]) || 0; };
+    const DEEP = { open: 1, new: 1, edit: 2, file: 2, cx: 1, cxnew: 1 }, deep = () => { const m = history.state && history.state.mks; return (m && DEEP[m.at]) || 0; };
     let going = 0, want = 0; // (entries that are being gone back, and how deep that leads)
     const unstep = (to) => { while (late.length && DEEP[late[late.length - 1].at] > to) late.pop(); const n = late.length ? 0 : deep() - going - to; if (n > 0) { skip++; want = to; going += n; history.go(-n); } };
     const same = (a, b) => a.name === b.name && a.when === b.when && a.text === b.text && a.files.map((f) => f.id || f.key).join() === b.files.map((f) => f.id || f.key).join();
@@ -117,7 +117,7 @@
     const mates = (p) => /^\/gloopy(\/|$)/.test(p);
     function popped(e) {
       // (Our own step back is let by; pressed again while it was on its way, the browser may tell of both at once, further back than ours.)
-      if (skip) { skip--; if (skip || (deep() === want && /^(skills|plugins)$/.test(P.hash()))) { e.stopImmediatePropagation(); if (!skip) { going = 0; const l = late; late = []; l.forEach(step); } return; } late = []; going = 0; }
+      if (skip) { skip--; if (skip || (deep() === want && /^(skills|plugins|pconnectors)$/.test(P.hash()))) { e.stopImmediatePropagation(); if (!skip) { going = 0; const l = late; late = []; l.forEach(step); } return; } late = []; going = 0; }
       if (dirty()) {
         e.stopImmediatePropagation(); if (!pop && !deep()) step({ at: 'open', id: V.at.id }); step(pop ? { at: 'new' } : { at: 'edit', id: V.at.id });
         if (open.some((L) => L.box.getAttribute('role') === 'alertdialog')) return;
@@ -127,6 +127,7 @@
       const was = V.edit ? '[data-mks="edit"]' : seen ? '.mks-f[data-id="' + CSS.escape(seen.file) + '"]' : pop ? '.mks-new' : '', back = () => { const b = was && $(was); if (b) b.focus({ preventScroll: true }); }; e.stopImmediatePropagation(); shutMenu(); forget();
       const k = h === 'pconnectors' ? 'connectors' : 'skills'; if (k !== V.top) { V.at = null; toTop(k); }
       const s = (history.state && history.state.mks) || null;
+      if (k === 'connectors') { const id = s && s.at === 'cx' ? s.id : ''; if (cx.at() && cx.at() !== id) cx.back(true); else if (!id) cx.back(true); if (id && cx.at() !== id) cx.open(id, true); return; }
       if (s && s.id && k === 'skills') { if (V.at && V.at.id === s.id) { draw(); back(); } else show(s.id, s.market === true); } else if (V.at) closed(); else { draw(); back(); }
     }
     // (Whatever else on the page leads away from what is not saved: asked first, then pressed again.)
@@ -160,10 +161,10 @@
       if (l.length || said.length) (pop ? pop.take : E.files.add)(l, said);
     }
     DRAG.forEach((k) => window.addEventListener(k, dragged, true));
-    function off() { late = []; going = 0; window.removeEventListener('popstate', popped, true); window.removeEventListener('keydown', byKeys, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); DRAG.forEach((k) => window.removeEventListener(k, dragged, true)); mark(); forget(); }
+    function off() { if (cx) { cx.end(); cx = null; } late = []; going = 0; window.removeEventListener('popstate', popped, true); window.removeEventListener('keydown', byKeys, true); D.removeEventListener('click', pressed, true); window.removeEventListener('beforeunload', unload); D.removeEventListener('keydown', keys); D.removeEventListener('pointerdown', outside, true); DRAG.forEach((k) => window.removeEventListener(k, dragged, true)); mark(); forget(); }
     /** The arrow over an opened skill, and the phone's Back (phone-app.js): true while there is a step inside the page. */
-    cur.step = () => { if (V.menu) shutMenu(true); else if (V.edit) cancel(); else if (V.at) goList(); else return false; return true; };
-    arrow.onclick = () => { if (!((V.at || phone()) && cur.step())) P.close(); };
+    cur.step = () => { if (V.top === 'connectors') return !!cx && cx.back(); if (V.menu) shutMenu(true); else if (V.edit) cancel(); else if (V.at) goList(); else return false; return true; };
+    arrow.onclick = () => { if (!((V.at || (V.top === 'connectors' && cx && cx.at()) || phone()) && cur.step())) P.close(); };
 
     // ── READING ──
     async function load() {
@@ -412,9 +413,10 @@
     function draw() {
       drawTop(); body.classList.toggle('mks-body', V.top !== 'connectors');
       if (V.top === 'connectors') {
-        // (The connectors' own panel, as it is in Coder's page too.)
-        const p = D.createElement('div'), n = note || ''; note = ''; p.className = 'pgx-body'; p.innerHTML = '<div class="pgx-pane cpx-modal" data-hub-pane="connectors"></div>'; body.replaceChildren(p);
-        if (X.connectors) X.connectors({ into: p.firstChild, close: () => { if (P.cur === cur) P.close(); }, gloopy: true, count: () => {}, note: n }); else p.firstChild.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>'; return;
+        // (The connectors' own part: mate-connectors.js. It stays as it is while the page is open.)
+        const n = note || ''; note = '';
+        if (!cx) cx = window.MateConnectors.make({ X: X.mateConnectors, ui: { layer, ask, why }, step, unstep, top: drawTop, alive, note: n }); else if (n) cx.say(n);
+        if (cx.root.parentNode !== body) body.replaceChildren(cx.root); return;
       }
       body.innerHTML = V.edit ? editHTML() : V.at ? openedHTML() : listHTML();
     }
@@ -435,6 +437,7 @@
     // (Loaded again in an opened skill: it opens once more.)
     const s0 = V.top === 'skills' && history.state && history.state.mks;
     if (s0 && s0.id) { if (s0.market) V.tab = 'market'; show(s0.id, s0.market === true); } else draw();
+    if (V.top === 'connectors') { const h = history.state && history.state.mks; if (h && h.at === 'cx' && h.id) cx.open(h.id, true); else if (h) unstep(0); }
     if (s0) unstep(s0.id ? 1 : 0); // (what was being written, or the file that was open, is not open again)
     if (V.top === 'skills') load();
     return page;

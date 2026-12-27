@@ -329,7 +329,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ## Connectors
 
-Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat, for Coder and Mate.
+Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat with Coder. Your Mates have their own.
 
 ### Adding one
 
@@ -1003,7 +1003,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Private chats are for local chats only.
 
-- Your connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.
+- Coder’s connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.
 
 ## Keeping chats
 
@@ -1205,7 +1205,17 @@ What you can do with one Mate or several, in the cloud or on your computer.
 
 - Up to 100 skills. In each: a name of 60 characters, 250 for when to use it, 20,000 for the instructions, and 20 files of 10 MB each, 25 MB together.
 
-- Connectors, beside Skills at the top, is the same list as Coder’s.
+### Connectors
+
+- A connector lets your Mates use another service, such as Notion, Linear or Stripe. Press Plugins, then Connectors at the top. They are apart from Coder’s: connecting, turning off or disconnecting one here changes nothing in Coder. What you had connected before 26 December 2026 is in both, and each keeps its own settings from then on.
+
+- Yours is what your Mates can use, newest first. Discover lists ready ones from A to Z: press Connect and sign in.
+
+- + Add, then Custom connector, connects a tool that isn’t in the list by its web address (its MCP server). The name is optional. If it needs a sign-in, its own page opens and you come back to your list. A tool that needs its own app codes to sign in can’t be added this way.
+
+- Manage opens one. Each tool is on Allow (your Mates use it without asking), Ask (they ask you first) or Never. The menu beside a group sets all its tools at once, and says Custom while they differ.
+
+- The switch turns it off and keeps your settings. Disconnect removes it from your Mates; nothing in the service itself is deleted. Turn off all connectors, over the list, turns them all off for your Mates.
 
 ### Share a Mate
 

@@ -436,7 +436,7 @@
 
       <section id="connectors">
         <h2>Connectors</h2>
-        <p class="dc-lead">Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat, for Coder and Mate.</p>
+        <p class="dc-lead">Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat with Coder. Your Mates have <a href="#mate-connectors">their own</a>.</p>
 
         <h3 id="conn-add">Adding one</h3>
         <ul>
@@ -1022,7 +1022,7 @@
           <li>Deleting a cloud chat deletes its folder there. A branch on GitHub stays.</li>
           <li><b>Manual</b>, <b>Plan</b> and <b>Auto</b> work as in a local chat, with the same lists on the Permissions page. In Auto the safety checker looks at Coder's actions there too.</li>
           <li>Private chats are for local chats only.</li>
-          <li>Your connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.</li>
+          <li>Coder’s connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.</li>
         </ul>
       </section>
 
@@ -1191,7 +1191,15 @@
           <li>Open one to read it and its files. The pencil changes it, the trash can deletes it. One you added and then changed says <b>Edited by you</b>.</li>
           <li>The button under the search says how the list is sorted: newest, name, last used, most used and more. It stays as you leave it.</li>
           <li>Up to 100 skills. In each: a name of 60 characters, 250 for when to use it, 20,000 for the instructions, and 20 files of 10 MB each, 25 MB together.</li>
-          <li><b>Connectors</b>, beside Skills at the top, is the same list as Coder’s.</li>
+        </ul>
+
+        <h3 id="mate-connectors">Connectors</h3>
+        <ul>
+          <li>A connector lets your Mates use another service, such as Notion, Linear or Stripe. Press <b>Plugins</b>, then <b>Connectors</b> at the top. They are apart from Coder’s: connecting, turning off or disconnecting one here changes nothing in Coder. What you had connected before 26 December 2026 is in both, and each keeps its own settings from then on.</li>
+          <li><b>Yours</b> is what your Mates can use, newest first. <b>Discover</b> lists ready ones from A to Z: press <b>Connect</b> and sign in.</li>
+          <li><b>+ Add</b>, then <b>Custom connector</b>, connects a tool that isn’t in the list by its web address (its MCP server). The name is optional. If it needs a sign-in, its own page opens and you come back to your list. A tool that needs its own app codes to sign in can’t be added this way.</li>
+          <li><b>Manage</b> opens one. Each tool is on <b>Allow</b> (your Mates use it without asking), <b>Ask</b> (they ask you first) or <b>Never</b>. The menu beside a group sets all its tools at once, and says <b>Custom</b> while they differ.</li>
+          <li>The switch turns it off and keeps your settings. <b>Disconnect</b> removes it from your Mates; nothing in the service itself is deleted. <b>Turn off all connectors</b>, over the list, turns them all off for your Mates.</li>
         </ul>
 
         <h3 id="mate-share">Share a Mate</h3>

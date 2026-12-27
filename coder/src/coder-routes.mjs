@@ -2411,7 +2411,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const c = await setPerms(bucket, uid, cid, { tool: String(body.tool || ""), group: String(body.group || ""), perm: body.perm, side });
       return c ? json({ ok: true, connector: out(c) }) : json({ error: "not changed" }, 400);
     }
-    const nonce = fromApp(request) + newNonce();
+    // (A desktop app that can take it back by its own link says so for its connectors alone: GitHub's pages stay in its window. 2026-12-26.)
+    const nonce = (request.headers.get("x-gf-app") === "desktop" ? APP_NONCE : fromApp(request)) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }

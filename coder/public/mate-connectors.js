@@ -1,0 +1,244 @@
+// MATES' CONNECTORS (2026-12-26): the Connectors side of the Mates' Plugins page (mate-skills.js draws the page round it). Their own list, on
+// and off, and permissions: every call here says ?for=mates (src/coder-mcp.mjs SIDES). Coder's Connectors page is its own (coder.js).
+//
+//   MateConnectors.make({ X, ui, step, unstep, top, alive, note })  → { root, open(id), at(), back(), shut(), tell(note, id) }
+//     X: what coder.js gives: call, signIn(url), badge, title, urlKey. step/unstep: the page's history. top(): the bar is drawn again.
+//
+// A sign-in begun here comes back here: at the page's own address with ?connector=… (taken off it below, before anything else reads it), or
+// through the app's own link (coder.js signedBack).
+(function () {
+  'use strict';
+  const D = document, W = window, DESK = W.gofartherDesktop || null;
+  const FAILED = 'The sign-in did not finish. Try again.';
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const svg = (d, n) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const FIND = svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', 16), DOWN = svg('<path d="M6 9l6 6 6-6"/>', 14);
+  const TRUST = 'Only use connectors from developers you trust. Go Farther doesn’t check which tools they offer or whether they change.';
+  const phone = () => !!(W.gfPhoneUI && W.gfPhoneUI.on());
+
+  // ── BACK FROM A SIGN-IN ── the address is the Mates' Connectors from the start, so that page opens.
+  let come = null;
+  try {
+    const q = new URLSearchParams(location.search), how = q.get('connector');
+    if (how && q.get('for') === 'mates') {
+      come = { how, id: q.get('id') || '', code: q.get('code') || '', state: q.get('state') || '', iss: q.get('iss') || '' };
+      history.replaceState(null, '', '/gloopy/plugins/connectors');
+    }
+  } catch (e) { /* the page opens as it is */ }
+
+  function make({ X, ui, step, unstep, top, alive, note }) {
+    const call = (path, body, method) => X.call('/connectors' + path + '?for=mates', body === undefined && !method ? undefined : { method: method || 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).catch(() => null);
+    const why = (r, or) => ui.why(r, or), say1 = (t) => { t = String(t); return t.charAt(0).toUpperCase() + t.slice(1); };
+    const V = { list: null, cat: [], allOff: false, tab: 'yours', q: '', id: '', note: note || '', err: '', busy: '', menu: false, group: '', shut: {}, form: null, saves: 0, last: 0, y: 0 };
+    const root = D.createElement('div'); root.className = 'mcx';
+    const $ = (s) => root.querySelector(s), one = (id) => (V.list || []).find((c) => c.id === id) || null, put = (c) => { V.list = V.list.map((y) => (y.id === c.id ? c : y)); };
+    // (One nobody chose for is on Allow for Mates; `unset` is how a server from before says so.)
+    const permOf = (t) => { const p = t.unset && t.perm !== 'block' ? 'allow' : t.perm; return p === 'block' ? 'deny' : p; };
+
+    // ── THE LISTS ──
+    const words = (c) => (c.teamOff ? ['off', 'Turned off by your team’s admin'] : c.status === 'disabled' ? ['off', 'Off'] : c.status === 'ok' ? (c.changes ? ['warn', 'Tools changed'] : ['ok', 'Connected']) : c.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working']);
+    const status = (c) => { const [k, t] = words(c); return '<span class="mcx-st is-' + k + '"' + (c.status === 'error' && c.error ? ' data-tip="' + esc(say1(c.error)) + '"' : '') + '>' + t + '</span>'; };
+    const btn = (c) => (c.teamOff ? '' : /^(auth|error)$/.test(c.status) ? '<button type="button" class="cx-btn' + (c.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="sign" data-id="' + esc(c.id) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id ? 'Opening…' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>' : '<button type="button" class="cx-btn" data-cx="open" data-id="' + esc(c.id) + '" aria-label="Manage ' + esc(c.name) + '">Manage</button>');
+    const badge = (n, logo, own) => X.badge(n, logo, own);
+    const yours = () => { const q = V.q.trim().toLowerCase(); return [...(V.list || [])].reverse().filter((c) => !q || (c.name + ' ' + c.url).toLowerCase().includes(q)); };
+    const yoursRow = (c) => '<div class="mcx-row' + (c.disabled || c.teamOff ? ' is-off' : '') + '" data-row="' + esc(c.id) + '"><div class="mcx-n">' + badge(c.name, c.logo, c.custom) + '<span dir="auto">' + esc(c.name) + '</span></div><div class="mcx-ty">' + (c.custom ? 'Custom' : 'Web') + '</div>' + status(c) + '<div class="mcx-b">' + btn(c) + '</div></div>';
+    /** Discover: each connector once, A to Z. (Two of one company each go by their own name.) */
+    function found() {
+      if (!V.cat.done) {
+        const n = {}; for (const k of V.cat) n[k.company || k.name] = (n[k.company || k.name] || 0) + 1;
+        V.cat = V.cat.map((k) => { const co = k.company || k.name, name = n[co] > 1 ? k.name : co; return { ...k, title: name, hay: [name, k.name, k.group, k.part, k.about].join(' ').toLowerCase() }; }).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }));
+        V.cat.done = true;
+      }
+      const w = V.q.toLowerCase().split(/\s+/).filter(Boolean); return V.cat.filter((k) => w.every((x) => k.hay.includes(x)));
+    }
+    function foundRow(k, have) {
+      const c = have.get(X.urlKey(k.url)), at = c ? (c.status === 'auth' && !c.teamOff ? btn(c) : status(c)) : k.teamOff ? '<span class="mcx-st is-off">Turned off by your team’s admin</span>'
+        : '<button type="button" class="cx-btn cx-btn-dark" data-cx="connect" data-url="' + esc(k.url) + '" aria-label="Connect ' + esc(k.title) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === k.url ? 'Connecting…' : 'Connect') + '</button>';
+      return '<div class="mcx-row"><div class="mcx-n">' + badge(k.title, k.logo) + '<span dir="auto">' + esc(k.title) + (k.about ? '<small>' + esc(k.about) + '</small>' : '') + '</span></div><div class="mcx-ty">Web</div><div class="mcx-b">' + at + '</div></div>';
+    }
+    function rowsHTML() {
+      const none = (t) => '<div class="mcx-none">' + t + '</div>', yo = V.tab === 'yours';
+      if (!V.list) return V.err ? none(esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>') : none('Loading…');
+      const l = yo ? yours() : found(), q = esc(V.q.trim());
+      if (!l.length) return none(yo ? (V.list.length ? 'No connector matches “' + q + '”.' : 'No connectors yet. Pick one in Discover, or press + Add.') : V.q.trim() ? 'No connector in Discover matches “' + q + '”. With + Add you can connect any tool by its address.' : 'Nothing here yet.');
+      const have = new Map(V.list.map((c) => [X.urlKey(c.url), c]));
+      return '<div class="mcx-row mcx-head"><div>Connector</div><div>Type</div>' + (yo ? '<div>Status</div>' : '') + '<div></div></div>' + l.map(yo ? yoursRow : (k) => foundRow(k, have)).join('');
+    }
+    // (THE + ADD MENU: on a phone there is none, the window opens at once. A local connector isn't built for Mates yet.)
+    const menuHTML = () => { const no = DESK ? 'Coming soon' : 'Only in the desktop app', item = (k, b, s, off) => '<button type="button" role="menuitem" class="cd-mdd-row" data-cx="' + k + '"' + (off ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + s + '</small></span></button>'; return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('custom', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('local', 'Local connector', no, true) + '</div>'; };
+    const noteHTML = () => '<div class="cx-note" role="status"' + (V.note ? '' : ' hidden') + '>' + esc(V.note) + '</div>';
+    const listHTML = () => '<label class="cx-alloff"' + (V.list && V.list.length ? '' : ' hidden') + '><input type="checkbox" class="cd-switch" role="switch" data-cx-all' + (V.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b></span></label>' +
+      '<div class="cx-bar"><div class="cx-seg" role="tablist" aria-label="Connectors">' + [['yours', 'Yours'], ['discover', 'Discover']].map(([k, n]) => '<button type="button" role="tab" data-cx-tab="' + k + '" aria-selected="' + (V.tab === k) + '"' + (V.tab === k ? ' class="on"' : ' tabindex="-1"') + '>' + n + '</button>').join('') + '</div>' +
+      '<label class="cx-search">' + FIND + '<input type="search" aria-label="Search connectors" placeholder="Search" value="' + esc(V.q) + '" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="200"></label>' +
+      '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-cx="add"' + (phone() ? '' : ' aria-haspopup="menu" aria-expanded="' + V.menu + '"') + '>+ Add</button>' + (V.menu ? menuHTML() : '') + '</span></div>' + noteHTML() + '<div class="mcx-t' + (V.tab === 'yours' ? '' : ' is-found') + '">' + rowsHTML() + '</div>';
+    const drawRows = () => { const t = $('.mcx-t'); if (t) t.innerHTML = rowsHTML(); else draw(); };
+
+    // ── MANAGE ──
+    const GROUPS = [['read', 'Read-only tools', (t) => t.readOnly], ['write', 'Write/delete tools', (t) => !t.readOnly]];
+    const allOne = (l) => ['allow', 'ask', 'deny'].find((p) => l.every((t) => permOf(t) === p)) || '';
+    const PICK = [['', 'Custom'], ['allow', 'Allow'], ['ask', 'Ask'], ['deny', 'Never']], CHECK = svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14);
+    // (A group's menu: Custom is what it says while its tools differ; the others set them all.)
+    const selHTML = (g, label, l) => { const a = allOne(l), on = V.group === g; return '<span class="mcx-sel"><button type="button" class="mcx-sb" data-cx="group" data-g="' + g + '" aria-haspopup="menu" aria-expanded="' + on + '" aria-label="' + label + ', all at once: ' + PICK.find((x) => x[0] === a)[1] + '"><span>' + PICK.find((x) => x[0] === a)[1] + '</span>' + DOWN + '</button>' + (on ? '<div class="mcx-menu" role="menu" aria-label="' + label + '">' + PICK.filter((x) => x[0] || !a).map(([v, w]) => '<button type="button" role="menuitemradio" tabindex="-1" data-cx="pick" data-g="' + g + '" data-v="' + v + '" aria-checked="' + (v === a) + '"><span>' + w + '</span>' + (v === a ? CHECK : '') + '</button>').join('') + '</div>' : '') + '</span>'; };
+    const toolHTML = (t, i) => '<li><span class="mcx-tn" dir="auto">' + esc(X.title(t)) + (t.description ? '<span class="cx-info" tabindex="0" role="note" aria-label="' + esc(t.description) + '" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span>' + W.gfPerm.pick({ label: X.title(t), now: permOf(t), name: 'mcx' + i, attrs: 'data-cx-tool="' + esc(t.name) + '"' }) + '</li>';
+    function groupHTML(c, [g, label, is]) {
+      const l = c.tools.filter(is); if (!l.length) return ''; const shut = !!V.shut[g] && !phone();
+      return '<section class="mcx-g gfp-card' + (shut ? ' is-shut' : '') + '" data-g="' + g + '"><div class="mcx-gh"><button type="button" class="mcx-gt" data-cx="fold" data-g="' + g + '" aria-expanded="' + !shut + '">' + DOWN + '<b>' + label + '</b><span class="mcx-c">' + l.length + '</span></button><h3>' + label + '</h3>' + selHTML(g, label, l) + '</div><ul>' + l.map((t) => toolHTML(t, c.tools.indexOf(t))).join('') + '</ul></section>';
+    }
+    const codes = (l) => l.map((n) => '<code>' + esc(n) + '</code>').join(', ');
+    function manageHTML(c) {
+      const off = !!(c.disabled || c.teamOff), ch = c.changes, dim = off ? ' inert' : '';
+      return '<div class="mcx-m' + (off ? ' is-off' : '') + '"><div class="mcx-hd"><div class="mcx-who">' + badge(c.name, c.logo, c.custom) + '<h1 dir="auto" tabindex="-1">' + esc(c.name) + '</h1></div>' +
+        '<button type="button" class="mks-sw" role="switch" data-cx="flip" aria-checked="' + !off + '" aria-label="' + esc(c.name) + '"' + (c.teamOff ? ' disabled' : '') + '><span>' + (off ? 'Off' : 'On') + '</span></button><button type="button" class="cx-btn mcx-dis" data-cx="disconnect">Disconnect</button></div>' + noteHTML() +
+        '<div class="mcx-dim"' + dim + '>' + (c.about ? '<p class="mcx-p">' + esc(c.about) + '</p>' : '') +
+        (c.teamOff ? '<p class="mcx-p">Turned off by your team’s admin.</p>' : !off && c.status !== 'ok' ? '<p class="mcx-p mcx-bad"><span class="mcx-st is-warn">' + (c.status === 'auth' ? 'Needs sign-in' : 'Not working' + (c.error ? ': ' + esc(c.error) : '')) + '</span>' + btn(c) + '</p>' : '') +
+        (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make Mate do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
+        (ch ? '<div class="cx-warnbox"><b>Its tools changed since you last looked.</b>' + [['New', ch.added], ['Changed', ch.changed], ['Removed', ch.removed]].map(([w, l]) => (l && l.length ? '<br>' + w + ': ' + codes(l) : '')).join('') + '<br><button type="button" class="cx-btn" data-cx="seen">Mark as seen</button></div>' : '') +
+        (c.tools.length ? '<h2>Tool permissions</h2>' + GROUPS.map((g) => groupHTML(c, g)).join('') : '<p class="mcx-p">No tools yet: ' + (c.status === 'ok' ? 'this connector offers none.' : c.status === 'auth' ? 'sign in to see them.' : 'reconnect it to see them.') + '</p>') +
+        extra('Prompts', 'Type one as a message, with what it asks for after it.', c.prompts, (x) => [x.command, x.description]) + extra('Resources', 'Put one in a message and it is attached for your Mate.', c.resources, (x) => [x.mention, x.name]) + '</div></div>';
+    }
+    const extra = (h, t, l, of) => ((l || []).length ? '<h2>' + h + '</h2><p class="mcx-p">' + t + '</p><ul class="cx-plist">' + l.map((x) => { const [a, b] = of(x); return '<li><code>' + esc(a) + '</code>' + (b ? ' <span>' + esc(b) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '');
+
+    // (Drawn again, the keyboard stays where it was.)
+    const AT = ['data-cx', 'data-cx-tab', 'data-cx-all', 'data-id', 'data-url', 'data-g', 'data-v'];
+    const mark = (e) => { if (!e || !root.contains(e)) return ''; if (e.matches('.cx-search input')) return '.cx-search input'; const t = e.closest('[data-cx-tool]'); return t ? '[data-cx-tool="' + CSS.escape(t.dataset.cxTool) + '"] input:checked' : AT.filter((a) => e.hasAttribute(a)).map((a) => '[' + a + '="' + CSS.escape(e.getAttribute(a)) + '"]').join(''); };
+    function draw() {
+      if (!V.id) V.group = '';
+      const f = mark(D.activeElement), i = D.activeElement && D.activeElement.selectionStart, c = V.id && V.list ? one(V.id) : null;
+      if (V.id && V.list && !c) { V.id = ''; unstep(0); top(); }
+      root.innerHTML = V.id ? (c ? manageHTML(c) : '<div class="mcx-none">' + (V.err ? esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>' : 'Loading…') + '</div>') : listHTML();
+      const n = f && $(f); if (n) { n.focus({ preventScroll: true }); if (n.type === 'search' && typeof i === 'number') try { n.setSelectionRange(i, i); } catch (e) { /* none */ } }
+    }
+    function tell(t) { V.note = t || ''; const n = $('.cx-note'); if (n) { n.textContent = V.note; n.hidden = !V.note; } else draw(); }
+
+    // ── READING ──
+    let reading = null;
+    const read = () => (reading = reading || (async () => {
+      let r, n; do { n = V.saves; r = await call(''); } while (V.saves !== n && r && r.status === 200 && alive()); // (something was saved meanwhile: that answer is an old one)
+      reading = null; if (!alive()) return false; V.last = Date.now();
+      if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.connectors)) { V.err = why(r, 'Your connectors could not be loaded.'); if (!V.list) draw(); return false; }
+      V.err = ''; V.list = r.data.connectors; V.allOff = r.data.allOff === true; V.cat = Array.isArray(r.data.catalog) ? r.data.catalog.slice() : []; draw(); logoSoon(); return true;
+    })());
+    // (A custom connector's logo is found a few seconds after it is added: looked for a few times, and put in its place.)
+    let soon = false;
+    const logoSoon = (n = 0) => {
+      if (soon && !n) return; soon = n < 4 && (V.list || []).some((c) => c.logoSoon); if (!soon) return;
+      setTimeout(async () => {
+        const r = alive() ? await call('') : null; if (!r || !alive()) { soon = false; return; }
+        for (const y of (r.status === 200 && r.data && r.data.connectors) || []) { const c = one(y.id); if (!c || !c.logoSoon) continue; c.logoSoon = y.logoSoon; if (!y.logo) continue; c.logo = y.logo; for (const b of root.querySelectorAll('[data-row="' + CSS.escape(c.id) + '"] .cx-badge' + (V.id === c.id ? ', .mcx-who .cx-badge' : ''))) b.outerHTML = badge(c.name, c.logo, c.custom); }
+        logoSoon(n + 1);
+      }, [2000, 3000, 5000, 8000][n]);
+    };
+    // CHECKED BY ITSELF when it is opened, the page as it is meanwhile. (Not one that is off, or that waits for its sign-in.)
+    const looking = new Set();
+    async function look(id) {
+      const c = one(id); if (!c || c.disabled || c.teamOff || c.status === 'auth' || looking.has(id)) return; looking.add(id);
+      const n = V.saves, r = await call('/' + encodeURIComponent(id), {}); looking.delete(id); if (!alive() || !V.list) return;
+      if (r && r.status === 404) return read(); if (!r || r.status !== 200 || !r.data.connector) return;
+      if (V.saves !== n) return read(); if (one(id) && JSON.stringify(one(id)) !== JSON.stringify(r.data.connector)) { put(r.data.connector); if (!V.id || V.id === id) draw(); }
+    }
+
+    // ── SAVING ── one after the other; the answer of the last one is what shows. One that failed: the page as the server has it.
+    let line = Promise.resolve(), waiting = 0;
+    const save = (path, body, id, or) => { V.saves++; waiting++; const go = async () => { const r = await call(path, body); waiting--; V.saves++; if (!alive()) return r; const ok = r && r.status === 200; if (ok && !waiting && r.data.connector && one(id)) put(r.data.connector); if (!ok) { V.note = why(r, or || 'Not saved. Try again.'); await read(); draw(); } return ok ? r : null; }; return (line = line.then(go, go)); };
+    const groups = (c) => { for (const [g, label, is] of GROUPS) { const s = $('.mcx-sb[data-g="' + g + '"]'); if (s) { const f = s.parentNode.contains(D.activeElement); s.parentNode.outerHTML = selHTML(g, label, c.tools.filter(is)); if (f) $('.mcx-sb[data-g="' + g + '"]').focus({ preventScroll: true }); } } };
+    const choose = (c, body) => { const p = body.perm; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; delete t.unset; } V.group = ''; groups(c); save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id); };
+    async function flip(c) { const off = !c.disabled; c.disabled = off; c.status = off ? 'disabled' : 'ok'; V.note = ''; draw(); if (await save('/' + encodeURIComponent(c.id) + '/state', { disabled: off }, c.id)) { if (!waiting) draw(); if (!off) look(c.id); } }
+    async function disconnect(c) {
+      if (!(await ui.ask('Disconnect ' + c.name + '?', 'Your Mates won’t be able to use it anymore. Nothing in your ' + c.name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
+      await line; V.saves++; const r = await call('/' + encodeURIComponent(c.id), undefined, 'DELETE'); V.saves++; if (!alive()) return;
+      if (!r || (r.status !== 200 && r.status !== 404)) return tell(why(r, c.name + ' could not be disconnected. Try again.'));
+      V.list = V.list.filter((y) => y.id !== c.id); V.note = c.name + ' is disconnected.'; if (V.id === c.id) { V.id = ''; unstep(0); top(); } draw();
+    }
+
+    // ── CONNECTING ──
+    /** What the server answered: connected, or its sign-in opened (on the web in this window; an app's page stays, and hears when it is done). */
+    function done(r, stay) {
+      const c = r.data.connector; V.busy = '';
+      if (c && V.list) V.list = one(c.id) ? V.list.map((y) => (y.id === c.id ? c : y)) : [...V.list, c];
+      if (r.data.signIn) { V.note = W.gfPhone || DESK ? 'Finish signing in in your browser, then come back here.' : 'Opening its sign-in…'; if (!stay) draw(); X.signIn(r.data.signIn); return; }
+      if (V.id) { V.note = c.status === 'ok' ? '' : V.note; return draw(); }
+      V.tab = 'yours'; V.q = ''; V.note = c.status === 'ok' ? c.name + ' is connected.' : c.name + ': ' + (c.error || 'not working'); draw(); logoSoon();
+    }
+    async function connect(key, path, body, or) { if (V.busy) return; V.busy = key; V.note = ''; draw(); V.saves++; const r = await call(path, body); V.saves++; V.busy = ''; if (!alive()) return; if (!r || r.status !== 200) { V.note = why(r, or); if (r && r.status === 404) await read(); return draw(); } done(r); }
+    /** ADD CUSTOM CONNECTOR: a name, its address, Continue. What went wrong is said in the window, with what was typed kept. */
+    function form() {
+      if (V.form) return; let busy = false;
+      const L = ui.layer('mcx-add', 'Add custom connector', '<form novalidate><h2>Add custom connector</h2><p>Connect your Mates to a tool that isn’t in the list, like your company’s own software or a server you’re building.</p>' +
+        '<label for="mcxName">Name</label><input id="mcxName" placeholder="For example, Company calendar" maxlength="40" autocomplete="off" dir="auto"><label for="mcxUrl">Web address</label><input id="mcxUrl" placeholder="https://mcp.example.com/mcp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" maxlength="2000">' +
+        '<p class="mcx-e" role="alert" hidden></p><p class="mcx-tr">' + TRUST + '</p><div class="mks-end"><button type="button" class="cx-btn" data-no>Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Continue</button></div></form>', { esc: () => shut(), gone: () => { V.form = null; } });
+      const q = (s) => L.box.querySelector(s), go = q('[type=submit]'), err = q('.mcx-e'), url = q('#mcxUrl');
+      const shut = () => { if (!V.form) return; L.close(); unstep(0); }, oops = (t) => { busy = false; go.disabled = false; go.textContent = 'Continue'; err.textContent = t; err.hidden = !t; if (t) { url.setAttribute('aria-invalid', 'true'); err.scrollIntoView({ block: 'nearest' }); } };
+      V.form = { drop: () => L.close(true) }; step({ at: 'cxnew' });
+      q('[data-no]').onclick = shut; L.box.addEventListener('input', () => { err.hidden = true; url.removeAttribute('aria-invalid'); });
+      q('form').onsubmit = async (e) => {
+        e.preventDefault(); if (busy) return; const u = url.value.trim(); if (!u) { oops('Type its web address.'); return url.focus(); }
+        busy = true; err.hidden = true; go.disabled = true; go.textContent = 'Connecting…'; V.saves++; const mine = V.form, r = await call('', { name: q('#mcxName').value.trim(), url: u }); V.saves++;
+        if (!alive()) return; if (V.form !== mine) { if (r && r.status === 200) { V.saves++; read(); } return; } // (closed meanwhile: what was made is in the list)
+        if (!r || r.status !== 200) { oops(why(r, 'It could not be connected. Try again.')); return; }
+        if (r.data.signIn && !W.gfPhone && !DESK) { go.textContent = 'Opening its sign-in…'; return done(r, true); }
+        shut(); done(r);
+      };
+      q('#mcxName').focus({ preventScroll: true });
+    }
+
+    // ── BACK FROM THE TOOL'S SIGN-IN ──
+    /** `x`: { how: connected | finish | failed, id, code, state, iss } from the address, or what coder.js signedBack finished: { how, name }. */
+    async function cameBack(x) {
+      let name = x.name || '', ok = x.how === 'connected', id = x.id || '', t = FAILED;
+      if (V.form) V.form.drop(); if (V.id) { V.id = ''; top(); } V.busy = ''; V.tab = 'yours'; V.q = '';
+      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; } else t = why(r, FAILED); }
+      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + ' is connected.' : t);
+    }
+
+    // ── PRESSES ──
+    const shutMenu = (back) => { if (V.group) { V.group = ''; const c = one(V.id); if (c) { if (!back && D.activeElement && root.contains(D.activeElement)) D.activeElement.blur(); groups(c); } return; } if (!V.menu) return; V.menu = false; const m = $('.cx-addmenu'), a = $('[data-cx="add"]'); if (m) m.remove(); if (a) { a.setAttribute('aria-expanded', 'false'); if (back) a.focus({ preventScroll: true }); } };
+    function open(id, known) { shutMenu(); V.group = ''; if (!V.id) V.y = (root.closest('.cd-page') || {}).scrollTop || 0; V.id = id; V.note = ''; if (!known) step({ at: 'cx', id }); top(); draw(); const p = root.closest('.cd-page'); if (p) p.scrollTop = 0; const h = $('.mcx-hd h1'); if (h) h.focus({ preventScroll: true }); if (V.list) look(id); }
+    /** One step back: the menu, the window, the opened connector. True while there was one. (`known`: the history went back already.) */
+    function back(known) {
+      if (V.menu || V.group) { shutMenu(true); return true; } if (V.form) { V.form.drop(); if (!known) unstep(0); return true; } if (!V.id) return false;
+      const was = V.id; V.id = ''; V.note = ''; if (!known) unstep(0); top(); draw(); const p = root.closest('.cd-page'); if (p) p.scrollTop = V.y; const b = $('[data-cx="open"][data-id="' + CSS.escape(was) + '"]'); if (b) b.focus({ preventScroll: true }); return true;
+    }
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cx], [data-cx-tab]'), c = V.id && V.list ? one(V.id) : null;
+      if (!b) { const r = e.target.closest('.mcx-row[data-row]'); if (r && !e.target.closest('button')) { const x = one(r.dataset.row); if (x) open(x.id); } return; }
+      if (b.dataset.cxTab) { if (b.dataset.cxTab !== V.tab) { V.tab = b.dataset.cxTab; V.note = ''; V.menu = false; draw(); $('[data-cx-tab="' + V.tab + '"]').focus({ preventScroll: true }); } return; }
+      const k = b.dataset.cx, id = b.dataset.id;
+      if (k === 'open') open(id); else if (k === 'again') { V.err = ''; draw(); read(); } else if (k === 'custom') { shutMenu(true); form(); }
+      else if (k === 'add') { if (phone()) return form(); if (V.menu) return shutMenu(true); V.menu = true; b.setAttribute('aria-expanded', 'true'); b.insertAdjacentHTML('afterend', menuHTML()); $('.cx-addmenu [role=menuitem]').focus({ preventScroll: true }); }
+      else if (k === 'connect') { const x = V.cat.find((y) => y.url === b.dataset.url); if (x) connect(x.url, '', { name: x.name, url: x.url }, x.title + ' could not be connected. Try again.'); }
+      else if (k === 'sign') { const x = one(id); if (x) connect(id, '/' + encodeURIComponent(id), {}, x.name + ' could not be connected. Try again.'); }
+      else if (!c) return; else if (k === 'flip') flip(c); else if (k === 'disconnect') disconnect(c);
+      else if (k === 'group') { const g = b.dataset.g, was = V.group; shutMenu(true); if (was !== g) { V.group = g; groups(c); const m = $('.mcx-menu'); (m.querySelector('[aria-checked="true"]') || m.firstChild).focus({ preventScroll: true }); m.scrollIntoView({ block: 'nearest' }); } }
+      else if (k === 'pick') { const g = b.dataset.g, p = b.dataset.v; if (!p || b.getAttribute('aria-checked') === 'true') return shutMenu(true); choose(c, { group: g, perm: p }); for (const r of root.querySelectorAll('section[data-g="' + g + '"] input[value="' + p + '"]')) r.checked = true; }
+      else if (k === 'fold') { const g = b.dataset.g, on = V.shut[g] = !V.shut[g]; b.setAttribute('aria-expanded', String(!on)); b.closest('.mcx-g').classList.toggle('is-shut', on); }
+      else if (k === 'seen') { delete c.changes; draw(); save('/' + encodeURIComponent(c.id) + '/state', { seen: true }, c.id); }
+    });
+    root.addEventListener('change', async (e) => {
+      const t = e.target, c = V.id && V.list ? one(V.id) : null, f = t.closest('[data-cx-tool]');
+      if (t.hasAttribute('data-cx-all')) { const on = t.checked; V.allOff = on; if (await save('/settings', { allOff: on }, '')) tell(on ? 'All connectors are off.' : 'Connectors are back on.'); return; }
+      if (c && f) choose(c, { tool: f.dataset.cxTool, perm: t.value });
+    });
+    root.addEventListener('input', (e) => { if (e.target.matches('.cx-search input')) { V.q = e.target.value; drawRows(); } });
+    root.addEventListener('keydown', (e) => {
+      const m = e.target.closest('.cx-addmenu, .mcx-menu');
+      if (m) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shutMenu(true); } else if (e.key === 'Tab') shutMenu(true);
+        else if (/^(Arrow(Up|Down)|Home|End)$/.test(e.key)) { e.preventDefault(); const l = [...m.querySelectorAll('button:not(:disabled)')], i = l.indexOf(D.activeElement); l[e.key === 'Home' ? 0 : e.key === 'End' ? l.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus({ preventScroll: true }); }
+        return;
+      }
+      if (e.target.matches('[data-cx-tab]') && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); $('[data-cx-tab]:not(.on)').click(); }
+      if (e.target.matches('.cx-search input') && e.key === 'Escape' && V.q) { e.preventDefault(); e.stopPropagation(); e.target.value = V.q = ''; drawRows(); }
+    });
+    // (Out of the menu; this window in front again, after a sign-in in the browser say, or a change made in another window; and the page
+    // shown again by the browser's Back from a sign-in page.)
+    const outside = (e) => { if ((V.menu || V.group) && !(e.target.closest && e.target.closest('.cx-addwrap, .mcx-sel'))) shutMenu(); };
+    const again = () => { if (root.isConnected && V.list && !waiting && !V.busy && Date.now() - V.last > 5000) read(); }, shown = (e) => { if (e.persisted) { if (V.form) { V.form.drop(); unstep(0); } V.busy = V.note = ''; draw(); read(); } }, closed = () => { V.busy = ''; tell(''); read(); };
+    D.addEventListener('pointerdown', outside, true); W.addEventListener('focus', again); W.addEventListener('pageshow', shown); W.addEventListener('gf:signin-closed', closed);
+    const end = () => { D.removeEventListener('pointerdown', outside, true); W.removeEventListener('focus', again); W.removeEventListener('pageshow', shown); W.removeEventListener('gf:signin-closed', closed); if (V.form) V.form.drop(); if (now === me) now = null; };
+
+    draw(); const x = come; come = null; if (x) cameBack(x); else read().then((ok) => { if (ok && V.id) look(V.id); });
+    const me = { root, open, back, end, at: () => V.id, cameBack, say: (t) => { V.note = t; draw(); } }; now = me; return me;
+  }
+  let now = null;
+  window.MateConnectors = { make, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; } };
+})();

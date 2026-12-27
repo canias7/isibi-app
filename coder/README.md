@@ -21,7 +21,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 |---|---|
 | `worker.js` | The Cloudflare Worker (`gofarther-coder`): the page and `/api/coder/*` |
 | `wrangler.jsonc` | Its config: addresses, bucket, settings (no container since 2026-12-03; migration `v2` deletes the old `CoderContainer` class) |
-| `public/` | The page: sign-in (`auth.js`, `app.js`), Coder's chat and its pages (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `make-dark-css.mjs`), the Plugins page with its Skills and Connectors tabs (`coder-plugins.js`), Mates' own Plugins page (`mate-skills.js`, `mate-skills.css`), dictation (`coder-voice.js`), the phone pairing code (`coder-qr.js`), the sidebar's update item (`update-item.js`), pages shown and shared (`page-view.js`, `page-frame.js`, `page-share.js`, `invite-view.js`), the users' guide (`docs.html`). Gloopy's tab (`gloopy.js`, `gloopy.css`, which also draw the logo's figure; people read "Mate") is hidden for an account Gloopy is not on for |
+| `public/` | The page: sign-in (`auth.js`, `app.js`), Coder's chat and its pages (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `make-dark-css.mjs`), the Plugins page with its Skills and Connectors tabs (`coder-plugins.js`), Mates' own Plugins page (`mate-skills.js`, `mate-skills.css`) with their own connectors (`mate-connectors.js`, `mate-connectors.css`), dictation (`coder-voice.js`), the phone pairing code (`coder-qr.js`), the sidebar's update item (`update-item.js`), pages shown and shared (`page-view.js`, `page-frame.js`, `page-share.js`, `invite-view.js`), the users' guide (`docs.html`). Gloopy's tab (`gloopy.js`, `gloopy.css`, which also draw the logo's figure; people read "Mate") is hidden for an account Gloopy is not on for |
 | `desktop/` | The desktop app (Electron), where every chat runs: `local.js` (one runner per open chat), `agent-ota.js` (the agent's newest code), `folders.js` (trusted folders), `remote.js` (Remote Control), `scheduled.js` (the Schedule page's tasks), `memory.js` (a folder's memories for the Memory page), `updater.js` (app updates), `desk.js` / `term.js` (the terminal pane), `browser-pane.js`. See `desktop/README.md` |
 | `container/coder-local.mjs` | The local runner: the desktop app starts it in one trusted folder; it runs the same agent (`server.mjs`) with the cloud-only parts off (`LOCAL_OFF`) and talks to the app over the child process's own channel only |
 | `src/coder-local.mjs` | Local chats on the Worker: the desktop app's per-install credential (refused for anything a web page could send), and the few actions a local chat may ask of the Worker (`LOCAL_ALLOWED`) |
@@ -1175,7 +1175,7 @@ pause below. Coder's cloud chats have a switch of their own.
 - **Watching and taking control.** `GET /gloopy/screen?view=screen` streams the whole screen (made only while somebody
   watches), `/gloopy/control` with `view: "screen"` takes the owner's mouse and keys. While they have control Gloopy waits and
   gets no picture. One screen for the account, one working chat on it: the browser's sign-ins can be open on one screen only.
-- **App connections** are one list per account for Gloopy and Coder (`connectors/<uid>.json`), kept on the Worker and deleted with the account or the team place (`src/coder-account-scope.mjs`). Not shared:
+- **App connections** are one list for Coder and one for the Mates (`connectors/<uid>.json`, `connectors/<uid>/mates.json`; "Two sides" under Connectors), kept on the Worker and deleted with the account or the team place (`src/coder-account-scope.mjs`). Not shared:
   the computer, the browser's sign-ins, the Vault.
 - **The page** (`public/gloopys.js` with `gloopys.css`, called by `coder.js` as `GL`; only when the server answers `screen: true`,
   else the older look): the sidebar (search, +, Schedule, Plugins, the first Gloopy, the others as contacts), the chat as texting,
@@ -3544,6 +3544,22 @@ that ends the turn, and Plan mode asking before one that changes something.
 Read-only connector tools start side by side only where no hook or rule checks
 each call first.
 
+**Two sides** (2026-12-26; `SIDES` in `src/coder-mcp.mjs`): Coder and the Mates each have their own connectors, on and off, "Turn off all", and
+Allow, Ask and Never. Every read and every call names its `side`; the routes take `?for=mates`, a local Mate's agent sends `x-coder-mate`, and
+the machine's calls go by whose chat the pass is for. A connector of the other side is "no such connector", also by a guessed id or name.
+- `connectors/<uid>.json` is Coder's list. A record in it that was there before this is also the Mates' (`mates` absent: the same settings;
+  `{ disabled, perms, changes }`: their own; `false`: Coder's only), with one sealed sign-in under both, which goes when the last side
+  disconnects. `connectors/<uid>/mates.json` has what was connected in Mates, `connectors/<uid>/mates-settings.json` their Turn off all.
+  Nothing is moved: the old shape is read as it is, and the new one written when the person changes something.
+- GitHub and what a plugin of Coder's adds are Coder's only.
+- A sign-in begun in Mates comes back to theirs: `/?connector=…&for=mates` (`mate-connectors.js` reads it), and in the apps
+  `gofarther://back?connector=…&for=mates`. The desktop app, from the version whose preload has `connectorBack`, sends `x-gf-app: desktop`
+  with the connectors' calls and hands the link to its page (`desktop/links.js` `connectorBackOf`, `signedBack` in `coder.js`).
+- Mates never ask for a client ID or a secret: a server that gives no codes itself is refused (`CANT_LINK` in `src/mate-connectors.mjs`) and
+  leaves nothing behind.
+
+Tests: `test/connector-sides-1226.test.mjs`, `test/mate-connectors-page-1226.test.mjs`, `desktop/test/connector-back-1226.test.mjs`.
+
 **A custom connector's logo** (2026-12-26; `src/connector-logo.mjs`, `lookLogo` in `src/coder-mcp.mjs`): a connector that is not in the
 catalog gets its logo by itself, after the answer to adding it (`ctx.waitUntil`), so nothing waits or fails for it. In order: the server's
 `serverInfo.icons` (from its own site or a `data:` address), the icon its host's page names, then the page of the site above it, then
@@ -3571,8 +3587,8 @@ Gloopy's `/compact` is still made by the Worker (Coder's runs on its machine, wi
 its hooks).
 
 **Gloopy uses the connectors** (2026-11-13, the owner: "make gloopy use the
-connectors"): the same list as Coder's chats (the Connectors page), sent with each
-Gloopy turn by the Worker (`jobConnectors`) and offered after Gloopy's own tools
+connectors"): the Mates' own list (their Connectors page; until 2026-12-26 the same
+list as Coder's chats), sent with each Gloopy turn by the Worker (`jobConnectors`) and offered after Gloopy's own tools
 (with the tool search when there are many); each call goes through the Worker's
 gate with the turn's pass, as Coder's do. Each tool as the owner set it: **Always
 allow** runs at once; **Needs approval**, and a tool its server asks about every
