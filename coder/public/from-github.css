@@ -52,3 +52,5 @@
 @media (max-width: 359px) { .fg-m .mcx-hd { flex-wrap: wrap; } .fg-in li .fg-n { gap: 10px; } .fg-w { padding: 16px; } }
 /* (A word at the bottom with a very long name in it stays inside the window.) */
 .mks-toast { box-sizing: border-box; max-width: calc(100vw - 32px); } .mks-toast > span { min-width: 0; overflow-wrap: anywhere; } .mks-toast > svg { flex: none; }
+/* (One ring round the link box, not a line and a ring.) */
+.fg-add #fgLink:focus-visible { outline-offset: -1px; }
