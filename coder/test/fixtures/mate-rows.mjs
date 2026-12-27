@@ -55,7 +55,7 @@ export const ONE = {
   t_phcal: ["phone_calendar", { op: "see", from: "2026-12-29", to: "2026-12-30" }, /calendar/], t_phcaladd: ["phone_calendar", { op: "add", title: "Dentist", start: "2026-12-29T09:00" }, /Dentist/], t_phcaldel: ["phone_calendar", { op: "delete", id: "1" }, /[Dd]elete/], t_phcontact: ["phone_contacts", { name: "Ana" }, /Ana/], t_phremind: ["phone_reminders", { op: "see" }, /reminders/], t_phremadd: ["phone_reminders", { op: "add", title: "Milk" }, /Milk/], t_phremdel: ["phone_reminders", { op: "delete", id: "1" }, /[Dd]elete/], t_phalarm: ["phone_alarm", { op: "timer", minutes: 5 }, /5 min/], t_phplace: ["phone_location", { why: "the nearest shop" }, /where your phone is/], t_phphoto: ["phone_photo", { why: "the label" }, /the label/], t_phopen: ["phone_open", { op: "map", place: "Paris" }, /Paris/],
 };
 /** Rows whose call needs the browser, a screen, another Mate, Coder or a card of its own: tried in mate-perms-1224 (MP7, MP8), below, or on this computer. */
-export const ELSEWHERE = ["buy", "book", "send", "post", "signup", "delete", "account", "security", "close", "share", "login", "t_resched", "t_browser", "t_upload", "t_download", "t_finder", "t_stop", "t_screen", "t_ask", "t_hand", "t_memory", "t_keys", "t_skill", "t_coder", "t_mates", "t_outside"];
+export const ELSEWHERE = ["buy", "book", "send", "post", "signup", "delete", "account", "security", "close", "share", "login", "t_resched", "t_browser", "t_upload", "t_download", "t_finder", "t_stop", "t_screen", "t_ask", "t_hand", "t_memory", "t_keys", "t_skill", "t_coder", "t_mates", "t_outside", "t_codes"];
 
 /** Those rows at Always allow, Never and Ask, a Yes and a No on each card. */
 export async function rows(all) {

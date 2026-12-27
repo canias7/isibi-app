@@ -114,6 +114,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandRows } from "./mate-commands.mjs";
+import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems } from "./gloopy-shop.mjs";
 import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
@@ -3514,6 +3515,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (Words over what a card or the Vault holds are said, never cut: the person would have read, or kept, only the start of them. 2026-12-26.)
   const overWords = (args, most) => { for (const [k, n] of Object.entries(most)) if (typeof args[k] === "string" && plain(args[k]).length > n) return "error: " + k + " is over " + n + " characters: say it shorter"; return ""; };
   const judged = (v) => { const d = decide(v, perms); if (own && d !== "deny") { own.kind(v.kind); effort = own.level(); } return d; };
+  /** What Mate reads from email, without the sign-in codes its owner's choice keeps from it (gloopy-codes.mjs). `tool`: the connector's; `page`: an address, for webmail. */
+  const noCodes = (text, tool, page) => {
+    if (!offered || !(page === undefined ? isMail(tool, text) : isWebmail(page))) return text;
+    const mode = codesMode(perms), b = blankCodes(text, mode); return b.n ? b.text + hiddenNote(mode) : text;
+  };
+  const codesUsed = new Set(), codeTries = new Map();
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
   const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
   /**
@@ -3522,7 +3529,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
    * covers a command that several rows are for. → { mode, by } or null.
    */
   const sideRow = (c, mode, use = false) => {
-    if (!offered || !["bash", "powershell", "monitor"].includes(c.name) || !TOOL_PERMISSIONS.some((t) => perms[t.key] !== "allow" && t.key !== "t_outside")) return null;
+    if (!offered || !["bash", "powershell", "monitor"].includes(c.name) || !TOOL_PERMISSIONS.some((t) => perms[t.key] !== "allow" && t.key !== "t_outside" && t.key !== "t_codes")) return null;
     const own = rowOf(c), rows = commandRows(c.name, c.args && c.args.command).filter((k) => !own || k !== own.key).map((k) => TOOL_PERMISSIONS.find((t) => t.key === k)).filter(Boolean).map((t) => modeOf(t, perms));
     const never = rows.find((r) => r.mode === "deny"); if (never) return never;
     const asks = mode === "allow" ? rows.filter((r) => r.mode === "ask" && !(r.by.job && granted.includes(toolGrant(r.by, c)))) : [];
@@ -5640,7 +5647,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     for (const [k, b] of mcpBg) {
       if (!b.done) continue;
       mcpBg.delete(k);
-      const text = scrub(String((b.r && b.r.text) || ""));
+      const text = noCodes(scrub(String((b.r && b.r.text) || "")), b.tool);
       emit({ type: "note", text: b.task ? taskEndLine(b.task.taskId, b.task.server, b.task.tool, b.r && b.r.isError ? "failed" : "completed") : "Background connector call " + k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed." : "finished.") });
       out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + CONNECTOR_DATA + bgLong(text, b.r && b.r.isError));
     }
@@ -10132,6 +10139,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (landed && landed.mode === "deny") { no("this led to " + landed.host + ", which the owner's settings say never to use (Sites: Never), so what it shows is kept from you. Go on from there only with back, or open another site; don't look for a copy of the page."); continue; }
         if (buying && !asHelper) buying.looked(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "");
         if (placing) r = { ...r, text: String(r.text || "") + buying.PLACED };
+        // (A sign-in code on a page of webmail is hidden, and so is the picture of that page.)
+        { const at = (/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1] || "", t2 = at ? noCodes(String(r.text || ""), null, at) : r.text; if (t2 !== r.text) r = { ...r, text: t2, shot: "", thumb: "", picture: null }; }
         const did = scrub((/^Did: (.{1,300})$/m.exec(r.text) || [])[1] || "");
         // WHAT A SITE GAVE IT TO DOWNLOAD, by its own row (2026-12-25): Never lets it go; Ask lets it go too, and asks: with the
         // owner's OK the next one in this job is kept.
@@ -10238,11 +10247,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const reason0 = plain(scrub(String(args.reason || ""))).slice(0, 300);
         { const long = overWords(args, { reason: 300, username: 500 }); if (long) { no(long); continue; } }
         // The look at the page, and what the card and Gloopy are told of it.
-        const looked = async (page, field) => {
-          const v = await signinCheck({ send: deps.send, model, page, field, reason: reason0, convo, code: asCode });
+        const looked = async (page, field, more = {}) => {
+          const v = await signinCheck({ send: deps.send, model, page, field, reason: reason0, convo, code: asCode, ...more });
           if (v.usage) usage.push(v.usage);
           const warn = signinWarning(v, page);
-          return { warn, said: warn ? " The owner sees a warning on the card: " + warn.text + " Don't argue them out of it." : "" };
+          return { v, warn, said: warn ? " The owner sees a warning on the card: " + warn.text + " Don't argue them out of it." : "" };
         };
         if (asCode) {
           const submitRef = String(args.submit_ref || "");
@@ -10252,11 +10261,57 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (!["input", "textarea"].includes(el.tag) || /^(checkbox|radio|file|hidden|submit|button|reset|image|range|color)$/.test(String(el.type || "")) || el.card) { no("error: code_ref is not a field to type a code into: look again and give the number of the page's code field"); continue; }
           const site = String(field.frameHost || "");
           if (!site) { no("error: that code field has no web address of its own (it is in a frame that belongs to no site): open the site's own page"); continue; }
-          const { warn, said } = await looked({ url: field.url, host: field.host, title: field.title }, field);
+          // THE CODE FROM THE OWNER'S EMAIL (2026-12-27; gloopy-codes.mjs): by the row for it, for an ordinary sign-in alone, with an email
+          // connector to look in. Anything else, a no, or no code found: the private card, as ever.
+          const bySite = siteFor(sites, site), choice = codesMode(perms), row = !bySite || bySite.mode === "allow" ? choice : bySite.mode === "ask" && choice !== "deny" ? "ask" : "deny";
+          let words = "", auto = row !== "deny" && !asHelper && !subagent && typeof hub.fillCode === "function" && typeof deps.mcp === "function" && el.secure !== false && /^https:/i.test(String(field.url || "")) && (codeTries.get(site) || 0) < 2 && mailTools(mcpTools, site).length > 0
+            && !theirs({ site, url: field.url, title: field.title, words: [el.name, el.heading].filter(Boolean).join(" · ") }) && !theirs({ site: field.host, url: field.url });
+          if (auto) { try { words = typeof hub.words === "function" ? scrub(String((await hub.words()) || "")) : ""; } catch { words = ""; } if (sentElsewhere(words)) auto = false; }
+          const { v: seen, warn, said } = await looked({ url: field.url, host: field.host, title: field.title }, field, auto ? { use: true, words } : {});
+          if (seen.real !== "yes" || seen.use !== "signin" || warn) auto = false;
+          let missed = "";
+          if (auto) {
+            const step = ("Use the sign-in code " + site + " emailed you").slice(0, 300), want = "tool:t_codes:" + createHash("sha256").update("codes\n" + site).digest("hex").slice(0, 32), at = granted.indexOf(want);
+            // (Read again: the owner may have changed it while the page was looked at.)
+            let yes = codesMode(perms) !== "deny" && (row === "allow" || at >= 0); if (at >= 0) granted.splice(at, 1);
+            if (!yes && codesMode(perms) !== "deny" && !denied.has(step)) {
+              const why = bySite && bySite.mode === "ask" && choice === "allow" ? "Your settings for this site say to ask first." : PAGE_ASKS;
+              if (localGloopy) {
+                const ans = await hereCard(c, i, reply, { kind: "step", cat: "login", what: step, site, url: field.url || "", why, perm: "t_codes" });
+                if (ans.end !== undefined) return ans.end;
+                yes = !!ans.yes;
+              } else {
+                const id = "ap" + Math.random().toString(36).slice(2, 10);
+                emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
+                reply("waiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message.");
+                for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
+                emit({ type: "approval", id, kind: "tool", cat: "login", step, site, url: field.url || "", why });
+                approvalRequest = { id, kind: "tool", step, site, url: field.url || "", tool: { key: "t_codes", grant: want } };
+                return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
+              }
+            }
+            if (yes) {
+              codeTries.set(site, (codeTries.get(site) || 0) + 1);
+              const got = await codeFor({ tools: mcpTools, site, used: codesUsed, stopped, now, call: (t, a) => mcpRun({ id: c.id + "-mail" + Math.random().toString(36).slice(2, 7), name: t.name, args: a }), waitMs: deps.codeWaitMs >= 0 ? deps.codeWaitMs : CODE_WAIT_MS, ...(deps.codeEveryMs >= 0 ? { everyMs: deps.codeEveryMs } : {}) });
+              if (got.why === "stopped" || (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, STOPPED_RUNNING); }
+              if (got.code && codesMode(perms) !== "deny") {
+                codesUsed.add(got.code);
+                let r = null; try { r = await hub.fillCode({ site, codeRef, submitRef, code: got.code }); } catch { r = null; }
+                if (r && r.ok) {
+                  const label = "Used the code " + site + " emailed you";
+                  emit({ type: "result", id: c.id, code: 0, output: label, label, emailed: true });
+                  reply("the app found the code " + site + " emailed the owner, typed it into the page and sent it. You never see it. Your browser's page is now “" + plain(scrub(String(r.title || ""))).slice(0, 200) + "” at " + scrub(String(r.url || "")).slice(0, 500) + ". Look at it before you go on, and tell the owner you used the code that site emailed them. If the page says the code is wrong, use sign_in with code_ref again.");
+                  continue;
+                }
+              }
+              missed = got.code ? "The code in your email could not be typed in." : got.why === "failed" ? "Your email could not be read." : got.why === "theirs" ? "The code in your email is not for an ordinary sign-in." : "No new code from " + site + " was found in your email.";
+            }
+          }
+          const reason = [reason0, missed].filter(Boolean).join(" ");
           if (localGloopy) {
             // (Marked first, so what the person types there never comes back in a look at the page.)
             if (!(await hub.hide(codeRef))) { no("error: that field could not be kept from you, so the owner wasn't asked for a code. Look at the page again."); continue; }
-            const ans = await hereCard(c, i, reply, { kind: "code", what: CODE_HERE(site), site, url: field.url || "", why: reason0, ...(warn ? { warn } : {}) });
+            const ans = await hereCard(c, i, reply, { kind: "code", what: CODE_HERE(site), site, url: field.url || "", why: reason, ...(warn ? { warn } : {}) });
             if (ans.end !== undefined) return ans.end;
             if (ans.no) { no(ans.no); continue; }
             emit({ type: "result", id: c.id, code: 0, output: "You typed the code from " + site, label: "You typed the code from " + site });
@@ -10267,7 +10322,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           emit({ type: "result", id: c.id, code: 0, output: "Asked you for the code from " + site, label: "Asked you for the code from " + site });
           reply("asked the owner for the code " + site + " sent them, through the private card: it goes straight into the code field. Your turn ends here; the next message says how it went. You never see it." + said);
           for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner for a code first" });
-          emit({ type: "signin", id, site, url: field.url || "", reason: reason0, code: true, ...(warn ? { warn } : {}) });
+          emit({ type: "signin", id, site, url: field.url || "", reason, code: true, ...(warn ? { warn } : {}) });
           signinRequest = { id, site, url: field.url || "", codeRef, submitRef, code: true };
           return end("done", { summary: lastSaid || "asked the owner for the code from " + site });
         }
@@ -12753,7 +12808,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (later && later.stop) { if (!offered) emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, offered ? "" : STOPPED_RUNNING); }
         if (!later) {
           const bgId = "connector-" + (++mcpBgN);
-          const b = { label: t.label, done: false, r: null, task: asTask && asTask.info ? asTask.info : null };
+          const b = { label: t.label, tool: t, done: false, r: null, task: asTask && asTask.info ? asTask.info : null };
           b.promise = running.then(async (x) => { let r2 = x; if (x && (x.images || x.files)) { try { r2 = { ...x, text: (await connectorKept(x, c, t, true)).text }; } catch { r2 = x; } } b.r = r2; b.done = true; });
           mcpBg.set(bgId, b);
           if (b.task) {
@@ -12781,7 +12836,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         }
         // (Set to Ask while this job ran: asked about from here on. A helper can't ask.)
         if (r.nowAsk) { if (asHelper === true) r = { ...r, text: "not done: the owner just set this tool to Ask, and a helper can't ask. Say in your answer what is needed." }; else t.perm = "ask"; }
-        const out = scrub(String(r.text || ""));
+        const read = scrub(String(r.text || "")), out = noCodes(read, t);
+        // (A picture that came with a hidden code may show it.)
+        if (out !== read && picsNow) picsNow.urls = [];
         emit({ type: "result", id: c.id, code: r.isError ? 1 : 0, output: out.slice(0, 4000) });
         // A LONG ANSWER GOES TO A FILE (Claude Code: MCP text over 50,000 characters is saved to a file to read): the start
         // of it, and where the rest is.

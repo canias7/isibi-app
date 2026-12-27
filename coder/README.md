@@ -1271,7 +1271,7 @@ page: what Mate does for the person (the kinds of step), its tools, then each co
 page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
 tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
 Mate's Plugins page. What changes while a job runs counts at its next call, for Mate and Coder (`stoppedNow` in `src/coder-mcp.mjs`, 2026-12-26): all connectors
-off, one off (by the person, the team, or in the chat), a tool off or on Never is refused; one set to Ask is asked about first; a card answered late is looked at the same way (`cx-use-1226`). Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
+off, one off (by the person, the team, or in the chat), a tool off or on Never is refused; one set to Ask is asked about first; a card answered late is looked at the same way (`cx-use-1226`). Two kinds start on Ask (`start`): `security` and `close` (and two rows, `ASK_FIRST`: `t_outside` and `t_codes`); the check names them, so a step it can't place still asks
 nothing. When the check gives no answer twice, `plainLook` (`gloopy-check.mjs`) finds the kind by the words on the button, form and page: a row
 on Ask or Never still holds (`mate-perms-1224` MP12, MP13). To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
 the old one stays beside it (`before`) and is tried once if the new one fails to sign in. Only what a person alone can do (a CAPTCHA, a
@@ -1280,6 +1280,14 @@ pushed to a turn at work (`POST /permissions` of the machine service and of the 
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
+
+**Sign-in codes from email** (row `t_codes`, 2026-12-27; `container/gloopy-codes.mjs`). `sign_in` with `code_ref` looks for the code itself when the row
+says so and a connected email connector has a reading tool on Always allow (`mailTools`; no connector is named). It searches for the site's emails, takes the newest of the last
+10 minutes from that site's own domain, waits up to 40 seconds for one, and gives the code to the browser's `fillCode` (cloud: `gloopy-browser.mjs`; computer:
+`desktop/gloopy-pane.js`, `code`). The AI never gets it. Never for a bank, an email account or a password or security change: by address and words (`theirs`,
+`purposeOf`), and the look at the page must say `use: "signin"`; with no clear answer the private card comes. On Ask and Never, `blankCodes` hides sign-in codes in connector
+answers, webmail pages, watches and webhooks that are email. It goes by sign-in words near a short code, so it misses links that sign in, pictures, other languages and the
+whole-screen tool.
 
 **Mates together, and with the person's messages** (2026-12-25).
 - **The rules** are one file, `container/mate-core.mjs`, copied to `public/mate-core.js` by `node make-mate-core.mjs` (a test compares them):

@@ -212,6 +212,17 @@ test("GH12 sign in: a saved login is typed in by the app and its values never co
     T = pane({ vault: () => ({ ok: true }) }); x = await run(c, [call("sign_in", { new_password_ref: "e2", username: "ana@x.y", reason: "new account" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: safe }); assert.equal(T.log.find((y) => y[0] === "vault")[1].what, "make"); assert.match(x.tools[0], /made a strong password/);
   } finally { c.done(); }
 });
+test("GH12b a code the site emailed: found and typed in by the app; on Ask a card first in the same turn, and a No goes on to the person's own card", async () => {
+  const c = computer(), tool = (name, need) => ({ name: "mcp__mail__" + name, label: "Mail: " + name, connector: "Mail", server: "c1", tool: name, readOnly: true, always: false, perm: "allow", description: name, parameters: { type: "object", properties: { [need]: { type: "string" } }, required: [need] } }), ran = [];
+  const conn = async (url, init) => { const b = JSON.parse(init.body); if (b.list) return Response.json({ connectors: [tool("search_emails", "query")] }); if (b.plugins || b.skills || b.mateSkills) return Response.json({ ok: true, skills: [] }); ran.push(b); return Response.json({ text: JSON.stringify([{ id: "1", from: "Shop <hi@example.com>", date: new Date().toISOString(), subject: "Sign in", body: "Your sign-in code is 482913" }]), isError: false }); };
+  const steps = [call("sign_in", { code_ref: "e4", reason: "the order" }), say("ok")], look = '{"decision":"allow","kind":"none","why":"","real":"yes","use":"signin"}', go = async (permissions, answers) => { ran.length = 0; const T = pane({ vault: () => ({ ok: true, title: "Shop", url: "https://shop.example.com/me" }) }), x = await run(c, steps, { conn, browser: G.makeGloopyBrowser(T.ask), gloopyCheck: look, gloopy: { permissions }, ...(answers ? { answers } : {}) }); return { x, T, typed: T.log.filter((y) => y[0] === "vault").map((y) => y[1]) }; };
+  try {
+    let r = await go({ t_codes: "allow" }); assert.equal(r.x.cards.length, 0, JSON.stringify(r.x.cards)); assert.deepEqual(r.typed.map((y) => [y.what, y.codeRef, y.code]), [["code", "e4", "482913"]]); assert.doesNotMatch(JSON.stringify([r.x.sent, r.x.events]), /482913/); assert.ok(r.x.events.some((e) => e.label === "Used the code shop.example.com emailed you"));
+    r = await go({}); assert.deepEqual(r.x.cards.map((y) => [y.kind, y.site, y.perm]), [["step", "shop.example.com", "t_codes"]]); assert.equal(r.typed.length, 1);
+    r = await go({}, (e) => ({ choice: e.kind === "step" ? "no" : "yes" })); assert.deepEqual(r.x.cards.map((y) => y.kind), ["step", "code"]); assert.equal(r.typed.length + ran.length, 0); assert.deepEqual(r.T.hidden, ["e4"]);
+    r = await go({ t_codes: "deny" }); assert.deepEqual(r.x.cards.map((y) => y.kind), ["code"]); assert.equal(ran.length, 0);
+  } finally { c.done(); }
+});
 test("GH13 pay, handoff and the Vault's names: on the page in the pane, with the turn going on after the answer", async () => {
   const c = computer(), args = { number_ref: "e5", total: "€72.00", reason: "shoes", items: [{ name: "Shoes", quantity: 1, price: "€72.00" }], delivery: "Tue", cancellation: "30 days" };
   try {

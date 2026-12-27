@@ -498,7 +498,7 @@
     const PERM_CARDS = [
       ['money', 'card', 'Money and bookings', ['buy', 'book', 'delete', 't_finder', 't_options']],
       ['messages', 'chat', 'Messages and posts', ['send', 't_call', 'post', 't_meet']],
-      ['accounts', 'user', 'Your accounts', ['login', 'security', 'close', 'signup', 'account', 'share', 't_vault', 't_keys']],
+      ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share', 't_vault', 't_keys']],
       ['web', 'globe', 'Web and browser', ['t_browser', 't_search', 't_upload', 't_fetch', 't_download', 't_hand']],
       ['files', 'file', 'Files', ['t_read', 't_write', 't_edit', 't_find', 't_files', 't_getfiles', 't_outside']],
       ['schedules', 'clock', 'Schedules', ['schedule', 't_watch', 'wake', 'events', 't_resched', 't_offer']],

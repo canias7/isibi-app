@@ -26,6 +26,7 @@ import { keysUnder, some } from "./host-cloud.mjs";
 import { seesRepo } from "./coder-ghcloud.mjs";
 import { isOwnText } from "./coder-github.mjs";
 import { alertsClock } from "./alerts-clock.mjs";
+import { codesMode, blankCodes, isMail } from "../container/gloopy-codes.mjs";
 
 export const watchesKey = (uid) => ["coder", uid, "gloopy", "watches.json"].join("/");
 const pageKey = (uid, id) => ["coder", uid, "gloopy", "watch-" + id + ".json"].join("/");
@@ -140,7 +141,11 @@ function appFor(w, connectors) {
 export async function callApp(env, uid, c, t, args, { fetchFn, now, side = "mates" }) {
   const r = await callTool(env, env.CODER_BUCKET, uid, c.id, t.name, args, { fetchFn, now, side }).catch(() => null);
   if (!r) return { trouble: c.name + " could not be reached." };
-  return r.isError ? { trouble: /sign.?in|unauthori|expired|reconnect/i.test(r.text) ? "Connect " + c.name + " again in Plugins." : c.name + " didn't answer the way it should." } : r;
+  return r.isError ? { trouble: /sign.?in|unauthori|expired|reconnect/i.test(r.text) ? "Connect " + c.name + " again in Plugins." : c.name + " didn't answer the way it should." } : side === "mates" && isMail({ connector: c.name, tool: t.name }, r.text) ? { ...r, text: await withoutCodes(env.CODER_BUCKET, uid, r.text) } : r;
+}
+/** Email without the sign-in codes the person's choice keeps from Mate (container/gloopy-codes.mjs). */
+export async function withoutCodes(bucket, uid, text) {
+  return blankCodes(text, codesMode(await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null)))).text;
 }
 /** One look: { news, keep, ...} or { trouble }. `first`: what is there now counts as seen. */
 async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = "", ctx }) {
