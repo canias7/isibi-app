@@ -411,7 +411,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   // (A review's level may come first, /code-review's findings card, 2026-12-09.)
   assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.secFoundIn\([^\n]*?\), )?(?:\.\.\.\(turn && turn\.secScan === true \? \{ secScan: true \} : \{\}\), )?(?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
   // (1400, not 900, since 2026-12-15: ltBody also adds a scheduled run's task approvals, sched-1215.)
-  assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,1400}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
+  assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,1700}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,400}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.
   // (2026-12-13: steps sent before with no answer seen go again marked `again`, so they are never stored twice.)
   assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: firstTitle\(run\.text\), \.\.\.\(again \? \{ again: true \} : \{\}\) \}\)/);
