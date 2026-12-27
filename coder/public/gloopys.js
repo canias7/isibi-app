@@ -267,7 +267,7 @@
     function refuse(own, path, init) {
       const p = String(path || ''), change = !!init && (!!init.raw || (!!init.method && init.method !== 'GET'));
       const no = { status: 503, data: { error: OFF + '.', paused: true } };
-      if (!own) return (change && /^\/(plugins|owner-skills|mate-skills|connectors|tool-choices|gh-auto\/(review|autofix-repo))(?=[/?]|$)/.test(p)) || /^\/github\/(start|disconnect)(?=[/?]|$)/.test(p) ? no : null;
+      if (!own) return (change && /^\/(plugins|owner-skills|mate-skills|connectors|tool-choices|gh-auto\/(review|autofix-repo))(?=[/?]|$)/.test(p)) || /^\/github\/(start|disconnect|state)(?=[/?]|$)/.test(p) ? no : null;
       return change || /^\/(gloopy|projects)(?=[/?]|$)/.test(p) ? no : null;
     }
 

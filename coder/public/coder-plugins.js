@@ -1048,7 +1048,6 @@
         if (!x.alive()) return;
         if (k === 'skills') { host.classList.add('cpx-modal'); skillsPanel(chat, { ...o, ...(skill ? { open: skill } : {}) }); skill = ''; }
         else if (k === 'github') { host.classList.add('cpx-modal'); pluginsPanel({ ...ctx.popts, ...o, note: ctx.popts.note || '' }); }
-        else if (X && X.connectors) X.connectors(o); else host.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>';
       });
       return { ...none, root: host, redo: true }; // (drawn anew each time its tab is opened)
     };

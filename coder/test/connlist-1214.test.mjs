@@ -1,7 +1,7 @@
-// THE CONNECTORS TAB'S ONE LIST (owner-approved mockups, 2026-12-14): GitHub, the account's web connectors and this computer's
-// connectors in one table (Type Web or Local); one + Add with a menu (Custom connector, Local
-// connector); the two Add pop-ups (one field, Advanced, Escape and Cancel close them; each sends the right body to the right place);
-// no local chat: no Local rows, and the menu says why. CONN_SHOT=<dir> saves the five states, light and dark.
+// THE CONNECTORS TAB IN THE DESKTOP APP (2026-12-14; the page of 2026-12-27, public/coder-connectors.js): GitHub first, this computer's
+// connectors (Type Local) and the account's in one list; one + Add with a menu (Custom connector, Local connector); the two Add windows
+// (Advanced, Escape and Cancel close them; each sends the right body to the right place); a local connector's page; the secret keys' switch;
+// no local chat: no Local rows, and the menu says why. CONN_SHOT=<dir> saves the states, light and dark.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -86,10 +86,10 @@ const bridge = () => `(() => { window.__calls = [];
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, { W = 1400, H = 900, dark = false, noLocal = false } = {}) {
+async function site(browser, { W = 1400, H = 900, dark = false, noLocal = false, init = "" } = {}) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
-  await ctx.addInitScript(bridge());
+  await ctx.addInitScript(bridge() + init);
   const posts = [];
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -134,9 +134,10 @@ const shot = async (p, n) => { if (SHOT) await p.screenshot({ path: join(SHOT, n
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const openConnectors = async (p) => {
   await p.evaluate(() => { history.pushState(null, "", "/plugins/connectors"); dispatchEvent(new PopStateEvent("popstate")); });
-  await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-one #cxGhRow', { timeout: 15000 });
+  await p.waitForSelector('.mcx .mcx-row[data-row="github"] button', { timeout: 15000 });
 };
-const rowsOf = (p) => p.$$eval(".cx-one .cx-row:not(.cx-head)", (rs) => rs.map((r) => { const n = r.querySelector(".cx-name > span:last-child"); return [(n.firstElementChild || n).textContent.trim(), r.querySelector(".cx-tcol")?.textContent.trim(), r.querySelector(".cx-scol")?.innerText.replace(/\s+/g, " ").trim()]; }));
+const rowsOf = (p) => p.$$eval(".mcx-row[data-row]", (rs) => rs.map((r) => [r.querySelector(".mcx-n > span:last-child"), r.querySelector(".mcx-ty"), r.querySelector(".mcx-st"), r.querySelector("button")].map((e) => e.textContent)));
+const LOCAL = '.mcx-row[data-row^="local:"]';
 
 test("CL1 one list: GitHub and Linear are Web, this computer's are Local, each with its status and Manage; no On this computer section", skip, async () => {
   const b = await chromium.launch();
@@ -144,30 +145,28 @@ test("CL1 one list: GitHub and Linear are Web, this computer's are Local, each w
     for (const dark of [false, true]) {
       const { p, errors, ctx } = await site(b, { dark });
       await openConnectors(p);
-      await p.waitForSelector('.cx-one .cx-row[data-lrow]', { timeout: 15000 });
-      assert.deepEqual(await rowsOf(p), [["GitHub", "Web", "Connected as ana Manage"], ["Linear", "Web", "Connected Manage"], ["postgres", "Local", "Running Manage"], ["files", "Local", "Running Manage"]]);
-      assert.match(await txt(p.locator(".cx-one .cx-row[data-lrow]").first()), /For chats in calc/);
-      const pane = await p.textContent('.pgx-pane[data-hub-pane="connectors"]');
+      await p.waitForSelector(LOCAL, { timeout: 15000 });
+      assert.deepEqual(await rowsOf(p), [["GitHub", "Web", "Connected", "Manage"], ["postgres", "Local", "Connected", "Manage"], ["files", "Local", "Connected", "Manage"], ["Linear", "Web", "Connected", "Manage"]]);
+      const pane = await p.textContent(".mcx");
       assert.doesNotMatch(pane, /On this computer|Built in|Claude|Anthropic/);
       assert.equal(await p.$(".cx-lm-head"), null); assert.equal(await p.$('[data-act="ladd"]'), null); assert.equal(await p.$('[data-act="limport"]'), null);
       assert.equal(await p.locator(".cx-add").count(), 1, "one + Add");
-      assert.equal(await p.textContent('[data-hub-tab="connectors"] i'), "4");
       // The headers sit over their values: the Type and Status headers start where the values start.
-      const al = await p.evaluate(() => { const h = document.querySelector(".cx-one .cx-head"), r = document.querySelector(".cx-one .cx-row[data-row=c1]"); const x = (el, s) => el.querySelector(s).getBoundingClientRect().left; return [x(h, ".cx-tcol") - x(r, ".cx-tcol"), x(h, ".cx-scol") - x(r, ".cx-scol"), x(r, ".cx-scol .cx-btn") - x(document.querySelector(".cx-one .cx-row[data-lrow]"), ".cx-scol .cx-btn")]; });
-      assert.deepEqual(al.map((v) => Math.round(v)), [0, 0, 0]);
+      const al = await p.$$eval(".mcx-row", (l) => l.map((r) => [...r.children].slice(0, 3).map((c) => Math.round(c.getBoundingClientRect().left)).join()));
+      assert.equal(new Set(al).size, 1, al.join(" | "));
       await shot(p, "1-list" + (dark ? "-dark" : "") + ".png");
       if (!dark) {
         // Manage on a local row opens its own page; on GitHub, GitHub's panel.
-        await p.click('.cx-one .cx-row[data-lrow="0"] [data-act="lopen"]');
-        await p.waitForSelector('[data-act="lremove"]');
-        assert.match(await p.textContent(".cx-in"), /postgres/);
-        await p.click('[data-act="back"]');
-        await p.click('#cxGhRow [data-act="ghopen"]');
-        await p.waitForSelector(".cx-ghtools");
-        await p.click('[data-act="back"]');
+        await p.click('.mcx-row[data-row="local:postgres"] button');
+        await p.waitForSelector('[data-cx="l-remove"]');
+        assert.match(await txt(p.locator(".mcx")), /^P postgres Reconnect Turn off Remove This computer · npx -y pg-mcp Saved for: This project, just you · ✔ Connected No tools yet/);
+        await p.click(".mks-page .cd-page-back"); await p.waitForSelector(LOCAL);
+        await p.click('.mcx-row[data-row="github"] button');
+        await p.waitForSelector(".mcx-m li"); assert.match(await txt(p.locator(".mcx")), /^GitHub On Disconnect .*Push branch/);
+        await p.click(".mks-page .cd-page-back"); await p.waitForSelector(LOCAL);
         // Search finds local ones too.
-        await p.fill("#cxQ", "post");
-        await p.waitForFunction(() => document.querySelectorAll(".cx-one .cx-row:not(.cx-head)").length === 1);
+        await p.fill(".mcx .cx-search input", "post");
+        await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 1);
         assert.deepEqual((await rowsOf(p)).map((r) => r[0]), ["postgres"]);
       }
       assert.deepEqual(errors, []);
@@ -182,7 +181,7 @@ test("CL2 + Add opens a menu: Custom connector, Local connector; keys move, Esca
     for (const dark of [false, true]) {
       const { p, errors, ctx } = await site(b, { dark });
       await openConnectors(p);
-      await p.waitForSelector('.cx-one .cx-row[data-lrow]', { timeout: 15000 });
+      await p.waitForSelector(LOCAL, { timeout: 15000 });
       await p.click(".cx-add");
       await p.waitForSelector(".cx-addmenu");
       assert.equal(await p.getAttribute(".cx-add", "aria-expanded"), "true");
@@ -197,11 +196,11 @@ test("CL2 + Add opens a menu: Custom connector, Local connector; keys move, Esca
         // Escape closes the menu only (the page stays), and + Add has the focus again.
         await p.keyboard.press("Escape");
         await p.waitForFunction(() => !document.querySelector(".cx-addmenu"));
-        assert.ok(await p.$('.pgx-pane[data-hub-pane="connectors"] .cx-one'));
+        assert.ok(await p.$(LOCAL));
         assert.equal(await p.evaluate(() => document.activeElement.className), "cx-btn cx-add");
         // A click outside closes it.
         await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");
-        await p.click(".pgx .cx-h");
+        await p.click(".mcx-head");
         await p.waitForFunction(() => !document.querySelector(".cx-addmenu"));
         // Enter opens the one the keys are on.
         await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");
@@ -214,38 +213,36 @@ test("CL2 + Add opens a menu: Custom connector, Local connector; keys move, Esca
   } finally { await b.close(); }
 });
 
-test("CL3 Add custom connector: one Server URL, a grey trust line, Advanced; Escape and Cancel close it; Continue posts to /connectors", skip, async () => {
+test("CL3 Add custom connector: name, web address, the trust line, Advanced closed; Escape and Cancel close it; Continue posts to /connectors", skip, async () => {
   const b = await chromium.launch();
   try {
     for (const dark of [false, true]) {
       const { p, errors, ctx, posts } = await site(b, { dark });
       await openConnectors(p);
-      await p.waitForSelector('.cx-one .cx-row[data-lrow]', { timeout: 15000 });
-      const open = async () => { await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addweb"]'); await p.waitForSelector(".cx-addweb"); };
+      await p.waitForSelector(LOCAL, { timeout: 15000 });
+      const open = async () => { await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="custom"]'); await p.waitForSelector(".mcx-add"); };
       await open();
-      assert.equal(await p.textContent(".cx-addweb .cd-sure-title"), "Add custom connector");
-      assert.equal(await p.evaluate(() => document.activeElement.id), "cxUrl");
-      assert.equal(await p.getAttribute("#cxUrl", "placeholder"), "https://mcp.example.com/mcp");
-      assert.equal(await p.locator(".cx-addweb .cx-warnbox").count(), 0, "no yellow box");
-      assert.match(await p.textContent(".cx-addweb .cx-trust"), /Only use connectors from developers you trust/);
-      assert.equal(await p.isVisible("#cxName"), false, "the name is under Advanced");
-      assert.equal(await p.isVisible('input[name=cxWhen]'), false);
-      assert.equal(await p.textContent('.cx-addweb [type=submit]'), "Continue");
+      assert.equal(await p.textContent(".mcx-add h2"), "Add custom connector");
+      assert.equal(await p.evaluate(() => document.activeElement.id), "mcxName");
+      assert.equal(await p.getAttribute("#mcxUrl", "placeholder"), "https://mcp.example.com/mcp");
+      assert.match(await p.textContent(".mcx-add .mcx-tr"), /Only use connectors from developers you trust/);
+      for (const x of ["input[name=mcxWhen]", "#mcxCid", "#mcxScopes"]) assert.equal(await p.locator(x).first().evaluate((e) => e.checkVisibility({ contentVisibilityAuto: true })), false, x);
+      assert.equal(await p.textContent('.mcx-add [type=submit]'), "Continue");
       await shot(p, "3-custom" + (dark ? "-dark" : "") + ".png");
       // Escape closes it, and only it.
       await p.keyboard.press("Escape");
-      await p.waitForFunction(() => !document.querySelector(".cx-addweb"));
-      assert.ok(await p.$('.pgx-pane[data-hub-pane="connectors"] .cx-one'), "the page stays");
+      await p.waitForFunction(() => !document.querySelector(".mcx-add"));
+      assert.ok(await p.$(LOCAL), "the page stays");
       if (!dark) {
-        await open(); await p.click(".cx-addweb .cd-sure-no"); await p.waitForFunction(() => !document.querySelector(".cx-addweb"));
+        await open(); await p.click(".mcx-add [data-no]"); await p.waitForFunction(() => !document.querySelector(".mcx-add"));
         await open();
-        await p.fill("#cxUrl", "https://mcp.acme.dev/mcp");
-        await p.click(".cx-addweb .cx-adv2 summary");
-        assert.equal(await p.isChecked('input[name=cxWhen][value=now]'), true, "Sign in now, as before");
-        await p.click(".cx-addweb [type=submit]");
-        await p.waitForFunction(() => !document.querySelector(".cx-addweb"));
+        await p.fill("#mcxUrl", "https://mcp.acme.dev/mcp");
+        await p.click(".mcx-add summary");
+        assert.equal(await p.isChecked('input[name=mcxWhen][value=now]'), true, "Sign in now, as before");
+        await p.click(".mcx-add [type=submit]");
+        await p.waitForFunction(() => !document.querySelector(".mcx-add"));
         assert.deepEqual(posts, [{ name: "", url: "https://mcp.acme.dev/mcp", later: false, clientId: "", clientSecret: "" }]);
-        await p.waitForSelector('.cx-one .cx-row[data-row="c9"]');
+        await p.waitForSelector('.mcx-row[data-row="c9"]');
       }
       assert.deepEqual(errors, []);
       await ctx.close();
@@ -259,8 +256,8 @@ test("CL4 Add local connector: Web address or Command, one field, Advanced; the 
     for (const dark of [false, true]) {
       const { p, errors, ctx } = await site(b, { dark });
       await openConnectors(p);
-      await p.waitForSelector('.cx-one .cx-row[data-lrow]', { timeout: 15000 });
-      const open = async () => { await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]'); await p.waitForSelector(".cx-lmadd"); };
+      await p.waitForSelector(LOCAL, { timeout: 15000 });
+      const open = async () => { await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="local"]'); await p.waitForSelector(".cx-lmadd"); };
       await open();
       assert.equal(await p.textContent(".cx-lmadd .cd-sure-title"), "Add local connector");
       assert.equal(await txt(p.locator(".cx-lmadd .cd-sure-text")), "Runs on this computer, for chats in calc.");
@@ -276,7 +273,7 @@ test("CL4 Add local connector: Web address or Command, one field, Advanced; the 
       await shot(p, "5-local-command" + (dark ? "-dark" : "") + ".png");
       await p.keyboard.press("Escape");
       await p.waitForFunction(() => !document.querySelector(".cx-lmadd"));
-      assert.ok(await p.$('.pgx-pane[data-hub-pane="connectors"] .cx-one'), "the page stays");
+      assert.ok(await p.$(LOCAL), "the page stays");
       if (!dark) {
         await open(); await p.click(".cx-lmadd .cd-sure-no"); await p.waitForFunction(() => !document.querySelector(".cx-lmadd"));
         const adds = () => p.evaluate(() => window.__calls.filter((c) => c[0] === "POST" && c[1] === "/mcp").map((c) => c[2]));
@@ -302,8 +299,8 @@ test("CL4 Add local connector: Web address or Command, one field, Advanced; the 
           { action: "add", name: "dev", kind: "web", scope: "user", keys: { Authorization: "Bearer x" }, url: "http://localhost:3000/mcp" },
           { action: "add", name: "notion", kind: "web", scope: "local", keys: {}, url: "https://mcp.notion.dev/mcp" },
         ]);
-        await p.waitForSelector('.cx-one .cx-row[data-lrow]:has-text("notion")');
-        assert.equal(await p.textContent('.cx-one .cx-row[data-lrow]:has-text("notion") .cx-tcol'), "Local");
+        await p.waitForSelector(LOCAL + ':has-text("notion")');
+        assert.equal(await p.textContent(LOCAL + ':has-text("notion") .mcx-ty'), "Local");
       }
       assert.deepEqual(errors, []);
       await ctx.close();
@@ -311,35 +308,77 @@ test("CL4 Add local connector: Web address or Command, one field, Advanced; the 
   } finally { await b.close(); }
 });
 
-test("CL5 no local chat: no Local rows; Local connector and Import are greyed with why; Custom connector still works", skip, async () => {
+test("CL5 no local chat: no Local rows; Local connector is greyed with why; Custom connector still works", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors, ctx } = await site(b, { noLocal: true });
     await openConnectors(p);
-    await p.waitForSelector('.cx-one .cx-row[data-row="c1"]');
+    await p.waitForSelector('.mcx-row[data-row="c1"]');
     assert.deepEqual((await rowsOf(p)).map((r) => r.slice(0, 2)), [["GitHub", "Web"], ["Linear", "Web"]]);
-    assert.equal(await p.$(".cx-one .cx-row[data-lrow]"), null);
-    assert.doesNotMatch(await p.textContent('.pgx-pane[data-hub-pane="connectors"]'), /On this computer/);
+    assert.equal(await p.$(LOCAL), null);
+    assert.doesNotMatch(await p.textContent('.mcx'), /On this computer/);
     await p.click(".cx-add"); await p.waitForSelector(".cx-addmenu");
-    assert.equal(await p.getAttribute('.cx-addmenu [data-act="addlocal"]', "aria-disabled"), "true");
-    assert.match(await p.textContent('.cx-addmenu [data-act="addlocal"]'), /Start a chat on this computer first/);
-    assert.equal(await p.getAttribute('.cx-addmenu [data-act="addweb"]', "aria-disabled"), null);
+    assert.equal(await p.getAttribute('.cx-addmenu [data-cx="local"]', "aria-disabled"), "true");
+    assert.match(await p.textContent('.cx-addmenu [data-cx="local"]'), /Start a chat on this computer first/);
+    assert.equal(await p.getAttribute('.cx-addmenu [data-cx="custom"]', "aria-disabled"), null);
     await p.keyboard.press("ArrowDown");
     assert.match(await p.evaluate(() => document.activeElement.textContent), /^Custom connector/, "the keys skip the greyed ones");
     await shot(p, "6-no-local-menu.png");
     await p.keyboard.press("Enter");
-    await p.waitForSelector(".cx-addweb");
+    await p.waitForSelector(".mcx-add");
     await p.keyboard.press("Escape");
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await b.close(); }
 });
 
+const tool = (n, readOnly, perm = "ask") => ({ tool: n, readOnly, perm, description: "What " + n + " does." });
+const row = (name, status, x = {}) => ({ name, scope: "local", kind: "computer", shown: "npx -y " + name, saved: "This project, just you", status, toolList: [], removable: true, ...x });
+const MANY = [row("ready", "connected", { toolList: [tool("list_rows", true, "allow"), tool("drop_table", false)] }), row("nolist", "connected", { toolsFailed: "timed out" }), row("locked", "needs authentication", { kind: "web", shown: "https://x.example.com/mcp" }), row("asks", "pending", { scope: "project" }), row("off", "disabled"), row("no", "rejected"), row("bad", "failed", { why: "spawn ENOENT" }),
+  row("same", "connected", { kind: "web", shown: "https://mcp.linear.app/mcp/" }), row("plugin:db-tools:query", "connected", { scope: "plugin", removable: false }), row("W".repeat(48), "connecting")];
+
+test("CL7 each state of a connector on this computer has its words and its button; its page sends what is pressed to the runner; one at a web connector's address hides that one", skip, async () => {
+  const b = await chromium.launch();
+  try {
+    const { p, errors, ctx } = await site(b, { init: "window.__mcps = " + JSON.stringify(MANY) + ";" }), sent = () => p.evaluate(() => window.__calls.filter((c) => c[0] === "POST" && c[1] === "/mcp").map((c) => { const { project, ...x } = c[2]; return x; }));
+    await openConnectors(p); await p.waitForSelector(LOCAL);
+    assert.deepEqual((await rowsOf(p)).slice(1), [["ready", "Local", "Connected", "Manage"], ["nolist", "Local", "Tools didn’t load", "Reconnect"], ["locked", "Local", "Needs sign-in", "Sign in"], ["asks", "Local", "Waiting for approval", "Manage"], ["off", "Local", "Off", "Manage"], ["no", "Local", "Not used", "Manage"], ["bad", "Local", "Not working", "Reconnect"],
+      ["same", "Local", "Connected", "Manage"], ["query", "From GitHub", "Connected", "Manage"], ["W".repeat(48), "Local", "Connecting…", "Manage"], ["Linear", "Web", "Hidden", "Manage"]]);
+    assert.ok(await p.$eval('[data-row="local:off"]', (e) => e.classList.contains("is-off")));
+    await p.click('.mcx-row[data-row="local:ready"] button'); await p.waitForSelector(".mcx-local .cx-tool"); assert.equal(await p.locator(".mcx-local .cx-tool").count(), 2);
+    await shot(p, "7-local-page.png");
+    await p.click('[data-cx="l-tool"][data-g="drop_table"][data-v="block"]'); await p.selectOption('[data-lgroup="all"]', "allow"); await p.click('[data-cx="l-disable"]'); await p.waitForSelector(".mcx .cx-note:has-text('ready is off.')");
+    assert.deepEqual(await sent(), [{ action: "tool", server: "ready", tool: "drop_table", perm: "block" }, { action: "tool", server: "ready", tool: "*", perm: "allow" }, { action: "disable", server: "ready" }]);
+    await p.click('[data-cx="l-remove"]'); await p.waitForSelector('[role="alertdialog"]'); assert.match(await p.innerText('[role="alertdialog"]'), /^Remove ready\?/); await p.keyboard.press("Escape"); assert.equal((await sent()).length, 3);
+    await p.click('[data-cx="l-remove"]'); await p.click('[role="alertdialog"] [data-yes]'); await p.waitForSelector(".mcx-row[data-row]"); assert.equal((await sent()).at(-1).action, "remove");
+    await p.click('.mcx-row[data-row="local:asks"] button'); await p.click('[data-cx="l-approve"]'); await p.waitForSelector(".mcx .cx-note:has-text('use asks')"); assert.equal((await sent()).at(-1).action, "approve"); await p.click(".mks-page .cd-page-back");
+    await p.click('.mcx-row[data-row="c1"] button'); assert.match(await p.innerText(".mcx-m"), /Hidden: using the one on this computer\./); await p.click('[data-cx="l-unhide"]'); await p.waitForSelector(".mcx .cx-note:has-text('same on this computer is off.')"); assert.deepEqual((await sent()).at(-1), { action: "disable", server: "same" });
+    assert.deepEqual(errors, []); await ctx.close();
+  } finally { await b.close(); }
+});
+
+test("CL8 Hide my secret keys: under Turn off all connectors, on, its long words behind the (i); off and on are saved on this computer; a file that can't be written is said and the switch stays; not on the website", skip, async () => {
+  const b = await chromium.launch(), hide = "window.__sec = []; Object.assign(window.gofartherDesktop.local, { connectorSecrets: async () => ({ hide: true }), setConnectorSecrets: async (x) => { if (window.__no) throw new Error(\"Error invoking remote method 'x': Error: The settings file can't be read.\"); window.__sec.push(x.hide); return { hide: x.hide }; } });";
+  try {
+    for (const dark of [false, true]) {
+      const { p, errors, ctx } = await site(b, { init: hide, dark, W: 1280, H: 800 }); await openConnectors(p); await p.waitForSelector(LOCAL); await p.waitForSelector("[data-cx-sec]");
+      const all = await p.locator("[data-cx-all]").boundingBox(), one = await p.locator("[data-cx-sec]").boundingBox(); assert.ok(one.y > all.y && Math.abs(one.x - all.x) < 1 && one.width === all.width, JSON.stringify([all, one]));
+      assert.equal(await txt(p.locator(".mcx-sec")), "Hide my secret keys from connectors i"); assert.match(await p.getAttribute(".mcx-sec .cx-info", "data-tip"), /start without the keys, tokens and passwords/); assert.equal(await p.isChecked("[data-cx-sec]"), true);
+      await shot(p, "8-hide" + (dark ? "-dark" : "") + ".png");
+      await p.click(".mcx-sec .cx-info"); assert.equal(await p.isChecked("[data-cx-sec]"), true, "the (i) is no switch");
+      await p.click("[data-cx-sec]"); await p.waitForSelector(".mcx .cx-note:has-text('your whole environment again')"); assert.equal(await p.isChecked("[data-cx-sec]"), false); await p.focus("[data-cx-sec]"); await p.keyboard.press("Space"); await p.waitForSelector(".mcx .cx-note:has-text('Secret keys are hidden')");
+      assert.deepEqual(await p.evaluate(() => window.__sec), [false, true]);
+      await p.evaluate(() => { window.__no = true; }); await p.click("[data-cx-sec]"); await p.waitForSelector(".mcx .cx-note:has-text(\"The settings file can't be read.\")"); assert.equal(await p.isChecked("[data-cx-sec]"), true);
+      assert.deepEqual(errors, []); await ctx.close();
+    }
+  } finally { await b.close(); }
+});
+
 test("CL6 the page's code: no Claude, Anthropic or the old section's names; every new CSS rule starts with #gfApp; the dark sheet made again", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
-  const page = js.slice(js.indexOf("async function showConnectors"), js.indexOf("// THIS CHAT'S CONNECTORS"));
+  const page = readFileSync(join(PUB, "coder-connectors.js"), "utf8") + readFileSync(join(PUB, "mate-connectors.js"), "utf8");
   const form = js.slice(js.indexOf("const CX_TRUST"), js.indexOf("// A FOLDER'S SHARED CONNECTORS ARE ASKED ABOUT ONCE"));
-  for (const b of [page, form]) assert.doesNotMatch(b.replace(/\/\/.*$/gm, ""), /Claude|Anthropic|cx-lm-head|data-act="ladd"|Built in|Add a custom connector/);
+  for (const b of [page, form]) assert.doesNotMatch(b.replace(/\/\/.*$/gm, ""), /Claude|Anthropic|cx-lm-head|data-act="ladd"|Built in|Import/);
   const css = readFileSync(join(PUB, "coder.css"), "utf8");
   const block = css.slice(css.indexOf("/* THE CONNECTORS PAGE'S ONE LIST"), css.indexOf("/* /usage and folded"));
   for (const line of block.split("\n").filter((l) => l && !l.startsWith("/*") && !/^\s/.test(l) && !l.endsWith("*/"))) assert.match(line, /^(#gfApp |:is\(#gfApp, #gfGloopyApp\) |@media)/, line);
