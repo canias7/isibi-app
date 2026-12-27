@@ -164,17 +164,11 @@ test("P3 versions and updates: manifest version first, then the entry's, then th
   await PL.updatePlugin(b, "u1", "deploy@acme-tools", { fetchFn: m.fetchFn });
   m = market({ sha: SHA2, version: "2.0.0" });
   assert.equal((await PL.updatePlugin(b, "u1", "deploy@acme-tools", { fetchFn: m.fetchFn })).same, true);
-  // (Auto-update: on for Anthropic's official marketplaces, off for others and for knowledge-work-plugins; once an hour.)
-  assert.equal(MK.autoUpdateDefault("claude-plugins-official"), true);
-  assert.equal(MK.autoUpdateDefault("knowledge-work-plugins"), false);
-  assert.equal(MK.autoUpdateDefault("acme-tools"), false);
-  assert.equal((await PL.autoUpdatePlugins(b, "u1", { fetchFn: m.fetchFn, now: 1e12 })).updated.length, 0, "acme-tools auto-update is off");
+  // (Nothing is updated by itself since 2026-12-27, whatever the marketplace's stored switch says; the person presses Update. from-github-server-1227 has the rest.)
   await PL.setMarketplaceAutoUpdate(b, "u1", "acme-tools", true);
-  assert.deepEqual((await PL.autoUpdatePlugins(b, "u1", { fetchFn: m.fetchFn, now: 1e12 })).updated, [], "same version: nothing to update");
-  assert.equal((await PL.autoUpdatePlugins(b, "u1", { fetchFn: m.fetchFn, now: 1e12 + 1000 })).skipped, true, "at most once an hour");
   m = market({ sha: SHA2, version: "2.1.0" });
-  assert.deepEqual((await PL.autoUpdatePlugins(b, "u1", { fetchFn: m.fetchFn, now: 1e12 + PL.AUTO_UPDATE_EVERY + 1 })).updated, ["deploy@acme-tools"]);
-  assert.match(read("src/coder-routes.mjs"), /autoUpdatePlugins\(bucket, uid, \{ fetchFn \}\)\.catch/);
+  assert.equal(PL.autoUpdatePlugins, undefined); assert.doesNotMatch(read("src/coder-routes.mjs"), /autoUpdatePlugins/);
+  assert.equal((await PL.updatePlugin(b, "u1", "deploy@acme-tools", { fetchFn: m.fetchFn })).updated, true);
 });
 
 test("P4 the on/off switch and defaultEnabled; the repository's enabledPlugins once trusted; extraKnownMarketplaces not read", async () => {

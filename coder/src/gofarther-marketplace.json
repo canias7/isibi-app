@@ -8,6 +8,7 @@
  "plugins": [
   {
    "name": "42crunch-api-security-testing",
+   "displayName": "42Crunch API Security",
    "description": "Checks your API for security problems and helps fix them.",
    "author": {
     "name": "42Crunch"
@@ -24,6 +25,7 @@
   },
   {
    "name": "adobe-for-creativity",
+   "displayName": "Adobe",
    "description": "Edit photos, remove backgrounds and make designs with Adobe's tools.",
    "author": {
     "name": "Adobe"
@@ -40,6 +42,7 @@
   },
   {
    "name": "agentforce-adlc",
+   "displayName": "Agentforce",
    "description": "Build, test and publish Salesforce Agentforce agents.",
    "author": {
     "name": "Salesforce"
@@ -56,6 +59,7 @@
   },
   {
    "name": "ai-plugins",
+   "displayName": "Endor Labs",
    "description": "Find and fix security risks in the packages your code uses, with Endor Labs.",
    "author": {
     "name": "Endor Labs"
@@ -69,6 +73,7 @@
   },
   {
    "name": "aikido",
+   "displayName": "Aikido",
    "description": "Scan your code for security problems and leaked passwords with Aikido.",
    "author": {
     "name": "Aikido Security"
@@ -82,6 +87,7 @@
   },
   {
    "name": "airtable",
+   "displayName": "Airtable",
    "description": "Work with your Airtable bases, tables and records.",
    "author": {
     "name": "Airtable"
@@ -115,6 +121,7 @@
   },
   {
    "name": "aiven",
+   "displayName": "Aiven",
    "description": "Set up and run databases like PostgreSQL, Kafka and ClickHouse on Aiven.",
    "author": {
     "name": "Aiven"
@@ -129,6 +136,7 @@
   },
   {
    "name": "alloydb",
+   "displayName": "AlloyDB",
    "description": "Create and work with AlloyDB for PostgreSQL databases on Google Cloud.",
    "author": {
     "name": "Google LLC"
@@ -143,6 +151,7 @@
   },
   {
    "name": "alloydb-omni",
+   "displayName": "AlloyDB Omni",
    "description": "Create and work with AlloyDB Omni databases.",
    "author": {
     "name": "Google LLC"
@@ -157,6 +166,7 @@
   },
   {
    "name": "altimate-code",
+   "displayName": "Altimate Code",
    "description": "Hands dbt and data warehouse work to the altimate-code tool.",
    "author": {
     "name": "AltimateAI"
@@ -173,6 +183,7 @@
   },
   {
    "name": "amazon-location-service",
+   "displayName": "Amazon Location Service",
    "description": "Add maps, place search and directions to your app with Amazon Location Service.",
    "author": {
     "name": "Amazon Web Services"
@@ -189,6 +200,7 @@
   },
   {
    "name": "amd-skills",
+   "displayName": "AMD",
    "description": "Run AI models on AMD chips and make them faster.",
    "author": {
     "name": "AMD"
@@ -212,6 +224,7 @@
   },
   {
    "name": "amplitude",
+   "displayName": "Amplitude",
    "source": {
     "source": "git-subdir",
     "url": "https://github.com/amplitude/mcp-marketplace.git",
@@ -228,6 +241,7 @@
   },
   {
    "name": "apollo",
+   "displayName": "Apollo.io",
    "description": "Find leads, fill in their details and start outreach with Apollo.io.",
    "author": {
     "name": "Apollo.io"
@@ -242,6 +256,7 @@
   },
   {
    "name": "apollo-skills",
+   "displayName": "Apollo GraphQL",
    "description": "Build GraphQL APIs and apps with Apollo's tools.",
    "author": {
     "name": "Apollo GraphQL"
@@ -256,6 +271,7 @@
   },
   {
    "name": "appwrite",
+   "displayName": "Appwrite",
    "description": "Build and deploy app backends with Appwrite.",
    "author": {
     "name": "Appwrite"
@@ -270,6 +286,7 @@
   },
   {
    "name": "asana",
+   "displayName": "Asana",
    "description": "Create and manage Asana tasks and projects.",
    "author": {
     "name": "Asana"
@@ -285,6 +302,7 @@
   },
   {
    "name": "astronomer-data-agents",
+   "displayName": "Astronomer",
    "description": "Build and fix data pipelines with Apache Airflow and Astronomer.",
    "author": {
     "name": "Astronomer"
@@ -299,6 +317,7 @@
   },
   {
    "name": "atlan",
+   "displayName": "Atlan",
    "description": "Search and manage your company's data catalog in Atlan.",
    "author": {
     "name": "Atlan"
@@ -312,6 +331,7 @@
   },
   {
    "name": "atlassian",
+   "displayName": "Atlassian",
    "description": "Work with Jira issues and Confluence pages.",
    "author": {
     "name": "Atlassian"
@@ -326,6 +346,7 @@
   },
   {
    "name": "atlassian-twg-cli",
+   "displayName": "Atlassian Command Line",
    "description": "Use Jira, Confluence and Bitbucket from the command line.",
    "author": {
     "name": "Atlassian"
@@ -340,6 +361,7 @@
   },
   {
    "name": "atomic-agents",
+   "displayName": "Atomic Agents",
    "description": "Build AI agents with the Atomic Agents framework.",
    "author": {
     "name": "BrainBlend AI"
@@ -358,6 +380,7 @@
   },
   {
    "name": "auth0",
+   "displayName": "Auth0",
    "description": "Add login, single sign-on and access control to your app with Auth0.",
    "author": {
     "name": "Auth0",
@@ -375,6 +398,7 @@
   },
   {
    "name": "aws-agents",
+   "displayName": "AWS Agents",
    "description": "Build and run AI agents on AWS.",
    "author": {
     "name": "Amazon Web Services"
@@ -391,6 +415,7 @@
   },
   {
    "name": "aws-agents-for-devsecops",
+   "displayName": "AWS DevSecOps",
    "description": "Look into incidents, review code and test security with AWS agents.",
    "author": {
     "name": "Amazon Web Services"
@@ -407,6 +432,7 @@
   },
   {
    "name": "aws-amplify",
+   "displayName": "AWS Amplify",
    "description": "Build full apps with AWS Amplify, including login, data and storage.",
    "author": {
     "name": "Amazon Web Services"
@@ -423,6 +449,7 @@
   },
   {
    "name": "aws-core",
+   "displayName": "AWS",
    "description": "Build, deploy and run apps on AWS.",
    "author": {
     "name": "Amazon Web Services"
@@ -439,6 +466,7 @@
   },
   {
    "name": "aws-data-analytics",
+   "displayName": "AWS Data Analytics",
    "description": "Store and study large amounts of data with AWS Glue, Athena and S3 Tables.",
    "author": {
     "name": "Amazon Web Services"
@@ -455,6 +483,7 @@
   },
   {
    "name": "aws-serverless",
+   "displayName": "AWS Serverless",
    "description": "Build, test and deploy serverless apps on AWS.",
    "author": {
     "name": "Amazon Web Services"
@@ -471,6 +500,7 @@
   },
   {
    "name": "aws-startup-advisor",
+   "displayName": "AWS Startup Advisor",
    "description": "AWS advice for startups on setup, cost and security.",
    "author": {
     "name": "Amazon Web Services"
@@ -487,6 +517,7 @@
   },
   {
    "name": "aws-transform",
+   "displayName": "AWS Transform",
    "description": "Move and upgrade older code to AWS.",
    "author": {
     "name": "Amazon Web Services"
@@ -503,6 +534,7 @@
   },
   {
    "name": "azure",
+   "displayName": "Azure",
    "description": "Build and manage apps and services on Microsoft Azure.",
    "author": {
     "name": "Microsoft"
@@ -517,6 +549,7 @@
   },
   {
    "name": "azure-cosmos-db-assistant",
+   "displayName": "Azure Cosmos DB",
    "source": {
     "source": "url",
     "url": "https://github.com/AzureCosmosDB/cosmosdb-claude-code-plugin.git",
@@ -531,6 +564,7 @@
   },
   {
    "name": "base44",
+   "displayName": "Base44",
    "description": "Build and deploy apps on Base44.",
    "author": {
     "name": "Base44"
@@ -545,6 +579,7 @@
   },
   {
    "name": "bigdata-com",
+   "displayName": "Bigdata.com",
    "description": "Research companies and markets with Bigdata.com.",
    "author": {
     "name": "RavenPack"
@@ -561,6 +596,7 @@
   },
   {
    "name": "bigquery-data-analytics",
+   "displayName": "BigQuery",
    "description": "Ask questions about your data in Google BigQuery.",
    "author": {
     "name": "Google LLC"
@@ -575,6 +611,7 @@
   },
   {
    "name": "boltz",
+   "displayName": "Boltz",
    "description": "Predict protein structures and screen molecules with Boltz.",
    "author": {
     "name": "Boltz"
@@ -591,6 +628,7 @@
   },
   {
    "name": "blackrock-advisor-center-plugin",
+   "displayName": "BlackRock Advisor Center",
    "description": "Portfolio reviews and planning for financial advisors who use BlackRock Advisor Center.",
    "author": {
     "name": "BlackRock Advisor Center"
@@ -605,6 +643,7 @@
   },
   {
    "name": "box",
+   "displayName": "Box",
    "description": "Search, organize and work with your files in Box.",
    "author": {
     "name": "Box"
@@ -626,6 +665,7 @@
   },
   {
    "name": "brightdata-plugin",
+   "displayName": "Bright Data",
    "description": "Search the web and collect data from websites with Bright Data.",
    "author": {
     "name": "Bright Data"
@@ -639,6 +679,7 @@
   },
   {
    "name": "buildkite",
+   "displayName": "Buildkite",
    "description": "Set up and fix Buildkite build pipelines.",
    "author": {
     "name": "Buildkite"
@@ -653,6 +694,7 @@
   },
   {
    "name": "canva",
+   "displayName": "Canva",
    "description": "Create, edit and resize Canva designs.",
    "author": {
     "name": "Canva"
@@ -669,6 +711,7 @@
   },
   {
    "name": "carbone-skill",
+   "displayName": "Carbone",
    "description": "Make Word, Excel, PDF and other documents from templates with Carbone.",
    "author": {
     "name": "Carbone"
@@ -683,6 +726,7 @@
   },
   {
    "name": "carta-cap-table",
+   "displayName": "Carta Cap Table",
    "description": "Look up company ownership, grants and valuations in Carta.",
    "author": {
     "name": "Carta Engineering"
@@ -699,6 +743,7 @@
   },
   {
    "name": "carta-crm",
+   "displayName": "Carta CRM",
    "description": "Manage investors, companies, contacts and deals in Carta CRM.",
    "author": {
     "name": "Carta Engineering"
@@ -715,6 +760,7 @@
   },
   {
    "name": "carta-investors",
+   "displayName": "Carta Investors",
    "description": "Look up fund data, performance and reports in Carta.",
    "author": {
     "name": "Carta Engineering"
@@ -731,6 +777,7 @@
   },
   {
    "name": "catalyst-by-zoho",
+   "displayName": "Zoho Catalyst",
    "description": "Build and run serverless apps on Zoho Catalyst.",
    "author": {
     "name": "Catalyst by Zoho"
@@ -745,6 +792,7 @@
   },
   {
    "name": "cds-mcp",
+   "displayName": "SAP CAP",
    "description": "Build SAP CAP projects, with search of your models and the docs.",
    "author": {
     "name": "SAP SE",
@@ -761,6 +809,7 @@
   },
   {
    "name": "chrome-devtools-mcp",
+   "displayName": "Chrome DevTools",
    "description": "Control and inspect Chrome to find page errors and slow parts.",
    "author": {
     "name": "Google Chrome"
@@ -775,6 +824,7 @@
   },
   {
    "name": "chronograph-gp",
+   "displayName": "Chronograph for Fund Managers",
    "description": "Portfolio reports and valuations for private fund managers who use Chronograph.",
    "author": {
     "name": "Chronograph"
@@ -789,6 +839,7 @@
   },
   {
    "name": "chronograph-lp",
+   "displayName": "Chronograph for Investors",
    "description": "Portfolio tracking and cash flow forecasts for fund investors who use Chronograph.",
    "author": {
     "name": "Chronograph"
@@ -803,6 +854,7 @@
   },
   {
    "name": "circle-skills",
+   "displayName": "Circle",
    "description": "Build apps with USDC payments, wallets and smart contracts from Circle.",
    "author": {
     "name": "Circle"
@@ -819,6 +871,7 @@
   },
   {
    "name": "ckeditor",
+   "displayName": "CKEditor",
    "description": "Add the CKEditor 5 text editor to your project.",
    "author": {
     "name": "CKEditor (CKSource)"
@@ -833,6 +886,7 @@
   },
   {
    "name": "clangd-lsp",
+   "displayName": "C and C++ Code Checker",
    "description": "Helps Coder understand C and C++ code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -869,6 +923,7 @@
   },
   {
    "name": "clickhouse",
+   "displayName": "ClickHouse",
    "description": "Look through and query your ClickHouse Cloud databases.",
    "author": {
     "name": "ClickHouse"
@@ -883,6 +938,7 @@
   },
   {
    "name": "clickhouse-best-practices",
+   "displayName": "ClickHouse Best Practices",
    "description": "Design faster ClickHouse tables and queries.",
    "author": {
     "name": "ClickHouse Inc"
@@ -897,6 +953,7 @@
   },
   {
    "name": "cloud-sql-mysql",
+   "displayName": "Cloud SQL for MySQL",
    "description": "Connect to and work with Cloud SQL for MySQL databases.",
    "author": {
     "name": "Google LLC"
@@ -911,6 +968,7 @@
   },
   {
    "name": "cloud-sql-postgresql",
+   "displayName": "Cloud SQL for PostgreSQL",
    "description": "Create and work with Cloud SQL for PostgreSQL databases.",
    "author": {
     "name": "Google LLC"
@@ -925,6 +983,7 @@
   },
   {
    "name": "cloud-sql-sqlserver",
+   "displayName": "Cloud SQL for SQL Server",
    "description": "Connect to Cloud SQL for SQL Server databases.",
    "author": {
     "name": "Google LLC"
@@ -939,6 +998,7 @@
   },
   {
    "name": "cloudflare",
+   "displayName": "Cloudflare",
    "source": {
     "source": "url",
     "url": "https://github.com/cloudflare/skills.git",
@@ -953,6 +1013,7 @@
   },
   {
    "name": "cloudinary",
+   "displayName": "Cloudinary",
    "description": "Manage, change and optimize images and videos in Cloudinary.",
    "author": {
     "name": "Cloudinary"
@@ -966,6 +1027,7 @@
   },
   {
    "name": "cockroachdb",
+   "displayName": "CockroachDB",
    "description": "Explore, query and manage your CockroachDB databases.",
    "author": {
     "name": "Cockroach Labs"
@@ -980,6 +1042,7 @@
   },
   {
    "name": "code-modernization",
+   "displayName": "Code Modernization",
    "description": "Understand old code and upgrade or rebuild it step by step.",
    "author": {
     "name": "Anthropic",
@@ -996,6 +1059,7 @@
   },
   {
    "name": "code-review",
+   "displayName": "Code Review",
    "description": "Several helpers review a pull request and leave out likely false alarms.",
    "author": {
     "name": "Anthropic",
@@ -1012,6 +1076,7 @@
   },
   {
    "name": "code-simplifier",
+   "displayName": "Code Simplifier",
    "description": "Makes recent code simpler and clearer without changing what it does.",
    "author": {
     "name": "Anthropic",
@@ -1028,6 +1093,7 @@
   },
   {
    "name": "coderabbit",
+   "displayName": "CodeRabbit",
    "description": "Get a second review of your code from CodeRabbit.",
    "author": {
     "name": "CodeRabbit"
@@ -1042,6 +1108,7 @@
   },
   {
    "name": "codspeed",
+   "displayName": "CodSpeed",
    "description": "Measure how fast your code runs and find the slow parts with CodSpeed.",
    "author": {
     "name": "CodSpeed"
@@ -1056,6 +1123,7 @@
   },
   {
    "name": "commit-commands",
+   "displayName": "Commit Commands",
    "description": "Commands to commit, push and open pull requests.",
    "author": {
     "name": "Anthropic",
@@ -1072,6 +1140,7 @@
   },
   {
    "name": "confidence",
+   "displayName": "Confidence",
    "description": "Manage feature flags and experiments in Confidence.",
    "author": {
     "name": "Spotify Confidence"
@@ -1086,6 +1155,7 @@
   },
   {
    "name": "context7",
+   "displayName": "Context7",
    "description": "Looks up current documentation for the libraries you use.",
    "author": {
     "name": "Upstash"
@@ -1104,6 +1174,7 @@
   },
   {
    "name": "crowdsec",
+   "displayName": "CrowdSec",
    "description": "Install, set up and fix CrowdSec server protection.",
    "author": {
     "name": "CrowdSec"
@@ -1118,6 +1189,7 @@
   },
   {
    "name": "crowdstrike-falcon-foundry",
+   "displayName": "CrowdStrike Falcon Foundry",
    "description": "Build security apps on CrowdStrike Falcon Foundry.",
    "author": {
     "name": "CrowdStrike"
@@ -1132,6 +1204,7 @@
   },
   {
    "name": "crowdstrike-falcon-fusion",
+   "displayName": "CrowdStrike Falcon Fusion",
    "description": "Create and run CrowdStrike Falcon Fusion workflows.",
    "author": {
     "name": "CrowdStrike"
@@ -1146,6 +1219,7 @@
   },
   {
    "name": "csharp-lsp",
+   "displayName": "C# Code Checker",
    "description": "Helps Coder understand C# code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -1171,6 +1245,7 @@
   },
   {
    "name": "data",
+   "displayName": "Airflow Data",
    "description": "Build pipelines, trace data and manage Apache Airflow with Astronomer.",
    "author": {
     "name": "Astronomer"
@@ -1185,6 +1260,7 @@
   },
   {
    "name": "data-agent-kit",
+   "displayName": "Google Cloud Data",
    "description": "Work with data and databases on Google Cloud.",
    "author": {
     "name": "Google LLC"
@@ -1199,6 +1275,7 @@
   },
   {
    "name": "data-engineering",
+   "displayName": "Data Engineering",
    "description": "Explore data warehouses and build Airflow pipelines.",
    "author": {
     "name": "Astronomer"
@@ -1212,6 +1289,7 @@
   },
   {
    "name": "databases-on-aws",
+   "displayName": "AWS Databases",
    "description": "Choose, design and query databases on AWS.",
    "author": {
     "name": "Amazon Web Services"
@@ -1228,6 +1306,7 @@
   },
   {
    "name": "databricks",
+   "displayName": "Databricks",
    "description": "Build apps, jobs and data pipelines on Databricks.",
    "author": {
     "name": "Databricks"
@@ -1244,6 +1323,7 @@
   },
   {
    "name": "datadog",
+   "displayName": "Datadog",
    "description": "Look through your Datadog logs, metrics, traces and dashboards.",
    "author": {
     "name": "Datadog"
@@ -1258,6 +1338,7 @@
   },
   {
    "name": "datahub-skills",
+   "displayName": "DataHub",
    "description": "Search, describe and check your data in DataHub.",
    "author": {
     "name": "DataHub"
@@ -1272,6 +1353,7 @@
   },
   {
    "name": "dataproc",
+   "displayName": "Dataproc",
    "description": "Manage Google Cloud Dataproc clusters and jobs.",
    "author": {
     "name": "Google LLC"
@@ -1286,6 +1368,7 @@
   },
   {
    "name": "datarobot-agent-skills",
+   "displayName": "DataRobot",
    "description": "Train, deploy and watch AI models with DataRobot.",
    "author": {
     "name": "DataRobot"
@@ -1300,6 +1383,7 @@
   },
   {
    "name": "dataverse",
+   "displayName": "Dataverse",
    "description": "Build on and manage Microsoft Dataverse.",
    "author": {
     "name": "Microsoft"
@@ -1316,6 +1400,7 @@
   },
   {
    "name": "deepeval",
+   "displayName": "DeepEval",
    "description": "Test and improve AI apps with DeepEval.",
    "author": {
     "name": "Confident AI",
@@ -1331,6 +1416,7 @@
   },
   {
    "name": "deploy-on-aws",
+   "displayName": "Deploy on AWS",
    "description": "Put your app on AWS, with setup advice and cost estimates.",
    "author": {
     "name": "Amazon Web Services"
@@ -1347,6 +1433,7 @@
   },
   {
    "name": "desktop-commander",
+   "displayName": "Desktop Commander",
    "description": "Run commands and work with files, including PDF, Word and Excel.",
    "author": {
     "name": "Desktop Commander"
@@ -1363,6 +1450,7 @@
   },
   {
    "name": "dominodatalab",
+   "displayName": "Domino Data Lab",
    "description": "Run data science projects and models on Domino Data Lab.",
    "author": {
     "name": "Domino Data Lab"
@@ -1377,6 +1465,7 @@
   },
   {
    "name": "dropbox",
+   "displayName": "Dropbox",
    "description": "Search, organize, save and share your Dropbox files.",
    "author": {
     "name": "Dropbox"
@@ -1393,6 +1482,7 @@
   },
   {
    "name": "duckdb-skills",
+   "displayName": "DuckDB",
    "description": "Read data files and query DuckDB databases.",
    "author": {
     "name": "DuckDB Foundation"
@@ -1407,6 +1497,7 @@
   },
   {
    "name": "duende-skills",
+   "displayName": "Duende IdentityServer",
    "description": "Add secure sign-in to .NET apps with Duende IdentityServer.",
    "author": {
     "name": "Duende Software"
@@ -1421,6 +1512,7 @@
   },
   {
    "name": "exa",
+   "displayName": "Exa",
    "description": "Search the web and do deep research with Exa.",
    "author": {
     "name": "Exa"
@@ -1435,6 +1527,7 @@
   },
   {
    "name": "explanatory-output-style",
+   "displayName": "Explain As It Works",
    "description": "Coder explains its choices and your code as it works.",
    "author": {
     "name": "Anthropic",
@@ -1451,6 +1544,7 @@
   },
   {
    "name": "expo",
+   "displayName": "Expo",
    "description": "Build, deploy and fix React Native apps with Expo.",
    "author": {
     "name": "Expo"
@@ -1467,6 +1561,7 @@
   },
   {
    "name": "fastly-agent-toolkit",
+   "displayName": "Fastly",
    "description": "Build and manage sites and services on Fastly.",
    "author": {
     "name": "Fastly"
@@ -1480,6 +1575,7 @@
   },
   {
    "name": "feature-dev",
+   "displayName": "Feature Development",
    "description": "Plan, build and review a new feature step by step.",
    "author": {
     "name": "Anthropic",
@@ -1496,6 +1592,7 @@
   },
   {
    "name": "fiftyone",
+   "displayName": "FiftyOne",
    "description": "Explore image datasets and check computer vision models with FiftyOne.",
    "author": {
     "name": "Voxel51"
@@ -1509,6 +1606,7 @@
   },
   {
    "name": "firebase",
+   "displayName": "Firebase",
    "description": "Manage Firebase databases, sign-in, functions, hosting and storage.",
    "author": {
     "name": "Google"
@@ -1524,6 +1622,7 @@
   },
   {
    "name": "firecrawl",
+   "displayName": "Firecrawl",
    "description": "Turn websites into clean text or data with Firecrawl.",
    "author": {
     "name": "Firecrawl"
@@ -1538,6 +1637,7 @@
   },
   {
    "name": "firestore-native",
+   "displayName": "Firestore",
    "description": "Work with Google Firestore databases and documents.",
    "author": {
     "name": "Google LLC"
@@ -1552,6 +1652,7 @@
   },
   {
    "name": "forge-skills",
+   "displayName": "Atlassian Forge",
    "description": "Build and deploy apps for Jira and Confluence with Atlassian Forge.",
    "author": {
     "name": "Atlassian"
@@ -1566,6 +1667,7 @@
   },
   {
    "name": "frontend-design",
+   "displayName": "Frontend Design",
    "description": "Designs web pages with a polished, original look.",
    "author": {
     "name": "Anthropic",
@@ -1582,6 +1684,7 @@
   },
   {
    "name": "fullstory",
+   "displayName": "Fullstory",
    "description": "See how customers use your site with Fullstory.",
    "author": {
     "name": "Fullstory"
@@ -1611,6 +1714,7 @@
   },
   {
    "name": "github",
+   "displayName": "GitHub",
    "description": "Work with GitHub issues, pull requests and repositories.",
    "author": {
     "name": "GitHub"
@@ -1626,6 +1730,7 @@
   },
   {
    "name": "gitkraken",
+   "displayName": "GitKraken",
    "description": "See commits, branches, pull requests and issues across your projects with GitKraken.",
    "author": {
     "name": "GitKraken"
@@ -1640,6 +1745,7 @@
   },
   {
    "name": "gitlab",
+   "displayName": "GitLab",
    "description": "Work with GitLab projects, merge requests, pipelines and issues.",
    "author": {
     "name": "GitLab"
@@ -1655,6 +1761,7 @@
   },
   {
    "name": "google-cloud-storage",
+   "displayName": "Google Cloud Storage",
    "description": "Manage files, storage and access in Google Cloud Storage.",
    "author": {
     "name": "Google LLC"
@@ -1669,6 +1776,7 @@
   },
   {
    "name": "gopls-lsp",
+   "displayName": "Go Code Checker",
    "description": "Helps Coder understand Go code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -1694,6 +1802,7 @@
   },
   {
    "name": "govtribe",
+   "displayName": "GovTribe",
    "description": "Find government contracts and prepare bids with GovTribe.",
    "author": {
     "name": "GovTribe"
@@ -1708,6 +1817,7 @@
   },
   {
    "name": "grafana-assistant",
+   "displayName": "Grafana Assistant",
    "description": "Use and build with Grafana Assistant.",
    "author": {
     "name": "Grafana"
@@ -1724,6 +1834,7 @@
   },
   {
    "name": "grafana-cloud-mcp",
+   "displayName": "Grafana Cloud",
    "description": "Connect to Grafana Cloud with nothing to install.",
    "author": {
     "name": "Grafana"
@@ -1740,6 +1851,7 @@
   },
   {
    "name": "grafana-mcp",
+   "displayName": "Grafana",
    "description": "Manage Grafana dashboards, data sources, alerts and incidents.",
    "author": {
     "name": "Grafana"
@@ -1756,6 +1868,7 @@
   },
   {
    "name": "greptile",
+   "displayName": "Greptile",
    "description": "Run Greptile code reviews and fix what they find.",
    "author": {
     "name": "Greptile",
@@ -1773,6 +1886,7 @@
   },
   {
    "name": "growthbook",
+   "displayName": "GrowthBook",
    "description": "Manage feature flags and experiments in GrowthBook.",
    "author": {
     "name": "GrowthBook"
@@ -1787,6 +1901,7 @@
   },
   {
    "name": "honeycomb",
+   "displayName": "Honeycomb",
    "description": "Find problems in live apps with Honeycomb.",
    "author": {
     "name": "Honeycomb"
@@ -1803,6 +1918,7 @@
   },
   {
    "name": "hookify",
+   "displayName": "Hookify",
    "description": "Make rules that stop Coder from doing things you don't want.",
    "author": {
     "name": "Anthropic",
@@ -1834,6 +1950,7 @@
   },
   {
    "name": "huggingface-skills",
+   "displayName": "Hugging Face",
    "description": "Find, train, test and use open AI models on Hugging Face.",
    "author": {
     "name": "Hugging Face"
@@ -1848,6 +1965,7 @@
   },
   {
    "name": "hunter",
+   "displayName": "Hunter",
    "description": "Find and check work email addresses with Hunter.",
    "author": {
     "name": "Hunter.io"
@@ -1862,6 +1980,7 @@
   },
   {
    "name": "hyperframes",
+   "displayName": "HyperFrames",
    "description": "Make videos from web code with HyperFrames.",
    "author": {
     "name": "HeyGen"
@@ -1876,6 +1995,7 @@
   },
   {
    "name": "idmp-plugin",
+   "displayName": "TDengine IDMP",
    "description": "Explore and work with data in TDengine IDMP.",
    "author": {
     "name": "TaosData",
@@ -1893,6 +2013,7 @@
   },
   {
    "name": "incident-io",
+   "displayName": "incident.io",
    "description": "Handle incidents and check on-call schedules in incident.io.",
    "author": {
     "name": "incident.io"
@@ -1926,6 +2047,7 @@
   },
   {
    "name": "intercom",
+   "displayName": "Intercom",
    "description": "Search customer conversations and add Intercom chat to your site.",
    "author": {
     "name": "Intercom"
@@ -1940,6 +2062,7 @@
   },
   {
    "name": "intuit-quickbooks",
+   "displayName": "QuickBooks",
    "description": "See profit, cash flow, unpaid invoices and payroll costs from QuickBooks.",
    "author": {
     "name": "Intuit QuickBooks"
@@ -1954,6 +2077,7 @@
   },
   {
    "name": "jdtls-lsp",
+   "displayName": "Java Code Checker",
    "description": "Helps Coder understand Java code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -1980,6 +2104,7 @@
   },
   {
    "name": "jfrog",
+   "displayName": "JFrog",
    "description": "Manage packages and check their safety in JFrog.",
    "author": {
     "name": "JFrog Ltd.",
@@ -1995,6 +2120,7 @@
   },
   {
    "name": "knowledge-catalog",
+   "displayName": "Google Cloud Knowledge Catalog",
    "description": "Find and manage your data with Google Cloud's Knowledge Catalog.",
    "author": {
     "name": "Google LLC"
@@ -2009,6 +2135,7 @@
   },
   {
    "name": "kotlin-lsp",
+   "displayName": "Kotlin Code Checker",
    "description": "Helps Coder understand Kotlin code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -2039,6 +2166,7 @@
   },
   {
    "name": "laravel-boost",
+   "displayName": "Laravel Boost",
    "description": "Helps build Laravel apps, with commands, queries and routes.",
    "author": {
     "name": "Laravel"
@@ -2054,6 +2182,7 @@
   },
   {
    "name": "leadfeeder",
+   "displayName": "Leadfeeder",
    "description": "See which companies visit your site and turn them into leads.",
    "author": {
     "name": "Leadfeeder"
@@ -2068,6 +2197,7 @@
   },
   {
    "name": "learning-output-style",
+   "displayName": "Learn By Doing",
    "description": "Learn by doing: Coder asks you to write some key parts yourself.",
    "author": {
     "name": "Anthropic",
@@ -2084,6 +2214,7 @@
   },
   {
    "name": "linear",
+   "displayName": "Linear",
    "description": "Create and manage Linear issues and projects.",
    "author": {
     "name": "Linear"
@@ -2099,6 +2230,7 @@
   },
   {
    "name": "linq-alpha",
+   "displayName": "LinqAlpha",
    "description": "Research companies and markets with LinqAlpha.",
    "author": {
     "name": "LinqAlpha"
@@ -2115,6 +2247,7 @@
   },
   {
    "name": "liquid-lsp",
+   "displayName": "Shopify Liquid Code Checker",
    "description": "Helps Coder understand Shopify Liquid theme code.",
    "author": {
     "name": "Shopify"
@@ -2131,6 +2264,7 @@
   },
   {
    "name": "liquid-skills",
+   "displayName": "Shopify Liquid",
    "description": "Write clean, accessible Shopify themes in Liquid.",
    "author": {
     "name": "Shopify"
@@ -2147,6 +2281,7 @@
   },
   {
    "name": "logfire",
+   "displayName": "Logfire",
    "description": "Add Logfire monitoring to Python apps.",
    "author": {
     "name": "Pydantic"
@@ -2163,6 +2298,7 @@
   },
   {
    "name": "looker",
+   "displayName": "Looker",
    "description": "Connect to Looker and explore your data.",
    "author": {
     "name": "Google LLC"
@@ -2177,6 +2313,7 @@
   },
   {
    "name": "lovable",
+   "displayName": "Lovable",
    "description": "Build, change and publish your Lovable apps.",
    "author": {
     "name": "Lovable"
@@ -2191,6 +2328,7 @@
   },
   {
    "name": "lua-lsp",
+   "displayName": "Lua Code Checker",
    "description": "Helps Coder understand Lua code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -2216,6 +2354,7 @@
   },
   {
    "name": "lumen",
+   "displayName": "Lumen",
    "description": "Search your code by meaning, on your own computer.",
    "author": {
     "name": "Ory Corp"
@@ -2230,6 +2369,7 @@
   },
   {
    "name": "lusha",
+   "displayName": "Lusha",
    "description": "Find business contacts and build call lists with Lusha.",
    "author": {
     "name": "Lusha"
@@ -2244,6 +2384,7 @@
   },
   {
    "name": "mapbox",
+   "displayName": "Mapbox",
    "description": "Add maps and location features to your app with Mapbox.",
    "author": {
     "name": "Mapbox"
@@ -2258,6 +2399,7 @@
   },
   {
    "name": "math-olympiad",
+   "displayName": "Math Olympiad",
    "description": "Solves competition math problems and double-checks the proofs.",
    "author": {
     "name": "Anthropic",
@@ -2274,6 +2416,7 @@
   },
   {
    "name": "math-proof",
+   "displayName": "Math Proof",
    "description": "Works through hard math problems and writes up the proof.",
    "author": {
     "name": "Anthropic",
@@ -2290,6 +2433,7 @@
   },
   {
    "name": "mattpocock-skills",
+   "displayName": "Matt Pocock's Skills",
    "description": "Matt Pocock's skills for planning, testing and reviewing code.",
    "author": {
     "name": "Matt Pocock"
@@ -2304,6 +2448,7 @@
   },
   {
    "name": "mcp-apps",
+   "displayName": "MCP Apps",
    "description": "Build interactive apps that run inside AI chats.",
    "author": {
     "name": "Anthropic / Model Context Protocol"
@@ -2320,6 +2465,7 @@
   },
   {
    "name": "mcp-server-dev",
+   "displayName": "Connector Builder",
    "description": "Design and build your own connectors (MCP servers).",
    "author": {
     "name": "Anthropic",
@@ -2336,6 +2482,7 @@
   },
   {
    "name": "mercadopago",
+   "displayName": "Mercado Pago",
    "description": "Add Mercado Pago payments to your app and test them.",
    "author": {
     "name": "Mercado Pago Developer Experience"
@@ -2352,6 +2499,7 @@
   },
   {
    "name": "microsoft-docs",
+   "displayName": "Microsoft Docs",
    "description": "Look up Microsoft docs and code samples for Azure, .NET and Windows.",
    "author": {
     "name": "Microsoft"
@@ -2366,6 +2514,7 @@
   },
   {
    "name": "migration-to-aws",
+   "displayName": "Move to AWS",
    "description": "Plan a move from Google Cloud to AWS.",
    "author": {
     "name": "Amazon Web Services"
@@ -2382,6 +2531,7 @@
   },
   {
    "name": "mintlify",
+   "displayName": "Mintlify",
    "description": "Build documentation sites with Mintlify.",
    "author": {
     "name": "Mintlify"
@@ -2396,6 +2546,7 @@
   },
   {
    "name": "miro",
+   "displayName": "Miro",
    "description": "Read Miro boards, make diagrams and turn boards into code.",
    "author": {
     "name": "Miro"
@@ -2412,6 +2563,7 @@
   },
   {
    "name": "modern-web-guidance",
+   "displayName": "Modern Web Guidance",
    "description": "Follow today's best practices for building websites.",
    "author": {
     "name": "Google Chrome"
@@ -2426,6 +2578,7 @@
   },
   {
    "name": "mlflow",
+   "displayName": "MLflow",
    "description": "Track, test and improve AI agents with MLflow.",
    "author": {
     "name": "MLflow Team"
@@ -2440,6 +2593,7 @@
   },
   {
    "name": "monday-crm",
+   "displayName": "monday CRM",
    "description": "Manage deals and sales pipelines in monday CRM.",
    "author": {
     "name": "monday.com"
@@ -2456,6 +2610,7 @@
   },
   {
    "name": "mongodb",
+   "displayName": "MongoDB",
    "description": "Explore data, manage collections and speed up queries in MongoDB.",
    "author": {
     "name": "MongoDB"
@@ -2472,6 +2627,7 @@
   },
   {
    "name": "mongodb-atlas",
+   "displayName": "MongoDB Atlas",
    "description": "Work with your MongoDB Atlas databases by signing in to Atlas.",
    "author": {
     "name": "MongoDB"
@@ -2488,6 +2644,7 @@
   },
   {
    "name": "neon",
+   "displayName": "Neon",
    "description": "Manage your Neon projects and Postgres databases.",
    "author": {
     "name": "Neon"
@@ -2504,6 +2661,7 @@
   },
   {
    "name": "netlify-skills",
+   "displayName": "Netlify",
    "description": "Build and deploy sites on Netlify.",
    "author": {
     "name": "Netlify"
@@ -2518,6 +2676,7 @@
   },
   {
    "name": "netsuite-ai-companion",
+   "displayName": "NetSuite AI Companion",
    "description": "Helps Coder use the NetSuite AI Connector correctly.",
    "author": {
     "name": "Oracle NetSuite"
@@ -2534,6 +2693,7 @@
   },
   {
    "name": "netsuite-finance-analyst",
+   "displayName": "NetSuite Finance Analyst",
    "description": "Financial reports, period close and cash reviews from NetSuite data.",
    "author": {
     "name": "Oracle NetSuite"
@@ -2550,6 +2710,7 @@
   },
   {
    "name": "netsuite-suitecloud",
+   "displayName": "NetSuite SuiteCloud",
    "description": "Build NetSuite apps and scripts with SuiteCloud.",
    "author": {
     "name": "Oracle NetSuite"
@@ -2581,6 +2742,7 @@
   },
   {
    "name": "nightvision",
+   "displayName": "NightVision",
    "description": "Test websites and APIs for security holes with NightVision.",
    "author": {
     "name": "NightVision"
@@ -2594,6 +2756,7 @@
   },
   {
    "name": "nimble",
+   "displayName": "Nimble",
    "description": "Search the web and collect data from websites with Nimble.",
    "author": {
     "name": "Nimble"
@@ -2607,6 +2770,7 @@
   },
   {
    "name": "noibu",
+   "displayName": "Noibu",
    "description": "Find store errors that cost you sales with Noibu.",
    "author": {
     "name": "Noibu"
@@ -2623,6 +2787,7 @@
   },
   {
    "name": "notion",
+   "displayName": "Notion",
    "description": "Search, create and update your Notion pages and databases.",
    "author": {
     "name": "Notion"
@@ -2637,6 +2802,7 @@
   },
   {
    "name": "nvidia-skills",
+   "displayName": "NVIDIA",
    "description": "Find the right NVIDIA skill for AI, graphics, robotics and more.",
    "author": {
     "name": "NVIDIA"
@@ -2653,6 +2819,7 @@
   },
   {
    "name": "oracle-ai-data-platform-workbench-databricks-migrator",
+   "displayName": "Oracle AI Data Platform: Move from Databricks",
    "description": "Move notebooks and jobs from Databricks to Oracle AI Data Platform.",
    "author": {
     "name": "Oracle"
@@ -2669,6 +2836,7 @@
   },
   {
    "name": "oracle-ai-data-platform-workbench-engineer-agent",
+   "displayName": "Oracle AI Data Platform: Data Engineer",
    "description": "Run data work on Oracle AI Data Platform in plain words.",
    "author": {
     "name": "Oracle"
@@ -2685,6 +2853,7 @@
   },
   {
    "name": "oracle-ai-data-platform-workbench-spark-connectors",
+   "displayName": "Oracle AI Data Platform: Spark Connectors",
    "description": "Connect Oracle AI Data Platform to your other data sources.",
    "author": {
     "name": "Oracle"
@@ -2701,6 +2870,7 @@
   },
   {
    "name": "oracledb",
+   "displayName": "Oracle Database",
    "description": "Connect to and query Oracle databases.",
    "author": {
     "name": "Google LLC"
@@ -2715,6 +2885,7 @@
   },
   {
    "name": "outputai",
+   "displayName": "Output.ai",
    "description": "Plan, build and fix AI workflows with Output.ai.",
    "author": {
     "name": "Output.ai"
@@ -2731,6 +2902,7 @@
   },
   {
    "name": "pagerduty",
+   "displayName": "PagerDuty",
    "description": "Check how risky a code change is, using past PagerDuty incidents.",
    "author": {
     "name": "PagerDuty"
@@ -2745,6 +2917,7 @@
   },
   {
    "name": "paypal",
+   "displayName": "PayPal",
    "description": "Add PayPal payments, subscriptions and invoices to your app.",
    "author": {
     "name": "PayPal"
@@ -2759,6 +2932,7 @@
   },
   {
    "name": "pendo-analytics",
+   "displayName": "Pendo Analytics",
    "description": "See how customers use your product with Pendo.",
    "author": {
     "name": "Pendo"
@@ -2775,6 +2949,7 @@
   },
   {
    "name": "pendo-guides",
+   "displayName": "Pendo Guides",
    "description": "Create in-app guides, announcements and polls for Pendo.",
    "author": {
     "name": "Pendo"
@@ -2791,6 +2966,7 @@
   },
   {
    "name": "pendo-orchestrate",
+   "displayName": "Pendo Orchestrate",
    "description": "Draft email journeys in Pendo Orchestrate.",
    "author": {
     "name": "Pendo"
@@ -2807,6 +2983,7 @@
   },
   {
    "name": "php-lsp",
+   "displayName": "PHP Code Checker",
    "description": "Helps Coder understand PHP code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -2835,6 +3012,7 @@
   },
   {
    "name": "pinecone",
+   "displayName": "Pinecone",
    "description": "Manage and search Pinecone vector databases.",
    "author": {
     "name": "Pinecone"
@@ -2849,6 +3027,7 @@
   },
   {
    "name": "pixeltable",
+   "displayName": "Pixeltable",
    "description": "Build AI apps with text, images, audio and video in Pixeltable.",
    "author": {
     "name": "Pixeltable"
@@ -2863,6 +3042,7 @@
   },
   {
    "name": "planetscale",
+   "displayName": "PlanetScale",
    "description": "Query your PlanetScale databases and find slow queries.",
    "author": {
     "name": "PlanetScale"
@@ -2877,6 +3057,7 @@
   },
   {
    "name": "playground",
+   "displayName": "Playground",
    "description": "Makes small interactive web pages for trying out ideas.",
    "author": {
     "name": "Anthropic",
@@ -2893,6 +3074,7 @@
   },
   {
    "name": "playwright",
+   "displayName": "Playwright",
    "description": "Opens web pages, clicks, fills in forms and tests your site.",
    "author": {
     "name": "Microsoft"
@@ -2908,6 +3090,7 @@
   },
   {
    "name": "posthog",
+   "displayName": "PostHog",
    "description": "Use PostHog analytics, feature flags, experiments and error tracking.",
    "author": {
     "name": "PostHog"
@@ -2922,6 +3105,7 @@
   },
   {
    "name": "postiz",
+   "displayName": "Postiz",
    "description": "Schedule and track social media posts with Postiz.",
    "author": {
     "name": "Postiz"
@@ -2935,6 +3119,7 @@
   },
   {
    "name": "postman",
+   "displayName": "Postman",
    "description": "Test, mock and monitor APIs with Postman.",
    "author": {
     "name": "Postman"
@@ -2949,6 +3134,7 @@
   },
   {
    "name": "pr-review-toolkit",
+   "displayName": "Pull Request Review",
    "description": "Reviews a pull request's tests, error handling, comments and code quality.",
    "author": {
     "name": "Anthropic",
@@ -2965,6 +3151,7 @@
   },
   {
    "name": "preset-cli-skills",
+   "displayName": "Preset",
    "description": "Use Preset from the command line and in scripts.",
    "author": {
     "name": "Preset"
@@ -2981,6 +3168,7 @@
   },
   {
    "name": "pydantic-ai",
+   "displayName": "Pydantic AI",
    "description": "Build AI agents in Python with Pydantic AI.",
    "author": {
     "name": "Pydantic"
@@ -2997,6 +3185,7 @@
   },
   {
    "name": "pyright-lsp",
+   "displayName": "Python Code Checker",
    "description": "Helps Coder understand Python code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -3026,6 +3215,7 @@
   },
   {
    "name": "qdrant-skills",
+   "displayName": "Qdrant",
    "description": "Build, tune and run Qdrant vector search.",
    "author": {
     "name": "Qdrant"
@@ -3076,6 +3266,7 @@
   },
   {
    "name": "qt-development-skills",
+   "displayName": "Qt",
    "description": "Write, review and document Qt apps in C++ and QML.",
    "author": {
     "name": "Qt Group"
@@ -3090,6 +3281,7 @@
   },
   {
    "name": "quarkus-agent",
+   "displayName": "Quarkus",
    "description": "Create and work on Quarkus apps in Java.",
    "author": {
     "name": "Quarkus"
@@ -3104,6 +3296,7 @@
   },
   {
    "name": "railway",
+   "displayName": "Railway",
    "description": "Deploy and manage apps and databases on Railway.",
    "author": {
     "name": "Railway"
@@ -3120,6 +3313,7 @@
   },
   {
    "name": "ralph-loop",
+   "displayName": "Ralph Loop",
    "description": "Coder keeps working on the same task, round after round, until it's done.",
    "author": {
     "name": "Anthropic",
@@ -3136,6 +3330,7 @@
   },
   {
    "name": "redis-development",
+   "displayName": "Redis",
    "description": "Use Redis well for data, search and caching.",
    "author": {
     "name": "Redis"
@@ -3152,6 +3347,7 @@
   },
   {
    "name": "render",
+   "displayName": "Render",
    "description": "Deploy, fix and monitor apps on Render.",
    "author": {
     "name": "Render"
@@ -3166,6 +3362,7 @@
   },
   {
    "name": "resend",
+   "displayName": "Resend",
    "description": "Send and receive email from your app with Resend.",
    "author": {
     "name": "Resend"
@@ -3180,6 +3377,7 @@
   },
   {
    "name": "revenuecat",
+   "displayName": "RevenueCat",
    "description": "Set up in-app purchases and subscriptions with RevenueCat.",
    "author": {
     "name": "RevenueCat"
@@ -3195,6 +3393,7 @@
   },
   {
    "name": "rill",
+   "displayName": "Rill",
    "description": "Build dashboards and explore data with Rill.",
    "author": {
     "name": "Rill Data"
@@ -3209,6 +3408,7 @@
   },
   {
    "name": "rootly",
+   "displayName": "Rootly",
    "description": "Handle incidents and on-call work in Rootly.",
    "author": {
     "name": "Rootly"
@@ -3223,6 +3423,7 @@
   },
   {
    "name": "ruby-lsp",
+   "displayName": "Ruby Code Checker",
    "description": "Helps Coder understand Ruby code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -3269,6 +3470,7 @@
   },
   {
    "name": "rust-analyzer-lsp",
+   "displayName": "Rust Code Checker",
    "description": "Helps Coder understand Rust code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -3294,6 +3496,7 @@
   },
   {
    "name": "sagemaker-ai",
+   "displayName": "Amazon SageMaker AI",
    "description": "Build, train and deploy AI models on Amazon SageMaker AI.",
    "author": {
     "name": "Amazon Web Services"
@@ -3310,6 +3513,7 @@
   },
   {
    "name": "salesforce-development",
+   "displayName": "Salesforce",
    "description": "Build, deploy and secure Salesforce apps.",
    "author": {
     "name": "Salesforce"
@@ -3326,6 +3530,7 @@
   },
   {
    "name": "sanity",
+   "displayName": "Sanity",
    "description": "Manage content and build sites with Sanity.",
    "category": "development",
    "author": {
@@ -3340,6 +3545,7 @@
   },
   {
    "name": "sap-cds-mcp",
+   "displayName": "SAP CAP Tools",
    "description": "Build SAP CAP projects, with search of your models and the docs.",
    "author": {
     "name": "SAP SE",
@@ -3356,6 +3562,7 @@
   },
   {
    "name": "sap-ux-fiori-tools",
+   "displayName": "SAP Fiori Tools",
    "description": "Build and test SAP Fiori apps.",
    "author": {
     "name": "SAP SE",
@@ -3374,6 +3581,7 @@
   },
   {
    "name": "sap-hana-cli",
+   "displayName": "SAP HANA",
    "description": "Query and manage SAP HANA databases.",
    "author": {
     "name": "SAP SE",
@@ -3390,6 +3598,7 @@
   },
   {
    "name": "sap-mdk-server",
+   "displayName": "SAP Mobile Development Kit",
    "description": "Build mobile apps with SAP Mobile Development Kit.",
    "author": {
     "name": "SAP SE",
@@ -3406,6 +3615,7 @@
   },
   {
    "name": "save-to-spotify",
+   "displayName": "Save to Spotify",
    "description": "Make narrated audio episodes and save them to Spotify.",
    "author": {
     "name": "Spotify"
@@ -3437,6 +3647,7 @@
   },
   {
    "name": "security-guidance",
+   "displayName": "Security Guidance",
    "description": "Warns about security mistakes while code is being written.",
    "version": "2.0.23",
    "author": {
@@ -3454,6 +3665,7 @@
   },
   {
    "name": "sentry",
+   "displayName": "Sentry",
    "description": "See and fix your app's errors with Sentry.",
    "author": {
     "name": "Sentry"
@@ -3468,6 +3680,7 @@
   },
   {
    "name": "serena",
+   "displayName": "Serena",
    "description": "Helps Coder find its way around and change large projects.",
    "author": {
     "name": "Oraios"
@@ -3486,6 +3699,7 @@
   },
   {
    "name": "setup-agent-analytics",
+   "displayName": "Pendo Agent Analytics",
    "description": "Track how your AI agents are used, with Pendo.",
    "author": {
     "name": "Pendo"
@@ -3502,6 +3716,7 @@
   },
   {
    "name": "setup-mcp-agent-analytics",
+   "displayName": "Pendo MCP Analytics",
    "description": "Track how your MCP server is used, with Pendo.",
    "author": {
     "name": "Pendo"
@@ -3518,6 +3733,7 @@
   },
   {
    "name": "shippo",
+   "displayName": "Shippo",
    "description": "Compare shipping rates, buy labels and track packages with Shippo.",
    "author": {
     "name": "Shippo"
@@ -3534,6 +3750,7 @@
   },
   {
    "name": "shopify-ai-toolkit",
+   "displayName": "Shopify",
    "description": "Build Shopify apps and themes, with docs search and code checks.",
    "author": {
     "name": "Shopify"
@@ -3548,6 +3765,7 @@
   },
   {
    "name": "skill-creator",
+   "displayName": "Skill Creator",
    "description": "Create, improve and test your own skills.",
    "author": {
     "name": "Anthropic",
@@ -3564,6 +3782,7 @@
   },
   {
    "name": "slack",
+   "displayName": "Slack",
    "description": "Search Slack messages and read channels and threads.",
    "author": {
     "name": "Slack"
@@ -3578,6 +3797,7 @@
   },
   {
    "name": "sourcegraph",
+   "displayName": "Sourcegraph",
    "description": "Search and understand code across many projects with Sourcegraph.",
    "author": {
     "name": "Sourcegraph"
@@ -3592,6 +3812,7 @@
   },
   {
    "name": "spanner",
+   "displayName": "Spanner",
    "description": "Work with your data in Google Cloud Spanner.",
    "author": {
     "name": "Google LLC"
@@ -3606,6 +3827,7 @@
   },
   {
    "name": "spotify-ads-api",
+   "displayName": "Spotify Ads",
    "description": "Create and track Spotify ad campaigns.",
    "author": {
     "name": "Spotify"
@@ -3620,6 +3842,7 @@
   },
   {
    "name": "stackhawk-hawkscan",
+   "displayName": "StackHawk HawkScan",
    "description": "Scan your running app for security holes with HawkScan.",
    "author": {
     "name": "StackHawk"
@@ -3636,6 +3859,7 @@
   },
   {
    "name": "stackhawk-api",
+   "displayName": "StackHawk",
    "description": "Look up your security findings and apps in StackHawk.",
    "author": {
     "name": "StackHawk"
@@ -3652,6 +3876,7 @@
   },
   {
    "name": "streaming-skills-plugin",
+   "displayName": "Confluent",
    "description": "Build apps that use Kafka, Flink and Schema Registry.",
    "author": {
     "name": "Confluent"
@@ -3666,6 +3891,7 @@
   },
   {
    "name": "stripe",
+   "displayName": "Stripe",
    "description": "Add Stripe payments to your app.",
    "author": {
     "name": "Stripe"
@@ -3682,6 +3908,7 @@
   },
   {
    "name": "sumup",
+   "displayName": "SumUp",
    "description": "Take card payments in shops and online with SumUp.",
    "author": {
     "name": "SumUp"
@@ -3696,6 +3923,7 @@
   },
   {
    "name": "supabase",
+   "displayName": "Supabase",
    "description": "Manage Supabase databases, sign-in and storage.",
    "author": {
     "name": "Supabase"
@@ -3710,6 +3938,7 @@
   },
   {
    "name": "superdesign",
+   "displayName": "Superdesign",
    "description": "Design pages and marketing graphics on the Superdesign canvas.",
    "author": {
     "name": "Superdesign dev, Inc."
@@ -3724,6 +3953,7 @@
   },
   {
    "name": "superpowers",
+   "displayName": "Superpowers",
    "description": "Teaches Coder to plan, test, review and debug step by step.",
    "author": {
     "name": "Jesse Vincent"
@@ -3738,6 +3968,7 @@
   },
   {
    "name": "swift-lsp",
+   "displayName": "Swift Code Checker",
    "description": "Helps Coder understand Swift code and find errors.",
    "version": "1.0.0",
    "author": {
@@ -3763,6 +3994,7 @@
   },
   {
    "name": "synthflow",
+   "displayName": "Synthflow",
    "description": "Review calls and improve voice agents in Synthflow.",
    "author": {
     "name": "Synthflow"
@@ -3779,6 +4011,7 @@
   },
   {
    "name": "tavily",
+   "displayName": "Tavily",
    "description": "Add live web search to your AI apps with Tavily.",
    "author": {
     "name": "Tavily Team"
@@ -3793,6 +4026,7 @@
   },
   {
    "name": "teamcity-cli",
+   "displayName": "TeamCity",
    "description": "See builds, read logs and start jobs in TeamCity.",
    "author": {
     "name": "JetBrains"
@@ -3807,6 +4041,7 @@
   },
   {
    "name": "terraform",
+   "displayName": "Terraform",
    "description": "Write and manage cloud setup with Terraform.",
    "author": {
     "name": "HashiCorp",
@@ -3823,6 +4058,7 @@
   },
   {
    "name": "togetherai-skills",
+   "displayName": "Together AI",
    "description": "Run and train AI models on Together AI.",
    "author": {
     "name": "Together AI"
@@ -3837,6 +4073,7 @@
   },
   {
    "name": "twilio-developer-kit",
+   "displayName": "Twilio",
    "description": "Add texts, calls, WhatsApp and email to your app with Twilio.",
    "author": {
     "name": "Twilio"
@@ -3851,6 +4088,7 @@
   },
   {
    "name": "typescript-lsp",
+   "displayName": "TypeScript and JavaScript Code Checker",
    "description": "Helps Coder understand TypeScript and JavaScript and find errors.",
    "version": "1.0.0",
    "author": {
@@ -3886,6 +4124,7 @@
   },
   {
    "name": "ui-theme-designer",
+   "displayName": "SAP UI Theme Designer",
    "description": "Get help with SAP's UI theme designer.",
    "author": {
     "name": "SAP SE"
@@ -3902,6 +4141,7 @@
   },
   {
    "name": "ui5",
+   "displayName": "UI5",
    "description": "Create and check SAPUI5 and OpenUI5 projects.",
    "author": {
     "name": "SAP SE",
@@ -3920,6 +4160,7 @@
   },
   {
    "name": "ui5-modernization",
+   "displayName": "UI5 Modernization",
    "description": "Bring older SAPUI5 and OpenUI5 apps up to date.",
    "author": {
     "name": "SAP SE",
@@ -3938,6 +4179,7 @@
   },
   {
    "name": "ui5-typescript-conversion",
+   "displayName": "UI5 to TypeScript",
    "description": "Convert SAPUI5 and OpenUI5 projects from JavaScript to TypeScript.",
    "author": {
     "name": "SAP SE",
@@ -3971,6 +4213,7 @@
   },
   {
    "name": "valtown",
+   "displayName": "Val Town",
    "description": "Build and deploy small apps on Val Town.",
    "author": {
     "name": "Val Town"
@@ -3987,6 +4230,7 @@
   },
   {
    "name": "vanta",
+   "displayName": "Vanta",
    "description": "Fix failing security and compliance checks with Vanta.",
    "author": {
     "name": "Vanta"
@@ -4001,6 +4245,7 @@
   },
   {
    "name": "vanta-mcp-plugin",
+   "displayName": "Vanta Connector",
    "description": "Fix failing security and compliance checks with Vanta.",
    "author": {
     "name": "Vanta"
@@ -4015,6 +4260,7 @@
   },
   {
    "name": "vercel",
+   "displayName": "Vercel",
    "description": "Deploy sites, check builds and read logs on Vercel.",
    "author": {
     "name": "Vercel"
@@ -4029,6 +4275,7 @@
   },
   {
    "name": "vibe-prospecting",
+   "displayName": "Vibe Prospecting",
    "description": "Find companies and contacts and build sales lists.",
    "author": {
     "name": "vibeprospecting.ai"
@@ -4043,6 +4290,7 @@
   },
   {
    "name": "vsql-extension-builder",
+   "displayName": "VillageSQL Extensions",
    "description": "Build VillageSQL extensions for MySQL.",
    "author": {
     "name": "VillageSQL"
@@ -4057,6 +4305,7 @@
   },
   {
    "name": "windsor-ai",
+   "displayName": "Windsor.ai",
    "description": "Ask about your marketing, sales and finance data with Windsor.ai.",
    "author": {
     "name": "Windsor.ai"
@@ -4071,6 +4320,7 @@
   },
   {
    "name": "wix",
+   "displayName": "Wix",
    "description": "Build and publish Wix sites and apps.",
    "author": {
     "name": "Wix"
@@ -4085,6 +4335,7 @@
   },
   {
    "name": "build-with-wordpress",
+   "displayName": "WordPress",
    "description": "Build WordPress sites, themes and plugins.",
    "author": {
     "name": "Automattic"
@@ -4098,6 +4349,7 @@
   },
   {
    "name": "workos",
+   "displayName": "WorkOS",
    "description": "Add company sign-in, roles and audit logs with WorkOS.",
    "author": {
     "name": "WorkOS"
@@ -4114,6 +4366,7 @@
   },
   {
    "name": "youdotcom-agent-skills",
+   "displayName": "You.com",
    "description": "Search the web and do research with You.com.",
    "author": {
     "name": "You.com"
@@ -4128,6 +4381,7 @@
   },
   {
    "name": "zapier",
+   "displayName": "Zapier",
    "description": "Take actions in thousands of apps through Zapier.",
    "author": {
     "name": "Zapier"
@@ -4144,6 +4398,7 @@
   },
   {
    "name": "zilliz",
+   "displayName": "Zilliz",
    "description": "Manage and search Zilliz Cloud vector databases.",
    "author": {
     "name": "Zilliz"
@@ -4159,6 +4414,7 @@
   },
   {
    "name": "zoom-plugin",
+   "displayName": "Zoom",
    "description": "Plan, build and fix apps that work with Zoom.",
    "author": {
     "name": "Zoom"
@@ -4173,6 +4429,7 @@
   },
   {
    "name": "zoominfo",
+   "displayName": "ZoomInfo",
    "description": "Find companies and contacts and build sales lists with ZoomInfo.",
    "author": {
     "name": "ZoomInfo"
@@ -4187,6 +4444,7 @@
   },
   {
    "name": "zscaler",
+   "displayName": "Zscaler",
    "description": "Manage Zscaler cloud security.",
    "author": {
     "name": "Zscaler"
@@ -4201,6 +4459,7 @@
   },
   {
    "name": "langfuse",
+   "displayName": "Langfuse",
    "description": "Track, test and improve AI apps with Langfuse.",
    "author": {
     "name": "Langfuse"
