@@ -13,7 +13,7 @@ const SHOT = process.env.CD_FILES_SHOT || "";
 function logic() {
   const js = read("public/coder.js");
   const src = js.slice(js.indexOf("  function turnFiles(events, doneIdx) {"), js.indexOf("  // THE FILES A TURN CHANGED, one outlined card"));
-  return new Function(src + "; return { turnFiles };")();
+  return new Function("const GLOOPY = false;\n" + src + "; return { turnFiles };")();
 }
 const w = (id, tool, p, kind, add, del) => [{ type: "bash", id, tool, command: p }, { type: "result", id, code: 0, change: { kind, add, del, lines: [] } }];
 
@@ -33,7 +33,7 @@ test("the files of a turn: writes, edits and a command's files, added up per fil
 
 test("the code: Coder's only, its CSS under #gfApp, See all opens See changes, Undo restores code only", () => {
   const js = read("public/coder.js"), css = read("public/coder.css");
-  assert.match(js, /\(GLOOPY \? '' : aiMetaHTML\(e, i\)\)/);
+  assert.match(js, /\(GLOOPY \? hereUndoHTML\(i\) : aiMetaHTML\(e, i\)\)/);
   // (No box under the answer since 2026-12-11, mockup 40c: the steps' folded line says it. stepfold-1211.)
   assert.match(js, /return filesRowsHTML\(i\) \+ '<div class="cd-meta cd-meta-a">'/);
   assert.match(js, /rewind\(Number\(e\.currentTarget\.dataset\.filesUndo\), 'code', \{ undo: true \}\)/);
