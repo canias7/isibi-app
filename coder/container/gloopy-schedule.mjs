@@ -224,7 +224,7 @@ export function whenWords(s) {
 /** A schedule as its Mate is told of it, with the parts of when it runs: a change that names only a new time keeps the rest. */
 export function shownSchedule(s) {
   const u = Number.isFinite(s.until) ? localParts(s.until, s.tz) : null, two = (n) => String(n).padStart(2, "0");
-  return { id: s.id, name: s.name, when: whenWords(s), nextLocal: s.next ? whenLocal(s.next, s.tz) : "", task: s.task, tz: s.tz, ...(Number.isFinite(s.once) ? { once: true } : {}), ...(s.self ? { self: true } : {}), ...(s.paused ? { paused: true } : {}), ...(s.every ? { every: s.every } : {}), ...(s.time ? { time: s.time } : {}), ...(Array.isArray(s.days) ? { days: s.days } : {}), ...(Number.isInteger(s.day) ? { day: s.day } : {}), ...(Number.isInteger(s.hours) ? { hours: s.hours } : {}), ...(u ? { until: u.y + "-" + two(u.m) + "-" + two(u.d) } : {}) };
+  return { id: s.id, name: s.name, when: whenWords(s), nextLocal: s.next ? whenLocal(s.next, s.tz) : "", task: s.task, tz: s.tz, ...(Number.isFinite(s.once) ? { once: true } : {}), ...(s.self ? { self: true } : {}), ...(s.paused ? { paused: true } : {}), ...(s.paused && s.failed ? { failed: s.failed } : {}), ...(s.every ? { every: s.every } : {}), ...(s.time ? { time: s.time } : {}), ...(Array.isArray(s.days) ? { days: s.days } : {}), ...(Number.isInteger(s.day) ? { day: s.day } : {}), ...(Number.isInteger(s.hours) ? { hours: s.hours } : {}), ...(u ? { until: u.y + "-" + two(u.m) + "-" + two(u.d) } : {}) };
 }
 
 /** One line of a task, cut where it says so. */
@@ -232,7 +232,7 @@ const taskLine = (t, max) => { const l = [...String(t || "").replace(/\s+/g, " "
 /** One of Gloopy's schedules in a line: "- s1a2b3 · Morning news · every weekday at 08:00 (Europe/Lisbon) · next Tue 10 Nov, 08:00 · task: …". */
 export function scheduleLine(x, max = 200) {
   const s = x && typeof x === "object" ? x : {};
-  return "- " + [String(s.id || ""), String(s.name || ""), String(s.when || ""), s.other ? "another Mate's" : "", s.paused ? "paused by the owner" : s.nextLocal ? "next " + s.nextLocal : "", s.task ? "task: " + taskLine(s.task, max) : ""].filter(Boolean).join(" · ");
+  return "- " + [String(s.id || ""), String(s.name || ""), String(s.when || ""), s.other ? "another Mate's" : "", s.paused ? (s.failed ? "paused by itself after it failed several times in a row" : "paused by the owner") : s.nextLocal ? "next " + s.nextLocal : "", s.task ? "task: " + taskLine(s.task, max) : ""].filter(Boolean).join(" · ");
 }
 
 // ── WEBHOOKS: STARTING WORK FROM EVENTS (owner, 2026-11-09: "2"; Grok Bot's routines started by a call to their web
