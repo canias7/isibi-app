@@ -2,7 +2,7 @@
 // auth.js goTo and turn): the desktop app's place, a team, another account. The real page and, for teams and accounts, the real sign-in script.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chromium } from "./phone-site.mjs";
+import { chromium, misfits } from "./phone-site.mjs";
 import { open, done } from "./fixtures/mate-skills-open.mjs";
 import { mateSkills } from "./fixtures/mate-skills-fake.mjs";
 import { phoneApi, GROUPS } from "./fixtures/phone-list.mjs";
@@ -86,4 +86,17 @@ T("ML9 another account signed in from another tab: asked; staying keeps the word
 T("ML10 the desktop app with another account: asked by the page itself, and leaving loads it", async (_, keep) => {
   const x = await member(keep, true), { p } = x, turn = (i) => p.evaluate((v) => window.turnTo(v), i); await typed(p); await turn(x.s.leo.id); await p.waitForSelector(".is-ask"); assert.equal(x.native, undefined); await p.click("[data-no]"); await still(p); await turn(x.s.mia.id); await turn(x.s.leo.id); await p.click("[data-yes]"); await p.waitForFunction((i) => window.Auth && window.Auth.userId() === i && !document.querySelector(".mks-veil"), x.s.leo.id); assert.equal(x.native, undefined);
   await p.goto("https://gofarther.test/gloopy/plugins/skills"); await typed(p); await p.reload(); await p.waitForSelector(".mks-row"); assert.equal(x.native, undefined, "the app's window asks nothing, so it is never held");
+});
+T("ML11 a teammate's place opened from Skills, read only: asked first about what is not saved; there is no skill of anybody's in it, nothing is sent, and its keys and files dropped do nothing to one's own", async (_, keep) => {
+  const s = await K.shop(); await s.agree("mia"); await s.chat("mia", "menu-1", "Menu page", [["Make the menu", "Done."]]); const x = keep(Object.assign(await K.open(s.w, s.ana, { team: s.t }), { w: s.w })), { p } = x, g = mateSkills(); await serve(p, g, phoneApi({ groups: GROUPS }).api);
+  await p.goto("https://gofarther.test/gloopy/plugins/skills"); await p.waitForSelector(".mks-row"); await p.waitForSelector("#tmMe:not([hidden])", { state: "attached" }); await p.click(".mks-n"); await p.click(EDIT); await p.fill("#mks-text", "Not saved yet"); const look = async () => { await p.click("#gfEmail"); await p.click('#acCard .ac-who:has-text("Mia")'); };
+  await look(); await p.waitForSelector(".is-ask"); await p.click("[data-no]"); await still(p); assert.equal(await p.locator("#gfSeat").count(), 0); await p.click('[data-mks="unedit"]'); await p.click("[data-yes]"); await p.waitForSelector(".mks-hd");
+  await look(); await p.waitForSelector("#gfSeat"); await wait(p); assert.doesNotMatch(await p.innerText("#gfSeat"), /skill|plugin/i); assert.equal(await p.locator("#gfSeat :is(input, textarea, [role=switch])").count(), 0); await drag(p, "#gfSeat", ["a.pdf"]); await p.keyboard.press("Escape"); await p.keyboard.press("Control+Enter"); assert.equal(g.posts.length, 0);
+  if (await p.locator("#gfSeat .gs-back").count()) await p.click("#gfSeat .gs-back"); assert.equal(await p.locator("#gfSeat").count(), 0); assert.equal(g.posts.length, 0); assert.equal(g.skills[0].text, "Do it.");
+});
+T("ML12 the desktop app's window: made, changed, a file looked at, switched and deleted there; wide and narrow, nothing sticks out", async (_, keep) => {
+  const x = await app(keep), { p, g } = x; for (const [width, height] of [[1440, 900], [900, 600], [620, 480]]) {
+    await p.setViewportSize({ width, height }); await wait(p, 150); const ok = async (w) => { const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []], width + " " + w); }, name = "Made at " + width; await ok("list"); await p.click(".mks-new"); await ok("new"); await p.fill("#mks-name", name); await p.fill("#mks-text", "a"); const c = p.waitForEvent("filechooser"); await p.click("[data-addf]"); await (await c).setFiles([{ name: "n.txt", mimeType: "text/plain", buffer: Buffer.from("n") }]); await up(p, "n"); await p.click("[data-save]"); await p.waitForSelector(".mks-toast");
+    await p.click(".mks-sw"); assert.equal(await p.innerText(".mks-sw >> nth=0"), "Off"); await p.click(".mks-n"); await p.click(".mks-f"); await p.waitForSelector(".is-file"); await ok("file"); await p.keyboard.press("Escape"); await wait(p, 80); await p.click(EDIT); await ok("edit"); await p.fill("#mks-text", "b"); await p.click('[data-mks="save"]'); await p.waitForSelector(".mks-hd"); assert.equal(g.skills.at(-1).text, "b"); await p.click('[data-mks="delete"]'); await ok("question"); await p.click("[data-yes]"); await p.waitForSelector(".mks-rows"); assert.equal(g.skills.some((s) => s.name === name), false);
+  }
 });

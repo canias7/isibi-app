@@ -1220,7 +1220,12 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 - **When an answer is lost:** a write of the list that fails is looked at again before its files are touched, so a skill never loses them. The same
   new skill sent again within ten minutes is the one already saved. A `SKILL.md` whose settings are over 16,000 characters is taken as an
   ordinary file.
-- Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-skills-down-1226`, `mate-share-1225` (SH1b).
+- **On the page** (`public/mate-skills.js`): the search is the Pages one's (`foldText` in `coder.js`): capitals, accents and kinds of quotes don't
+  count. An answer is waited for 30 seconds, a change 60 (`WAIT`), a file with no limit; then it says so, and a change can be sent again. A
+  Marketplace skill added or deleted in another window is so here once it is opened. When a phone's keyboard leaves under 300 px, all of the
+  box scrolls (`is-low`).
+- Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-skills-down-1226`, `mate-share-1225` (SH1b); the page: `mate-skills-page-1226`,
+  `-steps-`, `-leave-`, `-real-` and, at its limits, `mate-skills-limits-1226`.
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
