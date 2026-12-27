@@ -279,7 +279,7 @@ export async function stoppedNow(bucket, uid, meta, which, { free = false } = {}
 }
 
 /** Set one tool's permission, or a whole group's ("read" or "write"). Gives the connector, or null. */
-export async function setPerms(bucket, uid, id, { tool = "", group = "", perm, side = "coder" }) {
+export async function setPerms(bucket, uid, id, { tool = "", tools = [], group = "", perm, side = "coder" }) {
   if (!PERMS.includes(perm)) return null;
   return changeSetting(bucket, uid, id, side, (mine, c) => {
   const perms = { ...(mine.perms || {}) };
@@ -287,7 +287,7 @@ export async function setPerms(bucket, uid, id, { tool = "", group = "", perm, s
   // owner 2026-12-15 (Permissions page, Connectors: greyed out). Asked for that one alone, nothing changes; in a group, it
   // is left as it is.)
   if (tool && perm === "allow" && (c.tools || []).some((t) => t.name === tool && t.always)) return false;
-  for (const t of c.tools || []) if (t.name === tool || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) { if (perm === "allow" && t.always) continue; perms[t.name] = perm; }
+  for (const t of c.tools || []) if (t.name === tool || tools.includes(t.name) || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) { if (perm === "allow" && t.always) continue; perms[t.name] = perm; }
   mine.perms = perms;
   });
 }

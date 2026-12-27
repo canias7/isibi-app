@@ -6301,11 +6301,11 @@ async function gloopyPermissions(g) {
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  // A PLUGIN'S TOOL: { plugin: its id, tool, mode }.
+  // A PLUGIN'S TOOL, or several at once: { plugin: its id, tool or tools, mode }.
   if (typeof body.plugin === "string") {
-    const c = (await readConnectors(bucket, uid, "mates")).find((x) => x.id === body.plugin), t = c && (c.tools || []).find((x) => x.name === body.tool);
-    if (!t || !GLOOPY_MODES.includes(body.mode) || (body.mode === "allow" && asksAlways(c, t))) return json({ error: t ? "That can't be chosen for this tool." : "That plugin or tool is not there any more. Open this page again." }, 400);
-    await setPerms(bucket, uid, c.id, { tool: t.name, perm: body.mode === "deny" ? "block" : body.mode, side: "mates" });
+    const c = (await readConnectors(bucket, uid, "mates")).find((x) => x.id === body.plugin), names = Array.isArray(body.tools) ? body.tools : [body.tool], l = c && names.length ? names.map((n) => (c.tools || []).find((x) => x.name === n)) : [], t = l.length > 0 && l.every(Boolean);
+    if (!t || !GLOOPY_MODES.includes(body.mode) || (body.mode === "allow" && l.some((x) => asksAlways(c, x)))) return json({ error: t ? "That can't be chosen for this tool." : "That plugin or tool is not there any more. Open this page again." }, 400);
+    await setPerms(bucket, uid, c.id, { tools: l.map((x) => x.name), perm: body.mode === "deny" ? "block" : body.mode, side: "mates" });
     return out(now);
   }
   const set = body.set && typeof body.set === "object" ? body.set : {};

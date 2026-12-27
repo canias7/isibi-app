@@ -1,6 +1,8 @@
 // PERMISSIONS, THE SAME FOR MATES AND CODER (2026-12-26): a card for each subject and, on each row, a small switch with three signs
 // (✓ Always allow, ? Ask, ✕ Never) where the chosen one shows its word. A long card shows its first rows and a Show all. Only
 // the look and the opening are here: what the rows are and how a choice is kept stay with each page (gloopys.js and coder.js).
+// A Mate's page and a connector's Manage page have a group's one choice for all its rows (`all`), and the Mates' page has no signs and no
+// Show all: a row's small arrow shows its description (`row`, 2026-12-27).
 (function () {
   'use strict';
   const FIRST = 3; // (rows shown before Show all; a card with one more than that shows them all)
@@ -44,5 +46,34 @@
     card.classList.toggle('is-open', !!on);
     const b = card.querySelector('.gfp-more'); if (b) { b.setAttribute('aria-expanded', String(!!on)); b.textContent = on ? 'Show less' : 'Show all ' + b.dataset.n; }
   }
-  window.gfPerm = { pick, locked, head, more, fit, open };
+  // ── A GROUP'S ONE CHOICE (its look: mate-connectors.css .mcx-sel): Custom is what it says while its rows differ; the others set them all. ──
+  const ALL = [['', 'Custom'], ['allow', 'Allow'], ['ask', 'Ask'], ['deny', 'Never']], DOWN = '<path d="M6 9l6 6 6-6"/>';
+  const line = (d, w) => '<svg width="' + w + '" height="' + w + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  /** `g`: the group's key; `now`: what all its rows are on, or ''; `open`: with its menu; `can`: the choices some row can take (all of them without it). */
+  function all({ g, label, now, open, can }) {
+    const at = ' data-g="' + esc(g) + '"', word = ALL.find((x) => x[0] === now)[1];
+    return '<span class="mcx-sel"><button type="button" class="mcx-sb" data-cx="group"' + at + ' aria-haspopup="menu" aria-expanded="' + !!open + '" aria-label="' + esc(label) + ', all at once: ' + word + '"><span>' + word + '</span>' + line(DOWN, 14) + '</button>' +
+      (open ? '<div class="mcx-menu" role="menu" aria-label="' + esc(label) + '">' + ALL.filter((x) => x[0] || !now).map(([v, w]) => '<button type="button" role="menuitemradio" tabindex="-1" data-cx="pick"' + at + ' data-v="' + v + '" aria-checked="' + (v === now) + '"' + (v && can && !can.includes(v) ? ' disabled' : '') + '><span>' + w + '</span>' + (v === now ? line('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14) : '') + '</button>').join('') + '</div>' : '') + '</span>';
+  }
+  /** A menu just opened: on what is chosen now, and in sight. */
+  function menuUp(m) { (m.querySelector('[aria-checked="true"]') || m.querySelector('button:not(:disabled)')).focus({ preventScroll: true }); m.scrollIntoView({ block: 'nearest' }); }
+  /** The keys of an open menu `m`; `shut` closes it, with its button focused again. */
+  function menuKey(e, m, shut) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); } else if (e.key === 'Tab') shut();
+    else if (/^(Arrow(Up|Down)|Home|End)$/.test(e.key)) { e.preventDefault(); const l = [...m.querySelectorAll('button:not(:disabled)')], i = l.indexOf(document.activeElement); l[e.key === 'Home' ? 0 : e.key === 'End' ? l.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus({ preventScroll: true }); }
+  }
+  // ── A ROW'S NAME: with a description it is a button, and its arrow shows or hides that one's. ──
+  /** `tag`: html after the name; `warn` and `note`: words that always show, above and under the description. */
+  function row({ key, name, tag, hint, warn, note, open }) {
+    const id = 'gfpd' + (++n), b = '<b>' + esc(name) + (tag || '') + '</b>';
+    return '<div class="gfp-t">' + (hint ? '<button type="button" class="gfp-ar" data-gfp-row="' + esc(key) + '" aria-expanded="' + !!open + '" aria-controls="' + id + '">' + line(DOWN, 17) + b + '</button>' : b) +
+      (warn ? '<small class="gls-notyet">' + esc(warn) + '</small>' : '') + (hint ? '<small id="' + id + '"' + (open ? '' : ' hidden') + '>' + esc(hint) + '</small>' : '') + (note ? '<small>' + esc(note) + '</small>' : '') + '</div>';
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-gfp-row]'), t = b && document.getElementById(b.getAttribute('aria-controls')); if (!t) return;
+    t.hidden = !t.hidden; b.setAttribute('aria-expanded', String(!t.hidden));
+  });
+  /** The top of a group: its name, how many rows it has and its one choice (both can be left out). */
+  const top = (title, count, sel) => '<div class="gfp-hd"><h2 class="gls-h2">' + esc(title) + '</h2>' + (count ? '<span class="mcx-c">' + count + '</span>' : '') + (sel || '') + '</div>';
+  window.gfPerm = { pick, locked, head, more, fit, open, all, menuUp, menuKey, row, top };
 })();

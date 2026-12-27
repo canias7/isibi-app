@@ -312,6 +312,24 @@ div.cd-gset-in.cd-gset-in:has(> .cd-gset) { padding: 0; border: 0; background: n
 .gfp-sw input:disabled { cursor: default; } .gfp-sw input:disabled:not(:checked) + span { opacity: .35; } .gfp-sw input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 2px; }
 .gfp-sw.is-locked span { padding: 0 12px 0 9px; }
 @media (pointer: coarse) { .gfp-sw input { inset: -6px 0; height: calc(100% + 12px); } }
+/* MATES' PAGE (2026-12-27): the look of a connector's Manage page (mate-connectors.css; the count and the group's choice are its own). On a computer
+   no boxes and thin lines; at a phone's width each group is a card. A row's arrow shows its description. */
+.gfp-page .gfp-grid { gap: 30px; margin-top: 26px; }
+.gfp-page .gfp-card.gfp-card { padding: 0; border: 0; border-radius: 0; background: none; }
+.gfp-hd { display: flex; align-items: center; gap: 9px; min-height: 42px; } .gfp-page .gfp-hd .gls-h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; } .gfp-hd .mcx-c { flex: none; } .gfp-hd .mcx-sel { margin-left: auto; }
+.gfp-page .gfp-card .gls-list li { gap: 12px; padding: 9px 0; border: 0; border-bottom: 1px solid var(--gl-ln); }
+.gfp-page .gfp-card .gfp-t { padding-left: 26px; } .gfp-page .gfp-card li :is(b, small) { overflow-wrap: anywhere; } .gfp-page .gfp-card li small[hidden] { display: none; }
+.gfp-ar { position: relative; display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .gfp-ar::before { content: ""; position: absolute; inset: -9px 0 -9px -26px; } .gfp-ar[aria-expanded="true"]::before { bottom: 0; }
+.gfp-ar > svg { position: absolute; left: -26px; top: 2px; color: var(--gl-dm); transform: rotate(-90deg); transition: transform .15s; } .gfp-ar:is([aria-expanded="true"], :hover) > svg { color: var(--gl-tx); } .gfp-ar[aria-expanded="true"] > svg { transform: none; }
+.gfp-ar:focus-visible { outline: 0; } .gfp-ar:focus-visible::before { inset: -3px 0 -3px -28px; border-radius: 8px; outline: 2px solid var(--gl-tx); }
+@media (max-width: 760px) {
+  .gfp-page .gfp-grid { gap: 14px; margin-top: 18px; } .gfp-page .gfp-card.gfp-card { padding: 12px 14px 8px; border: 1px solid var(--gl-ln); border-radius: 20px; background: var(--gl-bx); }
+  .gfp-hd .mcx-c { display: none; } .gfp-page .gfp-card .gls-list li:last-child { border-bottom: 0; }
+}
+@media (min-width: 761px) { /* (watching each run, and your own rules, under them) */
+  .gfp-page .cd-gset-in .cd-gset section { margin: 30px 0 0; } .gfp-page .cd-gset-in .cd-gset section:first-child { margin-top: 10px; } .gfp-page .cd-gset-in .cd-gset section .cd-gset-card.cd-gset-card { padding: 0; border: 0; border-radius: 0; background: none; } .gfp-page .cd-gset-in .cd-gset section .cd-gset-sl.cd-gset-sl { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .gfp-ar > svg { transition: none; } }
 
 @media (max-width: 1100px) { #gfGloopyApp.gls .cd.scr-open { margin-right: 0; padding-right: 0; } #gfGloopyApp.gls .cd-scr:not(.is-full) { left: 12px; right: 12px; bottom: 12px; width: auto; } #gfGloopyApp.gls.mv-on .cd-scr-pic { max-width: calc((100vh - 414px) * 1.6); } }
 @media (max-width: 640px) {
