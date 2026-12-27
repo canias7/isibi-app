@@ -239,7 +239,7 @@ test("WD6 connector cards in Claude Code 2.1.325's words: a tool its server mark
   for (const gone of ["needs the owner's approval each time, and nobody can be asked here", "? \"This connector's server asks for your approval every time.\"\n", "\"You set this connector tool to Needs approval.\" : \"\"", "Your organization requires approval for this tool\"", "modeNow() !== \"auto\" ? CONNECTOR_ASK_WHY", "(!offered && modeNow() === \"auto\")"]) assert.ok(!src.includes(gone), gone);
   // The docs page says so too.
   const docs = read("public/docs.html");
-  assert.match(docs, /<li>Needs approval asks first in every mode, Auto too\. In Plan, a tool that changes something asks first, even one set to Always allow\.<\/li>/);
+  assert.match(docs, /<li>Ask asks first in every mode, Auto too\. In Plan, a tool that changes something asks first, even one on Allow\.<\/li>/);
   assert.ok(!docs.includes("In Auto, it runs without asking."));
 });
 
