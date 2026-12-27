@@ -3,8 +3,7 @@
  * container/coder-plugins.mjs has the tools, src/coder-plugins.mjs the storage). What this file draws:
  *   - the cards in the chat: Suggested plugins (Install, Not now), Suggested skills (Add, Not now), Proposed skills (Edit,
  *     Save, or Delete one of yours, Not now), the shared guide's link, and the role picker (chips, Other, Skip; Coder waits for it);
- *   - the Plugins page: the installed plugins' panel (Installed, Discover, Marketplaces) and the Skills list (the repository's, saved
- *     ones and plugins').
+ *   - the Plugins page's From GitHub: the installed plugins' panel (Installed, Discover, Marketplaces). Its Skills are mate-skills.js's.
  * coder.js calls CoderPluginsUI.init once with what it needs, cardHTML while it draws a chat, and the panels from
  * the sidebar. Buttons are found by their data-cpx attribute, wherever they are.
  */
