@@ -7514,7 +7514,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     const fromGloopy = typeof body.fromGloopy === "string" && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy" && !body.gloopyHere ? body.fromGloopy.trim().slice(0, 40) || "Mate" : "";
     if (fromGloopy) { body = { ...body, shown: (typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text).trim(), text: fromGloopyNote(fromGloopy, body.text.trim()), images: [], localFiles: [], shell: "" }; }
     // (And Coder's outcome for a Gloopy on this computer, as the page gives it: gloopy-coder.js.)
-    if (body.gloopyHere && body.byCoder && typeof body.byCoder === "object") body = { ...body, text: coderReport({ chat: String(body.byCoder.chat || ""), title: body.byCoder.title, state: String(body.byCoder.state || ""), text: body.byCoder.text, pages: Array.isArray(body.byCoder.pages) ? body.byCoder.pages : [] }), images: [], localFiles: [], shell: "" };
+    if (body.gloopyHere && body.byCoder && typeof body.byCoder === "object") body = { ...body, text: coderReport({ here: true, chat: String(body.byCoder.chat || ""), title: body.byCoder.title, state: String(body.byCoder.state || ""), text: body.byCoder.text, pages: Array.isArray(body.byCoder.pages) ? body.byCoder.pages : [] }), images: [], localFiles: [], shell: "" };
     // (And what came of a call or a meeting of its: gloopy-calls.js.)
     if (body.gloopyHere && body.byLine && typeof body.byLine === "object") body = { ...body, text: lineReport(body.byLine), images: [], localFiles: [], shell: "" };
     // A /compact IS THE APP'S OWN COMMAND, NOT A MESSAGE (2026-12-22): a local chat sent its words along, so the chat showed

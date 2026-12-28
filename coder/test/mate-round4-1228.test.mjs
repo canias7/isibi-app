@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GLOOPY_TOOLS, GLOOPY_SYSTEM, gloopyContext } from "../container/gloopy-agent.mjs";
 import { CHECK_SYSTEM, MONITOR_SYSTEM, ownerWords, monitorMessages } from "../container/gloopy-check.mjs";
-import { stoppedWords, fromGloopyNote } from "../container/gloopy-coder.mjs";
+import { coderReport, stoppedWords, fromGloopyNote } from "../container/gloopy-coder.mjs";
 import { answerOf } from "../container/mate-core.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
@@ -89,5 +89,6 @@ test("coding stopped by the owner's No: Mate is told which step, and the files t
     { type: "bash", id: "b", tool: "artifact", command: "Timer" }, { type: "permission", pid: "p2", id: "b", what: "Publish the page “Timer” as a private page" }, { type: "permanswer", pid: "p2", choice: "no" }, { type: "interrupted" }]);
   assert.match(t, /said no to this step: Publish the page “Timer”/); assert.match(t, /still there in its chat: index\.html\./); assert.match(t, /Its last words: I'll build a timer\./);
   assert.equal(stoppedWords([]), ""); assert.equal(stoppedWords(null), "");
+  const w = { chat: "c", title: "T", state: "done", text: "x" }; assert.match(coderReport(w), /on Coder's own computer, not on yours/); assert.doesNotMatch(coderReport({ ...w, here: true }), /own computer/);
   assert.match(fromGloopyNote("Robin", "x"), /Not when the task says nothing goes online/);
 });
