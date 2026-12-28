@@ -19,6 +19,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **When a Mate asks:** not for a new page or a change to a private one. It asks before a page becomes public, before it changes a public one, and before it deletes one.
 - **On a phone** the page card's buttons now go under its words, for Coder too. They did not fit beside them.
 - **Fixed on the way:** a comment could not be sent for an account that had never opened Coder's side.
+- **Also fixed:** in a desktop app from before Vault and Storage, closing a window in one of them closed the whole page.
 - **To decide:** Coder's Pages list does not show Mates' pages, and Storage does not show Coder's. Say if you want one list.
 
 ## 2026-12-28: Mates' permissions, second part, and three of Coder's rows (not live yet)

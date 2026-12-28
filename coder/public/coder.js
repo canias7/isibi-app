@@ -319,7 +319,7 @@
     };
     if (typeof window !== 'undefined') {
       window.CoderPage = P;
-      window.addEventListener('popstate', () => { const h = P.hash(), was = !!(P.cur && P.cur.set); if (was && !isSet(h)) { P.close(true); P.from = P.agent = ''; } if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) { if (isSet(h)) P.open(h, '', !!P.from); else window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); } });
+      window.addEventListener('popstate', () => { const h = P.hash(), was = !!(P.cur && P.cur.set); if (!h && P.cur && P.stay && P.stay.at === location.pathname + location.search) return; /* (a window over the page closed: mate-more.js) */ if (was && !isSet(h)) { P.close(true); P.from = P.agent = ''; } if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) { if (isSet(h)) P.open(h, '', !!P.from); else window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); } });
       window.addEventListener('gf:settings', () => P.open('set')); // (the gear)
       window.addEventListener('gf:notify', () => P.open('notifications'));
       window.addEventListener('gf:plan', relist);
