@@ -6770,9 +6770,12 @@ async function gloopyLogins(g) {
  * THE NEW PASSWORD ON ITS CARD (2026-12-28): Show password and Copy on "Password changed". Only for the person whose chat it is, only one
  * that Mate made and whose card is in this chat; it is never kept with the chat, and the AI never gets it.
  */
-async function cardPassword({ request, env, bucket, uid, id }) {
+async function cardPassword({ request, env, bucket, uid, id, meta, call }) {
   const b = await request.json().catch(() => null), evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-  const e = b && typeof b.id === "string" && Array.isArray(evs) ? evs.find((x) => x && x.type === "password" && x.id === b.id) : null;
+  const from = (l) => (b && typeof b.id === "string" && Array.isArray(l) ? l.find((x) => x && x.type === "password" && x.id === b.id) : null);
+  let e = from(evs);
+  // (Pressed while the Mate still works: the card is with its machine until the turn ends. Live test, 2026-12-28.)
+  if (!e && meta && meta.status === "running" && typeof call === "function") { const s = ofThisTurn(await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => (r.ok ? r.json() : null)).catch(() => null), meta); e = from(s && s.events); }
   const it = e && e.login ? (await readLogins(env, bucket, uid)).find((x) => x.id === e.login) : null;
   if (!it || !it.made) return json({ error: "This password isn’t in your Vault any more." }, 404);
   return new Response(JSON.stringify({ ok: true, password: it.password }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
