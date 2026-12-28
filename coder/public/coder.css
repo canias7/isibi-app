@@ -115,7 +115,7 @@
 .cd-cmd-pics { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px 21px; }
 .cd-cmd-pics img { display: block; max-width: min(260px, 100%); max-height: 180px; border: 1px solid #ececec; border-radius: 8px; background: #fff; }
 /* WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09): numbered lines, folded after the first few. */
-.cd-wcount { display: inline-flex; align-items: center; margin-left: 2px; }
+.cd-wcount { display: inline-flex; align-items: center; margin-left: 2px; flex: none; white-space: nowrap; }
 .cd-wcount .cd-add, .cd-wcount .cd-del { margin-left: 6px; font-size: 12.5px; }
 .cd-wchg { margin: 0 0 8px 21px; border: 1px solid #ececec; border-radius: 8px; background: #fbfbfb; overflow: hidden; }
 .cd-wchg pre { margin: 0; padding: 6px 0; font: 12px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; tab-size: 4; } /* tab-indented code at its usual width (the reference app 2.1.181 fixed its Write preview's tabs) */

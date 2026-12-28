@@ -6277,7 +6277,7 @@ test("GL122 (2026-11-12) the whole computer in Mate's live view, as Grok Bot's (
   bucket.m.set(metaKey, JSON.stringify({ ...meta(), status: "running" }));
   assert.equal((await act({ command: "ls" })).status, 409, "not while Mate works");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
+  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(pageNews ? [pageNews.text] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
   assert.ok(routes.includes("used: false, cut: false, ran: [], marks,"), "and then forgotten");
   // The page: the tab strip (Terminal last), the address row above the page (read-only while watching), the terminal.
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");

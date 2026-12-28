@@ -3631,12 +3631,17 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   /** A file of the person's written over with nothing. */
   const emptied = (p) => { try { const at = toolFullPath(deps, p); return at && statSync(at).size > 0 ? { gone: "what is in " + at.split(/[\\/]/).pop(), step: "Empty the file " + at } : null; } catch { return null; } };
   /** On this computer: which choice a call that sets, changes or resumes a scheduled task falls under, or null (looking, pausing). */
-  const hereTimes = (c) => {
+  const hereTimes = async (c) => {
     if (c.name !== "create_scheduled_task" && c.name !== "update_scheduled_task") return null;
     const a = c.args || {}, given = (k) => typeof a[k] === "string" && !!a[k].trim(), rest = Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled" && a[k] !== undefined && a[k] !== null);
     if (c.name === "update_scheduled_task" && a.enabled === false && !rest.length) return null;
     const strict = ["deny", "ask", "allow"], both = strict.indexOf(perms.wake) < strict.indexOf(perms.schedule) ? "wake" : "schedule";
-    const key = given("fireAt") ? "wake" : given("cronExpression") ? "schedule" : both; // (neither given: which kind it is isn't known, so the stricter)
+    let key = given("fireAt") ? "wake" : given("cronExpression") ? "schedule" : both; // (neither given: which kind it is isn't known, so the stricter)
+    // (One of the two on Never: what the task itself is decides, asked of the app. "Turn it back on" for a repeating one was refused for Wake-ups. 2026-12-28.)
+    if (c.name === "update_scheduled_task" && !given("fireAt") && !given("cronExpression") && perms.wake !== perms.schedule && perms[both] === "deny" && deps.chats && typeof deps.chats.sched === "function") {
+      const l = await Promise.resolve(deps.chats.sched("list", {})).catch(() => null), line = String((l && l.text) || "").split("\n").find((x) => x.startsWith("- " + String(a.taskId || "").trim() + ": "));
+      if (line) key = / · once at \d{4}-/.test(line) ? "wake" : "schedule";
+    }
     if (c.name === "update_scheduled_task" && perms[key] !== "deny") return null; // (its own row says: Change or remove schedules)
     return { key, label: permissionLabel(key), does: "" };
   };
@@ -8854,7 +8859,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const k = keptNotes(c.args.content ?? c.args.new_string ?? c.args.contents ?? "", c.args.old_string || "");
         if (k.out) { const m = "not written: it has a card number, a bank account number, a security code or a PIN in it, and those are never kept in memory. Write the rest without it, and tell the owner that part isn't remembered."; emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: "Write in its notes" }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
       }
-      let its = !offered || ahead.has(c.id) ? null : (localGloopy ? hereTimes(c) : null) || rowOf(c), byRow = its ? modeOf(its, perms) : null;
+      let its = !offered || ahead.has(c.id) ? null : (localGloopy ? await hereTimes(c) : null) || rowOf(c), byRow = its ? modeOf(its, perms) : null;
       // (WHAT ASKS EVEN ON ALWAYS ALLOW, 2026-12-27, mate-sure.mjs: the OK is for this very call, once; it covers what its rows ask too.)
       let sure = !offered || ahead.has(c.id) || c.rerun ? null : sureCall(c);
       // (Never for deleting holds for these too, where no row of their own says what to do: a command, a file emptied, a webhook.)

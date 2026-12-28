@@ -103,7 +103,7 @@
     const timeLine = (e, i, from) => { if (i === from) lastAt = 0; const t = Number(e && e.at); if (!t) return ''; const show = !e.hello && e.type !== 'hello' && (e.type === 'user' || !lastAt) && t - lastAt > 36e5; lastAt = Math.max(lastAt, t); return show ? '<time class="gls-time" datetime="' + new Date(t).toISOString() + '">' + esc(long(t)) + '</time>' : ''; };
 
     // ── THE SIDEBAR ──
-    const lineOf = (g) => (g.asking || (S.project && S.project.id === g.id && X.asks && X.asks()) ? 'Needs your OK' : S.project && S.project.id === g.id && S.running ? 'Working on it…' : g.status === 'running' ? 'Working on it…' : g.last || (g.job ? g.job.split('\n')[0] : 'Say hello'));
+    const lineOf = (g) => (g.asking || (S.project && S.project.id === g.id && X.asks && X.asks()) ? 'Needs your OK' : S.project && S.project.id === g.id && S.running ? 'Working on it…' : g.status === 'running' ? 'Working on it…' : S.project && S.project.id === g.id && X.question && X.question() ? 'Has a question for you' : g.last || (g.job ? g.job.split('\n')[0] : 'Say hello'));
     /** MORE, as Coder's sidebar has it (2026-12-28): the Vault and Storage, in a small menu under it. */
     const MORE = [['vault', 'key', 'Vault'], ['storage', 'disk', 'Storage']];
     function moreMenu() {
@@ -335,7 +335,8 @@
       if (S.glOff) return '';
       if (talking()) return X.voice().word();
       if (S.running || (S.sending && S.project && S.sendingFor === S.project.id)) return X.asks && X.asks() ? 'Waiting for you' : 'Working on it…';
-      if (S.project && X.waits(S.project)) return 'Waiting for you';
+      // (Its questions wait too: with one open it said Ready. 2026-12-28.)
+      if (S.project && (X.waits(S.project) || (X.question && X.question()))) return 'Waiting for you';
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
     }
     function head() {

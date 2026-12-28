@@ -73,6 +73,14 @@ test("GH4 its turn: Mate's instructions and tools on this computer, none of Code
     for (const n of ["webhook", "schedule", "page", "files", "screen", "request_secret", "agent", "computer_batch", "browser"]) assert.ok(!x.names.includes(n), n);
   } finally { c.done(); }
 });
+test("GH4b with its browser it is told that only a screenshot shows them a picture, and that picture is under its answer", async () => {
+  const c = computer(), T = pane({ act: (a) => ({ text: "Did: Took a screenshot\nPage: Shop\nAddress: https://shop.example.com/x", shot: "", ...(a.action === "screenshot" ? { thumb: "AAAA" } : {}) }) });
+  try {
+    const x = await run(c, [call("browser", { action: "look" }, "l1"), call("browser", { action: "screenshot" }, "l2"), say("Here it is.")], { browser: G.makeGloopyBrowser(T.ask) });
+    assert.match(x.system, /take a screenshot with it \(action screenshot\): the picture shows under your answer\. A look shows them nothing/);
+    assert.deepEqual(x.events.find((e) => e.type === "done").shots, ["data:image/jpeg;base64,AAAA"]);
+  } finally { c.done(); }
+});
 test("GH5 its own folder: it writes there with no card", async () => {
   const c = computer();
   try {
@@ -353,7 +361,12 @@ test("GH23 its scheduled tasks go by Repeating schedules and Wake-ups: Never set
   const daily = call("create_scheduled_task", { taskId: "morning", prompt: "look", cronExpression: "0 9 * * 1-5" }), once = call("create_scheduled_task", { taskId: "later", prompt: "look", fireAt: "2027-01-02T15:00:00" }), up = (a) => call("update_scheduled_task", { taskId: "morning", ...a });
   try {
     for (const [step, perms] of [[daily, { schedule: "deny" }], [once, { wake: "deny" }], [up({ enabled: true }), { wake: "deny" }], [up({ cronExpression: "0 8 * * *" }), { schedule: "deny" }]]) { const n = T.log.length, x = await run(c, [step, say("ok")], P(perms)); assert.match(x.tools[0], /never allows this tool/); assert.equal(T.log.slice(n).some((l) => /sched/.test(JSON.stringify(l))), false); }
-    let x = await run(c, [daily, say("ok")], P({ schedule: "ask" })); assert.equal(x.cards.length, 1); assert.equal(x.cards[0].what, "Run “morning” every weekday at 9:00 AM"); assert.match(x.tools[0], /Schedule page/);
+    // (Turned on again with Wake-ups on Never: what the task is decides.)
+    const kept = async (op, a) => (a && a.op === "list" ? { ok: true, text: "- morning: Look · cron 0 9 * * 1-5 (local time) · paused · prompt: look\n- later: Look · once at 2027-01-02 15:00 local time · paused · prompt: look" } : (made.push([op, a]), { ok: true, text: "Updated" }));
+    let x = await run(c, [up({ enabled: true }), say("ok")], P({ wake: "deny" }, { sched: kept })); assert.match(x.tools[0], /Updated/);
+    x = await run(c, [call("update_scheduled_task", { taskId: "later", enabled: true }), say("ok")], P({ wake: "deny" }, { sched: kept })); assert.match(x.tools[0], /never allows this tool/);
+    x = await run(c, [daily, say("ok")], P({ schedule: "ask" })); assert.equal(x.cards.length, 1); assert.equal(x.cards[0].what, "Run “morning” every weekday at 9:00 AM"); assert.match(x.tools[0], /Schedule page/);
+    x = await run(c, [up({ cronExpression: "15 7 * * 1,4,6" }), say("ok")], P({ schedule: "ask" })); assert.equal(x.cards[0].what, "Change “morning” to run every Monday, Thursday and Saturday at 7:15 AM");
     x = await run(c, [once, say("ok")], P({ wake: "ask" }, { answers: () => ({ choice: "no" }) })); assert.equal(x.cards[0].what, "Run “later” once on 2027-01-02 at 3:00 PM"); assert.match(x.tools[0], /said no/);
     for (const [step, perms] of [[daily, {}], [daily, { wake: "deny" }], [up({ enabled: false }), { wake: "deny", schedule: "deny" }]]) { x = await run(c, [step, say("ok")], P(perms)); assert.equal(x.cards.length, 0); assert.doesNotMatch(x.tools[0], /never allows/); }
   } finally { c.done(); }
@@ -367,6 +380,16 @@ test("GH24 the page changed while it works here: its next step goes by the new c
     for (let k = 0; k < 500; k++) { const st = (await r.call("GET", "/state?project=gloopy-here1&since=0")).body; if (st.result) break; await sleep(20); }
     const said = seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content); assert.match(said[0], /one/); assert.match(said[1], /never allows this tool/);
     assert.equal((await r.call("POST", "/permissions", { project: "gloopy-here1", permissions: {} })).body.notRunning, true);
+  } finally { await r.close(); c.done(); }
+});
+
+test("GH24b the choices on Coder's own Permissions page are not a Mate's: no second card for a schedule, and a Never there stops nothing here", async () => {
+  const c = computer(); let i = 0; const steps = [call("glob", { pattern: "*" }, "g1"), call("create_scheduled_task", { taskId: "morning", prompt: "look", cronExpression: "0 9 * * 1-5" }, "s1"), say("ok")], seen = [];
+  const r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux", gloopy: { dirs: [], guard: [] }, send: async (q) => { if (!(q.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); seen.push(q); return steps[Math.min(i++, 2)]; } });
+  try {
+    await r.call("POST", "/turn", { project: "gloopy-here1", text: "do it", messages: [], mode: "auto", gloopy: { permissions: { schedule: "ask" } }, rules: {}, toolsPage: { glob: "deny", "auto:glob": "deny", createscheduledtask: "ask", "auto:createscheduledtask": "ask" } });
+    const cards = []; for (let k = 0; k < 400; k++) { const st = (await r.call("GET", "/state?project=gloopy-here1&since=0")).body; const p = st.events.filter((e) => e.type === "permission" && !cards.includes(e.pid)); for (const e of p) { cards.push(e.pid); await r.call("POST", "/answer", { project: "gloopy-here1", pid: e.pid, choice: "yes" }); } if (st.result) break; await sleep(20); }
+    assert.equal(cards.length, 1); assert.doesNotMatch(seen.at(-1).messages.filter((m) => m.role === "tool")[0].content, /denied|Never/);
   } finally { await r.close(); c.done(); }
 });
 
