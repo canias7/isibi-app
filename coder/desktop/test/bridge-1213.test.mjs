@@ -109,10 +109,10 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   // working on that page: public/coder.js gives each page the address PATHS[key], or '/' + key. The keys are read from the
   // page's own code here, so a page added later without its address on the list fails this test.)
   const page = read("../../public/coder.js");
-  const paths = new Set(["/plans", "/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors", "/plugins/github"]);
+  const paths = new Set(["/plans", "/pages", "/schedule", "/plugins", "/memory", "/permissions", "/vault", "/storage", "/plugins/connectors", "/plugins/github"]);
   for (const k of ["skills", "commands", "helpers", "hooks"]) paths.add("/plugins/" + k);
   assert.match(page, /\['skills', 'commands', 'helpers', 'hooks'\]\.forEach\(\(k\) => \{ PATHS\[k\] = '\/plugins\/' \+ k; \}\);/);
-  assert.match(page, /const PATHS = \{ plans: '\/plans', pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions', 'mate-permissions': '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
+  assert.match(page, /const PATHS = \{ plans: '\/plans', pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions', 'mate-permissions': '\/permissions', vault: '\/vault', storage: '\/storage' \};/); // (Permissions in the sidebar, 2026-12-17)
   // (A team's pages, 2026-12-25.)
   const tm = /\n    \[((?:'[^']*'(?:, )?)+)\]\.forEach\(\(k\) => \{ PATHS\['team' \+ k\.replace\('\/', '-'\)\] = '\/team' \+ k; \}\);/.exec(page); assert.ok(tm);
   for (const m of tm[1].matchAll(/'([^']*)'/g)) paths.add("/team" + m[1]);
@@ -125,7 +125,7 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   // (A team's three pages with addresses of their own words.)
   for (const m of /Object\.assign\(PATHS, \{([^}]*)\}\);/.exec(page)[1].matchAll(/'(\/team\/[a-z]+)'/g)) paths.add(m[1]);
   for (const m of page.matchAll(/'(\/[a-z/-]+)': '[a-z-]+'/g)) if (/^\/(team|settings)\//.test(m[1])) paths.add(m[1]); // (the old addresses)
-  const inPaths = new Set(["pages", "schedule", "plugins", "memory", "permissions", "skills", "commands", "helpers", "hooks", "pconnectors"]);
+  const inPaths = new Set(["pages", "schedule", "plugins", "memory", "permissions", "vault", "storage", "skills", "commands", "helpers", "hooks", "pconnectors"]);
   const keys = new Set();
   for (const m of page.matchAll(/PAGE\.mount\(\w+, '([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/PAGE\.mount\(\w+, \w+ \? '([a-z-]+)' : '([a-z-]+)'/g)) { keys.add(m[1]); keys.add(m[2]); }
@@ -141,6 +141,8 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   for (const k of keys) if (!inPaths.has(k) && !setKeys.has(k)) paths.add("/" + k);
   assert.ok(paths.has("/plugins/skills") && paths.has("/settings/general") && paths.has("/remote"), [...paths].join(" "));
   for (const p of paths) { assert.equal(L.isAppPath(p), true, p); assert.equal(L.isAppPath("/gloopy" + p), true, "/gloopy" + p); assert.ok(preloadAt("https://gofarther.dev" + p).gofartherDesktop, "the bridge at " + p); }
+  // (And the page can ask which ones this version answers at, 2026-12-28.)
+  assert.deepEqual([...preloadAt("https://gofarther.dev/storage").gofartherDesktop.addresses], worker.APP_PATHS);
   // (Nothing on the lists is under /api/ or /page/.)
   for (const p of [...L.APP_PATHS, ...L.MORE_PATHS]) assert.doesNotMatch(p, /^\/(api|page|invite)(\/|$)/, p);
 });

@@ -42,6 +42,12 @@ test("BP1 a folder's view is in the window from its first step, parked at a side
   assert.equal(v.opts.webPreferences.backgroundThrottling, false, "a parked page's timers keep running");
 });
 
+test("BP1b a screenshot in a tab nothing was opened in loads an empty page first: such a tab answers nothing, and the step waited 45 seconds", async () => {
+  const { pane, added } = fake();
+  await pane.forAgent({ folder: "/a", op: "act", args: { action: "screenshot" } });
+  assert.equal(added[0].webContents.url, "about:blank");
+});
+
 test("BP2 opened, closed, reopened: the same view; closed it is parked at the pane's last size; another chat's folder is parked too", async () => {
   const { pane, added } = fake();
   await pane.forAgent({ folder: "/a", op: "act", args: { action: "open", url: "https://example.com" } });
