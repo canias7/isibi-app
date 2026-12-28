@@ -166,3 +166,8 @@ test("Storage: thousands of files come a page at a time, and Show more goes on w
 test("dark and small: both pages fit at 320 wide, with nothing cut off sideways", async () => {
   for (const at of [V, S]) { const x = await open({ at, phone: true, width: 320, height: 640, dark: true }); try { await rows(x.p); assert.equal(await x.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); assert.deepEqual(await misfits(x.p), OK); assert.deepEqual(x.errors, []); } finally { await x.end(); } }
 });
+
+test("a changed file's counts stay on one line beside a long path (+1 −2 stood on top of each other)", async () => {
+  const css = (await import("node:fs")).readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  assert.match(css, /^\.cd-wcount \{[^}]*flex: none; white-space: nowrap;/m);
+});
