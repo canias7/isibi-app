@@ -5834,6 +5834,8 @@ Tests: `test/permissions-1215.test.mjs`.
 - **Asking** (Buy or pay, or Book or reserve, on Ask): the order's card comes first (Pay, Cancel), and only after Pay the person's payment card,
   when none is saved. That yes is for this total, these things and this address, and for one press of the last button (`saidYes`; in the cloud it is
   written on the order by the person's answer alone, `yesPurchase`); anything else is asked about again. Cancel ends the order.
+  A booking's yes is for its day, time and number of people too (`whenKey`), its last button isn't pressed while the page shows only another day or
+  time (said once, `otherWhen`), and one for another day or time isn't "already booked".
 - **After Done** on this computer the app looks whether the boxes have something in them (`boxFilled`, never what): an empty one is asked for again,
   and one that can't be looked at is never said to be filled in. It needs a desktop app from 2026-12-28 on; an older one can't tell.
 - **Photos and prices from the shop's own page:** each page Mate opens is read for its pictures and prices (`PHOTOS_JS`, `photoFor`, `priceOnPage` in
