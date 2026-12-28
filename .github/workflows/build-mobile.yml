@@ -30,6 +30,12 @@ name: build phone apps
 #            Nothing is sent to a store: the files are kept with the run, and the
 #            owner uploads them. The ordinary .apk above is a test build; the
 #            stores refuse it.
+#   Trial:   choose "both", "iphone" or "android" in "trial" to run the app itself
+#            on a simulated iPhone and an Android emulator, film it and keep a
+#            picture of every step (2026-12-28; coder/mobile/README.md, "The
+#            trial run"). Only that is done then. The app in it is a copy that
+#            opens this branch's page, served on the machine with a made-up
+#            account and made-up answers: no secret, no AI, nothing sent.
 #   Notifications on Android are optional: with the secret GOOGLE_SERVICES_JSON
 #   (the google-services.json file of the Firebase project) the app can get
 #   them; without it the app is built as before. See coder/mobile/README.md.
@@ -53,14 +59,19 @@ on:
         description: "With the box above: also give the newest iPhone build to the people who test the ones before it"
         type: boolean
         default: false
+      trial:
+        description: "Only run the app on an iPhone simulator, an Android emulator or both, and film it (nothing is sent anywhere)"
+        type: choice
+        options: ["no", "both", "iphone", "android"]
+        default: "no"
 
 concurrency:
-  group: build-mobile${{ inputs.status && '-status' || '' }}
+  group: build-mobile${{ (inputs.trial || 'no') != 'no' && '-trial' || inputs.status && '-status' || '' }}
   cancel-in-progress: false
 
 jobs:
   android:
-    if: ${{ !inputs.status }}
+    if: ${{ (inputs.trial || 'no') == 'no' && !inputs.status }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -148,7 +159,7 @@ jobs:
           retention-days: 30
 
   iphone:
-    if: ${{ !inputs.testflight && !inputs.status }}
+    if: ${{ (inputs.trial || 'no') == 'no' && !inputs.testflight && !inputs.status }}
     runs-on: macos-latest
     defaults:
       run:
@@ -172,7 +183,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build | tail -n 40
 
   testflight:
-    if: ${{ inputs.testflight && !inputs.status }}
+    if: ${{ (inputs.trial || 'no') == 'no' && inputs.testflight && !inputs.status }}
     runs-on: macos-latest
     defaults:
       run:
@@ -262,7 +273,7 @@ jobs:
   # THE BUILDS' STATUS (owner, 2026-11-06: "it's not in TestFlight"): Apple's own
   # view of the latest builds (PROCESSING, VALID, INVALID…), read with the key.
   apple-status:
-    if: ${{ inputs.status }}
+    if: ${{ (inputs.trial || 'no') == 'no' && inputs.status }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -297,3 +308,65 @@ jobs:
         if: always()
         working-directory: ${{ runner.temp }}
         run: rm -rf "$RUNNER_TEMP/keys"
+
+  # THE TRIAL RUN (2026-12-28): the app itself on two phones, walked through by a script. A failed step does not stop the walk; the run
+  # fails at the end and names it. Pictures, videos and the reports are kept with the run for five days.
+  trial-android:
+    if: ${{ inputs.trial == 'both' || inputs.trial == 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: coder/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: coder/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install the app's packages
+        run: npm ci --no-audit --no-fund
+      - name: Walk through the app on an Android emulator
+        run: ./trial/android.sh "$RUNNER_TEMP/trial-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial-android
+          path: ${{ runner.temp }}/trial-results
+          if-no-files-found: warn
+          retention-days: 5
+
+  trial-iphone:
+    if: ${{ inputs.trial == 'both' || inputs.trial == 'iphone' }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: coder/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: coder/mobile/package-lock.json
+      - name: Install the app's packages
+        run: npm ci --no-audit --no-fund
+      - name: Walk through the app on an iPhone simulator
+        run: ./trial/iphone.sh "$RUNNER_TEMP/trial-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial-iphone
+          path: ${{ runner.temp }}/trial-results
+          if-no-files-found: warn
+          retention-days: 5

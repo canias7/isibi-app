@@ -19,6 +19,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - When an email, a page or a file tells a Mate to do something the person didn't ask for, it is stopped even with everything on Allow, and the chat says so.
 - Still to do: try each one live with Grok.
 
+## 2026-12-28: the phone apps can be tried for real, on a simulated iPhone and Android phone (not live yet)
+
+- The phone build button has a new choice, "trial". It runs the app itself on a simulated iPhone and an Android phone, goes through about fifty steps in light and dark (signing in, Mates, Coder, the cards, the menus, Schedule, Plugins, Permissions, Settings, going back, turning the phone), and keeps a picture of each step and a video for five days. It also lists what doesn't sit right. It uses a made-up account and made-up answers, so it costs nothing and touches nobody's data. It has not been pressed yet: so far the same steps were tried in a browser of a phone's size.
+- Fixed, found that way: with the keyboard up, a press on Send could do nothing, because the tabs came back under the finger. A chat no longer jumps away from its newest words when the keyboard opens or the box grows. "Mate settings" no longer closes by itself when it is opened before Mates have loaded. The Vault's "New item" button lines up with what is under it on a phone.
+
 ## 2026-12-28: the new order card for Mates (not live yet)
 
 - When a Mate is about to buy something, the card shows the product's photo, its name, the shop's real address, when it arrives, where it ships and how it is paid, with Pay above Cancel. Pressing the photo or the address opens that product. Several items show as a list with a total.
