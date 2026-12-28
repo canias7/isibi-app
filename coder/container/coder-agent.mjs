@@ -2367,8 +2367,8 @@ export const PLAN_ASKS = Object.freeze(Object.setPrototypeOf({
  * IN MANUAL MODE (Claude Code's "default"; 2026-11-24), the same tools ask first, and Workflow too (its tools table: "Permission
  * required: Yes" for Workflow), in Claude Code's words for a tool it asks about: "Coder wants to use <tool>." (manualCallWhy).
  */
-/** In Plan only (2026-12-28: outside it both start at Always allow): a chat that plans changes nothing by itself, a task on the Schedule page neither. */
-export const PLAN_TASK_ASKS = Object.freeze({ create_scheduled_task: SCHED_TASK_ASK_WHAT.create_scheduled_task, update_scheduled_task: SCHED_TASK_ASK_WHAT.update_scheduled_task });
+/** In Plan only (2026-12-28: outside it these start at Always allow): a chat that plans changes nothing by itself, a task on the Schedule page neither, and it doesn't start itself again. */
+export const PLAN_TASK_ASKS = Object.freeze({ create_scheduled_task: SCHED_TASK_ASK_WHAT.create_scheduled_task, update_scheduled_task: SCHED_TASK_ASK_WHAT.update_scheduled_task, schedule_wakeup: (a) => "Wake up the loop later: " + String((a && a.prompt) || "").replace(/\s+/g, " ") });
 /** A Tools page Ask card's line in plain words, for tools whose name would read as code ("Use SendMessage": live test 2026-12-11). */
 // (pr_read and review only read, so Plan asks nothing for them, GH20, 2026-12-22; with their rows on Ask, the card says this.)
 export const RULE_ASK_WHAT = Object.freeze({
@@ -9168,7 +9168,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // whole tool, runs with no card: the page's Always allow. 2026-11-28. Plan mode still asks.)
       const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)) || !!plainToolRule(ownRules, "allow", ccTool(c.name)) || (c.name === "workflow" && !!workflowRuleFor(ownRules, "allow", c.args)));
       // (Not turning auto-fix off, nor, in Manual, a local pull request, whose one card is pushGate's: GH20, 2026-12-22.)
-      const noModeCard = (c.name === "auto_fix" && !!c.args && c.args.on === false) || (c.name === "pull_request" && isLocal && !github && modeNow() === "default");
+      const noModeCard = (c.name === "auto_fix" && !!c.args && c.args.on === false) || (c.name === "schedule_wakeup" && !!c.args && c.args.stop === true) || (c.name === "pull_request" && isLocal && !github && modeNow() === "default");
       if (!noModeCard && (((PLAN_ASKS[c.name] || (Object.hasOwn(PLAN_TASK_ASKS, c.name) && !subagent && !localGloopy)) && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
         const inPlan = modeNow() === "plan";
         const gp = await ghCard(c);
@@ -9186,7 +9186,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (a.schedMode && c.name === "create_scheduled_task") c.args = { ...(c.args || {}), mode: { default: "manual", plan: "plan", auto: "auto" }[a.schedMode] };
         c.taskAsked = true;
         if (GITHUB_CONNECTOR_TOOLS.includes(c.name)) c.ghAsked = true;
-      } else if (Object.hasOwn(PLAN_TASK_ASKS, c.name) && !subagent && !localGloopy && modeNow() === "plan" && !askedByRule) { reply("not done: this chat is in Plan mode, and nobody is here to say yes to a scheduled task. Put it in the plan."); continue; }
+      } else if (!noModeCard && Object.hasOwn(PLAN_TASK_ASKS, c.name) && !subagent && !localGloopy && modeNow() === "plan" && !askedByRule) { reply("not done: this chat is in Plan mode, and nobody is here to say yes to " + (c.name === "schedule_wakeup" ? "a wake-up" : "a scheduled task") + ". Put it in the plan."); continue; }
       if (c.name === "bash") {
         const command = typeof c.args.command === "string" ? c.args.command : "";
         // CLAUDE CODE'S INPUTS (its hooks reference; 2.1.295: "Fixed Bash tool calls failing when the model passes

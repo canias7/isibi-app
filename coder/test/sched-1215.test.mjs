@@ -56,14 +56,14 @@ test("SC1 the three tools: the reference app's names, their inputs, no delete; C
   assert.match(read("container/Dockerfile"), /COPY package\.json [^\n]* coder-schedtasks\.mjs [^\n]*\.\//);
 });
 
-test("SC2 the Tools page: List is Always allow; Create and Change start at Ask; each can be changed", () => {
-  const want = { listscheduledtasks: ["list_scheduled_tasks", "allow"], createscheduledtask: ["create_scheduled_task", "ask"], updatescheduledtask: ["update_scheduled_task", "ask"] };
+test("SC2 the Tools page: all three start at Always allow (2026-12-28); Create goes by itself and has no row to press; each can be on Never", () => {
+  const want = { listscheduledtasks: ["list_scheduled_tasks", "allow"], createscheduledtask: ["create_scheduled_task", "allow"], updatescheduledtask: ["update_scheduled_task", "allow"] };
   for (const [id, [tool, def]] of Object.entries(want)) {
     const row = TC.TOOL_ROWS.find((r) => r.id === id);
     assert.ok(row, id); assert.equal(row.def, def); assert.deepEqual(row.rules, [tool]); assert.equal(row.group, "Scheduling");
     assert.ok(TC.applyToolChoices({}, {}, { starting: true }).toolChoices[def].includes(tool), tool + " " + def + " by default");
     assert.ok(TC.applyToolChoices({}, { [id]: "deny" }).toolChoices.deny.includes(tool), tool + " Never");
-    assert.ok(TC.SHOWN_TOOL_ROWS.some((r) => r.id === id), id + " shows on the page");
+    assert.ok(TC.SHOWN_TOOL_ROWS.some((r) => r.id === id) === (id !== "createscheduledtask"), id);
   }
 });
 
@@ -112,12 +112,12 @@ test("SC5 a chat's turn: Grok loads the tools, creates a task and pauses it; eac
     say("", [call("create_scheduled_task", { taskId: "daily-review", prompt: "Review yesterday's commits.", cronExpression: "0 9 * * 1-5" }, "c1")]),
     say("", [call("update_scheduled_task", { taskId: "daily-review", enabled: false }, "c2"), call("list_scheduled_tasks", {}, "c3")]),
     say("Made it and paused it."),
-  ], { deps: { chats: { sched }, ask: async (q) => { asked.push(q); return { choice: "yes" }; } }, extra: { rules: TC.applyToolChoices({}, {}, { starting: true }) } });
+  ], { deps: { chats: { sched }, ask: async (q) => { asked.push(q); return { choice: "yes" }; } }, extra: { rules: TC.applyToolChoices({}, { createscheduledtask: "ask", updatescheduledtask: "ask" }, { starting: true }) } });
   assert.deepEqual(seen.map((x) => x[0]), ["create", "update", "list"]);
   assert.deepEqual(seen[0][1], { taskId: "daily-review", prompt: "Review yesterday's commits.", cronExpression: "0 9 * * 1-5" });
   assert.match(j.told("c1"), /^Created the scheduled task daily-review\.\nIt shows on the Schedule page/);
   assert.match(j.told("c2"), /^Updated/);
-  assert.equal(asked.length, 2, "asked twice: "); assert.deepEqual(j.events.filter((e) => e.type === "permission").map((e) => [e.tool, e.what]), [["create_scheduled_task", "Create the scheduled task “daily-review”, on 0 9 * * 1-5: Review yesterday's commits. · mode: Manual"], ["update_scheduled_task", "Pause the scheduled task “daily-review”"]], "the Tools page's defaults: Create and Change ask, List does not");
+  assert.equal(asked.length, 2, "asked twice: "); assert.deepEqual(j.events.filter((e) => e.type === "permission").map((e) => [e.tool, e.what]), [["create_scheduled_task", "Create the scheduled task “daily-review”, on 0 9 * * 1-5: Review yesterday's commits. · mode: Manual"], ["update_scheduled_task", "Pause the scheduled task “daily-review”"]], "with Create and Change on Ask, as set before: both ask, List does not");
   const steps = j.events.filter((e) => e.type === "bash" && e.tool === "schedule");
   assert.deepEqual(steps.map((e) => [e.verb, e.command]), [["Created a scheduled task", "daily-review"], ["Paused a scheduled task", "daily-review"], ["Listed scheduled tasks", "the Schedule page"]]);
   // (No desktop app: said, nothing done.)

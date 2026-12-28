@@ -11,7 +11,7 @@ import { LINKED, say, sleep } from "./fixtures/mate-rig.mjs";
 import { runCoder, connectorTools } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
-import { setSharedPerm } from "../src/team-shared.mjs";
+import { sharedKeyOf } from "../src/team-shared.mjs";
 import { keepPages } from "../src/gloopy-pages.mjs";
 import { keepLive } from "../src/mate-live.mjs";
 import { world } from "./team-fakes.mjs";
@@ -110,7 +110,7 @@ test("MW6 a page's buttons go by what the team chose too, not only by the person
   try {
     const ana = w.as("ana"), t = await w.team(ana), o = { team: t.id }, ask = () => ana.post("/projects/" + G + "/pages", { refresh: "p" + "a".repeat(10) }, o); await ana.post("/team/" + t.id + "/agree", { ver: 1 }); const g = await ana.get("/gloopy", o); assert.equal(g.status, 200, J(g));
     const place = (await ana.get("/team")).d.teams[0].place, P = "p" + "a".repeat(10); await keepPages(w.bucket, place, [{ id: P, title: "Shop", html: "<p>" }]); await keepLive(w.bucket, place, [{ id: P, live: { values: [], buttons: [{ id: "brief", name: "Brief", routine: "s1" }] } }]);
-    assert.equal((await ask()).status, 200); await setSharedPerm(w.bucket, t.id, "t_live", "deny");
+    assert.equal((await ask()).status, 200); await w.bucket.put(sharedKeyOf(t.id), J({ perms: { t_live: "deny" } })); // (off the page since 2026-12-28: as the team set it before)
     const r = await ask(); assert.equal(r.status, 403, J(r)); assert.match(J(r.d), /Never/);
   } finally { w.end(); }
 });

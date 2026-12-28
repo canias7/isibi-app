@@ -65,7 +65,7 @@ test("A4 its notes: its own memory file warns when it is full, as the shared one
 
 test("A5 a Mate on the person's computer is not told of pages, schedules, files or webhooks, which only the cloud has", () => {
   const here = gloopyContext({ memFile: "/m", here: true, schedulesPaused: true }), cloud = gloopyContext({ memFile: "/m" });
-  for (const k of ["YOUR PAGES", "YOUR SCHEDULES", "FILES (kept", "YOUR WEBHOOKS"]) { assert.ok(!here.includes(k), k); assert.ok(cloud.includes(k), k); } assert.doesNotMatch(here, /\/resume/);
+  for (const k of ["YOUR PAGES", "YOUR SCHEDULES", "FILES (kept"]) { assert.ok(!here.includes(k), k); assert.ok(cloud.includes(k), k); } assert.ok(!here.includes("YOUR WEBHOOKS")); assert.ok(!cloud.includes("YOUR WEBHOOKS"), "not offered for now"); assert.doesNotMatch(here, /\/resume/);
 });
 
 test("A6 a command that ends after the answer: Mate is told by itself, once; not while a card waits or its background work is paused", async () => {

@@ -93,8 +93,8 @@ on("MS7 an address that can't be read is not there, with no error; too much is r
 
 on("MS8 two rows of the Permissions page changed at the same moment both hold", async (r) => {
   const set = (o) => r.json(M + "permissions", { method: "POST", body: { set: o } });
-  await Promise.all([set({ buy: "deny" }), set({ send: "ask" }), set({ t_bash: "deny" }), set({ delete: "ask" })]);
-  const p = (await r.json(M + "permissions")).permissions; assert.deepEqual([p.buy, p.send, p.t_bash, p.delete, p.book], ["deny", "ask", "deny", "ask", "ask"]);
+  await Promise.all([set({ buy: "deny" }), set({ send: "ask" }), set({ t_find: "deny" }), set({ delete: "ask" })]);
+  const p = (await r.json(M + "permissions")).permissions; assert.deepEqual([p.buy, p.send, p.t_find, p.delete, p.book], ["deny", "ask", "deny", "ask", "ask"]);
 });
 
 test("MS9 a single key, or an address that does something when it is opened, is looked at like a click while a row is not on Always allow", async () => {
