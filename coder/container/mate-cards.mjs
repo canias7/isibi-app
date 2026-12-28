@@ -85,7 +85,7 @@ function cancelCard(about, { site, whose, forever }) {
   const own1 = [el.nearHeading, el.heading].map((x) => one(x, 80)).find((x) => x && !/\b(?:trash|bin|sure|delete|remove)\b/i.test(x)) || "";
   if (bin) { const w = (bin[1] || "").replace(/^(?:this|the|my|your|it|selected)\b\s*/i, "").trim(); return card("delete", { title: w ? "Move “" + w + "” to the trash?" : "Move this to the trash?", at: "On " + whose, lines: [w ? "" : own1, forever ? "This can’t be undone." : ""], yes: "Move it", no: "Don’t move it" }); }
   // (Its own name stays as it is written: "Delete Hill climb".)
-  const called = /^(?:delete|remove|discard)\s+(?:(?:this|the|my|your)\s+)?(\S+\s.{1,60})$/i.exec(name);
+  const called = /^(?:delete|remove|discard)\s+(?:(?:this|the|my|your)\s+)?((?!(?:this|the|my|your)\s)\S+\s.{1,60})$/i.exec(name);
   if (called && /[\p{Lu}\d]/u.test(called[1]) && ["Delete", "Remove"].includes(verb) && !HELD.test(called[1])) return card("delete", { title: verb + " “" + called[1].replace(/\s+forever$/i, "") + "”?", at: "On " + whose, lines: [forever ? "This can’t be undone." : ""], yes: verb, no: verb === "Delete" ? "Don’t delete" : "Don’t remove" });
   // (The nearest words first: the button's, the box around it, its row, then the page's title.)
   const noun = verb === "Unsubscribe" ? "" : (said.map((x) => HELD.exec(x)).find(Boolean) || [])[1] || "";
