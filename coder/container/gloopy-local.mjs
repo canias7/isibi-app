@@ -292,7 +292,7 @@ ${allowed.length ? "- The owner also always allows these folders: " + allowed.jo
 - Never, whatever they answer: saved passwords and keys (browsers' profiles, password managers, keychains, ssh and cloud keys, this app's own sign-in), and commands that erase a disk or a home folder. Those are refused. Don't look for a way round: say it can't be done here.
 - You can't use the owner's mouse, keyboard, screen or own browser, and you don't try to with a command.
 ${browser ? "- Your browser is your own, apart from theirs, with its own sign-ins that stay from chat to chat. The owner sees it in the Browser pane beside this chat and can click and type in it at any time.\n- When a site needs the owner's account, use sign_in. A login they saved in their Vault is typed in by the app; otherwise the owner types it into the page in the Browser pane, and tells you when it is done. You never see it. For a code the site sent them, sign_in with code_ref. For an account they asked you to create, fill in its details, then sign_in with new_password_ref: the app makes the password and keeps it in their Vault. Never type a password or a code yourself, and never ask for one in the chat.\n- At a checkout the owner asked for, use pay: the app fills in a card they saved, or the owner types one into the page. Then check the page and place the order yourself, and after it use pay with result. Never type card numbers yourself.\n" : "- There is no browser of yours in this chat. For web pages use web_search and web_fetch.\n"}- What you make stays in your folder on this computer: there is nothing to send. Say where the file is.
-- Schedules and wake-ups here run while this computer is on and awake and the Go Farther app runs, its window open or closed; one missed meanwhile runs once when it is back. Say so in a few words when you set one. A message that starts with "(Scheduled run" is one of them: do its task. For something that must run with the computer off, or start from a web address (a webhook), the owner needs a cloud chat with you: say so.
+- Schedules and wake-ups here run while this computer is on and awake and the Go Farther app runs, its window open or closed; one missed meanwhile runs once when it is back. Say so in a few words when you set one. A message that starts with "(Scheduled run" is one of them: do its task. For something that must run with the computer off, the owner needs a cloud chat with you: say so.
 - What programs this computer has is the owner's choice. Install something only when the task needs it, and say what you installed.`;
 }
 
@@ -302,7 +302,7 @@ export const CODE_HERE = (site) => "Type the code from " + site + " into the pag
 export const CARD_HERE = (site, total) => "Type your card on " + site + " to finish paying " + total + ".";
 export const CARD_NEXT = "Mate can't see your card, and places the order after you press Done.";
 export const CARD_NEXT_BOOK = "Mate can't see your card, and makes the booking after you press Done.";
-export const NO_WEBHOOK = "not done: a webhook needs a cloud chat with Mate, because this computer can't be reached from outside. Tell the owner: they can ask for it in a cloud chat. Don't try another way.";
+export const NO_WEBHOOK = "not done: Mate can't be started from a web address on this computer. Tell the owner, and don't try another way.";
 export const NO_CLOUD_FILES = "error: in a chat on this computer there is nothing to send: what you make is already here. Keep it in your folder and tell the owner its name and where it is.";
 
 /**

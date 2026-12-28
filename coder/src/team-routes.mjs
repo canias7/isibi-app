@@ -35,7 +35,7 @@ import { planFor } from "./coder-account-delete.mjs";
 import { ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { startProfile, photoOut, clearProfile } from "./team-profile.mjs";
-import { FIRST_ROWS, TOOL_PERMISSIONS, onPage, LOCKED_ROWS } from "../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, onPage, LOCKED_ROWS, screenOffered } from "../container/gloopy-permissions.mjs";
 import { getJson, putJson } from "./coder-store.mjs";
 import { rememberPerson } from "./coder-artifact-share.mjs";
 import { arrived, draftIs, listOf, mayGo, noted, otherTeam, ONE_BUSY, ONE_TEAM } from "./team-one.mjs";
@@ -419,7 +419,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   async function sharedOut(id, boss) {
     const s = await readShared(bucket, id), own = (k) => onPage(k) && !LOCKED_ROWS.includes(k), shown = ({ key }) => own(key) || Boolean(s.perms[key]), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow", ...(own(key) ? {} : { back: true }) }), off = new Set(s.off.connectors);
     // (`parts` and `apps`: what the team can use. Messages is listed once there are any: CODER_MESSAGES.)
-    const parts = PARTS.filter((p) => p.key !== "messages" || env.CODER_MESSAGES === "on").map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => k.url));
+    const parts = PARTS.filter((p) => (p.key !== "messages" || env.CODER_MESSAGES === "on") && (p.key !== "computer" || screenOffered(env))).map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => k.url));
     const apps = [...s.connectors.filter((c) => !known.has(c.url)).map((c) => ({ name: c.name, url: c.url, on: !off.has(c.url) })), ...CATALOG.map((k) => ({ name: k.name, url: k.url, on: !off.has(k.url) }))];
     return { ok: true, can: boss, parts, apps, perms: FIRST_ROWS.filter(shown).map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first && shown(t)).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
   }

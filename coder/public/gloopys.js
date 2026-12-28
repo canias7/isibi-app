@@ -520,11 +520,9 @@
       ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share']],
       ['web', 'globe', 'Web and browser', ['t_upload', 't_download']],
       ['files', 'file', 'Files', ['t_read', 't_write', 't_edit', 't_find']],
-      ['schedules', 'clock', 'Schedules', ['schedule', 't_watch', 'wake', 'events', 't_resched', 't_offer']],
-      ['computer', 'screen', 'Computer', ['t_bash', 't_screen', 't_bg', 't_stop']],
-      ['create', 'image', 'Pictures, videos and pages', ['t_image', 't_video', 't_page', 't_live']],
-      ['chat', 'star', 'In the chat', ['t_ask', 't_notify', 't_memory', 't_todo', 't_react']],
-      ['helpers', 'folk', 'Helpers and other Mates', ['t_helpers', 't_mates', 't_new', 't_coder', 't_skill']],
+      ['schedules', 'clock', 'Schedules', ['t_resched']],
+      ['create', 'image', 'Pictures and videos', ['t_image', 't_video']],
+      ['coding', 'term', 'Coding', ['t_coder']],
       ['phone', 'phone', 'Your phone', null],
     ];
     const P = window.gfPerm;

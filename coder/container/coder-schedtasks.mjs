@@ -50,7 +50,7 @@ export const CREATE_SCHEDULED_TASK_TOOL = Object.freeze({ type: "function", func
     ...WHEN,
     folder: { type: "string", description: "The folder each run works in: a folder the owner trusts. Leave it out for this chat's folder." },
     worktree: { type: "boolean", description: "true: each run works in its own isolated Git worktree of the folder (the folder must be a Git repository). Default false: runs work in the folder as it is, uncommitted changes included." },
-    mode: { type: "string", enum: ["manual", "plan", "auto"], description: "How each run works. manual (the default): asks before each action the owner's Permissions page sets to Ask, and nobody is there when a task runs, so an unanswered card stops the run. plan: only looks and makes a plan. auto: works on its own; the safety checker stops risky actions. The owner sees it on the approval card and may change it." },
+    mode: { type: "string", enum: ["manual", "plan", "auto"], description: "How each run works. manual (the default): asks before each action the owner's Permissions page sets to Ask, and nobody is there when a task runs, so an unanswered card stops the run. plan: only looks and makes a plan. auto: works on its own; the safety checker stops risky actions; only when this chat is in Auto, or the owner is asked about the task on a card (else it is made in manual, and the owner can set Auto on the Schedule page)." },
   }, required: ["taskId", "prompt"] },
 } });
 export const UPDATE_SCHEDULED_TASK_TOOL = Object.freeze({ type: "function", function: {
@@ -116,6 +116,15 @@ export const taskAskWords = (name, a = {}) => {
 
 /** The step's verb in the chat. */
 export const schedTaskVerb = (name, a = {}) => (name === "list_scheduled_tasks" ? "Listed scheduled tasks" : name === "create_scheduled_task" ? "Created a scheduled task" : a.enabled === false ? "Paused a scheduled task" : a.enabled === true ? "Resumed a scheduled task" : "Changed a scheduled task");
+
+/**
+ * THE MODE OF A TASK NOBODY WAS ASKED ABOUT (2026-12-28, when making one stopped asking first): never freer than the chat that makes it. Auto from a
+ * chat that is not in Auto (`chat`: its mode) becomes Manual, and the answer says so. → { args, note }
+ */
+export function taskModeUnasked(args, chat) {
+  if (schedTaskMode(args && args.mode) !== "auto" || chat === "auto" || chat === "bypassPermissions") return { args, note: "" };
+  return { args: { ...args, mode: "manual" }, note: "\nIt was made in Manual, not Auto: a chat that isn't in Auto can't make a task that is. Tell the owner they can set it to Auto on the Schedule page." };
+}
 
 /** What the call sends to the desktop app: only the arguments these tools have. */
 export function schedTaskArgs(name, a) {
