@@ -43,10 +43,10 @@ test("EF2 two steps in a row that failed, or were the same again, raise it one l
 });
 test("EF3 a step that buys, books, signs up, deletes or changes an account gets at least medium; the others, and one on Never, don't; the checks stay on low", async () => {
   for (const [kind, want] of [["buy", "medium"], ["book", "medium"], ["signup", "medium"], ["delete", "medium"], ["account", "medium"], ["send", "low"], ["none", "low"]]) {
-    const r = await run([click("c1"), say("ok")], { permissions: { buy: "allow" } }, { browser: page, verdict: { decision: "allow", kind, why: "x" } }); assert.deepEqual(r.sent, ["low", want], kind); assert.deepEqual(new Set(r.checks), new Set(["low"]), kind);
+    const r = await run([click("c1"), say("ok")], { permissions: { buy: "allow", book: "allow", delete: "allow" } }, { browser: page, verdict: { decision: "allow", kind, why: "x" } }); assert.deepEqual(r.sent, ["low", want], kind); assert.deepEqual(new Set(r.checks), new Set(["low"]), kind);
   }
   let r = await run([click("c1"), say("ok")], { permissions: { buy: "deny" } }, { browser: page, verdict: { decision: "allow", kind: "buy", why: "x" } }); assert.deepEqual(r.sent, ["low", "low"]);
-  r = await run([effort("high"), click("c1"), say("ok")], { permissions: { buy: "allow" } }, { browser: page, verdict: { decision: "allow", kind: "buy", why: "x" } }); assert.deepEqual(r.sent, ["low", "high", "high"], "never lowered by it"); assert.deepEqual(new Set(r.checks), new Set(["low"]));
+  r = await run([effort("high"), click("c1"), say("ok")], { permissions: { buy: "allow", book: "allow", delete: "allow" } }, { browser: page, verdict: { decision: "allow", kind: "buy", why: "x" } }); assert.deepEqual(r.sent, ["low", "high", "high"], "never lowered by it"); assert.deepEqual(new Set(r.checks), new Set(["low"]));
 });
 test("EF4 switched off with the one constant: every call on that level, no tool and no word of it; Coder is untouched", async () => {
   const r = await run([step("bash", { command: "ls" }, "b1"), say("ok")], { ownEffort: { mode: "medium" }, effort: "high" }); assert.deepEqual(r.sent, ["medium", "medium"]); assert.equal(r.reqs[0].tools.some((t) => t.function.name === "effort"), false); assert.equal(r.reqs[0].messages[0].content.includes(EFFORT_RULE), false); assert.equal(r.out.effortLevel, undefined);
