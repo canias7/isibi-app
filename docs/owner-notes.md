@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: making a page doesn't ask, its file included (not live yet)
+
+- With Write on Ask, a Mate asked before writing the file of a page you wanted. A page's own file no longer asks. Every other file still does, and Never still stops it.
+
 ## 2026-12-28: Mates make pages with Coder's Pages (not live yet)
 
 - **One Pages feature for both.** A Mate's page now has what Coder's has: comments, every version kept, saved data, files beside the page, page types, bigger pages, invites, and the same card in the chat.

@@ -185,3 +185,14 @@ test("TC13 a value left out as null is left out for every tool of Mate's, one it
   t = await go("web_search", { query: "lamps", allowed_domains: "a.example" }); assert.match(t.reply(), /expected as `array`/);
   const f = GLOOPY_TOOLS.find((x) => x.function.name === "web_fetch").function.description; assert.match(f, /use your browser, where the owner is signed in/); assert.doesNotMatch(f, /`gh`/);
 });
+
+test("TC20 a page's own file: Write and Edit on Ask don't ask for it, any other file still does, and Never holds", async () => {
+  const cards = async (path, permissions = {}, name = "write", root) => { const r = await job([use(name, name === "write" ? { path, content: "<title>Trip</title>" } : { path, old_string: "a", new_string: "b" }), say("ok")], { ...(root ? { root } : {}) }, { permissions: { buy: "allow", ...permissions } }); return r.events.filter((e) => e.type === "approval").length; };
+  for (const root of ["", "/data/mate"]) {
+    assert.equal(await cards("pages/trip.html", {}, "write", root), 0, root); assert.equal(await cards("pages/trip/style.css", {}, "write", root), 0); assert.equal(await cards("pages/trip.html", {}, "edit", root), 0);
+    for (const other of ["trip.html", "files/pages/trip.html", "pages/../trip.html", "/etc/pages/trip.html", "pages/run.sh", "pages"]) assert.equal(await cards(other, {}, "write", root), 1, other + " " + root);
+  }
+  assert.equal(await cards("pages/trip.html", { t_page: "ask" }), 1);
+  assert.match(GLOOPY_TOOLS.find((t) => t.function.name === "page").function.description, /Write a page's file in pages\//);
+  const never = await job([use("write", { path: "pages/trip.html", content: "x" }), say("ok")], {}, { permissions: { t_write: "deny" } }); assert.match(never.reply(), /Never|turned off|isn.t allowed|off in/i);
+});

@@ -3598,7 +3598,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     if (at >= 0 && use) { granted.splice(at, 1); return null; }
     return asks.find((r) => !r.by.job) || asks[0];
   };
-  const toolMode = (c) => { const t = offered ? rowOf(c) : null, m = t ? modeOf(t, perms).mode : "allow"; return m === "allow" && (sideRow(c, m) || sureCall(c)) ? "ask" : m; };
+  // (A PAGE'S OWN FILE, 2026-12-28: making a page never asks, so neither does writing the file it is published from: a page, its style or its data in
+  // `pages/` of its own folder. Write or Edit on Never still stops it, and publishing set to Ask earlier still asks here.)
+  const pageFile = (c) => {
+    const at = String((c.args && (c.args.path || c.args.file_path)) || ""), root = String(deps.root || "");
+    if (!["write", "edit"].includes(c.name) || !at || perms.t_page !== "allow" || !/\.(?:html?|md|css|m?js|json|svg|csv)$/i.test(at)) return false;
+    const P = /^[A-Za-z]:[\\/]/.test(root) ? pathWin : pathPosix, base = root || "/work", full = P.resolve(String((typeof deps.here === "function" && deps.here()) || base), at);
+    return /^pages[\\/][^\\/]/.test(P.relative(base, full));
+  };
+  const rowMode = (t, c) => { const r = modeOf(t, perms); return r.mode === "ask" && ["t_write", "t_edit"].includes(t.key) && pageFile(c) ? { mode: "allow", by: t } : r; };
+  const toolMode = (c) => { const t = offered ? rowOf(c) : null, m = t ? rowMode(t, c).mode : "allow"; return m === "allow" && (sideRow(c, m) || sureCall(c)) ? "ask" : m; };
   /** This very call, its whole input: what a one-time OK is for. */
   const callHash = (c) => createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32);
   /** What this chat fetched, and whether a command installs from a place that isn't known (2026-12-27, install-source.mjs). */
@@ -8861,7 +8870,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const k = keptNotes(c.args.content ?? c.args.new_string ?? c.args.contents ?? "", c.args.old_string || "");
         if (k.out) { const m = "not written: it has a card number, a bank account number, a security code or a PIN in it, and those are never kept in memory. Write the rest without it, and tell the owner that part isn't remembered."; emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: "Write in its notes" }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
       }
-      let its = !offered || ahead.has(c.id) ? null : (localGloopy ? await hereTimes(c) : null) || rowOf(c), byRow = its ? modeOf(its, perms) : null;
+      let its = !offered || ahead.has(c.id) ? null : (localGloopy ? await hereTimes(c) : null) || rowOf(c), byRow = its ? rowMode(its, c) : null;
       // (WHAT ASKS EVEN ON ALWAYS ALLOW, 2026-12-27, mate-sure.mjs: the OK is for this very call, once; it covers what its rows ask too.)
       let sure = !offered || ahead.has(c.id) || c.rerun ? null : sureCall(c);
       // (Never for deleting holds for these too, where no row of their own says what to do: a command, a file emptied, a webhook.)
