@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: the new order card for Mates (not live yet)
+
+- When a Mate is about to buy something, the card shows the product's photo, its name, the shop's real address, when it arrives, where it ships and how it is paid, with Pay above Cancel. Pressing the photo or the address opens that product. Several items show as a list with a total.
+- Bookings use the same card, free ones too, with "Book it". A booking that costs money asks once, not twice.
+- "Buy or pay", "Book or reserve" and "Delete or cancel" start on Ask; each can be changed.
+- Fixed: a Mate can't show a price it didn't read or one in the wrong currency; ratings nobody read are left out; searches for past or impossible dates are answered right away; the card says just "Paid" when it isn't known how.
+
 ## 2026-12-27: a Mate's repeating task that keeps failing pauses by itself (not live yet)
 
 - After 5 failures in a row the task switches itself off, so it doesn't keep using AI for nothing. The Mate says so once, in its chat and with one notification, and says why. On the Schedule page the task shows Off with "Failed" in red, and opening it shows the same line.

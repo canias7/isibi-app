@@ -86,3 +86,31 @@ html[data-theme="dark"] :is(.msp-amt input, .msp-cur) { color-scheme: dark; }
 .cd-vault-bar { flex-wrap: wrap; }
 .cd-vault-tabs { flex-wrap: nowrap; }
 .cd-vault-tab { white-space: nowrap; }
+
+/* ── An order waiting for the person's Pay (2026-12-27): the product's photo over the card's whole width, its name, the shop, the rows. ── */
+#gfGloopyApp.gls .cd-secret.mso { width: 290px; max-width: 100%; padding: 0; overflow: hidden; }
+.mso-pic { display: block; height: 160px; background: var(--gl-on); }
+.mso-pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mso-in { padding: 13px 16px 14px; }
+.mso .mso-in p { margin: 0; }
+.mso-at { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; margin: 2px 0 7px; font-size: 13.5px; color: var(--gl-dm); text-decoration: none; }
+.mso-at > span { min-width: 0; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--gl-rl); text-underline-offset: 2px; }
+span.mso-at { text-decoration: none; }
+.mso-at svg { flex: none; }
+a.mso-at:hover { color: var(--gl-tx); } a.mso-at:hover > span { text-decoration-color: currentColor; }
+.mso-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; }
+.mso-row > span { flex: none; color: var(--gl-dm); }
+.mso-row > b { min-width: 0; font-weight: 550; text-align: right; overflow-wrap: anywhere; }
+.mso-row.is-total > b { font-weight: 700; }
+.mso-items { list-style: none; margin: 0 0 4px; padding: 0; }
+.mso-items li { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
+.mso-th { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: var(--gl-on); color: var(--gl-dm); }
+.mso-th img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mso-n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mso-l { color: inherit; text-decoration: underline; text-decoration-color: var(--gl-rl); text-underline-offset: 2px; } .mso-l:hover { text-decoration-color: currentColor; }
+.mso-items b { flex: none; max-width: 45%; font-weight: 550; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mso .mso-why { padding: 5px 0 1px; font-size: 13px; line-height: 1.4; color: var(--gl-dm); overflow-wrap: anywhere; }
+#gfGloopyApp.gls .mso .cd-secret-btns { flex-direction: column; flex-wrap: nowrap; margin: 10px 0 0; }
+#gfGloopyApp.gls .cd-secret.mso .cd-secret-btns > button { width: 100%; min-height: 40px; overflow-wrap: anywhere; }
+.mso a:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; border-radius: 6px; } .mso a.mso-pic:focus-visible { outline-offset: -3px; border-radius: 22px 22px 0 0; }
+#gfGloopyApp.gls .mso .cd-filled { margin: 6px 0 0; padding: 0; background: none; color: var(--gl-tx); font-size: 14px; font-weight: 600; }

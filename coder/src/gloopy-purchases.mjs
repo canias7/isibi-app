@@ -10,7 +10,7 @@
 import { bodyUpTo } from "./host-cloud.mjs";
 import { visible } from "../container/mate-core.mjs";
 import { readJson, getJson, putJson, updateJson } from "./coder-store.mjs";
-import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
+import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, webAddress, itemLink, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
 
 const keyOf = (uid) => "coder/" + uid + "/gloopy/purchases.json", offersKey = (uid) => "coder/" + uid + "/gloopy/offers.json";
 export const RATES_KEY = "coder-rates/ecb.json", RATES_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
@@ -67,6 +67,19 @@ const needsRates = (s, total) => { const l = limitsOf(s); return (l.each !== nul
 const LIMIT_SAYS = ". Nothing was paid. Don't split the order, use another card or pay another way: tell the owner the total and which limit it is over (they change it on Mate's Permissions page, under Spending limits).";
 
 const itemsOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x && line(x.name, 1)).slice(0, 20).map((x) => ({ name: line(x.name, 120), ...(Number.isInteger(x.quantity) && x.quantity > 0 ? { quantity: Math.min(x.quantity, 9999) } : {}), ...(line(x.price, 30) ? { price: line(x.price, 30) } : {}) }));
+/**
+ * EACH ITEM'S OWN PAGE AND PICTURE, for the order's card (2026-12-27): a link only to the very shop the order is at, a picture only by the
+ * signed address that shows it through this server. What an order leaves out comes from the results Mate showed the owner of that shop
+ * (`offers`: the one of the same name, or the one they chose when the order is one thing).
+ */
+async function itemsWithPages(env, list, items, site, offers, chosen) {
+  const given = (Array.isArray(list) ? list : []).filter((x) => x && line(x.name, 1)).slice(0, 20), here = offers.filter((o) => sameShop(o.site, site));
+  return Promise.all(items.map(async (it, i) => {
+    const o = here.findLast((y) => same(y.name) === same(it.name)) || (items.length === 1 ? here.find((y) => chosen.includes(y.id)) : null) || {}, x = given[i] || {};
+    const link = itemLink(x.link, site) || itemLink(o.url, site), pic = (webAddress(x.picture) && (await picAddress(env, webAddress(x.picture)))) || o.pic || "";
+    return { ...it, ...(link ? { link } : {}), ...(pic ? { pic } : {}) };
+  }));
+}
 const same = (t) => line(t, 200).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const nameIn = (x) => (x.items && x.items.length ? x.items.map((i) => i.name) : [x.what]).map(same).filter(Boolean);
 /** The same thing at the same shop: one of its items, or the very same total. (Money sent: the same one and the same total.) */
@@ -91,7 +104,7 @@ function openAt(s, site, now) {
   const mine = s.list.filter((x) => !site || sameShop(x.site, site)).slice().reverse();
   return mine.find((x) => x.status === "placing") || mine.find((x) => x.status === "ready" && now - x.at < READY_MS) || null;
 }
-const forMate = (x, now) => ({ id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
+const forMate = (x, now) => ({ id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.under ? { under: x.under } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
 async function change(bucket, uid, id, fn) {
   if (!ID.test(String(id || ""))) return null;
   let out = null;
@@ -113,15 +126,20 @@ export async function startPurchase(env, bucket, uid, p, { perms, fetchFn = fetc
   if (!x0.what) return refused("say what is being bought");
   // THE PRICE THEY CHOSE IT AT: the results Mate showed are kept here, so it is the app's number and not Mate's.
   const chosen = (Array.isArray(p.chosen) ? p.chosen : []).filter((i) => OPTION_ID.test(i)).slice(0, 8);
+  const offers = chosen.length || x0.items.length ? await readOffers(bucket, uid, now) : [];
+  if (kind === "book" && line(p.under, 120)) x0.under = line(p.under, 120);
+  x0.items = await itemsWithPages(env, p.items, x0.items, site, offers, chosen);
+  // (A booking written down in words only: its place's page and photo, from the results shown.)
+  if (kind === "book" && !x0.items.length && chosen.length) { const one = await itemsWithPages(env, [], [{ name: x0.what }], site, offers, chosen); if (one[0].link || one[0].pic) x0.items = one; }
   if (chosen.length && total) {
-    const offers = await readOffers(bucket, uid, now), hit = chosen.map((i) => offers.find((o) => o.id === i)).find((o) => o && o.price && (sameShop(o.site, site) || ["flights", "hotels"].includes(o.found)));
+    const hit = chosen.map((i) => offers.find((o) => o.id === i)).find((o) => o && o.price && (sameShop(o.site, site) || ["flights", "hotels"].includes(o.found)));
     if (hit) {
       x0.option = hit.id; x0.was = hit.price;
       const one = x0.items.find((i) => same(i.name) === same(hit.name)) || (x0.items.length === 1 ? x0.items[0] : x0.items.find((i) => same(i.name).includes(same(hit.name)) || same(hit.name).includes(same(i.name))));
       const price = one && one.price ? parseMoney(one.price, hit.price.currency) : null;
       if (!price && priceMoved(hit.price, total)) return refused("the owner chose “" + hit.name + "” at " + moneyText(hit.price) + (hit.per ? " per " + hit.per : "") + ": give items with the price of one" + (hit.per ? " " + hit.per : "") + " as the page shows it now");
       const nowAt = price || total;
-      if (p.priceOk !== true && priceMoved(hit.price, nowAt)) return { price: { was: moneyText(hit.price), now: moneyText(nowAt), name: hit.name, ...(hit.per ? { per: hit.per } : {}) } };
+      if (p.priceOk !== true && priceMoved(hit.price, nowAt)) return { price: { was: moneyText(hit.price), now: moneyText(nowAt), name: hit.name, ...(hit.per ? { per: hit.per } : {}) }, items: x0.items };
     }
   }
   const rates0 = await readPurchases(bucket, uid), rates = total && needsRates(rates0, total) ? await readRates(bucket, { fetchFn, now }) : null;
@@ -190,8 +208,9 @@ export async function readOffers(bucket, uid, now = Date.now()) { const v = awai
 export async function keepOffers(bucket, uid, options, { env, now = Date.now() } = {}) {
   const got = (Array.isArray(options) ? options : []).slice(0, 50).map((o) => ({ id: OPTION_ID.test(o && o.id) ? o.id : newOptionId(), name: line(o.name, 160), site: siteOf(o.url), url: line(o.url, 2000), price: cleanMoney(o.price), ...(line(o.per, 20) ? { per: line(o.per, 20) } : {}), ...(o.found ? { found: line(o.found, 20), full: o.full } : {}), at: now, picture: line(o.picture, 2000) })).filter((o) => o.name && o.site);
   if (!got.length) return refused("there is nothing to keep");
+  for (const o of got) if (o.picture) { const pic = await picAddress(env, o.picture); if (pic) o.pic = pic; }
   await updateJson(bucket, offersKey(uid), (v) => ({ list: [...(Array.isArray(v && v.list) ? v.list : []).filter((o) => o && !got.some((g) => g.id === o.id) && now - o.at < OFFER_MS), ...got.map(({ picture: _p, ...o }) => o)].slice(-OFFERS_MAX) }), { tries: 8 });
-  return { ok: true, options: await Promise.all(got.map(async (o) => ({ id: o.id, pic: o.picture ? await picAddress(env, o.picture) : "" }))) };
+  return { ok: true, options: got.map((o) => ({ id: o.id, pic: o.pic || "" })) };
 }
 // A PICTURE OF A RESULT, SHOWN THROUGH THIS SERVER: the page loads pictures only from its own address, and the shop never sees who looks.
 // The address is signed, so it is no way to fetch anything else; only a picture comes back, never a drawing that could hold a script.

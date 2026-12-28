@@ -112,7 +112,7 @@ const ONLY = Object.freeze({ t_live: "cloud", t_outside: "local", events: "cloud
   t_phcal: "cloud", t_phcaladd: "cloud", t_phcaldel: "cloud", t_phcontact: "cloud", t_phcontactadd: "cloud", t_phcontactdel: "cloud", t_phremind: "cloud", t_phremadd: "cloud", t_phremdel: "cloud", t_phalarm: "cloud", t_phplace: "cloud", t_phphoto: "cloud", t_phopen: "cloud" });
 export const permissionOn = (k) => (Object.hasOwn(ONLY, k) ? ONLY[k] : "");
 /** What starts at Ask even while everything else starts at Always allow: the rest of the person's own computer is theirs, and so are the codes in their email. */
-const ASK_FIRST = Object.freeze(["t_outside", "t_codes", "buy"]); // (buy: owner, 2026-12-27, the first of the permissions gone through one by one)
+const ASK_FIRST = Object.freeze(["t_outside", "t_codes", "buy", "book", "delete"]); // (buy, book, delete: owner, 2026-12-27, the first of the permissions gone through one by one)
 /** The tools whose row is one of the kinds in the first group (looked at where the tool runs, for what each call would do). */
 export const KIND_OF_TOOL = Object.freeze({ pay: "buy", sign_in: "login", schedule: "schedule", webhook: "events", create_scheduled_task: "schedule", update_scheduled_task: "schedule", list_scheduled_tasks: "schedule" });
 /** The first group as the page shows it: the kinds, and the rows that go with them. */

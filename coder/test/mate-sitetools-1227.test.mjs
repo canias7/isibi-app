@@ -103,7 +103,7 @@ test("ST5 a buying tool that says it only reads: asked about on Ask, refused on 
   // The owner's OK, as the machine does it: what the tool answered is told with Mate's next look.
   const ok = (await turn(hub, buy, { perms: { buy: "ask" } })).out.approvalRequest.args;
   assert.match((await hub.act({ ...ok, keep: true })).text, /Page: ran place_order/); assert.match((await act({ action: "look" })).text, /The step the owner allowed: Used [^\n]*“place order”[^]*ordered/); assert.doesNotMatch((await act({ action: "look" })).text, /step the owner allowed/);
-  await open("/shop"); r = await turn(hub, buy); assert.equal(r.card, undefined); assert.match(r.reply, /ordered/);
+  await open("/shop"); r = await turn(hub, buy, { perms: { buy: "allow" } }); assert.equal(r.card, undefined); assert.match(r.reply, /ordered/);
 }, PAGES));
 
 test("ST6 by themselves: what a tool takes, what is wrong with an input, secrets, bounds, and never a row easier than its name", () => {

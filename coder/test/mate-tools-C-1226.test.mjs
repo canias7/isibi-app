@@ -22,7 +22,7 @@ const use = (name, args, id) => say("", [call(name, args, id)]);
 async function job(steps, deps = {}, opts = {}) {
   const events = [], asked = []; let i = 0;
   const out = await runCoder({ exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), ...deps, send: async (req) => { if (deps.send && !(req.tools || []).some((t) => t.function)) return deps.send(req); if (String(req.messages[0].content).startsWith(CHECK_SYSTEM)) return say(JSON.stringify({ decision: "allow", why: "fine", kind: "none" })); asked.push(req); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; } },
-    { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...opts });
+    { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow" }, ...opts });
   return { out, events, asked, reply: (id = "t1") => String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content), step: (id = "t1") => events.find((e) => e.type === "result" && e.id === id), last: (t) => events.filter((e) => e.type === t).at(-1) };
 }
 
@@ -102,7 +102,7 @@ test("TC6 options with ids of find_offers when the server can't be reached: said
 
 test("TC7 find_offers keeps to what was asked, or says what is wrong; never a search with the owner's limit left out", async () => {
   const sent = [], env = { SHOP_SEARCH: "on", DUFFEL_KEY: "k", DUFFEL_STAYS: "on" };
-  const go = (s) => findOffers(env, bucketOf(), "u1", s, { fetchFn: async (u, i) => { sent.push(JSON.parse(i.body)); return new Response(JSON.stringify(u.includes("mcp.shop") ? { result: { structuredContent: { products: [] } } } : { data: { offers: [], results: [] } })); } });
+  const go = (s) => findOffers(env, bucketOf(), "u1", s, { now: Date.UTC(2026, 11, 27, 12), fetchFn: async (u, i) => { sent.push(JSON.parse(i.body)); return new Response(JSON.stringify(u.includes("mcp.shop") ? { result: { structuredContent: { products: [] } } } : { data: { offers: [], results: [] } })); } });
   const cat = async (s) => { assert.equal((await go({ kind: "products", query: "lamp", ...s })).error, undefined); return sent.at(-1).params.arguments.catalog; };
   assert.deepEqual((await cat({ currency: "eur", country: "pt", max_price: 80 })), { query: "lamp", context: { address_country: "PT", currency: "EUR" }, filters: { price: { max: 8000 } }, pagination: { limit: 10 } });
   assert.equal((await cat({ max_price: "£80" })).context.currency, "GBP", "its own sign says it"); assert.equal((await cat({ currency: null, country: null, max_price: null })).filters, undefined);

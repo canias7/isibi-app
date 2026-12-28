@@ -12,6 +12,8 @@ const pw = [process.env.PLAYWRIGHT_DIR, "/opt/node22/lib/node_modules"].filter(B
 const skip = pw ? false : "no browser here", wide = { width: 1280, height: 900 }, phone = { width: 390, height: 844, on: false }, small = { width: 320, height: 640, on: false };
 const PLUGS = () => [{ id: "c1", name: "Gmail", tools: [{ name: "send", label: "Send an email", hint: "Sends it", mode: "allow" }, { name: "read", label: "Read email", hint: "", mode: "allow" }, { name: "pay", label: "Pay", hint: "Pays a bill", mode: "ask", always: true }] }];
 const LIMITS = () => ({ ok: true, buys: [], limits: { each: { on: false, amount: "" }, month: { on: true, amount: "200" }, currency: "USD" }, month: { total: "$80.00" }, currencies: ["USD", "EUR"] });
+/** What starts on Ask, put on Allow (2026-12-27). */
+const OPEN = { buy: "allow", book: "allow", delete: "allow" };
 /** The page, open. `team`: what its admin set; `g.fail`: saves are refused. */
 async function open(b, o, { team = null, plugins = [], perms = {} } = {}) {
   const x = await oneSite(b, { dark: false, gloopy: {}, ...o }), { p } = x, g = gloopys(), lim = LIMITS(); p.setDefaultTimeout(15_000); g.plugins = plugins; g.perms = perms;
@@ -52,7 +54,7 @@ each("PL1 all rows show, all closed; an arrow or its name opens only its own des
   if (o.width > 760) { assert.deepEqual(look, ["0px", "0px"], "no boxes"); assert.equal(await n.innerText(), String(await c.locator("li").count())); } else { assert.deepEqual(look, ["1px", "20px"], "cards"); assert.equal(await n.isVisible(), false); }
 });
 
-each("PL2 a group's one choice sets its rows in one save and says Custom while they differ; one that isn't kept goes back", [wide, phone], () => ({ plugins: PLUGS() }), async ({ p, g, card, label, choose, free, on, posts }) => {
+each("PL2 a group's one choice sets its rows in one save and says Custom while they differ; one that isn't kept goes back", [wide, phone], () => ({ plugins: PLUGS(), perms: OPEN }), async ({ p, g, card, label, choose, free, on, posts }) => {
   assert.equal(await label("money"), "Allow"); assert.equal(await label("accounts"), "Custom"); const others = await on("messages");
   await choose("money", "ask"); await free(); assert.equal(await label("money"), "Ask"); assert.deepEqual([...new Set(await on("money"))], ["ask"]); assert.equal(posts().length, 1); assert.deepEqual(posts()[0], { set: Object.fromEntries((await card("money").locator(".gls-perm").evaluateAll((l) => l.map((f) => f.querySelector("input").name))).map((k) => [k, "ask"])) }); assert.deepEqual(await on("messages"), others);
   await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await free(); assert.equal(await label("money"), "Custom");
@@ -66,12 +68,12 @@ each("PL2 a group's one choice sets its rows in one save and says Custom while t
   await choose("plugin:c1", "ask"); await free(); await choose("plugin:c1", "allow"); await free(); assert.deepEqual(posts().at(-1), { plugin: "c1", tools: ["send", "read"], mode: "allow" }); assert.deepEqual(await on("plugin:c1"), ["allow", "allow", "ask"]); assert.equal(await label("plugin:c1"), "Custom");
 });
 
-each("PL3 two choices made one right after the other: the last one stays", [wide], () => ({}), async ({ p, label, choose, free, on, posts }) => {
+each("PL3 two choices made one right after the other: the last one stays", [wide], () => ({ perms: OPEN }), async ({ p, label, choose, free, on, posts }) => {
   let go; const held = new Promise((ok) => { go = ok; }); let n = 0; await p.route(/\/permissions$/, async (r) => { if (r.request().method() === "POST" && !n++) await held; await r.fallback(); });
   await choose("money", "ask"); await choose("money", "deny"); assert.equal(await label("money"), "Never"); go(); await free(); assert.equal(await label("money"), "Never"); assert.deepEqual([...new Set(await on("money"))], ["deny"]); assert.deepEqual(posts().map((q) => q.set.buy), ["ask", "deny"]);
 });
 
-each("PL4 the keyboard: Enter and Space on a row, the menu by its arrows, Escape and Tab; a press beside it closes it", [wide], () => ({}), async ({ p, row, card, label, free, shown, posts }) => {
+each("PL4 the keyboard: Enter and Space on a row, the menu by its arrows, Escape and Tab; a press beside it closes it", [wide], () => ({ perms: OPEN }), async ({ p, row, card, label, free, shown, posts }) => {
   await row("buy").focus(); assert.equal(await row("buy").evaluate((e) => e.tagName + e.type), "BUTTONbutton"); await p.keyboard.press("Enter"); assert.deepEqual(await shown(), ["buy"]); await p.keyboard.press("Space"); assert.deepEqual(await shown(), []);
   const at = () => p.evaluate(() => document.activeElement.innerText.trim()), sb = card("money").locator(".mcx-sb"); assert.equal(await sb.getAttribute("aria-label"), "Money and bookings, all at once: Allow");
   await sb.focus(); await p.keyboard.press("Enter"); assert.equal(await at(), "Allow"); assert.equal(await sb.getAttribute("aria-expanded"), "true"); await p.keyboard.press("Escape"); assert.equal(await p.locator(".mcx-menu").count(), 0); assert.equal(await sb.evaluate((e) => e === document.activeElement), true); assert.equal(await p.isVisible(".gls-page"), true);
@@ -82,7 +84,7 @@ each("PL4 the keyboard: Enter and Space on a row, the menu by its arrows, Escape
   await sb.click(); await card("messages").locator(".mcx-sb").click(); assert.equal(await p.locator(".mcx-menu").count(), 1); await card("messages").locator(".mcx-sb").click(); assert.equal(await p.locator(".mcx-menu").count(), 0);
 });
 
-each("PL5 in a team: what the admin set always shows, and a group's choice leaves alone a row that can't take it", [wide], () => ({ team: { buy: "ask", ...Object.fromEntries(["send", "t_call", "post", "t_meet"].map((k) => [k, "deny"])) }, perms: { buy: "ask", book: "deny", send: "deny", t_call: "deny", post: "deny", t_meet: "deny" } }), async ({ p, card, choose, free, label, posts }) => {
+each("PL5 in a team: what the admin set always shows, and a group's choice leaves alone a row that can't take it", [wide], () => ({ team: { buy: "ask", ...Object.fromEntries(["send", "t_call", "post", "t_meet"].map((k) => [k, "deny"])) }, perms: { buy: "ask", book: "deny", delete: "allow", send: "deny", t_call: "deny", post: "deny", t_meet: "deny" } }), async ({ p, card, choose, free, label, posts }) => {
   assert.equal(await p.locator('li:has([name="buy"])').getByText("Your team’s admin set Ask at least.").isVisible(), true); assert.equal(await p.isDisabled('[name="buy"][value="allow"]'), true);
   await choose("money", "allow"); await free(); assert.deepEqual(posts().at(-1), { set: { book: "allow" } }); assert.equal(await p.isChecked('[name="buy"][value="ask"]'), true); assert.equal(await label("money"), "Custom");
   await card("messages").locator(".mcx-sb").click(); assert.deepEqual(await card("messages").locator(".mcx-menu button").evaluateAll((l) => l.map((e) => [e.innerText.trim(), e.disabled])), [["Allow", true], ["Ask", true], ["Never", false]]);

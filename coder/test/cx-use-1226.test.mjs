@@ -17,7 +17,7 @@ const env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUB
 const PLACE = "0a1b2c3d-1111-8222-8333-444455556666", TEAM = "0a1b2c3d1111";
 const call = (name, args = {}, id = "k" + Math.random().toString(36).slice(2, 8)) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
-const MATE = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null };
+const MATE = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow" } }; // (those start on Ask, and with one there a tool that may change something is checked first)
 const open = []; after(async () => { for (const s of open) await s.stop(); });
 /** An account with the pretend server on its list as "Fake" (`key`: it signs in with one), as it was kept before Coder and the Mates had their
  *  own: on both sides. `mate`: what is changed here is changed for the Mates. (`only`: connected on that side alone.) */

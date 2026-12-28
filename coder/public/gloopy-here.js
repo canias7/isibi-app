@@ -47,8 +47,14 @@
    * A question of a Local Gloopy's as a bubble. `line`: what it asks, as coder.js words it (permLine); `live`: whether it can still be
    * answered; `ans`: the answer it got; `short(folder)`; `err`: why the last answer did not go through.
    */
-  function askHTML(e, { esc, line, live, ans, short, err, see = esc }) {
+  function askHTML(e, { esc, line, live, ans, short, err, see = esc, end = () => '' }) {
     if (e.sure && typeof e.sure === 'object') return sureCard(e, { esc, see, live, err, end: !live && ans ? (ans.choice === 'no' ? 'You said no' : ans.choice === 'yes' ? 'You said yes' : ans.choice === 'clean' ? 'Sent without it' : 'No longer waiting') : live ? '' : 'No longer waiting', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>' });
+    // (An order: the same card a Mate in the cloud shows, gloopy-shop.js. `end`: what became of it.)
+    if (e.tool === 'gloopy' && e.kind === 'step' && e.order && typeof e.order === 'object' && window.MateShop) {
+      const o = e.order, b = (c, label, cls) => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>', c = ans ? ans.choice : '';
+      return window.MateShop.order(o, { site: e.site, why: e.why, rule: e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '',
+        said: (live ? '' : end(o, c === 'no') || (c === 'yes' || c === 'always' ? '' : '<p class="cd-card-until">No longer waiting</p>')) + (live && err ? '<p role="alert">' + esc(err) + '</p>' : ''), btns: live ? b('yes', window.MateShop.payWords(o), 'cd-card-yes') + b('no', 'Cancel', 'cd-card-no') : '' });
+    }
     const hand = e.tool === 'gloopy' && HAND.includes(e.kind), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
     const forIt = (t) => String(t || '').replace(/\bCoder\b/g, 'Mate').replace(/\bthis chat’s folders?\b|\bthis chat's folders?\b/g, 'its own folder');
     const obj = String(line.obj || ''), cmd = e.tool === 'bash' || e.tool === 'powershell', file = String(e.path || '').split(/[\\/]/).filter(Boolean).pop() || '';

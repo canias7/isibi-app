@@ -12,6 +12,10 @@ export const SHOP_MCP = "https://mcp.shop.com/", DUFFEL = "https://api.duffel.co
 export const findersOn = (env) => [...(env && env.SHOP_SEARCH === "on" ? ["products"] : []), ...(env && env.DUFFEL_KEY ? ["flights", ...(env.DUFFEL_STAYS === "on" ? ["hotels"] : [])] : [])];
 const line = (t, n) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const DAY = /^20\d\d-\d\d-\d\d$/, no = (error) => ({ error }), fix = (error) => ({ error, fix: true });
+/** Whether it is a day there is (not 31 February), as YYYY-MM-DD. */
+const realDay = (t) => { const d = DAY.test(t || "") ? new Date(t + "T00:00:00Z") : null; return !!d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t; };
+/** Whether a day is over everywhere. (It is still yesterday west of Greenwich, by up to twelve hours.) */
+const past = (t, now) => t < new Date(now - 12 * 3600e3).toISOString().slice(0, 10);
 /** Letters of a code, however they were written ("usd", " CAD "), or "". */
 const code = (t) => String(t == null ? "" : t).trim().toUpperCase();
 /** How many people, or 0 when it is not 1 to `max`. */
@@ -28,12 +32,13 @@ export async function shopCall(name, args, { fetchFn = fetch, token = "" } = {})
 }
 async function products(s, { fetchFn }) {
   // (What can't be kept to is said, never left out: a search without the owner's most to pay finds what they don't want.)
-  const asked = code(s.currency), country = code(s.country), max = s.max_price ? parseMoney(s.max_price, asked) : null, currency = asked || (max && max.currency) || "";
+  const asked = code(s.currency), country = code(s.country), most = s.max_price == null ? "" : String(s.max_price).trim(), max = most ? parseMoney(most, asked) : null, currency = asked || (max && max.currency) || "";
   if (!line(s.query, 200)) return fix("give query: what to look for");
   if (line(s.query, 201).length > 200) return fix("query is over 200 characters: say it shorter");
   if (currency && !/^[A-Z]{3}$/.test(currency)) return fix("currency is three letters, such as USD");
   if (country && !/^[A-Z]{2}$/.test(country)) return fix("country is two letters, such as US");
-  if (s.max_price && !max) return fix("give max_price as one amount, such as 80, with currency");
+  if (most && !max && !/^0+(?:[.,]0+)?$/.test(most)) return fix("give max_price as one amount, such as 80, with currency");
+  if (most && (!max || max.amount <= 0)) return fix("max_price is 0: give the most to pay, or leave it out when there is no most");
   if (max && max.currency !== currency) return fix("max_price is in " + max.currency + " and currency is " + currency + ": give both in one currency");
   const d = await shopCall("search_catalog", { catalog: { query: line(s.query, 200), context: { ...(country ? { address_country: country } : {}), ...(currency ? { currency } : {}) }, ...(max ? { filters: { price: { max: max.amount } } } : {}), pagination: { limit: 10 } } }, { fetchFn });
   const list = (d.products || []).map((p) => {
@@ -50,10 +55,12 @@ const duffel = async (env, path, data, fetchFn) => {
 const clock = (t) => { const m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(String(t || "")); return m ? m[1].slice(5) + " " + m[2] : ""; };
 const took = (t) => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/.exec(String(t || "")); return m ? (Number(m[1] || 0) * 24 + Number(m[2] || 0)) + " h " + Number(m[3] || 0) + " min" : ""; };
 const rule = (r, w) => (!r ? "" : r.allowed === false ? "No " + w : r.allowed === true ? (Number(r.penalty_amount) > 0 && r.penalty_currency ? w[0].toUpperCase() + w.slice(1) + " for " + moneyText(parseMoney(r.penalty_amount, r.penalty_currency)) : Number(r.penalty_amount) === 0 ? "Free " + w : "") : "");
-async function flights(s, { env, fetchFn }) {
+async function flights(s, { env, fetchFn, now }) {
   const from = code(s.from), to = code(s.to), cabin = String(s.cabin || "economy").trim().toLowerCase().replace(/[\s-]+/g, "_"), n = heads(s.people, 9);
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return fix("give from and to as airport or city codes, such as LIS and JFK");
   if (!DAY.test(s.start || "") || (s.end && !DAY.test(s.end))) return fix("give start (and end for a return) as YYYY-MM-DD");
+  for (const t of [s.start, s.end]) if (t && !realDay(t)) return fix(t + " is not a day in the calendar");
+  if (past(s.start, now)) return fix("start, " + s.start + ", is in the past: give a day from today on");
   if (s.end && s.end < s.start) return fix("end, the day back, is before start");
   if (!["economy", "premium_economy", "business", "first"].includes(cabin)) return fix("cabin is economy, premium_economy, business or first");
   if (!n) return fix("people is a whole number from 1 to 9");
@@ -68,9 +75,11 @@ async function flights(s, { env, fetchFn }) {
   });
   return { list, from: "Duffel", note: "Prices are for " + n + (n === 1 ? " person" : " people") + " in all. Book on the airline's own site: its price there may differ." };
 }
-async function hotels(s, { env, fetchFn }) {
+async function hotels(s, { env, fetchFn, now }) {
   const at = (v) => (v == null || String(v).trim() === "" ? NaN : Number(v)), latitude = at(s.latitude), longitude = at(s.longitude), n = heads(s.people, 8);
   if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return fix("give latitude and longitude: the middle of the area");
+  for (const t of [s.start, s.end]) if (DAY.test(t || "") && !realDay(t)) return fix(t + " is not a day in the calendar");
+  if (DAY.test(s.start || "") && past(s.start, now)) return fix("start (check-in), " + s.start + ", is in the past: give a day from today on");
   if (!DAY.test(s.start || "") || !DAY.test(s.end || "") || s.end <= s.start) return fix("give start (check-in) and end (check-out) as YYYY-MM-DD");
   if (!n) return fix("people is a whole number from 1 to 8: one room is looked for");
   const nights = Math.round((Date.parse(s.end) - Date.parse(s.start)) / 86400e3);
@@ -83,7 +92,7 @@ export async function findOffers(env, bucket, uid, s, { fetchFn = fetch, now = D
   const kind = String((s && s.kind) || "");
   if (!findersOn(env).includes(kind)) return no("no search service for " + (kind || "that") + " is switched on");
   let r;
-  try { r = await { products, flights, hotels }[kind](s, { env, fetchFn }); } catch (e) { return no("the search service didn't answer (" + line(e && e.message, 120) + ")"); }
+  try { r = await { products, flights, hotels }[kind](s, { env, fetchFn, now }); } catch (e) { return no("the search service didn't answer (" + line(e && e.message, 120) + ")"); }
   if (r.error) return r;
   const list = r.list.filter((x) => line(x.name, 1) && siteOf(x.url)).map((x) => ({ ...x, name: line(x.name, 160), at: now, site: siteOf(x.url), facts: (x.facts || []).map((f) => ({ label: line(f.label, 30), value: line(f.value, 120) })).filter((f) => f.label && f.value).slice(0, 8), ...(x.from ? { from: line(x.from, 60) } : {}), ...(x.cancel ? { cancel: line(x.cancel, 160) } : {}) }));
   if (!list.length) return { ok: true, options: [], from: r.from };

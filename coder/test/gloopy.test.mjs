@@ -22,7 +22,9 @@ const say = (content, calls = []) => ({ message: { role: "assistant", content, .
 const isSigninCheck = (req) => String((req && req.messages && req.messages[0] && req.messages[0].content) || "").startsWith("You check a sign-in page");
 const SIGNIN_REAL = { message: { role: "assistant", content: '{"real":"yes","service":"","why":""}' }, usage: { in: 2, out: 1 } };
 const scripted = (steps, signin = SIGNIN_REAL) => { let i = 0; const seen = [], signinChecks = []; return { seen, signinChecks, send: async (req) => { if (isSigninCheck(req)) { signinChecks.push(req); return typeof signin === "function" ? signin(req) : signin; } seen.push(req); return steps[Math.min(i++, steps.length - 1)]; } }; };
-const GLOOPY = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate" };
+// (What starts on Ask since 2026-12-27, on Allow for these turns; a test about Ask says so.)
+const OPEN = { buy: "allow", book: "allow", delete: "allow" };
+const GLOOPY = { permissions: OPEN, system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate" };
 
 // ── GLOOPY'S BRAIN ──────────────────────────────────────────────────────────
 test("GL1 (2026-11-09) Mate's turn is sent with Mate's own instructions and only its tools; Coder's turn is unchanged", async () => {
@@ -1415,10 +1417,10 @@ test("GL36 (2026-11-09) the permissions list: a setting for each kind of action 
   assert.deepEqual(P.PERMISSION_KEYS, ["buy", "transfer", "book", "send", "post", "signup", "delete", "account", "security", "close", "share", "login", "schedule", "wake", "events"]);
   assert.deepEqual(P.MODES, ["ask", "allow", "deny"]);
   assert.equal(P.DEFAULT_MODE, "allow", "the owner's testing default");
-  assert.deepEqual(P.cleanPermissions({ buy: "deny", send: "maybe", nope: "ask" }), { buy: "deny", transfer: "deny", book: "allow", send: "allow", post: "allow", signup: "allow", delete: "allow", account: "allow", security: "ask", close: "ask", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow", ...TOOLS_ALLOWED });
-  assert.equal(P.allAllowed({ transfer: "allow", security: "allow", close: "allow", t_codes: "allow", t_phcontactdel: "allow" }), true); assert.equal(P.allAllowed(null), false, "those start on Ask");
+  assert.deepEqual(P.cleanPermissions({ buy: "deny", send: "maybe", nope: "ask" }), { buy: "deny", transfer: "deny", book: "ask", send: "allow", post: "allow", signup: "allow", delete: "ask", account: "allow", security: "ask", close: "ask", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow", ...TOOLS_ALLOWED });
+  assert.equal(P.allAllowed({ transfer: "allow", ...OPEN, security: "allow", close: "allow", t_codes: "allow", t_phcontactdel: "allow" }), true); assert.equal(P.allAllowed(null), false, "those start on Ask");
   assert.equal(P.allAllowed({ send: "ask" }), false);
-  assert.match(P.permissionLines({ buy: "deny", send: "ask" }), /^- Buy or pay \(orders, checkouts, payments, donations\): never: don't do it, not even another way\. If a task needs it, say so before you start, and do the rest only if the owner still wants it\n- Send money \([^\n]*\): never: [^\n]*Give them the link[^\n]*\n- Book or reserve \(tables, tickets, travel, appointments\): always allowed: go ahead, then say what you did\n- Send messages or emails \(to anyone but you\): ask first\n/);
+  assert.match(P.permissionLines({ buy: "deny", book: "allow", send: "ask" }), /^- Buy or pay \(orders, checkouts, payments, donations\): never: don't do it, not even another way\. If a task needs it, say so before you start, and do the rest only if the owner still wants it\n- Send money \([^\n]*\): never: [^\n]*Give them the link[^\n]*\n- Book or reserve \(tables, tickets, travel, appointments\): always allowed: go ahead, then say what you did\n- Send messages or emails \(to anyone but you\): ask first\n/);
   // What a checked step comes to: the owner's "ask first" rule always asks; then their setting for the step's kind
   // (Deny over an "allow" rule); a step of no kind is as the check said; a handoff stays the owner's.
   const v = (o) => ({ decision: "ask", why: "", kind: "none", rule: "", ...o });
@@ -1430,7 +1432,8 @@ test("GL36 (2026-11-09) the permissions list: a setting for each kind of action 
     // (Since 2026-11-10, the docs: an "Always allow" rule lets a step go only when the check finds no other reason to stop.)
     [v({ kind: "buy", rule: "allow" }), { buy: "ask" }, "ask"],
     [v({ kind: "buy", rule: "allow", decision: "allow" }), { buy: "ask" }, "allow"],
-    [v({ kind: "buy" }), {}, "allow"],
+    [v({ kind: "buy" }), {}, "ask"],
+    [v({ kind: "buy" }), OPEN, "allow"],
     [v({ kind: "send", decision: "allow" }), { send: "ask" }, "ask"],
     [v({ kind: "none", decision: "allow" }), ASK_ALL, "allow"],
     [v({ kind: "none" }), ASK_ALL, "ask"],
@@ -1471,7 +1474,7 @@ test("GL36 (2026-11-09) the permissions list: a setting for each kind of action 
   const { gloopyContext } = await import("../container/gloopy-agent.mjs");
   assert.match(GLOOPY_SYSTEM, /WHAT YOU MAY DO ON YOUR OWN \(YOUR PERMISSIONS, below: the owner's own settings\)/);
   assert.match(GLOOPY_SYSTEM, /Never: don't do it, not even another way; say it is turned off in Mate's settings\./);
-  assert.match(gloopyContext({ memFile: "/m.md", permissions: { send: "ask" } }), /YOUR PERMISSIONS \(the owner's settings for what you may do on your own\):\n- Buy or pay \(orders, checkouts, payments, donations\): always allowed: go ahead, then say what you did\n- Send money [^\n]*: ask first\n- Book or reserve [^\n]*\n- Send messages or emails \(to anyone but you\): ask first/);
+  assert.match(gloopyContext({ memFile: "/m.md", permissions: { send: "ask" } }), /YOUR PERMISSIONS \(the owner's settings for what you may do on your own\):\n- Buy or pay \(orders, checkouts, payments, donations\): ask first\n- Send money [^\n]*: ask first\n- Book or reserve [^\n]*\n- Send messages or emails \(to anyone but you\): ask first/);
 });
 
 test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Mate (for the settings screen), changed one at a time with only ask, allow or deny, sent with each message; a schedule a turn asks to keep is kept only when the settings kept here allow it", async () => {
@@ -1484,19 +1487,19 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
     container: () => ({ fetch: async (req) => { machine.push({ path: new URL(req.url).pathname, body: req.method === "POST" ? await req.json() : null }); return Response.json({ ok: true }); } }) };
   const go = (path, init = {}) => handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + path, { ...init, headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps);
   const g = await (await go("gloopy")).json();
-  assert.equal(g.permissions.buy, "allow");
+  assert.deepEqual([g.permissions.buy, g.permissions.book, g.permissions.delete, g.permissions.send], ["ask", "ask", "ask", "allow"]);
   assert.equal(g.permissionList.length, 19); // (with sending money, phone calls, meetings, passwords, closing an account and schedules, since 2026-12-25; sign-in codes, 2026-12-27)
   assert.deepEqual(g.permissionList[0], { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" });
   const perm = (body) => go("projects/" + GLOOPY_ID + "/permissions", body ? { method: "POST", body: JSON.stringify(body) } : {});
   let r = await (await perm()).json();
-  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["transfer", "security", "close", "t_codes", "t_phcontactdel", "t_outside"]]);
+  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["buy", "transfer", "book", "delete", "security", "close", "t_codes", "t_phcontactdel", "t_outside"]]);
   for (const bad of [{}, { set: {} }, { set: { buy: "sometimes" } }, { set: { fly: "ask" } }]) assert.equal((await perm(bad)).status, 400, JSON.stringify(bad));
   r = await (await perm({ set: { buy: "ask", delete: "deny" } })).json();
   assert.deepEqual([r.permissions.buy, r.permissions.delete, r.permissions.send], ["ask", "deny", "allow"]);
   assert.deepEqual(JSON.parse(bucket.m.get("coder/u1/gloopy/permissions.json")).delete, "deny", "kept");
   // Sent with each message.
   await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: "hi" }) });
-  assert.deepEqual(machine.find((x) => x.path === "/turn").body.permissions, { buy: "ask", transfer: "ask", book: "allow", send: "allow", post: "allow", signup: "allow", delete: "deny", account: "allow", security: "ask", close: "ask", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow", ...TOOLS_ALLOWED });
+  assert.deepEqual(machine.find((x) => x.path === "/turn").body.permissions, { buy: "ask", transfer: "ask", book: "ask", send: "allow", post: "allow", signup: "allow", delete: "deny", account: "allow", security: "ask", close: "ask", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow", ...TOOLS_ALLOWED });
   // What a turn asks to keep, by the settings kept here.
   const now = MON_2130;
   const rep = { name: "News", task: "t", tz: "UTC", every: "day", time: "08:00" }, wake = { name: "Back", task: "t", tz: "UTC", once: now + 3600_000 };
@@ -2090,7 +2093,7 @@ test("GL51 (2026-11-09) Mate's pay tool: at a checkout it asks the owner for a c
   assert.ok(GLOOPY_TOOL_NAMES.includes("pay") && BROWSER_TOOL_NAMES.includes("pay"));
   // (2026-11-13: also a saved card's pick, the order's items and ship-to, and afterwards its result; checked in code.)
   assert.equal(PAY_TOOL.function.parameters.required, undefined);
-  assert.deepEqual(Object.keys(PAY_TOOL.function.parameters.properties), ["number_ref", "expiry_ref", "month_ref", "year_ref", "cvc_ref", "name_ref", "postal_ref", "total", "reason", "card", "items", "ship_to", "result", "note", "currency", "kind", "delivery", "cancellation", "account", "again"]);
+  assert.deepEqual(Object.keys(PAY_TOOL.function.parameters.properties), ["number_ref", "expiry_ref", "month_ref", "year_ref", "cvc_ref", "name_ref", "postal_ref", "total", "reason", "card", "items", "ship_to", "result", "note", "currency", "kind", "delivery", "cancellation", "booked_for", "account", "again"]);
   assert.match(GLOOPY_SYSTEM, /At a checkout the owner asked for, use pay: a card they saved fills in straight from their Vault \(else they give one on a private form\) and it goes into the page; you never see it\. Then check the page and place the order yourself \(that click is checked like any purchase\), and after it, use pay with result\. Never type card numbers yourself\. Type the owner's shipping and billing details from THE OWNER'S CONTACT INFO; when they give you new ones, save them with vault once the task is done and say so\./);
   const run = async (args, extra = {}, els = PAY_ELS) => { const ev = []; const g = scripted([say("", [call("pay", args, "p1")]), say("Waiting for your card.")]); const out = await runCoder({ send: g.send, exec: async () => ({ code: 0, output: "" }), browser: fakeBrowser(els), emit: (e) => ev.push(e) }, { text: "buy the Strider Red", ...GLOOPY, ...extra }); return { out, ev, g, said: (out.messages.find((m) => m.tool_call_id === "p1") || {}).content }; };
   let { out, ev, g, said } = await run(PAY_ARGS);
@@ -2386,7 +2389,7 @@ test("GL54 (2026-11-09) paying, for real (where Chromium is installed): Mate ask
   const message = async (text) => { const r = await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text }) }); assert.equal(r.status, 200, await r.clone().text()); return until(); };
   const events = () => JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/events.json"));
   try {
-    await go("gloopy");
+    await go("gloopy"); await go("projects/" + GLOOPY_ID + "/permissions", { method: "POST", body: JSON.stringify({ set: OPEN }) });
     // 1. Gloopy asks for a card on the private form.
     let st = await message("Buy the Strider Red in size 39 on Runway Shoes");
     let form = events().filter((e) => e.type === "pay").at(-1);
@@ -2875,7 +2878,7 @@ test("GL64 (2026-11-10) the check runs always: a step only the owner may do is t
   assert.equal(decide(v({ decision: "handoff", kind: "account", rule: "allow" }), {}), "handoff", "an Always allow rule never makes a person's own step Mate's");
   for (const k of OWN_STEPS) { assert.equal(decide(v({ kind: k }), {}), "ask", "starts on Ask: " + k); assert.equal(decide(v({ kind: k, decision: "allow" }), {}), "ask"); for (const mode of ["allow", "ask", "deny"]) assert.equal(decide(v({ kind: k, told: true }), { [k]: mode }), mode); }
   assert.equal(decide(v({ decision: "handoff", rule: "deny" }), {}), "deny", "a Never rule is stricter still");
-  assert.equal(decide(v({ kind: "none" }), {}), "allow", "nothing is on Ask: a step the check can't place isn't asked about");
+  assert.equal(decide(v({ kind: "none" }), OPEN), "allow", "nothing is on Ask: a step the check can't place isn't asked about");
   assert.equal(decide(v({ kind: "none" }), { send: "ask" }), "ask", "it may be the kind that asks"); assert.equal(decide(v({ kind: "none" }), { send: "deny" }), "ask");
   assert.equal(decide(v({ kind: "none", decision: "allow" }), {}), "allow");
   // Whatever the check thinks of it, each row does what it says.
@@ -3168,7 +3171,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   const P = await import("../container/gloopy-permissions.mjs");
   assert.equal(P.TESTING, true);
   assert.deepEqual(P.AFTER_TESTING, { buy: "ask", transfer: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["transfer", "security", "close", "t_codes", "t_phcontactdel", "t_outside"], "while testing, everything else is allowed but codes in email, deleting a contact and files outside its folder on your own computer");
+  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["buy", "transfer", "book", "delete", "security", "close", "t_codes", "t_phcontactdel", "t_outside"], "while testing, everything else is allowed but buying, booking, deleting, codes in email, deleting a contact and files outside its folder on your own computer");
   const perms = await (await go("projects/" + GLOOPY_ID + "/permissions")).json();
   assert.deepEqual([perms.testing, perms.default, perms.defaults.send], [true, "allow", "allow"]);
 });
@@ -3770,7 +3773,7 @@ test("GL79 (2026-11-10) the check, after the docs again: it can block a step not
     // Only when I ask: goes when the owner's own words ask for it, asks otherwise; the kind's Ask always asks, and its Never wins.
     [v({ kind: "buy", decision: "allow", rule: "when_asked", asked: true }), ASK_ALL, {}, "ask"],
     [v({ kind: "buy", decision: "allow", rule: "when_asked" }), {}, {}, "ask"],
-    [v({ kind: "buy", decision: "allow", rule: "when_asked", asked: true }), {}, { background: true }, "allow"],
+    [v({ kind: "buy", decision: "allow", rule: "when_asked", asked: true }), OPEN, { background: true }, "allow"],
     [v({ kind: "buy", decision: "allow", rule: "when_asked", asked: true }), { buy: "deny" }, {}, "deny"],
     // Always allow: only when the check found no other reason to stop; never over the kind's Never.
     [v({ kind: "buy", decision: "allow", rule: "allow" }), { buy: "ask" }, {}, "allow"],
@@ -4007,7 +4010,7 @@ test("GL82 (2026-11-10) each run's history says how it went (Grok Bot's run hist
   assert.deepEqual([await last(), meta().run], [["test", "failed", "Its card was not answered within 30 minutes."], null]);
   // Its card closed by a change to the settings.
   await runNow(); await end({ approvalRequest: { id: "ap4", step: STEP_ORDER, site: "shop.example" } });
-  await go("projects/" + GLOOPY_ID + "/permissions", { method: "POST", body: JSON.stringify({ set: { buy: "ask" } }) });
+  await go("projects/" + GLOOPY_ID + "/permissions", { method: "POST", body: JSON.stringify({ set: { buy: "deny" } }) });
   assert.deepEqual(await last(), ["test", "failed", "Its card closed when your settings changed."]);
   // Its computer lost.
   await runNow();
@@ -5409,7 +5412,7 @@ test("GL109 (2026-11-10) the owner: \"all of it\": Mate's helpers get a browser 
     return say("All done.");
   };
   const ev = [];
-  const out = await runCoder({ send, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev.push(e), browser }, { text: "Compare shoe prices for me", ...GLOOPY, permissions: {}, browserRules: [{ text: "Never buy shoes", mode: "deny" }], sites: [], helper: { system: (await import("../container/gloopy-agent.mjs")).HELPER_SYSTEM, tools: [], browserTool: HELPER_BROWSER_TOOL, context: "" } });
+  const out = await runCoder({ send, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev.push(e), browser }, { text: "Compare shoe prices for me", ...GLOOPY, permissions: OPEN, browserRules: [{ text: "Never buy shoes", mode: "deny" }], sites: [], helper: { system: (await import("../container/gloopy-agent.mjs")).HELPER_SYSTEM, tools: [], browserTool: HELPER_BROWSER_TOOL, context: "" } });
   assert.equal(out.status, "done");
   assert.deepEqual(calls.lanes, [[1, "open", "https://shop.example/a"]], "each helper in its own tab; the buy never happened");
   const report = out.messages.find((m) => m.tool_call_id === "h1").content;
@@ -7647,16 +7650,13 @@ test("GL141 (2026-11-13) on the page (owner: \"yes if dots and bot have it do it
     "else if (e.type === 'pay' && e.filled) {",
     "Mate filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ",
     "else if (e.type === 'approval' && e.order && typeof e.order === 'object') {",
-    "'<p class=\"cd-order-row\"><span>Pay with</span><b>' + esc(o.payWith || 'The card in the payment form') + '</b></p>'",
-    "'<p class=\"cd-order-row is-total\"><span>Total</span><b>' + esc(o.total || '') + '</b></p>'",
-    "data-approve=\"deny\" data-card=\"' + esc(e.id) + '\">Cancel</button><button type=\"button\" class=\"cd-card-yes\" data-approve=\"once\" data-card=\"' + esc(e.id) + '\">' + (o.now ? 'Go on at ' + esc(o.now) : 'Pay ' + esc(o.total || '')) + '</button>",
-    "'Paid with ' + esc(done.payWith || o.payWith || 'your card')",
-    "Cancelled. Nothing was charged.",
+    "data-approve=\"once\" data-card=\"' + esc(e.id) + '\">' + SHOP.payWords(o) + '</button><button type=\"button\" class=\"cd-card-no\" data-approve=\"deny\" data-card=\"' + esc(e.id) + '\">Cancel</button>", // (The card itself, since 2026-12-27: mate-buy-card-1227.test.mjs.)
+    "'Paid' + (w ? ' with ' + esc(w) : '')",
     "else if (e.type === 'paid') {",
     "'Paid ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + (e.payWith ? ' with ' + esc(e.payWith) : '')",
   ]) assert.ok(ui.includes(bit), bit);
   assert.ok(/filledLine\(i, e\)/.test(/else if \(e\.type === 'signin'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0]), "the sign-in card says it too");
-  for (const bit of [".cd-filled.is-ok{color:#14532d;background:#ecfdf3}", ".cd-order-row.is-total b{font-size:16px;font-weight:700}", ".cd-receipt.is-ok{", ".cd-vault-tag.is-def{"]) assert.ok(css.includes(bit), bit);
+  for (const bit of [".cd-filled.is-ok{color:#14532d;background:#ecfdf3}", ".cd-receipt.is-ok{", ".cd-vault-tag.is-def{"]) assert.ok(css.includes(bit), bit);
 
   // For real: the page's own Settings code, drawn and clicked in Chromium, with the Worker's answers faked.
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
@@ -7809,16 +7809,14 @@ test("GL142 (2026-11-13) found in the live test of paying with a saved card (own
   assert.equal(kindOf(R)({ id: "s1", tool: "sign_in" }), "sign_in_saved");
   assert.equal(kindOf(R)({ id: "x", tool: "browser" }), "browser");
   assert.equal(kindOf(R)({ id: "x" }), "");
-  // The order card shows what the check said, under Gloopy's reason, in a quieter line.
-  assert.ok(ui.includes("(o.reason ? '<p class=\"cd-secret-why\">' + esc(o.reason) + '</p>' : '') +\n          // What the check said of placing it (live test, 2026-11-13: Gloopy was told it and the card didn't show it).\n          (e.why ? '<p class=\"cd-secret-why cd-order-check\">' + esc(e.why) + '</p>' : '') + orderBits(o) +"));
-  assert.ok(css.includes(".cd-order .cd-order-check{font-size:13px;color:#6a6a6a;margin-top:-2px}"));
+  // (What the check said is on the order card: mate-buy-card-1227.test.mjs BC9.)
   // The receipt is said once: not again under the order card that already shows it. Each order on its own (live test,
   // 2026-11-13: a cancelled order's card hid the next order's own line, and showed that order's "Not paid").
   const helpers = /const orderAfter = [^\n]*\n\s*const orderBefore = [^\n]*/.exec(ui)[0];
   const once = /if \(orderBefore\(i\)\.some\([^\n]*\) return;/.exec(ui)[0];
   const shown = (events, i) => new Function("S", "i", "e", helpers + "\n" + once.replace(/return;$/, "return false;") + " return true;")({ events }, i, events[i]);
   const paidOn = (events, i) => new Function("S", "i", helpers + " return orderAfter(i).find((x) => x.type === 'paid') || null;")({ events }, i);
-  assert.ok(ui.includes("const after = orderAfter(i), done = after.find((x) => x.type === 'paid' && !x.purchase);"), "the order card's own result");
+  assert.ok(ui.includes("const after = orderAfter(i), done = after.find((x) => SHOP.isFor(x, o, e.site));"), "the order card's own result");
   const fill = (t) => ({ type: "pay", site: "shop.example", total: t, filled: true });
   const card = (t) => ({ type: "approval", id: "a" + t, site: "shop.example", order: { total: t } });
   const paidEv = (t, site = "shop.example") => ({ type: "paid", ok: false, site, total: t });
@@ -7944,6 +7942,7 @@ test("GL145 (2026-11-13) found live (test.gofarther.dev): after the owner put \"
   const idle = () => { const m = JSON.parse(bucket.m.get(metaKey)); bucket.m.set(metaKey, JSON.stringify({ ...m, status: "idle", starting: null })); };
   const notes = (t) => (t.messages || []).filter((m) => m.appNote).map((m) => m.content);
   await go("gloopy");
+  await post("permissions", { set: { buy: "allow" } }); bucket.m.delete("coder/u1/gloopy/changed.json"); // (it starts on Ask)
   // Off, then on again, between two messages: Gloopy hears how it is now.
   await post("permissions", { set: { share: "deny" } });
   await post("permissions", { set: { share: "allow", buy: "ask" } });

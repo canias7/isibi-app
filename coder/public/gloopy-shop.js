@@ -37,12 +37,46 @@
     return '<div class="msp msp-wallet"><b>Approve ' + esc(e.total) + ' in ' + esc(e.name) + '</b><p>' + esc(e.reason) + ', from ' + esc(e.site) + '. ' + esc(e.name) + ' asks you on its own page, then gives a card for this order only. Nothing is paid before that.</p>' +
       (live && web(e.url) ? '<div class="msp-btns"><a class="gls-pill is-main" href="' + esc(web(e.url)) + '" target="_blank" rel="noopener noreferrer">Open ' + esc(e.name) + '</a><button type="button" class="gls-pill" data-ms-say="' + esc('I approved it in ' + e.name + '.') + '">I approved it</button><button type="button" class="msp-lnk" data-ms-say="' + esc('I won’t approve it. Don’t buy it.') + '">Don’t buy it</button></div>' : '') + '</div>';
   }
+  // ── THE ORDER CARD (2026-12-27): what is being bought as the shop shows it, waiting for the person's Pay. The photo and the shop's address
+  // open that very thing in their own browser. The address shown is always the page the order is on (`site`), never words of Mate's.
+  const OUT = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+  const num = (t) => { const s = (/\d[\d.,'’\s]*/.exec(String(t || '')) || [''])[0].replace(/[\s'’]|[.,]+$/g, ''), m = /^(.*)[.,](\d{1,2})$/.exec(s); return !s ? NaN : Number(m ? m[1].replace(/\D/g, '') + '.' + m[2] : s.replace(/\D/g, '')); };
+  const known = (t) => (/^(?:not shown|nothing to ship)\.?$/i.test(String(t || '').trim()) ? '' : t);
+  const away = (u, cls, more, inner) => (u ? '<a class="' + cls + '" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer"' + more + '>' + inner + '</a>' : '');
+  /**
+   * `o`: the order. `site`: the page it is on. `why`: what the check said; `rule`: whose setting asks. `said`: what became of it, or when it
+   * expires, and `btns`: its buttons (both already HTML; no buttons once it is answered).
+   */
+  function order(o, { site = '', why = '', rule = '', said = '', btns = '' }) {
+    const l = (Array.isArray(o.items) ? o.items : []).filter((x) => x && x.name).slice(0, 20), one = l.length === 1 ? l[0] : null, many = l.length > 1;
+    const host = String(site).replace(/^www\./i, ''), home = /^[a-z\d](?:[a-z\d.-]*[a-z\d])?(?::\d+)?$/i.test(site) && site.includes('.') ? 'https://' + site + '/' : '', at = (one && web(one.link)) || home;
+    const n = (x) => (Number(x.quantity) > 1 ? Number(x.quantity) : 1), full = (x) => esc(x.name) + (n(x) > 1 ? ' × ' + n(x) : ''), shows = (x) => pic(x.pic) && !gone.has(x.pic), img = (x) => '<img src="' + esc(x.pic) + '" alt="" data-ms-order-pic>';
+    const row = (t, v, cls) => (v ? '<p class="mso-row' + (cls || '') + '"><span>' + t + '</span><b>' + esc(v) + '</b></p>' : '');
+    // (One thing: its total is on the button. Said on a row too when delivery or tax is in it, and once the button is gone.)
+    const p = one ? num(one.price) : NaN, sum = num(o.total), more = one && one.price && sum !== p && Math.abs(sum - p * n(one)) > 0.004;
+    const photo = one && shows(one) ? (at ? away(at, 'mso-pic', ' aria-label="' + esc(one.name) + ', on ' + esc(host) + '"', img(one)) : '<span class="mso-pic">' + img(one) + '</span>') : '';
+    const book = o.kind === 'book', until = book && /^(?:free (?:cancell?ation|cancell?ing|to cancel)|cancel(?:lation)?(?: is)?(?: for)? free)(?: until| till| up to| before)+ (.+?)\.?$/i.exec(String(o.cancel || '').trim());
+    const thumbs = many && l.some(shows);
+    return '<div class="cd-secret cd-order mso" role="group" aria-label="Your order' + (host ? ' from ' + esc(host) : '') + '">' + photo + '<div class="mso-in">' +
+      '<b class="cd-secret-t">' + (one ? full(one) : esc(o.reason || 'Your order')) + '</b>' + (at ? away(at, 'mso-at', '', '<span>' + esc(host) + '</span>' + OUT) : host ? '<span class="mso-at">' + esc(host) + '</span>' : '') +
+      (many ? '<ul class="mso-items">' + l.map((x) => '<li>' + (thumbs ? '<span class="mso-th">' + (shows(x) ? img(x) : BAG) + '</span>' : '') + '<span class="mso-n">' + (away(web(x.link), 'mso-l', '', full(x)) || full(x)) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') +
+      row(book ? 'When' : 'Arrives', known(o.delivery)) + row('Name', o.under) + row('Ship to', known(o.shipTo)) + row('Pay with', o.payWith) + (until ? row('Cancel free until', until[1]) : row('Cancellation', known(o.cancel))) + row('Was', o.was) + row('Now', o.now) +
+      (more ? row('Price', one.price) : '') + (many || more || o.now ? row('Total', o.total, ' is-total') : book ? row('Price', isFree(o) ? 'Free' : o.total) : !btns ? row('Total', o.total, ' is-total') : '') +
+      (why ? '<p class="mso-why">' + esc(why) + '</p>' : '') + (rule ? '<p class="mso-why">' + esc(rule) + '</p>' : '') + said + (btns ? '<div class="cd-secret-btns">' + btns + '</div>' : '') + '</div></div>';
+  }
+  /** What its Pay button says: at a new price, going on is all that is asked. */
+  const isFree = (o) => !o.total || num(o.total) === 0;
+  const payWords = (o) => esc(o.now ? 'Go on at ' + o.now : o.kind === 'book' ? (isFree(o) ? 'Book it' : 'Book for ' + o.total) : 'Pay ' + (o.total || ''));
+  /** Whether a purchase's receipt is of this order: the card says how it was paid, too. */
+  const isFor = (paid, o, site) => paid.type === 'paid' && (!paid.purchase || (!o.now && paid.site === String(site).replace(/^www\./i, '') && paid.what === o.reason));
   /** One of its events in the chat, or null when it isn't one. */
   function html(e, i, S) { return e.type === 'options' ? options(e, i, S) : e.type === 'wallet' ? wallet(e, i, S) : e.type === 'paid' && e.what ? receipt(e) : null; }
   /** What the person wrote, without the choice's own number. */
   const words = (t) => String(t || '').replace(/ \(option o[a-z0-9]{8}\)$/, '');
   function wire(root, { S, send, draw }) {
     root.querySelectorAll('[data-ms-pic]').forEach((n) => { n.onerror = () => { gone.add(n.getAttribute('src')); const b = n.parentNode; if (b) b.innerHTML = BAG; }; });
+    // (An order's photo that didn't come is taken away: the card starts at the name; in a list, a plain sign.)
+    root.querySelectorAll('[data-ms-order-pic]').forEach((n) => { n.onerror = () => { gone.add(n.getAttribute('src')); const b = n.parentNode; if (b && b.classList.contains('mso-pic')) b.remove(); else if (b) b.innerHTML = BAG; }; });
     root.querySelectorAll('[data-ms-side]').forEach((b) => { b.onclick = () => { const id = b.dataset.msSide; if (!side.delete(id)) side.add(id); draw(); const n = [...root.querySelectorAll('[data-ms-side]')].find((x) => x.dataset.msSide === id); if (n) n.focus(); }; });
     root.querySelectorAll('[data-ms-pick]').forEach((b) => { b.onclick = () => {
       const e = S.events.find((x) => x.type === 'options' && x.id === b.dataset.msPick), x = e && e.items.find((y) => y.id === b.dataset.msId); if (!x || chosen.get(e.id) === x.id) return;
@@ -133,5 +167,5 @@
     const n = document.createElement('div'), nm = { link: 'Link', shop: 'Shop Pay' }[k]; n.className = 'msp-toast'; n.setAttribute('role', 'status'); n.textContent = nm ? nm + ' is connected. Mate can use it for your orders.' : 'The payment account wasn’t connected. Try again from Mate’s settings, Vault, Cards.'; document.body.append(n); setTimeout(() => n.remove(), 8000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', back); else back();
-  window.MateShop = { html, words, wire, purchases, wallets, limits, told };
+  window.MateShop = { html, order, payWords, isFor, isFree, words, wire, purchases, wallets, limits, told };
 })();

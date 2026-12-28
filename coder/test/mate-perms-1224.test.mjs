@@ -46,7 +46,7 @@ test("MP1 every tool that does something is on the list, once: by its own choice
   // A choice made on a row before it was split holds on both; one made since holds by itself.
   const was = cleanPermissions({ t_read: "deny", t_write: "ask", t_bash: "ask", t_browser: "deny", t_files: "ask", schedule: "ask" });
   assert.deepEqual(["t_find", "t_edit", "t_bg", "t_upload", "t_download", "t_getfiles", "t_resched", "t_ask"].map((k) => was[k]), ["deny", "ask", "ask", "deny", "deny", "ask", "ask", "allow"]); assert.equal(cleanPermissions({ t_read: "deny", t_find: "allow" }).t_find, "allow");
-  assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["transfer", "security", "close", "t_codes", "t_phcontactdel", "t_outside"], "every other row starts on Always allow, but codes in email, deleting a contact and the rest of the person's own computer");
+  assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["buy", "transfer", "book", "delete", "security", "close", "t_codes", "t_phcontactdel", "t_outside"], "every other row starts on Always allow, but buying, booking, deleting, codes in email, deleting a contact and the rest of the person's own computer");
   // The order the page shows them in: what is used most first.
   assert.deepEqual(TOOL_PERMISSIONS.filter((t) => !t.first).slice(0, 8).map((t) => t.label), ["Browser", "Upload files to sites", "Download files", "Show results to choose from", "Search shops and travel services", "Web search", "Read web pages", "Watch for changes"]);
   assert.deepEqual(ALL_KEYS, [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.key)); assert.equal(PERMISSION_KEYS.some((k) => k.startsWith("t_")), false, "the check's own kinds stay as they were");
@@ -111,7 +111,7 @@ test("MP10 changing a password and closing an account: on Ask until the owner ch
   };
   const click = call("browser", { action: "click", ref: "e9" }, "x1");
   for (const kind of ["security", "close"]) for (const background of [false, true]) { const t = await go(click, { background }, { decision: "allow", kind, why: "It does that." }); assert.equal(t.acted.length, 0, kind); assert.ok(t.out.approvalRequest); assert.ok(t.events.find((e) => e.type === "approval").warn, kind); }
-  assert.equal((await go(click)).acted.length, 1, "no question for a step of no kind");
+  assert.equal((await go(click, { permissions: { buy: "allow", book: "allow", delete: "allow" } })).acted.length, 1, "no question for a step of no kind"); assert.ok((await go(click)).out.approvalRequest, "while Buy, Book or Delete is on Ask, it may be that one");
   const change = call("sign_in", { new_password_ref: "e2", confirm_ref: "e3", current_password_ref: "e1", username: "ana@x.y", reason: "change it" }, "x1");
   let t = await go(change); assert.deepEqual([t.made.length, t.made[0].currentRef, t.made[0].passRef, t.made[0].confirmRef], [1, "e1", "e2", "e3"]); assert.match(t.reply, /Nothing is changed yet: press the form's button yourself/); assert.equal(t.out.approvalRequest, undefined, "the card is for the button");
   t = await go(change, { permissions: { security: "deny" } }); assert.equal(t.made.length, 0); assert.match(t.reply, /Change passwords and security: Never/);
@@ -163,11 +163,11 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     await g.route(p); await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]'); await p.waitForSelector("#gfGloopyApp.gls #cdForm");
     assert.deepEqual(await p.$$eval(".gls-nv button", (l) => l.map((b) => b.textContent)), ["Schedule", "Plugins", "Permissions"]);
     await p.click("#glsPerm"); await p.waitForSelector(".gls-perm"); assert.equal(await p.locator(".gls-perm").count(), ALL_KEYS.length); assert.match(p.url(), /\/permissions$/); assert.equal(await p.locator(".cd-set-nav").count(), 0, "not inside Coder's Settings"); assert.equal(await p.isVisible("#glsPerm"), true, "the sidebar stays"); assert.deepEqual(await p.$$eval("#gfGloopyApp h1", (l) => l.filter((h) => h.getClientRects().length && getComputedStyle(h).visibility === "visible").map((h) => h.textContent)), ["Permissions"]);
-    assert.equal(await p.locator('.gls-perm input[value="allow"]:checked').count(), ALL_KEYS.length - 6); assert.equal(await p.isChecked('[name="t_outside"][value="ask"]'), true); assert.deepEqual(await p.$$eval('.gls-perm input[value="ask"]:checked', (l) => l.map((i) => i.name)), ["transfer", "t_codes", "security", "close", "t_outside", "t_phcontactdel"]); assert.doesNotMatch(await p.innerText(".gls-page"), /Manual|Plan\b|Auto\b/);
+    assert.equal(await p.locator('.gls-perm input[value="allow"]:checked').count(), ALL_KEYS.length - 9); assert.equal(await p.isChecked('[name="t_outside"][value="ask"]'), true); assert.deepEqual(await p.$$eval('.gls-perm input[value="ask"]:checked', (l) => l.map((i) => i.name)), ["buy", "transfer", "book", "delete", "t_codes", "security", "close", "t_outside", "t_phcontactdel"]); assert.doesNotMatch(await p.innerText(".gls-page"), /Manual|Plan\b|Auto\b/);
     await p.click('.gls-perm label:has([name="t_bash"][value="ask"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="t_bash"][value="ask"]'); return i.checked && !i.closest("fieldset").disabled; });
     assert.deepEqual(g.posts.at(-1)[2], { set: { t_bash: "ask" } }); assert.equal(g.perms.t_bash, "ask");
     g.answer = (m, path) => (m === "POST" && path.endsWith("/permissions") ? { status: 500, body: { error: "Not now." } } : null);
-    await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await p.waitForFunction(() => document.querySelector('[name="buy"][value="allow"]').checked && !document.querySelector(".gls-page .gls-err").hidden); assert.equal(await p.innerText(".gls-page .gls-err"), "Not now.");
+    await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await p.waitForFunction(() => document.querySelector('[name="buy"][value="ask"]').checked && !document.querySelector(".gls-page .gls-err").hidden); assert.equal(await p.innerText(".gls-page .gls-err"), "Not now.");
     // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
     const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.closest(".gfp-card").querySelectorAll(".gls-perm").length]));
     const H = await heads(); assert.deepEqual(H.map((h) => h[0]), ["Money and bookings", "Spending limits", "Messages and posts", "Your accounts", "Web and browser", "Files", "Schedules", "Computer", "Pictures, videos and pages", "In the chat", "Helpers and other Mates", "Your phone", "Plugins"], "a card for each subject, no Other"); assert.equal(H.reduce((n, h) => n + h[1], 0), ALL_KEYS.length);
@@ -188,13 +188,14 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+// (Buy or pay is on Always allow here unless a test says: on Ask, where it starts, a step the check can't place may be that one, and asks.)
 test("MP12 the check gives no answer: asked once more; then the button's, page's and form's own words say whether a row on Ask or Never is meant (a card, or not done), and any other step goes ahead with no question", async () => {
   const run = async (el, { answers = [], permissions = {}, page = {}, extra = {} } = {}) => {
     const acted = [], events = []; let i = 0, asked = 0;
     const steps = [say("", [call("browser", { action: "click", ref: "e1" }, "k1")]), say("ok")];
     const hub = { act: async (a) => { acted.push(a); return { text: "Did it" }; }, describe: async () => ({ element: { role: "button", tag: "button", form: true, ...el }, url: "https://shop.example/x", host: "shop.example", frameHost: "shop.example", title: "Shop", ...page }) };
     const out = await runCoder({ send: async (q) => { if ((q.tools || []).length) return steps[Math.min(i++, 1)]; const a = answers[asked++]; if (!a) throw new Error("HTTP 503"); return say(a); }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), browser: hub },
-      { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions, ...extra });
+      { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow", ...permissions }, ...extra });
     return { did: acted.length, asked, card: events.find((e) => e.type === "approval"), reply: String((out.messages.find((m) => m.tool_call_id === "k1") || {}).content) };
   };
   let t = await run({ name: "Next" }); assert.deepEqual([t.did, t.asked, t.card], [1, 2, undefined], "tried twice, then done with no question");
