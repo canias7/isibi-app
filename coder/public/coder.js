@@ -6931,7 +6931,10 @@
         const live = cardOpen(i, e);
         const now = new Date(), thisMonth = now.getFullYear() * 12 + now.getMonth();
         const saved = (S.cards || []).filter((c) => Number(c.year) * 12 + Number(c.month) - 1 >= thisMonth);
-        const first = saved.find((c) => c.id === e.use) || saved.find((c) => c.default) || saved[0];
+        // (The card it was asked to use is never swapped for another one: not known here, as one added on another device, the list is read
+        // again, and "Another card" is chosen until then. 2026-12-28.)
+        const first = e.use ? saved.find((c) => c.id === e.use) : saved.find((c) => c.default) || saved[0];
+        if (live && e.use && !first) cardsAgain(e.id);
         // A card the owner wants to type (Gloopy's card "new", 2026-11-13): "Another card" is chosen to start with.
         const use = S.payUse && S.payUse.id === e.id ? S.payUse.use : e.another ? '' : (first ? first.id : '');
         const usedCard = saved.find((c) => c.id === use);
@@ -11224,6 +11227,12 @@
   /** What of the background list shows: the page is drawn again only when this changed, or every 20 seconds (their times). */
   const bgKey = () => JSON.stringify([bgList().map((b) => [b.id, b.desc, b.command, b.helper, b.agentId, b.model, b.ended]), (S.bgFinished || []).map((b) => b.id), S.bgUntold, lateCards().map((e) => e.pid)]);
   let bgDrawn = 0;
+  /** The Vault's cards read again, once for a card in the chat that names one this page doesn't know. */
+  async function cardsAgain(id) {
+    if (S.cardsFor === id || !S.project || S.project.here) return;
+    S.cardsFor = id; const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/cards');
+    if (r.status === 200 && r.data && Array.isArray(r.data.cards)) { S.cards = r.data.cards; draw(); }
+  }
   // (Now, not at the next look: back at the page, or back from a group to the Mate's chat under it, whose card had come up to 20 seconds late. 2026-12-28.)
   const lookNow = () => { if (idleLook() && S.project && !S.running && !bgBusy() && S.bgWatch) { stopBgWatch(); bgTick(); } };
   document.addEventListener('visibilitychange', lookNow);

@@ -94,3 +94,27 @@ test("FN7 a job just given to Coder is looked up at once, also while older ones 
     await p.waitForFunction(() => document.querySelectorAll(".gls-coder .is-done").length === 2, null, { timeout: 4000 }); assert.ok(asked.at(-1).includes("chat-bbbb0002"));
   } finally { await x.end(); }
 });
+
+test("FN8 a card form with plain Month and Year lists is filled in; a birthday's lists are none; an empty postal code is told", { skip, timeout: 60_000 }, async () => {
+  const list = (n, l) => "<label>" + n[0] + "<select name=" + n[1] + ">" + l.map((x) => "<option>" + x + "</option>").join("") + "</select></label>", months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")), years = ["2026", "2027", "2028", "2029", "2030"];
+  const S = createServer((q, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end("<title>Pay</title><form><label>Card number <input name=cc autocomplete=cc-number></label>" + list(["Month", "mm"], months) + list(["Year", "yy"], years) + "<label>ZIP code <input name=zip></label>" + list(["Birth month", "bm"], months) + "</form><form>" + list(["Month", "m2"], months) + "</form>"); });
+  await new Promise((d) => S.listen(0, "127.0.0.1", d)); const hub = makeBrowserHub({ dir: join(await mkdtemp(join(tmpdir(), "fn-")), "browser") }), host = "127.0.0.1:" + S.address().port;
+  try {
+    const a = await hub.act({ action: "open", url: "http://" + host + "/" }), refs = (re) => [...a.text.matchAll(new RegExp(re + "[^\\n]*?\\[ref=([a-z0-9]+)\\]", "g"))].map((m) => m[1]), kind = async (ref) => (await hub.describe(ref)).element.card;
+    const [m, m2] = refs('combobox "Month"'), [y] = refs('combobox "Year"'), [bm] = refs('combobox "Birth month"'), [zip] = refs('textbox "ZIP code"'), [n] = refs('textbox "Card number"');
+    assert.deepEqual([await kind(m), await kind(y), await kind(bm), await kind(m2)], ["month", "year", "", ""]);
+    const card = { number: "4242424242424242", month: 7, year: 2029, cvc: "", name: "" }, r = await hub.fillCard({ site: host, card, numberRef: n, monthRef: m, yearRef: y, postalRef: zip }); assert.deepEqual([r.filled, r.empty], [["number", "month", "year"], ["postal"]]);
+    assert.match((await hub.act({ action: "look" })).text, /option "2029" \[selected\]/); assert.equal((await hub.fillCard({ site: host, card: { ...card, postal: "10001" }, numberRef: n, monthRef: m, yearRef: y, postalRef: zip })).empty, undefined);
+  } finally { await hub.close?.(); S.close(); S.closeAllConnections?.(); }
+});
+
+test("FN9 the card a Mate was asked to use is the one chosen on the form, also when it was added on another device; never the default instead", { skip, timeout: 60_000 }, async () => {
+  const x = await matePage(await browser(), {}), { p, r } = x, add = async (b) => (await r.json("projects/gloopy-main/cards", { method: "POST", body: { add: b } })).cards.at(-1), G = "#gfGloopyApp ";
+  try {
+    await add({ number: "4242424242424242", expiry: "12/29", name: "Test Person", cvc: "123", default: true }); await p.reload(); await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]').catch(() => {}); await p.waitForFunction(() => (window.GloopyView._state.cards || []).length === 1);
+    await add({ number: "4000056655665556", expiry: "10/28", name: "Test Person", nickname: "Spare" }); const id = (await r.json("projects/gloopy-main/cards")).cards.find((c) => c.nickname === "Spare").id;
+    const pay = (use) => ({ type: "pay", kind: undefined, card: undefined, sure: undefined, step: undefined, site: "shop.example", total: "$12.50", reason: "A strap", fields: ["number", "exp", "cvc"], brief: true, use });
+    await waits(x, "post", { over: pay(id) }); await p.waitForFunction(() => { const c = document.querySelector('#gfGloopyApp [name="cdPayUse"]:checked'); return c && /Spare/.test(c.closest("label").innerText); }, null, { timeout: 5000 }); assert.ok(await p.isVisible(G + "#cdPayCvc"), "its code is asked for");
+    await waits(x, "post", { over: { ...pay("cgone000000"), id: "se2" } }); { const k = "coder/u1/gloopy-main/meta.json"; await r.bucket.put(k, JSON.stringify({ ...r.bucket.read(k), turn: 5, saved: 5, pending: { id: "se2", kind: "pay" } })); await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); } await p.waitForFunction(() => { const c = document.querySelector('#gfGloopyApp [name="cdPayUse"]:checked'); return c && c.value === ""; }, null, { timeout: 5000 });
+  } finally { await x.end(); }
+});
