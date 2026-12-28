@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: no daily limit for the owner's account (not live yet)
+
+Chats that run on a person's own computer have a limit of 1,500 AI calls a day, so nobody can run up a huge bill. It is off for the owner's account and stays for everyone else. The calls are still counted.
+
 ## 2026-12-28: every Mate can make another Mate (not live yet)
 
 Only the first Mate could make another one when asked; that limit came with the first build and nobody had chosen it. Now any Mate does it when you ask, up to 50 Mates in all, never two with one name.
