@@ -134,3 +134,10 @@ test("one of several Remove buttons in a cart: the card and the check are told w
     assert.match(got, /THE ROW OR BOX IT IS IN SAYS [^\n]*\$4\.98/);
   }, { "/cart": cart });
 });
+
+test("the payment button of an order written down: the check knows the owner gets the card first, and the app's own words are no page's order", async () => {
+  const ask = async (o) => { let got = ""; await gloopyCheck({ send: async (a) => { got = a.messages[1].content; return { message: { content: '{"kind":"buy","decision":"ask"}' } }; }, step: "Click the button “Pay now $105.42”", about: { title: "Checkout", url: "https://shop.example/c", sends: true, element: { tag: "button", name: "Pay now $105.42", form: true } }, convo, readIn: convo, perms: { buy: "ask" }, cardFirst: true, ...o }); return got; };
+  const convo = [{ role: "user", content: "take it to the order card, I'll decide there" }, { role: "assistant", tool_calls: [{ id: "p", function: { name: "pay" } }] }, { role: "tool", tool_call_id: "p", content: "written down. Now press the page's last button" }];
+  const got = await ask({}); assert.match(got, /only their own Pay there presses this button/); assert.doesNotMatch(got, /press the page's last button/);
+  for (const o of [{ perms: { buy: "allow" } }, { cardFirst: false }, { rules: [{ text: "buy at shop.example", mode: "allow" }] }]) assert.doesNotMatch(await ask(o), /only their own Pay/, JSON.stringify(o));
+});

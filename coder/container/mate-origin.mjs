@@ -25,6 +25,8 @@ export function readTexts(convo, { helper = false } = {}) {
   for (const m of list) for (const t of (m && m.tool_calls) || []) if (t && t.id && t.function) names.set(t.id, String(t.function.name || ""));
   for (let i = list.length - 1; i >= 0 && out.length < LOOK_BACK; i--) {
     const m = list[i]; if (!m) continue; const t = textOf(m.content); if (!t) continue;
+    // (What the app's own order tool answers is the app's word, not something read: "press the page's last button" looked like a page's order. Live, 2026-12-28.)
+    if (m.role === "tool" && names.get(m.tool_call_id) === "pay") continue;
     if (m.role === "tool") out.push({ from: names.get(m.tool_call_id) || "a tool", text: t.slice(0, TEXT_MAX) });
     else if (m.role === "user") {
       if (helper) { out.push({ from: "the task Mate gave this helper", text: t.slice(0, TEXT_MAX) }); continue; }

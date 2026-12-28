@@ -10394,7 +10394,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (denied.has(step.slice(0, 300))) { if (buying && lastButton(about.element && about.element.name)) orderOff(c, reply, "not done: " + ORDER_NO); else no(noAgain(step)); continue; }
           // (An OK is for the words it was given to: a site's tool whose input is cut short in them is asked about again.)
           const g = about.siteTool && step.includes("…") ? -1 : granted.indexOf(step);
-          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, ...(!asHelper && (about.siteTool || about.sends || act.action === "upload") ? { readIn: convo } : {}), rules: browserRules, background, contacts: contactLines, perms, card: cardOf(where.site) });
+          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, ...(!asHelper && (about.siteTool || about.sends || act.action === "upload") ? { readIn: convo } : {}), rules: browserRules, background, contacts: contactLines, perms, card: cardOf(where.site), cardFirst: !asHelper && !(siteOn && siteOn.mode === "allow") });
           if (v.usage) usage.push(v.usage);
           if (g < 0 && v.decision === "block") emit({ type: "note", warn: true, stopped: true, text: stoppedWords(v, step) });
           // (Nor does a site's own tool get an easier row than its name says: never by what the site says of it.)
