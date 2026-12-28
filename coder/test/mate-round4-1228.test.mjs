@@ -172,3 +172,12 @@ test("a page another chat changed: told before any card, then one card, and the 
   const two = await turn(b, "u1", A, [call("page", pub, "x3")], { files, permissions: ASK, messages: convo, text: "Allowed: Publish the page", granted: [grant.tool.grant] });
   assert.equal(two.card, undefined, "no second card"); assert.equal(two.pages.length, 1, two.told("x3")); assert.equal(two.pages[0].version, 2);
 });
+
+test("a comment that wasn't sent to the Mate: said at once, no card first; one that was sent asks once", async () => {
+  const { turn, mate, call, fakeBucket, ALLOW } = await import("./fixtures/mate-pages.mjs"), b = fakeBucket(), A = mate(b, "u1", "gloopy-chat-aaaaaaaaaaaa", "Ann"), ASK = { ...ALLOW, t_page: "ask" };
+  const id = (await turn(b, "u1", A, [call("page", { file_path: "a.html" })], { files: { "a.html": "<title>Bake sale</title><h1>One</h1>" } })).pages[0].id, K = "coder/u1/artifacts/comments/" + id + ".json", th = { id: "cabcd1234", anchor: null, by: { uid: "u1", name: "me" }, at: 1, text: "Nuts?", resolved: false, replies: [] };
+  b.set(K, { threads: [th] }); let t = await turn(b, "u1", A, [call("page_comments", { action: "reply", url: id, thread: th.id, text: "No nuts" })], { permissions: ASK });
+  assert.equal(t.card, undefined); assert.match(t.told(), /was NOT sent to Ann[\s\S]*Nothing was posted/);
+  b.set(K, { threads: [{ ...th, sent: 5 }] }); t = await turn(b, "u1", A, [call("page_comments", { action: "reply", url: id, thread: th.id, text: "No nuts" })], { permissions: ASK });
+  assert.ok(t.card, t.told()); assert.equal(b.json(K).threads[0].replies.length, 0);
+});

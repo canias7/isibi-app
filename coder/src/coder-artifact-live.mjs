@@ -405,6 +405,8 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
   if ((op === "reply" || op === "resolve") && !t.sent) return { ok: true, text: "Thread " + t.id + " on the page “" + page.title + "” was NOT sent to " + me + ", so " + me + " cannot " + (op === "reply" ? "reply in" : op) + " it. Nothing was posted. Ask the owner to press Send to " + me + " on that thread, or to " + (op === "resolve" ? "resolve it" : "answer it") + " on the page." };
   if (op === "resolve" && t.resolved) return { ok: true, text: "Thread " + t.id + " is already resolved; it stays resolved. Answer new comments there with a reply." };
   if (op === "reply" && body.acknowledge_duplicate !== true && t.replies.some((r) => r.by && r.by.coder && Number(r.at) >= Number(t.sent))) return { error: "error: " + me + " already replied in thread " + t.id + " after it was last sent to " + me + ", so this reply was refused as a likely duplicate. Pass acknowledge_duplicate: true only for a follow-up that adds something new." };
+  // (A look before a Mate's card, 2026-12-28: whether it could be done at all; nothing is changed.)
+  if (body.look === true) return { ok: true, ready: true };
   // (2026-12-01; Claude Code's artifacts page, "When Claude Code asks before publishing": "You shared the artifact publicly |
   // Asks at least once per conversation before changing it, and before each reply to a comment on it". The job asks the owner
   // on its permission card, then sends the reply again with approved: true.)

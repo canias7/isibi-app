@@ -65,6 +65,13 @@ export async function artifactCommentsCall(c, h) {
   let rowYes = false;
   /** What a Mate's card says: the page by its name and the words that go, not the thread's id (pageCard). */
   const named = async (open = false) => { if (!h.pageNames) return {}; let g = null; try { g = await deps.envApi({ action: "artifact", op: "get", ...(pageRefOf(args.url) || {}) }); } catch { /* by no name */ } return { page: { act: args.action, title: (g && g.title) || "", open: open || !!(g && g.public === true), text: sent.text || "" } }; };
+  const sayNot = (t) => done(0, String(t), { label: "Left a comment that wasn’t sent to it" });
+  // (Asked about only when it could be done: a yes was followed by "it wasn't sent to me". 2026-12-28.)
+  if (c.rowAsk === true && h.pageNames && ["reply", "resolve", "reopen"].includes(args.action)) {
+    let l; try { l = (await deps.envApi({ ...sent, look: true })) || {}; } catch { l = { error: "error: Coder's server could not be reached" }; }
+    if (!l.ok) return done(1, String(l.error || "error: the comments could not be reached"));
+    if (l.ready !== true && l.text) return /Nothing was posted\./.test(l.text) ? sayNot(l.text) : done(0, String(l.text));
+  }
   if (c.rowAsk === true && ["reply", "resolve", "reopen"].includes(args.action) && typeof h.askOwner === "function") {
     const cd = { tool: "artifact", hookTool: ARTIFACT_COMMENTS_CC, id: c.id, what: { reply: "Reply in comment thread ", resolve: "Resolve comment thread ", reopen: "Reopen comment thread " }[args.action] + args.thread + " on the page " + String(args.url || "").slice(0, 80), why: "Your Permissions page says to ask before Coder uses Page comments.", ...(await named()) };
     const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
@@ -92,5 +99,6 @@ export async function artifactCommentsCall(c, h) {
   if (!r.ok) return done(1, String(r.error || "error: the comments could not be reached"));
   // (A thread not sent to it: nothing was posted, and the row said "Replied to a comment". 2026-12-28.)
   const not = (args.action === "reply" || args.action === "resolve") && /Nothing was posted\./.test(String(r.text || ""));
-  return done(0, String(r.text || ""), { label: not ? "Left a comment that wasn’t sent to it" : { reopen: "Opened a comment again", read: "Read a comment", watch: args.url ? "Watching the page" : "Looked at the pages it watches", unwatch: "Stopped watching the page", reply: "Replied to a comment", resolve: "Resolved a comment", list: "Read comments" }[args.action] || "Page comments" });
+  if (not) return sayNot(r.text);
+  return done(0, String(r.text || ""), { label: { reopen: "Opened a comment again", read: "Read a comment", watch: args.url ? "Watching the page" : "Looked at the pages it watches", unwatch: "Stopped watching the page", reply: "Replied to a comment", resolve: "Resolved a comment", list: "Read comments" }[args.action] || "Page comments" });
 }
