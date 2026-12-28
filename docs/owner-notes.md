@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: six safety rules for Mates (not live yet)
+
+- Deleting something that can't come back asks every time, even on Allow. What goes to a trash follows "Delete or cancel".
+- A program from a site that isn't known asks first, with its name and the site. Ordinary packages don't ask. In Coder's Auto mode this is a card now, not a block.
+- A new permission, "Send money" (Zelle, Venmo, bank transfers, crypto), under "Buy or pay". It starts on Ask.
+- Before a file leaves, it is looked through for passwords, keys, card and bank numbers. If there are any, a card asks: Send without it, Send all or Cancel. Pictures can't be read.
+- Card numbers, IBANs, security codes and PINs are never kept in memory.
+- When an email, a page or a file tells a Mate to do something the person didn't ask for, it is stopped even with everything on Allow, and the chat says so.
+- Still to do: try each one live with Grok.
+
 ## 2026-12-28: the new order card for Mates (not live yet)
 
 - When a Mate is about to buy something, the card shows the product's photo, its name, the shop's real address, when it arrives, where it ships and how it is paid, with Pay above Cancel. Pressing the photo or the address opens that product. Several items show as a list with a total.
