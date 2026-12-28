@@ -147,7 +147,7 @@ test("PD5 if_version: reads show versions; a pinned write fails on a stale versi
   r = await db({ dbOp: "list", collection: "tasks", query: { limit: 10 } });
   assert.equal(JSON.parse(r.text).docs[0].version, 2);
   r = await db({ dbOp: "batch", writes: [{ op: "set", collection: "tasks", doc: "b", data: {} }, { op: "delete", collection: "tasks", doc: "a", if_version: 1 }] });
-  assert.match(r.error, /write 2: .*version 2.*nothing was written/);
+  assert.match(r.error, /write 2: .*version 2.*[Nn]othing was written(?!.*nothing was written)/);
   assert.equal((await db({ dbOp: "get", collection: "tasks", doc: "b" })).text, JSON.stringify({ doc: null }), "all or nothing");
   r = await db({ dbOp: "delete", collection: "tasks", doc: "a", if_version: 2 });
   assert.equal(r.ok, true);
