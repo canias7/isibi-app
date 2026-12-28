@@ -4191,7 +4191,6 @@
       clearTimeout(st.routeTimer); st.routeTimer = setTimeout(routeLook, 2000);
     };
     // Signing out (it can take a moment: Gloopy's computer is woken for it): its words, and the list as it is now.
-    const signinsAgain = async () => { const l = await call(base + '/signins'); if (l.status === 200 && l.data) st.signins = { sites: l.data.sites || [], saved: l.data.saved || [] }; paint(); };
     const signOut = async (site) => {
       st.busy = true; st.note = 'Signing Mate out of ' + site + '…'; paint();
       const r = await call(base + '/signout', { method: 'POST', body: JSON.stringify({ site }) });

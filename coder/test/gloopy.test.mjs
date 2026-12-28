@@ -5200,7 +5200,7 @@ test("GL105 (2026-11-10) the owner: \"all of it\": your choice for each site (Al
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /\(S\.project \? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' \+ ICON\.sliders \+ 'Settings<\/button>' : ''\)/);
   assert.match(ui, /on\('#cdGset', 'click', \(\) => \{ PAGE\.open\('mate-settings'\); \}\);/);
-  assert.match(ui, /const \[pr, rr, sr, or, gr, cr, kr, yr\] = await Promise\.all\(\[call\(base \+ '\/permissions'\), call\(base \+ '\/rules'\), call\(base \+ '\/sites'\), call\(base \+ '\/options'\), call\(base \+ '\/signins'\), call\(base \+ '\/cards'\), call\(base \+ '\/contacts'\), here \? \{ status: 0 \} : call\(base \+ '\/secret'\)\]\);/);
+  assert.match(ui, /const \[pr, rr, sr, or, gr\] = await Promise\.all\(\[call\(base \+ '\/permissions'\), call\(base \+ '\/rules'\), call\(base \+ '\/sites'\), call\(base \+ '\/options'\), call\(base \+ '\/signins'\)\]\);/);
   // (Since 2026-11-12, GL133: rules sit under their kind, each with its own Add rule, as Grok Bot's.)
   for (const words of ["What Mate may do on its own", "Your rules", "When Mate wants to", "Add rule", "Save rule", "Sites", "Add site", "No sites yet."]) assert.ok(ui.includes(words), words);
   assert.match(ui, /else if \(t\.dataset\.site\) save\('\/sites', \{ set: \{ host: t\.dataset\.site, mode: t\.value \} \}/);
@@ -5575,7 +5575,7 @@ test("GL111 (2026-11-11) the docs check: a screenshot's time is given in the own
 
 test("GL112 (2026-11-11) the docs check: Mate's Settings has a Browser section (both apps keep the browser's sign-ins in their settings; Mate had them only by typing /signins): where its browser is signed in, how and when, Sign out for each site or any other, and the saved logins to forget, through the Worker's own routes", async () => {
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /call\(base \+ '\/options'\), call\(base \+ '\/signins'\), call\(base \+ '\/cards'\), call\(base \+ '\/contacts'\), here \? \{ status: 0 \} : call\(base \+ '\/secret'\)\]\);/, "the sign-ins are asked for with the rest");
+  assert.match(ui, /call\(base \+ '\/options'\), call\(base \+ '\/signins'\)\]\);/, "the sign-ins are asked for with the rest");
   assert.match(ui, /signins: gr\.status === 200 && gr\.data \? \{ sites: gr\.data\.sites \|\| \[\], saved: gr\.data\.saved \|\| \[\] \} : null,/);
   assert.match(ui, /'<section><h3 class="cd-gset-sl">Browser<\/h3><div class="cd-gset-card"><div class="cd-gset-row">' \+ what\('Where Mate’s browser is signed in', 'Signing out of a site removes its cookies from Mate’s browser and from the copy kept for it\.'\)/);
   assert.match(ui, /data-gs-signout="' \+ esc\(x\.site\) \+ '"/);
@@ -5584,13 +5584,12 @@ test("GL112 (2026-11-11) the docs check: Mate's Settings has a Browser section (
   assert.match(ui, /data-gs="signout-site"><input id="gsOutHost"/, "any other site too");
   // (Since 2026-11-12, GL127: the saved logins are in the Vault; GL133: the Vault and the Browser are pages of their own.)
   assert.doesNotMatch(ui, /'<h4 class="cd-gset-sub">Saved logins<\/h4>/);
-  assert.match(ui, /: st\.page === 'vault' \? vaultHTML\(\)\n\s+: st\.page === 'computer' \? '<h2 class="cd-gset-pt">Computer<\/h2><div class="gls-pcs"><\/div>' \+ sec\.browser\(\)/);
+  assert.match(ui, /: st\.page === 'computer' \? '<h2 class="cd-gset-pt">Computer<\/h2><div class="gls-pcs"><\/div>' \+ sec\.browser\(\)/);
   // Each through the Worker's routes, the same as the /signins card's; the list as it is after.
   assert.match(ui, /else if \(d\.gsSignout\) signOut\(d\.gsSignout\);/);
   assert.match(ui, /const r = await call\(base \+ '\/signout', \{ method: 'POST', body: JSON\.stringify\(\{ site \}\) \}\);/);
   assert.match(ui, /if \(st\.signins && Array\.isArray\(r\.data\.sites\)\) st\.signins\.sites = r\.data\.sites;/);
   assert.match(ui, /st\.note = r\.data\.said \|\| 'Signed out\.';/);
-  assert.match(ui, /else if \(d\.gsForget\) save\('\/logins', \{ remove: d\.gsForget \}, \(\) => \{\}\)\.then\(\(ok\) => \(ok \? signinsAgain\(\) : null\)\);/);
   assert.match(ui, /else if \(what === 'signout-site'\) \{ const site = st\.outHost\.trim\(\); if \(!site\) \{ st\.note = 'Write the site’s address first\.'; return paint\(\); \}/);
   // The Worker's routes it uses.
   const routes = await readFile(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
@@ -6772,12 +6771,7 @@ test("GL130 (2026-11-12) on the page: the sign-in card offers each saved login w
   assert.ok(ui.includes(`<input id="cdSignUser" class="cd-secret-in" type="text" name="gf-private-user"' + PM_OFF + '>'`));
   assert.match(css, /\.cd-secret-in\.is-masked\{-webkit-text-security:disc\}/);
   assert.doesNotMatch(ui, /id="cdSignPass"[^>]*type="password"/, "not a password box where browsers can mask text");
-  // The Vault: its parts, as Grok Bot's.
-  for (const bit of ['<h2 class="cd-gset-pt">Vault</h2>', ">New item ' + ICON.chev + '</button>", "'Login</button>", "'Import from CSV…</button>", 'placeholder="Search Vault"', "['logins', 'Logins', all.length]", "Nothing saved yet. Add a login with New item, or tick “Save to your Vault” on a sign-in card.", "Mate never sees a saved password. It sees each login’s website, username and hints, so it can pick the right one, and its computer types the password in for it.", ">Website</label>", ">Username or email</label>", "(leave it empty to keep the saved one)", "Hints <small>(optional)</small>", "When Mate should use it, like “Use for work”", ">Save login</button>", "'Remove for good?' : 'Remove'", "Password made by Mate", "Export your passwords as a CSV file from 1Password, Chrome or Edge, Safari or Apple Passwords, Firefox, Bitwarden or LastPass, then choose it here. It’s read on this device; the file itself is never uploaded. At most 5 MB.", "Delete the exported file now: it holds your passwords unencrypted."]) assert.ok(ui.includes(bit), bit);
-  assert.ok(ui.includes("// The password leaves the box as it is sent: it is never kept in this page's state.\n        if (box2) box2.value = '';"));
-  assert.ok(ui.includes("// The export's passwords leave this page's memory.\n        st.vault.imp = null;"));
-  assert.match(css, /\.cd-gset button\.cd-vault-newbtn\{[^}]*background:#1e1e1e;color:#fff;border-radius:8px/);
-  assert.match(css, /\n\.cd-vault-item\{display:flex;align-items:center;gap:10px;/, "each login one row (found live: they stacked)");
+  // (The Vault is a page of its own since 2026-12-28: mate-more-page-1228.test.mjs.)
   // An export, read here: each app's layout.
   const part = (from, to) => ui.slice(ui.indexOf(from), ui.indexOf(to, ui.indexOf(from)));
   const loginsFromCsv = new Function(part("  function csvRows(", "  function loginsFromCsv(") + part("  function loginsFromCsv(", "  function hoScreen(") + "return loginsFromCsv;")();
@@ -6878,11 +6872,11 @@ test("GL132 (2026-11-12) nicknames, and Mate changing a login's nickname or hint
   assert.deepEqual(edits.at(-1), { site: "github.com", username: "ana@work.com", nickname: "Work GitHub" });
   assert.equal(j.said, "changed the owner's saved login for github.com (ana@work.com): it now has nickname “Work GitHub”, no hints. Tell them in a few words.");
   assert.equal(j.ev.find((e) => e.type === "result" && e.id === "v1").label, "Changed the nickname of your github.com login");
-  assert.equal((await run({ site: "github.com" })).said, "error: give nickname, hint, or both: only those change here (passwords, usernames and websites change only in the owner's Settings → Vault)");
+  assert.equal((await run({ site: "github.com" })).said, "error: give nickname, hint, or both: only those change here (passwords, usernames and websites change only on the owner's Vault page)");
   assert.equal((await run({ nickname: "x" })).said, "error: give site: the login's website, as SAVED LOGINS lists it");
   assert.match((await run({ site: "github.com", hint: "x" }, null)).said, /^error: the owner's Vault can't be changed from this computer/);
   assert.equal((await run({ site: "github.com", hint: "x" }, { edit: async () => ({ ok: false, why: "the owner saved 2 logins for github.com: give the username of the one to change" }) })).said, "not done: the owner saved 2 logins for github.com: give the username of the one to change");
-  assert.match(GLOOPY_TOOLS.find((t) => t.function.name === "vault").function.description, /Passwords, usernames, websites, card numbers and security codes change only in the owner's Settings → Vault, and logins and cards are removed only there/);
+  assert.match(GLOOPY_TOOLS.find((t) => t.function.name === "vault").function.description, /Passwords, usernames, websites, card numbers and security codes change only on the owner's Vault page, and logins and cards are removed only there/);
   // Gloopy is told nicknames; it may name a login by one.
   assert.equal(savedLoginsLine([{ site: "github.com", username: "a@x.com", nickname: "Personal GitHub" }, { site: "github.com", username: "b@w.com", nickname: "Work GitHub", hint: "Use for work" }]), "github.com (a@x.com “Personal GitHub”; b@w.com “Work GitHub”: “Use for work”).");
   const calls = [];
@@ -6893,8 +6887,7 @@ test("GL132 (2026-11-12) nicknames, and Mate changing a login's nickname or hint
   // The page: the nickname in Settings and on the card; Grok Bot's words; the box ticked.
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const bit of ['for="gsVaultNick">Nickname <small>(optional)</small></label>', "A short name, like “Work GitHub”", "'<b class=\"cd-vault-nick\">' + esc(l.nickname) + '</b>", "(l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '')", "'Import from CSV…</button>", "Import from CSV</b>", 'id="cdSignSave" checked>', "it’s saved to your Vault unless you untick the box below."]) assert.ok(ui.includes(bit), bit);
-  assert.doesNotMatch(ui, /Import logins from a file/);
+  for (const bit of ["(l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '')", 'id="cdSignSave" checked>', "it’s saved to your Vault unless you untick the box below."]) assert.ok(ui.includes(bit), bit);
 });
 
 test("GL133 (2026-11-12) Mate's Settings laid out as Grok Bot's (owner: \"yes make the menu like grok bot , very similar\"): a menu down the left (Permissions, Sites, Vault, Computer, each with its icon, the open one on a grey pill), the page's title, small grey labels over white cards, rows with a drop-down, a switch or a grey button on the right, rules under their kind each with its own Add rule, × in the corner; on a phone, the menu is a row of tabs on top; the page you had open last opens next time", async (t) => {
@@ -6943,7 +6936,7 @@ test("GL133 (2026-11-12) Mate's Settings laid out as Grok Bot's (owner: \"yes ma
     await page.evaluate(() => window.open1());
     await page.waitForSelector(".cd-gset-nav");
     let v = await look();
-    assert.deepEqual([v.title, v.menu, v.labels], ["Permissions", ["Permissions*!", "Sites", "Vault", "Computer"], ["What Mate may do on its own", "Your rules"]]);
+    assert.deepEqual([v.title, v.menu, v.labels], ["Permissions", ["Permissions*!", "Sites", "Computer"], ["What Mate may do on its own", "Your rules"]]);
     assert.equal(v.focus, "Permissions", "the open page's name has the focus");
     assert.deepEqual([v.box[2], v.nav[0] === v.box[0], v.nav[2], v.body[0] >= v.nav[0] + v.nav[2]], [800, true, 176, true], "800 wide, the menu down its left, the page beside it");
     assert.ok(v.x[0] + v.x[2] <= v.box[0] + v.box[2] && v.x[0] > v.box[0] + v.box[2] - 50 && v.x[1] < v.box[1] + 30, "× in the top right corner");
@@ -6969,9 +6962,6 @@ test("GL133 (2026-11-12) Mate's Settings laid out as Grok Bot's (owner: \"yes ma
     await page.click('[data-gs="site-new"]');
     assert.equal(await page.evaluate(() => document.activeElement.id), "gsSiteHost");
     await page.click('[data-gs="cancel-site"]');
-    await page.click('[data-gs-page="vault"]');
-    v = await look();
-    assert.deepEqual([v.title, await page.locator(".cd-vault-newbtn").innerText(), await page.locator(".cd-vault-nick").innerText()], ["Vault", "New item >", "Work"]);
     await page.click('[data-gs-page="computer"]');
     v = await look();
     assert.deepEqual([v.title, v.labels], ["Computer", ["Browser", "Through your own computer"]]);
@@ -7488,7 +7478,7 @@ test("GL139 (2026-11-13) paying as Grok Bot's (owner: \"yes if dots and bot have
   ({ ev, said } = await job([say("", [call("vault", { what: "contact", name: "Ana Example", line1: "1 Main St", city: "Springfield", postal: "62701", country: "United States", email: "ana@example.com", nickname: "Home" }, "v1")]), say("Saved.")], [], { browser: b, vault }));
   assert.deepEqual(asks[0], ["contact", { add: { name: "Ana Example", line1: "1 Main St", city: "Springfield", postal: "62701", country: "United States", email: "ana@example.com", nickname: "Home" } }]);
   assert.equal(ev.find((e) => e.type === "result" && e.id === "v1").label, "Saved your contact info: “Home” · Ana Example, 1 Main St, Springfield, 62701, United States · ana@example.com");
-  assert.match(said("v1"), /^saved the owner's contact info in their Vault: .* Tell them in a line what you saved, and that they can see or remove it in Settings → Vault\.$/);
+  assert.match(said("v1"), /^saved the owner's contact info in their Vault: .* Tell them in a line what you saved, and that they can see or remove it on the Vault page, under More\.$/);
   ({ said } = await job([say("", [call("vault", { what: "contact", contact: "p1", phone: "+1 555 0100" }, "v2")]), say("Changed.")], [], { browser: b, vault }));
   assert.deepEqual(asks[1], ["contact", { id: "p1", change: { phone: "+1 555 0100" } }]);
   ({ said } = await job([say("", [call("vault", { what: "card", card: "c1", nickname: "Everyday" }, "v3")]), say("Done.")], [], { browser: b, vault, cards: [visa] }));
@@ -7656,85 +7646,9 @@ test("GL141 (2026-11-13) on the page (owner: \"yes if dots and bot have it do it
     "'Paid ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + (e.payWith ? ' with ' + esc(e.payWith) : '')",
   ]) assert.ok(ui.includes(bit), bit);
   assert.ok(/filledLine\(i, e\)/.test(/else if \(e\.type === 'signin'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0]), "the sign-in card says it too");
-  for (const bit of [".cd-filled.is-ok{color:#14532d;background:#ecfdf3}", ".cd-receipt.is-ok{", ".cd-vault-tag.is-def{"]) assert.ok(css.includes(bit), bit);
+  for (const bit of [".cd-filled.is-ok{color:#14532d;background:#ecfdf3}", ".cd-receipt.is-ok{"]) assert.ok(css.includes(bit), bit);
 
-  // For real: the page's own Settings code, drawn and clicked in Chromium, with the Worker's answers faked.
-  const { hasBrowser } = await import("../container/gloopy-browser.mjs");
-  if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
-  const part = (from, to) => ui.slice(ui.indexOf(from), ui.indexOf(to, ui.indexOf(from)));
-  const code = part("  const GSET_PERM_WORDS = ", "  // How the link from this computer is doing, in words.") + part("  function gsetRouteWords(", "\n  }\n") + "\n  }\nreturn showGloopySettings;";
-  const { chromium } = (await import("node:module")).createRequire(import.meta.url)("playwright");
-  const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-    await page.setContent('<style>body{margin:0;font-family:sans-serif}' + css + "</style>");
-    await page.evaluate((code) => {
-      const db = { cards: [{ id: "c1", brand: "Visa", last4: "4242", month: 12, year: 2030, name: "Ana Example", nickname: "Everyday", hint: "Use for small things", default: true, code: true }, { id: "c2", brand: "Mastercard", last4: "4444", month: 1, year: 2031, name: "", code: false }], contacts: [{ id: "p1", name: "Ana Example", line1: "1 Main St", city: "Springfield", region: "IL", postal: "62701", country: "United States", email: "ana@example.com", nickname: "Home" }] };
-      window.calls = [];
-      const call = async (path, o) => {
-        const body = o && o.body ? JSON.parse(o.body) : null;
-        if (body) window.calls.push([path.replace(/^\/projects\/p1/, ""), body]);
-        if (path.endsWith("/permissions")) return { status: 200, data: { permissions: { buy: "ask" }, list: [{ key: "buy", label: "Buy or pay", hint: "Orders" }], modes: ["ask", "allow", "deny"] } };
-        if (path.endsWith("/rules")) return { status: 200, data: { rules: [], modes: ["allow", "ask", "deny"], words: {}, max: 20 } };
-        if (path.endsWith("/sites")) return { status: 200, data: { sites: [], modes: [], words: {}, max: 50 } };
-        if (path.endsWith("/options")) return { status: 200, data: { options: { monitor: true } } };
-        if (path.endsWith("/signins")) return { status: 200, data: { sites: [], saved: [{ id: "l1", site: "github.com", username: "ana" }] } };
-        if (path.endsWith("/cards")) {
-          if (body && body.scan) return { status: 200, data: { ok: true, number: "4000 0566 5566 5556", expiry: "07 / 31", name: "ANA EXAMPLE" } };
-          if (body && body.add) db.cards.push({ id: "c3", brand: "Visa", last4: body.add.number.replace(/\D/g, "").slice(-4), month: 7, year: 2031, name: body.add.name, nickname: body.add.nickname, code: !!body.add.cvc });
-          return { status: 200, data: { cards: db.cards.slice() } };
-        }
-        if (path.endsWith("/contacts")) { if (body && body.add) db.contacts.push({ id: "p2", ...body.add }); return { status: 200, data: { contacts: db.contacts.slice() } }; }
-        return { status: 404, data: {} };
-      };
-      const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-      window.S = { project: { id: "p1" }, gsetPage: "vault" };
-      const shrink = async () => ({ type: "image/jpeg", data: "AAAA", url: "data:image/jpeg;base64,AAAA" });
-      window.open1 = new Function("S", "call", "note", "esc", "ICON", "PM_OFF", "MASKS", "secretField", "DESKTOP_ROUTE", "reloadChat", "loginsFromCsv", "shrink", "wireVoiceSet", "voiceSetHTML", code)(window.S, call, () => {}, esc, { chev: ">", key: "k", doc: "d", cardsm: "c", person: "p", check: "✓" }, "", false, (id) => '<input id="' + id + '">', null, () => {}, () => ({ rows: [] }), shrink, () => {}, () => "");
-    }, code);
-    const texts = (sel) => page.$$eval(sel, (xs) => xs.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
-    await page.evaluate(() => window.open1());
-    await page.waitForSelector(".cd-vault");
-    assert.deepEqual(await texts(".cd-vault-tab"), ["Logins 1", "Cards 2", "Contact info 1"]);
-    // Cards: the default first in the menu's words; each card's tags and hints; never a number.
-    await page.click('[data-vault-tab="cards"]');
-    const rows = await texts(".cd-vault-item");
-    assert.deepEqual(rows, ["cMastercard ending 4444Expires 01/31Asks for its security codeEditRemove", "cEverydayVisa ending 4242 · Expires 12/30 · Ana ExampleDefaultFills in without askingUse for small thingsEditRemove"], "newest first; its default and whether it fills in without asking");
-    assert.ok(!(await page.content()).includes("4242 4242"), "no number on the page");
-    // New item → Card: typed (or filled from a photo), saved; the number and code leave their boxes, never the page's state.
-    await page.click('[data-vault="menu"]');
-    assert.deepEqual(await texts(".cd-vault-menu button"), ["kLogin", "cCard", "pContact info", "dImport from CSV…"]);
-    await page.click('[data-vault="new-card"]');
-    assert.ok(await page.$("#gsCardCam[capture=environment]") && await page.$("#gsCardPhoto"), "Scan with camera, Upload a photo");
-    await page.setInputFiles("#gsCardPhoto", { name: "card.jpg", mimeType: "image/jpeg", buffer: Buffer.from("x") });
-    await page.waitForFunction(() => document.querySelector("#gsCardNumber") && document.querySelector("#gsCardNumber").value === "4000 0566 5566 5556");
-    assert.deepEqual(await page.evaluate(() => [document.querySelector("#gsCardExp").value, document.querySelector("#gsCardName").value, document.querySelector(".cd-gset-note").textContent]), ["07 / 31", "ANA EXAMPLE", "Filled in from the photo. Check it, type the security code, then Save card."]);
-    assert.deepEqual(window_calls(await page.evaluate(() => window.calls)).at(-1), ["/cards", { scan: { type: "image/jpeg", data: "AAAA" } }]);
-    await page.fill("#gsCardCvc", "321");
-    await page.fill("#gsCardNick", "Travel");
-    await page.click('form[data-gs="card-save"] button[type=submit]');
-    await page.waitForFunction(() => window.calls.some(([p, b]) => p === "/cards" && b.add));
-    assert.deepEqual(window_calls(await page.evaluate(() => window.calls)).find(([p, b]) => p === "/cards" && b.add)[1], { add: { number: "4000 0566 5566 5556", expiry: "07 / 31", cvc: "321", name: "ANA EXAMPLE", postal: "", nickname: "Travel", hint: "", default: false } });
-    assert.equal(await page.evaluate(() => JSON.stringify(window.S).includes("4000") || JSON.stringify(window.S).includes("321")), false, "nothing of it in the page's state");
-    // Editing a card: no number to change; an empty postal code box keeps the saved one.
-    await page.click('[data-card-edit="c1"]');
-    assert.match(await page.textContent(".cd-vault-cardt"), /Visa ending 4242To change its number, remove it and add it again\./);
-    await page.click('form[data-gs="card-save"] button[type=submit]');
-    await page.waitForFunction(() => window.calls.some(([p, b]) => p === "/cards" && b.edit));
-    assert.deepEqual(window_calls(await page.evaluate(() => window.calls)).find(([p, b]) => p === "/cards" && b.edit)[1], { edit: { id: "c1", expiry: "12 / 30", name: "Ana Example", nickname: "Everyday", hint: "Use for small things", default: true } });
-    // Contact info.
-    await page.click('[data-vault-tab="contacts"]');
-    assert.deepEqual(await texts(".cd-vault-item .cd-gset-text"), ["HomeAna Example1 Main St, Springfield, IL 62701, United Statesana@example.com"]);
-    await page.click('[data-vault="menu"]');
-    await page.click('[data-vault="new-contact"]');
-    await page.fill("#gsCt_name", "Bo Example");
-    await page.fill("#gsCt_email", "bo@example.com");
-    await page.click('form[data-gs="contact-save"] button[type=submit]');
-    await page.waitForFunction(() => window.calls.some(([p, b]) => p === "/contacts" && b.add));
-    assert.deepEqual(window_calls(await page.evaluate(() => window.calls)).find(([p, b]) => p === "/contacts" && b.add)[1], { add: { name: "Bo Example", email: "bo@example.com" } });
-    assert.match(await page.textContent(".cd-vault-foot"), /Mate can see your contact info, to fill in shipping and billing details for you\./);
-  } finally { await browser.close(); }
-  function window_calls(x) { return x; }
+  // (The Vault's page: mate-more-page-1228.test.mjs.)
 });
 
 test("GL142 (2026-11-13) found in the live test of paying with a saved card (owner: \"yes if dots and bot have it do it pls\"; test.gofarther.dev, Stripe's test-mode demo): the check is given the owner's contact info, so it no longer guesses whose address a checkout holds (it said the owner's own Home address was the demo's); the order card shows what the check said (Mate was told it, the owner wasn't shown it); the receipt is said once; and the line over the steps says \"filled in your saved card\" and \"said how the order went\", not \"asked you for a card\"", async () => {

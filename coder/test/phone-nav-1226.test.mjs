@@ -70,7 +70,7 @@ test("PN6 no Mates yet: the list's own bar over their page, its popup and the ta
   const x = await phone({ ua: ANDROID_UA, init: shell(), api: { groups: [], mates: [main], answer: (k) => (k === "GET /gloopy" ? { ok: true, gloopy: { ...main, kind: "gloopy" }, chats: [main], browser: true, screen: true, cards: [], logins: [] } : k === "GET /projects/gloopy-main" ? { project: { ...main, title: "Mate", kind: "gloopy", agent: "gloopy" }, events: [], messages: [], queue: [] } : undefined) } }), { p } = x;
   await p.waitForSelector(".gls-start"); const bar = "#gfGloopyApp .cd-head.is-none";
   assert.deepEqual(await p.$$eval(bar + " > *", (l) => l.map((e) => e.getAttribute("aria-label") || e.textContent)), ["Pages", "gofarther", "New Mate or group"]); await fits(p, "bar");
-  await p.tap(bar + " [data-ph-two]"); assert.deepEqual((await p.locator(".ph-pop button").allInnerTexts()).map((t) => t.trim()), ["Schedule", "Plugins", "Permissions"]); await x.native(); assert.equal(await p.locator(".ph-pop").count(), 0);
+  await p.tap(bar + " [data-ph-two]"); assert.deepEqual((await p.locator(".ph-pop button").allInnerTexts()).map((t) => t.trim()), ["Schedule", "Plugins", "Permissions", "Vault", "Storage"]); await x.native(); assert.equal(await p.locator(".ph-pop").count(), 0);
   await x.tab("gloopy"); await x.is("chat"); await x.tab("you"); await x.is("you"); await x.native(); await x.is("chat"); await x.native(); await p.waitForFunction(() => window.__native.of("App.minimizeApp").length === 1); await x.end();
 });
 

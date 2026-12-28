@@ -89,6 +89,16 @@ test("Edit keeps the saved password and code when they are left empty; Delete as
     assert.deepEqual(x.errors, []);
   } finally { await x.end(); }
 });
+test("a card from a photo fills the form and is checked by the person; an edited card says nothing of its number, code or postal code unless they are typed", async () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const x = await open({ at: V, on: (k, b) => (k.includes("/cards") && b && b.scan ? { ok: true, number: "4000 0566 5566 5556", expiry: "07 / 31", name: "ANA EXAMPLE" } : undefined) }), { p, g } = x;
+  try {
+    await rows(p); await p.click('[data-tab="cards"]'); await p.click("[data-new]"); await p.setInputFiles("[data-photo] input", { name: "card.png", mimeType: "image/png", buffer: png }); await p.waitForFunction(() => document.querySelector("#mv-num").value === "4000 0566 5566 5556");
+    assert.equal(await p.inputValue("#mv-exp"), "07 / 31"); assert.equal(await p.inputValue("#mv-cname"), "ANA EXAMPLE"); assert.equal(await p.evaluate(() => document.activeElement.id), "mv-cvc"); assert.ok(!g.posts.some(([, b]) => b.add), "nothing saved yet"); await p.fill("#mv-cvc", "321"); await p.click("[data-save]"); await p.waitForFunction(() => document.querySelectorAll(".mks-row").length === 3 && !document.querySelector(".mks-box"));
+    const add = g.posts.find(([, b]) => b.add)[1].add; assert.deepEqual([add.number, add.cvc, add.expiry], ["4000 0566 5566 5556", "321", "07 / 31"]); assert.ok(!/4000 0566|5566 5556/.test(await p.content()));
+    await p.click('.mks-row:has-text("Visa ending 4242") .mks-r[data-do="edit"]'); assert.equal(await p.locator("#mv-num").count(), 0); await p.click("[data-save]"); await p.waitForFunction(() => !document.querySelector(".mks-box")); const e = g.posts.at(-1)[1].edit; assert.ok(e.id && !("number" in e) && !("cvc" in e) && !("postal" in e)); assert.deepEqual(x.errors, []);
+  } finally { await x.end(); }
+});
 test("Import: a password manager's file is read here, checked, and only the new ones are sent", async () => {
   const x = await open({ at: V }), { p, g } = x;
   try {

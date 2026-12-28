@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: Vault and Storage, under More (not live yet)
+
+- The Mates' sidebar has **More** under Permissions, like Coder's. In it: **Vault** and **Storage**. On the phone the two are in the list's menu.
+- **The Vault is its own page** and is gone from Mate settings. Tabs: Logins, Cards, Addresses, Keys, Purchases. One line for each thing, one **New** button, and Import inside New. Passwords, card numbers and security codes are never shown, as before.
+- **Storage** shows how much of the 50 GB is used, and everything stored for your Mates, newest first: files, pictures, videos and pages. You can search, open, download, delete (it asks first), or go to the chat.
+- Looking at Storage never starts the computer. It shows the last number read and when.
+- **The home PC needs its update for two things:** the GB number, and the files that are on the cloud computer. Until then the page says the number is not known yet; the other files show.
+- "Vault" is off the Permissions page: a Mate saves something there when you ask it to or give it your details, and tells you. If you had chosen Never, it stays never; the Vault page says so, with a button to allow it.
+
 ## 2026-12-28: six safety rules for Mates (not live yet)
 
 - Deleting something that can't come back asks every time, even on Allow. What goes to a trash follows "Delete or cancel".
