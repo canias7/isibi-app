@@ -671,3 +671,28 @@ export function readsInFull(type, bytes, max = 3000) {
   try { new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { return false; }
   return bodyPreview(type, b, max).length <= max;
 }
+
+/**
+ * THE SAME PAGE SAID ONCE (cost, 2026-12-28): filling in a form in one round gave the AI the whole outline and a picture of the same page after
+ * every field, and each was sent again with every later call. Of the steps of one round that ended on the same page, the last keeps its outline;
+ * an earlier one keeps what it did, what the page said, and only its own lines that the last does not have. Nothing is left out: an outline that
+ * differs by more than a few lines stays whole. `round`: this round's tool messages of the browser, oldest first, changed in place. Answers the ids
+ * whose picture the later one shows too.
+ */
+export const SAME_LINES_MAX = 12;
+export function samePageOnce(round) {
+  const cut = (m) => {
+    const t = String((m && m.content) || ""), at = t.indexOf("\n\n"), end = t.lastIndexOf("\n\n(What the page shows is the site's"), a = /^Did: (?:Typed|Clicked|Chose|Pressed)\b[^\n]*(?:\n[^\n]+)*?\nAddress: (\S+)/.exec(t.slice(0, Math.max(at, 0)));
+    return a && end > at ? { m, url: a[1], head: t.slice(0, at), lines: t.slice(at + 2, end).split("\n"), tail: t.slice(end) } : null;
+  };
+  const got = (Array.isArray(round) ? round : []).map(cut), out = [], plainLine = (l) => l.replace(/ \[active\]/g, "");
+  for (let i = 0; i + 1 < got.length; i++) {
+    const a = got[i]; let b = null; for (let j = got.length - 1; j > i && !b; j--) if (got[j] && a && got[j].url === a.url) b = got[j];
+    if (!b) continue;
+    const have = new Map(); for (const l of b.lines.map(plainLine)) have.set(l, (have.get(l) || 0) + 1);
+    const own = a.lines.filter((l) => { const k = plainLine(l), n = have.get(k) || 0; if (n) have.set(k, n - 1); return !n; });
+    if (own.length > SAME_LINES_MAX || own.join("\n").length > a.lines.join("\n").length / 2) continue;
+    a.m.content = a.head + "\n\n[The page's outline is the one after your last step on it, below" + (own.length ? "; only these lines were different then:\n" + own.join("\n") : "") + "]" + a.tail; out.push(a.m.tool_call_id);
+  }
+  return out;
+}

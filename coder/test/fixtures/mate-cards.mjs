@@ -8,7 +8,7 @@ export const say = (content, calls = []) => ({ message: { role: "assistant", con
 /** What the browser says of the element pressed: on `host`, with the form's `fields`. */
 export const page = (host, element, fields, more = {}) => ({ element, url: "https://" + host + "/x", host, frameHost: host, title: "Page", crop: "", text: "", ...(fields ? { sends: true, fields } : {}), ...more });
 /** One turn. `about`: a page, or a function of the element's number. `verdict`: the check's answer. `files`: what the work folder has. */
-export async function turn(steps, { verdict = { decision: "allow", kind: "none", why: "" }, about = page("shop.example", { role: "button", name: "Go on" }), files = {}, act = () => ({ text: "Did: Clicked “Go on”\nPage: Page\nAddress: https://shop.example/x\n", shot: "", thumb: "" }), hub = {}, deps = {}, ...input } = {}) {
+export async function turn(steps, { verdict = { decision: "allow", kind: "none", why: "" }, about = page("shop.example", { role: "button", name: "Go on" }), files = {}, act = () => ({ text: "Did: Clicked “Go on”\nPage: Page\nAddress: https://shop.example/x\n", shot: "", thumb: "" }), hub = {}, deps = {}, watch = null, ...input } = {}) {
   const events = [], acted = [], ran = [], checks = []; let i = 0;
   const exec = async ({ command }) => {
     let q = {}; try { q = JSON.parse(Buffer.from(String(command).split(" ").pop(), "base64").toString("utf8")); } catch { /* a command of its own */ }
@@ -16,7 +16,7 @@ export async function turn(steps, { verdict = { decision: "allow", kind: "none",
     ran.push(q.tool ? q : command); return { code: 0, output: q.tool === "save_file" ? "files/" + q.args.name : "ran" };
   };
   const browser = { describe: async (ref) => (typeof about === "function" ? about(ref) : about), act: async (a) => { acted.push(a); return act(a, acted.length); }, words: async () => "", hide: async () => true, stage: async (x) => ({ staged: "u0123456789ab", name: x.name, size: 1 }), collect: async () => null, ...hub };
-  const out = await runCoder({ send: async (q) => { if ((q.tools || []).length) return steps[Math.min(i++, steps.length - 1)]; checks.push(q); return say(JSON.stringify(verdict)); }, exec, emit: (e) => events.push(e), browser, ...deps },
+  const out = await runCoder({ send: async (q) => { if ((q.tools || []).length) { if (watch) watch(q); return steps[Math.min(i++, steps.length - 1)]; } checks.push(q); return say(JSON.stringify(verdict)); }, exec, emit: (e) => events.push(e), browser, ...deps },
     { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...input });
   return { out, events, acted, ran, checks, card: (events.findLast((e) => e.type === "approval") || {}).card, asked: events.filter((e) => ["approval", "signin", "handoff", "secret"].includes(e.type)), pending: out.approvalRequest, reply: (id = "x1") => String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content) };
 }

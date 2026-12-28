@@ -87,6 +87,7 @@ import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
 import { posix as pathPosix, win32 as pathWin } from "node:path";
+import { samePageOnce } from "./gloopy-check.mjs";
 import { statSync } from "node:fs";
 import { stat, readFile } from "node:fs/promises";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
@@ -10432,7 +10433,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (The whole outline: cut to a command's length, a page lost the middle of it, buttons and all. 2026-12-26.)
         const out = capOutput(String(r.text || ""), BROWSER_SAID_MAX);
         const told = kept.length ? "\n\n" + kept.join("\n") : "";
-        if (r.shot) roundPics.push({ path: "the browser", urls: ["data:image/jpeg;base64," + r.shot] });
+        if (r.shot) roundPics.push({ path: "the browser", urls: ["data:image/jpeg;base64," + r.shot], step: c.id });
         if (r.thumb) { const at = (/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1] || ""; const last = turnShots[turnShots.length - 1]; if (last && last.at === at) last.thumb = r.thumb; else turnShots.push({ at, thumb: r.thumb }); }
         emit({ type: "result", id: c.id, code: 0, output: (out.length > MAX_OUTPUT_CHARS ? capOutput(out) : out) + told, ...(r.thumb ? { thumbs: [r.thumb] } : {}), ...(did ? { label: did } : {}) });
         // A PAGE ASKING FOR A SECURITY KEY (2026-11-11; Grok Bot's "Use hardware security keys"): the owner is asked on a
@@ -13447,6 +13448,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     if (roundNotes.length) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner, about your last commands:\n" + roundNotes.join("\n\n") + ")" });
     // Those whose lines the note showed may be written over from now on (toolChanged `shown`), as in Claude Code.
     if (roundShown.length && deps.seen === true) await appTool(deps, "changed", { shown: roundShown });
+    // (The same page after each of this round's steps: said once, with one picture. gloopy-check.mjs samePageOnce.)
+    if (offered && calls.filter((c) => c.name === "browser").length > 1) {
+      const ids = new Set(calls.filter((c) => c.name === "browser").map((c) => c.id)), gone = samePageOnce(convo.slice(-calls.length * 2 - 20).filter((m) => m.role === "tool" && ids.has(m.tool_call_id)));
+      for (let k = roundPics.length - 1; k >= 0; k--) if (roundPics[k].step && gone.includes(roundPics[k].step)) roundPics.splice(k, 1);
+    }
     if (roundPics.length) {
       const n = roundPics.reduce((a, p) => a + p.urls.length, 0);
       // Gloopy's browser steps' screenshots are said as such (2026-11-09); a read's pictures as before.
