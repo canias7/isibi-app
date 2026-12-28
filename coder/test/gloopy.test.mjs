@@ -3,6 +3,7 @@
 // gets them, and that Coder's own chats do not change.
 import { EFFORT_RULE } from "../container/gloopy-effort.mjs";
 import { test } from "node:test";
+import { readFileSync as pageFile } from "node:fs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { mkdtemp, readFile } from "node:fs/promises";
@@ -33,6 +34,9 @@ const HOOKED = { tools: [...GLOOPY_TOOLS, WEBHOOK_TOOL] };
 const GLOOPY = { permissions: OPEN, system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate" };
 
 // ── GLOOPY'S BRAIN ──────────────────────────────────────────────────────────
+/** The page's code with "Mate" where it puts the Mate's own name (me(), meH() and meSay(), 2026-12-28; the names themselves: mate-left-page-1228). */
+const pageWords = () => pageFile(new URL("../public/coder.js", import.meta.url), "utf8").replace(/' \+ meH?\(\) \+ '/g, "Mate").replace(/\bmeH?\(\) \+ '/g, "'Mate").replace(/' \+ meH?\(\)/g, "Mate'").replace(/\bmeH?\(\)/g, "'Mate'").replace(/\bmeSay\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, "$1");
+
 test("GL1 (2026-11-09) Mate's turn is sent with Mate's own instructions and only its tools; Coder's turn is unchanged", async () => {
   const g = scripted([say("Hi! I'm Mate.")]);
   const out = await runCoder({ send: g.send, exec: async () => ({ code: 0, output: "" }) }, { text: "hello", context: "NOTES", ...GLOOPY });
@@ -361,7 +365,7 @@ test("GL12 the job loop: the browser is Coder's service's (deps.browser), offere
 
 test("GL13 the chat shows a browser step with its own icon, its words while it works, and what it did once done", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, / browser: 'M12 3a9 9 0 1 0 0 18/, "the globe icon (owner, 2026-12-12)");
   assert.match(ui, /\.replace\(\/\^Opened\$\/, 'Opening'\)\.replace\(\/\^Looked at\$\/, 'Looking at'\)\.replace\(\/\^Clicked\$\/, 'Clicking'\)/);
   assert.match(ui, /const said = r && typeof r\.label === 'string' && r\.label \? \(GLOOPY \? noRef\(r\.label\) : r\.label\) : bare;/);
@@ -754,7 +758,7 @@ test("GL19 (2026-11-09) all of it, for real (where Chromium is installed): Mate 
 test("GL20 (2026-11-09) the cards in the chat: Deny, Always allow and Allow once, and the private sign-in form (its password box is emptied as it is sent); each card's buttons are its own; the notifications say what Mate waits for", async () => {
   const { readFileSync } = await import("node:fs");
   const { pushesFor } = await import("../src/coder-push.mjs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /else if \(e\.type === 'approval'\) \{[\s\S]{0,4000}<b class="cd-secret-t">Mate wants to ' \+ esc\(step\.charAt\(0\)\.toLowerCase\(\) \+ step\.slice\(1\)\) \+ '<\/b>'/);
   // (Since 2026-11-10, the docs: a card one of the owner's rules asked for says "Not now" and "Allow", as Grok Bot's.)
   assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
@@ -762,7 +766,7 @@ test("GL20 (2026-11-09) the cards in the chat: Deny, Always allow and Allow once
   assert.match(ui, /<button type="button" class="cd-card-no" data-approve="deny" data-card="' \+ esc\(e\.id\) \+ '">' \+ nay \+ '<\/button>' \+ \(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' \+ esc\(e\.id\) \+ '"[^>]*>Always allow<\/button>'\) \+ '<button type="button" class="cd-card-yes" data-approve="once" data-card="' \+ esc\(e\.id\) \+ '">' \+ yes \+ '<\/button>/);
   // (Since 2026-11-12, GL131: a field the owner's own browser leaves alone, with an eye; "saved to your Vault".)
   assert.match(ui, /'<label class="cd-secret-l" for="cdSignPass">Password<\/label>' \+ secretField\('cdSignPass'\)/);
-  assert.match(ui, /What you type goes straight into Mate’s browser on ' \+ esc\(e\.site \|\| 'the site'\) \+ '\. Mate never sees it, and it’s saved to your Vault unless you untick the box below\./);
+  assert.match(ui, /What you type goes straight into Mate’s browser on ' \+ esc\(e\.site \|\| 'the site'\) \+ '\. Mate never sees it, and it’s saved to your Vault unless you turn that off below\./);
   assert.match(ui, /<button type="button" class="cd-card-no" data-signin-skip="' \+ esc\(e\.id\) \+ '">Not now<\/button>' \+ take \+ '<button type="button" class="cd-card-yes" data-signin="' \+ esc\(e\.id\) \+ '" disabled>Sign in<\/button>/);
   // Found while writing these: the secret card's handlers are bound by its button classes, so the cards' buttons have
   // their own (a Deny would also have sent "I declined the secret for undefined.").
@@ -1055,7 +1059,7 @@ test("GL26 (2026-11-09) all of it, for real (where Chromium is installed): Mate 
 test("GL27 (2026-11-09) on the page: Mate's Browser button (only with a browser), the live view, Take over, Hand it back, the handoff card; the view pauses on its own; a message hands the browser back; the notification", async () => {
   const { readFileSync } = await import("node:fs");
   const { pushesFor } = await import("../src/coder-push.mjs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(ui, /S\.webOK = g\.data\.browser === true;/);
   assert.ok(ui.includes("(GLOOPY && S.webOK && S.project ? gloopyBubbleHTML()"), "its globe button (2026-11-30)");
   assert.match(ui, /const WEB_EVERY_MS = 800, WEB_WATCH_MS = 2 \* 60 \* 1000, WEB_HOLD_MS = 15 \* 60 \* 1000, WEB_WAIT_MS = 6000, WEB_NEXT_MS = 30;/);
@@ -1351,7 +1355,7 @@ test("GL33 (2026-11-09) Mate's schedules, for the page: listed, and one stopped 
 
 test("GL34 (2026-11-09) wiring: the every-minute run starts Mate's schedules; the machine image has the schedules file; a schedule's card has no Always allow and shows its task; schedule steps have a clock", async () => {
   const { readFileSync } = await import("node:fs");
-  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8"), ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), docker = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8"), ui = pageWords(), docker = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8");
   // (Coder's background-commands run comes between them since the merge with main, 2026-11-13.)
   // CLOUD CHATS PAUSED (2026-12-03): this every-minute job ran on a cloud machine, so the Worker no longer starts it.
   assert.doesNotMatch(worker, /job\(runGloopySchedules\(/);
@@ -1767,7 +1771,7 @@ test("GL43 (2026-11-09) a page, for real (where Chromium is installed): its own 
 
 test("GL44 (2026-11-09) on the page: a page's card opens it over the chat, in a frame with its own sandbox (never the app's), outside the redrawn chat; a card for a page published again later says so", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /else if \(e\.type === 'page'\) \{[\s\S]{0,500}const later = S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'page' && x\.id === e\.id\);\n\s+const sub = later \? 'Updated below' :/);
   assert.match(ui, /<iframe class="cd-pageview-frame" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"><\/iframe>/);
   assert.doesNotMatch(ui, /allow-same-origin/, "a page never gets the app's own origin");
@@ -1937,7 +1941,7 @@ test("GL48 (2026-11-09) in the job loop: a site with a saved login is signed in 
   assert.equal(ev.find((e) => e.type === "result" && e.id === "s1").label, "Signed in to shop.example with your saved login");
   assert.equal(ev.find((e) => e.type === "result" && e.id === "s1").saved, true);
   // The chat's line over the steps says so (not "Asked you to sign in").
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const a = ui.indexOf("  function groupWords(steps) {"), b = ui.indexOf("\n  }\n", a);
   const groupWords = new Function("return " + ui.slice(a, b + 4).trim())();
   assert.equal(groupWords([{ tool: "browser" }, { tool: "sign_in_saved" }]).line, "Took 1 browser step, signed in with a saved login");
@@ -2033,7 +2037,7 @@ test("GL49 (2026-11-09) saved logins, for real (where Chromium is installed): yo
 });
 
 test("GL50 (2026-11-09) on the page: in Mate's chat the key card says the key is Mate's (not one of Coder's environments) and reads it from Mate's own screen; the sign-in card says a login is kept only when its box is ticked", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /\(GLOOPY \? 'Mate needs a key for ' : 'Coder needs a secret for '\) \+ esc\(e\.host\)/);
   assert.match(ui, /\(GLOOPY \? '<p class="cd-secret-p">It’s kept sealed for Mate and only sent to ' \+ esc\(e\.host\) \+ ': it is added to Mate’s requests to ' \+ esc\(e\.host\) \+ ' after they leave its computer, so Mate never sees it\.<\/p>'/);
   assert.match(ui, /: '<p class="cd-secret-p">This secret is saved on the environment of this chat: /, "Coder's own card is as it was");
@@ -2042,7 +2046,7 @@ test("GL50 (2026-11-09) on the page: in Mate's chat the key card says the key is
   assert.match(ui, /const keyVal = \(card, k\) => \{ const x = card\.querySelector\('#' \+ KEY_ID \+ k\);/, "the box in this card, not Coder's");
   assert.doesNotMatch(ui, /getElementById\('cdSecretIn'\)/);
   assert.match(ui, /if \(!pid\) return send\(\(GLOOPY \? 'I saved the key for ' : 'I saved the secret for '\) \+ host \+ '\.'\);/);
-  assert.match(ui, /<label class="cd-sign-save"><input type="checkbox" id="cdSignSave" checked> Save to your Vault, so Mate can sign in to ' \+ esc\(e\.site \|\| 'the site'\) \+ ' for you next time<\/label>/, "since 2026-11-12: to your Vault");
+  assert.match(ui, /<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so Mate can sign in to ' \+ esc\(e\.site \|\| 'the site'\) \+ ' for you next time<\/span><\/label>/, "since 2026-11-12: to your Vault");
   assert.match(ui, /save: !!\(keep && keep\.checked\)/);
 });
 
@@ -2396,7 +2400,7 @@ test("GL54 (2026-11-09) paying, for real (where Chromium is installed): Mate ask
 });
 
 test("GL55 (2026-11-09) on the page: the card form names the shop, the total and the payment service; offers saved cards (brand, last 4, expiry) or another card; asks a saved card only for its security code; Save is never the security code; every box is emptied as it is sent", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const block = /else if \(e\.type === 'pay'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0];
   assert.match(block, /<b class="cd-secret-t">' \+ \(e\.brief \? 'Add your card to finish paying ' \+ esc\(e\.total \|\| ''\) : 'Pay ' \+ esc\(e\.total \|\| ''\)\) \+ ' on ' \+ esc\(e\.site \|\| 'the site'\) \+ '<\/b>/);
   assert.match(block, /Your card goes straight into the payment form in Mate’s browser on ' \+ esc\(e\.site \|\| 'the site'\) \+ \(e\.via \? ' \(its card fields are from ' \+ esc\(e\.via\) \+ '\)' : ''\) \+ '\. Mate never sees it\. Nothing is paid until Mate places the order\./);
@@ -2404,7 +2408,7 @@ test("GL55 (2026-11-09) on the page: the card form names the shop, the total and
   assert.match(block, /> Another card<\/label>/);
   // (2026-11-13, as Grok Bot's Vault: a saved card keeps its security code; the form asks for one only when it isn't kept.)
   assert.match(block, /\(use \? \(usedCard && usedCard\.code \? '<p class="cd-secret-p">Its security code is in your Vault\.<\/p>' : cvcBox\)\n/, "a saved card: its security code only when it isn't kept");
-  assert.match(block, /<input type="checkbox" id="cdPaySave" checked> Save to your Vault, so next time Mate fills it in without asking you<\/label>/, "ticked, as Grok Bot's");
+  assert.match(block, /<input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time Mate fills it in without asking you<\/span><\/label>/, "ticked, as Grok Bot's");
   assert.match(block, /const first = saved\.find\(\(c\) => c\.id === e\.use\) \|\| saved\.find\(\(c\) => c\.default\) \|\| saved\[0\];/, "the card Mate named first, else the default");
   assert.match(block, /type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4"/);
   assert.doesNotMatch(block, /\.number\b/, "a card's number is never put in the page (the Worker never sends one)");
@@ -2589,7 +2593,7 @@ test("GL57 (2026-11-09) the Worker: a webhook is kept with its address; its key 
 });
 
 test("GL58 (2026-11-09) on the page: a webhook's card shows its address, and its key only when the owner asks; a webhook's approval card is its own OK (no Always allow)", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const block = /else if \(e\.type === 'hook'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0];
   assert.match(block, /<b class="cd-secret-t">Webhook: ' \+ esc\(e\.name \|\| ''\) \+ '<\/b>/);
   assert.match(block, /<code class="cd-hook-v">' \+ esc\(e\.url \|\| ''\) \+ '<\/code>/);
@@ -2793,7 +2797,7 @@ test("GL61 (2026-11-09) files on Mate's machine, for real: the owner's attachmen
 });
 
 test("GL62 (2026-11-09) on the page: in Mate's chat the clip attaches documents too (sent to the Worker at once, shown as chips until the message goes); a message shows its files; a file Mate made is a card with Download, saved as a file, never opened in the page", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /accept="' \+ \(GLOOPY \? 'image\/png,image\/jpeg,image\/webp,image\/gif,\.pdf,\.doc,\.docx,\.xls,\.xlsx,\.ppt,\.pptx,/);
   assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(chat\.id\) \+ '\/files', \{ method: 'PUT', raw: f \}\);/);
   assert.match(ui, /\.\.\.\(raw \? \{ 'content-type': raw\.type \|\| 'application\/octet-stream', 'x-file-name': encodeURIComponent\(raw\.name \|\| 'file'\) \}/);
@@ -3132,7 +3136,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   assert.equal(machine.at(-1).body.background, true);
   // The page: a card's time, an expired card, and what a held request sends.
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /const cardOpen = \(i, e\) => !S\.running && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'user' && !x\.voice\) && !expiredOf\(i, e\) && waitedOn\(e\);/);
   for (const t of ["approval", "signin", "pay", "handoff"]) assert.match(ui, new RegExp("else if \\(e\\.type === '" + t + "'\\) \\{[\\s\\S]{0,700}const live = cardOpen\\(i, e\\);[\\s\\S]{0,4000}until\\(i, e\\) \\+ gone\\(i, e\\)"), t);
   assert.match(ui, /'<p class="cd-card-until">Waits for you until '/);
@@ -3250,7 +3254,7 @@ test("GL70 (2026-11-10) the sign-in card's answers on Coder's Worker: a code goe
   assert.deepEqual({ ...JSON.parse(bucket.m.get(metaKey)).pending, at: 0 }, { kind: "signin", id: "si9", site: "shop.example", code: true, at: 0 });
   // The page: the code card, Use your saved login, Take over, the warning.
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /<b class="cd-secret-t">Enter the code for ' \+ site \+ '<\/b>' \+ warn/);
   assert.match(ui, /<input id="cdSignCode" class="cd-secret-in cd-sign-code" type="text" autocomplete="one-time-code"/);
   assert.ok(ui.includes(`data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : '') + '</button>'`), "since 2026-11-12: one for each saved login, with its nickname and hint");
@@ -3490,7 +3494,7 @@ test("GL74 (2026-11-10) Mate's schedule tool, when the owner asks: pause and res
   assert.equal(SCHED.scheduleLine({ id: "s1", name: "n", when: "w", paused: true, nextLocal: "Tue" }), "- s1 · n · w · paused by the owner");
   // The page: the card, its buttons, kept up to date.
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /else if \(e\.type === 'schedules'\) \{/);
   assert.match(ui, /data-sched-run="' \+ esc\(x\.id\) \+ '"' \+ \(S\.running \? ' disabled' : ''\) \+ '>Run now<\/button>/);
   assert.match(ui, /data-sched-all="' \+ \(d\.paused \? 'resume' : 'pause'\) \+ '">' \+ \(d\.paused \? 'Resume all' : 'Pause all'\)/);
@@ -3700,7 +3704,7 @@ test("GL77 (2026-11-10) on Coder's Worker: the copy of Mate's computer (only wit
 test("GL78 (2026-11-10) on the page: answers with a table show a table (Coder's too); a PDF or a picture Mate made has Preview, shown over the chat with Download; the sign-ins card; the welcome says only what is true while testing", async () => {
   const { readFileSync } = await import("node:fs");
   const vm = await import("node:vm");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   // The answer's formatting, run as the page runs it.
   const pick = (re) => { const m = re.exec(ui); assert.ok(m, String(re)); return m[0]; };
   const code = pick(/  const esc = \(s\) => [^\n]*\n/) + pick(/  function noColor\(s\) \{[\s\S]*?\n  \}\n/) + pick(/  function inline\(s\) \{[\s\S]*?\n  \}\n/) + pick(/  const SEP_ROW = [\s\S]*?\n  function blocks\(text\) \{[\s\S]*?\n  \}\n  function prose\(t\) \{[\s\S]*?\n  \}\n/);
@@ -4011,7 +4015,7 @@ test("GL82 (2026-11-10) each run's history says how it went (Grok Bot's run hist
 
 test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a card one of the owner's rules asked for says Not now and Allow; an expired card can still become a rule (Always allow next time); 20 files with one message; each schedule shows its task, with Edit (the words start in the box) and Delete (asked first); each run says how it went; Resume after a stop; a mark on Mate's tab while it waits for the owner; the device's time zone and whether a message answers a card go with it", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), appCss = readFileSync(new URL("../public/app.css", import.meta.url), "utf8");
   // The approval card.
   assert.match(ui, /\(e\.warn \? '<p class="cd-card-warn">' \+ esc\(e\.warn\) \+ '<\/p>' : ''\)/);
@@ -4064,7 +4068,7 @@ test("GL84 (2026-11-10) found by the live test on the test copy: Mate's browser 
   }
   // 2. The page: a job that just ended makes the schedules card ask again (and so does a reloaded chat).
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /if \(GLOOPY && S\.running && !r\.data\.running\) S\.sched = null;\n\s+S\.running = !!r\.data\.running;/);
   assert.match(ui, /S\.project = keepWanted\(r\.data\.project\); S\.events = withPending\(S\.project, uniqEvents\(r\.data\.events \|\| \[\]\)\);[^\n]*\n\s+if \(GLOOPY\) S\.sched = null;/);
   // In Gloopy's tab, a dropped connection names Gloopy (it said "Coder could not be reached").
@@ -4126,7 +4130,7 @@ test("GL85 (2026-11-10) the browser fixes' parts: a screenshot as a file, an upl
   assert.equal(stepWords({ action: "type", ref: "e2", text: "hi", confirm: true }, { element: { name: "Note" } }), "Type “hi” into “Note”, answering OK if the page asks to confirm");
   assert.equal(stepWords({ action: "open", url: "https://shop.example/", confirm: true }, {}), "Open https://shop.example/, answering OK if the page asks to confirm");
   assert.equal(stepWords({ action: "back", confirm: true }, {}), "Go back, answering OK if the page asks to confirm");
-  assert.match(CHECK_SYSTEM, /- An upload gives a file from Mate's work folder to the site: kind "share"; "allow" only when the owner's own words ask for that file to go to that site, else "ask"\./);
+  assert.match(CHECK_SYSTEM, /- An upload gives a file from Mate's work folder to the site\. The owner has a choice of its own for uploads, so a file alone is no reason to ask: kind "none", "allow"\. Kind "share" only when the owner's personal details go with it/);
   assert.match(CHECK_SYSTEM, /- A step "answering OK if the page asks to confirm" goes ahead with whatever the page asked \("Delete this\?", "Leave this page\?"\): judge it as what the confirmed step would do\./);
   // Safe file names (a download's, named by the site; a file to upload).
   assert.equal(B.fileNameOf("../../etc/passwd"), "_.._etc_passwd");
@@ -4259,7 +4263,7 @@ test("GL87 (2026-11-10) for real (where Chromium is installed): a screenshot as 
     a = await hub.act({ action: "click", ref: link(a.text, "Get the big one") });
     assert.equal(a.downloads, undefined);
     assert.equal(a.downloadNotes.length, 1);
-    assert.match(a.downloadNotes[0], /^“big\.bin” was (not kept|stopped): downloads are at most 25 MB$/);
+    assert.match(a.downloadNotes[0], /^“big\.bin” was (not kept|stopped): it is over the 25 MB a download may be\. This is a limit/);
     // A file's own address, opened: downloaded, and the step says so (found 2026-11-10: it failed with "Download is starting").
     let f = await hub.act({ action: "open", url: S + "/report" });
     assert.match(f.text, new RegExp("^Did: Opened " + S + "/report: it is a file, so the browser downloaded it \\(the page is as it was\\)\nPage: Files\n"));
@@ -4771,7 +4775,7 @@ test("GL94 (2026-11-10) on Coder's Worker: your own address, Forward, Reload and
 });
 
 test("GL95 (2026-11-10) on the page: the live view marks where Mate acted and says its last step; Stop and take over; your own Back, Forward, Reload and address; a file when the page asks; Mark a part (drag, your note, Send to Mate); Teach Mate (Done teaching, a name, Send); a form's contents on the card", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   // Where Gloopy acted, and its last step.
   assert.match(ui, /'<span class="cd-web-pic"><img id="cdWebImg" src="' \+ esc\(w\.shot\) \+ '" alt="Mate’s browser" draggable="false"><i class="cd-web-mark" id="cdWebMark"' \+ webMarkStyle\(w\) \+ '><\/i><i class="cd-web-sel" id="cdWebSel"' \+ webSelStyle\(w\) \+ '><\/i><\/span>'/);
   assert.match(ui, /const b = !w\.control && w\.last && w\.last\.box;/);
@@ -4813,7 +4817,7 @@ test("GL96 (2026-11-10) found in the live test: a form's labels keep one colon o
   const C = await import("../container/gloopy-check.mjs");
   assert.equal(C.formWords([{ label: "Customer name:", value: "Test Owner" }, { label: "Telephone :", value: "555-0100" }, { label: "Medium", value: "chosen" }, { label: "名前：", value: "x" }]), "Customer name: Test Owner\nTelephone: 555-0100\nMedium: chosen\n名前: x");
   assert.equal(C.formWords([{ label: ":", value: "v" }]), "Field: v");
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /function startPoll\(\) \{ stopPoll\(\); S\.ending = false; S\.poll = setTimeout\(tick, 300\); webWake\(\); \}/, "every turn that starts (a message, an answered card, a chat opened mid-turn) goes through startPoll");
   const src = /function webWake\(\) \{[^\n]+\}/.exec(ui)[0];
   const run = (web) => { let ticks = 0; new Function("S", "webTick", src + "\nwebWake();")({ web }, () => { ticks++; }); return ticks; };
@@ -4834,7 +4838,7 @@ test("GL97 (2026-11-10) found in the live test: a browser step that runs never s
   assert.deepEqual(step({ action: "select", ref: "e4", option: "Medium" }), ["Chose", "“Medium”"]); // (Named, as the finished line names it: a choice that failed said only "Chose". 2026-12-26.)
   assert.deepEqual(step({ action: "upload", ref: "e4", path: "files/cv.pdf" }), ["Uploaded", "cv.pdf"]);
   assert.deepEqual(step({ action: "open", url: "https://shop.example/" }), ["Opened", "https://shop.example/"]);
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /\.replace\(\/\^Typed\$\/, 'Typing'\)/);
   assert.match(ui, /\.replace\(\/\^Chose\$\/, 'Choosing'\)/);
   assert.match(ui, /\.replace\(\/\^Typed into\$\/, 'Typing into'\)/, "old chats keep their words");
@@ -4988,7 +4992,7 @@ test("GL101 (2026-11-10) for real (where Chromium is installed), found in the li
 });
 
 test("GL102 (2026-11-10) found in the live test: on a short window the live view never cuts off its own foot (Hand it back): the picture leaves room for the rest, and the panel scrolls rather than clip; a step's long words end in \"…\" on their line (no sideways scroll in the chat), whole on hover", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-web \{ max-width: 900px; margin: 12px auto 0; width: calc\(100% - 40px\); border: 1px solid #e8e8e8; border-radius: 14px; background: #fff; overflow-x: hidden; overflow-y: auto; \}/);
   assert.match(css, /\.cd-web-screen img \{ display: block; max-width: 100%; max-height: max\(160px, min\(52vh, calc\(100vh - 410px\)\)\);/);
   assert.match(css, /\.cd-web-screen\.is-you img \{ max-height: max\(160px, min\(52vh, calc\(100vh - 428px\)\)\); \}/, "with control, two more rows of tools (2026-11-12: and the tabs above the page)");
@@ -5171,7 +5175,7 @@ test("GL105 (2026-11-10) the owner: \"all of it\": your choice for each site (Al
   o = await job([say("", [call("browser", { action: "click", ref: "e5" }, "c9")]), say("No.")], [{ kind: "buy", decision: "allow", why: "x" }], { ...S([{ host: "shop.example", mode: "allow" }]), permissions: { buy: "deny" } });
   assert.match(o.said("c9"), /^not done: the owner's settings never allow this/);
   // On the page: the Settings button and its screen; a card a site's setting asked for says so.
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /\(S\.project \? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' \+ ICON\.sliders \+ 'Settings<\/button>' : ''\)/);
   assert.match(ui, /on\('#cdGset', 'click', \(\) => \{ PAGE\.open\('mate-settings'\); \}\);/);
   assert.match(ui, /const \[pr, rr, sr, or, gr\] = await Promise\.all\(\[call\(base \+ '\/permissions'\), call\(base \+ '\/rules'\), call\(base \+ '\/sites'\), call\(base \+ '\/options'\), call\(base \+ '\/signins'\)\]\);/);
@@ -5253,8 +5257,8 @@ test("GL106 (2026-11-10) the owner: \"all of it\": the monitor (dots' safety mon
   const { pushesFor } = await import("../src/coder-push.mjs");
   assert.deepEqual(pushesFor([{ type: "paused", why: "It tried another way." }], { kind: "gloopy", title: "Mate" }).map((x) => [x.kind, x.title.startsWith("Mate paused a task"), x.body]), [["actions", true, "It tried another way."]]);
   // On the page: the warning, and the switch in Settings.
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /else if \(e\.type === 'paused'\) out\.push\('<div class="cd-paused" role="status"><b>' \+ esc\(GLS\(\) \? GL\.name\(\) : 'Mate'\) \+ ' paused this task<\/b><p>' \+ esc\(String\(e\.why/);
+  const ui = pageWords(), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
+  assert.match(ui, /else if \(e\.type === 'paused'\) out\.push\('<div class="cd-paused" role="status"><b>Mate paused this task<\/b><p>' \+ esc\(e\.why/);
   assert.match(ui, /watch: \(\) => '<section><div class="cd-gset-card"><label class="cd-gset-row">' \+ what\('Watch over each run', 'A second AI looks over what Mate does as it works/);
   assert.match(ui, /toggle\('gsMonitor', st\.options\.monitor, 'Watch over each run'\)/);
   assert.match(ui, /else if \(t\.id === 'gsMonitor'\) save\('\/options', \{ set: \{ monitor: t\.checked \} \}/);
@@ -5302,7 +5306,7 @@ test("GL107 (2026-11-10) for real (where Chromium is installed), the owner: \"al
     site.close();
   }
   // On the page: one look at a time; once there is a picture, each look waits for the next change.
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /WEB_WAIT_MS = 6000, WEB_NEXT_MS = 30;/);
   assert.match(ui, /if \(S\.webLooking\) \{ S\.webAgain = true; return; \}/);
   assert.match(ui, /const live = !!w\.hash && !w\.asleep && !w\.off && !w\.none && !w\.error;/);
@@ -5405,13 +5409,13 @@ test("GL109 (2026-11-10) the owner: \"all of it\": Mate's helpers get a browser 
   assert.ok(ev.some((e) => e.type === "result" && /^“Prices” · /.test(String(e.label || ""))), "its done step's words too");
   // On the page, a helper's step shows its name first, then what it does (live test, 2026-11-10: "Searched the web for
   // “Rome population” · …" read as if its name was what it searched for).
-  const page = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const page = pageWords();
   assert.ok(page.includes("const who = !said && /^h\\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\\n]{1,100}” · /.exec(e.command) : null;"));
   assert.ok(page.includes("const what = who ? e.command.slice(who[0].length) : e.command;"));
   assert.ok(page.includes("(who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class=\"cd-cmd-text\">' + seeAll(what.split('\\n')[0]) + '</code>'"));
   // Without a browser, as before (no tab, no browser tool).
   // On the page: the tabs to watch.
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /\(x\.id \? 'Helper ' \+ x\.id : 'Mate'\)/);
   assert.match(ui, /live && !w\.lane \? 'wait=' \+ WEB_WAIT_MS : ''/, "a helper's tab is never waited on");
   assert.match(ui, /w\.lane \? 'lane=' \+ w\.lane : ''/);
@@ -5456,7 +5460,7 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   assert.equal(r.headers.get("content-type"), "application/json");
   assert.deepEqual(await r.json(), { ok: true, url: "https://a.example/", hash: "a1", shot: "AAAA", control: false, working: false });
   // THE PAGE: the stream first, with the sign-in proof as every call; read as it comes; a look where it can't be had.
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(scrOn\(\) \? '&view=screen' : ''\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true, look: true \}\);/, "through call(), the page's only fetch");
   assert.match(ui, /const flows = !!\(init && init\.stream && r\.ok\) && \/\^text\\\/event-stream\//, "a stream is handed back as one; one look instead is read as any answer (PV6b)");
   assert.match(ui, /const rd = r\.stream\.body\.getReader\(\), dec = new TextDecoder\(\);/);
@@ -5552,7 +5556,7 @@ test("GL111 (2026-11-11) the docs check: a screenshot's time is given in the own
 });
 
 test("GL112 (2026-11-11) the docs check: Mate's Settings has a Browser section (both apps keep the browser's sign-ins in their settings; Mate had them only by typing /signins): where its browser is signed in, how and when, Sign out for each site or any other, and the saved logins to forget, through the Worker's own routes", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /call\(base \+ '\/options'\), call\(base \+ '\/signins'\)\]\);/, "the sign-ins are asked for with the rest");
   assert.match(ui, /signins: gr\.status === 200 && gr\.data \? \{ sites: gr\.data\.sites \|\| \[\], saved: gr\.data\.saved \|\| \[\] \} : null,/);
   assert.match(ui, /'<section><h3 class="cd-gset-sl">Browser<\/h3><div class="cd-gset-card"><div class="cd-gset-row">' \+ what\('Where Mate’s browser is signed in', 'Signing out of a site removes its cookies from Mate’s browser and from the copy kept for it\.'\)/);
@@ -5771,7 +5775,7 @@ test("GL114 (2026-11-11) Mate's browser through the owner's own computer, in the
 });
 
 test("GL115 (2026-11-11) Mate's browser through the owner's own computer, on the page: the switch is in Settings → Browser in the Go Farther app (elsewhere, what it does and how to turn it off); turning it on gives the app its link's ticket, off stops the link; a fresh ticket at load and every 50 minutes; sending a message or taking over nudges the link; how the link is doing, in words; the live view says when the browser goes through your computer", async () => {
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /const DESKTOP_ROUTE = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.route \? window\.gofartherDesktop\.route : null;/);
   assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/route', \{ method: 'POST', body: JSON\.stringify\(\{ ticket: true \}\) \}\);/);
   assert.match(ui, /if \(r\.status === 200 && r\.data && r\.data\.ticket\) await DESKTOP_ROUTE\.start\(\{ url: r\.data\.url, ticket: r\.data\.ticket \}\);\n\s+else if \(r\.status === 409\) await DESKTOP_ROUTE\.stop\(\);/);
@@ -6141,11 +6145,11 @@ test("GL119 (2026-11-11) hardware security keys, from Mate's step to the card an
   await go("projects/" + GLOOPY_ID + "/screen", { method: "POST", body: JSON.stringify({ take: true, tz: "Not/AZone" }) });
   assert.equal(machine.at(-1).body.ownerZone, "Europe/Paris", "never a made-up one");
   assert.match(server, /try \{ await browserZone\(body\); await browserRoute\(body\.route === true\); const r = await browserHub\(\)\.wake\(\);/, "on Mate's computer, before its browser starts");
-  assert.match(await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), /body: JSON\.stringify\(\{ take: true, tz: deviceZone\(\), /, "the page sends its device's");
+  assert.match(pageWords(), /body: JSON\.stringify\(\{ take: true, tz: deviceZone\(\), /, "the page sends its device's");
   const routes = await readFile(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /s\.result\.keyRequest \? \{ kind: "key", id: String\(s\.result\.keyRequest\.id \|\| ""\), site: String\(s\.result\.keyRequest\.site \|\| ""\)\.slice\(0, 200\) \} : null;/);
   // THE PAGE: the card, the live view's bar, and only the Go Farther app reaches the key.
-  const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /const DESKTOP_KEY = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.securityKey \? window\.gofartherDesktop\.securityKey : null;/);
   assert.match(ui, /<b class="cd-secret-t">Use your security key for ' \+ site \+ '<\/b>/);
   assert.match(ui, /Your key works from the Go Farther app on your Mac or Windows computer, plugged into it: open this chat there\./);
@@ -6191,7 +6195,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   assert.match(GLOOPY_SYSTEM, /One line at a time, never\n  a line per click, and never your plan in detail\./);
   // The page: the pictures under the answer, and the status line for Gloopy while it works (Coder keeps its dots).
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.ok(ui.includes("out.push('<div class=\"cd-ai\"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
@@ -6214,7 +6218,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
 
 test("GL121 (2026-11-12) the hand-off card shows Mate's browser live, as Grok Bot's does (owner: \"yes build all four\"): its picture from the live view's own stream, with no panel open (\"card\" mode, which never hides the chat on a phone); Skip, I'm done (the step done without taking over, e.g. a QR code scanned from the card) and Take over (the full view, in control); it starts while a hand-off waits and stops once it is answered", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   // The card: the screen while it waits, then the three answers.
   assert.ok(ui.includes("(live ? hoScreen() : '') +\n          '<p class=\"cd-secret-p\">Do only this step, then choose “I’m done”. To use Mate’s browser yourself, take over. Mate sees the page again after.</p>'"));
@@ -6291,7 +6295,7 @@ test("GL122 (2026-11-12) the whole computer in Mate's live view, as Grok Bot's (
   assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(pageNews ? [pageNews.text] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
   assert.ok(routes.includes("used: false, cut: false, ran: [], marks,"), "and then forgotten");
   // The page: the tab strip (Terminal last), the address row above the page (read-only while watching), the terminal.
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.ok(ui.includes("(w.lane ? '' : webTabsHTML(w)) +\n      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class=\"cd-web-tools cd-web-nav cd-web-ro\">"));
   assert.ok(ui.includes("(S.webTerm && !w.lane ? webTermHTML(w) : '<div class=\"cd-web-screen'"));
   assert.ok(ui.includes("(w.control ? '<button type=\"button\" class=\"cd-web-tabnew\" id=\"cdWebNewTab\" aria-label=\"New tab\" data-tip=\"New tab\">+</button>' : '') +"));
@@ -6395,7 +6399,7 @@ test("GL124 (2026-11-12) a hover step in Mate's browser (owner: \"yes do both\";
   // A reading step for the run's monitor (dots'), and "Hovering" while it runs in the chat.
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.ok(agent.includes('const reads = (c.name === "browser" && ["look", "hover", "scroll", "screenshot"].includes(a.action))'));
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.ok(ui.includes(".replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering')"));
   if (!B.hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   // A real browser: the hovers page of the live test (each picture's name shows only while the mouse is over it).
@@ -6428,7 +6432,7 @@ test("GL124 (2026-11-12) a hover step in Mate's browser (owner: \"yes do both\";
 
 test("GL125 (2026-11-12) the big live view makes way for a hand-off card (owner: \"yes do both\"; found live: open when Mate handed a step over, on a short window it covered the card's Skip and I'm done, and on a phone it hides the chat): it closes once for each hand-off, the card goes on showing the browser live, scrolled into view; opened again it stays; never while the owner has control or is marking a part; once the step is answered, the view they had open comes back", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /@media \(max-width: 640px\) \{ \.cd:has\(\.cd-web\) > \.cd-log \{ display: none; \}/, "why: on a phone the open view hides the chat, and the card with it");
   const fn = (name, end) => ui.slice(ui.indexOf("  function " + name + "("), ui.indexOf(end, ui.indexOf("  function " + name + "(")));
@@ -6472,7 +6476,7 @@ test("GL125 (2026-11-12) the big live view makes way for a hand-off card (owner:
 test("GL126 (2026-11-12) nothing in the chat scrolls it sideways (owner: \"fix the sideways scroll too\"; found live: a security key's 140-character code in an answer was wider than the chat): long words, codes and links wrap wherever they have to, in answers, your messages, steps and cards; code blocks and tables scroll inside themselves; on a computer and on a phone", async (t) => {
   const { readFileSync } = await import("node:fs");
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.ok(css.includes(".cd-thread { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }"));
   assert.ok(css.includes("max-width: 78%; white-space: pre-wrap; overflow-wrap: anywhere; }"), "your own messages too");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
@@ -6740,7 +6744,7 @@ test("GL129 (2026-11-12) a password made for a new account (Grok Bot's \"Vault g
 
 test("GL130 (2026-11-12) on the page: the sign-in card offers each saved login with its hint; its fields are ones the owner's own browser leaves alone (found live: Chrome said a password typed on the card \"was found in a data breach\"), with Grok Bot's eye; the Vault in Settings, as Grok Bot's (New item: a login or a file; Search Vault; Edit, Remove for good?; its note); an export read on the device, in each password manager's layout", async (t) => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   // The card.
   assert.ok(ui.includes("const choices = Array.isArray(e.saved) ? e.saved.filter((l) => l && typeof l === 'object').slice(0, 10)"));
   assert.ok(ui.includes("cardAnswer(id, 'signin', { useSaved: true, ...(login ? { login } : {}) }, 'Your saved login could not be used.')"));
@@ -6864,13 +6868,13 @@ test("GL132 (2026-11-12) nicknames, and Mate changing a login's nickname or hint
   assert.equal(calls.at(-1).id, "l2", "by its nickname, in any case");
   // The page: the nickname in Settings and on the card; Grok Bot's words; the box ticked.
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const bit of ["(l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '')", 'id="cdSignSave" checked>', "it’s saved to your Vault unless you untick the box below."]) assert.ok(ui.includes(bit), bit);
+  const ui = pageWords();
+  for (const bit of ["(l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '')", 'id="cdSignSave" checked>', "it’s saved to your Vault unless you turn that off below."]) assert.ok(ui.includes(bit), bit);
 });
 
 test("GL133 (2026-11-12) Mate's Settings laid out as Grok Bot's (owner: \"yes make the menu like grok bot , very similar\"): a menu down the left (Permissions, Sites, Vault, Computer, each with its icon, the open one on a grey pill), the page's title, small grey labels over white cards, rows with a drop-down, a switch or a grey button on the right, rules under their kind each with its own Add rule, × in the corner; on a phone, the menu is a row of tabs on top; the page you had open last opens next time", async (t) => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /const GSET_PAGES = \[\n    \['perms', 'Permissions', GSET_ICON\(/);
   assert.match(ui, /page: GSET_PAGES\.some\(\(\[k\]\) => k === S\.gsetPage\) \? S\.gsetPage : 'perms', ruleOpen: '', siteOpen: false,/);
   assert.deepEqual(eval(ui.match(/const GSET_RULE_ORDER = (\[[^\]]*\]);/)[1]), ["ask", "allow", "deny", "handoff", "when_asked"], "Ask first first, as Grok Bot's Always Ask");
@@ -7336,7 +7340,7 @@ test("GL137 (2026-11-13) found in the live pay test (owner: \"U do it\"): after 
 
   // 7. THE PAGE: each message with its own id; in Gloopy's chat, a card is open only while Gloopy waits on it.
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.match(ui, /const newMid = \(\) => 'm' \+ Date\.now\(\)\.toString\(36\) \+ Math\.random\(\)\.toString\(36\)\.slice\(2, 10\);[\s\S]*const mid = midFor\(mkey\);\n    S\.sending = true;[\s\S]{0,1700}?\n    const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/message', \{ method: 'POST', body: JSON\.stringify\(\{ mid, text,/);
   assert.match(ui, /const waitedOn = \(e\) => !GLOOPY \|\| !e\.id \|\| !S\.project \|\| \(S\.project\.pending && S\.project\.pending\.id === e\.id\);/);
 
@@ -7610,7 +7614,7 @@ test("GL140 (2026-11-13) the Vault's cards and contact info on Coder's Worker (o
 
 test("GL141 (2026-11-13) on the page (owner: \"yes if dots and bot have it do it pls\"): the Vault's tabs (Logins, Cards, Contact info) and New item → Card or Contact info, as Grok Bot's; a card typed or scanned from a photo, its number and code never kept in the page; a card's Default, \"Fills in without asking\" and hints; contact info; and in the chat: a saved card filled in, \"Filled into the page\", the order card (Pay €… or Cancel, then \"Paid with\"), the receipt line", async (t) => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   // The chat's cards.
   for (const bit of [
     "Filled into the page. Secret values were never shown to Mate.",
@@ -7681,7 +7685,7 @@ test("GL142 (2026-11-13) found in the live test of paying with a saved card (own
   assert.deepEqual(ev.filter((e) => e.id === "r1").map((e) => [e.type, e.verb || e.label, e.receipt]), [["bash", "Not paid", undefined], ["result", "Not paid on shop.example: It stayed on Processing…", true]]);
 
   // 4. On the page: the line over the steps.
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   const a = ui.indexOf("  function groupWords(steps) {"), b = ui.indexOf("\n  }\n", a);
   const groupWords = new Function("return " + ui.slice(a, b + 4).trim())();
   assert.equal(groupWords([{ tool: "browser" }, { tool: "browser" }, { tool: "pay_saved" }]).line, "Took 2 browser steps, filled in your saved card", "was: Took 2 browser steps, asked you for a card");
@@ -7793,7 +7797,7 @@ test("GL143 (2026-11-13) found live (test.gofarther.dev, paying with a saved car
 
 test("GL144 (2026-11-13) found live (test.gofarther.dev, a card filled in after Mate's browser had left the checkout): the card's \"Could not fill into the page: the browser is not on stripe-payments-demo.appspot.com any more (it is on example.com), so nothing was typed\" showed only after a reload. The page now adds the form's result from the answer it gets, once", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const a = ui.indexOf("    const cardAnswer = async (id, a, body, failed) => {"), b = ui.indexOf("\n    };\n", a);
   assert.ok(a > 0 && b > a, "the page has cardAnswer");
   const make = new Function("S", "call", "cardPath", "send", "reloadChat", "draw", ui.slice(a, b + 7) + " return cardAnswer;");
@@ -7883,13 +7887,13 @@ test("GL146 (2026-11-13) found while checking what was left to test of paying (o
   const PAY = GLOOPY_TOOLS.find((t) => t.function.name === "pay");
   assert.match(PAY.function.parameters.properties.card.description, /or "new" when the owner wants to give a card that isn't saved \("I'll type a new card", "not my saved one"\), or none of the saved ones fits: the private form then asks them for it/);
   // The form starts on "Another card".
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   assert.ok(ui.includes("const use = S.payUse && S.payUse.id === e.id ? S.payUse.use : e.another ? '' : (first ? first.id : '');"));
 });
 
 test("GL147 (2026-11-13) found live (test.gofarther.dev, while testing the order notification): opened straight into Mate, the menu's Notifications did nothing, as only Coder's view listened for it. It now opens from the tab that's showing, in that tab's words (\"Mate tells you…\", \"Push when Mate decides\")", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   // (Since 2026-12-26 the page itself listens, once, whichever view shows: Notifications are one page of Settings.)
   assert.equal(ui.split("window.addEventListener('gf:notify', () => P.open('notifications'));").length, 2);
   assert.doesNotMatch(ui, /notifyHook/, "no view listens by itself any more");
@@ -7948,7 +7952,7 @@ test("GL148 (2026-11-13) handoff, after Grok Bot's and dots' docs (owner: \"yes 
 
 test("GL149 (2026-11-13) found in the live handoff test: \"Done, hand it back\" on a hand-off that signs the owner in answers the hand-off (it was taken for a sign-in card, \"No sign-in is waiting.\"); the hand-off's flag is signsIn, never the sign-in card's signin", async () => {
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const ui = pageWords();
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   // The page's own webHandoff and webGive, run with what they use.

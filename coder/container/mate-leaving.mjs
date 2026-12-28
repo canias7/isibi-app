@@ -142,22 +142,23 @@ const beside = (text) => text.split("\n").flatMap((l, i) => { const c = l.split(
 /**
  * A FILE'S PASSWORDS AND KEYS: { hits: [{ what, where }], clean (a copy without them, base64; plain text only), hash }. `data`: a Buffer, or base64.
  */
-export async function lookInFile({ name = "file", data }, { limits = LEAVE_LIMITS, pdf = pdfPages } = {}) {
+export async function lookInFile({ name = "file", data }, { limits = LEAVE_LIMITS, pdf = pdfPages, onText = null } = {}) {
   const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data || ""), "base64"), left = { bytes: limits.unpacked, files: limits.files };
   const walk = async (nm, b, deep) => {
     if (b.length > 3 && b.readUInt32LE(0) === 0x04034b50) {
       const files = zipOf(b, left); if (!files) return { hits: [] };
-      const parts = officeOf(files); if (parts) return { hits: parts.flatMap((p) => { const t = p.text.slice(0, limits.text), found = secretsAt(t, { name: p.name || "" }); return [...found, ...(p.pairs ? beside(t).filter((h) => !found.some((f) => f.line === h.line)) : [])].map((h) => ({ what: h.what, where: p.where(h.line) })); }) };
+      const parts = officeOf(files); if (parts) return { hits: parts.flatMap((p) => { const t = p.text.slice(0, limits.text); if (onText) onText(t); const found = secretsAt(t, { name: p.name || "" }); return [...found, ...(p.pairs ? beside(t).filter((h) => !found.some((f) => f.line === h.line)) : [])].map((h) => ({ what: h.what, where: p.where(h.line) })); }) };
       if (deep >= limits.deep) return { hits: [] };
       const hits = []; for (const f of files) { if (left.files-- <= 0) break; if (/\.(?:png|jpe?g|gif|webp|heic|mp4|mov|mp3|wav|woff2?|ttf|exe|dll|so)$/i.test(f.name)) continue; const d = f.data(); if (d) hits.push(...(await walk(f.name, d, deep + 1)).hits.map((h) => ({ ...h, where: "“" + f.name.split("/").pop().slice(0, 60) + "”, " + h.where }))); }
       return { hits };
     }
     if (b.subarray(0, 1024).includes("%PDF-")) {
       const at = join(tmpdir(), "mate-look-" + randomBytes(6).toString("hex") + ".pdf");
-      try { await writeFile(at, b, { mode: 0o600, flag: "wx" }); const r = await pdf({ file: at, first: 1, last: limits.pages, asked: true, free: limits.pages, max: limits.pages, timeoutMs: 30_000 }); const l = r && r.ok && !r.pages && r.total ? await pdf({ file: at, first: 1, last: Math.min(r.total, limits.pages), asked: true, free: limits.pages, max: limits.pages, timeoutMs: 30_000 }) : r; return { hits: ((l && l.pages) || []).flatMap((p) => secretsAt(p.text || "").map((h) => ({ what: h.what, where: "page " + p.n }))) }; }
+      try { await writeFile(at, b, { mode: 0o600, flag: "wx" }); const r = await pdf({ file: at, first: 1, last: limits.pages, asked: true, free: limits.pages, max: limits.pages, timeoutMs: 30_000 }); const l = r && r.ok && !r.pages && r.total ? await pdf({ file: at, first: 1, last: Math.min(r.total, limits.pages), asked: true, free: limits.pages, max: limits.pages, timeoutMs: 30_000 }) : r; return { hits: ((l && l.pages) || []).flatMap((p) => { if (onText) onText(p.text || ""); return secretsAt(p.text || "").map((h) => ({ what: h.what, where: "page " + p.n })); }) }; }
       catch { return { hits: [] }; } finally { await rm(at, { force: true }).catch(() => {}); }
     }
     const t = textOf(b.length > limits.text ? b.subarray(0, limits.text) : b); if (!t) return { hits: [] };
+    if (onText) onText(t.text);
     const found = secretsAt(t.text, { name: nm });
     if (!found.length) return { hits: [] };
     let clean = "";
@@ -217,3 +218,24 @@ export function filesInBody(type, bytes) {
 }
 /** Those of some files with something secret in them: [{ name, hits, clean, hash, … }]. */
 export async function looked(files, o) { const out = []; for (const f of files) { const r = await lookInFile(f, o); if (r.hits.length) out.push({ ...f, ...r }); } return out; }
+
+// ── THE PERSON'S OWN DETAILS IN A FILE (2026-12-28) ──
+/** A file that is itself about the person, by its name. */
+const ABOUT_THEM = /(?:^|[^\p{L}])(?:passport|driv(?:er|ing)['’]?s?[ _.-]?licen[cs]e|id[ _.-]?card|identity[ _.-]?card|national[ _.-]?id|ssn|social[ _.-]?security|birth[ _.-]?certificate|resume|résumé|cv|curriculum[ _.-]?vitae|cover[ _.-]?letter|pay[ _.-]?(?:slip|stub)|bank[ _.-]?statement|tax[ _.-]?return|w-?2|medical[ _.-]?records?|insurance[ _.-]?card|visa)(?![\p{L}])/iu;
+const flat = (t) => String(t || "").toLowerCase().replace(/[\s,.#]+/g, " ").trim();
+/** Which of the person's details a text holds, by what they keep in their Vault: ["email address", "phone number", "home address"]. */
+export function detailsAt(text, contacts = []) {
+  const s = String(text || ""), low = s.toLowerCase(), out = new Set(); let line = null, nums = null;
+  for (const c of Array.isArray(contacts) ? contacts : []) {
+    const mail = String((c && c.email) || "").trim().toLowerCase(), tel = String((c && c.phone) || "").replace(/\D/g, ""), street = flat(c && c.line1);
+    if (mail.includes("@")) for (let i = low.indexOf(mail); i >= 0; i = low.indexOf(mail, i + 1)) if (!/[\w.+-]/.test(low[i - 1] || " ") && !/[\w-]/.test(low[i + mail.length] || " ")) { out.add("email address"); break; }
+    if (tel.length >= 7) { nums = nums || (s.match(/\+?\(?\d[\d\s().-]{5,24}\d/g) || []).map((x) => x.replace(/\D/g, "")); if (nums.some((n) => n.length >= 7 && n.slice(-9) === tel.slice(-9))) out.add("phone number"); }
+    if (street.length >= 6 && /\d/.test(street)) { line = line === null ? flat(s) : line; if ((" " + line + " ").includes(" " + street + " ")) out.add("home address"); }
+  }
+  return ["email address", "phone number", "home address"].filter((x) => out.has(x));
+}
+/** The same for a file: { has, about } (`about`: its name says it is one about the person: an ID, a CV). */
+export async function ownDetails(file, contacts = [], o = {}) {
+  const has = new Set(); if ((contacts || []).length) await lookInFile(file, { ...o, onText: (t) => detailsAt(t, contacts).forEach((x) => has.add(x)) });
+  return { has: [...has], about: ABOUT_THEM.test(String((file && file.name) || "")) };
+}

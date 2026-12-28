@@ -1329,6 +1329,8 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   (`money`), and `container/gloopy-money.mjs` lets it go on Always allow only when the person's own words hold both who and how much (`gaveBoth`). Each one is written down as a purchase of
   kind `send` before it goes (`moneyStep`), so the spending limits count it, and the same sent again asks. Tests: `mate-money-1227`.
 
+- **A site's certificate not checked** (2026-12-28; `certOff`, `certCard`, tests `mate-left-1228`): `curl -k`, `git -c http.sslVerify=false`, `NODE_TLS_REJECT_UNAUTHORIZED=0` and the like,
+  in a command, a script in it or one the chat wrote. Not for localhost. A scheduled run or a helper doesn't do it and says so.
 - **A password or a key in a file that leaves** (`container/mate-leaving.mjs`, tests `mate-leaving-1227`). An upload, a file in a connected service's input (its text, base64, or on the
   person's computer its path), a published page and the body of a request with a saved key are looked at here, without AI (`lookInFile`): passwords, secret keys, private keys, card numbers,
   IBANs and codes, in text, Office files, a PDF's text and zips. The card (`sure.kind` "secrets") names the file, the place and the lines, never the value; a third button, `clean`
@@ -1447,7 +1449,11 @@ job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off:
   order they said yes to. "Password changed" comes when the site's page took it; the page reads the password from the Vault (`projects/:id/password`)
   after `personCheck` in the desktop app (Touch ID on a Mac that has it).
 - A Word, Excel or PDF file made with a command goes by Commands, not by Write's Ask (`commandRows` with `docs`); by Write's Never still.
-- Tests: `mate-perms-1224`, `mate-cards-1228`, `mate-perms-page-1228`, and `desktop/test/mate-held-1228`.
+- **A file a command writes** (2026-12-28): `filesMade` in `container/mate-commands.mjs` reads the names and the site from the command, `commandCard` makes the card, with `command` for "Show the command".
+  A name worked out as the command runs is said to be unknown. **An upload** asks for `share` only when `ownDetails` (the file) or `detailsIn` (the form) finds the person's details, or the check says so.
+- **Whose account** (the close card): `signedAsOf` in `src/coder-routes.mjs` sends a site's username only when the last sign-in there was with a login of the Vault that is the only one for that site.
+  `signins.json` keeps that login's id, never the username, and drops it when the person takes over the browser.
+- Tests: `mate-perms-1224`, `mate-cards-1228`, `mate-left-1228`, `mate-left-page-1228`, `mate-perms-page-1228`, and `desktop/test/mate-held-1228`.
 
 **Mate's phone calls and meetings** (2026-12-25; tools `phone_call` and `meeting` in `container/gloopy-lines.mjs`). **Not offered for now** (2026-12-28):
 no Mate has the tools unless `MATE_LINES` is `on`, on the Worker and on the machine. All on the Worker, for cloud

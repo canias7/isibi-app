@@ -27,7 +27,7 @@ test("MB4 a list's choice by its words, its value or in small letters; one that 
   await act({ action: "select", ref: at.Many, option: "A" }); assert.match((await act({ action: "select", ref: at.Many, option: "C" })).text, /Chosen now: “A”, “C”/);
   assert.match((await act({ action: "type", ref: at.Max, text: "123456789" })).text, /The field took only the first 5 of the 9 characters/);
   await assert.rejects(act({ action: "type", ref: at.Off, text: "x" }), /switched off on the page \(disabled\)/);
-  await assert.rejects(act({ action: "type", ref: at.Day, text: "26/12/2026" }), /a date as 2026-12-31/); await assert.rejects(act({ action: "type", ref: at.Num, text: "abc" }), /takes only a number/);
+  await assert.rejects(act({ action: "type", ref: at.Day, text: "05/06/2026" }), /could be [\s\S]*a date as \d{4}-\d\d-\d\d/); await assert.rejects(act({ action: "type", ref: at.Num, text: "abc" }), /takes only a number/);
 }));
 
 test("MB6 the outline in view, by itself: a frame's own places, words with no box, quoted boxes, and nothing in view", () => {

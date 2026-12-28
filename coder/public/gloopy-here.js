@@ -70,7 +70,7 @@
       return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(head) + '</b><small>' + (c === 'allowFolder' || c === 'always' ? 'Always allowed' : c === 'no' ? 'You said no' : c === 'stop' || c === 'gone' || !c ? 'No longer waiting' : hand ? 'Done' : 'Allowed') + '</small></div>';
     }
     const b = (c, label, cls) => '<button type="button" class="' + (cls || '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>';
-    return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Mate needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
+    return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
       (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : typeof e.perm === 'string' && e.perm ? b('always', 'Always allow') : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
   }
   /**
@@ -81,10 +81,11 @@
     const s = e.sure, lines = (Array.isArray(s.lines) ? s.lines : []).slice(0, 8), rows = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [], rest = Number(e.more) || 0;
     const body = rows.length ? rows.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') : e.detail ? see(String(e.detail)) : '';
     if (!live && end) return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(s.title) + '</b><small>' + esc(end) + '</small></div>';
-    return '<div class="cd-secret cd-approve gls-ok gls-sure" role="group" aria-label="Mate needs your OK"><small>Needs your OK</small><b class="cd-secret-t">' + esc(s.title) + '</b>' + lines.map((t) => '<p>' + esc(t) + '</p>').join('') + (body ? '<pre tabindex="0">' + body + '</pre>' : '') + foot +
+    return '<div class="cd-secret cd-approve gls-ok gls-sure" role="group" aria-label="Needs your OK"><small>Needs your OK</small><b class="cd-secret-t">' + esc(s.title) + '</b>' + lines.map((t) => '<p>' + esc(t) + '</p>').join('') + (body ? '<pre tabindex="0">' + body + '</pre>' : '') + foot +
       (live ? (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + press('no', esc(s.no || 'Not now'), 'cd-card-no') + (s.clean ? press('yes', esc(s.yes), 'cd-card-no') + press('clean', esc(s.clean), 'cd-card-yes') : press('yes', esc(s.yes || 'Allow'), 'cd-card-yes')) + '</div>' : '') + '</div>';
   }
   window.mateSureCard = sureCard;
+  const cmdOpen = new Set();
   /**
    * A CARD WITH THE APP'S OWN WORDS FOR ONE STEP (2026-12-28, container/mate-cards.mjs: `card`): what it asks, where, what it does. Everything in it is
    * drawn as plain text and cut short. `btns`: the buttons' HTML while it waits; `small`: the line over the title.
@@ -92,9 +93,12 @@
   window.mateAskCard = function (c, { esc, live, foot = '', err = '', warn = '', small = 'Needs your OK', btns = '', cls = '', html = '' }) {
     const cut = (t, n) => { const s = String(t == null ? '' : t); return s.length > n ? s.slice(0, n - 1) + '…' : s; }, lines = (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string' && l).slice(0, 6);
     return '<div class="cd-secret cd-approve gls-ok gls-ask' + (c.kind === 'post' ? ' is-post' : '') + (cls ? ' ' + cls : '') + '" role="group" aria-label="' + esc(small) + '"><small>' + esc(small) + '</small><b class="cd-secret-t">' + esc(cut(c.title, 160)) + '</b>' +
-      (c.at ? '<p class="gls-at">' + esc(cut(c.at, 200)) + '</p>' : '') + lines.map((t) => '<p class="gls-ln">' + esc(cut(t, 300)) + '</p>').join('') + (c.body ? '<p class="gls-said" tabindex="0">' + esc(cut(c.body, 620)) + '</p>' : '') + html + warn + foot +
+      (c.at ? '<p class="gls-at">' + esc(cut(c.at, 200)) + '</p>' : '') + lines.map((t) => '<p class="gls-ln">' + esc(cut(t, 300)) + '</p>').join('') + (c.body ? '<p class="gls-said" tabindex="0">' + esc(cut(c.body, 620)) + '</p>' : '') +
+      (c.command ? '<details class="gls-cmd"' + (cmdOpen.has(String(c.command)) ? ' open' : '') + '><summary>Show the command</summary><pre tabindex="0">' + esc(cut(c.command, 1600)) + '</pre></details>' : '') + html + warn + foot +
       (live && err ? '<p class="cd-secret-err" role="alert">' + esc(err) + '</p>' : '') + (btns ? '<div class="cd-secret-btns">' + btns + '</div>' : '') + '</div>';
   };
+  // (The command of a card that writes a file, opened: it stays open while the chat is drawn again.)
+  document.addEventListener('toggle', (e) => { const d = e.target; if (!d || !d.matches || !d.matches('.gls-cmd') || !d.isConnected) return; const t = d.querySelector('pre').textContent; if (d.open) cmdOpen.add(t); else cmdOpen.delete(t); }, true);
   window.gloopyHereAsk = askHTML;
   // (Its browser shows only when the person presses for it: signing in, a code, a card, something only they can do.)
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-here-browser]'), H = window.gfLocalGloopys, p = b && H && window.GloopyView && window.GloopyView._state.project; if (p) H.browser(p.id, p.name || 'Mate'); });

@@ -16,12 +16,27 @@ export function sizeWords(n) {
   return b <= 0 ? "" : b < 1000 ? b + " bytes" : b < 999_500 ? Math.max(1, Math.round(b / 1000)) + " KB" : (b / 1e6).toFixed(b < 9.95e6 ? 1 : 0).replace(/\.0$/, "") + " MB";
 }
 const fileWords = (f) => one(f.name, 120) + (sizeWords(f.size) ? ", " + sizeWords(f.size) : "");
-export const uploadCard = ({ site, file, button = "" }) => card("upload", { title: "Upload this file?", at: "To " + (site || "this site"), lines: [fileWords(file), button ? "Then I press “" + one(button, 60) + "”." : ""], no: "Don’t send it" });
+/** `has`: the person's details in the file; `form`: those the form beside it holds. */
+export const uploadCard = ({ site, file, button = "", has = [], form = [] }) => card("upload", { title: "Upload this file?", at: "To " + (site || "this site"), lines: [fileWords(file), has.length ? "It has your " + and(has) + " in it." : "", form.length ? "The form also gives them your " + and(form) + "." : "", button ? "Then I press “" + one(button, 60) + "”." : ""], no: "Don’t send it" });
 export const downloadCard = ({ site, file }) => card("download", { title: "Download this file?", at: site ? "From " + site : "", lines: [fileWords(file)], no: "Don’t download it" });
 /** `isNew`: true only when the file is surely not there yet. */
-export const writeCard = ({ path, isNew = null, folder = false }) => card("write", { title: "Write this file?", at: cut(path), lines: [isNew === true && folder ? "A new file in your Mate’s folder." : isNew === false ? "It replaces the file that is there now." : ""], no: "Don’t write it" });
+export const writeCard = ({ path, isNew = null, folder = false, who = "" }) => card("write", { title: "Write this file?", at: cut(path), lines: [isNew === true && folder ? "A new file in " + (who && who !== "Mate" ? one(who, 60) : "your Mate") + "’s folder." : isNew === false ? "It replaces the file that is there now." : ""], no: "Don’t write it" });
 export const editCard = ({ path, from, to, all = false }) => card("edit", { title: "Edit this file?", at: cut(path), lines: [editWords(from, to, all)], no: "Don’t edit it" });
 const cut = (p) => { const s = one(p, 400); return s.length > 90 ? "…" + s.slice(-89) : s; };
+
+/**
+ * The same for a file a COMMAND writes or changes (2026-12-28, mate-commands.mjs filesMade): its name, where it comes from, and what else the
+ * command runs. The command itself is `command`: behind "Show the command" on the page.
+ */
+export function commandCard({ files = [], total = files.length, others = [], command = "", who = "" }) {
+  const f = files[0], edit = files.length > 0 && files.every((x) => x.edit), w = who && who !== "Mate" ? one(who, 60) : "your Mate", sites = [...new Set(files.map((x) => x.from).filter(Boolean))];
+  const lines = !f ? ["I can’t say here which file: it is worked out as the command runs."] : [
+    ...(files.length > 1 ? files.map((x) => cut(x.path)) : []), total > files.length ? "And " + (total - files.length) + " more." : "",
+    sites.length ? (files.length > 1 ? "From " : "It comes from ") + sites.join(" and ") + "." : files.length === 1 && f.copy ? "Made from " + cut(f.copy) + "." : "",
+    files.length > 1 || edit ? "" : f.adds ? "It adds to what is in the file." : f.isNew === true && f.folder ? "A new file in " + w + "’s folder." : f.isNew === false ? "It replaces the file that is there now." : ""];
+  const many = files.length > 1;
+  return { ...card(edit ? "edit" : "write", { title: (edit ? "Edit " : "Write ") + (many ? "these files?" : f ? "this file?" : "a file with a command?"), at: many || !f ? "" : cut(f.path), lines: [...lines.filter(Boolean).slice(0, 5), others.length ? "The command also runs " + and(others.map((x) => one(x, 30))) + "." : ""], no: edit ? "Don’t edit " + (many ? "them" : "it") : "Don’t write " + (many ? "them" : "it") }), command: text(command, 1500) };
+}
 
 /** What a change does, by its own two texts: 'Adds “Sunscreen”.', 'Takes out “x”.', 'Changes “a” to “b”.' */
 export function editWords(from, to, all = false) {
@@ -54,6 +69,26 @@ export function detailsIn(fields) {
   return DETAILS.map((d) => d[0]).filter((w) => got.has(w));
 }
 
+/** Something the person has with a site, which a button there cancels, ends or removes. */
+const HELD = /\b(order|booking|reservation|appointment|subscription|membership|trial|plan|ticket|trip|flight|delivery|pickup|return|registration|event|meeting|request)\b/i, NUMBER = /(?:\b(?:order|booking|reservation|confirmation|reference|ref|ticket|subscription)\b\s*(?:number|no\.?|id|code)?\s*[:#]?\s*#?|#)([A-Z0-9][A-Z0-9-]{2,24})\b/gi;
+/**
+ * The card for cancelling an order, a booking or the like, for unsubscribing and for deleting something (2026-12-28): what, on which site, and
+ * that it can't be undone only when that is known. Null when the page doesn't say what the button is for (the plain card then).
+ */
+function cancelCard(about, { site, whose, forever }) {
+  const el = about.element || {}, name = one(el.name, 80), said = [name, el.heading, about.heading, el.nearHeading, el.near, about.title].map((x) => one(x, 300)), act = [name, said[1], said[2]].join(" · ");
+  const verb = /\bunsubscribe\b/i.test(act) ? "Unsubscribe" : /\bcancel/i.test(act) ? "Cancel" : /\b(?:delete|discard)/i.test(act) ? "Delete" : /\bremove/i.test(act) ? "Remove" : "";
+  if (!verb) return null;
+  // (The nearest words first: the button's, the box around it, its row, then the page's title.)
+  const noun = verb === "Unsubscribe" ? "" : (said.map((x) => HELD.exec(x)).find(Boolean) || [])[1] || "";
+  const named = /^(?:delete|remove|discard)\s+(?:this\s+|the\s+|my\s+|your\s+)?([\p{L}][\p{L}\s-]{1,30})$/iu.exec(name), thing = verb === "Cancel" ? noun : named ? named[1].trim() : "";
+  if (verb === "Cancel" && !noun) return null;
+  let id = ""; for (const x of said) { for (const m of x.matchAll(NUMBER)) if (/\d/.test(m[1])) { id = m[1]; break; } if (id) break; }
+  const own = [el.nearHeading, el.heading, about.heading].map((x) => one(x, 120)).find((x) => x && !(id && x.includes(id)) && !/\b(?:cancel|unsubscribe|delete|remove|sure|orders|bookings|details)\b/i.test(x)) || "";
+  const a = cap(thing.toLowerCase() || noun.toLowerCase() || "it"), line = id ? cap(noun.toLowerCase() || thing.toLowerCase() || "number") + " " + id + (own ? ": " + own : "") + "." : own ? own + (/[.!?]$/.test(own) ? "" : ".") : "";
+  return card("delete", { title: verb + (verb === "Unsubscribe" ? "?" : " this" + (a === "It" ? "?" : " " + a.toLowerCase() + "?")), at: "On " + whose, lines: [line, forever ? "This can’t be undone." : ""], yes: verb === "Cancel" ? "Cancel " + noun.toLowerCase() : verb, no: verb === "Cancel" ? "Don’t cancel" : verb === "Unsubscribe" ? "Don’t unsubscribe" : verb === "Delete" ? "Don’t delete" : "Don’t remove" });
+}
+
 const TERMS = /\b(?:terms|conditions|privacy policy|user agreement|terms of (?:use|service))\b/i, NEWS = /\b(?:newsletter|marketing|offers|updates|promotion\w*|news)\b/i;
 const chosen = (f) => f && (f.kind === "checkbox" || f.kind === "radio" || f.value === "chosen") && f.value === "chosen";
 
@@ -75,6 +110,7 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
     if (!long && !noun) return null;
     return card(kind, { title: "Post this" + (noun ? " " + noun : "") + "?", at: at + (who ? ", as " + one(who, 80) : "") + ". " + (noun === "review" ? "Anyone" : "Other people") + " can see it.", body: ((stars ? "★".repeat(stars) + "☆".repeat(5 - stars) + "\n" : "") + (long ? text(long.value, 600) : "")).trim(), no: "Don’t post" });
   }
+  if (kind === "delete") return cancelCard(about, { site, whose, forever });
   if (kind === "close") return card(kind, { title: "Close this account?", at: whose, lines: ["The whole account goes." + (forever ? " This can’t be undone." : "")], no: "Don’t close it" });
   if (kind === "signup") {
     const mail = full.find((f) => (f.kind === "email" || /\be-?mail\b/i.test(label(f))) && EMAIL.test(String(f.value).trim()));
@@ -95,3 +131,6 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
   }
   return null;
 }
+
+/** The app's own words with this Mate's name where they say Mate: never in quotes (somebody's own words), nor "a Mate", "your Mate", "Mate settings". */
+export const asCalled = (t, name) => String(t ?? "").replace(/“[^”]*”|"[^"\n]*"|`[^`]*`|(\b(?:an?|your|this|that|the|other|another|which|no|new|first|main|each|every|one)\s+)?\bMate\b(?!\s+settings\b)/gi, (x, a) => (x === "Mate" && !a ? name : x));

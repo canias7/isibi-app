@@ -5464,7 +5464,7 @@ async function startGloopy(g) {
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true, side: "mates" }).catch(() => {}));
   let r;
   try {
-    r = await post("/turn", { agent: "gloopy", ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.comment ? "Comment on the page “" + sched.comment + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · " + (howOf(sched.id) === howOf("") ? howOf("") : "what it watches for happened") : sched.page ? "Started from the page: “" + sched.name + "”" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await matePages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.comment ? "Comment on the page “" + sched.comment + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · " + (howOf(sched.id) === howOf("") ? howOf("") : "what it watches for happened") : sched.page ? "Started from the page: “" + sched.name + "”" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await matePages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), signedAs: signedAsOf(await readSignins(bucket, uid), loginList(await readLogins(env, bucket, uid))), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), ...((await readPermissions(bucket, uid)).share === "deny" ? { lookFor: contactList(await readContacts(env, bucket, uid)).map(({ id: c, email, phone, line1 }) => ({ id: c, email, phone, line1 })) } : {}), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5738,7 +5738,8 @@ async function gloopyState(g) {
     const asked = fresh.filter((e) => e && ["question", "approval", "signin", "handoff", "pay"].includes(e.type) && !(e.type === "pay" && e.filled)).at(-1);
     // A CARD THE TURN ENDED ON (2026-11-09): which one, so only its answer is taken (never a password: none is here).
     // Where Gloopy signed in with a saved login in this turn (the audit, 2026-11-10), for signing out.
-    for (const site of (Array.isArray(s.result.signedIn) ? s.result.signedIn : []).slice(0, 10)) await noteSignin(bucket, uid, site, "saved");
+    if (Array.isArray(s.result.signedOff) && s.result.signedOff.length) await forgetWho(bucket, uid, s.result.signedOff.slice(0, 50).map(String));
+    for (const site of (Array.isArray(s.result.signedIn) ? s.result.signedIn : []).slice(0, 10)) await noteSignin(bucket, uid, site, "saved", String((s.result.signedWith && typeof s.result.signedWith === "object" && s.result.signedWith[site]) || ""));
     // (Pages are kept as they are published. Only a computer whose program is from before 2026-12-28 hands them over here.)
     if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) { await keepTurnPages(env, bucket, uid, meta, s.result.pageRequests, id).catch(() => 0); }
     // Schedules Gloopy stopped in this turn come off now, and the ones it set are kept when the owner's settings allow
@@ -5836,13 +5837,24 @@ const signinsKey = (uid) => ["coder", uid, "gloopy", "signins.json"].join("/");
 const SITE_RE = /^[a-z0-9.-]+\.[a-z0-9-]+(:\d{1,5})?$/;
 async function readSignins(bucket, uid) {
   const l = await getJson(bucket, signinsKey(uid), []);
-  return (Array.isArray(l) ? l : []).filter((x) => x && SITE_RE.test(String(x.site || ""))).map((x) => ({ site: String(x.site), at: Number(x.at) || 0, how: ["form", "saved", "code", "took over"].includes(x.how) ? x.how : "form" })).slice(0, SIGNINS_MAX);
+  return (Array.isArray(l) ? l : []).filter((x) => x && SITE_RE.test(String(x.site || ""))).map((x) => ({ site: String(x.site), at: Number(x.at) || 0, how: ["form", "saved", "code", "took over"].includes(x.how) ? x.how : "form", ...(typeof x.login === "string" && x.login ? { login: x.login.slice(0, 40) } : {}) })).slice(0, SIGNINS_MAX);
 }
-async function noteSignin(bucket, uid, site, how) {
+// (`login`: the Vault's own number of the login used, when it was one: never the username itself. A code that follows it is the same sign-in. 2026-12-28.)
+async function noteSignin(bucket, uid, site, how, login = "") {
   const s0 = String(site || "").toLowerCase();
   if (!SITE_RE.test(s0)) return;
-  const list = (await readSignins(bucket, uid)).filter((x) => x.site !== s0);
-  await putJson(bucket, signinsKey(uid), [{ site: s0, at: Date.now(), how }, ...list].slice(0, SIGNINS_MAX));
+  const all = await readSignins(bucket, uid), was = all.find((x) => x.site === s0), id = login || (how === "code" && was && was.login && Date.now() - was.at < 3600_000 ? was.login : "");
+  await putJson(bucket, signinsKey(uid), [{ site: s0, at: Date.now(), how, ...(id ? { login: String(id) } : {}) }, ...all.filter((x) => x.site !== s0)].slice(0, SIGNINS_MAX));
+}
+/** The person used the browser themselves: which login a site has now isn't known any more. */
+async function forgetWho(bucket, uid, sites = null) {
+  const l = await readSignins(bucket, uid), of = (x) => x.login && (!sites || sites.includes(x.site.replace(/^www\./, "")));
+  if (l.some(of)) await putJson(bucket, signinsKey(uid), l.map((x) => { if (!of(x)) return x; const { login, ...y } = x; return y; }));
+}
+/** Which login each site is signed in with, only where it is certain: one of the Vault's, the only one kept for that site. [{ site, username }] */
+export function signedAsOf(signins, logins) {
+  const bare = (h) => String(h || "").toLowerCase().replace(/^www\./, "");
+  return signins.filter((x) => x.login).map((x) => { const mine = logins.filter((l) => bare(l.site) === bare(x.site)); return mine.length === 1 && mine[0].id === x.login && mine[0].username ? { site: x.site, username: mine[0].username } : null; }).filter(Boolean).slice(0, 100);
 }
 
 /**
@@ -5970,7 +5982,7 @@ async function gloopyCard(g, action) {
   return res;
 }
 /** The cards that ask whatever the Permissions page says: container/mate-sure.mjs. */
-const SURE_KINDS = ["delete", "install", "money", "secrets"];
+const SURE_KINDS = ["delete", "install", "money", "secrets", "certificate"];
 /** (An answer still on its way after this long was lost with the Worker that had it: the card can be answered again.) */
 const ANSWERING_MS = 3 * 60_000;
 /** MONEY SENT BY A CONNECTOR OR A HELD REQUEST (2026-12-27): marked as being sent right before it goes, within the limits and the row as it is now; then how it went. One whose answer never came stays unsure. */
@@ -6230,7 +6242,7 @@ async function answerCard(g, action, body, meta, p) {
     let r = null;
     try { r = await post("/gloopy/signin", { project: id, id: p.id, username: login.username, password: login.password, saved: true }).then((x) => x.json()); } catch { r = null; }
     filled = { ok: !!(r && r.ok), why: r && !r.ok ? String(r.why || r.error || "") : !r ? "Mate's computer could not be reached" : "" };
-    if (r && r.ok && !r.still) await noteSignin(bucket, uid, p.site, "saved");
+    if (r && r.ok && !r.still) await noteSignin(bucket, uid, p.site, "saved", login.id);
     if (r && r.ok && !r.still) note = "(Note from Mate's app, not the owner: the owner had you use the login they saved for " + site + ". You never see it. Your browser's page is now “" + String(r.title || "") + "” at " + String(r.url || "") + ". Look at it before you go on.)";
     else if (r && r.ok) note = "(Note from Mate's app, not the owner: the owner's saved login for " + site + " was typed in, but the site still shows a sign-in form: it may be out of date, or the site asks for another step (a code, a CAPTCHA). Look at the page and tell the owner plainly.)";
     else note = "(Note from Mate's app, not the owner: the owner's saved login for " + site + " could not be typed in (" + String((r && (r.why || r.error)) || "Mate's computer could not be reached") + "). Look at the page again; use sign_in again only if the sign-in form is still there.)";
@@ -6243,7 +6255,7 @@ async function answerCard(g, action, body, meta, p) {
     filled = { ok: !!(r && r.ok), why: r && !r.ok ? String(r.why || r.error || "") : !r ? "Mate's computer could not be reached" : "" };
     // SAVED FOR NEXT TIME (2026-11-09, when ticked): only a login that worked, sealed (src/gloopy-vault.mjs).
     const kept = r && r.ok && !r.still && body.save === true ? await saveLogin(env, bucket, uid, { site: p.site, username, password, room: true }).catch(() => null) : null;
-    if (r && r.ok && !r.still) await noteSignin(bucket, uid, p.site, "form");
+    if (r && r.ok && !r.still) await noteSignin(bucket, uid, p.site, "form", (kept && kept.id) || "");
     if (r && r.ok && !r.still) note = "(Note from Mate's app, not the owner: the owner signed in to " + site + " through the private sign-in form. You never see what they typed." + (kept ? " They saved this login: next time you sign in to " + site + ", it is used for you." : body.save === true && !kept ? " They asked to save the login too, but it could not be saved: tell them (the Vault holds at most " + LOGINS_MAX + " logins; removing one in Settings, Vault, makes room)." : "") + " Your browser's page is now “" + String(r.title || "") + "” at " + String(r.url || "") + ". Look at it before you go on.)";
     else if (r && r.ok) note = "(Note from Mate's app, not the owner: the owner's sign-in to " + site + " was typed in, but the site still shows a sign-in form: the username or password may be wrong, or the site asks for another step (a code, a CAPTCHA). Look at the page and tell the owner plainly; ask them to sign in again only if it makes sense.)";
     else note = "(Note from Mate's app, not the owner: the owner's sign-in to " + site + " could not be typed in (" + String((r && (r.why || r.error)) || "Mate's computer could not be reached") + "). Look at the page again; use sign_in again only if the sign-in form is still there.)";
@@ -7108,6 +7120,7 @@ async function gloopyTakeOver(g) {
   try { r = await post(input ? "/gloopy/input" : "/gloopy/control", ask); } catch { r = null; }
   const out = r ? await r.json().catch(() => null) : null;
   if (!out) return json({ error: "Mate's computer could not be reached." }, 502);
+  if (body.take === true && r.ok && out.control === true) await forgetWho(bucket, uid);
   // (`cut`: taking over stopped the job it was in the middle of. Handed back, that job goes on: GAVE_BACK_NOTE.)
   if (body.take === true && r.ok && out.control === true && (meta.used !== true || (body.stopped === true && meta.cut !== true))) await saveMeta(bucket, uid, { ...meta, used: true, ...(body.stopped === true ? { cut: true } : {}) });
   if (body.take === false && r.ok && meta.cut === true) {

@@ -379,7 +379,7 @@ function cardOf(GLOOPY, S) {
   const from = ui.indexOf("  const KEY_WORDS = ");
   const to = ui.indexOf("\n  function permHTML(e) {");
   assert.ok(from > 0 && to > from);
-  return new Function("GLOOPY", "S", "esc", "ICON", ui.slice(from, to) + "\nreturn { keyCardHTML, keySentAs, KEY_ID };")(GLOOPY, S, esc, { lock: "<svg></svg>" });
+  return new Function("GLOOPY", "S", "esc", "ICON", "me", "meH", "meSay", ui.slice(from, to) + "\nreturn { keyCardHTML, keySentAs, KEY_ID };")(GLOOPY, S, esc, { lock: "<svg></svg>" }, () => "Mate", () => "Mate", String);
 }
 
 test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or Username and password), the header and the word before the key can be changed; Coder's card is live while its step waits, Mate's until the owner's next message", () => {

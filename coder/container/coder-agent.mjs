@@ -33,7 +33,7 @@ import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar, hideValues, realValues, marksIn } from "./coder-checks.mjs";
 import { winNetworkOrDevice, plainWinPath, gitBashPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, realDrivePath, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
-import { textReasons } from "./coder-shell.mjs";
+import { textReasons, parseShell } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -79,7 +79,7 @@ import { askedCall, untilBackground, serverOf, cardAnswer, cardEnding, elicitHoo
 import { HOOK_EVENTS, STOP_BLOCK_CAP, ENV_FILE_EVENTS, GATING_EVENTS, AGENT_HOOK_TURNS, HOOK_JUDGE, HOOK_JUDGE_AGENT, hooksFor, hookInput, hookResult, hookResultSafe, persistHookText, hooksOutcome, ccTool, hookToolInput, toolInputFromHook, givenPathKept, hookAnswers, answeredText, hookName, hookNoteText, hookPrompt, parseHookVerdict, httpUrlAllowed, asyncHookTexts, watchedNames, stopFailureKind, hookShell, splitHookOut, asBashInput, withoutGrant, ruleEntry, entryRule, runMcpToolHook } from "./coder-hooks.mjs";
 /** A word for the shell, in single quotes. */
 import { capHit } from "./coder-scrub.mjs";
-import { looked as secretsOf, filesInInput, filesInBody, leavingCard, LEAVE_WHY } from "./mate-leaving.mjs";
+import { looked as secretsOf, ownDetails, filesInInput, filesInBody, leavingCard, LEAVE_WHY } from "./mate-leaving.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
 // (A hook's rewrites of a call's input and output, checked as Claude Code checks them: coder-hookcheck.mjs. 2026-11-14.)
 import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs";
@@ -116,18 +116,18 @@ import { REFUSED, REFUSED_LINE } from "./mate-social.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { AGAIN_MOST, skillsAgain } from "./mate-skills.mjs";
 import { installs, installCard, manifests, toldToInstall } from "./install-source.mjs";
-import { foreverCard, commandForever, toolForever, SURE_WHY } from "./mate-sure.mjs";
+import { foreverCard, commandForever, toolForever, SURE_WHY, certOff, certCard, certLine } from "./mate-sure.mjs";
 import { keptNotes } from "./mate-core.mjs";
 import { changesSomething, readTexts } from "./mate-origin.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { moneyCard, commandMoney } from "./gloopy-money.mjs";
-import { siteCard, uploadCard, downloadCard, writeCard, editCard, codeCard, passwordCard, detailsIn } from "./mate-cards.mjs";
+import { siteCard, uploadCard, downloadCard, writeCard, editCard, codeCard, passwordCard, detailsIn, asCalled, commandCard } from "./mate-cards.mjs";
 import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { MATE_PAGE_TOOL_NAMES, pageRowName, pageWords, cardWords } from "./mate-page.mjs";
 import { accountsNote, cleanToolAccounts, noAccount, sentArgs, toolOfCall } from "./connector-accounts.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, PERMISSIONS, DEFAULTS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
-import { commandRows } from "./mate-commands.mjs";
+import { filesMade, commandRows } from "./mate-commands.mjs";
 import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
 import { makeBuying, orderBits, orderRows, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems, itemsShown, forPerson, kindWords, photosOf, orderStep, sameAddress, aboutCard, siteOf } from "./gloopy-shop.mjs";
@@ -1582,7 +1582,7 @@ async function keepFromBrowser(deps, r, at, zone = "") {
   }
   const over = (r && Array.isArray(r.downloads) ? r.downloads : []).slice(10).map((f) => "“" + plain(fileNameOf(f && f.name)).slice(0, 100) + "”");
   if (over.length) lines.push("Not kept, as at most 10 files are taken from one step: " + over.slice(0, 20).join(", ") + (over.length > 20 ? " and " + (over.length - 20) + " more" : "") + ". Download them again in smaller lots.");
-  for (const n of (r && Array.isArray(r.downloadNotes) ? r.downloadNotes : []).slice(0, 10)) lines.push("Download: " + plain(n).slice(0, 300) + ".");
+  for (const n of (r && Array.isArray(r.downloadNotes) ? r.downloadNotes : []).slice(0, 10)) lines.push("Download: " + plain(n).slice(0, 400) + ".");
   return lines;
 }
 /** The most requests with the owner's saved keys Gloopy's check looks at in one job (each is a small AI call). */
@@ -3297,7 +3297,7 @@ export function bgDoneLine(kind, name, how) {
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
 const GLOOPY_OWN_WORDS = new Set(["browser", "sign_in", "pay", "options", "find_offers", "handoff", "helpers", "vault"]);
-export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffort = null, mateKits = null, memoryFiles = null, cloudModes = false, coderChats = null, social = null, replied = null, lines = null, phone = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
+export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffort = null, mateKits = null, memoryFiles = null, cloudModes = false, coderChats = null, social = null, replied = null, lines = null, phone = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, savedLogins = [], savedCards = [], contacts = [], ownContacts = [], signedBefore = [], called = "", webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
   // A SCHEDULED TASK SET TO "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19; Claude Code's dontAsk and
   // permissions.denyInsteadOfPrompting, `--permission-prompts none` for an unattended run): its runs refuse instead of asking,
   // in Claude Code's words (DENY_INSTEAD_TEXT), and go on. Each step skipped is kept (`skippedAsks`, shared with its helpers
@@ -3425,6 +3425,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // checked in Auto, and a file outside the chat's folders was refused in place of asked about. 2026-12-22.)
   // (GLOOPY ON THE PERSON'S OWN COMPUTER, 2026-12-24, gloopy-local.mjs: checked as Coder's local chats are, with its own Nevers on top. Its
   // cards wait in the turn, as every card of a local chat does.)
+  const mateName = (offered && called) || "Mate";
   const localGloopy = isLocal && !!offered && !!gloopyHere && !(subagent && typeof subagent === "object");
   // (ITS PERMISSIONS PAGE ALONE DECIDES, 2026-12-25, as for one in the cloud: Always allow does it with no question, Ask asks, Never
   // doesn't. So no safety checker looks at its steps here and it has no Manual or Auto. Above the page is only what it never does.)
@@ -3490,7 +3491,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const isMoney = (v) => v.kind === "transfer";
   // (Deleting what can't come back has a card of its own, `sure`: what goes, that it is for good, and a yes for that step alone. mate-sure.mjs.)
   // (And a file with something secret in it, mate-leaving.mjs: `v.leave`, its card, or, beside one of those, its lines on theirs.)
-  const sureCardOf = (v, step, site) => { const s = isGone(v) ? foreverCard({ gone: v.gone, maybe: v.forever === "maybe", step, site }) : isMoney(v) ? moneyCard({ money: v.money, step, site, again: v.again }) : null; return s && v.leave ? { ...s, lines: [...s.lines.slice(0, 4), v.leave.title.replace(/^Send (.+)\?$/, "It sends $1."), ...v.leave.lines.filter((l) => !l.startsWith("“Send without") && !l.startsWith("It goes to"))].slice(0, 8) } : s || v.leave; };
+  const sureCardOf = (v, step, site) => { const s = isGone(v) ? foreverCard({ gone: v.gone, maybe: v.forever === "maybe", step, site }) : isMoney(v) ? moneyCard({ who: mateName, money: v.money, step, site, again: v.again }) : null; return s && v.leave ? { ...s, lines: [...s.lines.slice(0, 4), v.leave.title.replace(/^Send (.+)\?$/, "It sends $1."), ...v.leave.lines.filter((l) => !l.startsWith("“Send without") && !l.startsWith("It goes to"))].slice(0, 8) } : s || v.leave; };
   const cardBits = (v, step = "", site = "") => ({ ...(isGone(v) || isMoney(v) || v.leave ? { sure: sureCardOf(v, step, site) } : {}), ...(typeof v.kind === "string" && v.kind ? { cat: v.kind } : {}), ...(WARNINGS[v.kind] ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
   // AUTOMATION WRITES, CHECKED (the docs, 2026-11-10; Grok Bot's Auto Review covers "changes to routines and event
   // triggers"): a repeating schedule or a webhook the owner's settings keep with no card is looked at first: one a page or a
@@ -3581,7 +3582,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   };
   const codesUsed = new Set(), codeTries = new Map();
   /** The logins used in this job (site → username), and the password of theirs being changed: { site, username, ref, login } until the page took it. */
-  const signedAs = new Map(); let pwNew = null;
+  // (From earlier turns too, `signedBefore`: only where the server knows it for certain. 2026-12-28.)
+  const signedAs = new Map((Array.isArray(signedBefore) ? signedBefore : []).filter((x) => x && typeof x.site === "string" && typeof x.username === "string" && x.username).slice(0, 100).map((x) => [x.site, plain(x.username).slice(0, 120)])), signedWith = {}; let pwNew = null;
+  // (Signing out, another account, or in with another service: whose account it is there isn't known from here on.)
+  const signedOff = [], maybeOther = (at) => {
+    const site = String((at && at.host) || ""); if (!site || !/\b(?:(?:log|sign)\s?(?:out|off)|(?:switch|use another|add|change|different)\s+(?:account|user|profile)|(?:continue|(?:log|sign)\s?in) (?:with|as|using))\b/i.test(String((at.element && at.element.name) || ""))) return;
+    const b = site.replace(/^www\./, ""); for (const h of [site, b, "www." + b]) { signedAs.delete(h); delete signedWith[h]; } if (!signedOff.includes(b)) signedOff.push(b);
+  };
+  const whoAt = (site) => { const h = String(site || ""), b = h.replace(/^www\./, ""); return signedAs.get(h) || signedAs.get(b) || signedAs.get("www." + b) || ""; };
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
   // (A new file's card names the file and not its words, so the yes is for that file, once: an AI that worded it a little otherwise was asked
   // about again. Live test, 2026-12-28. A change's card shows its words: that one is for exactly those.)
@@ -3625,6 +3633,18 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const installSeen = (name, args) => { const x = inst(); x.note(name, args); return ["bash", "powershell", "monitor"].includes(name) ? x.see(String((args && args.command) || ""), name === "powershell") : null; };
   /** What it read this job and before that is not its own work: pages, connectors, files, emails; never a command's output or a skill. */
   const readTexts = () => { const by = new Map(); for (const m of convo) for (const t of (m && m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls) || []) by.set(t.id, t.function || {}); return convo.filter((m) => m && m.role === "tool" && typeof m.content === "string" && !["bash", "powershell", "monitor", "skill", "run_skill_script", "write", "edit"].includes((by.get(m.tool_call_id) || {}).name) && !/[\\/]skills[\\/]/.test(String((by.get(m.tool_call_id) || {}).arguments || ""))).slice(-60).map((m) => m.content.slice(0, 60_000)); };
+  /** What this chat last wrote in a file of that name, by its own write or edit: a script that skips a check is known for it when it runs. */
+  const wroteFile = (path) => {
+    const base = String(path || "").split(/[\\/]/).pop(); let text = "";
+    if (base) for (const m of convo) for (const t of (m && m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls) || []) {
+      const n = t && t.function && t.function.name; if (!["write", "edit", "bash"].includes(n) || !String(t.function.arguments || "").includes(base)) continue;
+      let a; try { a = JSON.parse(t.function.arguments || "{}"); } catch { continue; }
+      if (n === "bash") { let r; try { r = parseShell(String(a.command || "")); } catch { continue; } for (const x of r.commands) for (const d of x.redirects || []) if (d.target && /^>/.test(d.op) && d.target.text.split("/").pop() === base) text = (d.op === ">>" ? text + "\n" : "") + (x.redirects || []).map((y) => y.body || "").join("\n"); continue; }
+      if (String(a.path || a.file_path || "").split(/[\\/]/).pop() !== base) continue;
+      text = n === "write" ? String(a.content ?? "") : a.old_string && text.includes(String(a.old_string)) ? text.split(String(a.old_string)).join(String(a.new_string ?? "")) : text + "\n" + String(a.new_string ?? "");
+    }
+    return text;
+  };
   /** A CALL THAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, mate-sure.mjs), found without AI: { step, card } or null. */
   const sureCall = (c) => {
     if (!offered || !c.args || typeof c.args !== "object") return null;
@@ -3635,12 +3655,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (A program from a place that isn't known, or one that something it read said to install.)
     let i = shell || c.name === "write" ? installSeen(c.name, c.args) : null;
     if (!i && shell) { const told = toldToInstall(cmd, { read: readTexts(), said: ownAll(), listed: listedNow(), ps: c.name === "powershell" }); if (told) i = { what: told, site: "", told: true }; }
+    // (A site's certificate not checked: said on whichever card there is, or on one of its own. 2026-12-28.)
+    const cert = shell ? certOff(c.name, cmd, { wrote: wroteFile }) : null, more = cert ? [certLine({ sites: cert.sites.map(scrub) })] : [], also = cert ? { cert: true } : {};
     const m = shell ? commandMoney(cmd) : null;
-    if (m) { const line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.money, money: true, forever: false, card: moneyCard({ money: { ...m, amount: scrub(m.amount) }, step: hereOn ? "" : scrub(line).slice(0, 300) }) }; }
-    if (!f && !i) return null;
-    if (i) { const card = installCard({ ...i, what: scrub(i.what), site: scrub(i.site) }), line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.install, forever: !!f, card: { ...card, lines: [...(f ? ["It also deletes " + scrub(f.gone) + " for good."] : []), ...card.lines, ...(hereOn ? [] : [scrub(line).slice(0, 300)])] } }; }
+    if (m) { const mc = moneyCard({ who: mateName, money: { ...m, amount: scrub(m.amount) }, step: hereOn ? "" : scrub("Run a command: " + cmd.replace(/\s+/g, " ").trim()).slice(0, 300) }), line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.money, money: true, forever: false, ...also, card: { ...mc, lines: [...more, ...mc.lines] } }; }
+    if (!f && !i && !cert) return null;
+    if (!f && !i) { const line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.certificate, forever: false, ...also, card: certCard({ sites: cert.sites.map(scrub), line: hereOn ? "" : scrub(line) }) }; }
+    if (i) { const card = installCard({ ...i, what: scrub(i.what), site: scrub(i.site) }, mateName), line = "Run a command: " + cmd.replace(/\s+/g, " ").trim(); return { step: line.slice(0, 300), does: SURE_WHY.install, forever: !!f, ...also, card: { ...card, lines: [...(f ? ["It also deletes " + scrub(f.gone) + " for good."] : []), ...more, ...card.lines, ...(hereOn ? [] : [scrub(line).slice(0, 300)])] } }; }
     const step = (f.step || "Run a command: " + cmd.replace(/\s+/g, " ").trim()).slice(0, 300);
-    return { step, does: SURE_WHY.delete, forever: true, card: foreverCard({ gone: scrub(f.gone), maybe: f.maybe, step: shell && hereOn ? "" : scrub(step) }) };
+    const fc = foreverCard({ gone: scrub(f.gone), maybe: f.maybe, step: shell && hereOn ? "" : scrub(step) });
+    return { step, does: SURE_WHY.delete, forever: true, ...also, card: { ...fc, lines: [...more, ...fc.lines] } };
   };
   /** A file of the person's written over with nothing. */
   const emptied = (p) => { try { const at = toolFullPath(deps, p); return at && statSync(at).size > 0 ? { gone: "what is in " + at.split(/[\\/]/).pop(), step: "Empty the file " + at } : null; } catch { return null; } };
@@ -3794,7 +3818,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const DRAFT_ENDS = new Set(["text", "done", "bash", "error", "stopped", "permission", "question", "elicit", "user"]);
   // (Mate's words on this computer: what the app itself says in its chat, a note, an error or why a step did not run, says Mate. What a
   // command or a file really holds is never touched.)
-  const mateSays = (e) => (localGloopy && e && ((e.type === "note" || e.type === "error") && typeof e.text === "string" ? { ...e, text: mateWords(e.text) } : e.type === "result" && e.ran === false && typeof e.output === "string" ? { ...e, output: mateWords(e.output) } : null)) || e;
+  // (ITS OWN NAME where the app's words say Mate, 2026-12-28: `called`. What is in quotes is somebody's own words, and stays.)
+  const byName = (t) => (offered && called && called !== "Mate" ? asCalled(t, called) : t);
+  const named_ = (e) => (!e || !offered || !called ? e : ["note", "error"].includes(e.type) && typeof e.text === "string" ? { ...e, text: byName(e.text) } : ["paused", "approval"].includes(e.type) && typeof e.why === "string" ? { ...e, why: byName(e.why) } : e);
+  const mateSays = (e) => named_(localSays(e));
+  const localSays = (e) => (localGloopy && e && ((e.type === "note" || e.type === "error") && typeof e.text === "string" ? { ...e, text: mateWords(e.text) } : e.type === "result" && e.ran === false && typeof e.output === "string" ? { ...e, output: mateWords(e.output) } : null)) || e;
   const emit = (e0) => { const e = mateSays(e0); if (drafting && e && DRAFT_ENDS.has(e.type)) draftClear(); if (taking && !taking.used && e && e.type === "bash" && e.id === taking.callId) return; if (e && e.type === "result" && typeof e.id === "string") { resultsSeen.set(e.id, e); doneAt.set(e.id, earlyDone.has(e.id) ? earlyDone.get(e.id) : now()); } try { if (typeof deps.emit === "function") deps.emit({ at: now(), ...e, ...(background && CARDS.has(e.type) ? { expires: now() + CARD_TTL_MS } : {}) }); } catch { /* the record never costs the run */ } };
   // (A ROUND ENDING EARLY, in Coder's own runs: the owner's No, their Stop, or a card left open that pauses the job. Its later
   // calls that ran beside the one that ended it and had their results take their turns then, with nothing else stopping them
@@ -7333,7 +7361,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     agentBg.clear();
     try { deps.helpersAfter(going.map(([id, b]) => ({ id, b, note: () => takeBgAgents(new Map([[id, b]]))[0] || null }))); } catch { /* the machine could not keep them */ }
   };
-  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? null : handHelpersOver()), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, ...(goalAt ? { at: goalAt } : {}), turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  const end = (status, extra = {}) => (skipReport(), (status === "stopped" ? null : handHelpersOver()), (status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(own && own.auto ? { effortLevel: own.level() } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedOff.length ? { signedOff: signedOff.slice(0, 50) } : {}), ...(signedIn.length ? { signedIn, ...(Object.keys(signedWith).length ? { signedWith } : {}) } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(gloopyAdds.length ? { gloopyAdds } : {}), ...(social ? social.result() : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, ...(goalAt ? { at: goalAt } : {}), turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -8356,7 +8384,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const a = c.args || {}, given = String(a.path || a.file_path || ""), path = scrub(String(projectPath(deps, given) || given));
       if (c.name === "edit") return editCard({ path, from: scrub(String(a.old_string ?? "")), to: scrub(String(a.new_string ?? "")), all: a.replace_all === true });
       const f = await readOwnFile(deps, String(a.path || a.file_path || ""));
-      return writeCard({ path, folder: !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~"), isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
+      return writeCard({ path, who: mateName, folder: !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~"), isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
+    };
+    /** The card for a file a command writes (2026-12-28): the same as for one it writes itself, with where it comes from, and the command behind a press. */
+    const byCommand = async (c) => {
+      const command = String((c.args && c.args.command) || ""), { files, others } = filesMade(command), out = [];
+      for (const f of files.slice(0, 6)) {
+        const path = scrub(String(projectPath(deps, f.path) || f.path)), own = !pathPosix.isAbsolute(path) && !path.startsWith("~"), got = f.edit || f.adds || files.length > 1 ? null : await readOwnFile(deps, f.path);
+        out.push({ ...f, path, folder: own, from: scrub(f.from || ""), isNew: !got ? null : !got.error || / is empty$/.test(got.error) ? false : /^(?:there is no file at|no such file:?) /.test(got.error) ? true : null });
+      }
+      return commandCard({ files: out, total: files.length, others, command: scrub(command), who: mateName });
     };
     const hereCard = async (c, i, reply, { soFar = null, ...card }) => {
       if (!canAsk()) return { no: "not done: there is no one here to answer the card for this. Say what is needed, and stop." };
@@ -8903,7 +8940,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (at >= 0) { c.okd = true; if (!t.job) granted.splice(at, 1); }
         else if (denied.has(step)) { no(noAgain(step)); continue; }
         // (A run nobody started just now installs nothing from a place that isn't known: the owner hears of it after, and asks for it if they want it.)
-        else if (sure && sure.card.kind === "install" && background && !subagent && !asHelper) { no("not done: " + sure.does + ", and nobody is here to answer (" + sure.card.title.replace(/\?$/, "") + "). Go on without it if you can. Tell the owner in your answer what you did not install, from where, and what it was for."); continue; }
+        else if (sure && (sure.card.kind === "install" || sure.cert) && background && !subagent && !asHelper) { no("not done: " + sure.does + ", and nobody is here to answer (" + sure.card.title.replace(/\?$/, "") + "). Go on without it if you can. Tell the owner in your answer " + (sure.card.kind === "install" ? "what you did not install, from where, and what it was for." : "which command you did not run, for which site, and what it was for. Don't skip the check another way.")); continue; }
         else if (subagent || asHelper) { no("not done: " + (sure ? sure.does : "this tool (" + t.label + ")") + (sure ? ", and a helper can't ask" : " needs the owner's OK, and a helper can't ask") + ". Say in your answer what is needed, so Mate can do it."); continue; }
         // (A command's and a file's own card says more, and offers the folder it is in: that one asks, so there is one card, not two.)
         else if (localGloopy && (c.name === "write" || c.name === "edit" || (["bash", "powershell", "monitor"].includes(c.name) && typeof c.args.command === "string" && c.args.command.trim()) || c.name === "run_skill_script")) { c.mateAsk = t.key; if (sure) c.sure = sure.card; else if (t.job) c.mateGrant = want; }
@@ -8919,7 +8956,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
           reply("waiting for the owner's OK to: " + step + " (" + (sure ? sure.does : "their Permissions page says to ask first") + "). Your turn ends here; their answer comes as the next message.");
           for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-          emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: sure ? "" : "Your Permissions page says to ask first.", ...(what.length > 200 ? { detail: what.slice(0, 1500) } : {}), ...(sure ? { sure: sure.card } : {}), ...(!sure && ["write", "edit"].includes(c.name) && ["t_write", "t_edit"].includes(t.key) ? { card: await fileCard(c) } : {}) });
+          emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: sure ? "" : "Your Permissions page says to ask first.", ...(what.length > 200 ? { detail: what.slice(0, 1500) } : {}), ...(sure ? { sure: sure.card } : {}), ...(!sure && ["t_write", "t_edit"].includes(t.key) ? { card: ["write", "edit"].includes(c.name) ? await fileCard(c) : await byCommand(c) } : {}) });
           approvalRequest = { id, kind: "tool", step, site: "", url: "", tool: { key: t.key, grant: want }, ...(sure ? { sure: sure.card.kind } : {}) };
           return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
         }
@@ -10279,7 +10316,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // AN UPLOAD (owner, 2026-11-10: "yes go ahead", fix 3): the file read from the work folder as `dev` (readOwnFile),
         // made ready in the browser's own folder (what is checked is what goes), then checked like sharing the owner's
         // things (gloopy-check.mjs), and given to the page's file field.
-        let act = args, secret = [], upSize = 0;
+        let act = args, secret = [], upSize = 0, upHas = { has: [], about: false };
         if (args.action === "upload") {
           if (typeof hub.stage !== "function") { no("error: your browser can't upload files on this computer"); continue; }
           if (typeof args.path !== "string" || !args.path.trim()) { no("error: give path: the file in your work folder to upload, and ref: the page's file field or upload button"); continue; }
@@ -10293,6 +10330,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           act = { action: "upload", ref: String(args.ref).trim(), staged: String(st.staged || ""), name: String(st.name || file.name) };
           // (PASSWORDS AND KEYS IN IT, 2026-12-27, mate-leaving.mjs: the person is asked, and a copy without them waits beside it.)
           secret = await secretsOf([file]);
+          // (Their own details in it: Share your personal details is about those, not about every file. 2026-12-28.)
+          upHas = await ownDetails({ name: act.name, data: file.data }, ownContacts.length ? ownContacts : contacts);
           if (secret.length && secret[0].clean) try { act.cleaned = String((await hub.stage({ name: act.name, data: secret[0].clean })).staged || ""); } catch { /* only the whole file can go */ }
           // The button that sends it, pressed in the same step: one card for the whole upload (its name for the card).
           if (String(args.submit_ref || "").trim()) {
@@ -10336,6 +10375,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (looked || goes) {
           let about = pageNow;
           if (!about) try { about = await hub.describe(pageRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+          maybeOther(about);
           named = about;
           // Opening a page or going back is about the page, never the element that has the focus (live test, 2026-11-10: an
           // open was asked about as sending the form one of whose fields had the focus, its card listing that form), and
@@ -10359,9 +10399,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // only the owner may do, or a step they already allowed. Ask first asks before opening the site and before each
           // step there that would change something; Hand off to me leaves those steps to them; Always allow is as one of
           // their Always allow rules (it counts in runs they didn't start too).
+          // (AN UPLOAD SHARES THEIR DETAILS ONLY WHEN THEY ARE THERE, 2026-12-28: every file was taken for it, so Upload on Always allow went on asking while
+          // Share your personal details was on Ask. What the app finds itself counts, whatever the check says: in the form that is sent, and in the file.)
+          const upForm = act.action === "upload" && about.sends ? detailsIn(about.fields) : [];
+          if (act.action === "upload" && g < 0 && v.kind === "none" && (upForm.length || upHas.has.length || upHas.about)) v = { ...v, kind: "share" };
           let bySite = "";
           if (siteOn && g < 0 && v.rule !== "deny" && v.decision !== "block" && v.decision !== "handoff" && v.rule !== "handoff") {
-            const changes = act.action !== "open" && (v.kind !== "none" || v.failed === true); // (No answer from the check: it may.)
+            const changes = act.action !== "open" && (v.kind !== "none" || v.failed === true || act.action === "upload"); // (No answer from the check: it may.)
             if (siteOn.mode === "ask" && (act.action === "open" || changes) && v.rule !== "ask") { v = { ...v, rule: "ask" }; bySite = siteOn.host; }
             else if (siteOn.mode === "handoff" && changes) v = { ...v, rule: "handoff", why: "Your setting for " + siteOn.host + " is to hand steps that change something there to you." };
             else if (siteOn.mode === "allow" && !v.rule) v = { ...v, rule: "allow" };
@@ -10369,7 +10413,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           let d = judged(v), card = null;
           if (d === "deny") { no(notDone(v, step)); continue; }
           // (A FILE GIVEN TO A SITE GOES BY ITS OWN ROW, 2026-12-28: Upload files on Ask asks once, here; on Always allow it goes, unless a rule or the site's own setting asks.)
-          if (act.action === "upload" && !localGloopy && !asHelper && g < 0 && d !== "handoff" && !v.rule && ["none", "share"].includes(v.kind) && !isGone(v)) d = perms.t_upload === "ask" || v.failed === true || (perms.share === "ask" && (v.kind === "share" || d === "ask")) ? "ask" : "allow"; // (someone who asked to be asked before their details are shared still is)
+          if (act.action === "upload" && !localGloopy && !asHelper && g < 0 && d !== "handoff" && !v.rule && ["none", "share"].includes(v.kind) && !isGone(v)) d = perms.t_upload === "ask" || v.failed === true || (perms.share === "ask" && v.kind === "share") ? "ask" : "allow"; // (someone who asked to be asked before their details are shared still is)
           else if (act.action === "upload" && !localGloopy && g < 0 && d === "allow" && perms.t_upload === "ask") d = "ask";
           // (The form of a password change they said yes to a moment ago: its button is the same step.)
           if (d === "ask" && pwNew && v.kind === "security" && !v.rule && v.decision !== "block" && pwNew.site === (about.frameHost || about.host) && about.element && Array.isArray(about.element.passwords)) d = "allow";
@@ -10393,7 +10437,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
-          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && (v.kind !== "none" || v.failed === true)))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
+          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && (v.kind !== "none" || v.failed === true || act.action === "upload")))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             if (d === "ask") {
@@ -10424,9 +10468,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             const ord = (v.kind === "buy" || (placing && placing.money)) && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null;
             const order = isMoney(v) ? null : placing && (placing.money || placing.kind === "book") ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord && ord.payWith && !placing.payWith ? { payWith: ord.payWith } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
             if (placing && !isMoney(v)) await buying.asked(placing.id, step);
-            if (!order && !isMoney(v) && !v.leave && (!isGone(v) || v.kind === "close")) card = act.action === "upload" ? uploadCard({ site: where.site, file: { name: act.name, size: upSize }, button: act.submitName || "" }) : about.siteTool ? null : siteCard(v.kind, { about: about.sends || v.kind === "account" ? about : { ...about, fields: [] }, site: where.site, who: signedAs.get(where.site) || "", forever: v.forever === "yes" });
+            if (!order && !isMoney(v) && !v.leave && (!isGone(v) || v.kind === "close" || (v.kind === "delete" && about.element && /^(?!.*\b(?:delete|remove)\b).*\b(?:cancel|unsubscribe)/i.test(String(about.element.name || ""))))) card = act.action === "upload" ? uploadCard({ site: where.site, file: { name: act.name, size: upSize }, button: act.submitName || "", has: upHas.has, form: upForm }) : about.siteTool ? null : siteCard(v.kind, { about: about.sends || v.kind === "account" ? about : { ...about, fields: [] }, site: where.site, who: whoAt(where.site), forever: v.forever === "yes" });
             const bits = cardBits(v, step, where.site);
-            if (card && bits.sure) bits.sure = { ...bits.sure, title: card.title, lines: card.lines || [], yes: "Allow", no: card.no };
+            if (card && bits.sure) bits.sure = { ...bits.sure, title: card.title, lines: card.lines || [], yes: card.yes, no: card.no };
             emit({ type: "approval", id, step, site: where.site, url: where.url, why: forPerson(v.why), ...bits, ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}), ...(card ? { card } : {}) });
             approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...sureOf(cardBits(v)), ...(order ? { order: order.total || "Free", ...(order.kind === "book" ? { book: true } : {}) } : {}), ...(placing ? { purchase: placing.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
@@ -10745,6 +10789,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (s && s.ok && !s.still) {
             if (!signedIn.includes(site)) signedIn.push(site);
             if (chosen.username) signedAs.set(site, plain(chosen.username).slice(0, 120));
+            if (chosen.id) signedWith[site] = chosen.id;
           if (localGloopy && hub.signed) await hub.signed(site, "saved");
             emit({ type: "result", id: c.id, code: 0, output: "Signed in to " + site + " with your saved login", label: "Signed in to " + site + " with your saved login", saved: true });
             reply("signed in to " + site + " with the owner's saved login (you never see it). Your browser's page is now “" + plain(s.title) + "” at " + String(s.url || "") + ". Look at it before you go on.");
@@ -13514,6 +13559,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const w = await gloopyMonitor({ send: deps.send, model, convo: checkConvo || convo, rules: browserRules, trail, background, contacts: contactLines, perms });
         if (w.usage) usage.push(w.usage);
         if (w.verdict === "pause") {
+          w.why = byName(w.why);
           emit({ type: "paused", why: w.why });
           convo.push({ role: "user", appNote: true, content: "(Note from " + who + "'s app, not the owner: your monitor paused this run (" + w.why + "). Don't carry on with what it paused unless the owner's own next message says to.)" });
           return end("done", { summary: "Paused: " + w.why, paused: w.why });

@@ -4,7 +4,7 @@ import { assert, say, call, ok, walk, DESK, PHONE } from "./fixtures/mate-page-w
 for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM6 " + where + ": its computer stops in the middle: the message stays, also after a reload, the page says so, Try again and Resume work, and so does a new message", o, async (x) => {
   const { p, r } = x, mine = (s) => p.locator('#gfGloopyApp .cd-user:has-text("' + s + '")').count(); await x.make("Rosa", "Watch my orders");
   r.hold = (q) => (q.tools || []).length > 0; x.steps([say("It arrives Friday.")]); await x.send("Where is it?"); await r.gate(); await x.reload(); await x.see("Where is it?"); assert.equal(await mine("Where is it?"), 1);
-  await r.crash({ whole: true }); await x.see("Mate's computer stopped while it was working"); assert.equal(await mine("Where is it?"), 1); await x.reload(); await x.see("Try again"); assert.equal(await mine("Where is it?"), 1);
+  await r.crash({ whole: true }); await x.see("Rosa's computer stopped while it was working"); assert.equal(await mine("Where is it?"), 1); await x.reload(); await x.see("Try again"); assert.equal(await mine("Where is it?"), 1);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/" + (x.phone ? "phone" : "desk") + "-50-stopped.png" });
   x.steps([say("", [call("bash", { command: "echo one" }, "c1")]), say("Halfway.")]); await p.click('#gfGloopyApp [data-resume="again"]'); await x.see("Halfway."); await r.settle(); assert.equal(await mine("Where is it?"), 2);
   await x.send("And the other one?"); await x.see("Halfway."); await r.settle(); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp [data-resume]"));

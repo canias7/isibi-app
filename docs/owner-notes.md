@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: small fixes left from the live tests of Mates' tools (not live yet)
+
+- **A site's safety certificate.** A command that skips the check that a site is really that site now always asks first, whatever the rows say. Not for the Mate's own computer. In a scheduled run, or for a helper, it is not done and the Mate says so.
+- **The 25 MB download limit.** The Mate is told that it is a limit, not to look for another way around it, and to tell you.
+- **Uploads.** With "Share your personal details" on Ask, every upload asked. Now it asks only when your details are in the file or the form, and the card says which. The other checks stay.
+- **Its own name.** The sign-in form, the card form, "Paused", the note about its work folder, notifications and other lines in a Mate's chat say its name, not "Mate".
+- **Switches.** "Save to your Vault" on the sign-in form and on the card form is a switch now.
+- **A command that writes a file** asks with the same card as Write: the file's name and where it comes from. The command is behind "Show the command".
+- **Cancelling an order,** a booking or a subscription has its own card: what, on which site, and "This can't be undone" only when that is known.
+- **Closing an account.** The card names the login also when the Mate signed in earlier, only when it is certain.
+- **Dates.** A Mate can type a date the usual way in a site's date box. If it could be two days, nothing is typed and the Mate is told both.
+- **Good to know:** a photo of a document can't be read for your details, only its name is looked at.
+
 ## 2026-12-28: making a page doesn't ask, its file included (not live yet)
 
 - With Write on Ask, a Mate asked before writing the file of a page you wanted. A page's own file no longer asks. Every other file still does, and Never still stops it.

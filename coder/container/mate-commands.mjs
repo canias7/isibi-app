@@ -71,3 +71,37 @@ export function commandRows(name, command, { docs = false, notes = null } = {}) 
   if (name === "powershell") return PS.filter(([, re]) => re.test(cmd)).map(([k]) => k);
   try { return [...bashRows(cmd, docs, notes)]; } catch { return []; }
 }
+
+/** Programs that only get ready for the file or say something: not worth a line of their own on its card. */
+const QUIET = new Set(["cd", "mkdir", "echo", "printf", "cat", "true", ":", "set", "test", "[", "pwd", "ls", "sleep", "exit", "umask"]);
+/**
+ * THE FILES A COMMAND WRITES, for the card it asks with (2026-12-28): { files: [{ path, from?, copy?, edit?, adds? }], others: [programs it runs besides] }.
+ * `from`: the site it comes from; `copy`: the file it is made of. Only what the command says plainly: a name that is made up as it runs is left out.
+ */
+export function filesMade(command) {
+  const files = [], others = new Set(); let r; try { r = parseShell(String(command || "")); } catch { return { files, others: [] }; }
+  const plain = (w) => w && w.text && !w.expand && !w.subst && !w.glob && !NO_FILE.test(w.text) ? w.text : "", last = (p) => String(p).replace(/\/+$/, "").split("/").pop();
+  const add = (path, more = {}) => { if (path && !files.some((f) => f.path === path)) files.push({ path, ...Object.fromEntries(Object.entries(more).filter(([, v]) => v)) }); };
+  const site = (l) => { for (const x of l) { const m = /^(?:https?:\/\/)?(?:[^@/\s]*@)?((?:[\w-]+\.)+[a-z][\w-]*)(?=[:/?#]|$)/i.exec(x); if (m) return m[1].toLowerCase(); } return ""; };
+  let piped = "";
+  for (const c of [...r.commands, ...r.hidden]) {
+    const w = unwrapped(c.words || []) || [], prog = w[0] ? progName(w[0].text) : "", rest = w.slice(1), args = rest.map((x) => x.text), takes = VALUE[prog], n0 = files.length;
+    const named = rest.filter((x, i) => x.text && !x.text.startsWith("-") && !(takes && i > 0 && takes.test(args[i - 1]))), val = (re) => { const i = args.findIndex((a) => re.test(a)); return i >= 0 ? rest[i + 1] : null; }, joined = (re) => { const m = args.map((a) => re.exec(a)).find(Boolean); return m && !/[$`*?]/.test(m[1]) ? m[1] : ""; };
+    const src = WEB.has(prog) ? site(named.map((x) => x.text)) : "", from = src || (c.afterPipe ? piped : ""); if (!c.afterPipe) piped = ""; if (src) piped = src;
+    for (const x of c.redirects || []) if (!x.heredoc && x.target && !/^</.test(x.op) && x.op !== "<<<" && x.fd !== "2" && x.op !== ">&") add(plain(x.target), { from, adds: x.op === ">>" });
+    if (WEB.has(prog)) {
+      const urls = named.map((x) => x.text), byUrl = () => { const u = urls.find((x) => /[./]/.test(x)) || "", p = u.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""); return p.includes("/") && !p.endsWith("/") ? last(p) : prog === "wget" ? "index.html" : ""; };
+      const dir = prog === "wget" ? plain(val(/^(?:-[a-zA-Z]*P|--directory-prefix)$/)) : plain(val(/^--output-dir$/)), put = (p) => add(p && dir && !p.startsWith("/") ? dir.replace(/\/+$/, "") + "/" + p : p, { from });
+      if (prog === "curl") { const o = val(/^(?:-[a-zA-Z]*o|--output)$/); if (o) put(plain(o)); else if (joined(/^--output=(.+)$/)) put(joined(/^--output=(.+)$/)); else if (args.some((a) => /^-[a-zA-Z]*O$/.test(a) || a === "--remote-name")) put(byUrl()); }
+      else if (prog === "wget" && !args.includes("--spider") && !args.some((a) => /^-[a-zA-Z]*O-$/.test(a))) { const o = val(/^(?:-[a-zA-Z]*O|--output-document)$/); put(o ? plain(o) : joined(/^--output-document=(.+)$/) || (args.some((a) => /^-[a-zA-Z]*[Oi]/.test(a) || /^--(?:output-document|input-file)/.test(a)) ? "" : byUrl())); }
+    } else if (prog === "tee") for (const x of named) add(plain(x), { from, adds: args.some((a) => /^(?:-[a-zA-Z]*a|--append)$/.test(a)) });
+    else if (prog === "touch") for (const x of named) add(plain(x));
+    else if (["cp", "mv", "install", "ln", "scp", "rsync"].includes(prog) && named.length > 1) { const to = plain(named[named.length - 1]), of = named.slice(0, -1).map(plain).filter(Boolean); if (to && (to.endsWith("/") || /^\.{1,2}$/.test(to) || of.length > 1)) for (const x of of) add(to.replace(/\/+$/, "") + "/" + last(x), { copy: x }); else add(to, { copy: of[0] }); }
+    else if (["markitdown", "pandoc"].includes(prog)) { const o = val(/^(?:-o|--output)$/); add(o ? plain(o) : joined(/^(?:--output=|-o)(.+)$/), { copy: named.map(plain).find(Boolean) }); }
+    else if (prog === "docx2txt" && named.length > 1) add(plain(named[1]), { copy: plain(named[0]) });
+    else if (prog === "dd") add(joined(/^of=(.+)$/));
+    else if (prog === "sed" && args.some((a) => /^-[a-zA-Z]*i/.test(a) || /^--in-place(=|$)/.test(a))) for (const x of named.slice(args.some((a) => /^(?:-[ef]|--expression|--file)/.test(a)) ? 0 : 1)) add(plain(x), { edit: true });
+    if (prog && files.length === n0 && !QUIET.has(prog) && !(src && !(c.redirects || []).length && r.commands.some((y) => y.afterPipe))) others.add(prog);
+  }
+  return { files, others: [...others].slice(0, 6) };
+}

@@ -40,12 +40,12 @@ export function gaveBoth(money, words) {
   return own.length ? has(own[0]) : parts.length > 0 && parts.every(has);
 }
 /** The card: who gets it, how much, from where, and that it often can't be taken back. `again`: when the same was sent before. */
-export function moneyCard({ money = null, step = "", site = "", again = "" } = {}) {
+export function moneyCard({ who: mate = "Mate", money = null, step = "", site = "", again = "" } = {}) {
   const m = money || {}, how = one(m.amount, 40), who = one(m.to, 120);
   return {
     kind: "money", title: "Send " + (how || "money") + (who ? " to " + who : "") + "?",
     lines: [
-      ...(!who || !how ? ["Mate can’t tell " + (!who && !how ? "who gets it, or how much" : !who ? "who gets it" : "how much it is") + ". Look at the page first."] : []),
+      ...(!who || !how ? [mate + " can’t tell " + (!who && !how ? "who gets it, or how much" : !who ? "who gets it" : "how much it is") + ". Look at the page first."] : []),
       ...(m.from ? ["From: " + one(m.from, 80)] : []), ...(site || step ? [(step ? one(step, 300) : "") + (site ? (step ? " on " : "On ") + one(site, 100) : "")] : []),
       ...(again ? [again] : []), "Money sent this way often can’t be taken back.",
     ],
