@@ -213,13 +213,24 @@ export async function groupACall(action, id, args, h, done, card, { rowAsk = fal
       return done(r.ok ? 0 : 1, said(r), r.ok ? { label: "Copied " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") } : {});
     }
     const paths = args.file_paths || [args.file_path];
-    const e = await card("Upload " + paths.length + " file" + (paths.length === 1 ? "" : "s") + " to the page " + id + "'s asset store: " + paths.map((p) => h.plain(p).slice(0, 80)).join(", "), "Coder wants to upload files for a page.");
+    // (A Mate's: into a page only the owner sees it asks nothing, as its publishes; its files are looked at for passwords and keys.)
+    const cleaned = new Map(), what = "Upload " + paths.length + " file" + (paths.length === 1 ? "" : "s") + " to the page " + id;
+    const g = h.mate ? await ask(deps, { action: "artifact", op: "get", ...ref }) : null, open = !!(g && g.ok && g.public === true);
+    if (h.mate) {
+      const read = [];
+      for (const p of paths) { const f = await h.readFile(deps, p, { max: 32 * 1024 * 1024 }); if (!f.error) read.push({ name: f.name || p, data: Buffer.from(f.data, "base64"), set: (b) => cleaned.set(p, b.toString("base64")) }); }
+      const l = await h.mate.leaving(read, what + (open ? ", which anyone with its link can open" : ""));
+      if (l && l.end) return l;
+      if (l && l.no) return done(1, l.no);
+      if (l && l.asked) cleaned.asked = true;
+    }
+    const e = h.mate && (!open || cleaned.asked) ? undefined : await card("Upload " + paths.length + " file" + (paths.length === 1 ? "" : "s") + " to the page " + id + "'s asset store: " + paths.map((p) => h.plain(p).slice(0, 80)).join(", "), "Coder wants to upload files for a page.");
     if (e !== undefined) return e;
     const out = [];
     for (const p of paths) {
       const f = await h.readFile(deps, p, { max: 32 * 1024 * 1024 }); // (32 MiB, 2026-12-07: Claude Code "asset uploads ... up to 32 MiB, up from 20 MiB")
       if (f.error) { out.push({ file: p, error: f.error }); continue; }
-      const r = await ask(deps, { action: "artifact", op: "asset_upload", ...ref, name: f.name || p, data: f.data });
+      const r = await ask(deps, { action: "artifact", op: "asset_upload", ...ref, name: f.name || p, data: cleaned.get(p) || f.data });
       out.push(r.ok ? { file: p, id: r.id, url: r.url, sizeBytes: r.sizeBytes, contentType: r.contentType } : { file: p, error: said(r) });
     }
     const ok = out.filter((x) => !x.error).length;

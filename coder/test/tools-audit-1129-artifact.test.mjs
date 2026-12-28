@@ -23,8 +23,6 @@ test("AR-1 the artifacts' CSP matches the doc", () => {
   assert.deepEqual(dir(c, "connect-src"), ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
   assert.match(c, /default-src 'none'/);
   assert.doesNotMatch(c, /allow-downloads|allow-same-origin|allow-forms/);
-  // Gloopy's pages keep their own rules.
-  assert.match(PG.PAGE_CSP, /connect-src 'none'/);
 });
 
 test("AR-2 a served artifact gets ARTIFACT_CSP (db adds Coder's server); the description lists the doc's hosts", async () => {

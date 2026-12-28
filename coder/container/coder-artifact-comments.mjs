@@ -2,7 +2,7 @@
  * CLAUDE CODE'S ArtifactComments, IN CODER'S CHATS: page_comments (2026-11-30, group B). Reads and answers the comment threads
  * on Coder's pages (src/coder-artifact-live.mjs commentsNow, through the job's pass: deps.envApi action "artifact_comments").
  * A comment someone sends to Coder from the page arrives as a message headed "[Page comment sent to Coder]"; Coder answers
- * by replying in that thread. Never in a job started from GitHub or in Gloopy's chats.
+ * by replying in that thread. Never in a job started from GitHub. (A Mate has it too: mate-page.mjs.)
  */
 export const ARTIFACT_COMMENTS = "page_comments";
 export const ARTIFACT_COMMENTS_CC = "ArtifactComments";
@@ -68,7 +68,7 @@ export async function artifactCommentsCall(c, h) {
     const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
     if (!a) return done(-1, "The owner was not asked, so nothing was posted.", { ran: false });
     const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";
-    if (o === "stop") return { end: "stop" };
+    if (o === "stop" || o === "wait") return { end: o };
     if (o === "said" && typeof h.saidReply === "function") return done(-1, h.saidReply(a), { ran: false });
     if (o !== "go") return done(-1, "The owner said no. Nothing was posted.", { ran: false });
     rowYes = true;
@@ -82,7 +82,7 @@ export async function artifactCommentsCall(c, h) {
     const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
     if (!a) return done(-1, "The owner was not asked, so nothing was posted.", { ran: false });
     const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";
-    if (o === "stop") return { end: "stop" };
+    if (o === "stop" || o === "wait") return { end: o };
     if (o === "said" && typeof h.saidReply === "function") return done(-1, h.saidReply(a), { ran: false });
     if (o !== "go") return done(-1, "The owner said no. Nothing was posted.", { ran: false });
     try { r = (await deps.envApi({ ...sent, approved: true })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }

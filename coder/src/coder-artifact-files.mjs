@@ -23,6 +23,7 @@ import { PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
 import { keepTypedData } from "./coder-page-types/index.mjs";
 import { dataIn } from "./coder-page-types/base.mjs";
+import { oldLookCsp } from "./mate-pages.mjs";
 import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, intoHead, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
 export const FILES_LIMITS = Object.freeze({ text: 32 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 32 * 1024 * 1024 });
@@ -242,7 +243,7 @@ export async function serveArtifactFile(env, bucket, uid, id, pass, path, listOf
   if (got.error) return nope();
   const headers = { "content-type": got.type, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store", "access-control-allow-origin": "*" };
   if (isHtml(got.path)) {
-    if (old) return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(ARTIFACT_CSP).replace(/^sandbox [^;]*/, "sandbox allow-scripts") } });
+    if (old) return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": filesCsp((old <= (Number(p.oldUpTo) || 0) && oldLookCsp({ ...p, oldLook: true })) || ARTIFACT_CSP).replace(/^sandbox [^;]*/, "sandbox allow-scripts") } });
     const page = await withCapabilities(env, bucket, uid, id, mermaidText(new TextDecoder().decode(got.bytes)));
     // (Commenting on one element works on a page with files beside it too, 2026-12-22: the picker went in single-file pages only.)
     page.html = intoHead(page.html, PICKER_SCRIPT);
@@ -347,7 +348,7 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
     // a fresh read of it (ctx.saveOne), so a write made meanwhile can't put the old row back; watchers hear of the new version,
     // as on a publish.)
     // (`chat`: the newest version is no chat's own now, so one that did not read it is told before it publishes. 2026-12-26.)
-    const row = await ctx.change(id, (x) => { if (!x.coderChat && x.chat) x.coderChat = x.chat; x.chat = "restored"; x.version = next; x.updated = now; x.size = page.length; x.versions = [...(Array.isArray(x.versions) ? x.versions : []), { version: next, at: new Date(now).toISOString(), size: page.length, label }].slice(-50); });
+    const row = await ctx.change(id, (x) => { if (!x.coderChat && x.chat) x.coderChat = x.chat; x.chat = "restored"; if (n <= (Number(x.oldUpTo) || 0)) x.oldLook = true; else delete x.oldLook; x.version = next; x.updated = now; x.size = page.length; x.versions = [...(Array.isArray(x.versions) ? x.versions : []), { version: next, at: new Date(now).toISOString(), size: page.length, label }].slice(-50); });
     if (!row) return { error: "error: that page is not there any more." };
     if (typeof ctx.restored === "function") await ctx.restored(p, n, now);
     return { ok: true, id, version: p.version, text: "Restored version " + n + " of “" + p.title + "” as its newest version (" + p.version + ")." };

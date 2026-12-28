@@ -34,6 +34,9 @@ test("in the desktop app Vault and Storage have their address only when that ver
     try {
       await p.evaluate((l) => { window.gofartherDesktop = l ? { addresses: l } : {}; }, addresses);
       await p.click("#glsMore"); await p.click('[role=menuitem]:has-text("Storage")'); await rows(p); assert.equal(await path(p), at);
+      // A window over it closed, by its button or by Back: the page stays. It went too in a version from before.
+      await p.click("#glsMore"); await p.click('[role=menuitem]:has-text("Vault")'); await p.waitForSelector(".mm-vault .mks-row");
+      for (const shut of [() => p.click(".mks-dlg [data-x], .mks-veil [data-x]"), () => p.evaluate(() => history.back())]) { await p.locator(".mm-vault button", { hasText: "New" }).first().click(); const two = p.locator("[role=menuitem]:visible", { hasText: "Login" }); if (await two.count()) await two.first().click(); await p.waitForSelector(".mks-veil"); await shut(); await p.waitForSelector(".mks-veil", { state: "detached" }); await p.waitForTimeout(150); assert.equal(await p.locator(".mm-vault .mks-row").count() > 0, true); }
       await p.evaluate(() => window.CoderPage.close()); assert.equal(await path(p), "/gloopy"); assert.deepEqual(x.errors, []);
     } finally { await x.end(); }
   }

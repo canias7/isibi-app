@@ -11,8 +11,9 @@
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
 import { bodyUpTo } from "./host-cloud.mjs";
-import { findLink, setGloopyPublic, setPublic, someoneGone, rawList, changePage, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
+import { findLink, setPublic, someoneGone, rawList, changePage, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { matePagesReady, sideOf, sideOfMeta, makerName, answererOf } from "./mate-pages.mjs";
 import { readFile, readManifest, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy, readInvites, makeInvite, revokeInvite } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
@@ -40,7 +41,7 @@ export const ASSET_TYPES = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm)|
 
 /** Who is calling and what they may do with the page: -> { f, user, role, level, caps } | null (the plain not-there). */
 export async function access(bucket, link, user) {
-  const f = await findLink(bucket, link, { gloopy: true });
+  const f = await findLink(bucket, link);
   if (!f) return null;
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
   if (!role && (f.page.public !== true || f.past)) return null;
@@ -73,8 +74,6 @@ export async function pageLiveRoute(request, env, bucket, parts, url, deps) {
   if (!a) return err("not_found", NOPE, 404);
   const now = Date.now();
   if (parts[0] === "page-share") return shareRoute(request, env, bucket, a, link);
-  // (Gloopy's pages: the sharing box only; comments and live capabilities are Coder's artifacts'.)
-  if (a.f.ns === "gloopy") return err("not_found", NOPE, 404);
   if (parts[0] === "page-comments") return commentsRoute(request, env, bucket, a, link, deps, now);
   if (parts[0] === "page-cap" && parts[2] === "asset" && parts.length === 4 && request.method === "GET") return assetFile(bucket, a, parts[3]);
   if (parts[0] === "page-cap" && parts.length === 2 && request.method === "POST") return capRoute(request, env, bucket, a, link, url, deps, now);
@@ -86,7 +85,6 @@ async function shareRoute(request, env, bucket, a, link) {
   if (a.role !== "owner") return err("not_owner", "Only the page's owner can share it.", 403);
   // (The shared version, 2026-12-01: "Always share latest version", or one version chosen; src/coder-artifacts.mjs sharedVersionOf.)
   const versionFacts = async () => {
-    if (a.f.ns === "gloopy") return {};
     const p = a.f.page, newest = Number(p.version) || 1;
     if (await servedWithFiles(bucket, a.f.uid, p)) return { version: newest, shareVersion: 0, versions: [], filesBeside: true };
     const labels = new Map((Array.isArray(p.versions) ? p.versions : []).map((v) => [Number(v.version), v.label || ""]));
@@ -94,17 +92,11 @@ async function shareRoute(request, env, bucket, a, link) {
     for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || ((await readManifest(bucket, a.f.uid, p.id, n)) || { files: {} }).files["index.html"]) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
     return { version: newest, shareVersion: sharedVersionOf(p), versions };
   };
-  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, a.f.page.link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
+  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, a.f.page.link), public: a.f.page.public === true, ...(a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  if (typeof body.public === "boolean" && a.f.ns === "gloopy") {
-    const p = await setGloopyPublic(bucket, a.f.uid, a.f.page.id, body.public);
-    if (!p) return err("not_found", NOPE, 404);
-    a.f.page = p;
-    return json(await answer());
-  }
-  if (body.shareVersion !== undefined && a.f.ns !== "gloopy") {
+  if (body.shareVersion !== undefined) {
     let p = (await rawList(bucket, a.f.uid)).find((x) => x.id === a.f.page.id);
     if (!p) return err("not_found", NOPE, 404);
     const n = Number(body.shareVersion), newest = Number(p.version) || 1;
@@ -120,7 +112,7 @@ async function shareRoute(request, env, bucket, a, link) {
     return json(await answer());
   }
   // (Live sharing, 2026-12-01: the owner's switch for a page with connectors; see mcpOp.)
-  if (typeof body.liveShare === "boolean" && a.f.ns !== "gloopy") {
+  if (typeof body.liveShare === "boolean") {
     if (!a.caps.mcp) return err("share", "This page calls no connectors, so there is nothing to share live.");
     const p = await changePage(bucket, a.f.uid, a.f.page.id, (x) => { if (body.liveShare) x.liveShare = true; else delete x.liveShare; });
     if (!p) return err("not_found", NOPE, 404);
@@ -146,11 +138,13 @@ async function shareRoute(request, env, bucket, a, link) {
   if (typeof body.role !== "string") return err("share", "A role is viewer, commenter or editor."); // ("" removes; none at all removed too)
   const r = await setPerson(env, bucket, a.f.uid, a.f.page.id, body.who, body.role);
   if (r.error) return err("share", r.error);
-  if (!body.role && a.f.ns !== "gloopy") await someoneGone(bucket, a.f.uid, a.f.page.id);
+  if (!body.role) await someoneGone(bucket, a.f.uid, a.f.page.id);
   return json(await answer());
 }
 
 // ── COMMENTS ──
+/** Who a page's comments go to and are answered by: Coder, or the Mate that made it. */
+const whoMade = async (bucket, f) => (f.page.mate ? (await answererOf(bucket, f.uid, f.page)).name : "Coder");
 async function commentsRoute(request, env, bucket, a, link, deps, now) {
   if (!a.role) return err("sign_in", "Sign in with an account this page is shared with to see and add comments.", 403);
   const show = (threads) => json({ ok: true, role: a.role, threads });
@@ -162,7 +156,7 @@ async function commentsRoute(request, env, bucket, a, link, deps, now) {
   if (body.op === "send") {
     // (Only the owner and editors, 2026-12-22; artifacts.md: "Only people who can edit the artifact can send a comment to Claude."
     // A commenter's press started a turn in the owner's chat, on the owner's computer.)
-    if (!roleAtLeast(a.role, "editor")) return err("not_editor", "Only the page's owner and its editors can send a comment to Coder.", 403);
+    if (!roleAtLeast(a.role, "editor")) return err("not_editor", "Only the page's owner and its editors can send a comment to " + (await whoMade(bucket, a.f)) + ".", 403);
     if (!THREAD_ID.test(String(body.thread || ""))) return err("thread", "That comment is not there any more.");
     const r = await sendToCoder(bucket, a.f.uid, a.f.page, pageLinkUrl(env, link), body.thread, by.name, (chatRef, msg) => deps.coderAs(a.f.uid, chatRef, msg), now);
     if (r.error) return err("send", r.error, r.status || 400);
@@ -343,7 +337,9 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   if (!a.user) return err("not_granted", "Sign in to use this page's connectors.", 403);
   if (asOwner && !a.role) return err("not_granted", "Sign in with an account this page is shared with to use its connectors.", 403);
   const whose = asOwner ? a.f.uid : a.user.id;
-  const c = (await connectorsNow(bucket, whose)).find((x) => sameConnector(x.name, s.server) && !x.disabled);
+  // (A Mate's page, for the account it belongs to: the Mates' own connected apps, with their own Allow, Ask and Never.)
+  const side = whose === a.f.uid ? sideOf(a.f.page) : "coder";
+  const c = (await connectorsNow(bucket, whose, side)).find((x) => sameConnector(x.name, s.server) && !x.disabled);
   if (!c) return asOwner ? err("server_not_connected", "The page owner's " + s.server + " connector is not connected.", 404) : err("server_not_connected", "This page uses the " + s.server + " connector, which your account hasn't connected. Connect it in Connectors, then reload the page.", 404);
   const t = (c.tools || []).find((x) => x.name === args.tool);
   if (!t) return err("tool_not_found", "That connector has no tool " + String(args.tool).slice(0, 60) + ".", 404);
@@ -364,7 +360,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   }
   if (!(await room(bucket, base(a, "mcp-calls", a.f.page.id + ".json"), MCP_PER_HOUR, now))) return err("rate_limited", "This page has called its connectors " + MCP_PER_HOUR + " times in the last hour.", 429);
   const input = args.input && typeof args.input === "object" && !Array.isArray(args.input) ? args.input : {};
-  const r = await (deps.callTool || callTool)(env, bucket, whose, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now, ...(ofPage ? { account: s.account || c.id } : c.accounts ? { one: c.id } : {}) });
+  const r = await (deps.callTool || callTool)(env, bucket, whose, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now, side, ...(ofPage ? { account: s.account || c.id } : c.accounts ? { one: c.id } : {}) });
   if (r && r.isError) return err("tool_error", String(r.text || "the tool failed").slice(0, 2000), 502);
   let payload = r && r.text; try { payload = JSON.parse(payload); } catch { /* text */ }
   return json({ ok: true, value: { payload } });
@@ -373,8 +369,10 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
 // ── CODER'S page_comments TOOL (src/coder-envapi.mjs action "artifact_comments") ──
 /** `{ op: list | read | reply | resolve | reopen | watch | unwatch, url | link, thread?, text? }` -> { ok, text } | { error }. */
 export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", cloudPaused = false } = {}) {
-  if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: page comments are used from Coder's chats on gofarther.dev" };
+  if (meta && meta.jobFromGithub === true) return { error: "error: page comments are used from Coder's chats on gofarther.dev" };
   let owner = uid, page = null, link = "";
+  const side = sideOfMeta(meta), me = side === "mates" ? await makerName(bucket, uid, { mate: chat }) : "Coder";
+  if (side === "mates") await matePagesReady(bucket, uid);
   // (Round 3, 2026-11-30; Claude Code's ArtifactComments: "`action: "watch"` with no `url` lists the watches that actually
   // registered and what wakes each".)
   if (body.op === "watch" && !body.link && !body.id) {
@@ -384,10 +382,10 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
       const p = (w.owner === uid ? own : await rawList(bucket, w.owner)).find((x) => x.id === w.id);
       if (p) rows.push("- “" + p.title + "” (url " + (pageLinkUrl(env, p.link) || p.id) + ")" + (w.owner === uid ? "" : ", shared with you") + ", watched since " + new Date(w.at).toISOString());
     }
-    return { ok: true, text: rows.length ? "This chat watches " + rows.length + " page" + (rows.length === 1 ? "" : "s") + ". " + (cloudPaused === true ? "A new version published from elsewhere, or a new comment or reply, leaves a notice for this chat; nothing starts a turn in it by itself" : "A new version published from elsewhere wakes this chat with a short turn; a new comment or reply leaves a notice that comes with the next message") + " (comments reach Coder only when the owner presses Send to Coder).\n" + rows.join("\n") : "This chat watches no pages." };
+    return { ok: true, text: rows.length ? "This chat watches " + rows.length + " page" + (rows.length === 1 ? "" : "s") + ". " + (cloudPaused === true ? "A new version published from elsewhere, or a new comment or reply, leaves a notice for this chat; nothing starts a turn in it by itself" : "A new version published from elsewhere wakes this chat with a short turn; a new comment or reply leaves a notice that comes with the next message") + " (comments reach " + me + " only when the owner presses Send to " + me + ").\n" + rows.join("\n") : "This chat watches no pages." };
   }
   if (body.link) { const f = await findLink(bucket, body.link); if (f) { owner = f.uid; page = f.page; link = body.link; } }
-  else if (body.id) { page = (await rawList(bucket, uid)).find((p) => p.id === body.id) || null; link = page && page.link; }
+  else if (body.id) { page = (await rawList(bucket, uid)).find((p) => p.id === body.id && sideOf(p) === side) || null; link = page && page.link; }
   const role = page ? await roleOf(bucket, owner, page.id, uid) : "";
   if (!page || !role) return { error: "error: no page this account can open has that url (the artifact tool's list gives them)" };
   const op = body.op;
@@ -404,20 +402,20 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
   // (Round 3, 2026-11-30; Claude Code's ArtifactComments: "Replies land only on threads a writer has activated for Claude ...
   // an un-activated thread returns guidance, not an error"; "Resolve, like reply, works only on threads activated for Claude";
   // "Without it such a reply is refused as a likely duplicate"; "A thread already marked resolved stays resolved".)
-  if ((op === "reply" || op === "resolve") && !t.sent) return { ok: true, text: "Thread " + t.id + " on the page “" + page.title + "” was NOT sent to Coder, so Coder cannot " + op + " it. Nothing was posted. Ask the owner to press Send to Coder on that thread, or to " + (op === "resolve" ? "resolve it" : "answer it") + " on the page." };
+  if ((op === "reply" || op === "resolve") && !t.sent) return { ok: true, text: "Thread " + t.id + " on the page “" + page.title + "” was NOT sent to " + me + ", so " + me + " cannot " + op + " it. Nothing was posted. Ask the owner to press Send to " + me + " on that thread, or to " + (op === "resolve" ? "resolve it" : "answer it") + " on the page." };
   if (op === "resolve" && t.resolved) return { ok: true, text: "Thread " + t.id + " is already resolved; it stays resolved. Answer new comments there with a reply." };
-  if (op === "reply" && body.acknowledge_duplicate !== true && t.replies.some((r) => r.by && r.by.coder && Number(r.at) >= Number(t.sent))) return { error: "error: Coder already replied in thread " + t.id + " after it was last sent to Coder, so this reply was refused as a likely duplicate. Pass acknowledge_duplicate: true only for a follow-up that adds something new." };
+  if (op === "reply" && body.acknowledge_duplicate !== true && t.replies.some((r) => r.by && r.by.coder && Number(r.at) >= Number(t.sent))) return { error: "error: " + me + " already replied in thread " + t.id + " after it was last sent to " + me + ", so this reply was refused as a likely duplicate. Pass acknowledge_duplicate: true only for a follow-up that adds something new." };
   // (2026-12-01; Claude Code's artifacts page, "When Claude Code asks before publishing": "You shared the artifact publicly |
   // Asks at least once per conversation before changing it, and before each reply to a comment on it". The job asks the owner
   // on its permission card, then sends the reply again with approved: true.)
   if (op === "reply" && page.public === true && body.approved !== true) return { ask: true, error: "error: the page “" + page.title + "” is public, so the owner is asked before each reply to a comment on it" , title: page.title };
   if (op === "reply") {
-    if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "error: Coder has handled 60 comments on this page in the last hour; wait before replying again" };
-    const r = await commentChange(bucket, owner, page.id, coderBy(uid), { op: "reply", thread: t.id, text: body.text }, { now, title: page.title });
+    if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "error: " + me + " has handled 60 comments on this page in the last hour; wait before replying again" };
+    const r = await commentChange(bucket, owner, page.id, coderBy(uid, me), { op: "reply", thread: t.id, text: body.text }, { now, title: page.title });
     return r.ok ? { ok: true, text: "Replied in thread " + t.id + " on the page “" + page.title + "”." } : { error: "error: " + r.error };
   }
   if (op === "resolve" || op === "reopen") {
-    const r = await commentChange(bucket, owner, page.id, coderBy(uid), { op, thread: t.id }, { now, title: page.title });
+    const r = await commentChange(bucket, owner, page.id, coderBy(uid, me), { op, thread: t.id }, { now, title: page.title });
     return r.ok ? { ok: true, text: (op === "resolve" ? "Resolved" : "Reopened") + " thread " + t.id + "." } : { error: "error: " + r.error };
   }
   return { error: "error: action is list, read, reply, resolve, reopen, watch or unwatch" };

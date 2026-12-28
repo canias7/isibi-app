@@ -1,6 +1,7 @@
 // MATE'S TOOLS, CHECKED ONE BY ONE (2026-12-26): pages of the web, results to choose from, paying, pictures and videos, pages,
 // skills and connected apps, with the values an AI really sends: null for what it leaves out, numbers as text, one thing instead of
 // a list, other languages. Everything outside is a stand-in: no network, no money, no model.
+import { turn as pageTurn, mate as aMate, fakeBucket } from "./fixtures/mate-pages.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mediaAsk } from "../container/gloopy-media.mjs";
@@ -165,9 +166,8 @@ test("TC10 what is given to a skill goes where the skill asks for it, as in Code
 });
 
 test("TC11 a page with every field filled, live and id null, is published", async () => {
-  const deps = { exec: async () => ({ code: 0, output: JSON.stringify({ html: "<p>Hi</p>", size: 9, path: "pages/a.html" }) }) };
-  const t = await job([use("page", { action: "publish", path: "pages/a.html", title: "Plan 📋 計画", id: null, note: null, live: null }), say("ok")], deps);
-  assert.match(t.reply(), /^published: “Plan 📋 計画”/); assert.equal(t.last("page").note, undefined); assert.equal(t.out.pageRequests[0].live, undefined);
+  const b = fakeBucket(), t = await pageTurn(b, "u1", aMate(b, "u1"), [call("page", { action: "publish", file_path: "pages/a.html", title: "Plan 📋 計画", url: null, label: null, live: null, icon: null, capabilities: null, files: null }, "pg1")], { files: { "pages/a.html": "<p>Hi</p>" } });
+  assert.match(t.told("pg1"), /^Published the page “Plan 📋 計画”/); assert.equal(t.pages.length, 1); assert.equal([...b.m.keys()].some((k) => k.includes("/live/")), false);
 });
 
 test("TC12 every tool of every connected app can be used, also with many: found by its name or by words, none missing in silence", async () => {

@@ -419,6 +419,8 @@ const str = (v, max) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]/gu, "
  * `approved` (the artifact ids the owner already said yes to in this job) and `seen` (each artifact's version this job
  * published or read). → null, or { end: "stop" | "no" } when the owner stopped or said no.
  */
+/** A publish's supporting files as what a Mate's look for passwords and keys takes. */
+const sentFiles = (files) => Object.entries(files).filter(([, f]) => f && f.data).map(([name, f]) => ({ name, data: Buffer.from(f.data, "base64"), set: (b) => { f.data = b.toString("base64"); } }));
 export async function resourceToolCall(c, h) {
   const { emit, reply, deps } = h;
   const args = c.args && typeof c.args === "object" ? c.args : {};
@@ -625,7 +627,7 @@ export async function pageReadAsks(h, link, { id = "", via = "Artifact" } = {}) 
   const a = typeof h.canAsk === "function" && h.canAsk() ? await h.askOwner(cd) : await h.noOneHooks(cd);
   if (!a) return { code: -1, output: cd.told };
   const o = h.answerOutcome(a);
-  if (o === "stop") return { end: "stop" };
+  if (o === "stop" || o === "wait") return { end: o };
   if (o === "said") return { code: -1, output: h.saidReply(a) };
   if (o === "no" || o === "time") return { end: "no" };
   if (key) ok.add(key);
@@ -668,7 +670,7 @@ async function artifactCall(c, h, args0, done) {
     const a = h.canAsk() ? await h.askOwner(cd) : await h.noOneHooks(cd);
     if (!a) return done(-1, cd.told, { ran: false });
     const o = h.answerOutcome(a);
-    if (o === "stop") return { end: "stop" };
+    if (o === "stop" || o === "wait") return { end: o };
     if (o === "said") return done(-1, h.saidReply(a), { ran: false });
     if (o === "no" || o === "time") { reply(h.REJECTED); return { end: "no" }; }
     return undefined;
@@ -742,6 +744,7 @@ async function artifactCall(c, h, args0, done) {
   // ── PUBLISH ──
   const path = args.file_path.trim();
   const pub = typeof args.public === "boolean" ? args.public : undefined;
+  // (A MATE'S PAGE, 2026-12-28: `h.mate` is what is a Mate's alone: its `live`, and its look for passwords and keys before anything is published.)
   // (ONE-STEP UPDATE REFUSED, 2026-12-02; Claude Code's errors page: "Claude Code doesn't allow one-step updates while your
   // session has a PreToolUse hook or mod on Edit or Write"; "Nothing was published and the file is unchanged". Its message.)
   if (Array.isArray(args.edits) && args.edits.length && typeof h.editHooked === "function" && h.editHooked()) return done(1, "Refusing to apply edits to " + path + ": a hook is configured for file edits in this session, so a publish can't apply edits here. Edit the file, then publish it without edits. Nothing was published.");
@@ -752,7 +755,7 @@ async function artifactCall(c, h, args0, done) {
   // A FILE OUTSIDE THE WORKING FOLDERS (the spreadsheet's row 24, 2026-11-24: refused at once, "that path is outside the
   // project", with no card): the owner's card first, as Claude Code asks before it reads outside its working directories,
   // then the same file read once more with `outside`. Bypass permissions skips the card. Never in a job from GitHub.
-  if (file.error && /^that path is outside the project\b/.test(String(file.error)) && !h.github) {
+  if (file.error && /^that path is outside the project\b/.test(String(file.error)) && !h.github && !h.mate) {
     let ok = typeof h.modeNow === "function" && h.modeNow() === "bypassPermissions";
     if (!ok) {
       const where = h.plain(path).slice(0, 300);
@@ -862,8 +865,13 @@ async function artifactCall(c, h, args0, done) {
   // yes for the first change let every later change to the public page through unjudged. Manual's once per conversation stays.)
   const inAuto = typeof h.modeNow === "function" && h.modeNow() === "auto";
   const publicAsked = !inAuto && !!(wasPublic && pub !== true && key && pubOk && pubOk.has(key));
-  const ownAsk = declares || editsNeedOk || pub === true || (wasPublic && !publicAsked) || (!again && firstEach);
-  if (rowForced || ownAsk) {
+  // (A Mate's private page asks nothing; what others can see asks as Coder's does.)
+  const ownAsk = h.mate ? pub === true || (wasPublic && !publicAsked) : declares || editsNeedOk || pub === true || (wasPublic && !publicAsked) || (!again && firstEach);
+  const named = (key ? "Publish a new version of the page “" : "Publish the page “") + title + "”" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : "");
+  const leaving = h.mate ? await h.mate.leaving([{ name: h.plain(path).split(/[\\/]/).pop(), data: Buffer.from(page.html, "utf8"), set: (b) => { page.html = b.toString("utf8"); } }, ...(sent ? sentFiles(sent.files) : [])], named) : null;
+  if (leaving && leaving.end) return leaving;
+  if (leaving && leaving.no) return done(1, leaving.no);
+  if (!(leaving && leaving.asked) && (rowForced || ownAsk)) {
     // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
     const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), ownAsk ? "Coder wants to publish a page from this chat." : PAGES_ROW_WHY, publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
     if (e !== undefined) return e;
@@ -872,7 +880,7 @@ async function artifactCall(c, h, args0, done) {
   // (AN IDEMPOTENCY KEY, pages B 2026-12-07: tried once more after a dropped connection with the same key, so the server answers
   // the first one's result and makes no second version.)
   const idem = "pub-" + randomUUID();
-  const publishOnce = () => ask(deps, { action: "artifact", op: "publish", idem, html: page.html, title, ...(link ? { link } : id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: shortLabel(h.scrub(String(args.label))) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}), ...(sent ? { files: sent.files } : {}), ...(args.pin === true ? { pin: true } : {}), ...(h.helperId ? { helper: String(h.helperId).slice(0, 64) } : {}) });
+  const publishOnce = () => ask(deps, { action: "artifact", op: "publish", idem, html: page.html, title, ...(link ? { link } : id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: shortLabel(h.scrub(String(args.label))) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}), ...(sent ? { files: sent.files } : {}), ...(args.pin === true ? { pin: true } : {}), ...(h.mate && h.mate.live !== undefined ? { live: h.mate.live } : {}), ...(h.helperId ? { helper: String(h.helperId).slice(0, 64) } : {}) });
   let r = await publishOnce();
   if (r && r.error === "error: Coder's server could not be reached") r = await publishOnce();
   if (r.stale) {

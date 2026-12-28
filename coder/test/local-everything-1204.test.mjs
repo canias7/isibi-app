@@ -94,7 +94,7 @@ test("LE2 pages: the local route is only the desktop app's, for a local chat of 
   assert.equal(await st(req({}, { action: "made-up" })), 400);
   assert.match(WORKER, /url\.pathname === ENV_PATH[\s\S]{0,400}request\.headers\.get\(DESKTOP_HEADER\) !== null \? await handleLocalEnv\(request, env, \{ authUser: \(r\) => authUser\(r, env\), coderAllowed, cloudPaused: true \}\) : await handleEnvApi\(request, env\)/);
   // The page: a local chat's page card opens from the owner's own pages (its chat route is a cloud chat's).
-  assert.match(PAGE, /call\(mate \? '\/projects\/' \+ mate \+ '\/pages' : own \|\| !S\.project \|\| S\.project\.where === 'local' \? '\/pages' : /);
+  assert.match(PAGE, /call\(own \|\| !S\.project \|\| S\.project\.where === 'local' \? '\/pages' : /);
 });
 
 // ── 3. PERMISSION RULES ───────────────────────────────────────────────────────────────────────────────────────────────────

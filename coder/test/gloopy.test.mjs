@@ -1660,49 +1660,18 @@ test("GL40 (2026-11-09) on Mate's machine, its helpers get their own instruction
 });
 
 // ── PAGES: SOMETHING TO READ AND KEEP (owner, 2026-11-09: "lets focus on the tools"; Grok Bot's Pages) ──
-test("GL41 (2026-11-09) the page tool: Mate publishes the HTML file it wrote; the owner gets a card; publishing again with its id makes the next version; Coder has no such tool", async () => {
-  const { PAGE_TOOL } = await import("../container/gloopy-agent.mjs");
-  const { PAGE_ID, PAGES_PER_TURN } = await import("../container/coder-agent.mjs");
-  const HTML = "<!doctype html><title>Hotels</title><h1>Hotels</h1><table><tr><td>Casa Azul</td><td>€345</td></tr></table>";
-  const files = { "pages/hotels.html": HTML };
-  const ran = [];
-  const exec = async ({ command }) => {
-    const req = JSON.parse(Buffer.from(command.split(" ").at(-1), "base64").toString("utf8"));
-    ran.push(req);
-    if (req.tool !== "page_file") return { code: 0, output: "" };
-    const p = req.args.path;
-    if (!(p in files)) return { code: 1, output: "error: no such file: " + p };
-    return { code: 0, output: JSON.stringify({ path: p, size: files[p].length, html: files[p] }) };
-  };
-  const events = [];
-  const mine = [{ id: "pexisting01", title: "Old plan", version: 2 }];
-  const g = scripted([
-    say("", [call("page", { action: "list" }, "l1"), call("page", { action: "publish", path: "pages/hotels.html" }, "x0"), call("page", { action: "publish", title: "Hotels", path: "pages/missing.html" }, "x1"), call("page", { action: "publish", title: "Hotels", path: "pages/hotels.html", id: "pnope00000" }, "x2")]),
-    say("", [call("page", { action: "publish", title: "Hotels in Lisbon", path: "pages/hotels.html" }, "p1"), call("page", { action: "publish", title: "Weekend plan", path: "pages/hotels.html", id: "pexisting01", note: "Added Sunday" }, "p2")]),
-    say("Here's the comparison page."),
-  ]);
-  const out = await runCoder({ send: g.send, exec, emit: (e) => events.push(e) }, { text: "Compare the hotels in a page", ...GLOOPY, pages: mine });
-  assert.equal(out.messages.find((m) => m.tool_call_id === "l1").content, "- pexisting01 · Old plan · version 2");
-  assert.equal(out.messages.find((m) => m.tool_call_id === "x0").content, "error: give title: the page's title, a few words");
-  assert.equal(out.messages.find((m) => m.tool_call_id === "x1").content, "error: no such file: pages/missing.html");
-  assert.match(out.messages.find((m) => m.tool_call_id === "x2").content, /^error: no page has that id/);
-  const [a, b] = out.pageRequests;
-  assert.match(a.id, PAGE_ID);
-  assert.deepEqual({ ...a, id: "" }, { id: "", title: "Hotels in Lisbon", html: HTML, version: 1 });
-  assert.deepEqual(b, { id: "pexisting01", title: "Weekend plan", html: HTML, version: 3, note: "Added Sunday" });
-  assert.deepEqual(events.filter((e) => e.type === "page").map((e) => [e.id, e.title, e.version, e.note]), [[a.id, "Hotels in Lisbon", 1, undefined], ["pexisting01", "Weekend plan", 3, "Added Sunday"]]);
-  assert.equal(events.find((e) => e.type === "result" && e.id === "p1").label, "Published the page “Hotels in Lisbon”");
-  assert.equal(events.find((e) => e.type === "result" && e.id === "p2").label, "Updated the page “Weekend plan”");
-  assert.match(out.messages.find((m) => m.tool_call_id === "p1").content, /^published: “Hotels in Lisbon” \(id p[a-z0-9]{10}, version 1\)\. The owner sees a card in the chat that opens it\. To change it, edit pages\/hotels\.html and publish again with this id\.$/);
-  assert.ok(ran.every((r) => r.tool === "page_file"), "read through the service's own file tool, as dev");
-  // At most 5 in one message; Coder has none.
-  const many = scripted([say("", Array.from({ length: 6 }, (_, i) => call("page", { action: "publish", title: "P" + i, path: "pages/hotels.html" }, "m" + i))), say("ok")]);
-  const mo = await runCoder({ send: many.send, exec }, { text: "x", ...GLOOPY });
-  assert.equal(mo.pageRequests.length, PAGES_PER_TURN);
-  assert.equal(mo.messages.find((m) => m.tool_call_id === "m5").content, "error: at most 5 pages in one message");
+test("GL41 (2026-11-09; Coder's own feature since 2026-12-28) the page tool: Mate publishes the HTML file it wrote; the owner gets a card; publishing again with its url makes the next version; Coder has no tool of that name", async () => {
+  const { MATE_PAGE_TOOL } = await import("../container/mate-page.mjs");
+  const { turn, mate, fakeBucket: pageBucket, call: pageCall } = await import("./fixtures/mate-pages.mjs");
+  const b = pageBucket(), m = mate(b, "u1"), files = { "pages/hotels.html": "<!doctype html><title>Hotels in Lisbon</title><h1>Hotels</h1>" }, put = (a, id) => pageCall("page", a, id);
+  let t = await turn(b, "u1", m, [[put({}, "x0"), put({ file_path: "pages/missing.html" }, "x1"), put({ file_path: "pages/hotels.html", url: "pnope000000" }, "x2")], [put({ file_path: "pages/hotels.html", label: "First" }, "p1")]], { files });
+  assert.match(t.told("x0"), /file_path/); assert.match(t.told("x1"), /^error: /); assert.match(t.told("x2"), /^error: /); assert.equal(t.pages.length, 1);
+  const e = t.pages[0]; assert.deepEqual([e.title, e.version, e.artifact], ["Hotels in Lisbon", 1, true]); assert.match(e.pageLink, /^https:\/\/gofarther\.dev\/page\/[A-Za-z0-9]{22}$/);
+  t = await turn(b, "u1", m, [[put({ file_path: "pages/hotels.html", url: e.pageLink }, "p1"), put({ action: "list" }, "l1")]], { files });
+  assert.deepEqual([t.pages[0].id, t.pages[0].version], [e.id, 2]); assert.match(t.told("l1"), /Hotels in Lisbon/);
   const c = scripted([say("", [call("page", { action: "list" }, "c1")]), say("ok")]);
-  assert.match((await runCoder({ send: c.send, exec }, { text: "x" })).messages.find((m) => m.tool_call_id === "c1").content, /^error: no such tool: page/);
-  assert.match(PAGE_TOOL.function.description, /The page cannot load anything from the internet but scripts and styles from cdn\.jsdelivr\.net, cdnjs\.cloudflare\.com or unpkg\.com, and pictures/);
+  assert.match((await runCoder({ send: c.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x" })).messages.find((x) => x.tool_call_id === "c1").content, /^error: no such tool: page/);
+  assert.doesNotMatch(JSON.stringify(MATE_PAGE_TOOL), /\bCoder\b/);
 });
 
 test("GL42 (2026-11-09) the Worker keeps pages and shows each from a signed address that works for 10 minutes, with its own rules: a sandbox of its own, nothing sent anywhere, no forms, only gofarther.dev may frame it; a wrong, old or someone else's address shows nothing", async () => {
@@ -1717,42 +1686,40 @@ test("GL42 (2026-11-09) the Worker keeps pages and shows each from a signed addr
   const visit = (path) => handleCoder(new Request("https://coder.gofarther.dev" + path), env, {}, { ...deps, authUser: async () => null });
   await go("gloopy");
   const HTML = "<!doctype html><title>Hotels</title><h1>Hotels</h1>";
-  assert.equal(await P.keepPages(bucket, "u1", [{ id: "photels0001", title: "Hotels", html: HTML }, { id: "bad", title: "x", html: "x" }, { id: "pbig0000001", title: "Big", html: "x".repeat(P.PAGE_MAX + 1) }], 1000), 1);
-  assert.equal(await P.keepPages(bucket, "u1", [{ id: "photels0001", title: "Hotels, updated", html: HTML + "<p>v2</p>" }], 2000), 1);
-  let list = await P.readPages(bucket, "u1");
-  assert.deepEqual(list, [{ id: "photels0001", title: "Hotels, updated", version: 2, at: 1000, updated: 2000, size: HTML.length + 9 }]);
+  const { keepPages } = await import("./fixtures/mate-pages.mjs"), { matePages, pageEntry } = await import("../src/mate-pages.mjs");
+  assert.equal(await keepPages(bucket, "u1", [{ id: "photels0001", title: "Hotels", html: HTML }, { id: "bad", title: "x", html: "x" }], 1000), 1);
+  assert.equal(await keepPages(bucket, "u1", [{ id: "photels0001", title: "Hotels, updated", html: HTML.replace("<title>Hotels", "<title>Hotels, updated") + "<p>v2</p>" }], 2000), 1);
+  let list = (await matePages(bucket, "u1")).map(pageEntry);
+  assert.deepEqual(list.map((p) => [p.id, p.title, p.version, p.at, p.updated, p.mate]), [["photels0001", "Hotels, updated", 2, 1000, 2000, "gloopy-main"]]);
   // With Gloopy, and sent with each message.
   assert.deepEqual((await (await go("gloopy")).json()).pages.map((p) => p.id), ["photels0001"]);
   await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: "hi" }) });
-  assert.deepEqual(machine.find((x) => x.path === "/turn").body.pages, [{ id: "photels0001", title: "Hotels, updated", version: 2 }]);
+  assert.ok(machine.find((x) => x.path === "/turn"));
   // Opened: a signed address, for 10 minutes.
   const r = await (await go("projects/" + GLOOPY_ID + "/pages", { method: "POST", body: JSON.stringify({ open: "photels0001" }) })).json();
-  assert.match(r.url, /^\/api\/coder\/gloopy-page\/u1\/photels0001\?e=\d+&t=[\w-]{43}$/);
+  assert.match(r.url, /^\/api\/coder\/artifact-page\/u1\/photels0001\?e=\d+&t=[\w-]{43}$/);
   const res = await visit(r.url);
   assert.equal(res.status, 200);
-  assert.equal(await res.text(), HTML + "<p>v2</p>");
-  assert.equal(res.headers.get("content-security-policy"), "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; font-src https://fonts.gstatic.com data:; img-src https: data:; media-src https: data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
+  assert.match(await res.text(), /<p>v2<\/p>/);
+  assert.equal(res.headers.get("content-security-policy"), (await import("../src/gloopy-pages.mjs")).ARTIFACT_CSP, "Coder's own rules");
+  assert.match(res.headers.get("content-security-policy"), /^sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none';/);
   assert.deepEqual([res.headers.get("cache-control"), res.headers.get("referrer-policy"), res.headers.get("x-content-type-options")], ["private, no-store", "no-referrer", "nosniff"]);
   // Wrong, old, or someone else's: nothing.
   const u = new URL("https://x" + r.url);
   const e = u.searchParams.get("e"), t = u.searchParams.get("t");
   for (const bad of [
-    "/api/coder/gloopy-page/u1/photels0001?e=" + e + "&t=" + t.slice(0, -1) + (t.endsWith("A") ? "B" : "A"),
-    "/api/coder/gloopy-page/u2/photels0001?e=" + e + "&t=" + t,
-    "/api/coder/gloopy-page/u1/photels0001?e=" + (Number(e) + 1) + "&t=" + t,
-    "/api/coder/gloopy-page/u1/photels0001?e=" + (Date.now() - 1000) + "&t=" + (await P.pagePass(env, "u1", "photels0001", Date.now() - 1000)),
-    "/api/coder/gloopy-page/u1/photels0001?e=" + (Date.now() + 3600_000) + "&t=" + (await P.pagePass(env, "u1", "photels0001", Date.now() + 3600_000)),
-    "/api/coder/gloopy-page/u1/photels0001",
-  ]) { const x = await visit(bad); assert.equal(x.status, 404, bad); assert.equal(await x.text(), "This page could not be opened. Open it again from Mate's chat."); }
+    "/api/coder/artifact-page/u1/photels0001?e=" + e + "&t=" + t.slice(0, -1) + (t.endsWith("A") ? "B" : "A"),
+    "/api/coder/artifact-page/u2/photels0001?e=" + e + "&t=" + t,
+    "/api/coder/artifact-page/u1/photels0001?e=" + (Number(e) + 1) + "&t=" + t,
+    "/api/coder/artifact-page/u1/photels0001?e=" + (Date.now() - 1000) + "&t=" + (await P.pagePass(env, "u1", "photels0001", Date.now() - 1000, "artifacts")),
+    "/api/coder/artifact-page/u1/photels0001?e=" + (Date.now() + 3600_000) + "&t=" + (await P.pagePass(env, "u1", "photels0001", Date.now() + 3600_000, "artifacts")),
+    "/api/coder/artifact-page/u1/photels0001",
+  ]) { const x = await visit(bad); assert.equal(x.status, 404, bad); assert.equal(await x.text(), "This page could not be opened. Open it again from the chat."); }
   // Taken away.
   assert.equal((await go("projects/" + GLOOPY_ID + "/pages", { method: "POST", body: JSON.stringify({ open: "pnope00000x" }) })).status, 404);
   list = (await (await go("projects/" + GLOOPY_ID + "/pages", { method: "POST", body: JSON.stringify({ remove: "photels0001" }) })).json()).pages;
   assert.deepEqual(list, []);
   assert.equal((await visit(r.url)).status, 404, "its address shows nothing once it is gone");
-  // At most 100 pages.
-  const reqs = Array.from({ length: 101 }, (_, i) => ({ id: "p" + String(i).padStart(10, "0"), title: "P" + i, html: "x" }));
-  for (let i = 0; i < reqs.length; i += 5) await P.keepPages(bucket, "u1", reqs.slice(i, i + 5));
-  assert.equal((await P.readPages(bucket, "u1")).length, 100);
 });
 
 test("GL43 (2026-11-09) a page, for real (where Chromium is installed): its own script runs, but it cannot reach the app, read anything stored for the site, or send anything anywhere", async (t) => {
@@ -1771,7 +1738,7 @@ test("GL43 (2026-11-09) a page, for real (where Chromium is installed): its own 
     try { out.cookie = document.cookie === "" ? "empty" : "seen"; } catch (e) { out.cookie = "blocked"; }
     fetch("/api/coder/gloopy").then(() => { out.fetch = "sent"; }, () => { out.fetch = "blocked"; }).finally(() => parent.postMessage(out, "*"));
   </script>`;
-  await P.keepPages(bucket, "u1", [{ id: "ptry0000001", title: "Try", html: PAGE }]);
+  await (await import("./fixtures/mate-pages.mjs")).keepPages(bucket, "u1", [{ id: "ptry0000001", title: "Try", html: PAGE }]);
   const address = await P.pageAddress(env, "u1", "ptry0000001");
   const srv = http.createServer(async (req, res) => {
     const url = "https://x" + req.url;
@@ -1810,13 +1777,13 @@ test("GL44 (2026-11-09) on the page: a page's card opens it over the chat, in a 
   assert.match(css, /\.cd-pageview \{ position: fixed; inset: 0; z-index: 60;/);
 });
 
-test("GL45 (2026-11-09) on Mate's machine: it writes a page with its file tools and publishes it; a file outside its folder, or not HTML, is refused", async () => {
+test("GL45 (2026-11-09) on Mate's machine: a page is read from the file it wrote; a file outside its folder, or not a page, is refused; with no server to keep it, it says so", async () => {
   const { createApp } = await import("../container/server.mjs");
   const roots = { root: await mkdtemp(join(tmpdir(), "gl-pgw-")), gitRoot: await mkdtemp(join(tmpdir(), "gl-pgg-")), memRoot: await mkdtemp(join(tmpdir(), "gl-pgm-")), bgRoot: await mkdtemp(join(tmpdir(), "gl-pgb-")) };
   const HTML = "<!doctype html><title>Plan</title><h1>Weekend plan</h1><p>Saturday: Belém. Sunday: Sintra.</p>";
   const steps = [
     say("", [call("write", { path: "pages/plan.html", content: HTML }, "w1"), call("write", { path: "notes.txt", content: "x" }, "w2")]),
-    say("", [call("page", { action: "publish", title: "Weekend plan", path: "pages/plan.html" }, "p1"), call("page", { action: "publish", title: "Secrets", path: "/etc/passwd" }, "p2"), call("page", { action: "publish", title: "Notes", path: "notes.txt" }, "p3")]),
+    say("", [call("page", { title: "Weekend plan", file_path: "pages/plan.html" }, "p1"), call("page", { action: "publish", title: "Secrets", file_path: "/etc/passwd" }, "p2"), call("page", { action: "publish", title: "Notes", file_path: "notes.txt" }, "p3")]),
     say("Here's your plan."),
   ];
   let n = 0;
@@ -1828,13 +1795,11 @@ test("GL45 (2026-11-09) on Mate's machine: it writes a page with its file tools 
     let st;
     for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=gloopy-main&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     assert.equal(st.result.status, "done");
-    assert.equal(st.result.pageRequests.length, 1);
-    assert.deepEqual({ ...st.result.pageRequests[0], id: "" }, { id: "", title: "Weekend plan", html: HTML, version: 1 });
+    assert.equal(st.result.pageRequests, undefined, "nothing is left for the end of the turn");
     const msg = (id) => st.result.messages.find((m) => m.tool_call_id === id).content;
-    assert.match(msg("p1"), /^published: “Weekend plan” \(id p[a-z0-9]{10}, version 1\)/);
-    assert.match(msg("p2"), /^error: that path is outside the project/);
-    assert.match(msg("p3"), /^error: a page is an \.html file/);
-    assert.ok(st.events.some((e) => e.type === "page" && e.title === "Weekend plan"));
+    assert.match(msg("p2"), /^error: |^Not published/); assert.match(msg("p3"), /only an \.html, \.htm or \.md file can be published as a page/);
+    assert.match(msg("p1"), /^error: .*(server|not available|could not|can't)/i, "no server beside this machine: said, not made up. " + msg("p1"));
+    assert.equal(st.events.some((e) => e.type === "page"), false);
   } finally { srv.close(); }
 });
 
@@ -6319,7 +6284,7 @@ test("GL122 (2026-11-12) the whole computer in Mate's live view, as Grok Bot's (
   bucket.m.set(metaKey, JSON.stringify({ ...meta(), status: "running" }));
   assert.equal((await act({ command: "ls" })).status, 409, "not while Mate works");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
+  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(pageNews ? [pageNews.text] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
   assert.ok(routes.includes("used: false, cut: false, ran: [], marks,"), "and then forgotten");
   // The page: the tab strip (Terminal last), the address row above the page (read-only while watching), the terminal.
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");

@@ -44,8 +44,10 @@
   function over(o) {
     let asking = false, over1 = false;
     const at = location.pathname + location.search; try { history.pushState({ mm: 1 }, '', at); } catch (e) { /* none */ }
+    // (In an app from before this page it has no address of its own, coder.js `unknown`: the step back out of a window read as one out of the page, and closed it.)
+    const G = window.CoderPage, stay = G.stay = { at }, left = () => { if (G.stay === stay) G.stay = null; };
     const back = () => { if (over1) return; if (o.typed && o.typed()) { try { history.pushState({ mm: 1 }, '', at); } catch (e) { /* none */ } return W.ask(); } end(true); };
-    const end = (went) => { if (over1) return; over1 = true; window.removeEventListener('popstate', pop, true); L.close(); if (!went && history.state && history.state.mm) history.back(); if (o.gone) o.gone(); };
+    const end = (went) => { if (over1) return; over1 = true; window.removeEventListener('popstate', pop, true); L.close(); if (!went && history.state && history.state.mm) { window.addEventListener('popstate', left, { once: true }); history.back(); } else left(); if (o.gone) o.gone(); };
     const pop = () => { if (location.pathname + location.search !== at) return end(true); back(); };
     const W = { close: () => end(), ask: async () => { if (asking) return; if (!o.typed || !o.typed()) return end(); asking = true; const y = await UI().ask('Leave without saving?', 'What you typed will be lost.', 'Leave', 'Keep editing', true); asking = false; if (y) end(); } };
     const L = UI().layer(o.cls || 'is-new', o.label, o.html, { esc: () => W.ask() }); W.box = L.box;

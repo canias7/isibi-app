@@ -27,14 +27,14 @@ async function turn(steps, extra = {}) {
   return { out, seen: g.seen, events, cmds, reply };
 }
 
-test("GH1 (2026-11-15) Mate's first request leaves out the 7 held-back tools, adds tool_search after the rest, and a note names the 7; about 3,600 tokens lighter", async () => {
-  assert.deepEqual([...GLOOPY_HELD_BACK], ["pay", "options", "vault", "schedule", "monitor", "stop_job", "request_secret"]); // (webhook left with its offer, 2026-12-28)
+test("GH1 (2026-11-15) Mate's first request leaves out the 10 held-back tools, adds tool_search after the rest, and a note names them; over 3,000 tokens lighter", async () => {
+  assert.deepEqual([...GLOOPY_HELD_BACK], ["pay", "options", "vault", "schedule", "monitor", "stop_job", "request_secret", "page", "page_comments", "page_data"]); // (webhook left with its offer, 2026-12-28)
   const t = await turn([say("Hi.")]);
   assert.deepEqual(names(t.seen[0]), [...KEPT, TOOL_SEARCH], "Mate's other tools in their order, then tool_search");
   const n = notes(t.seen[0]);
   assert.equal(n.length, 1, "one note");
   const listed = n[0].content.slice(n[0].content.indexOf(DEFERRED_NOW) + DEFERRED_NOW.length).replace(/\)$/, "").trim().split("\n");
-  assert.deepEqual(listed, [...GLOOPY_HELD_BACK].sort(), "the 7, by name, sorted");
+  assert.deepEqual(listed, [...GLOOPY_HELD_BACK].sort(), "by name, sorted");
   const tokens = (list) => JSON.stringify(list).length / 4;
   const saved = tokens(GLOOPY_TOOLS) - tokens(t.seen[0].tools);
   assert.ok(saved > 3000, "lighter by about 3,600 tokens a call (" + Math.round(saved) + ")");

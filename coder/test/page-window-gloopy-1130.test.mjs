@@ -8,10 +8,15 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { pageLinkInfo, servePageContent, ensureGloopyLink, findLink, artifactNow, linkKey, NOT_THERE } from "../src/coder-artifacts.mjs";
-import { keepPages, readPages, pageListKey, PAGE_CSP } from "../src/gloopy-pages.mjs";
+import { pageLinkInfo, servePageContent, artifactPages, findLink, artifactNow, linkKey, NOT_THERE, CONTENT_SANDBOX } from "../src/coder-artifacts.mjs";
+import { matePages, oldLookCsp } from "../src/mate-pages.mjs";
+import { ARTIFACT_CSP } from "../src/gloopy-pages.mjs";
+import { keepPages } from "./fixtures/mate-pages.mjs";
 import { handleCoder, GLOOPY_ID } from "../src/coder-routes.mjs";
 
+/** A page as a Mate's was kept until 2026-12-28. */
+async function oldPage(b, p) { await b.put("coder/u1/gloopy/pages.json", JSON.stringify([{ id: p.id, title: p.title, version: 1, at: T0, updated: T0, size: p.html.length }])); await b.put("coder/u1/gloopy/pages/" + p.id + ".html", p.html); }
+const linkOf = async (b, id) => ((await (await artifactPages(new Request("https://x/", { method: "POST", body: JSON.stringify({ link: id }) }), envOf(b), b, "u1", { side: "mates" })).json()).link || "").split("/").pop();
 const T0 = Date.UTC(2026, 10, 30, 10, 0, 0);
 function fakeBucket() {
   const m = new Map();
@@ -28,42 +33,40 @@ const owner = async () => ({ id: "u1", email: "ana@test.dev" }), other = async (
 
 async function onePage() {
   const bucket = fakeBucket(), env = envOf(bucket);
-  await keepPages(bucket, "u1", [{ id: "pgloopy0001", title: "Flights to Paris", html: "<html><body><h1>Flights</h1></body></html>" }], T0);
+  await oldPage(bucket, { id: "pgloopy0001", title: "Flights to Paris", html: "<html><body><h1>Flights</h1></body></html>" });
   return { bucket, env };
 }
 
-test("GL1 a Mate page gets its own link once, kept with it and through a new version; the index says it is Mate's", async () => {
+test("GL1 a Mate page gets its own link once, kept with it and through a new version; a chat of Coder's can read it and not change it", async () => {
   const { bucket } = await onePage();
-  assert.equal((await readPages(bucket, "u1"))[0].link, undefined, "none until asked");
-  const l = await ensureGloopyLink(bucket, "u1", "pgloopy0001");
+  const l = await linkOf(bucket, "pgloopy0001");
   assert.match(l, /^[A-Za-z0-9]{22}$/);
-  assert.equal(await ensureGloopyLink(bucket, "u1", "pgloopy0001"), l, "the same link each time");
-  assert.deepEqual(JSON.parse(bucket.m.get(linkKey(l))), { uid: "u1", id: "pgloopy0001", ns: "gloopy" });
+  assert.equal(await linkOf(bucket, "pgloopy0001"), l, "the same link each time");
+  assert.deepEqual(JSON.parse(bucket.m.get(linkKey(l))), { uid: "u1", id: "pgloopy0001" });
   await keepPages(bucket, "u1", [{ id: "pgloopy0001", title: "Flights to Paris", html: "<h1>Flights v2</h1>" }], T0 + 1000);
-  const p = (await readPages(bucket, "u1"))[0];
+  const p = (await matePages(bucket, "u1"))[0];
   assert.deepEqual([p.version, p.link], [2, l], "a new version keeps its link");
-  assert.equal(await ensureGloopyLink(bucket, "u1", "pnotthere01"), "");
-  // Coder's artifact tools never reach a Gloopy page by its link.
-  assert.equal(await findLink(bucket, l), null);
-  assert.match((await artifactNow(envOf(bucket), bucket, "u1", {}, { op: "get", link: l })).error, /no artifact/);
-  assert.equal((await findLink(bucket, l, { gloopy: true })).ns, "gloopy");
+  assert.equal(await linkOf(bucket, "pnotthere01"), "");
+  assert.equal((await findLink(bucket, l)).page.id, "pgloopy0001");
+  const chat = { kind: "coder" }; assert.equal((await artifactNow(envOf(bucket), bucket, "u1", chat, { op: "get", link: l })).title, "Flights to Paris");
+  assert.match((await artifactNow(envOf(bucket), bucket, "u1", chat, { op: "publish", link: l, html: "<p>x</p>", title: "x", force: true })).error, /Mate/); assert.equal((await matePages(bucket, "u1"))[0].version, 2);
 });
 
 test("GL2 the link's info and content: private, only its signed-in owner; the content under Mate's sandboxed rules", async () => {
   const { bucket, env } = await onePage();
-  const l = await ensureGloopyLink(bucket, "u1", "pgloopy0001");
+  const l = await linkOf(bucket, "pgloopy0001");
   for (const who of [nobody, other]) { const r = await pageLinkInfo(env, bucket, l, who); assert.equal(r.status, 404); assert.deepEqual(await r.json(), { error: NOT_THERE }); }
   const info = await (await pageLinkInfo(env, bucket, l, owner, T0)).json();
-  assert.deepEqual([info.ok, info.public, info.title, info.role, info.gloopy], [true, false, "Flights to Paris", "owner", true]);
+  assert.deepEqual([info.ok, info.public, info.title, info.role, info.mate], [true, false, "Flights to Paris", "owner", "Mate"]);
   const get = (q = "") => servePageContent(env, bucket, l, new URL("https://gofarther.dev/page/" + l + "/content" + q), T0);
   for (const q of ["", "?e=" + (T0 + 60_000) + "&t=wrong"]) assert.equal((await get(q)).status, 404);
   const ok = await get(info.content.slice(info.content.indexOf("?")));
   assert.equal(ok.status, 200);
   assert.match(await ok.text(), /Flights/);
-  assert.equal(ok.headers.get("content-security-policy"), PAGE_CSP);
-  assert.doesNotMatch(PAGE_CSP, /allow-same-origin/);
-  // A Coder artifact's pass for the same id does not open it (its pass is Gloopy's own).
-  assert.equal(bucket.m.has(pageListKey("u1", "artifacts")), false);
+  // (An old page keeps the pictures it could show; published again, it is under Coder's rules.)
+  const csp = ok.headers.get("content-security-policy"); const rest = (c) => c.replace(/^sandbox [^;]*/, CONTENT_SANDBOX); assert.equal(csp, rest(oldLookCsp((await matePages(bucket, "u1"))[0]))); assert.match(csp, /img-src https: data: blob:/); assert.match(csp, /connect-src 'none'/); assert.doesNotMatch(csp, /allow-same-origin/);
+  await keepPages(bucket, "u1", [{ id: "pgloopy0001", title: "Flights to Paris", html: "<h1>Flights v2</h1>" }], T0 + 1000);
+  const next = await (await pageLinkInfo(env, bucket, l, owner, T0)).json(), again = await get(next.content.slice(next.content.indexOf("?"))); assert.equal(again.headers.get("content-security-policy"), rest(ARTIFACT_CSP));
 });
 
 test("GL3 through the Worker routes: Mate's pages { link } answers the link; /api/coder/page-link and sharing work as Coder's", async () => {
@@ -80,15 +83,15 @@ test("GL3 through the Worker routes: Mate's pages { link } answers the link; /ap
   assert.equal((await go("projects/" + GLOOPY_ID + "/pages", { method: "POST", body: JSON.stringify({ link: "pnotthere01" }) })).status, 404);
   assert.equal((await go("page-link/" + l)).status, 200, "the owner");
   assert.equal((await go("page-link/" + l, {}, { id: "u2", email: "bo@test.dev" })).status, 404, "someone else");
-  // Shared with bo as a viewer: bo opens it too. Made public: anyone does. Comments stay Coder's.
+  // Shared with bo as a viewer: bo opens it too. Made public: anyone does. 
   bucket.m.set("coder/people/x.json", "{}");
   const share = await go("page-share/" + l, { method: "POST", body: JSON.stringify({ public: true }) });
   assert.equal(share.status, 200, await share.clone().text());
   assert.equal((await share.json()).public, true);
-  assert.equal((await readPages(bucket, "u1"))[0].public, true);
+  assert.equal((await matePages(bucket, "u1"))[0].public, true);
   assert.equal((await pageLinkInfo(env, bucket, l, nobody)).status, 200, "public: anyone");
   assert.equal((await go("page-share/" + l, {}, { id: "u2", email: "bo@test.dev" })).status, 403, "only the owner shares it");
-  assert.equal((await go("page-comments/" + l)).status, 404);
+  assert.equal((await go("page-comments/" + l)).status, 200, "its comments, as on a page of Coder's");
   await go("page-share/" + l, { method: "POST", body: JSON.stringify({ public: false }) });
   assert.equal((await pageLinkInfo(env, bucket, l, nobody)).status, 404, "private again");
 });

@@ -1289,9 +1289,15 @@ What you can do with one Mate or several.
 
 - A card number, a bank account number, a security code or a PIN is never kept in memory, whoever writes it there. That line is left out and you are told.
 
-### Live pages
+### Pages, and live pages
 
-- Ask a Mate in the cloud for a page with live numbers or buttons, for example “a page with this week’s sales and a button that runs my report”. Numbers refresh while you look at it. A button runs one of your schedules or one step in a connected app, and asks Run or Cancel each time.
+- Ask a Mate in the cloud for a page: a plan, a report, a table to share. It works like Coder’s Pages: a card in the chat with Open in chat and Copy link, comments, versions and sharing. A new page is private. The Mate asks before it makes one public, changes one that is public, or deletes one.
+
+- To comment, open the page in its own tab: Storage, the three dots beside it, Open in new tab. Send to with the Mate’s name passes a comment to it, and it answers there.
+
+- All your Mates’ pages are in Storage, under Pages, each with the name of the Mate that made it. The three dots there also have Share and Versions: look at an older version, compare two, or restore one.
+
+- A page can have live numbers or buttons, for example “a page with this week’s sales and a button that runs my report”. Numbers refresh while you look at it. A button runs one of your schedules or one step in a connected app, and asks Run or Cancel each time.
 
 - People you share the page with see the last saved numbers and no buttons.
 

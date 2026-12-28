@@ -1,37 +1,20 @@
-// GLOOPY'S PAGES, KEPT AND SHOWN BY CODER'S WORKER (owner, 2026-11-09: "lets focus on the tools"; Grok Bot's Pages:
-// "something a Bot builds for you to read, such as a report, a memo, a dashboard, a tracker, or an explainer").
-// Gloopy publishes an HTML file with its `page` tool; the Worker keeps it (coder/<uid>/gloopy/pages/<id>.html, and a
-// list in pages.json) when the turn ends, and the owner opens it from a card in the chat.
+// PAGES, KEPT AND SHOWN BY CODER'S WORKER: one feature for Coder and its Mates (coder-artifacts.mjs; whose a page is: mate-pages.mjs).
+// It began as the Mates' own (2026-11-09), so this file and its name `gloopy` are older than what they do now; `ns` "gloopy" is only the
+// folder a Mate's pages were kept in until 2026-12-28.
 //
 // SAFE TO OPEN: a page is made by the AI, often from what web pages say, so it never runs as gofarther.dev. It is shown
-// from its own short-lived signed address (pagePass, 10 minutes), with its own rules (PAGE_CSP): a sandbox of its own
-// (no access to the app, its sign-in or anything stored for the site), nothing sent anywhere (connect-src 'none'), no
-// forms, scripts and styles only from three code libraries' addresses, and only gofarther.dev may show it in a frame.
-// A new page is the owner's alone; sharing one comes later.
+// from its own short-lived signed address (pagePass, 10 minutes), with its own rules (ARTIFACT_CSP): a sandbox of its own
+// (no access to the app, its sign-in or anything stored for the site), no forms, scripts and styles only from the code
+// libraries' addresses, and only gofarther.dev may show it in a frame. A new page is the owner's alone until they share it.
 
-/** At most this many pages per person, each at most PAGE_MAX (as Gloopy's machine reads them). */
-export const PAGES_MAX = 100, PAGE_MAX = 512 * 1024;
 /** How long an address that opens a page works. */
 export const PAGE_PASS_MS = 10 * 60 * 1000;
 export const PAGE_ID = /^p[a-z0-9]{10}$/;
-export const PAGE_CSP = [
-  "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
-  "default-src 'none'",
-  "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com",
-  "style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com",
-  "font-src https://fonts.gstatic.com data:",
-  "img-src https: data:",
-  "media-src https: data:",
-  "connect-src 'none'",
-  "form-action 'none'",
-  "base-uri 'none'",
-  "frame-ancestors 'self'",
-].join("; ");
 /**
  * CODER'S ARTIFACTS' RULES (2026-11-29, Claude Code's artifacts doc: "scripts from public CDN hosts: cdnjs, unpkg, the
  * Tailwind and jQuery CDNs, Plotly's since 2026-12-22, and selected paths on jsDelivr such as /npm/. The CSP blocks every external image and all other
  * external scripts, stylesheets, and fonts, and lets fetch, XHR, and WebSocket calls reach only the page's own origin and
- * the Google Fonts hosts"). Gloopy's pages keep PAGE_CSP. No allow-downloads: a page never starts a download itself
+ * the Google Fonts hosts"). No allow-downloads: a page never starts a download itself
  * (the downloads capability hands the viewer a Save button instead).
  */
 export const ARTIFACT_SCRIPT_HOSTS = Object.freeze(["https://cdnjs.cloudflare.com", "https://unpkg.com", "https://cdn.tailwindcss.com", "https://code.jquery.com", "https://cdn.plot.ly", "https://cdn.jsdelivr.net/npm/"]);
@@ -56,6 +39,7 @@ import { updateJson } from "./coder-store.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { withLive } from "./mate-live.mjs";
+import { matePagesReady, oldLookCsp } from "./mate-pages.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -79,50 +63,9 @@ async function getJson(bucket, key, fallback) {
 export async function readPages(bucket, uid, ns = "gloopy") {
   return cleanPages(await getJson(bucket, listKey(uid, ns), []), ns);
 }
-const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(GLOOPY_CHAT_ID.test(String(p.chat || "")) ? { chat: p.chat } : {}), ...(p.public === true ? { public: true } : {}), ...(p.linkN ? { linkN: p.linkN } : {}), ...(nsOf(ns) === "gloopy" && Array.isArray(p.pastLinks) ? { pastLinks: p.pastLinks } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
-/** The list changed as it is at that moment (a page published, linked and deleted at once all hold. 2026-12-25). */
-const changePages = (bucket, uid, ns, fn) => updateJson(bucket, listKey(uid, ns), (l) => fn(cleanPages(l, ns)), { fallback: [], tries: 12 });
-
+const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(GLOOPY_CHAT_ID.test(String(p.chat || "")) ? { chat: p.chat } : {}), ...(p.mate ? { mate: p.mate } : {}), ...(p.public === true ? { public: true } : {}), ...(p.linkN ? { linkN: p.linkN } : {}), ...(nsOf(ns) === "gloopy" && Array.isArray(p.pastLinks) ? { pastLinks: p.pastLinks } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) }));
 /** The list as Gloopy is told of it with each message. */
 export const pagesForTurn = (list) => list.map((p) => ({ id: p.id, title: p.title, version: p.version }));
-
-/**
- * THE PAGES A TURN PUBLISHED, kept (each checked again here): a new one gets its place in the list (at most PAGES_MAX);
- * one published again is its next version. Answers how many were kept.
- */
-export async function keepPages(bucket, uid, requests, now = Date.now(), ns = "gloopy", chat = "") {
-  const reqs = (Array.isArray(requests) ? requests : []).filter((r) => r && PAGE_ID.test(r.id) && typeof r.html === "string" && words(r.title, 80)).slice(0, 5);
-  if (!reqs.length) return 0;
-  const have = await readPages(bucket, uid, ns), ids = new Set(have.map((p) => p.id)), put = [];
-  for (const r of reqs) {
-    const size = enc.encode(r.html).length;
-    if (size > PAGE_MAX || (!ids.has(r.id) && ids.size >= PAGES_MAX)) continue;
-    ids.add(r.id);
-    await bucket.put(fileKey(uid, r.id, ns), r.html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
-    put.push({ r, size });
-  }
-  if (!put.length) return 0;
-  let kept = 0;
-  await changePages(bucket, uid, ns, (list) => { kept = 0; for (const { r, size } of put) {
-    const old = list.find((p) => p.id === r.id);
-    if (!old && list.length >= PAGES_MAX) continue;
-    if (old) Object.assign(old, { title: words(r.title, 80), version: old.version + 1, updated: now, size });
-    else list.unshift({ id: r.id, title: words(r.title, 80), version: 1, at: now, updated: now, size, ...(chat ? { chat } : {}) });
-    // (A public link, Coder's artifacts only: on or off as the request says; left as it was when it says nothing.)
-    const page = old || list[0];
-    if (typeof r.public === "boolean") { if (r.public) page.public = true; else delete page.public; }
-    kept++;
-  } return list; });
-  return kept;
-}
-
-/** A page taken away: its file and its place in the list. */
-export async function removePage(bucket, uid, id, ns = "gloopy") {
-  const { wrote } = await changePages(bucket, uid, ns, (list) => (list.some((p) => p.id === id) ? list.filter((p) => p.id !== id) : undefined));
-  if (!wrote) return false;
-  if (typeof bucket.delete === "function") await bucket.delete(fileKey(uid, id, ns));
-  return true;
-}
 
 async function passKey(env) {
   const raw = String((env && env.CODER_TOKEN_KEY) || "");
@@ -145,7 +88,7 @@ export async function pageAddress(env, uid, id, now = Date.now(), ns = "gloopy")
 
 /**
  * A PAGE, SHOWN (a plain visit, no sign-in header: the signed address says whose it is): its HTML with its own rules
- * (PAGE_CSP), never kept by a browser's cache; anything wrong is a plain "not found".
+ * (ARTIFACT_CSP), never kept by a browser's cache; anything wrong is a plain "not found".
  */
 export async function servePageFile(env, bucket, uid, id, url, now = Date.now(), ns = "gloopy") {
   const nope = () => new Response("This page could not be opened. Open it again from " + (nsOf(ns) === "gloopy" ? "Mate's chat" : "the chat") + ".", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
@@ -157,9 +100,11 @@ export async function servePageFile(env, bucket, uid, id, url, now = Date.now(),
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
   if (diff) return nope();
-  const o = await bucket.get(fileKey(uid, id, ns));
+  // (An address of a Mate's page from before Mates used these pages: the same page, from where it is kept now.)
+  if (nsOf(ns) === "gloopy") await matePagesReady(bucket, uid);
+  const o = await bucket.get(fileKey(uid, id, "artifacts"));
   if (!o) return nope();
-  const page = nsOf(ns) === "artifacts" ? await withCapabilities(env, bucket, uid, id, await o.text()) : await withLive(bucket, uid, id, await o.text());
+  const page = await withCapabilities(env, bucket, uid, id, await o.text());
   return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": page.csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
 }
 
@@ -255,6 +200,8 @@ export async function withCapabilities(env, bucket, uid, id, html) {
   const row = await artifactRow(bucket, uid, id), caps = await artifactCapabilities(bucket, uid, id, row);
   const inject = intoHead;
   let out = html, csp = ARTIFACT_CSP;
+  // (A Mate's page: its numbers that refresh and its buttons, mate-live.mjs; one from before, its own picture rules.)
+  if (row && row.mate) { const l = await withLive(bucket, uid, id, out); out = l.html; if (!l.live) csp = oldLookCsp(row) || csp; }
   if (caps.downloads) out = inject(out, DOWNLOAD_SCRIPT);
   // (db too, live test 2026-12-02: its data/users/ rows go through the signed-in wrapper's bridge, window.claude._cap.)
   if (caps.db || Object.keys(caps).some((k) => LIVE_CAPABILITIES[k])) out = inject(out, BRIDGE_SCRIPT);

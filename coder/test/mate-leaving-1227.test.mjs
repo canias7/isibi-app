@@ -1,5 +1,6 @@
 // A FILE LOOKED AT BEFORE IT LEAVES (2026-12-27, container/mate-leaving.mjs): passwords, keys, cards and bank account numbers in it make a Mate ask,
 // whatever the Permissions page says, on a card that says where they are and never what they are. No network, no model.
+import { turn, mate, fakeBucket } from "./fixtures/mate-pages.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
@@ -73,10 +74,11 @@ test("LV5 a file in a connected service's input: written out or as base64; the c
   assert.equal(filesInInput({ to: "ana@x.com", text: "The password is on the fridge", file_id: "abc123" }).length, 0);
 });
 test("LV6 a published page: asks; the yes is for that very page; the other publishes it without them", async () => {
-  const html = "<h1>Trip</h1>\n<p>Wifi password: tulip-42</p>\n", c = call("page", { action: "publish", path: "pages/t.html", title: "Trip" }), files = { "pages/t.html": html };
-  let t = await one(c, { files }); assert.ok(t.card.sure, t.reply); assert.equal(t.events.some((e) => e.type === "page"), false); const g = t.out.approvalRequest.tool; assert.match(g.clean, /^tool:t_page:[0-9a-f]{32}$/);
-  t = await one(c, { files, granted: [g.grant] }); assert.equal(t.card, undefined); assert.match(t.out.pageRequests[0].html, /tulip-42/); t = await one(c, { files, granted: [g.clean] }); assert.doesNotMatch(t.out.pageRequests[0].html, /tulip/); assert.match(t.out.pageRequests[0].html, /password: \[removed\]/);
-  t = await one(c, { files: { "pages/t.html": html + "<p>PIN: 4821</p>" }, granted: [g.grant] }); assert.ok(t.card, "a changed page asks again"); t = await one(c, { files: { "pages/t.html": "<p>Hello</p>" } }); assert.equal(t.card, undefined);
+  const html = "<h1>Trip</h1>\n<p>Wifi password: tulip-42</p>\n", c = call("page", { file_path: "pages/t.html", title: "Trip" }), files = { "pages/t.html": html };
+  const b = fakeBucket(), m = mate(b, "u1"), kept = (t) => b.m.get("coder/u1/artifacts/pages/" + t.pages[0].id + ".html").b.toString(), go = (o) => turn(b, "u1", m, [c], o);
+  let t = await go({ files: { ...files } }); assert.ok(t.card.sure, t.told()); assert.equal(t.pages.length, 0); const g = t.out.approvalRequest.tool; assert.match(g.clean, /^tool:t_page:[0-9a-f]{32}$/); assert.doesNotMatch(JSON.stringify(t.card), /tulip/);
+  t = await go({ files: { ...files }, granted: [g.grant] }); assert.equal(t.card, undefined, t.told()); assert.match(kept(t), /tulip-42/); t = await go({ files: { ...files }, granted: [g.clean] }); assert.doesNotMatch(kept(t), /tulip/); assert.match(kept(t), /password: \[removed\]/);
+  t = await go({ files: { "pages/t.html": html + "<p>PIN: 4821</p>" }, granted: [g.grant] }); assert.ok(t.card, "a changed page asks again"); t = await go({ files: { "pages/t.html": "<p>Hello</p>" } }); assert.equal(t.card, undefined);
 });
 test("LV7 a request with a saved key: a form's file, JSON or the body itself; held, never named, no copy offered", async () => {
   const F = '--B\r\ncontent-disposition: form-data; name="f"; filename="logins.csv"\r\n\r\n' + CSV + "\r\n--B--\r\n"; assert.deepEqual(filesInBody("multipart/form-data; boundary=B", Buffer.from(F)).map((f) => f.name), ["logins.csv"]);

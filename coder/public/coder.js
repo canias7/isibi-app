@@ -319,7 +319,7 @@
     };
     if (typeof window !== 'undefined') {
       window.CoderPage = P;
-      window.addEventListener('popstate', () => { const h = P.hash(), was = !!(P.cur && P.cur.set); if (was && !isSet(h)) { P.close(true); P.from = P.agent = ''; } if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) { if (isSet(h)) P.open(h, '', !!P.from); else window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); } });
+      window.addEventListener('popstate', () => { const h = P.hash(), was = !!(P.cur && P.cur.set); if (!h && P.cur && P.stay && P.stay.at === location.pathname + location.search) return; /* (a window over the page closed: mate-more.js) */ if (was && !isSet(h)) { P.close(true); P.from = P.agent = ''; } if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) { if (isSet(h)) P.open(h, '', !!P.from); else window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); } });
       window.addEventListener('gf:settings', () => P.open('set')); // (the gear)
       window.addEventListener('gf:notify', () => P.open('notifications'));
       window.addEventListener('gf:plan', relist);
@@ -1273,7 +1273,7 @@
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id, at) => openPage(id, false, at), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: () => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && e.type === 'question' && !e.pid)), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: () => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && e.type === 'question' && !e.pid)), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -1776,6 +1776,61 @@
     .replace(/[\p{Cf}\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f]/gu, '')
     .replace(/[ßæœøłđðþıς‘’“”]|\p{Pd}/gu, (c) => ({ 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i', 'ς': 'σ', '‘': "'", '’': "'", '“': '"', '”': '"' }[c] || '-')).normalize('NFC');
   const findWords = (q) => foldText(q).split(/\s+/).filter(Boolean);
+  /**
+   * A PAGE'S VERSIONS, under its card in the Pages list and in a Mate's Storage (2026-12-28: one panel for both). `post(body)`: the pages route
+   * of whoever made it; `paint(err)`: draw again; `title(id)`: its name; `restored(data)`: a version was put back.
+   */
+  function pageVersions({ post, paint, title, restored }) {
+    let vers = null, verView = null, verDiff = null;
+    // (Pages round 2, 2026-11-30: each kept version's label, View (that version read-only, in a sandboxed frame) and Compare
+    // (a line diff of two versions' pages).)
+    const kept = () => ((vers && vers.versions) || []).filter((v) => v.files || Number(v.version) === Number(vers.version));
+    const verOpts = (sel) => kept().map((v) => '<option value="' + Number(v.version) + '"' + (Number(v.version) === sel ? ' selected' : '') + '>Version ' + Number(v.version) + '</option>').join('');
+    const V = { id: '', html: () => '<div class="cd-list-vers">' + (((vers && vers.versions) || []).map((v) => '<div class="cd-list-ver"><span><b>Version ' + Number(v.version) + '</b>' + (v.label ? ' · <span class="cd-list-vlabel">' + esc(v.label) + '</span>' : '') + ' · ' + esc(agoOf(Date.parse(v.at) || 0)) + '</span>' +
+      (v.files || Number(v.version) === Number(vers.version) ? '<button type="button" class="cd-list-btn" data-pg-view="' + Number(v.version) + '">' + (verView && verView.version === Number(v.version) ? 'Hide' : 'View') + '</button>' : '') +
+      (Number(v.version) === Number(vers.version) ? '<em class="cd-list-tag">Current</em>' : v.files ? '<button type="button" class="cd-list-btn" data-pg-restore="' + Number(v.version) + '">Restore</button>' : '<em class="cd-list-tag">Not kept</em>') + '</div>' +
+      (verView && verView.version === Number(v.version) ? '<div class="cd-list-vview"><small>Version ' + Number(v.version) + ' · read only</small><iframe class="cd-list-vframe" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Version ' + Number(v.version) + '" src="' + esc(verView.url) + '"></iframe></div>' : '')).join('') || '<p class="cd-list-none">No versions.</p>') +
+      (kept().length > 1 ? '<div class="cd-list-cmp"><span>Compare</span><select data-pg-cmp-a aria-label="Older version">' + verOpts(verDiff ? verDiff.a : Number(kept()[1].version)) + '</select><span>with</span><select data-pg-cmp-b aria-label="Newer version">' + verOpts(verDiff ? verDiff.b : Number(kept()[0].version)) + '</select><button type="button" class="cd-list-btn" data-pg-cmp>Compare</button></div>' : '') +
+      (verDiff ? '<pre class="cd-list-diff" aria-label="Changes from version ' + verDiff.a + ' to ' + verDiff.b + '">' + (verDiff.lines.length ? verDiff.lines.map((l) => '<span class="' + (l[0] === '+' ? 'is-add' : l[0] === '-' ? 'is-del' : 'is-same') + '">' + esc(l) + '</span>').join('\n') : verDiff.cut ? 'No differences in the first 4 MB.' : 'No differences.') + '</pre>' : '') + '</div>',
+      async toggle(id) {
+        if (V.id === id) { V.id = ''; return paint(); }
+        const r = await post({ versions: id });
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The versions could not be read.');
+        V.id = id; vers = r.data; verView = null; verDiff = null; paint();
+      },
+      bind(body) {
+        body.querySelectorAll('[data-pg-view]').forEach((b) => b.addEventListener('click', async () => {
+          const n = Number(b.dataset.pgView);
+          if (verView && verView.version === n) { verView = null; return paint(); }
+          // (The version itself, opened as it was: a page drawn by its script showed blank, and one over 200,000 characters was
+          // cut off. src/coder-artifacts.mjs `view`.)
+          const r = await post({ view: V.id, version: n });
+          if (r.status !== 200 || !r.data || !r.data.url) return paint((r.data && r.data.error) || 'That version could not be read.');
+          verView = { version: n, url: r.data.url }; paint();
+        }));
+        const cb = body.querySelector('[data-pg-cmp]'); if (cb) cb.addEventListener('click', async () => {
+          const a = Number(body.querySelector('[data-pg-cmp-a]').value), bb = Number(body.querySelector('[data-pg-cmp-b]').value);
+          const of = async (n) => { const r = await post({ source: V.id, version: n }); return r.status === 200 && r.data && typeof r.data.html === 'string' ? r.data : null; };
+          const [ha, hb] = await Promise.all([of(a), of(bb)]);
+          if (ha === null || hb === null) return paint('Those versions could not be read.');
+          verDiff = { a, b: bb, lines: lineDiff(ha.html, hb.html), cut: ha.cut || hb.cut }; paint();
+        });
+        body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
+          const id = V.id, n = Number(b.dataset.pgRestore);
+          if (!title(id) || !(await askSure('Restore version ' + n + ' of “' + title(id) + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore'))) return;
+          const r = await post({ restore: id, version: n });
+          if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
+          // (Live test 6, 2026-12-01: the new version shows everywhere at once: Versions (marked Current), the card's Updated
+          // time, and an open share box's version picker.)
+          const v = await post({ versions: id });
+          if (v.status === 200 && v.data) vers = v.data;
+          verView = null; verDiff = null; restored(r.data);
+          if (window.GFShare && window.GFShare.refresh) window.GFShare.refresh();
+          paint();
+        }));
+      } };
+    return V;
+  }
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
     let shared = [];
@@ -1878,6 +1933,8 @@
     const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid" data-grid="shared">' + shared.map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url, p.updatedAt) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
+    // (A row keeps its "Replies paused" mark when a version is restored.)
+    const V = pageVersions({ post: (b) => call('/pages', { method: 'POST', body: JSON.stringify(b) }), paint: (err) => paint(err), title: (id) => (all.find((x) => x.id === id) || {}).title, restored: (d) => { const paused = new Set(all.filter((x) => x.repliesPaused).map((x) => x.id)); all = sortPages((d.pages || []).map((x) => (paused.has(x.id) ? { ...x, repliesPaused: true } : x))); } });
     let all = [], types = [], filter = '', picking = false, pausedAll = false, read = false; // (read: the list came; before that nothing is said of how many there are)
     // (SORT BY, pages B 2026-12-07: last opened, last updated, name or newest; kept while the page is open: pagesSortBy.)
     const SORTS = [['opened', 'Last opened'], ['updated', 'Last updated'], ['name', 'Name'], ['newest', 'Newest']];
@@ -1903,7 +1960,7 @@
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pause="' + esc(p.id) + '" data-on="' + (p.repliesPaused ? '0' : '1') + '">' + (p.repliesPaused ? 'Resume replies' : 'Pause replies') + '</button>' +
-            '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
+            '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (V.id === p.id ? '<div class="cd-pgc-vers">' + V.html() + '</div>' : ''); }).join('') + '</div>'
           : !read ? '' : '<p class="cd-list-none" id="cdPgEmpty">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + '<p class="cd-list-none cd-pg-none" id="cdPgNone" hidden></p>' + sharedHtml());
       showFound();
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => {
@@ -1948,50 +2005,15 @@
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That could not be changed.');
         { all = sortPages(r.data.pages || []); paint(); }
       }));
-      body.querySelectorAll('[data-pg-vers]').forEach((b) => b.addEventListener('click', async () => {
-        const id = b.dataset.pgVers;
-        if (openVers === id) { openVers = ''; return paint(); }
-        const r = await call('/pages', { method: 'POST', body: JSON.stringify({ versions: id }) });
-        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The versions could not be read.');
-        openVers = id; vers = r.data; verView = null; verDiff = null; paint();
-      }));
-      body.querySelectorAll('[data-pg-view]').forEach((b) => b.addEventListener('click', async () => {
-        const n = Number(b.dataset.pgView);
-        if (verView && verView.version === n) { verView = null; return paint(); }
-        // (The version itself, opened as it was: a page drawn by its script showed blank, and one over 200,000 characters was
-        // cut off. src/coder-artifacts.mjs `view`.)
-        const r = await call('/pages', { method: 'POST', body: JSON.stringify({ view: openVers, version: n }) });
-        if (r.status !== 200 || !r.data || !r.data.url) return paint((r.data && r.data.error) || 'That version could not be read.');
-        verView = { version: n, url: r.data.url }; paint();
-      }));
-      { const cb = body.querySelector('[data-pg-cmp]'); if (cb) cb.addEventListener('click', async () => {
-        const a = Number(body.querySelector('[data-pg-cmp-a]').value), bb = Number(body.querySelector('[data-pg-cmp-b]').value);
-        const [ha, hb] = await Promise.all([versionHtml(openVers, a), versionHtml(openVers, bb)]);
-        if (ha === null || hb === null) return paint('Those versions could not be read.');
-        verDiff = { a, b: bb, lines: lineDiff(ha.html, hb.html), cut: ha.cut || hb.cut }; paint();
-      }); }
-      body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
-        const p = all.find((x) => x.id === openVers), n = Number(b.dataset.pgRestore);
-        if (!p || !(await askSure('Restore version ' + n + ' of “' + p.title + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore'))) return;
-        const r = await call('/pages', { method: 'POST', body: JSON.stringify({ restore: p.id, version: n }) });
-        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
-        // (Live test 6, 2026-12-01: the new version shows everywhere at once: Versions (marked Current), the card's Updated
-        // time, and an open share box's version picker. A row keeps its "Replies paused" mark.)
-        const v = await call('/pages', { method: 'POST', body: JSON.stringify({ versions: p.id }) });
-        if (v.status === 200 && v.data) vers = v.data;
-        verView = null; verDiff = null;
-        const paused = new Set(all.filter((x) => x.repliesPaused).map((x) => x.id));
-        all = sortPages((r.data.pages || []).map((x) => (paused.has(x.id) ? { ...x, repliesPaused: true } : x)));
-        if (window.GFShare && window.GFShare.refresh) window.GFShare.refresh();
-        paint();
-      }));
+      body.querySelectorAll('[data-pg-vers]').forEach((b) => b.addEventListener('click', () => V.toggle(b.dataset.pgVers)));
+      V.bind(body);
       body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
         const p = all.find((x) => x.id === b.dataset.pgDel);
         if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be deleted.');
-        if (openVers === p.id) openVers = '';
+        if (V.id === p.id) V.id = '';
         all = sortPages(r.data.pages || []); paint();
         // (The chat under this page stops watching it and drops its pill at once: pagesSeen.)
         pagesSeen(r.data.pages || []); try { draw(); } catch (er) { /* drawn when the page closes */ }
@@ -2003,18 +2025,6 @@
     const byWhen = (a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0);
     const sortBys = { updated: byWhen, opened: (a, b) => (b.opened || 0) - (a.opened || 0) || byWhen(a, b), name: (a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base', numeric: true }) || byWhen(a, b), newest: (a, b) => (b.at || 0) - (a.at || 0) || byWhen(a, b) };
     const sortPages = (l) => l.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (sortBys[sortBy] || byWhen)(a, b));
-    let openVers = '', vers = null, verView = null, verDiff = null;
-    // (Pages round 2, 2026-11-30: each kept version's label, View (that version read-only, in a sandboxed frame) and Compare
-    // (a line diff of two versions' pages).)
-    const kept = () => ((vers && vers.versions) || []).filter((v) => v.files || Number(v.version) === Number(vers.version));
-    const verOpts = (sel) => kept().map((v) => '<option value="' + Number(v.version) + '"' + (Number(v.version) === sel ? ' selected' : '') + '>Version ' + Number(v.version) + '</option>').join('');
-    const versHtml = (p) => '<div class="cd-list-vers">' + (((vers && vers.versions) || []).map((v) => '<div class="cd-list-ver"><span><b>Version ' + Number(v.version) + '</b>' + (v.label ? ' · <span class="cd-list-vlabel">' + esc(v.label) + '</span>' : '') + ' · ' + esc(agoOf(Date.parse(v.at) || 0)) + '</span>' +
-      (v.files || Number(v.version) === Number(vers.version) ? '<button type="button" class="cd-list-btn" data-pg-view="' + Number(v.version) + '">' + (verView && verView.version === Number(v.version) ? 'Hide' : 'View') + '</button>' : '') +
-      (Number(v.version) === Number(vers.version) ? '<em class="cd-list-tag">Current</em>' : v.files ? '<button type="button" class="cd-list-btn" data-pg-restore="' + Number(v.version) + '">Restore</button>' : '<em class="cd-list-tag">Not kept</em>') + '</div>' +
-      (verView && verView.version === Number(v.version) ? '<div class="cd-list-vview"><small>Version ' + Number(v.version) + ' · read only</small><iframe class="cd-list-vframe" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Version ' + Number(v.version) + '" src="' + esc(verView.url) + '"></iframe></div>' : '')).join('') || '<p class="cd-list-none">No versions.</p>') +
-      (kept().length > 1 ? '<div class="cd-list-cmp"><span>Compare</span><select data-pg-cmp-a aria-label="Older version">' + verOpts(verDiff ? verDiff.a : Number(kept()[1].version)) + '</select><span>with</span><select data-pg-cmp-b aria-label="Newer version">' + verOpts(verDiff ? verDiff.b : Number(kept()[0].version)) + '</select><button type="button" class="cd-list-btn" data-pg-cmp>Compare</button></div>' : '') +
-      (verDiff ? '<pre class="cd-list-diff" aria-label="Changes from version ' + verDiff.a + ' to ' + verDiff.b + '">' + (verDiff.lines.length ? verDiff.lines.map((l) => '<span class="' + (l[0] === '+' ? 'is-add' : l[0] === '-' ? 'is-del' : 'is-same') + '">' + esc(l) + '</span>').join('\n') : verDiff.cut ? 'No differences in the first 4 MB.' : 'No differences.') + '</pre>' : '') + '</div>';
-    const versionHtml = async (id, n) => { const r = await call('/pages', { method: 'POST', body: JSON.stringify({ source: id, version: n }) }); return r.status === 200 && r.data && typeof r.data.html === 'string' ? r.data : null; };
     const r = await call('/pages');
     if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
@@ -7041,7 +7051,7 @@
       }
       else if (e.type === 'quickstart') {
         // (Page quickstart, pages round 2: what kind of page Coder is making and the type it starts from. Informational.)
-        out.push('<div class="cd-qscard"><span class="cd-qscard-ic">' + ICON.page + '</span><span class="cd-pagecard-txt"><b>' + (e.suggested ? 'Starting from: ' + esc(e.suggested) : 'A page written by hand') + '</b><span>' + esc(e.suggested ? (e.about || 'Page type for a ' + (e.intent || 'page')) : (Array.isArray(e.others) && e.others.length ? 'Types that may fit: ' + e.others.join(', ') : 'No page type fits: Coder writes the page itself')) + '</span></span></div>');
+        out.push('<div class="cd-qscard"><span class="cd-qscard-ic">' + ICON.page + '</span><span class="cd-pagecard-txt"><b>' + (e.suggested ? 'Starting from: ' + esc(e.suggested) : 'A page written by hand') + '</b><span>' + esc(e.suggested ? (e.about || 'Page type for a ' + (e.intent || 'page')) : (Array.isArray(e.others) && e.others.length ? 'Types that may fit: ' + e.others.join(', ') : 'No page type fits: ' + (GLOOPY ? 'your Mate' : 'Coder') + ' writes the page itself')) + '</span></span></div>');
       }
       else if (e.type === 'handoff') {
         // A STEP ONLY YOU CAN DO, IN GLOOPY'S BROWSER (2026-11-09; Grok Bot hands you the computer, dots' browser handoff):
@@ -7661,13 +7671,13 @@
   // click. Now a link asked for is waited for and tried again, PAGE_LINK_TRIES times, before an error shows; one found is kept.)
   const PAGE_LINK_TRIES = 6, PAGE_LINK_WAIT_MS = 700;
   const pageLinks = new Map();
-  async function pageLinkOf(id, { tries = PAGE_LINK_TRIES, waitMs = PAGE_LINK_WAIT_MS } = {}) {
+  async function pageLinkOf(id, { tries = PAGE_LINK_TRIES, waitMs = PAGE_LINK_WAIT_MS, mate = '' } = {}) {
     if (pageLinks.has(id)) return pageLinks.get(id);
     let r = null;
     for (let n = 0; n < tries; n++) {
       if (n) await new Promise((ok) => setTimeout(ok, waitMs * n));
       // (Gloopy's pages have their own route: Gloopy's chat's /pages.)
-      r = await call(GLOOPY && S.project ? '/projects/' + encodeURIComponent(S.project.id) + '/pages' : '/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
+      r = await call(mate || (GLOOPY && S.project) ? '/projects/' + encodeURIComponent(mate || S.project.id) + '/pages' : '/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
       if (r.status === 200 && r.data && pageLinkOk(r.data.link)) { pageLinks.set(id, r.data.link); return r.data.link; }
       if (r.status === 401 || r.status === 403) break;
     }
@@ -7710,11 +7720,13 @@
     else fallback();
   }
   let pageLive = null;
-  async function openPage(id, own, mate) { // (`mate`: a Mate's page, opened from Storage with no chat open)
+  async function openPage(id, own, mate, title) {
+    // (A Mate's page, 2026-12-28: in the same window as Coder's, with its comments and Share. `mate`: from Storage, with no chat open.)
+    if (mate || GLOOPY) { const u = await pageLinkOf(id, { mate: mate || 'gloopy-main' }); if (u) pageWinOpen(u, title || 'Page'); return; }
     // (From the Pages page, `own`: the owner's own /pages route, which answers the same with no chat open.)
     // (And from a LOCAL chat, 2026-12-04: its pages are the owner's own on Coder's server; the chat's own route is a cloud
     // chat's, which the page never asks for a local one, so Open said "Not available in a local chat yet.")
-    const r = await call(mate ? '/projects/' + mate + '/pages' : own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
+    const r = await call(own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
     if (r.status !== 200 || !r.data || !r.data.url) { S.error = (r.data && r.data.error) || 'The page could not be opened.'; return draw(); }
     closePage();
     const v = document.createElement('div');
@@ -7725,9 +7737,6 @@
     v.querySelector('.cd-pageview-v').textContent = 'Version ' + r.data.page.version;
     const f = v.querySelector('iframe');
     f.title = r.data.page.title;
-    // (One of Mate's live pages: its values are read again, and its buttons ask first: mate-live.js.)
-    const at = mate ? '/projects/' + mate + '/pages' : own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages';
-    pageLive = r.data.live && window.mateLive ? window.mateLive({ frame: f, bar: v.querySelector('.cd-pageview-v').parentNode, id, live: r.data.live, call: (b) => call(at, { method: 'POST', body: JSON.stringify(b) }) }) : null;
     f.src = r.data.url;
     v.querySelector('.cd-pageview-x').addEventListener('click', closePage);
     if (r.data.page.downloads) { pageOffer = offerSave(v, f); window.addEventListener('message', pageOffer); }

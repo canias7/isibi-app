@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: Mates make pages with Coder's Pages (not live yet)
+
+- **One Pages feature for both.** A Mate's page now has what Coder's has: comments, every version kept, saved data, files beside the page, page types, bigger pages, invites, and the same card in the chat.
+- **Comments go to the Mate.** The button says "Send to" with the Mate's name. The Mate answers under the comment and can change the page.
+- **In Storage, under Pages,** each page says which Mate made it. Its three dots now have Open in new tab, Share and Versions (look, compare, restore).
+- **Live numbers and buttons still work,** in the same window. A button still asks each time.
+- **Pages made before** still open at the same addresses. They come over the first time they are read, and the old copy is kept.
+- **When a Mate asks:** not for a new page or a change to a private one. It asks before a page becomes public, before it changes a public one, and before it deletes one.
+- **On a phone** the page card's buttons now go under its words, for Coder too. They did not fit beside them.
+- **Fixed on the way:** a comment could not be sent for an account that had never opened Coder's side.
+- **Also fixed:** in a desktop app from before Vault and Storage, closing a window in one of them closed the whole page.
+- **To decide:** Coder's Pages list does not show Mates' pages, and Storage does not show Coder's. Say if you want one list.
+
 ## 2026-12-28: Mates' permissions, second part, and three of Coder's rows (not live yet)
 
 - **Gone from Mates' Permissions page, always on:** repeating schedules, wake-ups, watching for changes, suggesting a schedule, commands (also in the background), publishing pages, questions, the checklist, reactions, remembering things, notifications, helpers, other Mates and skills. What asked before for safety still asks: a risky command, an install, removing a schedule for good, a button on a live page.

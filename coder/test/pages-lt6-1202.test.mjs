@@ -68,7 +68,7 @@ test("LT6-2 Restore publishes a real new version, kept even when the list was wr
 test("LT6-2b the Pages screen refreshes Versions, the card and an open share box after Restore", () => {
   const i = CODER_JS.indexOf("data-pg-restore]').forEach");
   const block = CODER_JS.slice(i, i + 1600);
-  assert.match(block, /versions: p\.id/);
+  assert.match(block, /post\(\{ versions: id \}\)/);
   assert.match(block, /verView = null; verDiff = null/);
   assert.match(block, /GFShare\.refresh/);
   const share = readFileSync(new URL("../public/page-share.js", import.meta.url), "utf8");

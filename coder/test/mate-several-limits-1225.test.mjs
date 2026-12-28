@@ -10,7 +10,7 @@ import * as M from "../container/mate-core.mjs";
 import { gloopyFields } from "../container/gloopy-chats.mjs";
 import { cleanLive, VALUES_MAX, BUTTONS_MAX, INPUT_MAX } from "../container/mate-live.mjs";
 import { keepLive, livePress } from "../src/mate-live.mjs";
-import { keepPages } from "../src/gloopy-pages.mjs";
+import { keepPages } from "./fixtures/mate-pages.mjs";
 import { mateVoiceRoute, talkKey, TALK_MAX_MS, TALK_GONE_MS, cleanLines, LINES_MAX, LINE_CHARS } from "../src/gloopy-voice.mjs";
 import { lineAsk } from "../container/gloopy-lines.mjs";
 import { askedOfLines, LINES_PREFIX } from "../src/gloopy-lines.mjs";

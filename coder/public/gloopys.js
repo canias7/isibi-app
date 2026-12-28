@@ -115,7 +115,7 @@
       m.onclick = (e) => { const x = e.target.closest('[data-gls-more]'); if (!x) return; close(); ({ vault, storage })[x.dataset.glsMore](); };
     }
     const vault = () => { shutSide(); window.MateMore.vault({ call, vault: X.vault, here: () => !!(S.project && S.project.here), base: () => '/projects/' + encodeURIComponent(S.project ? S.project.id : MAIN) }); };
-    const storage = () => { shutSide(); window.MateMore.storage({ call, page: (id) => X.openPage(id, MAIN), cloud: () => !S.glOff, local: () => (LOCAL() && LOCAL().files && list().some(isLocal) ? LOCAL() : null), chat: (id) => { if (window.CoderPage.cur) window.CoderPage.close(); openOne(id); }, mate: (id) => { const g = list().find((x) => x.id === id); return g ? { name: nameOf(g), html: fig(24, faceOf(g)) } : null; } }); };
+    const storage = () => { shutSide(); window.MateMore.storage({ call, page: (x) => X.openPage(x.id, MAIN, x.name), versions: X.pageVersions, link: X.pageLink, cloud: () => !S.glOff, local: () => (LOCAL() && LOCAL().files && list().some(isLocal) ? LOCAL() : null), chat: (id) => { if (window.CoderPage.cur) window.CoderPage.close(); openOne(id); }, mate: (id) => { const g = list().find((x) => x.id === id); return g ? { name: nameOf(g), html: fig(24, faceOf(g)) } : null; } }); };
     const plus = (b) => (MG && !S.glOff ? MG.plus(() => form(), b) : form());
     function side(sd) {
       if (!sd || !sd.tools || !sd.tools.isConnected) return;
@@ -616,8 +616,8 @@
         if (!into.isConnected) return;
         if (r.status !== 200 || !r.data) { const p = into.querySelector('.gls-err'); if (p) { p.textContent = say(r, 'That did not work. Try again.'); p.hidden = false; } return; }
         const l = r.data.pages || [];
-        into.innerHTML = !l.length ? '' : '<h2 class="gls-h2">Pages</h2><ul class="gls-list">' + l.map((x) => '<li><div><b>' + esc(x.title) + '</b><small>' + esc(long(x.updated || x.at)) + '</small></div><button type="button" class="gls-pill" data-open="' + esc(x.id) + '">Open</button><button type="button" class="gls-ib" data-rm="' + esc(x.id) + '" data-name="' + esc(x.title) + '" aria-label="Delete ' + esc(x.title) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>').join('') + '</ul><p class="gls-err" role="alert" hidden></p>';
-        into.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => X.openPage(b.dataset.open); });
+        into.innerHTML = !l.length ? '' : '<h2 class="gls-h2">Pages</h2><ul class="gls-list">' + l.map((x) => '<li><div><b>' + esc(x.title) + '</b><small>' + esc([long(x.updated || x.at), (() => { const g = list().find((y) => y.id === x.mate); return g ? nameOf(g) : ''; })()].filter(Boolean).join(' · ')) + '</small></div><button type="button" class="gls-pill" data-open="' + esc(x.id) + '">Open</button><button type="button" class="gls-ib" data-rm="' + esc(x.id) + '" data-name="' + esc(x.title) + '" aria-label="Delete ' + esc(x.title) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>').join('') + '</ul><p class="gls-err" role="alert" hidden></p>';
+        into.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => X.openPage(b.dataset.open, MAIN, b.closest('li').querySelector('b').textContent); });
         into.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { if (await ask('Delete “' + b.dataset.name + '”?', 'The page and its link go away for good.', 'Delete')) set(await call(at, { method: 'POST', body: JSON.stringify({ remove: b.dataset.rm }) })); }; });
       };
       set(await call(at));
