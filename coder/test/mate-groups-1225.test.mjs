@@ -102,6 +102,9 @@ test("MG7: the computer off: the message waits and goes by itself; members, name
     for (const body of [{ name: "" , members: ids }, { name: "x", members: [ids[0]] }, { name: "x", members: ["gloopy-main", "nope"] }]) assert.equal((await r.json("gloopy/groups", { method: "POST", body })).status, 400);
     const c = await r.json(at, { method: "POST", body: { name: "Miami", members: [...ids, "gloopy-main"] } }); assert.equal(c.group.members.length, 3); assert.deepEqual(c.group.events.slice(-2).map((e) => e.text), ["The group is now called Miami.", "Mate joined."]);
     await r.json("projects/" + ids[1], { method: "DELETE" }); const d = (await r.json(at)).group; assert.deepEqual(d.members.map((x) => x.name), ["Rosa", "Mate"]); assert.equal(d.events.at(-1).text, "Money left.");
+    // (What it said stays under its own name, in the list too: it said "Mate", the first one's name. 2026-12-28.)
+    assert.deepEqual(d.left.map((x) => x.name), ["Money"]); assert.equal(typeof d.left[0].look, "object"); const spoke = { id: "g", name: "Miami", members: [], queue: [], waits: {}, left: { m: { name: "Money", look: {} } }, events: [{ at: 1, type: "said", by: "m", text: "Hi" }] };
+    assert.equal(M.groupEntry(spoke, []).last, "Money: Hi"); assert.equal(M.groupEntry({ ...spoke, left: undefined }, []).last, "A Mate that left: Hi");
     const re = await r.json(at + "/react", { method: "POST", body: { at: d.events.find((e) => e.type === "said").at, emoji: "👍" } }); assert.equal(re.group.events.find((e) => e.type === "said").react.you, "👍");
     assert.equal((await r.json(at, { method: "DELETE" })).status, 200); assert.equal((await r.json(at)).status, 404); assert.equal((await r.json("gloopy/groups")).groups.length, 0); assert.ok(g0.id);
   } finally { r.stop(); }
@@ -118,6 +121,15 @@ test("MG8: work handed over outside a group goes to the other's own chat, as no 
     // Never, on the Permissions page.
     await r.perms({ t_mates: "deny" }); const had = r.events(ids[0]).filter((e) => e.type === "handed").length;
     await r.send(ids[0], "Again"); await r.settle(); assert.equal(r.events(ids[0]).filter((e) => e.type === "handed").length, had);
+  } finally { r.stop(); }
+});
+
+test("MG8b: work from the first Mate, whose name is Mate, says so in the other's chat, not the other's own name", { timeout: 60_000 }, async () => {
+  const r = await rig(); try {
+    const { ids } = await made(r);
+    r.answer = (q) => { if (!(q.tools || []).length) return say("{}"); if (q.messages.at(-1).role === "tool") return say("Passed on."); return /another of the owner's Mates: it handed you/.test(JSON.stringify(q.messages)) ? say("Done.") : say("", [call("hand_over", { to: "Rosa", message: "find a soup" }, "h1")]); };
+    await r.send("gloopy-main", "Ask Rosa for a soup"); for (let i = 0; i < 4; i++) await r.settle();
+    assert.equal(r.events(ids[0]).find((e) => e.type === "note" && /^Handed over/.test(e.text)).text, "Handed over by Mate");
   } finally { r.stop(); }
 });
 

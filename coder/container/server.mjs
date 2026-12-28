@@ -7489,7 +7489,10 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (!res.write("data: " + JSON.stringify(out) + "\n\n")) await new Promise((ok) => { const done = () => { clearTimeout(tm); res.off("drain", done); res.off("close", done); ok(); }; const tm = setTimeout(done, 10_000); res.once("drain", done); res.once("close", done); });
       }
       if (out.error || out.off) break;
-      if (lane) await new Promise((ok) => setTimeout(ok, SCREEN_LANE_MS));
+      // (Nothing to show here, as the whole screen on a computer without one: that answer is there at once, so the loop never let go and
+      // everything else asked of this computer, a tap or a Stop, waited until the stream's end. 2026-12-28.)
+      if (r.none) await new Promise((ok) => { const done = () => { clearTimeout(tm); res.off("close", done); ok(); }, tm = setTimeout(done, Math.max(1, Math.min(SCREEN_BEAT_MS, until - Date.now()))); res.once("close", done); });
+      else if (lane) await new Promise((ok) => setTimeout(ok, SCREEN_LANE_MS));
     }
     if (!res.writableEnded) res.end();
   };

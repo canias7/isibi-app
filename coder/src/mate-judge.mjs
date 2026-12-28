@@ -14,6 +14,8 @@ import { WHEN_MAX, pageDiff, calm, thingsOf, inAccounts, changedThings, listTool
 const NAMES = { mates: "Mate", coder: "Coder" }, WHO = { mates: "mate", coder: "coder" };
 export const notRead = (side) => (NAMES[side] || "Mate") + " could not read it just now. It tries again at the next look.";
 export const NOT_READ = notRead("mates");
+/** The same while one is being set up or changed: nothing was saved, so there is no next look (2026-12-28). */
+export const NOT_SET_UP = "Mate could not read it just now, so nothing was changed. Try again in a minute.";
 /** The same for what the person wrote, as it is saved. */
 export const NOT_SPLIT = "Your words could not be read just now. Try again in a minute.";
 const DAY = 86_400_000, TEXT_MAX = 24_000, READ_MS = 45_000, TOOLS_MAX = 40;

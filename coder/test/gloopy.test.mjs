@@ -1113,7 +1113,7 @@ test("GL29 (2026-11-09) schedule times, in the owner's time zone: once (in N min
   for (const [raw, why] of [
     [{ time_zone: "Mars/Olympus", every: "day", time: "08:00" }, /give time_zone/], [{ time_zone: "", every: "day", time: "08:00" }, /give time_zone/],
     [{ time_zone: "Europe/Lisbon", at: "2026-11-09 08:00" }, /that time has passed \(it is Mon 9 Nov, 21:30 now in Europe\/Lisbon\)/], [{ time_zone: "Europe/Lisbon", at: "tomorrow" }, /at: the owner's local date and time/],
-    [{ time_zone: "Europe/Lisbon", in_minutes: 1 }, /in_minutes: 2 to 10080/], [{ time_zone: "Europe/Lisbon", every: "hours", hours: 0 }, /hours: every 1 to 12 hours/],
+    [{ time_zone: "Europe/Lisbon", in_minutes: 1 }, /in_minutes: 5 to 10080/], [{ time_zone: "Europe/Lisbon", every: "hours", hours: 0 }, /hours: every 1 to 12 hours/],
     [{ time_zone: "Europe/Lisbon", every: "day" }, /give time/], [{ time_zone: "Europe/Lisbon", every: "week", time: "08:00" }, /give days/], [{ time_zone: "Europe/Lisbon", every: "month", day: 31, time: "08:00" }, /give day: the day of the month, 1 to 28/],
     [{ time_zone: "Europe/Lisbon", every: "minute", time: "08:00" }, /give in_minutes or at \(once\), or every/], [{ time_zone: "Europe/Lisbon" }, /give in_minutes or at/],
     [{ time_zone: "Europe/Lisbon", every: "day", time: "08:00", until: "2026-11-01" }, /until: that day has passed/],

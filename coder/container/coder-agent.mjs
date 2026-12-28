@@ -3645,13 +3645,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     }
     return text;
   };
+  /** What this Mate watches, asked of the app just before the card about removing one: its name is on the card, and an id that isn't there asks nothing. */
+  let watchesNow = null;
+  const watchesOf = async () => { const k = (Array.isArray(mateKits) ? mateKits : []).find((x) => x.names.includes("watch") && typeof x.list === "function"); return k ? k.list() : null; };
   /** A CALL THAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, mate-sure.mjs), found without AI: { step, card } or null. */
   const sureCall = (c) => {
     if (!offered || !c.args || typeof c.args !== "object") return null;
     const shell = ["bash", "powershell", "monitor"].includes(c.name), cmd = shell ? String(c.args.command || "") : "";
     const f = shell ? commandForever(c.name, cmd, { here: hereOn, root: deps.root || "", cwd: ruleCwd(), home: deps.home || "", since: started - 5000, win: !!driveMsys(deps.root || "") })
       : c.name === "write" && hereOn && c.args.content === "" ? emptied(String(c.args.path || c.args.file_path || ""))
-      : toolForever(c.name, c.args, { convo, lists: { schedules: schedNow || schedules, webhooks: (hooksNow || webhooks || []).map((x) => (x && webhookAdds.some((y) => y.id === x.id) ? { ...x, fresh: true } : x)) } });
+      : toolForever(c.name, c.args, { convo, lists: { ...(watchesNow ? { watches: watchesNow } : {}), schedules: schedNow || schedules, webhooks: (hooksNow || webhooks || []).map((x) => (x && webhookAdds.some((y) => y.id === x.id) ? { ...x, fresh: true } : x)) } });
     // (A program from a place that isn't known, or one that something it read said to install.)
     let i = shell || c.name === "write" ? installSeen(c.name, c.args) : null;
     if (!i && shell) { const told = toldToInstall(cmd, { read: readTexts(), said: ownAll(), listed: listedNow(), ps: c.name === "powershell" }); if (told) i = { what: told, site: "", told: true }; }
@@ -8918,6 +8921,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       }
       let its = !offered || ahead.has(c.id) ? null : (localGloopy ? await hereTimes(c) : null) || rowOf(c), byRow = its ? rowMode(its, c) : null;
       // (WHAT ASKS EVEN ON ALWAYS ALLOW, 2026-12-27, mate-sure.mjs: the OK is for this very call, once; it covers what its rows ask too.)
+      watchesNow = offered && c.name === "watch" && c.args && c.args.action === "remove" && !ahead.has(c.id) && !c.rerun ? await watchesOf() : null;
       let sure = !offered || ahead.has(c.id) || c.rerun ? null : sureCall(c);
       // (Never for deleting holds for these too, where no row of their own says what to do: a command, a file emptied, a webhook.)
       if (sure && sure.forever && perms.delete === "deny" && (!its || ["bash", "powershell", "monitor", "write"].includes(c.name))) { its = PERMISSIONS.find((p) => p.key === "delete"); byRow = { mode: "deny", by: its }; }

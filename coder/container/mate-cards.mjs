@@ -148,5 +148,6 @@ export function pageCard({ act, title, force = false, edits = 0 }) {
   if (act === "change") return { step: "Change the public page " + at, card: card("page", { title: "Change this public page?", at, lines: ["Anyone with the link will see the change.", ...more], no: "Don’t change it" }) };
   return { step: "Publish the page " + at, card: card("page", { title: "Publish this page?", at, lines: ["Only you can open it.", ...more], no: "Don’t publish it" }) };
 }
-/** The app's own words with this Mate's name where they say Mate: never in quotes (somebody's own words), nor "a Mate", "your Mate", "Mate settings". */
-export const asCalled = (t, name) => String(t ?? "").replace(/“[^”]*”|"[^"\n]*"|`[^`]*`|(\b(?:an?|your|this|that|the|other|another|which|no|new|first|main|each|every|one)\s+)?\bMate\b(?!\s+settings\b)/gi, (x, a) => (x === "Mate" && !a ? name : x));
+/** The app's own words with this Mate's name where they say Mate: never in quotes (somebody's own words), nor "a Mate", "your Mate", "Mate settings", nor who
+ * handed it its work: that is another Mate's own name, and the first one is called Mate. */
+export const asCalled = (t, name) => String(t ?? "").replace(/^Handed over by .*|“[^”]*”|"[^"\n]*"|`[^`]*`|(\b(?:an?|your|this|that|the|other|another|which|no|new|first|main|each|every|one)\s+)?\bMate\b(?!\s+settings\b)/gi, (x, a) => (x === "Mate" && !a ? name : x));

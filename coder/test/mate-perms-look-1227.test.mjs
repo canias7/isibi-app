@@ -42,6 +42,8 @@ const each = (name, sizes, opt, f) => test(name, { skip, timeout: 240_000 }, asy
 each("PL1 all rows show, all closed; an arrow or its name opens only its own description; nothing goes sideways", [wide, phone, small], () => ({ plugins: PLUGS() }), async ({ p, card, row, shown }, o) => {
   assert.equal(await p.locator(".gls-perm:visible").count(), ALL_KEYS.filter((k) => onPage(k)).length + 2); assert.deepEqual(await shown(), []); assert.equal(await p.locator(".gls-page :is(.gfp-ic, .gfp-more)").count(), 0);
   await row("buy").locator("svg").click(); assert.deepEqual(await shown(), ["buy"]); await row("post").locator("b").click(); assert.deepEqual(await shown(), ["buy", "post"]); await row("buy").click(); assert.deepEqual(await shown(), ["post"]);
+  // (No line of its own right above "Watch over each run", whose card has one: at a phone's width there were two. 2026-12-28.)
+  await p.waitForSelector(".gfp-page .cd-gset-main", { state: "attached" }); assert.equal(await p.$eval(".gfp-page .cd-gset-main", (e) => getComputedStyle(e).borderTopWidth), "0px");
   // (The whole name and the space around it are one press; the switch beside it opens nothing. A tool with no description has no arrow.)
   await p.locator("li:has([name=book]) .gls-perm label").first().click(); assert.deepEqual(await shown(), ["post"]); assert.equal(await row("plugin:c1:read").count(), 0); assert.equal(await row("plugin:c1:send").count(), 1);
   // (What isn't a description shows without it.)

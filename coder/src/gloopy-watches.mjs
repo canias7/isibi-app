@@ -13,7 +13,7 @@ import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
 import { accountForTask, connectorsNow, callTool, permOf, unsetPerm, asksAlways, badgeOf } from "./coder-mcp.mjs";
-import { lookOwn, canWatch, splitWords } from "./mate-judge.mjs";
+import { lookOwn, canWatch, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
@@ -481,7 +481,7 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
     const r = await look(env, bucket, uid, w, { fetchFn, now, first: !again, email, ctx }).catch(() => ({ trouble: "It could not be looked at." }));
     if (r.reads) w.reads = r.reads;
     // (Read already today, though it can't be used: that counts, so a change that fails again and again can't read without end.)
-    if (r.trouble) { if (was && r.reads) await change(env, uid, email, (l) => { const x = l.find((y) => y.id === was.id); if (!x) return false; x.reads = r.reads; }, now); return no(r.trouble); }
+    if (r.trouble) { if (was && r.reads) await change(env, uid, email, (l) => { const x = l.find((y) => y.id === was.id); if (!x) return false; x.reads = r.reads; }, now); return no(r.trouble === NOT_READ ? NOT_SET_UP : r.trouble); }
     if (w.when && was && !again && !r.page && r.set.rest) pages[w.id] = null;
     news = r.news;
     // (So already, but it is off: told when it is turned on, if it is so then.)
