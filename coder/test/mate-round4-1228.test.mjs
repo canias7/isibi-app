@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GLOOPY_TOOLS, GLOOPY_SYSTEM } from "../container/gloopy-agent.mjs";
-import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
+import { CHECK_SYSTEM, MONITOR_SYSTEM, ownerWords, monitorMessages } from "../container/gloopy-check.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
 
@@ -60,3 +60,10 @@ test("a new password the site refused: the one that opens the account stays the 
 });
 
 test("what is posted in the owner's name holds only what they said", () => { assert.match(GLOOPY_SYSTEM, /in the owner's name \(a review, a comment[^\n]*never add an experience, an opinion or a detail they did not give/); });
+
+test("the yeses to cards never push out what the owner asked for; giving them a file is no reason to pause", () => {
+  const u = (content) => ({ role: "user", content }), convo = [u("Get me the photos and the loans list"), u("In your browser"), ...Array.from({ length: 5 }, (_, i) => u("Allowed: Download “" + i + ".zip” from a.example"))];
+  assert.deepEqual(ownerWords(convo).slice(0, 2), ["Get me the photos and the loans list", "In your browser"]); assert.equal(ownerWords(convo).length, 7);
+  assert.deepEqual(ownerWords([u("one"), u("two"), u("three"), u("four")]), ["two", "three", "four"]);
+  assert.match(monitorMessages({ convo: [...convo, u("a"), u("b"), u("c")], rules: [], trail: [] })[1].content, /Get me the photos and the loans list/); assert.match(MONITOR_SYSTEM, /giving the owner a file, a picture or an answer in their own chat/);
+});

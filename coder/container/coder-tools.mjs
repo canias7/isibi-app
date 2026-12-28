@@ -3236,7 +3236,7 @@ export async function toolSendFile({ path, max, noKeys }) {
   const st = await lstat(abs);
   if (!st.isFile()) fail((rel || String(path)) + " is not a file" + (st.isDirectory() ? " but a folder (send one file, or a .zip of it)" : ""));
   const most = Number.isInteger(max) && max > 0 ? Math.min(max, FILE_READ_MAX) : FILE_SEND_MAX;
-  if (st.size > most) fail(rel + " is " + (st.size / 1048576).toFixed(1) + " MB; a file you " + (most > FILE_SEND_MAX ? "publish" : "send") + " is at most " + most / 1048576 + " MB (make it smaller, or split it)");
+  if (st.size > most) fail(rel + " is " + (Math.ceil((st.size / 1048576) * 10) / 10).toFixed(1) + " MB; a file you " + (most > FILE_SEND_MAX ? "publish" : "send") + " is at most " + most / 1048576 + " MB (make it smaller, or split it)");
   if (!st.size) fail(rel + " is empty");
   return JSON.stringify({ path: rel, name: abs.split(sep).pop(), size: st.size, data: (await readFile(abs)).toString("base64") });
 }
