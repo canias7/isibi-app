@@ -11,12 +11,13 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-28: What Mates do without a row on the Permissions page, checked (not live yet)
 
-Tried on the finished build in a real browser, with a made-up account and a scripted AI: schedules, wake-ups, watching, suggestions, web and browser, sending files, reactions, memory, notifications, other Mates and group chats, "Set by you earlier", the safety cards, the Vault and Storage. Four things were wrong and are fixed:
+Tried on the finished build in a real browser, with a made-up account and a scripted AI: schedules, wake-ups, watching, suggestions, web and browser, sending files, reactions, memory, notifications, other Mates and group chats, "Set by you earlier", the safety cards, the Vault and Storage. Five things were wrong and are fixed:
 
 - Removing a watch asked "Delete the watch forever?" without saying which one. The card now has its name, and a watch that isn't there is no longer asked about.
 - When an alert in your own words couldn't be read while it was being set up, it said it would try again by itself. Nothing had been saved, so now it says that nothing was changed and to try again in a minute.
 - A Mate that asked to come back too soon was told the shortest time is 2 minutes. It is 5, and it now says 5.
 - While a message waited because another Mate was using the computer, your picture went outside the window and the whole page could be pushed sideways. It is beside the message again. The same line in Coder's cloud chats is fixed with it.
+- On a computer that has no whole screen to show, watching the live picture held up everything else there: a tap, "Done, hand it back" or Stop could wait up to 25 seconds. They are answered at once now. (Our cloud computers have a screen, so there it should not have happened.)
 
 ## 2026-12-28: Mates' Pages, tried live (not live yet)
 
