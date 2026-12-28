@@ -1750,6 +1750,9 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
     const size = fstatSync(fd).size;
     if (size > (j.readAt || 0)) {
       // (One that ended is read to its end now: its last notice goes out with this look.)
+      // (Never more than that: one stopped with gigabytes unread woke its chat every few seconds for minutes, with lines from
+      // long ago; its last part is what is told. 2026-12-28.)
+      if (j.end && size - (j.readAt || 0) > 32 * MONITOR_READ) { j.readAt = size - 32 * MONITOR_READ; j.part = ""; }
       const n = Math.min(j.end ? 32 * MONITOR_READ : MONITOR_READ, size - (j.readAt || 0));
       const buf = Buffer.alloc(n);
       let r = readSync(fd, buf, 0, n, j.readAt || 0);

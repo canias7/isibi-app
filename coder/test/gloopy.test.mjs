@@ -6205,7 +6205,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);
   assert.match(css, /\.cd-status-t \{[^}]*text-overflow: ellipsis/);
   // The status line's words, run as the page runs them.
-  const src = ui.slice(ui.indexOf("  function statusLine("), ui.indexOf("  function stepsHTML() {"));
+  const src = ui.slice(ui.indexOf("  const nowVerb = "), ui.indexOf("\n", ui.indexOf("  const nowVerb = ")) + 1) + ui.slice(ui.indexOf("  function statusLine("), ui.indexOf("  function stepsHTML() {"));
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const statusLine = new Function("esc", src + "\nreturn statusLine;")(esc);
   const words = (turn, results = {}) => /<span class="cd-status-t">([^<]*)<\/span>/.exec(statusLine(turn, results))[1];
