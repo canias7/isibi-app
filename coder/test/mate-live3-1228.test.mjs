@@ -6,6 +6,7 @@ import { testText, logRun } from "../src/gloopy-schedules.mjs";
 import { makeGloopyBrowser } from "../container/gloopy-local.mjs";
 import { HERE_HELPER_BROWSER_TOOL, HELPER_BROWSER_TOOL } from "../container/gloopy-agent.mjs";
 import { checkMessages, stepWords } from "../container/gloopy-check.mjs";
+import { siteCard } from "../container/mate-cards.mjs";
 import { mateServer } from "./fixtures/mate-server.mjs";
 import * as V from "../src/gloopy-vault.mjs";
 import { open, done } from "./fixtures/mate-more-open.mjs";
@@ -54,4 +55,18 @@ test("Show password works at once, while the Mate is still finishing its turn", 
   const card = { type: "password", id: "pw2", site: "b.example", username: "ana", login: l.id }, was = s.deps.container; s.deps.container = () => ({ fetch: async (r) => (new URL(r.url).pathname === "/state" ? Response.json({ running: true, events: [card] }) : was().fetch(r)) });
   assert.equal((await s.go(s.P + "password", { id: "pw2" })).status, 404, "no turn runs: only what the chat kept"); s.m.set("coder/u1/gloopy-main/meta.json", JSON.stringify({ ...s.meta(), status: "running" }));
   assert.deepEqual((await s.go(s.P + "password", { id: "pw2" })).d, { ok: true, password: "made-one" }); assert.equal((await s.go(s.P + "password", { id: "pw9" })).status, 404);
+});
+
+test("a recovery email and two-step sign-in read as a setting on their card, not as a button's name", () => {
+  const about = { element: { tag: "button", name: "Save recovery email" }, fields: [{ label: "Recovery email", kind: "email", value: "b@x.example", was: "a@x.example" }] };
+  assert.deepEqual(siteCard("security", { about, site: "r.example" }), { kind: "account", title: "Change this setting?", at: "r.example", lines: ["Recovery email: from a@x.example to b@x.example.", "This changes how you sign in."], no: "Don’t change it", yes: "Allow" });
+  assert.deepEqual(siteCard("security", { about: { element: { tag: "button", name: "Turn on two-step sign-in" }, fields: [] }, site: "r.example" }).lines, ["The button “Turn on two-step sign-in”.", "This changes how you sign in."]);
+  assert.deepEqual(siteCard("security", { about: { element: { tag: "button", name: "Save" }, fields: [{ label: "Recovery email", kind: "email", value: "b@x.example" }] }, site: "r.example" }).lines[0], "Recovery email: b@x.example.");
+  assert.equal(siteCard("security", { about: { element: { tag: "button", name: "Save", passwords: [1] }, fields: [] }, site: "r.example" }), null, "a password has its own card");
+});
+
+test("the check is told what a form changes: a box unticked too", () => {
+  const about = { url: "https://r.example/account", title: "Account", sends: true, element: { tag: "button", name: "Save changes", form: true }, fields: [{ label: "City", kind: "text", value: "Newport", was: "Testville" }, { label: "Offers", kind: "checkbox", value: "chosen" }, { label: "Weekly email", kind: "checkbox", value: "", was: "On" }] };
+  const [, u] = checkMessages({ step: "Click the button “Save changes”", about, convo: [{ role: "user", content: "Turn off the weekly email" }], rules: [] });
+  assert.match(u.content, /WHAT IT CHANGES .*\n<<<CHANGES\nCity: Testville → Newport\nWeekly email: on → off\nCHANGES>>>/);
 });
