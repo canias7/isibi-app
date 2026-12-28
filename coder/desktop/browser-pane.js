@@ -224,6 +224,9 @@ const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX, near = fals
   // (Not inside a button or a link, nor a field's label: the field has its own. A label of a field that isn't drawn is all there is to press.)
   const classWords = (el) => (String(el.getAttribute('class') || '').split(/\\s+/).filter((x) => /^(?!css-|sc-)[a-z]{2,}(?:[-_]+[a-z]+)+$|^(?:close|next|prev|previous|menu|search)$/i.test(x)).pop() || '').replace(/[-_]+/g, ' ').slice(0, 60);
   const hand = (el) => !!el && getComputedStyle(el).cursor === 'pointer';
+  // (A WORD THAT OPENS A MENU WHEN THE MOUSE IS ON IT, 2026-12-28: plain words with the menu hidden inside, or words Tab stops at. No number,
+  // so Mate could not hover it. The cloud browser numbers them.)
+  const opens = (el) => [...el.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && !el.closest('a[href], button, summary, label, [role=button], [role=link]') && ((el.hasAttribute('tabindex') && el.tabIndex >= 0) || [...el.children].some((c) => ['UL', 'OL', 'DIV', 'NAV', 'SECTION'].includes(c.tagName) && !vis(c) && c.textContent.trim()));
   const press = (el) => hand(el) && !hand(el.parentElement) && !el.closest('a[href], button, summary, [role=button], [role=link]') && !(el.tagName === 'LABEL' && !(el.control && !vis(el.control)));
   const walk = (el, depth) => {
     for (const c of kidsOf(el)) {
@@ -248,9 +251,10 @@ const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX, near = fals
         put(line);
         if (r === 'heading' || r === 'button' || r === 'link' || r === 'img') continue;
       } else if (split(c)) { put(pad + '- text: ' + c.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300)); continue; } else {
-        if (press(c)) {
+        const menu = !press(c) && opens(c);
+        if (menu || press(c)) {
           const t = nm(c), whole = t.length < 120 && !allDeep(c, '*').some((x) => role(x) && role(x) !== 'img' && vis(x));
-          n++; put(pad + '- generic' + (whole ? ' "' + (t || classWords(c)).slice(0, 120).replace(/"/g, "'") + '"' : '') + ' [ref=' + ref(c) + '] [cursor=pointer]');
+          n++; put(pad + '- generic' + (whole ? ' "' + (t || classWords(c)).slice(0, 120).replace(/"/g, "'") + '"' : '') + ' [ref=' + ref(c) + ']' + (menu ? '' : ' [cursor=pointer]'));
           if (whole) continue;
         }
         const own = nodesOf(c).filter((x) => x.nodeType === 3).map((x) => x.textContent).join(' ').replace(/\\s+/g, ' ').trim();
