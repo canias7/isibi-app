@@ -147,3 +147,5 @@ test("on an order's card the check's line never says that nothing is paid", asyn
   for (const w of ["This shows you the order card so you can decide; it does not press Pay.", "Nothing is charged by this step."]) assert.equal(await why(w), "", w);
   for (const w of ["This buys the shoes for $5.", "The cart holds two pairs, and you asked for one.", "This would buy a hat, which you did not ask to buy or pay for.", "This does not match the pair you asked for, and would charge $5."]) assert.equal(await why(w), w);
 });
+
+test("a scanned PDF is looked at with read, by its pages", async () => { const { GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs"); assert.match(GLOOPY_SYSTEM, /A scan has no text in it: your read tool with pages \("17" or "3-5"\) shows you the pages/); });
