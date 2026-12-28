@@ -351,6 +351,7 @@ test("GH23 its scheduled tasks go by Repeating schedules and Wake-ups: Never set
   try {
     for (const [step, perms] of [[daily, { schedule: "deny" }], [once, { wake: "deny" }], [up({ enabled: true }), { wake: "deny" }], [up({ cronExpression: "0 8 * * *" }), { schedule: "deny" }]]) { const n = T.log.length, x = await run(c, [step, say("ok")], P(perms)); assert.match(x.tools[0], /never allows this tool/); assert.equal(T.log.slice(n).some((l) => /sched/.test(JSON.stringify(l))), false); }
     let x = await run(c, [daily, say("ok")], P({ schedule: "ask" })); assert.equal(x.cards.length, 1); assert.equal(x.cards[0].what, "Run “morning” every weekday at 9:00 AM"); assert.match(x.tools[0], /Schedule page/);
+    x = await run(c, [up({ cronExpression: "15 7 * * 1,4,6" }), say("ok")], P({ schedule: "ask" })); assert.equal(x.cards[0].what, "Change “morning” to run every Monday, Thursday and Saturday at 7:15 AM");
     x = await run(c, [once, say("ok")], P({ wake: "ask" }, { answers: () => ({ choice: "no" }) })); assert.equal(x.cards[0].what, "Run “later” once on 2027-01-02 at 3:00 PM"); assert.match(x.tools[0], /said no/);
     for (const [step, perms] of [[daily, {}], [daily, { wake: "deny" }], [up({ enabled: false }), { wake: "deny", schedule: "deny" }]]) { x = await run(c, [step, say("ok")], P(perms)); assert.equal(x.cards.length, 0); assert.doesNotMatch(x.tools[0], /never allows/); }
   } finally { c.done(); }

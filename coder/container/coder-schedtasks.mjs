@@ -98,7 +98,7 @@ export function taskWhenWords(a = {}) {
   if (mo === "*" && n(mi) && n(h)) {
     if (dom === "*" && dow === "*") return "every day at " + at(h, mi);
     if (dom === "*" && dow === "1-5") return "every weekday at " + at(h, mi);
-    if (dom === "*" && /^[0-7](,[0-7])*$/.test(dow)) return "every " + dow.split(",").map((d) => DAY_NAMES[Number(d)]).join(", ") + " at " + at(h, mi);
+    if (dom === "*" && /^[0-7](,[0-7])*$/.test(dow)) return "every " + dow.split(",").map((d) => DAY_NAMES[Number(d)]).join(", ").replace(/, ([^,]+)$/, " and $1") + " at " + at(h, mi);
     if (dow === "*" && n(dom)) return "every month on day " + Number(dom) + " at " + at(h, mi);
   }
   const step = /^\*\/(\d+)$/, all = dom === "*" && mo === "*" && dow === "*";
