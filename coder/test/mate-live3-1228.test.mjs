@@ -9,6 +9,7 @@ import { GLOOPY_SYSTEM, HERE_HELPER_BROWSER_TOOL, HELPER_BROWSER_TOOL } from "..
 import { checkMessages, stepWords } from "../container/gloopy-check.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { turn, call, say } from "./fixtures/mate-cards.mjs";
+import { askedWords } from "../container/gloopy-shop.mjs";
 import { mateServer } from "./fixtures/mate-server.mjs";
 import * as V from "../src/gloopy-vault.mjs";
 import { open, done } from "./fixtures/mate-more-open.mjs";
@@ -82,4 +83,8 @@ test("the file card names a file of the Mate's folder by its name, and says new 
   c = await w("/work/robin/list.txt", { "/work/robin/list.txt": 5 }); assert.deepEqual([c.at, c.lines], ["list.txt", ["It replaces the file that is there now."]]);
   c = await w("/etc/hosts2"); assert.deepEqual([c.at, c.lines], ["/etc/hosts2", undefined]);
   c = await card("edit", { path: "/work/robin/list.txt", old_string: "Bring towels.", new_string: "Bring hats." }); assert.deepEqual([c.at, c.lines], ["list.txt", ["Changes “towels.” to “hats.”."]]);
+});
+
+test("the chat list's line for a turn that ended on a card is said to the person", () => {
+  assert.equal(askedWords("asked the owner to take over: Fill in the form."), "Asked you to take over: Fill in the form."); assert.equal(askedWords("asked the owner's OK to: Post it"), "Asked your OK to: Post it"); assert.equal(askedWords("The owner of the flat wrote."), "The owner of the flat wrote.");
 });
