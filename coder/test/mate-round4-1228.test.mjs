@@ -149,3 +149,10 @@ test("on an order's card the check's line never says that nothing is paid", asyn
 });
 
 test("a scanned PDF is looked at with read, by its pages", async () => { const { GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs"); assert.match(GLOOPY_SYSTEM, /A scan has no text in it: your read tool with pages \("17" or "3-5"\) shows you the pages/); });
+
+test("a cookie notice is never shown as a sign-up", async () => {
+  const { siteCard } = await import("../container/mate-cards.mjs"), c = (element, more = {}) => siteCard("signup", { site: "news.example", about: { title: "News", element, fields: [], ...more } });
+  assert.equal(c({ name: "Accept all", near: "We use cookies" }).title, "Accept this site’s cookies?"); assert.equal(c({ name: "Continue button" }), null, "the plain card, with what the button is");
+  assert.equal(c({ name: "Join free" }).title, "Sign up for this?"); assert.equal(c({ name: "Subscribe" }).title, "Sign up for this?");
+  assert.match(CHECK_SYSTEM, /closing a cookie or privacy notice or refusing what it asks/);
+});

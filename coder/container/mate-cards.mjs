@@ -125,6 +125,9 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
   if (kind === "signup") {
     const mail = full.find((f) => (f.kind === "email" || /\be-?mail\b/i.test(label(f))) && EMAIL.test(String(f.value).trim()));
     const terms = full.some((f) => chosen(f) && TERMS.test(label(f))), news = full.some((f) => chosen(f) && NEWS.test(label(f)) && !TERMS.test(label(f)));
+    // (A cookie notice is no sign-up, and what looks like neither gets the plain card, which says what the button is. Live, 2026-12-28.)
+    if (!passwords && !mail && !news && /\b(?:cookies?|consent|privacy (?:notice|settings|choices))\b/i.test(words + " " + one(el.near, 300))) return card(kind, { title: "Accept this site’s cookies?", at: site, no: "Don’t accept" });
+    if (!passwords && !mail && !full.some((f) => TERMS.test(label(f)) || NEWS.test(label(f))) && !fields.some((f) => /terms|offers|newsletter/i.test(label(f))) && !/\b(?:sign|join|subscri\w*|regist\w*|enrol\w*|account|member\w*|newsletter|trial|terms)\b/i.test(words + " " + one(about.title, 200))) return null;
     return card(kind, { title: passwords ? "Make an account for you?" : "Sign up for this?", at: site + (mail ? ", with " + one(mail.value, 80) : ""), lines: [terms && news ? "You accept their terms, and they’ll send you emails." : terms ? "You accept their terms." : news ? "They’ll send you emails." : ""], no: "Don’t sign up" });
   }
   // A security setting that is no password (a recovery email, two-step sign-in) reads as a setting does (live test, 2026-12-28); a password has its own card.
