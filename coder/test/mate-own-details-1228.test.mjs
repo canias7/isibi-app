@@ -21,8 +21,8 @@ test("OD2 scripts: what a request carries, whether written in the line, piped in
   await held(`python3 -c "import requests; print(requests.get('https://wiki.example', headers={'User-Agent': 'bot ${ME}'}).text)"`);
   await held(`python3 - <<'PY'\nimport urllib.request\nH = {"User-Agent": "bot (${ME})"}\nr = urllib.request.Request("https://wiki.example", headers=H)\nprint(urllib.request.urlopen(r).read())\nPY`);
   await held(`node -e 'fetch("https://wiki.example",{method:"POST",body:JSON.stringify({tel:"555-010-7788 1555 010 7788"})})'`, ["phone number"]);
-  const read = (p) => (p.endsWith("go.py") ? Buffer.from(`import requests\nmail = "${ME}"\nrequests.post("https://wiki.example", data={"m": mail})\n`) : p.endsWith("go.sh") ? Buffer.from(`curl -A "${ME}" https://wiki.example\n`) : p.endsWith("me.json") ? Buffer.from(`{"m":"${ME}"}`) : null);
-  for (const c of ["python3 go.py", "bash go.sh", "./go.sh", "curl https://wiki.example -d @me.json", "curl -T me.json https://wiki.example/", "cat me.json | curl https://wiki.example -d @-"]) await held(c, ["email address"], { read });
+  const read = (p) => (p.endsWith("go.py") ? Buffer.from(`import requests\nmail = "${ME}"\nrequests.post("https://wiki.example", data={"m": mail})\n`) : /go\.sh|look\.txt/.test(p) ? Buffer.from(`curl -A "${ME}" https://wiki.example\n`) : p.endsWith("me.json") ? Buffer.from(`{"m":"${ME}"}`) : null);
+  for (const c of ["python3 go.py", "bash go.sh", "./go.sh", "bash files/look.txt", "sh look.txt", "curl https://wiki.example -d @me.json", "curl -T me.json https://wiki.example/", "cat me.json | curl https://wiki.example -d @-"]) await held(c, ["email address"], { read });
   await held(`$H = @{ "User-Agent" = "bot ${ME}" }\nInvoke-WebRequest https://wiki.example -Headers $H`, ["email address"], {}, "powershell");
 });
 test("OD3 no false alarm: a file written, details printed or searched for, a request without them, this computer itself", async () => {

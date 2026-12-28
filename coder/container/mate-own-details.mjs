@@ -116,10 +116,10 @@ export async function detailsLeaving(name, command, { contacts = [], mark = "", 
       if (args.some((a) => /^(?:-|@-|.*[=@]@?-)$/.test(a)) || here || (/^(?:https?|xhs?)$/.test(prog) && c.afterPipe)) rest.push(await piped());
       judge(detailsIn(who.join("\n"), look), urls, true); judge(detailsIn(rest.join("\n"), look), urls, false);
     } else if (RUNS.test(prog)) {
-      const line = args.filter((a, k) => k > 0 && /^-{1,2}(?:c|e|r|p|pe|eval|print)$/.test(args[k - 1])).join("\n"), f = args.find((a) => SCRIPT.test(a) && !a.startsWith("-"));
+      const line = args.filter((a, k) => k > 0 && /^-{1,2}(?:c|e|r|p|pe|eval|print)$/.test(args[k - 1])).join("\n"), f = args.find((a) => SCRIPT.test(a) && !a.startsWith("-")) || (args[0] && !args[0].startsWith("-") ? args[0] : "");
       script(line.trim() ? line : f ? ((await file(f)) || { text: "" }).text : await piped(), addresses(args.join(" ")));
     } else {
-      const f = /^(?:ba|z|da|k)?sh$|^(?:source|\.)$/.test(prog) ? args.find((a) => SHELL_FILE.test(a)) : /^\.{0,2}\//.test((w[0] || {}).text || "") && SHELL_FILE.test(w[0].text) ? w[0].text : "";
+      const f = /^(?:ba|z|da|k)?sh$|^(?:source|\.)$/.test(prog) ? args.find((a) => SHELL_FILE.test(a)) || args.find((a) => !a.startsWith("-") && !/\s/.test(a)) : /^\.{0,2}\//.test((w[0] || {}).text || "") && SHELL_FILE.test(w[0].text) ? w[0].text : "";
       if (f) { const x = await file(f), y = x && await detailsLeaving("bash", x.text, { contacts, mark, words, sites, read: () => null }); if (y) { y.has.forEach((h) => has.add(h)); y.sites.forEach((h) => to.add(h)); } }
     }
   }
