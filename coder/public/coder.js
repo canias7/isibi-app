@@ -19978,6 +19978,7 @@
       try { await navigator.clipboard.writeText(t); S.cardMsg = null; } catch (x) { S.cardMsg = { id, text: 'It could not be copied. Show it, then copy it from there.' }; return draw(); }
       if (b.isConnected) { b.textContent = 'Copied'; setTimeout(() => { if (b.isConnected) b.textContent = 'Copy'; }, 1500); }
     });
+    on('#cdSignUser', 'input', (e) => { e.currentTarget.removeAttribute('aria-invalid'); });
     on('#cdSignPass', 'input', (e) => { const b = root.querySelector('[data-signin]'); if (b) b.disabled = !e.currentTarget.value; });
     // ALWAYS ALLOW NEXT TIME, on a card that expired (the docs, 2026-11-10): an allow rule for steps like it.
     on('[data-allow-next]', 'click', async (e) => {
@@ -20125,6 +20126,8 @@
       const id = e.currentTarget.dataset.signin, user = root.querySelector('#cdSignUser'), pass = root.querySelector('#cdSignPass');
       const password = pass ? pass.value : '';
       if (!password || !S.project) return;
+      // (With its first box empty nothing goes: the site only refused it. 2026-12-28.)
+      if (user && !user.value.trim()) { user.setAttribute('aria-invalid', 'true'); user.focus(); return; }
       e.currentTarget.disabled = true;
       // The password leaves the box as it is sent: it is never kept in this page's state.
       if (pass) pass.value = '';

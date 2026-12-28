@@ -52,6 +52,11 @@ for (const dark of [false, true]) for (const phone of [false, true]) {
       const t = await p.innerText(G + ".cd-secret:has(#cdSignSave)"); assert.match(t, /Travel/); assert.doesNotMatch(t, /\bMate\b|untick/i); assert.match(t, /turn that off below/);
       const s = p.locator(G + "#cdSignSave"); assert.deepEqual(await s.evaluate((e) => [e.getAttribute("role"), e.checked, e.offsetWidth, getComputedStyle(e).appearance]), ["switch", true, 36, "none"]); await s.click(); assert.equal(await s.isChecked(), false); await p.locator(G + ".cd-sign-save").locator("span").click(); assert.equal(await s.isChecked(), true);
     });
+    await chat("sign-in-empty", { type: "signin", site: "shop.example", reason: "To see your orders", url: "https://shop.example/login", user: "Email" }, async (p) => {
+      const sent = []; p.on("request", (q) => { if (q.method() === "POST" && /hunter2/.test(q.postData() || "")) sent.push(q.url()); }); const go = p.locator(G + "[data-signin]"), u = p.locator(G + "#cdSignUser");
+      await p.fill(G + "#cdSignPass", "hunter2-made-up"); await go.click(); await p.waitForTimeout(300); assert.equal(sent.length, 0, "nothing goes with the email empty"); assert.deepEqual(await u.evaluate((e) => [e === document.activeElement, e.getAttribute("aria-invalid")]), [true, "true"]); assert.equal(await p.locator(G + "#cdSignPass").inputValue(), "hunter2-made-up", "what was typed stays");
+      await u.fill("sam@practice.example"); assert.equal(await u.getAttribute("aria-invalid"), null); await go.click(); await p.waitForTimeout(300); assert.equal(sent.length, 1);
+    });
     await chat("card", { type: "pay", site: "shop.example", total: "$41.00", reason: "The garden chair", url: "https://shop.example/pay" }, async (p) => {
       const t = await p.innerText(G + ".cd-secret:has(#cdPaySave)"); assert.match(t, /Travel/); assert.doesNotMatch(t, /\bMate\b/); assert.deepEqual(await p.locator(G + "#cdPaySave").evaluate((e) => [e.getAttribute("role"), e.offsetWidth]), ["switch", 36]);
     });

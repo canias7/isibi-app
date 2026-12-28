@@ -386,6 +386,7 @@
 .cd-secret-l{display:block;text-align:left;font-size:13px;color:#6a6a6a;margin:0 0 6px 4px}
 .cd-secret-in{width:100%;box-sizing:border-box;font:inherit;font-size:15px;border:1px solid #d6d6d6;border-radius:8px;padding:11px 16px;background:#fff;color:#1e1e1e;outline:none}
 .cd-secret-in:focus{border-color:#1e1e1e}
+.cd-secret-in[aria-invalid=true]{border-color:#b42318}
 /* A field your own browser leaves alone (2026-11-12): typed text drawn as dots, with an eye to show it (Grok Bot's form). */
 .cd-secret-pw{position:relative;display:block}
 .cd-secret-pw .cd-secret-in{padding-right:46px}
