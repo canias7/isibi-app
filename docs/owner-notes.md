@@ -14,6 +14,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 Tried on the finished build in a real browser, with a scripted AI and practice sites. No AI money, nothing bought or posted for real.
 
 - **A long review shows whole on its card.** Before, the card stopped after about 300 letters, so you said yes to words you could not read. Now the card has all of it, with its lines, and scrolls (up to 5,000 letters). The safety check reads all of it too.
+- **Where an order ships** is on its card also at a shop that has your card already. Before, that line was left out there.
 - **The newest card stays in view.** When a picture came into the chat late, the chat slipped up and the card that waited for you was below the edge. Now it stays at the newest line. If you scrolled up, you stay where you are.
 
 ## 2026-12-28: Mates' Pages, tried live (not live yet)

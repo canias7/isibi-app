@@ -11021,7 +11021,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
           if (!refs.number) {
             emit({ type: "result", id: c.id, code: 0, output: "Ready to " + (book ? "book" : "order") + ": " + reason + (total ? ", " + total : ""), label: "Ready to " + (book ? "book" : "order") + ": " + reason + (total ? ", " + total : "") });
-            if (deps.order && typeof deps.order.set === "function" && total) deps.order.set({ site, total, reason, ...(items0.length ? { items: itemsSeen || itemsShown(items0, site) } : {}), payWith: "" });
+            // (Where it ships is said on its card here too, at a shop that has their card already. 2026-12-28.)
+            const goes = plain(scrub(String(args.ship_to || ""))).slice(0, 300);
+            if (deps.order && typeof deps.order.set === "function" && total) deps.order.set({ site, total, reason, ...(items0.length ? { items: itemsSeen || itemsShown(items0, site) } : {}), ...(goes ? { shipTo: goes } : {}), payWith: "" });
             reply("written down" + (total ? " with the total " + total : "") + ". Now press the page's last button (it is checked like any " + (book ? "booking" : "purchase") + "), look at what the page says, then use pay with result.");
             continue;
           }
