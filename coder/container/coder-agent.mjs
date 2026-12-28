@@ -10281,7 +10281,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // BUYING AND BOOKING (2026-12-25; gloopy-buying.mjs): the last button is pressed only for an order written down on Coder's
           // server, whose total the page still shows; marked as being placed right before it, so it is never pressed twice.
           if (buying && !asHelper && d !== "handoff" && act.action !== "open" && act.action !== "back" && !isMoney(v) && (["buy", "book"].includes(v.kind) || (g >= 0 && (await buying.wasAsked(where.site, step))))) {
-            const o = await buying.check(where.site, v.kind);
+            const o = await buying.check(where.site, v.kind, { asked: g >= 0 });
             if (o.no) { no(o.no, o.work); continue; }
             placing = o.order; orderKind = placing.kind === "send" ? "send" : v.kind === "none" ? "" : v.kind;
             // (By what the order is, too: a booking with a price is under Book or reserve and Buy or pay, whichever the check called it.)
@@ -10773,7 +10773,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         emit({ type: "bash", id: c.id, tool: "pay", verb: "Paying", command: "" });
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
-        if (perms.buy === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel("buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
+        // (A booking with nothing to pay is under Book or reserve alone: one that costs something is refused where it is written down.)
+        if (perms.buy === "deny" && !(buying && !args.number_ref && String(args.kind || "").trim().toLowerCase() === "book")) { no("not done: the owner's settings never allow this (" + permissionLabel("buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
         const PARTS = { number: "number_ref", exp: "expiry_ref", month: "month_ref", year: "year_ref", cvc: "cvc_ref", name: "name_ref", postal: "postal_ref" };
         const WHAT = { number: "card number", exp: "expiry date", month: "expiry month", year: "expiry year", cvc: "security code", name: "name on card", postal: "billing postal code" };
         const refs = {};

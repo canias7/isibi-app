@@ -2,7 +2,7 @@
 // order (coder-agent.mjs). The order is written down on Coder's server before anything is paid, its total is read from the page itself,
 // and the button that places it is pressed only for an order the server has just marked as being placed (src/gloopy-purchases.mjs). None
 // of it is the AI's to skip: these are the app's own steps.
-import { parseMoney, moneyText, priceRead, ratingRead, reviewsRead, totalTrouble, freeTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, photoFor, priceOnPage, listOf, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
+import { parseMoney, moneyText, priceRead, ratingRead, reviewsRead, totalTrouble, freeTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, photoFor, priceOnPage, listOf, whenKey, otherWhen, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
 
 const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 const str = (description) => ({ type: "string", description });
@@ -53,7 +53,8 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
   const read = () => { const l = convo(), by = new Map(l.flatMap((m) => (Array.isArray(m.tool_calls) ? m.tool_calls.map((c) => [c.id, String((c.function && c.function.name) || "")]) : []))); return l.filter((m) => m.role === "tool" && !OWN_WORDS_BACK.has(by.get(m.tool_call_id))).map(words).filter((t) => t && !/^\s*(?:error:|not (?:done|shown|noted|run|found)\b)/i.test(t)); };
   const seen = new Set(), mine = new Set(), pageText = async () => { try { return String((await look()) || ""); } catch { return ""; } };
   // (THE PERSON'S YES TO AN ORDER, given before its card was typed in here: for that very order, and for its last button once.)
-  const yeses = new Map(), sumOf = (o) => JSON.stringify([o.kind, o.money ? [o.money.amount, o.money.currency] : 0, (o.items || []).map((x) => [plainName(x.name), x.quantity || 1])]);
+  const yeses = new Map(), sumOf = (o) => JSON.stringify([o.kind, o.money ? [o.money.amount, o.money.currency] : 0, (o.items || []).map((x) => [plainName(x.name), x.quantity || 1]), ...(o.kind === "book" ? [whenKey(o.delivery)] : [])]);
+  const toldWhen = new Set(); // (A booking whose page showed another day or time: said once, as a page may show others of its own.)
   const me = {
     yes(o) { yeses.set(o.id, { sum: sumOf(o), total: o.total }); },
     /** Whether they said yes to it as it is now: here, or on a card in the cloud (the server's own note of it). */
@@ -102,7 +103,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
     async sent(id, paid, note = "") { const d = await said({ op: "done", id, paid, note, looked: true }); return d.ok ? d.order : null; },
     // (`work`: Mate only has to do its steps in another order. The person isn't shown it as something that failed. 2026-12-28.)
     /** Before the last button (or the card that asks about it): the order is written down here and its total is still the page's. */
-    async check(site, kind) {
+    async check(site, kind, { asked = false } = {}) {
       const r = await said({ op: "open", site });
       if (r.error) return { no: "not done: " + r.error + ", so nothing is bought or booked now. Try again in a minute, or tell the owner." };
       const o = r.order, book = kind === "book";
@@ -112,6 +113,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       if (!book && !o.money) return { no: "not done: this step pays, and the order has no total: use pay again with the total.", work: true };
       if (o.money) { const bad = totalTrouble(await pageText(), o.money); if (bad) return { no: "not done: " + bad + ". Use pay again with the total the page shows now, then do this step again.", work: true }; }
       else { const bad = freeTrouble(await pageText()); if (bad) return { no: "not done: " + bad + ", and the booking was written down as free. Use pay again with that total, then do this step again.", work: true }; }
+      if (o.kind === "book" && !asked && !toldWhen.has(o.id + whenKey(o.delivery)) && otherWhen(await pageText(), o.delivery)) { toldWhen.add(o.id + whenKey(o.delivery)); return { no: "not done: the booking was written down for " + o.delivery + ", and the page doesn't show that day and time. Read the page again: when it is another one now, use pay again with it (the owner's card shows what you give there). Then do this step again.", work: true }; }
       return { order: o };
     },
     asked: (id, step) => said({ op: "asked", id, step }),

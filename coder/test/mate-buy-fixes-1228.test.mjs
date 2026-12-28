@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import { CHECK_SYSTEM, checkMessages } from "../container/gloopy-check.mjs";
 import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
-import { forPerson, kindWords, photosOf, photoFor, priceOnPage, orderStep, sameAddress, aboutCard, PHOTOS_JS } from "../container/gloopy-shop.mjs";
+import { forPerson, kindWords, photosOf, photoFor, priceOnPage, orderStep, sameAddress, aboutCard, PHOTOS_JS, whenKey, otherWhen } from "../container/gloopy-shop.mjs";
 import { purchaseAnswer, readPurchases, yesPurchase, donePurchase, placePurchase } from "../src/gloopy-purchases.mjs";
+import { gloopyTurn } from "../container/coder-local.mjs";
 import { bucketOf } from "./fixtures/mate-rig.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
 import { gloopys, MAIN } from "./fixtures/gloopys-site.mjs";
@@ -129,6 +130,45 @@ test("BF15 bought within the last 12 hours: the same things and as many of each,
   const o = (await start([{ name: "Blue mug", quantity: 2 }, { name: "Tea" }], 3000)).order; await placePurchase(b, "u1", o.id, { perms: PERMS }); await donePurchase(b, "u1", o.id, { paid: true, looked: true });
   for (const [items, amount] of [[[{ name: "Tea" }, { name: "Blue Mug", quantity: 2 }], 3300], [[{ name: "Blue mug, 330 ml", quantity: 1 }, { name: "Tea" }], 3000]]) assert.match((await start(items, amount)).error || "", /already bought/, JSON.stringify(items));
   for (const [items, amount] of [[[{ name: "Tea" }, { name: "Honey" }], 2000], [[{ name: "Tea" }], 900], [[{ name: "Blue mug", quantity: 1 }, { name: "Tea" }], 1800], [[{ name: "Rug" }, { name: "Bowl" }], 3000]]) { const r = await start(items, amount); assert.equal(r.ok, true, JSON.stringify([items, r.error])); await donePurchase(b, "u1", r.order.id, { paid: false }); }
+});
+
+// ── BOOKINGS (2026-12-28, tried on practice booking pages) ──
+const TABLE = "Review your booking\nFriday, March 5, 2027 at 7:30 PM\n6 people", DUE = "\nTotal due now $60.00";
+const book = (when, more = {}) => say("", [call("pay", { kind: "book", reason: "Table for 6", delivery: "Friday, March 5, 2027 at " + when + ", 6 people", cancellation: "Free until the day before", booked_for: "Test Person", ...more })]);
+const deposit = (when) => book(when, { total: "$60.00", currency: "USD", number_ref: "e1", expiry_ref: "e2", cvc_ref: "e3" });
+test("BF16 a day, a time and how many people are read however they are worded", () => {
+  for (const t of ["Friday, March 5, 2027 at 7:30 PM, 2 people", "Fri 5 Mar 19:30 · 2 guests", "2027-03-05, 7.30 p.m., 2 persons"]) assert.equal(whenKey(t), "1170|3-5|2", t);
+  assert.equal(whenKey("Total $19.30, order 12:345"), "||"); assert.equal(otherWhen("7:30 PM", "8 PM"), true); assert.equal(otherWhen("5 March, 7:30 PM", "6 March, 7:30 PM"), true); assert.equal(otherWhen("March 5 at 7:30 PM", "19:30"), false); assert.equal(otherWhen("tonight", "March 5"), false);
+});
+test("BF17 a yes to a booking is for its day and time: another time after it is asked about again, the same one said otherwise is not", async () => {
+  let x = await job([deposit("7:30 PM"), (s) => { s.page = s.page.replace("7:30 PM", "9:00 PM"); return deposit("9:00 PM"); }, press, end], { filled: [{}], kind: "book", state: { page: TABLE + DUE } });
+  assert.deepEqual(x.kinds, ["step", "card", "step"]); assert.match(x.cards[2].order.delivery, /9:00 PM/); assert.deepEqual(x.clicks, ["e9"]);
+  x = await job([deposit("7:30 PM"), deposit("19:30"), press, end], { filled: [{}], kind: "book", state: { page: TABLE + DUE } }); assert.deepEqual(x.kinds, ["step", "card"]); assert.deepEqual(x.clicks, ["e9"]);
+  // In the cloud their yes is on the order itself.
+  const b = bucketOf(), q = (delivery) => purchaseAnswer(env, b, "u1", { op: "start", site: SITE, kind: "book", total: { amount: 6000, currency: "USD" }, what: "Table for 6", items: [], delivery, cancel: "no", byOwner: true }, { perms: PERMS });
+  const o = (await q("March 5, 7:30 PM")).order; assert.equal((await yesPurchase(b, "u1", o.id, "$60.00")).ok, true); assert.equal((await q("5 March 19:30")).order.yes, true); assert.equal((await q("March 5, 9:00 PM")).order.yes, undefined);
+});
+test("BF18 a booking written down for one time is not made at another the page shows now; a page with other times of its own holds it up once", async () => {
+  let x = await job([book("7:30 PM"), (s) => { s.page = TABLE.replace("7:30 PM", "9:00 PM"); return press; }, book("9:00 PM"), press, end], { kind: "book", state: { page: TABLE } });
+  assert.match(x.tools[1], /written down for Friday, March 5, 2027 at 7:30 PM.*doesn't show that day and time/); assert.deepEqual(x.kinds, ["step"]); assert.match(x.cards[0].order.delivery, /9:00 PM/); assert.deepEqual(x.clicks, ["e9"]);
+  x = await job([book("7:30 PM"), press, press, end], { kind: "book", state: { page: "Confirm your table\nOpen 5:00 PM to 11:00 PM" } }); assert.deepEqual(x.kinds, ["step"]); assert.deepEqual(x.clicks, ["e9"]);
+});
+test("BF19 Buy or pay on Never stops a deposit, not a free table", async () => {
+  let x = await job([book("7:30 PM"), press, end], { kind: "book", perms: { buy: "deny" }, state: { page: TABLE } }); assert.deepEqual(x.kinds, ["step"]); assert.deepEqual(x.clicks, ["e9"]);
+  for (const steps of [[book("7:30 PM", { total: "$60.00" }), press, end], [deposit("7:30 PM"), press, end]]) { x = await job(steps, { kind: "book", perms: { buy: "deny" }, state: { page: TABLE + DUE } }); assert.match(x.tools[0], /never allow.*Buy or pay/); assert.deepEqual(x.clicks, []); }
+});
+test("BF20 a table there on another day or time is another booking; the same one again is not made twice", async () => {
+  const b = bucketOf(), start = (delivery) => purchaseAnswer(env, b, "u1", { op: "start", site: SITE, kind: "book", what: "Table for 2", items: [{ name: "The Harbor Table" }], delivery, cancel: "no", byOwner: true }, { perms: PERMS });
+  const o = (await start("March 5, 7:30 PM")).order; await placePurchase(b, "u1", o.id, { perms: PERMS }); await donePurchase(b, "u1", o.id, { paid: true, looked: true });
+  assert.match((await start("5 March at 19:30")).error || "", /already booked/); assert.match((await start("tonight")).error || "", /already booked/); assert.equal((await start("March 6, 7:30 PM")).ok, true); assert.equal((await start("March 5, 9:00 PM")).ok, true);
+});
+test("BF21 “booked” is never written down without a look at the site", async () => {
+  const b = bucketOf(), o = (await purchaseAnswer(env, b, "u1", { op: "start", site: SITE, kind: "book", what: "Table", delivery: "March 5", cancel: "no", byOwner: true }, { perms: PERMS })).order;
+  assert.match((await donePurchase(b, "u1", o.id, { paid: true })).error || "", /look first/); assert.equal((await donePurchase(b, "u1", o.id, { paid: true, looked: true })).order.status, "paid");
+});
+
+test("BF22 a Mate on the person's computer is told of the search services and payment accounts that are on, as one in the cloud is", () => {
+  const g = gloopyTurn({ gloopy: { finders: ["products"], accounts: [{ id: "link", name: "Link", connected: true }] } }).gloopyHere; assert.deepEqual(g.finders, ["products"]); assert.equal(g.accounts[0].id, "link"); assert.deepEqual(gloopyTurn({}).gloopyHere.finders, []);
 });
 
 // ── IN A REAL BROWSER ──
