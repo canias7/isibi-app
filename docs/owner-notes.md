@@ -17,7 +17,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - "Buy or pay" on Never no longer blocks a free table. A deposit is still refused.
 - "Bought" or "Booked" is written down only after the Mate looked at the site.
 - A Mate on your own computer now gets the search in shops, flights and hotels, and Link or Shop Pay, when they are switched on. Before, only cloud ones did.
-- Tried so far with a stand-in AI on practice pages only.
+- A Mate can now press the days and arrows of a common kind of calendar in the browser on your computer. Before, it could not pick a day on some booking sites.
+- When you choose a result from shops, the Mate opens that product's own page. Before, it had to look for it at the shop.
+- When the shops' search has nothing that matches, the Mate says so.
+- The box for your card says "makes the booking" when it is a booking.
+- Tried live with Grok in the desktop app: booking, paying and choosing on practice pages to the end; a real booking demo site up to the card, then Cancel. A real shoe shop was tried only as far as its checkout, not up to the order card, because the test money ran out.
 
 ## 2026-12-28: buying with a Mate: one order card, then your card (not live yet)
 

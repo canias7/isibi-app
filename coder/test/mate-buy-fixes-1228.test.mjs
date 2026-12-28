@@ -182,6 +182,12 @@ test("BF24 the box for a card says what comes after it: a booking is made, an or
   assert.ok(x.cards.some((c) => c.kind === "card"), JSON.stringify([x.cards, x.tools]).slice(0, 900)); assert.equal(x.cards.find((c) => c.kind === "card").why, "Mate can't see your card, and makes the booking after you press Done.");
 });
 
+test("BF25 the page of each result goes to Mate, so it opens the one chosen; the person's step doesn't show the address", async () => {
+  const o = { id: "oabcdefgh", name: "Shoe", site: "a.example", url: "https://a.example/p/7?v=2", price: { amount: 100, currency: "USD" } }, b = makeBuying({ look: async () => "", ask: async () => ({ ok: true, from: "Shop", options: [o] }) });
+  const f = await b.find({ kind: "products", query: "shoe" }), s = await b.show({ title: "Shoes", kind: "product", items: [{ found: "oabcdefgh" }] });
+  for (const x of [f, s]) { assert.match(x.text, /\[oabcdefgh\] Shoe · .* · its page: https:\/\/a\.example\/p\/7\?v=2/); assert.doesNotMatch(x.shown, /https/); }
+});
+
 // ── IN A REAL BROWSER ──
 const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), SHOTS = process.env.SHOTS || "";
 const pw = (() => { for (const p of [join(here, ".."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })(), skip = pw ? false : "no browser here";

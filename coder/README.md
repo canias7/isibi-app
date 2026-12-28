@@ -200,6 +200,7 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
   nothing more there; the app follows such a link only to a folder with Mate's own mark (`gloopy-home.js ensure`). Tests: `test/mate-moved-folders-1226.test.mjs`. Coder's chats have none of this.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
   was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
+  What a page lets you press without it being a button (a calendar's days) has a number too: `generic … [cursor=pointer]`, 2026-12-28.
 - **A site's own tools for AI agents** (WebMCP, 2026-12-27; cloud and local, never Coder's browser or a helper; `container/gloopy-sitetools.mjs`).
   A page that registers tools (`document.modelContext`, or a form with `toolname`) has them listed in the step's answer, bounded and marked as the
   site's words; Mate calls one with the browser's action `site_tool`. The browser is asked over the DevTools domain `WebMCP`: in the cloud
