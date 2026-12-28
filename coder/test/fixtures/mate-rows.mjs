@@ -69,7 +69,8 @@ const GONE = ["t_phcaldel", "t_phcontactdel", "t_phremdel"];
 export async function rows(all) {
   const r = await mate(), bad = []; let turn = 0; // (each asking is for a schedule of its own: the same one twice is refused)
   try {
-    await r.phoneOn(); await r.do(tool(["bash", { command: "echo hello > a.txt; echo x > e.txt; echo '<h1>x</h1>' > p.html" }]), tool(["read", { path: "a.txt" }], ["read", { path: "e.txt" }]));
+    // (Its files are made with a Yes given before: the command waited on a card of its own, and no page was ever there. 2026-12-28.)
+    await r.set({ t_bash: "allow", t_write: "allow" }); await r.phoneOn(); await r.do(tool(["bash", { command: "echo hello > a.txt; echo x > e.txt; echo '<h1>x</h1>' > p.html" }]), tool(["read", { path: "a.txt" }], ["read", { path: "e.txt" }])); await r.set({ t_bash: DEFAULTS.t_bash, t_write: DEFAULTS.t_write });
     const NEVER = /never allow|no such tool/, WAITS = /waiting for the owner's OK|asked the owner/i;
     const each = (mode) => Object.fromEntries(all.map((k) => [k, mode])), one = (k) => tool([ONE[k][0], k === "schedule" ? { ...ONE[k][1], task: ONE[k][1].task + " " + turn } : ONE[k][1]]), say1 = (k, m, x) => bad.push(k + " " + m + ": " + J(x).slice(0, 500));
     // (A row that starts on Ask is set to Always allow first.)

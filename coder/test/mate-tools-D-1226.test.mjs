@@ -118,10 +118,10 @@ test("D7 a page in other letters: its own charset, accents written as names, cur
 
 const ask = (questions) => call("ask_user", { questions }), Q = (o = {}) => ({ question: "Which one?", header: "Pick", options: [{ label: "A", description: "a" }, { label: "B", description: "b" }], ...o });
 test("D8 a question whose card would leave something out is refused in words; several to choose holds as text too; other languages and emoji whole", () => with_(async (r) => {
-  const five = ["1", "2", "3", "4", "5"], bad = [[Q({ options: five }), /at most 4 options/], [Q({ options: ["Yes", "yes "] }), /same label/], [Q({ question: "w".repeat(501) }), /over 500/], [Q({ options: ["n".repeat(121), "B"] }), /over 120/], [Q({ options: ["A"] }), /2 to 4 options/]];
+  const five = ["1", "2", "3", "4", "5"], bad = [[Q({ options: five }), /at most 4 options/], [Q({ options: ["Yes", "yes "] }), /same label/], [Q({ question: "w".repeat(501) }), /over 500/], [Q({ options: ["n".repeat(121), "B"] }), /over 120/], [Q({ options: ["A"] }), /2 to 4 options/], [Q({ options: [{ label: "A", description: "d".repeat(301) }, "B"] }), /over 300/]];
   const said = await turn(r, [bad.map(([q]) => ask([q])), [ask([Q(), Q()])]]); bad.forEach(([, re], i) => assert.match(said[i], re)); assert.match(said.at(-1), /two questions are the same/);
-  const good = Q({ question: "¿Cuál? 請選擇 🎄", multi_select: "true", options: [{ label: "أزرق 🔵", description: "d".repeat(400) }, { label: "赤" }] }); await turn(r, [[ask([good])]], { text: "Ask me" });
-  const q = JSON.stringify(await r.json("projects/" + G + "/state?since=0")); assert.match(q, /請選擇 🎄/); assert.match(q, /أزرق 🔵/); assert.match(q, /"multi":true/); assert.match(q, /d…"/);
+  const good = Q({ question: "¿Cuál? 請選擇 🎄", multi_select: "true", options: [{ label: "أزرق 🔵", description: "d".repeat(300) }, { label: "赤" }] }); await turn(r, [[ask([good])]], { text: "Ask me" });
+  const q = JSON.stringify(await r.json("projects/" + G + "/state?since=0")); assert.match(q, /請選擇 🎄/); assert.match(q, /أزرق 🔵/); assert.match(q, /"multi":true/); assert.match(q, /"d{300}"/);
 }));
 
 test("D9 another Mate: past the most there can be it says so and never “made”; a face that is none is refused; made ones are there", () => with_(async (r) => {
