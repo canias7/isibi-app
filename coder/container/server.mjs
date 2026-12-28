@@ -72,7 +72,7 @@ import { phoneTools, phoneLine, askPhone } from "./gloopy-phonetools.mjs";
 import { linesOffered, LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
 import { cleanPermissions } from "./gloopy-permissions.mjs";
 import { FIND_TOOL } from "./gloopy-buying.mjs";
-import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
+import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, HERE_HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
@@ -9570,7 +9570,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         system: localGloopySystem(GLOOPY_SYSTEM, { folder: gHere.folder, allowed: hereDirs.filter((d) => !hereMoved.has(d)), moved: [...hereMoved], platform: gHere.platform, shell: plan && !plan.tools.bash ? "powershell" : "bash", browser: hereBrowser }),
         gloopyHere: { places: gHere.places, home: gHere.home, platform: gHere.platform }, zone: gHere.zone, browserRules: gHere.browserRules, sites: gHere.sites, monitor: false, granted: [], permissions: gHere.permissions,
         savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: gHere.permissions && gHere.permissions.share === "deny" ? [] : contactsOf(gHere),
-        helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + join(gHere.folder, "helpers") + " (write makes the folder; give the file tools full paths)." },
+        helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HERE_HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + join(gHere.folder, "helpers") + " (write makes the folder; give the file tools full paths)." },
         tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Mate", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : "", ownHeld), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
       } : {};
       // (On a machine with a screen of its own: the screen tool, held back until needed, and when to use it.)

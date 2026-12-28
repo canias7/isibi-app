@@ -312,7 +312,7 @@ export const WATCH_TOOL = Object.freeze({ type: "function", function: {
     action: { type: "string", enum: ["add", "list", "edit", "pause", "resume", "remove"] },
     id: { type: "string", description: "edit, pause, resume, remove: the watch's id, from list" },
     kind: { type: "string", enum: Object.keys(KINDS), description: "What to watch. app: any other connected app, with connector, tool and args" },
-    task: { type: "string", description: "What you will do each time, as instructions to yourself that stand on their own, e.g. \"Tell the owner the blue jacket in M is back, with the link\"" },
+    task: { type: "string", description: "What you will do each time, as instructions to yourself that stand on their own, said as the owner would say them to you, e.g. \"Tell me the blue jacket in M is back, with the link\"" },
     name: { type: "string", description: "A few words the owner will recognize, e.g. Blue jacket" },
     url: { type: "string", description: "page: its https address. Open it first to see that it says there what you will look for" },
     on: { type: "array", items: { type: "string" }, description: "What starts it. page: appears, gone or changed. github: " + KINDS.github.on.map((e) => e[0]).join(", ") + ". The others: new or changed" },

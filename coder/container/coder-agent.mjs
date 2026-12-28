@@ -165,7 +165,7 @@ import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord, tooLargeTold, unreadWords, unreadNote, unreadIn } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields, GLOOPY_CHATS_MAX, SHAPES } from "./gloopy-chats.mjs";
-import { checkSchedule, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
+import { checkSchedule, inTheirWords, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
 // THE TOOLS (owner, 2026-11-05: "you can add all of this"): besides bash, the
 // file and web tools of Claude Code. They run through the same exec as bash
@@ -11387,7 +11387,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (wrong) { no("error: " + wrong); continue; }
           let words, spec = null;
           try {
-            words = checkSchedule({ name: args.name || it.name, task: args.task || it.task, time_zone: it.tz || args.time_zone, in_minutes: 5 }, now());
+            words = checkSchedule({ name: args.name || it.name, task: args.task ? inTheirWords(args.task) : it.task, time_zone: it.tz || args.time_zone, in_minutes: 5 }, now());
             if (timing) spec = checkSchedule({ ...when, name: words.name, task: words.task, time_zone: args.time_zone || it.tz }, now());
           } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
           if (!timing && words.name === it.name && words.task === it.task) { no("error: give what changes: name, task, or the whole when (as for add)"); continue; }
@@ -11435,7 +11435,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         { const wrong = notUsed(args); if (wrong) { no("error: " + wrong); continue; } }
         // (In 30 minutes is the same moment everywhere: no time zone is asked for, the owner's own shows when. 2026-12-26.)
         const anywhere = args.in_minutes && !args.every && !String(args.time_zone || "").trim() ? { time_zone: zone || "UTC" } : null;
-        try { spec = checkSchedule({ ...args, ...anywhere }, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
+        try { spec = checkSchedule({ ...args, ...(typeof args.task === "string" ? { task: inTheirWords(args.task) } : {}), ...anywhere }, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
         if (mine.filter((x) => !x.other).length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
         const first = nextRun(spec, now());
         if (first === null) { no("error: that schedule would never run (its last day has passed)"); continue; }

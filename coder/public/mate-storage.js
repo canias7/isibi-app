@@ -21,15 +21,15 @@
   const iconOf = (x) => J[{ pictures: 'pic', videos: 'film', pages: 'page' }[x.kind] || (/\.(mp3|m4a|wav|ogg|flac)$/i.test(x.name) ? 'sound' : /\.(zip|gz|tar|7z|rar)$/i.test(x.name) ? 'zip' : 'doc')];
 
   function storage(X) {
-    const cloud = X.cloud(), local = X.local(); let q = '', list = null, next = 0, bad = '', n = 0, menu = null, space = null, chats = null, cut = false; const CUT = '<p class="mm-foot">Only the newest 3,000 files on the cloud computer are listed.</p>';
+    const cloud = X.cloud(), local = X.local(); let hereFind = null, q = '', list = null, next = 0, bad = '', n = 0, menu = null, space = null, chats = null, cut = false; const CUT = '<p class="mm-foot">Only the newest 3,000 files on the cloud computer are listed.</p>';
     if (!cloud) {
       // (Only Mates on this computer: their files are in the person's own folders, and there is no cloud computer to measure.)
-      const M = shell({ key: 'storage', title: 'Storage', tabs: () => [], tab: '', find: 'Search', pick() {}, search() {} }); M.$('.mm-bar').hidden = true; return here(M.rows);
+      const M = shell({ key: 'storage', title: 'Storage', tabs: () => [], tab: '', find: 'Search', pick() {}, search: (t) => { q = t; if (hereFind) hereFind(q); } }); M.$('.mm-sw').hidden = true; return here(M.rows);
     }
-    const M = shell({ key: 'storage', title: 'Storage', tabs: () => TABS, tab: 'all', find: 'Search', wait: 250, top: '<div class="mm-space" hidden></div>', pick: () => { q = ''; load(); }, search: (t) => { q = t; load(); }, gone: () => shut() }), { $, rows } = M;
+    const M = shell({ key: 'storage', title: 'Storage', tabs: () => TABS, tab: 'all', find: 'Search', wait: 250, top: '<div class="mm-space" hidden></div>', pick: () => { q = ''; load(); if (hereFind) hereFind(''); }, search: (t) => { q = t; load(); if (hereFind) hereFind(q); }, gone: () => shut() }), { $, rows } = M;
     if (local) { const e = document.createElement('div'); rows.after(e); here(e, true); }
     function here(el, under) {
-      el.classList.add('mm-here'); el.innerHTML = (under ? '<h2>On this computer</h2>' : '') + '<p class="mm-p">Files of Mates on this computer stay in their folder here, not in your cloud storage.</p><div></div>'; if (local && local.files) Promise.resolve(local.files(el.lastChild)).catch(() => {});
+      el.classList.add('mm-here'); el.innerHTML = (under ? '<h2>On this computer</h2>' : '') + '<p class="mm-p">Files of Mates on this computer stay in their folder here, not in your cloud storage.</p><div></div>'; if (local && local.files) Promise.resolve(local.files(el.lastChild, { find: (f) => { hereFind = f; if (q) f(q); } })).catch(() => {});
     }
     /** How full it is: only what the computer said, and when if that was a while ago. */
     function drawSpace() {

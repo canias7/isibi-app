@@ -335,6 +335,8 @@ export function makeGloopyBrowser(ask) {
       } }));
       // (The app gives the small picture bare; the chat draws only a picture's whole address. No screenshot showed. 2026-12-28.)
       if (typeof rest.thumb === "string" && /^[A-Za-z0-9+/]+=*$/.test(rest.thumb)) rest.thumb = "data:image/jpeg;base64," + rest.thumb;
+      // (Nothing is kept as a file here: said, or a Mate told the person that it is in its folder. 2026-12-28.)
+      if (/^Did: Took a screenshot/.test(text)) text = text.replace(/^Did: [^\n]*/, (m) => m + "\nThe picture shows in the chat. It is not saved as a file: don't say that it is.");
       return { ...rest, text, ...(given.length ? { given } : {}) };
     };
     const toolNow = async (name, k, pin = "") => {

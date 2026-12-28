@@ -6989,7 +6989,7 @@
       else if (e.type === 'schedules') {
         const runWords = (l, log) => {
           if (l.result === 'skipped') return esc('Skipped' + (l.why ? ': ' + l.why : ''));
-          const how = l.result === 'test' ? 'Test run · ' : l.kind === 'event' ? 'Called · ' : '';
+          const how = l.page ? 'Started from the page · ' : l.result === 'test' ? 'Test run · ' : l.kind === 'event' ? 'Called · ' : '';
           const going = !l.outcome && S.running && S.project && S.project.run && S.project.run.id === l.id && log.filter((x) => x.id === l.id).at(-1) === l;
           const word = l.outcome === 'succeeded' ? '<b class="cd-run-ok">Succeeded</b>' : l.outcome === 'failed' ? '<b class="cd-run-bad">Failed</b>' + (l.why ? ': ' + esc(l.why) : '') : l.outcome === 'waiting' ? '<b class="cd-run-wait">Waiting for you</b>' : going ? '<b class="cd-run-wait">Running</b>' : esc(l.kind === 'event' ? 'called' : 'ran');
           return esc(how) + word;
@@ -7109,7 +7109,7 @@
       // RENAMED CHAT, the reference app's "Renamed session" step.
       else if (e.type === 'renamed') out.push('<div class="cd-localnote cd-renamed"><b>Renamed chat</b> · This chat is now named “' + esc(e.text) + '”' + (e.by === 'plan' ? ', after its approved plan' : '') + '.</div>');
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
-      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>Mate paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell Mate how to carry on, or leave it.</p></div>');
+      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + esc(GLS() ? GL.name() : 'Mate') + ' paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell ' + esc(GLS() ? GL.name() : 'Mate') + ' how to carry on, or leave it.</p></div>');
     });
     lastFlush = true;
     closeTurn();
