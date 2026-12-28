@@ -75,7 +75,7 @@ test("MM2 a picture from words, in the cloud: made by the Worker, kept as Mate's
 test("MM3 a video: started, looked at until done, kept, played in parts; the AI's own number for it stays with the Worker", async () => {
   const r = await on([tool("create_video", { prompt: "Waves at dusk", name: "waves" }), say("Your video is ready.")]);
   try {
-    await r.send(G, "Make a video of waves"); await r.until(G); await r.until(G); // (It is looked at every 5 seconds.)
+    await r.perms({ t_video: "allow" }); /* (videos start at Ask, 2026-12-28) */ await r.send(G, "Make a video of waves"); await r.until(G); await r.until(G); // (It is looked at every 5 seconds.)
     assert.deepEqual(r.ai.asked[0].body, { model: VIDEO_MODEL, prompt: "Waves at dusk", duration: 6, resolution: "480p", aspect_ratio: "16:9" });
     assert.equal(r.ai.asked[1].path, "/videos/req-1"); assert.ok(!r.ai.fetched, "the key isn't sent to the address of the finished file");
     assert.match(r.told()[0], /^made: “waves\.mp4”.*with a player/); assert.ok(!JSON.stringify(r.asks).includes("req-1"));
