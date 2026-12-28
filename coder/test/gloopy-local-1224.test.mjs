@@ -70,6 +70,14 @@ test("GH4 its turn: Mate's instructions and tools on this computer, none of Code
     for (const n of ["webhook", "schedule", "page", "files", "screen", "request_secret", "agent", "computer_batch", "browser"]) assert.ok(!x.names.includes(n), n);
   } finally { c.done(); }
 });
+test("GH4b with its browser it is told that only a screenshot shows them a picture, and that picture is under its answer", async () => {
+  const c = computer(), T = pane({ act: (a) => ({ text: "Did: Took a screenshot\nPage: Shop\nAddress: https://shop.example.com/x", shot: "", ...(a.action === "screenshot" ? { thumb: "data:image/jpeg;base64,AAAA" } : {}) }) });
+  try {
+    const x = await run(c, [call("browser", { action: "look" }, "l1"), call("browser", { action: "screenshot" }, "l2"), say("Here it is.")], { browser: G.makeGloopyBrowser(T.ask) });
+    assert.match(x.system, /take a screenshot with it \(action screenshot\): the picture shows under your answer\. A look shows them nothing/);
+    assert.deepEqual(x.events.find((e) => e.type === "done").shots, ["data:image/jpeg;base64,AAAA"]);
+  } finally { c.done(); }
+});
 test("GH5 its own folder: it writes there with no card", async () => {
   const c = computer();
   try {
