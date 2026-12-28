@@ -7109,7 +7109,7 @@
       // RENAMED CHAT, the reference app's "Renamed session" step.
       else if (e.type === 'renamed') out.push('<div class="cd-localnote cd-renamed"><b>Renamed chat</b> · This chat is now named “' + esc(e.text) + '”' + (e.by === 'plan' ? ', after its approved plan' : '') + '.</div>');
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
-      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + esc(GLS() ? GL.name() : 'Mate') + ' paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell ' + esc(GLS() ? GL.name() : 'Mate') + ' how to carry on, or leave it.</p></div>');
+      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + esc(GLS() ? GL.name() : 'Mate') + ' paused this task</b><p>' + esc(String(e.why || 'Something in it looked wrong.').replace(/^Mate\b/, () => (GLS() ? GL.name() : 'Mate'))) + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell ' + esc(GLS() ? GL.name() : 'Mate') + ' how to carry on, or leave it.</p></div>');
     });
     lastFlush = true;
     closeTurn();

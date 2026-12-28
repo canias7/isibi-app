@@ -13463,7 +13463,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     if (monitor) {
       let refused = false;
       for (const c of calls) {
-        if (c.name === EFFORT_TOOL_NAME) continue;
+        // (Nor is looking up one of its own tools a step: "vault" looked up there read as a search for passwords. Live test, 2026-12-28.)
+        if (c.name === EFFORT_TOOL_NAME || c.name === "tool_search") continue;
         const out = [...convo].reverse().find((m) => m.role === "tool" && m.tool_call_id === c.id);
         const answer = scrub(String((out && out.content) || "")).replace(/\s+/g, " ").trim();
         const a = c.args || {};

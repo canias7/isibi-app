@@ -5,6 +5,7 @@ import { inTheirWords } from "../container/gloopy-schedule.mjs";
 import { testText, logRun } from "../src/gloopy-schedules.mjs";
 import { makeGloopyBrowser } from "../container/gloopy-local.mjs";
 import { HERE_HELPER_BROWSER_TOOL, HELPER_BROWSER_TOOL } from "../container/gloopy-agent.mjs";
+import { checkMessages, stepWords } from "../container/gloopy-check.mjs";
 import { open, done } from "./fixtures/mate-more-open.mjs";
 after(done);
 
@@ -37,4 +38,10 @@ test("Storage's search also looks through the files on this computer", async () 
     await p.fill('.mm-bar input[type="search"]', "zebra"); await p.waitForTimeout(60); assert.deepEqual(await seen(), []); assert.equal(await p.locator("[data-nofind]").innerText(), "Nothing found on this computer.");
     await p.fill('.mm-bar input[type="search"]', ""); await p.waitForTimeout(60); assert.equal((await seen()).length, 2); assert.equal(await p.locator("[data-nofind]").isVisible(), false);
   } finally { await x.close?.(); }
+});
+
+test("a tick in a form that is sent later is not asked about by itself: the check is told so, with the form's own words", () => {
+  const about = { url: "https://ridge.example/signup", title: "Create an account", sends: false, element: { tag: "input", type: "checkbox", name: "I accept the terms", form: true, formAction: "https://ridge.example/signup" }, fields: [] };
+  const [sys, user] = checkMessages({ step: stepWords({ action: "click", ref: "e9" }, about), about, convo: [{ role: "user", content: "Make me an account." }], rules: [] });
+  assert.match(sys.content, /Ticking a box .* does nothing yet: kind "none", "allow"/); assert.match(user.content, /Click the checkbox “I accept the terms” \(in a form that sends to https:\/\/ridge\.example\/signup when it is submitted\)/);
 });

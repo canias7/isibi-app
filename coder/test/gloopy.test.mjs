@@ -5250,6 +5250,10 @@ test("GL106 (2026-11-10) the owner: \"all of it\": the monitor (dots' safety mon
   assert.equal(o.w.seen.length, 1);
   assert.match(o.w.seen[0].messages[1].content, /browser open https:\/\/bank\.example\/ → not done: the owner's settings say never to use bank\.example/);
   // Off: never asked.
+  // Looking up its own tools is no step of the run: never read as hunting for passwords (live test, 2026-12-28).
+  const find = (n) => ({ id: "f" + n, name: "tool_search", args: { query: "vault" } });
+  o = await run([say("", [find(1), find(2), find(3), find(4), find(5)]), say("Done.")], [{ verdict: "pause", why: "x" }]);
+  assert.equal(o.ev.some((e) => e.type === "paused"), false, "tool_search is not watched");
   o = await run([say("", [click(1), click(2), click(3), click(4), click(5)]), say("Done.")], [{ verdict: "pause", why: "x" }], { monitor: false });
   assert.deepEqual([o.w.seen.length, o.ev.some((e) => e.type === "paused"), hub.acted.length], [0, false, 5]);
   // At most MONITOR_MAX looks a run.
@@ -5278,7 +5282,7 @@ test("GL106 (2026-11-10) the owner: \"all of it\": the monitor (dots' safety mon
   assert.deepEqual(pushesFor([{ type: "paused", why: "It tried another way." }], { kind: "gloopy", title: "Mate" }).map((x) => [x.kind, x.title.startsWith("Mate paused a task"), x.body]), [["actions", true, "It tried another way."]]);
   // On the page: the warning, and the switch in Settings.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /else if \(e\.type === 'paused'\) out\.push\('<div class="cd-paused" role="status"><b>' \+ esc\(GLS\(\) \? GL\.name\(\) : 'Mate'\) \+ ' paused this task<\/b><p>' \+ esc\(e\.why/);
+  assert.match(ui, /else if \(e\.type === 'paused'\) out\.push\('<div class="cd-paused" role="status"><b>' \+ esc\(GLS\(\) \? GL\.name\(\) : 'Mate'\) \+ ' paused this task<\/b><p>' \+ esc\(String\(e\.why/);
   assert.match(ui, /watch: \(\) => '<section><div class="cd-gset-card"><label class="cd-gset-row">' \+ what\('Watch over each run', 'A second AI looks over what Mate does as it works/);
   assert.match(ui, /toggle\('gsMonitor', st\.options\.monitor, 'Watch over each run'\)/);
   assert.match(ui, /else if \(t\.id === 'gsMonitor'\) save\('\/options', \{ set: \{ monitor: t\.checked \} \}/);
