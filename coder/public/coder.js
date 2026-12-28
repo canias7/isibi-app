@@ -6102,6 +6102,8 @@
     try { t = JSON.stringify(JSON.parse(e.input), null, 2); } catch (er) { /* cut short: shown as it came */ }
     return '<div class="cd-sf-in">' + esc(t) + '</div>';
   }
+  // (A failed step of a page's that came with no words of its own: from before 2026-12-28.)
+  const BARE_STEP = { Clicked: 'press a button', Hovered: 'point at a part of the page', 'Typed into': 'type into a field', Typed: 'type into a field', Pressed: 'press that key', 'Chose in': 'choose from a list', Chose: 'choose from a list' };
   function cmdHTML(e, r, state, key) {
     const open = vOpen(key);
     const notYet = state === 'wait' || (state === 'bad' && neverRan(r));
@@ -6113,7 +6115,8 @@
     const verbOwn = e.verb ? (state === 'run' ? e.verb.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back') : notYet || fileFailed ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
     const verb = esc(ghVerb || (state === 'bad' && FAILED_VERB[verbOwn] ? presentVerb(verbOwn) : verbOwn)); // (2026-12-18: the step's own verb is text too.)
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
-    const said = r && typeof r.label === 'string' && r.label ? r.label : '';
+    const bare = GLOOPY && state === 'bad' && e.tool === 'browser' && BARE_STEP[e.verb] ? (/^not done: /.test(String((r && r.output) || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[e.verb] : '';
+    const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(r.label) : r.label) : bare;
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
@@ -6128,6 +6131,7 @@
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
       // (Set to Never on Mate's Permissions page, 2026-12-25: not done, as the person chose; no error.)
+      : GLOOPY && state === 'bad' && /^(?:Couldn’t|Didn’t) /.test(said) ? '' // (Its words say it.)
       : GLOOPY && state === 'bad' && r && /^not done: /.test(String(r.output || '')) ? '<span class="cd-st cd-st-notrun">not done</span>'
       // (The person's own Stop, in a Mate's chat: no error of the step's.)
       : GLOOPY && state === 'bad' && r && /\(stopped by the owner while it ran\)$/.test(String(r.output || '')) ? '<span class="cd-st cd-st-stopped">stopped</span>'
@@ -6695,18 +6699,22 @@
     const cardOpen = (i, e) => !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user' && !x.voice) && !expiredOf(i, e) && waitedOn(e);
     // ONE ORDER'S EVENTS (live test, 2026-11-13: a later order's "Not paid" showed on an earlier, cancelled order's card, and
     // that card hid the later order's own line): an order runs from the card filled in for it (its pay event) to the next.
-    const orderAfter = (i) => { const k = S.events.findIndex((x, j) => j > i && x.type === 'pay'); return S.events.slice(i + 1, k < 0 ? S.events.length : k); };
+    // (An order asked about before its card: that card's own form belongs to it too.)
+    const orderAfter = (i) => { let own = S.events[i].kind === 'order'; const k = S.events.findIndex((x, j) => j > i && ((x.type === 'pay' && !(own && !(own = false))) || (x.type === 'approval' && x.kind === 'order'))); return S.events.slice(i + 1, k < 0 ? S.events.length : k); };
     const orderBefore = (i) => { let k = i - 1; while (k >= 0 && S.events[k].type !== 'pay') k--; return S.events.slice(k + 1, i); };
     // WHAT BECAME OF A SECURE FORM (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "A filled form says
     // Filled into the page. Secret values were never shown to your Bot", or "Could not fill into the page"): on the card.
     // AN ORDER'S ITEMS AND WHERE IT SHIPS (Grok Bot's order card), as Gloopy read them off the page.
     const orderBits = (e) => {
       const items = Array.isArray(e.items) ? e.items.filter((x) => x && x.name).slice(0, 20) : [];
-      return (items.length ? '<ul class="cd-order-items">' + items.map((x) => '<li><span>' + (Number(x.quantity) > 1 ? esc(String(x.quantity)) + ' × ' : '') + esc(x.name) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') + [['Ship to', e.shipTo], ['When', e.delivery], ['Cancellation', e.cancel], ['Was', e.was], ['Now', e.now]].filter((x) => x[1]).map((x) => '<p class="cd-order-row"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></p>').join('');
+      return (items.length ? '<ul class="cd-order-items">' + items.map((x) => '<li><span>' + (Number(x.quantity) > 1 ? esc(String(x.quantity)) + ' × ' : '') + esc(x.name) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') + [['Ship to', e.shipTo], ['When', e.delivery], ['Cancellation', e.cancel], ['Was', e.was], ['Now', e.now]].filter((x) => x[1]).map((x) => '<p class="cd-order-row"><span>' + x[0] + '</span><b>' + esc(window.MateShop ? window.MateShop.bare(x[0], x[1]) : x[1]) + '</b></p>').join('');
     };
     /** What became of an order, on its card. */
+    // (Cancelled is said before anything else: whatever Mate noted after it, nothing was charged.)
     const orderEnd = (o, done, no) => { const book = o.kind === 'book', free = book && window.MateShop.isFree(o), w = done && (done.payWith || o.payWith);
-      return done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + (book ? 'Booked' + (!free && w ? ', paid with ' + esc(w) : '') : 'Paid' + (w ? ' with ' + esc(w) : '')) : 'is-no">' + (book ? 'Not booked' : 'Not paid') + (done.note ? ': ' + esc(done.note) : '')) + '</p>' : no ? '<p class="cd-filled is-no">Cancelled. Nothing was ' + (free ? 'booked' : 'charged') + '.</p>' : ''; };
+      return no && !(done && done.ok) ? '<p class="cd-filled is-no">Cancelled. Nothing was ' + (free ? 'booked' : 'charged') + '.</p>' : done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + (book ? 'Booked' + (!free && w ? ', paid with ' + esc(w) : '') : 'Paid' + (w ? ' with ' + esc(w) : '')) : 'is-no">' + (book ? 'Not booked' : 'Not paid') + (done.note ? ': ' + esc(done.note) : '')) + '</p>' : ''; };
+    /** On this computer: the box for the card itself, after the order's card, answered Not now. */
+    const cardLeft = (i, e) => { const k = S.events.findIndex((x, j) => j > i && x && x.type === 'permission' && x.order && x.order.reason === e.order.reason && x.site === e.site && (x.kind === 'step' || (x.kind === 'card' && S.events.some((y) => y && y.type === 'permanswer' && y.pid === x.pid && y.choice === 'no')))); return k > 0 && S.events[k].kind === 'card'; };
     const filledLine = (i, e) => {
       const f = e.filled === true ? { ok: true } : S.events.slice(i + 1).find((x) => x.type === 'filled' && x.id === e.id);
       return !f ? '' : f.ok ? '<p class="cd-filled is-ok">' + ICON.check + 'Filled into the page. Secret values were never shown to Mate.</p>'
@@ -6862,6 +6870,8 @@
       if (folds.has(i)) { const f = folds.get(i); foldEnd = f.end; flush(); out.push(wakeFoldHTML(f.n)); return; }
       if (e.type === 'bash') {
         if (e.id && lastStep[e.id] !== i) return;
+        // (An order the person cancelled: its card says so, and the step says nothing more.)
+        if (GLOOPY && results[e.id] && results[e.id].quiet === true) return;
         // (A WORKFLOW AGENT'S STEP IS NOT THE CHAT'S OWN, helper bugs 1217: one kept by an earlier version, its id under the
         // run's agent (`wf_1-2-…`), showed under the turn as "no result was recorded". Its workflow's block and transcripts
         // hold it.)
@@ -6916,7 +6926,7 @@
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
-      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
+      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
@@ -7036,9 +7046,8 @@
         // (Its photo, the shop's address and the rows: gloopy-shop.js `order`, since 2026-12-27; a Mate on this computer has the same card.)
         const live = cardOpen(i, e), o = e.order, SHOP = window.MateShop;
         const after = orderAfter(i), done = after.find((x) => SHOP.isFor(x, o, e.site));
-        const said = after.find((x) => x.type === 'user');
-        out.push(SHOP.order(o, { site: e.site, why: e.why, rule: e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '',
-          said: until(i, e) + gone(i, e) + orderEnd(o, done, !live && said && /^(Denied: |Cancelled the (?:order|booking))/.test(String(said.text || ''))) + (live && S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : ''),
+                out.push(SHOP.order(o, { site: e.site, why: e.why, rule: e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '',
+          said: until(i, e) + gone(i, e) + orderEnd(o, done, !live && after.some((x) => x.type === 'user' && /^(Denied: |Cancelled the (?:order|booking)|Not now: paying )/.test(String(x.text || '')))) + (live && S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : ''),
           btns: live ? '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + SHOP.payWords(o) + '</button><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">Cancel</button>' : '' }));
       }
       else if (e.type === 'approval') {
@@ -7135,9 +7144,9 @@
         const box = (id, label, attrs) => '<label class="cd-secret-l" for="' + id + '">' + label + '</label><input id="' + id + '" class="cd-secret-in" ' + attrs + ' spellcheck="false">';
         const two = (a, b) => '<div class="cd-pay-two"><div>' + a + '</div><div>' + b + '</div></div>';
         const cvcBox = has('cvc') ? box('cdPayCvc', 'Security code', 'type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC"') : '';
-        out.push('<div class="cd-secret cd-pay"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">Pay ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + '</b>' +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e) +
-          '<p class="cd-secret-p">Your card goes straight into the payment form in Mate’s browser on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. Mate never sees it. Nothing is paid until Mate places the order.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
+        out.push('<div class="cd-secret cd-pay"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">' + (e.brief ? 'Add your card to finish paying ' + esc(e.total || '') : 'Pay ' + esc(e.total || '')) + ' on ' + esc(e.site || 'the site') + '</b>' +
+          (e.brief ? '' : (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e)) +
+          (e.brief ? '<p class="cd-secret-p">It goes straight into the page. Mate never sees it, and then places the order.</p>' : '<p class="cd-secret-p">Your card goes straight into the payment form in Mate’s browser on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. Mate never sees it. Nothing is paid until Mate places the order.</p>') + until(i, e) + gone(i, e) + filledLine(i, e) +
           (live ? (saved.length ? '<div class="cd-pay-pick">' + saved.map((c) => '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="' + esc(c.id) + '" data-pay-for="' + esc(e.id) + '"' + (use === c.id ? ' checked' : '') + '> ' + (c.nickname ? esc(c.nickname) + ' · ' : '') + esc(c.brand) + ' ending ' + esc(c.last4) + (c.default ? ' <em>Default</em>' : '') + ' <small>' + esc(String(c.month).padStart(2, '0') + '/' + String(c.year).slice(-2)) + '</small></label>').join('') + '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="" data-pay-for="' + esc(e.id) + '"' + (use ? '' : ' checked') + '> Another card</label></div>' : '') +
             (use ? (usedCard && usedCard.code ? '<p class="cd-secret-p">Its security code is in your Vault.</p>' : cvcBox)
               : box('cdPayNumber', 'Card number', 'type="text" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234"') +
@@ -11884,6 +11893,8 @@
     if (!hits.length) return '';
     return '<ul class="cd-sec-list" aria-label="Where the possible secrets are">' + hits.map((h) => '<li><code class="cd-sec-at">' + esc(h.file) + ':' + esc(String(Number(h.line) || 0)) + '</code><i>\u00b7</i><span>' + esc(String(h.kind || 'Secret')) + '</span><i>\u00b7</i><code class="cd-sec-val">' + esc(String(h.masked || '')) + '</code>' + (h.commit ? '<i>\u00b7</i><span class="cd-sec-c">commit ' + esc(String(h.commit).slice(0, 7)) + '</span>' : '') + '</li>').join('') + (Number(e.more) > 0 ? '<li class="cd-sec-more">and ' + Number(e.more) + ' more</li>' : '') + '</ul>';
   }
+  // (A page's element by its number, from an app before 2026-12-28: "Clicked “e161”" says nothing to anybody.)
+  const noRef = (t) => String(t || '').replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
   function permLine(e) {
     const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
     const why = typeof e.why === 'string' ? e.why : '';
@@ -11892,7 +11903,7 @@
     // (THE REASON ONCE, 2026-12-05: the card said it twice, here and in the runner's own sentence (`why`), with loose dots
     // between the lines. Now two plain lines, one under the other (`stack`), and the runner's stock sentence is not repeated.)
     // (GLOOPY'S OWN CARDS ON THIS COMPUTER: a step in its browser, signing in, a code, the card, something only the person can do.)
-    if (e.tool === 'gloopy') { const o = e.order && typeof e.order === 'object' ? e.order : null; return { icon: PL_ICON.globe, verb: String(e.what || ''), obj: '', stack: true, detail: [e.warn && e.warn.text ? '⚠ ' + e.warn.text : '', e.site ? 'On ' + e.site : '', why, o ? ['Total ' + (o.total || ''), Array.isArray(o.items) ? o.items.map((x) => (typeof x === 'string' ? x : [x.name, x.price].filter(Boolean).join(' '))).join(', ') : '', o.shipTo ? 'to ' + o.shipTo : '', o.payWith ? 'with ' + o.payWith : ''].filter(Boolean).join(' · ') : '', e.detail ? String(e.detail) : ''].filter(Boolean) }; }
+    if (e.tool === 'gloopy') { const o = e.order && typeof e.order === 'object' ? e.order : null; return { icon: PL_ICON.globe, verb: noRef(e.what), obj: '', stack: true, detail: [e.warn && e.warn.text ? '⚠ ' + e.warn.text : '', e.site && e.kind !== 'card' ? 'On ' + e.site : '', why, o && !e.brief ? ['Total ' + (o.total || ''), Array.isArray(o.items) ? o.items.map((x) => (typeof x === 'string' ? x : [x.name, x.price].filter(Boolean).join(' '))).join(', ') : '', o.shipTo ? 'to ' + o.shipTo : '', o.payWith ? 'with ' + o.payWith : ''].filter(Boolean).join(' · ') : '', e.detail ? String(e.detail) : ''].filter(Boolean) }; }
     if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && Number(e.port) !== 443 && Number(e.port) !== 80 ? ':' + Number(e.port) : ''; return { icon: PL_ICON.globe, verb: 'Allow this site?', obj: String(e.host || '') + port, stack: true, detail: [e.asker ? 'Asked by the helper: ' + String(e.asker).replace(/\s+/g, ' ').slice(0, 120) : '', e.what ? 'A sandboxed command wants to reach it: ' + String(e.what).replace(/\s+/g, ' ').slice(0, 160) : 'A sandboxed command wants to reach it.', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why].filter(Boolean) }; }
     // (CODER'S OWN PUSH AND PULL REQUEST, 2026-12-22: where it goes, and for a pull request its title and description, whole.)
     const ghKind = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';

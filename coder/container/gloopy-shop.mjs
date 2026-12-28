@@ -213,6 +213,127 @@ export const orderItems = (v, clean = String) => listOf(v).filter((x) => x && ty
   return { name: clean(x.name).slice(0, 120), ...(Number.isInteger(n) && n > 0 ? { quantity: Math.min(n, 9999) } : {}), ...(price ? { price } : {}), ...(link ? { link } : {}), ...(picture ? { picture } : {}) };
 });
 /** The same items for a card the server had no part in: a link only to that shop, and no picture (only the server gives its address). */
-export const itemsShown = (items, site) => items.map(({ picture: _p, link, ...x }) => ({ ...x, ...(itemLink(link, site) ? { link: itemLink(link, site) } : {}) }));
+export const itemsShown = (items, site) => items.map(({ picture: _p, photo: _f, link, ...x }) => ({ ...x, ...(itemLink(link, site) ? { link: itemLink(link, site) } : {}) }));
 /** The results the person chose, by what they wrote (the Choose button writes the id), the newest first. */
 export const chosenIn = (texts) => [...new Set((Array.isArray(texts) ? texts : []).flatMap((t) => [...String(t || "").matchAll(/\(option (o[a-z0-9]{8})\)/g)].map((m) => m[1])).reverse())].slice(0, 8);
+
+// ── WHAT THE PERSON READS, AND WHAT MATE IS TOLD ──
+// The same answer goes to both: Mate hears what to do next, about "the owner"; the person reads only what happened, as "you".
+const FOR_MATE = /^(?:don['’]t|never|use|read|look|try|tell|say|ask|give|go on|then|only then|only if|put|open|wait|do|offer|stop)\b/i;
+/** An answer to Mate as the person's chat shows it: said to them, without what is for Mate alone. */
+export function forPerson(text) {
+  const parts = String(text == null ? "" : text).split(/(?<=[.!?][”")]?) +(?=[A-Z“])/), kept = parts.filter((p, i) => i === 0 || !FOR_MATE.test(p));
+  return kept.join(" ")
+    .replace(/, or tell the owner(?=[.,;]|$)/gi, "").replace(/\bthe owner['’]s\b/gi, (m) => (m[0] === "T" ? "Your" : "your"))
+    .replace(/\b(the owner) (has|is|was|says|wants|asks|does|chooses|types|changes)\b/gi, (m, o, v) => (o[0] === "T" ? "You " : "you ") + ({ has: "have", is: "are", was: "were", does: "do" }[v.toLowerCase()] || v.toLowerCase().replace(/s$/, "")))
+    .replace(/\bthe owner\b/gi, (m) => (m[0] === "T" ? "You" : "you"));
+}
+/** What is asked on an order's card, in words: "Pay $73.00 on shop.example". */
+export const orderStep = (o, site) => { const m = o.money || (o.total ? parseMoney(o.total, o.currency || "") : null), t = m ? (m.amount > 0 ? moneyText(m) : "") : String(o.total || ""); return ((o.kind === "book" ? "Book" : "Pay") + (t ? " " + t : "") + " on " + site).slice(0, 300); };
+/** Whether two ways of writing where an order ships are the same place: one may say more of it than the other. */
+export const sameAddress = (a, b) => { const x = " " + words(a) + " ", y = " " + words(b) + " "; return !b || x === y || (!!words(a) && (x.includes(y) || y.includes(x))); };
+/** A reason for asking, without what it says of the payment card (used once the person has given theirs, when that can only be a guess). */
+export const aboutCard = (why) => String(why || "").split(/(?<=[.!?])\s+/).filter((t) => !/\b(?:cards?|cardholder|payment details)\b/i.test(t)).join(" ");
+/** What an element of no name is, in words: never its number ("Clicked a button", not "Clicked “e161”"). */
+export function kindWords(e) {
+  const t = String((e && e.tag) || ""), k = String((e && e.type) || ""), r = String((e && e.role) || "");
+  return r === "button" || t === "button" || /^(submit|button|reset|image)$/.test(k) ? "a button" : t === "a" || r === "link" ? "a link" : k === "checkbox" || r === "checkbox" || r === "switch" ? "a checkbox" : k === "radio" || r === "radio" ? "a choice" : t === "select" || r === "combobox" || r === "listbox" ? "a list" : /^(input|textarea)$/.test(t) || r === "textbox" ? "a field" : t === "img" || r === "img" ? "a picture" : "";
+}
+
+// ── PHOTOS FROM THE SHOP'S OWN PAGE (2026-12-28) ──
+// The page Mate has open says what its picture is: the product's own data, its preview picture, or the largest one on it; a list of results
+// has one beside each link. Read where the page already is, in Mate's browser: nothing more is fetched. Which one is an item's is decided
+// here, by its link or its name, and it is shown only by the signed address, as one Mate gives itself (src/gloopy-purchases.mjs).
+// (A shop that names its products in the address's query, ?id=12: that part is the item; the rest of a query is how one got there.)
+const ID_IN_QUERY = /^(?:id|pid|p|sku|code|article|item|product|(?:item|product|prod|article|hotel)_?id)$/i;
+/** Runs in the page → { url, name, product, ld, og, main, logos, links: [[address, picture]] }. */
+export const PHOTOS_JS = `(() => {
+  const abs = (u) => { if (!u) return ''; try { const x = new URL(String(u || ''), document.baseURI); return /^https?:$/.test(x.protocol) && x.href.length <= 2000 ? x.href : ''; } catch { return ''; } };
+  const one = (x) => String(x || '').replace(/\\s+/g, ' ').trim().slice(0, 200), meta = (n) => { const m = document.querySelector('meta[property="' + n + '"], meta[name="' + n + '"]'); return m ? m.getAttribute('content') : ''; };
+  const pics = (v) => (Array.isArray(v) ? v : [v]).map((x) => (x && typeof x === 'object' ? x.url || x.contentUrl : x)).filter((x) => typeof x === 'string').map(abs).filter(Boolean);
+  const out = { url: location.href, name: '', product: false, ld: [], og: abs(meta('og:image:secure_url') || meta('og:image') || meta('twitter:image')), main: '', logos: [], links: [], prices: [] };
+  const things = [], walk = (v, n) => { if (!v || typeof v !== 'object' || n > 4 || things.length > 60) return; if (Array.isArray(v)) return v.slice(0, 60).forEach((x) => walk(x, n + 1)); things.push(v); walk(v['@graph'], n + 1); walk(v.mainEntity, n + 1); if (v.logo) out.logos.push(...pics(v.logo)); };
+  for (const s of [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 20)) { if (s.textContent.length > 400000) continue; try { walk(JSON.parse(s.textContent), 0); } catch { /* not readable */ } }
+  const is = (v, re) => [].concat(v['@type'] || []).some((t) => re.test(String(t))), p = things.filter((v) => is(v, /^(?:https?:\\/\\/schema\\.org\\/)?(?:Product|ProductGroup|Hotel|LodgingBusiness|Restaurant|Event|Book|Vehicle|Car|Apartment|VacationRental)$/) && v.name);
+  if (p.length === 1 || (p.length && p.every((v) => one(v.name) === one(p[0].name)))) { out.product = true; out.name = one(p[0].name); out.ld = p.flatMap((v) => pics(v.image)).slice(0, 5); }
+  // (What it costs, as the shop's own data says it, or a number with its currency right beside it or once for the page: for a price Mate read
+  // where the currency stood somewhere else.)
+  const cost = (n, c, more) => { const t = String(n == null ? '' : n).trim(); if (/^\\d[\\d.,'’\\s]{0,14}$/.test(t) && c && out.prices.length < 80) out.prices.push([t, String(c).trim().slice(0, 8), more || '']); };
+  const offers = (o, n) => { for (const x of [].concat(o || []).slice(0, 40)) if (x && typeof x === 'object' && n < 4) { cost(x.price, x.priceCurrency, 'data'); cost(x.lowPrice, x.priceCurrency, 'data'); for (const s of [].concat(x.priceSpecification || []).slice(0, 5)) if (s && !/ListPrice|SRP|MSRP/i.test(String(s.priceType))) cost(s.price, s.priceCurrency || x.priceCurrency, 'data'); offers(x.offers, n + 1); } };
+  if (out.product) for (const v of p) { offers(v.offers, 0); for (const w of [].concat(v.hasVariant || []).slice(0, 40)) offers(w && w.offers, 0); }
+  for (const k of ['product:price', 'og:price', 'product:sale_price']) cost(meta(k + ':amount'), meta(k + ':currency'), 'data');
+  for (const m of [...document.querySelectorAll('[itemprop="price"]')].slice(0, 5)) { const c = (m.closest('[itemscope]') || document).querySelector('[itemprop="priceCurrency"]'); if (c) cost(m.getAttribute('content') || m.textContent, c.getAttribute('content') || c.textContent, 'data'); }
+  const SIGN = /^(?:[A-Z]{3}|[A-Z]{0,3}[$€£¥₹₩₺₽₴₪₱₫฿]|zł|Kč|Ft)$/, PRICE = /price|cost|fare|amount|preis|prix|precio|prezzo|pre[cç]o/i, seenOn = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const leaves = [...document.querySelectorAll('body *')].slice(0, 12000).filter((n) => !n.children.length && n.textContent.length < 40 && !/^(?:SCRIPT|STYLE|OPTION)$/.test(n.tagName)), signs = leaves.filter((n) => SIGN.test(n.textContent.trim()) && seenOn(n)), once = [...new Set([...signs.map((n) => n.textContent.trim()), ...leaves.map((n) => (/^(?:all )?(?:prices?|currency|preise)(?: (?:shown|are|is))?(?: in)?[ :(]+([A-Z]{3}|[$€£¥])\\)?\\.?$/i.exec(n.textContent.trim()) || [])[1]).filter(Boolean)])];
+  for (const n of leaves) {
+    const t = n.textContent.trim(); if (!/^\\d[\\d.,'’ \\u00a0\\u202f]*$/.test(t) || out.prices.length >= 80 || !seenOn(n)) continue;
+    const by = [n.previousElementSibling, n.nextElementSibling].filter(Boolean).map((x) => x.textContent.trim()).find((x) => SIGN.test(x)) || (n.parentElement && (new RegExp('^(\\\\D{1,4})\\\\s*' + t.replace(/[.]/g, '\\\\.') + '$').exec(n.parentElement.textContent.trim()) || [])[1]);
+    if (by && SIGN.test(by.trim())) { cost(t, by.trim()); continue; }
+    let price = false; for (let e = n, k = 0; e && k < 3 && !price; e = e.parentElement, k++) price = PRICE.test([e.id, e.getAttribute('class'), e.getAttribute('data-testid'), e.getAttribute('aria-label'), e.getAttribute('itemprop')].join(' '));
+    if (price && once.length === 1) cost(t, once[0]);
+  }
+  if (!out.product && /product|hotel|restaurant|book/i.test(String(meta('og:type')))) out.product = true;
+  if (!out.name) { const h = document.querySelector('h1'); out.name = one((h && h.innerText) || meta('og:title')); }
+  const src = (i) => abs(i.currentSrc || i.getAttribute('src') || i.getAttribute('data-src')), chrome = (n) => !!n.closest('header, footer, nav, [role=banner], [role=contentinfo]');
+  let best = 0;
+  for (const i of [...document.images].slice(0, 400)) { const r = i.getBoundingClientRect(), a = r.width * r.height; if (r.width >= 180 && r.height >= 180 && r.top < 1600 && a > best && !chrome(i) && src(i)) { best = a; out.main = src(i); } }
+  // (A result in a list: the smallest part of the page around its link that has a picture, with no other result's link in it.)
+  const key = (h) => { try { const x = new URL(h); return x.origin + x.pathname + [...x.searchParams].filter(([k]) => ${ID_IN_QUERY}.test(k)).map((q) => q.join('=')).sort().join('&'); } catch { return ''; } }, at = (a) => key(abs(a.getAttribute('href'))), here = key(location.href), seen = new Set();
+  const kin = (x, y) => { try { const a = new URL(x), b = new URL(y), p = a.pathname.split('/'), q = b.pathname.split('/'); return a.origin === b.origin && p.length === q.length && (p.length > 2 ? p[1] === q[1] : a.pathname === b.pathname); } catch { return false; } };
+  for (const a of [...document.querySelectorAll('a[href]')].slice(0, 1500)) {
+    if (out.links.length >= 120) break;
+    const h = at(a); if (!h || seen.has(h) || h === here || chrome(a)) continue;
+    for (let n = a, k = 0; n && n !== document.body && k < 9; n = n.parentElement, k++) {
+      // (Another result's link in it, or several pictures and several links: whose picture it is can't be told.)
+      const others = k ? [...n.querySelectorAll('a[href]')].slice(0, 80).filter((b) => at(b) !== h && !b.contains(a)) : [];
+      if (others.some((b) => b.querySelector('img') || kin(b.href, a.href))) break;
+      const all = [...n.querySelectorAll('img')].map((x) => [x, x.getBoundingClientRect()]).filter(([x, r]) => r.width >= 60 && r.height >= 60 && src(x)).sort((x, y) => y[1].width * y[1].height - x[1].width * x[1].height), i = all[0];
+      if (!i) continue;
+      if (new Set(all.map((x) => src(x[0]))).size > 1 && new Set(others.map(at)).size > 1) break;
+      seen.add(h); out.links.push([abs(a.getAttribute('href')).slice(0, 1000), src(i[0])]); break;
+    }
+  }
+  return JSON.stringify(out);
+})()`;
+/** What the page said, with only what can be used in it; null when it is nothing. */
+export function photosOf(raw) {
+  let v = raw; if (typeof v === "string") { try { v = JSON.parse(v); } catch { return null; } }
+  if (!v || typeof v !== "object" || !siteOf(v.url)) return null;
+  // (A shop that still writes http in its own data has the same picture over https.)
+  const pic = (u) => web(String(u || "").replace(/^http:/, "https:")), list = (l, n) => (Array.isArray(l) ? l : []).slice(0, n);
+  return { url: String(v.url).slice(0, 2000), name: String(v.name || "").slice(0, 200), product: v.product === true, ld: list(v.ld, 5).map(pic).filter(Boolean), og: pic(v.og), main: pic(v.main), logos: list(v.logos, 10).map(pic).filter(Boolean), prices: list(v.prices, 80).filter((x) => Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "string").map((x) => [x[0].slice(0, 20), x[1].slice(0, 8), x[2] === "data"]), links: list(v.links, 120).filter((x) => Array.isArray(x) && typeof x[0] === "string").map((x) => [x[0], pic(x[1])]).filter((x) => x[1]) };
+}
+const words = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const place = (u) => { try { const x = new URL(u); return siteOf(x.hostname) + x.pathname.replace(/\/+$/, "") + [...x.searchParams].filter(([k]) => ID_IN_QUERY.test(k)).map((q) => q.join("=")).sort().join("&"); } catch { return ""; } };
+/** Whether a price is that item's by its own page (or a list with its link in it): that very number, as a price there, in that currency. */
+export function priceOnPage({ name = "", link = "" } = {}, site, pages, price) {
+  const at = link ? place(link) : "", n = words(name);
+  return (Array.isArray(pages) ? pages : []).some((p) => {
+    if (!p || !sameShop(p.url, site)) return false;
+    const own = (at && place(p.url) === at) || (p.product && n && words(p.name) === n);
+    if (!own && !(at && p.links.some((x) => place(x[0]) === at))) return false;
+    return (p.prices || []).some(([t, cur, data]) => {
+      if (data && !own) return false;
+      const code = CURRENCIES.includes(cur.toUpperCase()) ? cur.toUpperCase() : "", m = code ? { currency: code, sure: true } : amountsIn(cur + "1", price.currency)[0];
+      if (!m || !sameCurrency(m, price.currency)) return false;
+      // (The shop's data writes decimals with a point, always: 1299.00.)
+      return data && /^\d+(?:\.\d+)?$/.test(t) ? Math.round(Number(t) * 10 ** minorDigits(price.currency)) === price.amount : minorOf(t, price.currency) === price.amount;
+    });
+  });
+}
+/** A shop's sign, or a stand-in for a picture, by its address: never an item's photo (unless that is what the item is called). */
+const notPhoto = (u, name) => { let p = ""; try { p = decodeURIComponent(new URL(u).pathname).toLowerCase(); } catch { return true; } const file = p.split("/").pop() || ""; return /\.(?:svg|ico)$/.test(file) || /\/(?:logos?|icons?|favicons?|flags?|sprites?)\//.test(p) || (/(?:^|[^a-z])(?:logo(?:type)?s?|favicon|sprite|placeholder|no[-_]?(?:image|photo|picture)|apple-touch-icon|social[-_]?(?:share|card|image|preview)|share[-_]?image|default[-_]?(?:image|og|share)|og[-_]?(?:image|default)|blank|spacer|pixel)(?![a-z])/.test(file) && !/\blogo\b/.test(words(name))); };
+/**
+ * AN ITEM'S PHOTO from the pages Mate had open (`pages`: photosOf's, oldest first), or "": from the item's own page, found by its link, or
+ * by its name at the same shop; else from the list it stood in, by its link. Never guessed: no match is no photo.
+ */
+export function photoFor({ name = "", link = "" } = {}, site, pages) {
+  const all = (Array.isArray(pages) ? pages : []).filter((p) => p && sameShop(p.url, site)).slice().reverse(), at = link ? place(link) : "", n = words(name);
+  const near = (p) => { const m = words(p.name); return !!n && !!m && (m === n || (Math.min(m.length, n.length) >= 8 && ((" " + m + " ").includes(" " + n + " ") || (" " + n + " ").includes(" " + m + " ")))); };
+  // (The same preview picture on two different pages is the shop's own.)
+  const shared = (u, p) => all.some((q) => place(q.url) !== place(p.url) && q.og === u && words(q.name) !== words(p.name));
+  const own = (at && all.find((p) => place(p.url) === at)) || all.find((p) => p.product && near(p));
+  if (own) { const u = [...own.ld, own.og, own.main].find((x) => x && !notPhoto(x, name) && !own.logos.includes(x) && !(x === own.og && !own.ld.includes(x) && shared(x, own))); if (u) return u; }
+  if (at) for (const p of all) { const hit = p.links.find((x) => place(x[0]) === at); if (hit && !notPhoto(hit[1], name) && !p.logos.includes(hit[1])) return hit[1]; }
+  return "";
+}

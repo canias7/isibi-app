@@ -5817,6 +5817,13 @@ Tests: `test/permissions-1215.test.mjs`.
   total read from the page. An order goes `ready`, `placing`, then `paid` or `failed`. The last button is pressed only for a `ready` order, once.
   While one is `placing`, nothing else is bought at that shop until its page (or the person, in Vault, Purchases) says how it went. The Permissions
   choices and the spending limits are checked on the server at each step, and a saved card leaves the Vault only for a `ready` order at that shop.
+- **Asking** (Buy or pay, or Book or reserve, on Ask): the order's card comes first (Pay, Cancel), and only after Pay the person's payment card,
+  when none is saved. That yes is for this total, these things and this address, and for one press of the last button (`saidYes`; in the cloud it is
+  written on the order by the person's answer alone, `yesPurchase`); anything else is asked about again. Cancel ends the order.
+- **After Done** on this computer the app looks whether the boxes have something in them (`boxFilled`, never what): an empty one is asked for again,
+  and one that can't be looked at is never said to be filled in. It needs a desktop app from 2026-12-28 on; an older one can't tell.
+- **Photos and prices from the shop's own page:** each page Mate opens is read for its pictures and prices (`PHOTOS_JS`, `photoFor`, `priceOnPage` in
+  `container/gloopy-shop.mjs`), with nothing more fetched. An item gets one only by its own link or name.
 - **Other currencies** are compared with a limit by the European Central Bank's daily rates (public, no key), kept for a day.
 - **Switches, all off until set on the Worker:**
 
@@ -5829,7 +5836,7 @@ Tests: `test/permissions-1215.test.mjs`.
 | `SHOP_PAY_CLIENT_ID`, `SHOP_PAY_CLIENT_SECRET` (secret) | Paying with Shop Pay, at shops that aren't on Shopify |
 
   Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
-- Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).
+- Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs`, `test/mate-buy-fixes-1228.test.mjs` (`SHOTS=<folder>` keeps their pictures).
 
 ## The first page of gofarther.dev (2026-12-25)
 

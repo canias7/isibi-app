@@ -47,11 +47,14 @@
    * `o`: the order. `site`: the page it is on. `why`: what the check said; `rule`: whose setting asks. `said`: what became of it, or when it
    * expires, and `btns`: its buttons (both already HTML; no buttons once it is answered).
    */
+  // (A row's own word isn't said twice: "Arrives" beside "Arrives in 2 to 4 days" reads "In 2 to 4 days".)
+  const SAME = { Arrives: 'arrives|arriving|arrival|delivers|delivered|delivery|est(?:imated|\\.)? (?:arrival|delivery)', 'Ship to': 'ships? to|shipping to|deliver(?:s|y)? to|shipping address|delivery address', When: 'when|date(?: and time)?', 'Pay with': 'pay(?:ing)? with|paid with', Name: 'name|under', Price: 'price', Total: 'total', Cancellation: 'cancell?ation(?: policy| rule)?', 'Cancel free until': 'until|till', Was: 'was', Now: 'now' };
+  const bare = (t, v) => { const s = String(v || '').trim(), m = SAME[t] && new RegExp('^(?:' + SAME[t] + ')(?:\\s*[:–—-]\\s*|\\s+(?=(?:in|on|by|within|between|from|today|tomorrow|before|around|about|approx|\\d+\\w*|(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\w*)\\b)' + (/^(?:Ship to|Pay with)$/.test(t) ? '|\\s+' : '') + ')(?=\\S)', 'i').exec(s), r = m ? s.slice(m[0].length) : s; return m ? r.charAt(0).toUpperCase() + r.slice(1) : s; };
   function order(o, { site = '', why = '', rule = '', said = '', btns = '' }) {
     const l = (Array.isArray(o.items) ? o.items : []).filter((x) => x && x.name).slice(0, 20), one = l.length === 1 ? l[0] : null, many = l.length > 1;
     const host = String(site).replace(/^www\./i, ''), home = /^[a-z\d](?:[a-z\d.-]*[a-z\d])?(?::\d+)?$/i.test(site) && site.includes('.') ? 'https://' + site + '/' : '', at = (one && web(one.link)) || home;
     const n = (x) => (Number(x.quantity) > 1 ? Number(x.quantity) : 1), full = (x) => esc(x.name) + (n(x) > 1 ? ' × ' + n(x) : ''), shows = (x) => pic(x.pic) && !gone.has(x.pic), img = (x) => '<img src="' + esc(x.pic) + '" alt="" data-ms-order-pic>';
-    const row = (t, v, cls) => (v ? '<p class="mso-row' + (cls || '') + '"><span>' + t + '</span><b>' + esc(v) + '</b></p>' : '');
+    const row = (t, v, cls) => (v ? '<p class="mso-row' + (cls || '') + '"><span>' + t + '</span><b>' + esc(bare(t, v)) + '</b></p>' : '');
     // (One thing: its total is on the button. Said on a row too when delivery or tax is in it, and once the button is gone.)
     const p = one ? num(one.price) : NaN, sum = num(o.total), more = one && one.price && sum !== p && Math.abs(sum - p * n(one)) > 0.004;
     const photo = one && shows(one) ? (at ? away(at, 'mso-pic', ' aria-label="' + esc(one.name) + ', on ' + esc(host) + '"', img(one)) : '<span class="mso-pic">' + img(one) + '</span>') : '';
@@ -66,9 +69,9 @@
   }
   /** What its Pay button says: at a new price, going on is all that is asked. */
   const isFree = (o) => !o.total || num(o.total) === 0;
-  const payWords = (o) => esc(o.now ? 'Go on at ' + o.now : o.kind === 'book' ? (isFree(o) ? 'Book it' : 'Book for ' + o.total) : 'Pay ' + (o.total || ''));
+  const payWords = (o) => esc(o.now && !o.again ? 'Go on at ' + o.now : o.kind === 'book' ? (isFree(o) ? 'Book it' : 'Book for ' + o.total) : 'Pay ' + (o.total || ''));
   /** Whether a purchase's receipt is of this order: the card says how it was paid, too. */
-  const isFor = (paid, o, site) => paid.type === 'paid' && (!paid.purchase || (!o.now && paid.site === String(site).replace(/^www\./i, '') && paid.what === o.reason));
+  const isFor = (paid, o, site) => paid.type === 'paid' && (!paid.purchase || ((!o.now || o.again) && paid.site === String(site).replace(/^www\./i, '') && paid.what === o.reason));
   /** One of its events in the chat, or null when it isn't one. */
   function html(e, i, S) { return e.type === 'options' ? options(e, i, S) : e.type === 'wallet' ? wallet(e, i, S) : e.type === 'paid' && e.what ? receipt(e) : null; }
   /** What the person wrote, without the choice's own number. */
@@ -167,5 +170,5 @@
     const n = document.createElement('div'), nm = { link: 'Link', shop: 'Shop Pay' }[k]; n.className = 'msp-toast'; n.setAttribute('role', 'status'); n.textContent = nm ? nm + ' is connected. Mate can use it for your orders.' : 'The payment account wasn’t connected. Try again from Mate’s settings, Vault, Cards.'; document.body.append(n); setTimeout(() => n.remove(), 8000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', back); else back();
-  window.MateShop = { html, order, payWords, isFor, isFree, words, wire, purchases, wallets, limits, told };
+  window.MateShop = { bare, html, order, payWords, isFor, isFree, words, wire, purchases, wallets, limits, told };
 })();

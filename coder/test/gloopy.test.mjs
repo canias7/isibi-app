@@ -358,7 +358,7 @@ test("GL13 the chat shows a browser step with its own icon, its words while it w
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(ui, / browser: 'M12 3a9 9 0 1 0 0 18/, "the globe icon (owner, 2026-12-12)");
   assert.match(ui, /\.replace\(\/\^Opened\$\/, 'Opening'\)\.replace\(\/\^Looked at\$\/, 'Looking at'\)\.replace\(\/\^Clicked\$\/, 'Clicking'\)/);
-  assert.match(ui, /const said = r && typeof r\.label === 'string' && r\.label \? r\.label : '';/);
+  assert.match(ui, /const said = r && typeof r\.label === 'string' && r\.label \? \(GLOOPY \? noRef\(r\.label\) : r\.label\) : bare;/);
   // (A command's description comes first when it has one: Coder's, merged 2026-11-13.)
   assert.match(ui, /stepIcon\(e\) \+ \(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">' \+ \(said \? '<span class="cd-cmd-said" data-tip="' \+ esc\(said\) \+ '">' \+ esc\(said\) \+ '<\/span>' : \(who \? esc\(who\[0\]\) : ''\) \+ verb\)/);
   assert.match(ui, /browser: \['took', 'browser step', 'browser steps', 'browser step'\]/);
@@ -2427,7 +2427,7 @@ test("GL54 (2026-11-09) paying, for real (where Chromium is installed): Mate ask
 test("GL55 (2026-11-09) on the page: the card form names the shop, the total and the payment service; offers saved cards (brand, last 4, expiry) or another card; asks a saved card only for its security code; Save is never the security code; every box is emptied as it is sent", async () => {
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
   const block = /else if \(e\.type === 'pay'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0];
-  assert.match(block, /<b class="cd-secret-t">Pay ' \+ esc\(e\.total \|\| ''\) \+ ' on ' \+ esc\(e\.site \|\| 'the site'\) \+ '<\/b>/);
+  assert.match(block, /<b class="cd-secret-t">' \+ \(e\.brief \? 'Add your card to finish paying ' \+ esc\(e\.total \|\| ''\) : 'Pay ' \+ esc\(e\.total \|\| ''\)\) \+ ' on ' \+ esc\(e\.site \|\| 'the site'\) \+ '<\/b>/);
   assert.match(block, /Your card goes straight into the payment form in Mate’s browser on ' \+ esc\(e\.site \|\| 'the site'\) \+ \(e\.via \? ' \(its card fields are from ' \+ esc\(e\.via\) \+ '\)' : ''\) \+ '\. Mate never sees it\. Nothing is paid until Mate places the order\./);
   assert.match(block, /esc\(c\.brand\) \+ ' ending ' \+ esc\(c\.last4\)/);
   assert.match(block, /> Another card<\/label>/);

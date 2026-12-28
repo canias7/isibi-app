@@ -226,6 +226,12 @@ test("MS17 the page's OK for an order: marked before it is pressed, for the tota
   await go("gloopy", null, "u2"); assert.deepEqual((await (await go(at + "purchases", null, "u2")).json()).purchases, []);
   // A dearer price: a yes is for that price, and nothing is pressed.
   machine.length = 0; await wait({ price: true, step: "Buy Lamp on shop.example for $42.00 (it was $30.00 when you chose it)" }); d = await (await go(at + "approve", { id: "ap1", decision: "once" })).json(); assert.deepEqual(machine, []); assert.match(d.project.grant, /^Buy Lamp/); assert.match(d.project.note, /Nothing is paid yet/);
+  // The order's card before the person's card is asked for: a yes is written on that order, for the total it showed; a no ends it. Nothing is pressed.
+  await bucket.put(mk, JSON.stringify({ ...bucket.read(mk), grant: "" })); const first = (id, total) => wait({ first: true, purchase: id, order: total, step: "Pay " + total + " on shop.example" }), of = async (id) => (await readPurchases(bucket, "u1")).list.find((x) => x.id === id); machine.length = 0; o = await start();
+  await first(o.id, "$39.00"); d = await (await go(at + "approve", { id: "ap1", decision: "once" })).json(); assert.equal((await of(o.id)).yes, undefined); assert.match(d.project.note, /changed since the card was shown/);
+  await first(o.id, "$49.00"); d = await (await go(at + "approve", { id: "ap1", decision: "once" })).json(); assert.equal((await of(o.id)).yes.total, "$49.00"); assert.equal((await of(o.id)).status, "ready"); assert.match(d.project.note, /use pay again now, exactly as you did/); assert.equal(d.project.grant || "", "", "no other step is allowed by it");
+  await first(o.id, "$49.00"); d = await (await go(at + "approve", { id: "ap1", decision: "deny" })).json(); assert.equal((await of(o.id)).status, "cancelled"); assert.match(d.project.note, /their chat already says so/); assert.deepEqual(machine, []);
+  o = await start(); await wait({ purchase: o.id, order: "$49.00" }); await go(at + "approve", { id: "ap1", decision: "deny" }); assert.equal((await of(o.id)).status, "cancelled", "Cancel at the last button too");
   // Payment accounts: listed, off, no key ever.
   d = await (await go(at + "wallets")).json(); assert.deepEqual(d.wallets.map((w) => w.ready), [false, false]); assert.equal((await go(at + "wallets", { connect: "link" })).status, 409);
 });

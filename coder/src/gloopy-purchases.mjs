@@ -14,7 +14,7 @@ import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parse
 
 const keyOf = (uid) => "coder/" + uid + "/gloopy/purchases.json", offersKey = (uid) => "coder/" + uid + "/gloopy/offers.json";
 export const RATES_KEY = "coder-rates/ecb.json", RATES_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
-export const PURCHASES_MAX = 500, OFFERS_MAX = 200, READY_MS = 24 * 3600e3, AGAIN_MS = 12 * 3600e3, OFFER_MS = 30 * 86400e3, CHECK_MS = 5 * 60e3;
+export const PURCHASES_MAX = 500, OFFERS_MAX = 200, READY_MS = 24 * 3600e3, AGAIN_MS = 12 * 3600e3, YES_MS = 3600e3, OFFER_MS = 30 * 86400e3, CHECK_MS = 5 * 60e3;
 const line = (t, n) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const ID = /^b[a-z0-9]{8}$/;
 const zoneOk = (z) => { try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return typeof z === "string" && z.length <= 64; } catch { return false; } };
@@ -70,20 +70,24 @@ const itemsOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x && l
 /**
  * EACH ITEM'S OWN PAGE AND PICTURE, for the order's card (2026-12-27): a link only to the very shop the order is at, a picture only by the
  * signed address that shows it through this server. What an order leaves out comes from the results Mate showed the owner of that shop
- * (`offers`: the one of the same name, or the one they chose when the order is one thing).
+ * (`offers`: the one of the same name, or the one they chose when the order is one thing); then a photo the app read off the item's own page
+ * (`photo`).
  */
 async function itemsWithPages(env, list, items, site, offers, chosen) {
   const given = (Array.isArray(list) ? list : []).filter((x) => x && line(x.name, 1)).slice(0, 20), here = offers.filter((o) => sameShop(o.site, site));
   return Promise.all(items.map(async (it, i) => {
     const o = here.findLast((y) => same(y.name) === same(it.name)) || (items.length === 1 ? here.find((y) => chosen.includes(y.id)) : null) || {}, x = given[i] || {};
-    const link = itemLink(x.link, site) || itemLink(o.url, site), pic = (webAddress(x.picture) && (await picAddress(env, webAddress(x.picture)))) || o.pic || "";
+    const link = itemLink(x.link, site) || itemLink(o.url, site), pic = (webAddress(x.picture) && (await picAddress(env, webAddress(x.picture)))) || o.pic || (webAddress(x.photo) && (await picAddress(env, webAddress(x.photo)))) || "";
     return { ...it, ...(link ? { link } : {}), ...(pic ? { pic } : {}) };
   }));
 }
 const same = (t) => line(t, 200).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const nameIn = (x) => (x.items && x.items.length ? x.items.map((i) => i.name) : [x.what]).map(same).filter(Boolean);
-/** The same thing at the same shop: one of its items, or the very same total. (Money sent: the same one and the same total.) */
-const alike = (a, b) => a.kind === "send" || b.kind === "send" ? a.kind === b.kind && same(a.what) === same(b.what) && !!a.total && !!b.total && a.total.amount === b.total.amount : nameIn(a).some((n) => nameIn(b).includes(n)) || (!!a.total && !!b.total && a.total.amount === b.total.amount && a.total.currency === b.total.currency);
+const basket = (x) => ((x.items || []).length ? x.items.map((i) => same(i.name) + "×" + (i.quantity || 1)) : [same(x.what)]).sort().join("|");
+// (The same names, or each said a little shorter or longer than before.)
+const sameThings = (a, b) => a.length === b.length && a.every((n) => b.some((m) => n === m || (" " + n + " ").includes(" " + m + " ") || (" " + m + " ").includes(" " + n + " ")));
+/** The same purchase at the same shop: the same things and how many of each, or the same total for things of the same names. Another basket with one of them in it is another purchase. (Money sent: the same one and the same total.) */
+const alike = (a, b) => a.kind === "send" || b.kind === "send" ? a.kind === b.kind && same(a.what) === same(b.what) && !!a.total && !!b.total && a.total.amount === b.total.amount : basket(a) === basket(b) || (!!a.total && !!b.total && a.total.amount === b.total.amount && a.total.currency === b.total.currency && (!(a.items || []).length || !(b.items || []).length || sameThings(nameIn(a), nameIn(b))));
 const what = (x) => (x.kind === "book" ? "booking" : x.kind === "send" ? "transfer" : "order");
 const when = (at, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
 const refused = (error, more = {}) => ({ error, ...more });
@@ -92,7 +96,7 @@ const refused = (error, more = {}) => ({ error, ...more });
 export async function purchaseAnswer(env, bucket, uid, p, { perms, fetchFn = fetch, now = Date.now(), zone = "" } = {}) {
   const op = String((p && p.op) || "");
   if (op === "offers") return keepOffers(bucket, uid, p.options, { env, now });
-  if (op === "open") { const s = await readPurchases(bucket, uid), x = openAt(s, siteOf(p.site), now); return { ok: true, order: x ? forMate(x, now) : null }; }
+  if (op === "open") { const s = await readPurchases(bucket, uid), x = openAt(s, siteOf(p.site), now); return { ok: true, order: x ? forMate(x, now) : null, ...(!x && lastCancelled(s, siteOf(p.site), now) ? { cancelled: true } : {}) }; }
   if (op === "start") return startPurchase(env, bucket, uid, p, { perms, fetchFn, now, zone });
   if (op === "asked") { const r = await change(bucket, uid, p.id, (x) => (x.status === "ready" ? { ...x, asked: line(p.step, 500) } : null)); return r ? { ok: true } : refused("there is no such order"); }
   if (op === "place") return placePurchase(bucket, uid, p.id, { perms, fetchFn, now, kind: p.kind });
@@ -104,7 +108,17 @@ function openAt(s, site, now) {
   const mine = s.list.filter((x) => !site || sameShop(x.site, site)).slice().reverse();
   return mine.find((x) => x.status === "placing") || mine.find((x) => x.status === "ready" && now - x.at < READY_MS) || null;
 }
-const forMate = (x, now) => ({ id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.under ? { under: x.under } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
+const lastCancelled = (s, site, now) => { const x = s.list.filter((y) => !site || sameShop(y.site, site)).at(-1); return !!x && x.status === "cancelled" && now - (x.doneAt || 0) < YES_MS; };
+// THE PERSON'S YES ON THE ORDER'S CARD, given before their card is asked for (2026-12-28): written down here by their answer alone
+// (coder-routes.mjs answerCard), never for Mate's asking. It is for that total and those things, in that chat, for an hour, and for one
+// press of the last button.
+const sumOf = (x) => JSON.stringify([x.kind, x.total ? [x.total.amount, x.total.currency] : 0, (x.items || []).map((i) => [same(i.name), i.quantity || 1]), x.chat]);
+const yesOk = (x, now) => !!x.yes && x.yes.sum === sumOf(x) && now - x.yes.at < YES_MS;
+export async function yesPurchase(bucket, uid, id, total, now = Date.now()) {
+  const r = await change(bucket, uid, id, (x) => (x.status === "ready" && x.total && moneyText(x.total) === total ? { ...x, yes: { at: now, sum: sumOf(x), total } } : refused("the order changed since the card was shown")));
+  return !r ? refused("there is no such order") : r.error ? r : { ok: true };
+}
+const forMate = (x, now) => ({ ...(yesOk(x, now) ? { yes: true } : x.yes && x.total && x.yes.total !== moneyText(x.total) ? { before: x.yes.total } : {}), id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.under ? { under: x.under } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
 async function change(bucket, uid, id, fn) {
   if (!ID.test(String(id || ""))) return null;
   let out = null;
@@ -137,7 +151,7 @@ export async function startPurchase(env, bucket, uid, p, { perms, fetchFn = fetc
       x0.option = hit.id; x0.was = hit.price;
       const one = x0.items.find((i) => same(i.name) === same(hit.name)) || (x0.items.length === 1 ? x0.items[0] : x0.items.find((i) => same(i.name).includes(same(hit.name)) || same(hit.name).includes(same(i.name))));
       const price = one && one.price ? parseMoney(one.price, hit.price.currency) : null;
-      if (!price && priceMoved(hit.price, total)) return refused("the owner chose “" + hit.name + "” at " + moneyText(hit.price) + (hit.per ? " per " + hit.per : "") + ": give items with the price of one" + (hit.per ? " " + hit.per : "") + " as the page shows it now");
+      if (!price && priceMoved(hit.price, total)) return refused("the owner chose “" + hit.name + "” at " + moneyText(hit.price) + (hit.per ? " per " + hit.per : "") + ": give items with the price of one" + (hit.per ? " " + hit.per : "") + " as the page shows it now", { work: true });
       const nowAt = price || total;
       if (p.priceOk !== true && priceMoved(hit.price, nowAt)) return { price: { was: moneyText(hit.price), now: moneyText(nowAt), name: hit.name, ...(hit.per ? { per: hit.per } : {}) }, items: x0.items };
     }
@@ -156,7 +170,7 @@ export async function startPurchase(env, bucket, uid, p, { perms, fetchFn = fetc
     if (over) { out = refused(over + LIMIT_SAYS, { limit: true }); return undefined; }
     // (One order is ready at a shop at a time: the same checkout looked at again, with a new total or delivery, is the same order.)
     const old = here.filter((x) => x.status === "ready").at(-1);
-    const x = { id: old ? old.id : "b" + newOptionId().slice(1), ...x0, status: "ready", at: now };
+    const x = { id: old ? old.id : "b" + newOptionId().slice(1), ...x0, ...(old && old.yes && p.moved !== true && now - old.yes.at < YES_MS ? { yes: old.yes } : {}), status: "ready", at: now };
     out = { ok: true, order: forMate(x, now), ...(twice ? { twice } : {}) };
     const list = [...s.list.filter((y) => y.id !== x.id && !(y.status === "ready" && now - y.at > READY_MS)), x];
     return { ...s, ...(zoneOk(zone) && !s.limits.tz ? { limits: { ...s.limits, tz: zone } } : {}), list: list.length > PURCHASES_MAX ? list.filter((y, i) => y.status === "placing" || i >= list.length - PURCHASES_MAX) : list };
@@ -177,7 +191,7 @@ export async function placePurchase(bucket, uid, id, { perms, fetchFn = fetch, n
     if (s.list.some((y) => y.id !== id && y.status === "placing" && sameShop(y.site, x.site))) return refused("another order here may already have gone through: look first");
     const over = x.total ? overLimit(s, x.total, { now, rates, except: id }) : "";
     if (over) return refused(over + LIMIT_SAYS, { limit: true });
-    const { asked: _a, ...rest } = x;
+    const { asked: _a, yes: _y, ...rest } = x;
     return { ...rest, status: "placing", placedAt: now };
   });
   return !r ? refused("there is no such order") : r.error ? r : { ok: true, order: forMate(r, now) };
@@ -189,7 +203,7 @@ export async function donePurchase(bucket, uid, id, { paid, note = "", payWith =
   const r = await change(bucket, uid, id, (x) => {
     if (!["ready", "placing"].includes(x.status)) return x.status === (paid ? "paid" : "failed") ? x : refused("how this order went is already written down");
     if (x.status === "placing" && !looked && !byPerson) return refused("look first: open the shop's page (its confirmation, or its order history) in your browser, then say how it went");
-    const { asked: _a, ...rest } = x;
+    const { asked: _a, yes: _y, ...rest } = x;
     return { ...rest, status: paid ? "paid" : x.status === "ready" ? "cancelled" : "failed", placedAt: x.placedAt || now, doneAt: now, ...(line(note, 300) ? { note: line(note, 300) } : {}), ...(line(payWith, 80) ? { payWith: line(payWith, 80) } : {}) };
   });
   return !r ? refused("there is no such order") : r.error ? r : { ok: true, order: forMate(r, now) };
