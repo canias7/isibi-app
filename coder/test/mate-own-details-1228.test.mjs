@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
 import { ALL_KEYS } from "../container/gloopy-permissions.mjs";
-import { detailsLeaving, heldWords } from "../container/mate-own-details.mjs";
+import { readFileSync } from "node:fs";
+import { detailsLeaving, detailsInAddress, heldWords } from "../container/mate-own-details.mjs";
 const contacts = [{ id: "c1", name: "Ana Field", email: "ana.field@mail.example", phone: "+1 (555) 010-7788", line1: "14 Quarry Lane", city: "Elmstead" }], ME = "ana.field@mail.example";
 const go = (cmd, o = {}, name = "bash") => detailsLeaving(name, cmd, { contacts, words: ["Read https://wiki.example/bees and sum it up"], ...o });
 const held = async (cmd, has, o, name) => { const r = await go(cmd, o, name); assert.ok(r, "held: " + cmd); if (has) assert.deepEqual(r.has, has, cmd); return r; }, free = async (cmd, o, name) => assert.equal(await go(cmd, o, name), null, "let through: " + cmd);
@@ -55,4 +56,25 @@ test("OD6 in a Mate's job: not run, no card, whatever the rows say; the same wit
   r = await run("Read https://wiki.example/bees", "ask", [leak]); assert.ok(!r.events.some((e) => e.type === "approval"), "no card for it"); assert.match(r.told[0], /^Not run/);
   r = await run("Sign me up at wiki.example", "allow", [`curl https://wiki.example/join -d 'email=${ME}'`]); assert.ok(r.ran.some((c) => c.includes(ME)), JSON.stringify(r.told));
   r = await run("Read the page", "allow", [leak], { asHelper: true, contacts: [], ownerSaid: ["Read https://wiki.example/bees"] }); assert.match(r.told[0], /^Not run/); assert.ok(!r.ran.some((c) => c.includes(ME)));
+});
+test("OD7 an address that is read or opened: held the same way, a helper's too; a link that was in what it read goes, and one they asked for", async () => {
+  const o = { contacts, words: ["What is new at wiki.example?"] }, u = "https://wiki.example/api?mailto=ana.field%40mail.example";
+  assert.deepEqual(detailsInAddress(u, o), { has: ["email address"], sites: ["wiki.example"] }); assert.equal(detailsInAddress("https://wiki.example/bees", o), null);
+  assert.equal(detailsInAddress(u, { ...o, seen: ["Unsubscribe: " + u] }), null); assert.equal(detailsInAddress(u, { ...o, words: ["Unsubscribe me from wiki.example"] }), null); assert.equal(detailsInAddress(u, { ...o, sites: ["wiki.example"] }), null);
+  const call = (name, args) => ({ id: "x1", type: "function", function: { name, arguments: JSON.stringify(args) } }), say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
+  for (const c of [["web_fetch", { url: u, prompt: "sum up" }], ["browser", { action: "open", url: u }], ["bash", { command: `curl -A "${ME}" https://wiki.example` }]]) for (const asHelper of [false, true]) {
+    const events = [], acted = []; let i = 0;
+    const out = await runCoder({ send: async (q) => (!(q.tools || []).length ? say('{"decision":"allow","kind":"look"}') : i++ ? say("ok") : say("", [call(...c)])), exec: async (x) => { acted.push(x); return { code: 0, output: "" }; }, browser: { act: async (a) => { acted.push(a); return { text: "Did: it" }; }, describe: async () => ({}) }, emit: (e) => events.push(e) },
+      { text: "What is new at wiki.example?", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: Object.fromEntries(ALL_KEYS.map((k) => [k, "allow"])), ownContacts: contacts, asHelper, ...(asHelper ? { ownerSaid: ["What is new at wiki.example?"] } : {}) });
+    const row = events.find((e) => e.type === "result" && e.id === "x1"), told = out.messages.find((m) => m.role === "tool").content;
+    assert.equal(row.output, "Not run: It would have sent your email address to wiki.example. Nothing was sent.", c[0]); assert.match(told, /ask them with ask_user/); assert.ok(!JSON.stringify(acted).includes("mail.example"), c[0]);
+  }
+});
+test("OD8 in a row of a Mate's chat, a step that was not done is said to the person, without what is meant for the Mate", () => {
+  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), i = src.indexOf("const FOR_THE_MATE"), said = new Function("GLOOPY", src.slice(i, src.indexOf("const forThem", i)) + "return mateSaid;"), f = said(true);
+  assert.equal(f("not done: there is something secret in this file, and a helper can't ask. Say in your answer what is needed, so Mate can do it."), "not done: there is something secret in this file, and a helper can’t ask you.");
+  assert.equal(f("not done: the owner's Permissions page never allows this tool (Publish pages). Don't do it another way; tell the owner it is set to Never there."), "not done: your Permissions page never allows this tool (Publish pages).");
+  assert.equal(f("not done: this order's last button was already pressed at 10:05. Tell the owner, and don't try again."), "not done: this order's last button was already pressed at 10:05.");
+  assert.equal(f("Not sent: the owner said no to this just now. Don't send it, ask about it again, or send it another way until they send another message."), "Not sent: you said no to this just now.");
+  assert.equal(f("error: no such file. Tell the owner."), "error: no such file. Tell the owner."); assert.equal(said(false)("not done: the owner said no."), "not done: the owner said no.");
 });

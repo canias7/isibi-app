@@ -5324,6 +5324,18 @@
     if (r.status === 200 && r.data && r.data.reload && S.project && S.project.id === id) { stopPoll(); S.running = false; return reloadChat(id); }
   }
 
+  /**
+   * A STEP THAT WAS NOT DONE, in a Mate's chat, in words for the person (2026-12-28): what the app told the Mate to do next is left out, and
+   * "the owner" is "you". The Mate itself gets the whole text.
+   */
+  const FOR_THE_MATE = /^(?:Tell (?:them|the owner|Mate)|Say (?:in your|what|so|one|that)|Don['’]t |Do not |Never |Only if |Send it |Write the rest|Go on |Use |Look (?:it|at) |Copy |Give |Ask (?:them|the owner)|Your turn |Put |Open )/;
+  function mateSaid(text) {
+    const t = String(text || ''), m = /^(not (?:done|run|sent|written): )([\s\S]*)$/i.exec(t); if (!GLOOPY || !m) return t;
+    const all = m[2].split(/(?<=[.!?)])\s+(?=[A-Z“])/), k = all.findIndex((x, i) => i > 0 && FOR_THE_MATE.test(x));
+    const kept = (k < 0 ? all : all.slice(0, k)).join(' ').replace(/[;,]\s*(?:(?:and|so)\s+)?(?:tell (?:them|the owner)|say (?:that|what|so)|don['’]t )[^.]*(?=\.|$)/g, '').replace(/, and a helper can['’]t ask\b/g, ', and a helper can’t ask you');
+    return m[1] + kept.replace(/\bthe owner's\b/g, 'your').replace(/\b(?:they|the owner) (?:didn't|did not)\b/g, 'you didn’t').replace(/\bthe owner is\b/g, 'you are').replace(/\bthe owner was\b/g, 'you were').replace(/\bthe owner has\b/g, 'you have').replace(/\bthe owner\b/g, 'you').replace(/\btheir\b/g, 'your').trim();
+  }
+  const forThem = (e) => (GLOOPY && typeof e.output === 'string' && /^not (?:done|run|sent|written): /i.test(e.output) ? { ...e, output: mateSaid(e.output) } : e);
   // WHY A STEP WAS NOT RUN, in one line: its own reason, else the first line of what it reported ("Not run: you said no.").
   function notRunWhy(r, max = 200) {
     const t = typeof (r && r.notRun) === 'string' && r.notRun.trim() ? r.notRun : String((r && r.output) || '');
@@ -6475,7 +6487,7 @@
     S.permInline = [];
     const out = [];
     const results = {};
-    for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = e;
+    for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = forThem(e);
     { const w = wfLatest(), taken = new Set(); S.wfFor = {}; S.wfViews = w.view;
       S.events.forEach((x, i) => { if (x && x.type === 'bash' && x.tool === 'workflow' && x.id) for (const [id, k] of w.first) if (k > i && !taken.has(id)) { taken.add(id); S.wfFor[x.id] = id; break; } }); }
     const wfLinked = new Set(Object.values(S.wfFor));
@@ -7237,7 +7249,7 @@
     // walked back past the turn before and showed its files again. A turn starts after your message or the last answer.)
     while (from > 0 && events[from - 1].type !== 'user' && events[from - 1].type !== 'done' && !(GLOOPY && turnStopped(events[from - 1]))) from--;
     const results = {};
-    for (const e of events) if (e && e.type === 'result' && e.id) results[e.id] = e;
+    for (const e of events) if (e && e.type === 'result' && e.id) results[e.id] = forThem(e);
     const map = new Map(), n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
     const add = (path, kind, a, d, lines) => {
       if (typeof path !== 'string' || !path.trim()) return;
@@ -8006,7 +8018,7 @@
   // computer as Gloopy's are (and Gloopy is told at its next message).
   function webTermHTML(w) {
     const results = {};
-    for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = e;
+    for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = forThem(e);
     const its = S.events.filter((e) => e.type === 'bash' && (!e.tool || e.tool === 'bash') && typeof e.command === 'string').slice(-30);
     const line = (who, cmd, r) => '<div class="cd-term-cmd"><span class="cd-term-who">' + who + '</span><span class="cd-term-p">$</span> ' + esc(cmd) + '</div>' +
       (r ? '<pre class="cd-term-out' + (Number(r.code) && Number(r.code) !== 0 ? ' is-bad' : '') + '">' + esc(String(r.output || '').slice(-4000)) + (r.timedOut ? '\n[stopped after a minute]' : '') + '</pre>' : '<pre class="cd-term-out is-run">…</pre>');
@@ -18745,7 +18757,7 @@
   /** What Coder changed in this chat, file by file, from its steps (for a folder without git, or "this chat only"). */
   function chatChanges(events) {
     const results = {}, map = new Map();
-    for (const e of events || []) if (e && e.type === 'result' && e.id) results[e.id] = e;
+    for (const e of events || []) if (e && e.type === 'result' && e.id) results[e.id] = forThem(e);
     for (const e of events || []) {
       const r = e && e.type === 'bash' ? results[e.id] : null, c = r && r.change;
       if (!r || r.outside || !(e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') || !c || !(c.kind === 'create' || c.kind === 'update')) continue;

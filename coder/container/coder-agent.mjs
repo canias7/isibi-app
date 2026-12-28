@@ -79,7 +79,7 @@ import { askedCall, untilBackground, serverOf, cardAnswer, cardEnding, elicitHoo
 import { HOOK_EVENTS, STOP_BLOCK_CAP, ENV_FILE_EVENTS, GATING_EVENTS, AGENT_HOOK_TURNS, HOOK_JUDGE, HOOK_JUDGE_AGENT, hooksFor, hookInput, hookResult, hookResultSafe, persistHookText, hooksOutcome, ccTool, hookToolInput, toolInputFromHook, givenPathKept, hookAnswers, answeredText, hookName, hookNoteText, hookPrompt, parseHookVerdict, httpUrlAllowed, asyncHookTexts, watchedNames, stopFailureKind, hookShell, splitHookOut, asBashInput, withoutGrant, ruleEntry, entryRule, runMcpToolHook } from "./coder-hooks.mjs";
 /** A word for the shell, in single quotes. */
 import { capHit } from "./coder-scrub.mjs";
-import { detailsLeaving, heldWords } from "./mate-own-details.mjs";
+import { detailsLeaving, detailsInAddress, heldWords, heldLine } from "./mate-own-details.mjs";
 import { looked as secretsOf, ownDetails, filesInInput, filesInBody, leavingCard, LEAVE_WHY } from "./mate-leaving.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
 // (A hook's rewrites of a call's input and output, checked as Claude Code checks them: coder-hookcheck.mjs. 2026-11-14.)
@@ -3665,10 +3665,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   };
   /** THE PERSON'S CONTACT DETAILS IN A COMMAND'S REQUEST (2026-12-28, mate-own-details.mjs): what the Mate is told when nobody asked for them to go there, or "". */
   const ownHeld = async (x, cwd = "") => {
-    if (!offered || !x || !["bash", "powershell", "monitor"].includes(x.name) || !x.args || typeof x.args.command !== "string") return "";
+    if (!offered || !x || !x.args) return null;
+    const url = x.name === "web_fetch" ? x.args.url : x.name === "browser" && x.args.action === "open" ? x.args.url : null, shell = ["bash", "powershell", "monitor"].includes(x.name) && typeof x.args.command === "string";
+    if (typeof url !== "string" && !shell) return null;
+    const o = { contacts: ownContacts.length ? ownContacts : contacts, mark: emailMark, words: ownerWords(checkConvo || convo, 40), sites: savedLogins.map((l) => l && l.site).filter(Boolean) };
     const read = (p) => { try { const at = isAbsolute(p) ? p : joinPath(cwd || ruleCwd() || deps.root || "", p), st = statSync(at); return st.isFile() && st.size <= 20_000_000 ? readFileSync(at) : null; } catch { return null; } };
-    const h = await detailsLeaving(x.name, x.args.command, { contacts: ownContacts.length ? ownContacts : contacts, mark: emailMark, words: ownerWords(checkConvo || convo, 40), sites: savedLogins.map((l) => l && l.site).filter(Boolean), read });
-    return h ? heldWords(h) : "";
+    const h = shell ? await detailsLeaving(x.name, x.args.command, { ...o, read }) : detailsInAddress(url, { ...o, seen: readTexts() });
+    return h ? { mate: heldWords(h), line: heldLine(h) } : null;
   };
   /** What this Mate watches, asked of the app just before the card about removing one: its name is on the card, and an id that isn't there asks nothing. */
   let watchesNow = null;
@@ -8759,6 +8762,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // A PAGE FETCH allowed by a rule or as one of the pre-approved sites, or, where the checker judges it, once it has.
       if (x.name === "web_fetch") {
         if (typeof args.path !== "string" && typeof args.file_path === "string") args.path = args.file_path;
+        if (await ownHeld(x)) return;
         if (emailMark && await emailRefused("WebFetch", args, emailMark)) return;
         // (Refused (None) or asked about (Limited, a site not on its list) by the chat's environment: never fetched early.)
         if (webRefusal("web_fetch", args) || envFetchAsk(args, ownRules)) return;
@@ -8946,7 +8950,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (k.out) { const m = "not written: it has a card number, a bank account number, a security code or a PIN in it, and those are never kept in memory. Write the rest without it, and tell the owner that part isn't remembered."; emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: "Write in its notes" }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
       }
       // (THEIR EMAIL, PHONE OR HOME ADDRESS IN WHAT A COMMAND SENDS, when nobody asked for it: held back before any card, whatever the rows say. 2026-12-28, mate-own-details.mjs.)
-      if (offered && !ahead.has(c.id)) { const m = await ownHeld(c); if (m) { emit({ type: "bash", id: c.id, ...(c.name === "bash" ? {} : { tool: c.name }), command: scrub(String(c.args.command)).slice(0, 2000), ...(c.args.description ? { desc: scrub(String(c.args.description)).slice(0, 200) } : {}) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; } }
+      if (offered && !ahead.has(c.id)) { const m = await ownHeld(c); if (m) { emit({ type: "bash", id: c.id, ...(c.name === "bash" ? {} : { tool: c.name }), ...(c.args.url ? { verb: c.name === "browser" ? "Opened" : "Fetched" } : {}), command: scrub(String(c.args.command || c.args.url)).slice(0, 2000), ...(c.args.description ? { desc: scrub(String(c.args.description)).slice(0, 200) } : {}) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m.line }); reply(m.mate); continue; } }
       let its = !offered || ahead.has(c.id) ? null : (localGloopy ? await hereTimes(c) : null) || rowOf(c), byRow = its ? rowMode(its, c) : null;
       // (WHAT ASKS EVEN ON ALWAYS ALLOW, 2026-12-27, mate-sure.mjs: the OK is for this very call, once; it covers what its rows ask too.)
       watchesNow = offered && c.name === "watch" && c.args && c.args.action === "remove" && !ahead.has(c.id) && !c.rerun ? await watchesOf() : null;
@@ -9546,7 +9550,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // THE ACCOUNT'S EMAIL AS A CLIENT'S IDENTITY: refused, without asking, in every mode (coder-privacy.mjs, Claude Code
         // 2.1.325), in Claude Code's words for the tool (accountEmailRefused); a monitor's own input is what is read, as Claude
         // Code reads it, and the scripts the command names, from the folder it runs in.
-        { const kept = await ownHeld(c, where0); if (kept) { refuse(kept); continue; } }
+        { const kept = await ownHeld(c, where0); if (kept) { emit({ type: "result", id: c.id, code: -1, ran: false, output: kept.line }); reply(kept.mate); continue; } }
         if (emailMark && await emailRefused(c.monitor ? "Monitor" : c.ps ? "PowerShell" : "Bash", c.monitor ? c.monitorArgs : c.args, emailMark, { cwd: where0 || deps.root || "" })) { refuse(accountEmailRefused(c.monitor ? "Monitor" : c.ps ? "PowerShell" : "Bash")); continue; }
         // ASKED FIRST IN EVERY MODE: a command over 10,000 characters, one that writes a protected file (by its name or through
         // a link), or one that writes through a link out of the project.

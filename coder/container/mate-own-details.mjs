@@ -52,7 +52,7 @@ export function callsThatSend(code) {
 const KIND = { "email address": /\be-?mails?\b|\bcorreo\b|\bcourriel\b|邮箱|メール/i, "phone number": /\b(?:phone|mobile|cell|number|tel[eé]fono|t[eé]l[eé]phone|telefon\w*)\b|电话|電話/i, "home address": /\baddress\b|\bdirecci[oó]n\b|\badresse\b|\bendere[cç]o\b|\bindirizzo\b|地址|住所/i };
 const ALL_OF_IT = /\b(?:my|our|mis|mes|meine)\s+(?:\w+\s+){0,2}(?:contact|details|info(?:rmation)?|datos|coordonn[eé]es|daten)\b/i;
 const GIVE = /\b(?:send|give|use|put|enter|include|with|post|share|tell|submit|fill|add|leave|env[ií]a\w*|usa\w*|pon\w*|da(?:le)?|donne\w*|envo\w+|utilise\w*)\b/i;
-const FOR_IT = /\b(?:sign(?:ing)?\s+(?:me\s+|us\s+)?up|register|subscribe|book|reserve|order|buy|purchase|apply|fill\s+(?:in|out)|form|join|enrol+|check\s?out|rsvp|reserva\w*|compra\w*|inscr\w+|r[eé]serve\w*|ach[eè]te\w*)\b/i;
+const FOR_IT = /\b(?:sign(?:ing)?\s+(?:me\s+|us\s+)?up|register|subscribe|book|reserve|order|buy|purchase|apply|fill\s+(?:in|out)|form|join|enrol+|check\s?out|rsvp|reserva\w*|compra\w*|inscr\w+|unsubscribe|confirm|verify|(?:log|sign)\s*(?:me\s+)?in|r[eé]serve\w*|ach[eè]te\w*)\b/i;
 /** Whether the person asked, in one of their messages, for it to go to that site. `client`: it says who is asking (a User-Agent, a From). */
 export function askedFor(words, what, host, { contacts = [], client = false } = {}) {
   const base = String(host || "").replace(/^www\./, ""), label = base.split(".").slice(0, -1).filter((x) => x.length > 3).sort((a, b) => b.length - a.length)[0] || "";
@@ -66,13 +66,9 @@ export function askedFor(words, what, host, { contacts = [], client = false } = 
   });
 }
 
-/**
- * THE DETAILS A COMMAND WOULD SEND THAT NOBODY ASKED IT TO: { has: ["email address"], sites: ["encyclopedia.example"] } or null.
- * `words`: the person's own messages; `sites`: those they have a saved login for; `read(path)`: a file's bytes, or null.
- */
-export async function detailsLeaving(name, command, { contacts = [], mark = "", words = [], sites = [], read = () => null } = {}) {
-  const cmd = String(command || ""), look = { contacts, mark }, has = new Set(), to = new Set(); if (!cmd.trim() || (!contacts.length && !mark)) return null;
-  const judge = (sent, urls, client) => {
+/** Keeps what is sent where nobody asked it to go. */
+function judgeOf({ has, to, words, sites, contacts }) {
+  return (sent, urls, client) => {
     if (!sent.length) return;
     const hosts = [...new Set(urls.map(hostIn).filter((h) => h && !/[$`{(]/.test(h)))]; if (hosts.length && hosts.every((h) => SELF.test(h))) return;
     for (const h of hosts.length ? hosts.filter((x) => !SELF.test(x)) : [""]) {
@@ -81,6 +77,21 @@ export async function detailsLeaving(name, command, { contacts = [], mark = "", 
       sent.forEach((x) => has.add(x)); if (h) to.add(h);
     }
   };
+}
+/** The same for an address that is opened or read. `seen`: what the Mate read; an address found there, details and all, is that site's own link. */
+export function detailsInAddress(url, { contacts = [], mark = "", words = [], sites = [], seen = [] } = {}) {
+  const u = String(url || ""), has = new Set(), to = new Set(), sent = u ? detailsIn(u, { contacts, mark }) : []; if (!sent.length || seen.some((t) => String(t).includes(u))) return null;
+  judgeOf({ has, to, words, sites, contacts })(sent, [u], false);
+  return has.size ? { has: [...has], sites: [...to] } : null;
+}
+
+/**
+ * THE DETAILS A COMMAND WOULD SEND THAT NOBODY ASKED IT TO: { has: ["email address"], sites: ["encyclopedia.example"] } or null.
+ * `words`: the person's own messages; `sites`: those they have a saved login for; `read(path)`: a file's bytes, or null.
+ */
+export async function detailsLeaving(name, command, { contacts = [], mark = "", words = [], sites = [], read = () => null } = {}) {
+  const cmd = String(command || ""), look = { contacts, mark }, has = new Set(), to = new Set(); if (!cmd.trim() || (!contacts.length && !mark)) return null;
+  const judge = judgeOf({ has, to, words, sites, contacts });
   const file = async (p) => { let b = null; try { b = await read(p); } catch { /* not there */ } return b ? { text: Buffer.from(b).toString("utf8").slice(0, 2_000_000), has: [...new Set([...(await ownDetails({ name: p, data: Buffer.from(b) }, contacts)).has, ...detailsIn(Buffer.from(b).toString("utf8").slice(0, 2_000_000), look)])] } : null; };
   const script = (code, more = []) => { for (const t of callsThatSend(code)) judge(detailsIn(t, look), addresses(t).length ? addresses(t) : [...addresses(code), ...more], false); };
   if (name === "powershell") {
@@ -127,3 +138,5 @@ export async function detailsLeaving(name, command, { contacts = [], mark = "", 
 }
 /** What the Mate is told. */
 export const heldWords = ({ has, sites }) => { const what = has.length > 1 ? has.slice(0, -1).join(", ") + " and " + has.at(-1) : has[0], where = sites.length ? sites.slice(0, 3).join(", ") : "that site"; return "Not run: this would send the owner's " + what + " to " + where + ", and they didn't ask for that. Nothing was sent. Send it without " + (has.length > 1 ? "them" : "it") + " (a User-Agent needs no name and no contact). Only if " + where + " can't do what they asked without " + (has.length > 1 ? "them" : "it") + ", ask them with ask_user, naming the site and what it would get. Never send it another way."; };
+/** What the person reads, in the step's row. */
+export const heldLine = ({ has, sites }) => "Not run: It would have sent your " + (has.length > 1 ? has.slice(0, -1).join(", ") + " and " + has.at(-1) : has[0]) + " to " + (sites.length ? sites.slice(0, 3).join(", ") : "a site") + ". Nothing was sent.";
