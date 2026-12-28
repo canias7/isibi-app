@@ -1009,10 +1009,12 @@ export async function serve(dir) {
     const attrs = [c.getAttribute("name"), c.id, c.getAttribute("data-fieldtype"), c.getAttribute("data-elements-stable-field-name")].join(" ").toLowerCase();
     const words = [c.getAttribute("aria-label"), c.getAttribute("placeholder"), labels].join(" ").toLowerCase();
     const all = attrs + " " + words;
+    // (A list or box that is only called "Month" or "Year", in the form that has the card number: the card's own expiry, on many shops. 2026-12-28.)
+    const byCard = (re) => !!c.form && !/birth|\bdob\b|born|issue|start|from/.test(all) && (re.test(words) || re.test(attrs)) && !!c.form.querySelector('input[autocomplete~="cc-number" i], input[name*="cardnumber" i], input[name*="card-number" i], input[name*="card_number" i], input[name*="ccnumber" i], input[id*="cardnumber" i], input[id*="card-number" i], input[id*="card_number" i]');
     const card = !field ? ""
       : ac.includes("cc-csc") || /cvc|cvv|\bcsc\b|securitycode|security_code|security-code|verification_value|encryptedsecuritycode/.test(attrs) || /\bcvc\b|\bcvv\b|\bcsc\b|card.?security|card.?verification/.test(words) ? "cvc"
-      : ac.includes("cc-exp-month") || /exp\w*.?month|month.?exp/.test(all) ? "month"
-      : ac.includes("cc-exp-year") || /exp\w*.?year|year.?exp/.test(all) ? "year"
+      : ac.includes("cc-exp-month") || /exp\w*.?month|month.?exp/.test(all) || byCard(/(?:^|[\s_-])(?:month|mm)(?:$|[\s_-])/) && !/yy|year/.test(all) ? "month"
+      : ac.includes("cc-exp-year") || /exp\w*.?year|year.?exp/.test(all) || byCard(/(?:^|[\s_-])(?:year|yy|yyyy)(?:$|[\s_-])/) && !/mm|month/.test(all) ? "year"
       : ac.includes("cc-exp") || /exp-?date|expiry|expiration|encryptedexpiry/.test(attrs) || /expir|mm\s*\/\s*yy/.test(words) ? "exp"
       : ac.includes("cc-name") || /cardholder|card.?holder|name.?on.?card|nameoncard/.test(all) ? "name"
       : ac.includes("cc-number") || /cardnumber|card.?number|ccnumber|cc-number|creditcard|encryptedcardnumber/.test(attrs) || /card number|credit or debit card|\b\d{4} \d{4} \d{4} \d{4}\b/.test(words) ? "number"
@@ -1582,7 +1584,9 @@ export async function serve(dir) {
     if (refs.name && c.name) await put(refs.name, String(c.name).slice(0, 100), "", false);
     if (refs.postal && c.postal) await put(refs.postal, String(c.postal).slice(0, 12), "", false);
     await settle();
-    return { ok: true, url: page.url(), title: await titleOf(page), filled: Object.keys(refs) };
+    // (A name or a postal code that the card doesn't have: that box is still empty, and Mate hears so. 2026-12-28.)
+    const empty = ["name", "postal"].filter((k) => refs[k] && !c[k]);
+    return { ok: true, url: page.url(), title: await titleOf(page), filled: Object.keys(refs).filter((k) => !empty.includes(k)), ...(empty.length ? { empty } : {}) };
   };
   // THE LIVE VIEW'S FRAMES (the owner, 2026-11-10: "all of it"; both apps stream the screen): while someone watches,
   // Chromium sends a frame each time the page changes (its screencast), at most one every CAST_GAP_MS (the next comes
