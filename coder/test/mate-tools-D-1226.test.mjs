@@ -136,6 +136,8 @@ test("D10 effort in capitals, and a routine at 9:00 on “Monday”, are taken a
   const e = mateEffort({ mode: "auto" }); assert.match(e.set(" High "), /^ok: high/); assert.equal(e.level(), "high"); assert.match(e.set("max"), /^error/); assert.match(e.set(null), /^error/);
   const s = () => socialTools({ self: { routine: { no: [] } }, zone: "America/New_York" }), a = { name: "Sales", task: "Sum up the sales.", every: "week", time: "9:00", days: ["Monday"] };
   const got = s().run("suggest_routine", a); assert.ok(!got.bad, got.text); assert.equal(got.events[0].when, "every Monday at 09:00 (America/New_York)"); assert.match(s().run("suggest_routine", { ...a, days: ["someday"] }).text, /not a day/); assert.match(s().run("suggest_routine", { ...a, time: "25:00" }).text, /HH:MM/);
+  // (A person who lives by another zone than their device's: the card and the schedule are in it.)
+  const lis = s().run("suggest_routine", { ...a, time_zone: "Europe/Lisbon" }); assert.ok(!lis.bad, lis.text); assert.equal(lis.events[0].when, "every Monday at 09:00 (Europe/Lisbon)"); assert.match(s().run("suggest_routine", { ...a, time_zone: "New York" }).text, /time_zone is a name like/);
 });
 
 test("D11 in a group, work handed to a Mate is not lost when the owner writes to that Mate, or another hands it more, before its turn", () => {

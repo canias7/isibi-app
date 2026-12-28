@@ -6,7 +6,7 @@
 //   suggest_routine   a card that offers to do something again by itself, which the person adds or dismisses
 //   could_not_do      only in a repeating task's run: a site blocked it or signed it out, so the task was not done. It ends the turn
 //   react             an emoji on the person's last message, or some words of theirs quoted above the answer
-import { cleanSchedule, whenWords, daysOf, tooLong, inTheirWords } from "./gloopy-schedule.mjs";
+import { cleanSchedule, okZone, whenWords, daysOf, tooLong, inTheirWords } from "./gloopy-schedule.mjs";
 import { HANDS_MAX, TURNS_MAX, TEXT_MAX, oneLine, oneEmoji, sameIdea, looksSecret, siteName } from "./mate-core.mjs";
 
 const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
@@ -21,6 +21,7 @@ export const ROUTINE_TOOL = Object.freeze(fn("suggest_routine", "Offer to do som
   time: { type: "string", description: "HH:MM, in the owner's time zone" },
   days: { type: "array", items: { type: "string", enum: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, description: "every week: which days" },
   day: { type: "number", description: "every month: the day, 1 to 28" },
+  time_zone: { type: "string", description: "the owner's time zone, like Europe/Lisbon, when they said they live by another than their device's (leave it out otherwise)" },
 }, ["name", "task", "every", "time"]));
 export const REACT_TOOL = Object.freeze(fn("react", "Like texting: put one emoji on the owner's last message, or quote some words of an earlier message of theirs above your next answer, when it is not clear which one you answer. Now and then, when a person would; a reaction can stand in for “ok” or “thanks”, but still answer what needs an answer.", {
   emoji: { type: "string", description: "One emoji, e.g. 👍" },
@@ -65,8 +66,9 @@ export function socialTools({ self = {}, zone = "", said = [], now = () => Date.
       if (rt.off) return no("the owner's Permissions page never allows repeating schedules: don't offer one");
       if (rt.open || routine) return no("a suggestion is open already: only one at a time");
       if (tooLong(a.task)) return no(tooLong(a.task));
+      if (a.time_zone && !okZone(String(a.time_zone))) return no("time_zone is a name like Europe/Lisbon or America/New_York");
       let days = []; try { if (a.every === "week") days = daysOf(a.days); } catch (e) { return no(e.message); }
-      const s = cleanSchedule({ name: a.name, task: inTheirWords(a.task), tz: zone || "UTC", every: a.every, time: String(a.time ?? "").trim().replace(/^\d:/, "0$&"), ...(a.every === "week" ? { days } : {}), ...(a.every === "month" ? { day: a.day } : {}) }, now());
+      const s = cleanSchedule({ name: a.name, task: inTheirWords(a.task), tz: (a.time_zone && String(a.time_zone)) || zone || "UTC", every: a.every, time: String(a.time ?? "").trim().replace(/^\d:/, "0$&"), ...(a.every === "week" ? { days } : {}), ...(a.every === "month" ? { day: a.day } : {}) }, now());
       if (!s) return no("give name, task, every (day, weekday, week with days, month with day) and time (HH:MM)");
       if ((Array.isArray(rt.no) ? rt.no : []).some((x) => sameIdea(x, s.name + " " + s.task) || sameIdea(x, s.name))) return no("the owner dismissed that idea before: don't offer it again, and don't mention it");
       if (looksSecret(s.task)) return no("leave passwords, keys and card numbers out of it");
