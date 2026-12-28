@@ -79,6 +79,7 @@ import { askedCall, untilBackground, serverOf, cardAnswer, cardEnding, elicitHoo
 import { HOOK_EVENTS, STOP_BLOCK_CAP, ENV_FILE_EVENTS, GATING_EVENTS, AGENT_HOOK_TURNS, HOOK_JUDGE, HOOK_JUDGE_AGENT, hooksFor, hookInput, hookResult, hookResultSafe, persistHookText, hooksOutcome, ccTool, hookToolInput, toolInputFromHook, givenPathKept, hookAnswers, answeredText, hookName, hookNoteText, hookPrompt, parseHookVerdict, httpUrlAllowed, asyncHookTexts, watchedNames, stopFailureKind, hookShell, splitHookOut, asBashInput, withoutGrant, ruleEntry, entryRule, runMcpToolHook } from "./coder-hooks.mjs";
 /** A word for the shell, in single quotes. */
 import { capHit } from "./coder-scrub.mjs";
+import { detailsLeaving, heldWords } from "./mate-own-details.mjs";
 import { looked as secretsOf, ownDetails, filesInInput, filesInBody, leavingCard, LEAVE_WHY } from "./mate-leaving.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
 // (A hook's rewrites of a call's input and output, checked as Claude Code checks them: coder-hookcheck.mjs. 2026-11-14.)
@@ -86,9 +87,9 @@ import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs"
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
-import { posix as pathPosix, win32 as pathWin } from "node:path";
+import { isAbsolute, join as joinPath, posix as pathPosix, win32 as pathWin } from "node:path";
 import { samePageOnce } from "./gloopy-check.mjs";
-import { statSync } from "node:fs";
+import { statSync, readFileSync } from "node:fs";
 import { stat, readFile } from "node:fs/promises";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
@@ -3661,6 +3662,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       text = n === "write" ? String(a.content ?? "") : a.old_string && text.includes(String(a.old_string)) ? text.split(String(a.old_string)).join(String(a.new_string ?? "")) : text + "\n" + String(a.new_string ?? "");
     }
     return text;
+  };
+  /** THE PERSON'S CONTACT DETAILS IN A COMMAND'S REQUEST (2026-12-28, mate-own-details.mjs): what the Mate is told when nobody asked for them to go there, or "". */
+  const ownHeld = async (x, cwd = "") => {
+    if (!offered || !x || !["bash", "powershell", "monitor"].includes(x.name) || !x.args || typeof x.args.command !== "string") return "";
+    const read = (p) => { try { const at = isAbsolute(p) ? p : joinPath(cwd || ruleCwd() || deps.root || "", p), st = statSync(at); return st.isFile() && st.size <= 20_000_000 ? readFileSync(at) : null; } catch { return null; } };
+    const h = await detailsLeaving(x.name, x.args.command, { contacts: ownContacts.length ? ownContacts : contacts, mark: emailMark, words: ownerWords(checkConvo || convo, 40), sites: savedLogins.map((l) => l && l.site).filter(Boolean), read });
+    return h ? heldWords(h) : "";
   };
   /** What this Mate watches, asked of the app just before the card about removing one: its name is on the card, and an id that isn't there asks nothing. */
   let watchesNow = null;
@@ -8723,7 +8731,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // cloud sessions: "read-only and sandboxed shell commands wait for that review and are blocked if it flags them"),
       // unless the owner's allow rules cover it (or a hook allowed it: its turn asks no checker then, outside Plan).
       if (x.name === "bash") {
-        if (!runsAhead(x, true, hooked) || (emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: here || deps.root || "" }))) return;
+        if (!runsAhead(x, true, hooked) || (await ownHeld(x, here)) || (emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: here || deps.root || "" }))) return;
         const command = x.args.command;
         const ctxB = { gitAlias, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), isDir: (q) => isFolder(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) };
         if (!checker || mode0 !== "auto" || hookAllow || autoRulesCover(command, ctxB)) { early.start(x.id, "bash\n" + command, () => startAhead(x)); return; }
@@ -8864,7 +8872,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // (The run starts in the order asked, this one first, and only while the job has time left and was not stopped: the
       // time limit is checked before each command starts.)
       // (Not one the account's email check refuses, its scripts read now: coder-privacy.mjs.)
-      const okAhead = async (x) => toolMode(x) === "allow" && runsAhead(x) && !(emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: (typeof deps.here === "function" ? String(deps.here() || "") : "") || deps.root || "" }));
+      const okAhead = async (x) => toolMode(x) === "allow" && runsAhead(x) && !(await ownHeld(x)) && !(emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: (typeof deps.here === "function" ? String(deps.here() || "") : "") || deps.root || "" }));
       // (Gloopy's run-ahead; Coder's calls go in Claude Code's groups, below.)
       if (offered && !localGloopy && !ahead.has((calls[i] || {}).id) && i + 1 < calls.length && await okAhead(calls[i]) && await okAhead(calls[i + 1]) && now() - started <= maxMs && !(await stopped())) {
         for (let j = i; j < calls.length && await okAhead(calls[j]); j++) ahead.set(calls[j].id, startAhead(calls[j]));
@@ -8937,6 +8945,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const k = keptNotes(c.args.content ?? c.args.new_string ?? c.args.contents ?? "", c.args.old_string || "");
         if (k.out) { const m = "not written: it has a card number, a bank account number, a security code or a PIN in it, and those are never kept in memory. Write the rest without it, and tell the owner that part isn't remembered."; emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: "Write in its notes" }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
       }
+      // (THEIR EMAIL, PHONE OR HOME ADDRESS IN WHAT A COMMAND SENDS, when nobody asked for it: held back before any card, whatever the rows say. 2026-12-28, mate-own-details.mjs.)
+      if (offered && !ahead.has(c.id)) { const m = await ownHeld(c); if (m) { emit({ type: "bash", id: c.id, ...(c.name === "bash" ? {} : { tool: c.name }), command: scrub(String(c.args.command)).slice(0, 2000), ...(c.args.description ? { desc: scrub(String(c.args.description)).slice(0, 200) } : {}) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; } }
       let its = !offered || ahead.has(c.id) ? null : (localGloopy ? await hereTimes(c) : null) || rowOf(c), byRow = its ? rowMode(its, c) : null;
       // (WHAT ASKS EVEN ON ALWAYS ALLOW, 2026-12-27, mate-sure.mjs: the OK is for this very call, once; it covers what its rows ask too.)
       watchesNow = offered && c.name === "watch" && c.args && c.args.action === "remove" && !ahead.has(c.id) && !c.rerun ? await watchesOf() : null;
@@ -9536,6 +9546,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // THE ACCOUNT'S EMAIL AS A CLIENT'S IDENTITY: refused, without asking, in every mode (coder-privacy.mjs, Claude Code
         // 2.1.325), in Claude Code's words for the tool (accountEmailRefused); a monitor's own input is what is read, as Claude
         // Code reads it, and the scripts the command names, from the folder it runs in.
+        { const kept = await ownHeld(c, where0); if (kept) { refuse(kept); continue; } }
         if (emailMark && await emailRefused(c.monitor ? "Monitor" : c.ps ? "PowerShell" : "Bash", c.monitor ? c.monitorArgs : c.args, emailMark, { cwd: where0 || deps.root || "" })) { refuse(accountEmailRefused(c.monitor ? "Monitor" : c.ps ? "PowerShell" : "Bash")); continue; }
         // ASKED FIRST IN EVERY MODE: a command over 10,000 characters, one that writes a protected file (by its name or through
         // a link), or one that writes through a link out of the project.
@@ -11216,7 +11227,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const hemit = (e) => { if (e && (e.type === "bash" || e.type === "result")) emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + t.name + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + t.name + "” · " + e.label } : {}) }); else if (e && e.type === "note" && e.stopped) emit(e); else if (e && e.type === "paused") emit({ ...e, why: "Its helper “" + t.name + "”: " + String(e.why || "") }); };
           const lane = lanes ? lanes.lane((k % HELPERS_MAX) + 1) : null;
           // (A helper's web searches count in its chat's budget, as Claude Code's subagents' count in their session's.)
-          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane, pagePics } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(own ? { ownEffort: own.auto ? {} : ownEffort } : {}), ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), memoryFiles, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), skillsRoot: skRoot, maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
+          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane, pagePics } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(own ? { ownEffort: own.auto ? {} : ownEffort } : {}), ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, emailMark, ownContacts: ownContacts.length ? ownContacts : contacts, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), memoryFiles, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), skillsRoot: skRoot, maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
             .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }));
         }));
         for (const r of runs) for (const u of r.usage || []) usage.push(u);

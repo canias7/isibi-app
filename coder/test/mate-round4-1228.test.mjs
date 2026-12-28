@@ -158,3 +158,5 @@ test("a cookie notice is never shown as a sign-up", async () => {
 });
 
 test("the owner's details stay out of requests sent with commands, and a refusal is not worked around", async () => { const { GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs"); assert.match(GLOOPY_SYSTEM, /never put the owner's name, email or other details \(a User-Agent's contact, say\)/); assert.match(GLOOPY_SYSTEM, /don't fetch the same page another way with commands/); });
+
+test("steps the person stopped are not counted as failed above their list", async () => { const { readFileSync } = await import("node:fs"); assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /failed: stateOf\(e, i\) === 'bad' && !\(GLOOPY && \/\\\(stopped by the owner while it ran\\\)\$\/\.test/); });

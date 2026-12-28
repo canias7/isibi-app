@@ -6611,7 +6611,7 @@
         // The line names each kind of step and what failed, as the reference app's does (groupWords).
         // A sign-in Gloopy did with a saved login, with no card (2026-11-09), is said so, not "asked you to sign in"; a saved card
         // that filled itself in, or Gloopy saying how an order went, is not "asked you for a card" (live test, 2026-11-13).
-        const words = groupWords(group.map(([e, i]) => ({ tool: kindOf(e), failed: stateOf(e, i) === 'bad', file: stepFile(e), n: sentN(e, results[e.id]) })));
+        const words = groupWords(group.map(([e, i]) => ({ tool: kindOf(e), failed: stateOf(e, i) === 'bad' && !(GLOOPY && /\(stopped by the owner while it ran\)$/.test(String((results[e.id] || {}).output || ''))), file: stepFile(e), n: sentN(e, results[e.id]) })));
         out.push('<div class="cd-group' + (shut ? ' is-shut' : '') + '">' +
           '<button type="button" class="cd-group-head" data-group="' + esc(gk) + '">' + esc(words.line) + ' <span class="cd-caret">' + (shut ? '▸' : '▾') + '</span>' + (words.failed ? '<span class="cd-bad">' + esc(words.failed) + '</span>' : '') + '</button>' +
           (shut ? '' : '<div class="cd-group-box">' + group.map(([e, i]) => cmdHTML(e, results[e.id], stateOf(e, i), String(e.id || i))).join('') + '</div>') +
