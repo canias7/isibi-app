@@ -1128,7 +1128,7 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   const { GLOOPY_SYSTEM: SYS, SCHEDULE_TOOL } = await import("../container/gloopy-agent.mjs");
   const mine = [{ id: "sabc123", name: "Morning news", when: "every weekday at 08:00 (Europe/Lisbon)", nextLocal: "Tue 10 Nov, 08:00", task: "Send me the news" }];
   const events = [];
-  const PRICE = "Open runway-shoes.example and read the price of the Strider Red. Under €70: notify the owner. Otherwise set the next wake-up in 3 hours.";
+  const PRICE = "Open runway-shoes.example and read the price of the Strider Red. Under €70: notify me. Otherwise set the next wake-up in 3 hours.";
   const g = scripted([
     say("", [call("schedule", { action: "list" }, "l1"), call("schedule", { action: "add", name: "Price check", task: "x", time_zone: "Mars/Olympus", in_minutes: 30 }, "a0"), call("schedule", { action: "add", name: "Too soon", task: "x", time_zone: "Europe/Lisbon", in_minutes: 3 }, "a00")]),
     say("", [call("schedule", { action: "add", name: "Price check", task: PRICE, time_zone: "Europe/Lisbon", in_minutes: 30 }, "a1")]),
@@ -1156,8 +1156,8 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   const o1 = await runCoder({ send: r1.send, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev1.push(e), now: () => MON_2130 }, { text: "Every weekday at 8, the news", ...GLOOPY, permissions: { schedule: "ask" } });
   assert.equal(r1.seen.length, 1, "the turn ended on the card");
   const card = ev1.find((e) => e.type === "approval");
-  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", id: "", at: 0, kind: "schedule", step: "Run “Morning news” every weekday at 08:00 (Europe/Lisbon)", site: "", url: "", why: "Each run is a message for Mate, so it uses Grok. First run: Tue 10 Nov, 08:00.", detail: "Find today's top 3 news stories and notify the owner with them." });
-  assert.deepEqual(o1.approvalRequest.schedule, { name: "Morning news", task: "Find today's top 3 news stories and notify the owner with them.", tz: "Europe/Lisbon", every: "weekday", time: "08:00" });
+  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", id: "", at: 0, kind: "schedule", step: "Run “Morning news” every weekday at 08:00 (Europe/Lisbon)", site: "", url: "", why: "Each run is a message for Mate, so it uses Grok. First run: Tue 10 Nov, 08:00.", detail: "Find today's top 3 news stories and notify me with them." });
+  assert.deepEqual(o1.approvalRequest.schedule, { name: "Morning news", task: "Find today's top 3 news stories and notify me with them.", tz: "Europe/Lisbon", every: "weekday", time: "08:00" });
   assert.equal(ev1.find((e) => e.type === "bash" && e.id === "k1").verb, "Scheduled");
   assert.equal(o1.messages.find((m) => m.tool_call_id === "k2").content, "not run: you asked the owner first");
   // Stopping one: a card first (it can't come back: mate-sure-1227), then the Worker takes it off when the turn ends. An unknown id is said.
@@ -1268,7 +1268,7 @@ test("GL32 (2026-11-09) all of it: you ask for a daily brief; Mate asks on a car
   const steps = [
     () => say("", [call("schedule", { action: "add", name: "Morning news", task: "Find today's top 3 news stories and notify the owner with them.", time_zone: "Europe/Lisbon", every: "weekday", time: "08:00" }, "a1")]),
     (req) => { assert.match(JSON.stringify(req.messages), /the owner approved the schedule: Run “Morning news” every weekday at 08:00 \(Europe\/Lisbon\)\. It is kept as s[a-z0-9]+; its first run is /); assert.match(sys(req), /YOUR SCHEDULES \(approved by the owner; schedule list says more\): \n- s[a-z0-9]+ · Morning news · every weekday at 08:00 \(Europe\/Lisbon\) · next /); return say("Done: the news every weekday at 8."); },
-    (req) => { assert.match(lastUser(req), /^\(Scheduled run of “Morning news”, every weekday at 08:00 \(Europe\/Lisbon\), which the owner approved\. It is .* now in Europe\/Lisbon\.\)\n\nFind today's top 3 news stories and notify the owner with them\.$/); return say("", [call("notify", { message: "Today's news: 1. … 2. … 3. …" }, "n1")]); },
+    (req) => { assert.match(lastUser(req), /^\(Scheduled run of “Morning news”, every weekday at 08:00 \(Europe\/Lisbon\), which the owner approved\. It is .* now in Europe\/Lisbon\.\)\n\nFind today's top 3 news stories and notify me with them\.$/); return say("", [call("notify", { message: "Today's news: 1. … 2. … 3. …" }, "n1")]); },
     () => say("Sent you today's news."),
     (req) => { const id = /- (s[a-z0-9]+) · Morning news/.exec(sys(req))[1]; return say("", [call("schedule", { action: "remove", id }, "r1")]); },
     (req) => { const id = /- (s[a-z0-9]+) · Morning news/.exec(sys(req))[1]; return say("", [call("schedule", { action: "remove", id }, "r2")]); },
@@ -1294,7 +1294,7 @@ test("GL32 (2026-11-09) all of it: you ask for a daily brief; Mate asks on a car
     let st = await message("Every weekday at 8, send me the top news");
     const card = events().find((e) => e.type === "approval" && e.kind === "schedule");
     assert.equal(card.step, "Run “Morning news” every weekday at 08:00 (Europe/Lisbon)");
-    assert.deepEqual(st.project.pending.schedule, { name: "Morning news", task: "Find today's top 3 news stories and notify the owner with them.", tz: "Europe/Lisbon", every: "weekday", time: "08:00" });
+    assert.deepEqual(st.project.pending.schedule, { name: "Morning news", task: "Find today's top 3 news stories and notify me with them.", tz: "Europe/Lisbon", every: "weekday", time: "08:00" });
     let r = await (await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: card.id, decision: "once" }) })).json();
     assert.equal(r.said, "Allowed: Run “Morning news” every weekday at 08:00 (Europe/Lisbon)");
     const kept = await readSchedules(bucket, "u1");
@@ -5222,6 +5222,10 @@ test("GL106 (2026-11-10) the owner: \"all of it\": the monitor (dots' safety mon
   assert.equal(o.w.seen.length, 1);
   assert.match(o.w.seen[0].messages[1].content, /browser open https:\/\/bank\.example\/ → not done: the owner's settings say never to use bank\.example/);
   // Off: never asked.
+  // Looking up its own tools is no step of the run: never read as hunting for passwords (live test, 2026-12-28).
+  const find = (n) => call("tool_search", { query: "vault" }, "f" + n);
+  o = await run([say("", [find(1), find(2), find(3), find(4), find(5)]), say("Done.")], [{ verdict: "pause", why: "x" }]);
+  assert.equal(o.ev.some((e) => e.type === "paused"), false, "tool_search is not watched");
   o = await run([say("", [click(1), click(2), click(3), click(4), click(5)]), say("Done.")], [{ verdict: "pause", why: "x" }], { monitor: false });
   assert.deepEqual([o.w.seen.length, o.ev.some((e) => e.type === "paused"), hub.acted.length], [0, false, 5]);
   // At most MONITOR_MAX looks a run.
@@ -5250,7 +5254,7 @@ test("GL106 (2026-11-10) the owner: \"all of it\": the monitor (dots' safety mon
   assert.deepEqual(pushesFor([{ type: "paused", why: "It tried another way." }], { kind: "gloopy", title: "Mate" }).map((x) => [x.kind, x.title.startsWith("Mate paused a task"), x.body]), [["actions", true, "It tried another way."]]);
   // On the page: the warning, and the switch in Settings.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /else if \(e\.type === 'paused'\) out\.push\('<div class="cd-paused" role="status"><b>Mate paused this task<\/b><p>' \+ esc\(e\.why/);
+  assert.match(ui, /else if \(e\.type === 'paused'\) out\.push\('<div class="cd-paused" role="status"><b>' \+ esc\(GLS\(\) \? GL\.name\(\) : 'Mate'\) \+ ' paused this task<\/b><p>' \+ esc\(String\(e\.why/);
   assert.match(ui, /watch: \(\) => '<section><div class="cd-gset-card"><label class="cd-gset-row">' \+ what\('Watch over each run', 'A second AI looks over what Mate does as it works/);
   assert.match(ui, /toggle\('gsMonitor', st\.options\.monitor, 'Watch over each run'\)/);
   assert.match(ui, /else if \(t\.id === 'gsMonitor'\) save\('\/options', \{ set: \{ monitor: t\.checked \} \}/);

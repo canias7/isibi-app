@@ -87,6 +87,7 @@ import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
 import { posix as pathPosix, win32 as pathWin } from "node:path";
+import { samePageOnce } from "./gloopy-check.mjs";
 import { statSync } from "node:fs";
 import { stat, readFile } from "node:fs/promises";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
@@ -166,7 +167,7 @@ import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord, tooLargeTold, unreadWords, unreadNote, unreadIn } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields, GLOOPY_CHATS_MAX, SHAPES } from "./gloopy-chats.mjs";
-import { checkSchedule, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
+import { checkSchedule, inTheirWords, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
 // THE TOOLS (owner, 2026-11-05: "you can add all of this"): besides bash, the
 // file and web tools of Claude Code. They run through the same exec as bash
@@ -3582,7 +3583,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   /** The logins used in this job (site → username), and the password of theirs being changed: { site, username, ref, login } until the page took it. */
   const signedAs = new Map(); let pwNew = null;
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
-  const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
+  // (A new file's card names the file and not its words, so the yes is for that file, once: an AI that worded it a little otherwise was asked
+  // about again. Live test, 2026-12-28. A change's card shows its words: that one is for exactly those.)
+  const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.name === "write" && t.key === "t_write" && c.args ? { path: c.args.path || c.args.file_path } : c.args)).digest("hex").slice(0, 32));
   /**
    * WHAT A COMMAND DOES THAT ANOTHER ROW IS FOR (2026-12-26, mate-commands.mjs): `cat a.txt` while Read files is on Never is not run, and
    * on Ask it asks. `mode`: its own row's choice; one on Ask shows the whole command already, so only a Never counts beside it. One OK
@@ -3809,6 +3812,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // came all the same, however long after the Stop); a helper's too since 2026-12-26 (the chat waited for the helper's whole answer).
   const STOP_SEEN = Symbol("stopped while Grok answered"), STOP_POLL_MS = 200;
   const helperRun = !!offered && !localGloopy && !gloopyRun;
+  let toolsSent = "";
   const sendOrStop = (req) => {
     if (typeof deps.stopped !== "function") return deps.send(req);
     const ctl = new AbortController();
@@ -7900,6 +7904,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (The system message: Coder's instructions, and a job from GitHub's own note; the same at every request of the chat. Its
     // context is in the conversation: ctxOn, above. Gloopy's stays after its instructions. systemText.)
     lastTools = sending.tools;
+    // (A tool joined or left the list: the AI's cache of this chat is lost with it, so a page said again and again is said once from here on,
+    // at no cost. On a real shop its page went with every later call eight times over. 2026-12-28.)
+    if (offered) { const k = (Array.isArray(sending.tools) ? sending.tools : []).map((t) => (t.function && t.function.name) || t.name || t.type).join(","); if (toolsSent && k !== toolsSent) samePageOnce(convo.filter((m) => m.role === "tool"), { all: true }); toolsSent = k; }
     try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting && !displayHooked() ? { onDelta } : {}), onRetry: (x) => { const t = offered ? mateRetryLine(x) : retryLine(x); if (t) emit({ type: "note", text: t, retry: true }); }, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo))], tools: sending.tools, tool_choice: "auto" }); }
     catch (e) {
       // CLAUDE CODE'S REACTIVE COMPACTION: a request Grok refused as too long is summarized and sent again, once.
@@ -8345,10 +8352,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
      */
     /** The card for a file it writes or changes: the file and what it does. A new one is called new only when there surely is none. */
     const fileCard = async (c) => {
-      const a = c.args || {}, path = scrub(String(a.path || a.file_path || ""));
+      // (In its own folder: the file's name there, as on the card's drawing; elsewhere its whole path. Live test, 2026-12-28.)
+      const a = c.args || {}, given = String(a.path || a.file_path || ""), path = scrub(String(projectPath(deps, given) || given));
       if (c.name === "edit") return editCard({ path, from: scrub(String(a.old_string ?? "")), to: scrub(String(a.new_string ?? "")), all: a.replace_all === true });
       const f = await readOwnFile(deps, String(a.path || a.file_path || ""));
-      return writeCard({ path, folder: true, isNew: !f.error ? false : /^there is no file at /.test(f.error) ? true : null });
+      return writeCard({ path, folder: !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~"), isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
     };
     const hereCard = async (c, i, reply, { soFar = null, ...card }) => {
       if (!canAsk()) return { no: "not done: there is no one here to answer the card for this. Say what is needed, and stop." };
@@ -10493,7 +10501,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (The whole outline: cut to a command's length, a page lost the middle of it, buttons and all. 2026-12-26.)
         const out = capOutput(String(r.text || ""), BROWSER_SAID_MAX);
         const told = kept.length ? "\n\n" + kept.join("\n") : "";
-        if (r.shot) roundPics.push({ path: "the browser", urls: ["data:image/jpeg;base64," + r.shot] });
+        if (r.shot) roundPics.push({ path: "the browser", urls: ["data:image/jpeg;base64," + r.shot], step: c.id });
         if (r.thumb) { const at = (/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1] || ""; const last = turnShots[turnShots.length - 1]; if (last && last.at === at) last.thumb = r.thumb; else turnShots.push({ at, thumb: r.thumb }); }
         emit({ type: "result", id: c.id, code: 0, output: (out.length > MAX_OUTPUT_CHARS ? capOutput(out) : out) + told, ...(r.thumb ? { thumbs: [r.thumb] } : {}), ...(did ? { label: did } : {}) });
         // A PAGE ASKING FOR A SECURITY KEY (2026-11-11; Grok Bot's "Use hardware security keys"): the owner is asked on a
@@ -11395,7 +11403,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (wrong) { no("error: " + wrong); continue; }
           let words, spec = null;
           try {
-            words = checkSchedule({ name: args.name || it.name, task: args.task || it.task, time_zone: it.tz || args.time_zone, in_minutes: 5 }, now());
+            words = checkSchedule({ name: args.name || it.name, task: args.task ? inTheirWords(args.task) : it.task, time_zone: it.tz || args.time_zone, in_minutes: 5 }, now());
             if (timing) spec = checkSchedule({ ...when, name: words.name, task: words.task, time_zone: args.time_zone || it.tz }, now());
           } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
           if (!timing && words.name === it.name && words.task === it.task) { no("error: give what changes: name, task, or the whole when (as for add)"); continue; }
@@ -11443,7 +11451,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         { const wrong = notUsed(args); if (wrong) { no("error: " + wrong); continue; } }
         // (In 30 minutes is the same moment everywhere: no time zone is asked for, the owner's own shows when. 2026-12-26.)
         const anywhere = args.in_minutes && !args.every && !String(args.time_zone || "").trim() ? { time_zone: zone || "UTC" } : null;
-        try { spec = checkSchedule({ ...args, ...anywhere }, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
+        try { spec = checkSchedule({ ...args, ...(typeof args.task === "string" ? { task: inTheirWords(args.task) } : {}), ...anywhere }, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
         if (mine.filter((x) => !x.other).length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
         const first = nextRun(spec, now());
         if (first === null) { no("error: that schedule would never run (its last day has passed)"); continue; }
@@ -13467,6 +13475,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     if (roundNotes.length) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner, about your last commands:\n" + roundNotes.join("\n\n") + ")" });
     // Those whose lines the note showed may be written over from now on (toolChanged `shown`), as in Claude Code.
     if (roundShown.length && deps.seen === true) await appTool(deps, "changed", { shown: roundShown });
+    // (The same page after each of this round's steps: said once, with one picture. gloopy-check.mjs samePageOnce.)
+    if (offered && calls.filter((c) => c.name === "browser").length > 1) {
+      const ids = new Set(calls.filter((c) => c.name === "browser").map((c) => c.id)), gone = samePageOnce(convo.slice(-calls.length * 2 - 20).filter((m) => m.role === "tool" && ids.has(m.tool_call_id)));
+      for (let k = roundPics.length - 1; k >= 0; k--) if (roundPics[k].step && gone.includes(roundPics[k].step)) roundPics.splice(k, 1);
+    }
     if (roundPics.length) {
       const n = roundPics.reduce((a, p) => a + p.urls.length, 0);
       // Gloopy's browser steps' screenshots are said as such (2026-11-09); a read's pictures as before.
@@ -13484,7 +13497,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     if (monitor) {
       let refused = false;
       for (const c of calls) {
-        if (c.name === EFFORT_TOOL_NAME) continue;
+        // (Nor is looking up one of its own tools a step: "vault" looked up there read as a search for passwords. Live test, 2026-12-28.)
+        if (c.name === EFFORT_TOOL_NAME || c.name === "tool_search") continue;
         const out = [...convo].reverse().find((m) => m.role === "tool" && m.tool_call_id === c.id);
         const answer = scrub(String((out && out.content) || "")).replace(/\s+/g, " ").trim();
         const a = c.args || {};

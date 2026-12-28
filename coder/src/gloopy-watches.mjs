@@ -19,7 +19,7 @@ import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, inAccounts, newItems, findTool, argsFor, jobOf, ALERTS_KEPT, READS_PER_DAY } from "../container/gloopy-watch.mjs";
-import { taskText } from "../container/gloopy-schedule.mjs";
+import { taskText, inTheirWords } from "../container/gloopy-schedule.mjs";
 import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent, cardHolds, noteInChat, RUNS_PREFIX } from "./gloopy-schedules.mjs";
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
 import { keysUnder, some } from "./host-cloud.mjs";
@@ -416,6 +416,7 @@ export const INSTRUCTIONS_MAX = 4000;
  */
 export async function watchAsk(env, bucket, { uid, email, chat, page = false }, body, { fetchFn = fetch, now = Date.now(), coder = async () => null, ctx } = {}) {
   const b = body && typeof body === "object" ? { ...body } : {}, no = (error) => ({ ok: false, error });
+  if (!page) for (const k of ["task", "when"]) if (typeof b[k] === "string") b[k] = inTheirWords(b[k]);
   const all = await readWatches(env, uid, now), about = (w) => page || chatOf(w) === chat;
   if (!b.action || b.action === "list") { const cs = page ? await connectorsNow(bucket, uid, "mates").catch(() => []) : []; return { ok: true, watches: all.filter(about).map(page ? onPage : shownWatch), ...(page ? { apps: await appsReady(bucket, uid, cs), connectors: listsOf(cs, uid), devices: await devicesOf(env, uid) } : {}) }; }
   const was = b.action === "add" ? null : all.find((w) => w.id === String(b.id || "") && about(w));

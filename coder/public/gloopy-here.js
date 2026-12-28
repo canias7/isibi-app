@@ -436,13 +436,18 @@
 
     // ── SETTINGS, FILES and MEMORY of the one here: both are on this computer, and only there ──
     const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'), day = (t) => { const d = new Date(t), today = d.toDateString() === new Date().toDateString(); return today ? 'Today ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
-    async function filesOf(into) {
+    async function filesOf(into, { find = null } = {}) {
       const esc = X.esc, say = (t) => { const p = into.querySelector('.gls-err'); if (p) { p.textContent = t || ''; p.hidden = !t; } };
       into.innerHTML = '<p class="gls-sub" role="status">Loading…</p>';
       const r = typeof X.LOCAL.gloopyFiles === 'function' ? await Promise.resolve(X.LOCAL.gloopyFiles()).catch(() => null) : null; if (!into.isConnected) return;
       const l = (r && r.files) || [];
       into.innerHTML = '<div class="gls-ph"><p class="gls-sub">What your Mates on this computer made, in ' + esc(GH.label || 'their folder') + '. The newest first.</p><button type="button" class="gls-pill" data-top>Open folder</button></div>' +
         (!l.length ? '<p class="gls-none">' + (r ? 'No files yet.' : 'The files could not be read. Open the folder to see them.') + '</p>' : '<ul class="gls-list">' + l.map((f, i) => { const parts = f.file.split('/'), name = parts.pop(); return '<li><div><b>' + esc(name) + '</b><small>' + esc([parts.join('/'), day(f.at), kb(f.size)].filter(Boolean).join(' · ')) + '</small></div>' + (f.opens ? '<button type="button" class="gls-pill" data-o="' + i + '" aria-label="Open ' + esc(name) + '">Open</button>' : '') + '<button type="button" class="gls-pill" data-s="' + i + '" aria-label="Show ' + esc(name) + ' in its folder">Show in folder</button></li>'; }).join('') + '</ul>' + (r.more ? '<p class="gls-sub">And ' + r.more + ' older, in the folder.</p>' : '')) + '<p class="gls-err" role="alert" hidden></p>';
+      // (Storage's own search is for these too, 2026-12-28: the names, as typed.)
+      if (find) find((t) => {
+        const w = String(t || '').toLowerCase().split(/\s+/).filter(Boolean); let n = 0; into.querySelectorAll('.gls-list > li').forEach((li, i) => { li.hidden = !w.every((x) => l[i].file.toLowerCase().includes(x)); if (!li.hidden) n++; });
+        let p = into.querySelector('[data-nofind]'); if (!p) { p = document.createElement('p'); p.className = 'gls-none'; p.dataset.nofind = ''; p.setAttribute('role', 'status'); into.querySelector('.gls-err').before(p); } p.hidden = !l.length || n > 0; p.textContent = p.hidden ? '' : 'Nothing found on this computer.';
+      });
       into.querySelector('[data-top]').onclick = async () => { const x = await Promise.resolve(X.LOCAL.gloopyOpen()).catch(() => null); say(x && x.ok ? '' : 'Its folder could not be opened.'); };
       into.querySelectorAll('[data-o],[data-s]').forEach((b) => { b.onclick = async () => { const show = 's' in b.dataset, x = await Promise.resolve(X.LOCAL.gloopyFile({ file: l[Number(show ? b.dataset.s : b.dataset.o)].file, show })).catch(() => null); say(x && x.ok ? '' : (x && x.error) || 'That file could not be opened.'); }; });
     }

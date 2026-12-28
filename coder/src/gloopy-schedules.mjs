@@ -62,7 +62,7 @@ function schedulesOf(d) {
     const ev = Number.isFinite(s && s.once) && x.event && typeof x.event === "object" && typeof x.event.data === "string" ? { event: { hook: String(x.event.hook || "").slice(0, 30), data: x.event.data.slice(0, HOOK_TEXT_MAX + 2000), at: Number(x.event.at) || 0, ...(typeof x.event.task === "string" && x.event.task ? { task: x.event.task.slice(0, 7000) } : {}), ...(cleanAl(x.event.al) ? { al: cleanAl(x.event.al) } : {}) } } : {};
     return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...(Number(x.held) > 0 ? { held: Number(x.held) } : {}), ...(Number(x.since) > 0 ? { since: Number(x.since) } : {}), ...(Number(x.fails) > 0 ? { fails: Math.floor(Number(x.fails)) } : {}), ...(Number(x.countFrom) > 0 ? { countFrom: Number(x.countFrom) } : {}), ...(x.paused === true && typeof x.failed === "string" && x.failed ? { failed: plain(x.failed, 400) } : {}), ...ev } : null;
   }).filter((x) => x && x.next !== null); // (All of them: a limit is for making one, never a reason to lose one that is there.)
-  const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}), ...(e.once === true ? { once: true, chat: chatOf(e) } : {}) })).slice(-LOG_ALL_MAX);
+  const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(e.result === "test" && e.page === true ? { page: true } : {}), ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}), ...(e.once === true ? { once: true, chat: chatOf(e) } : {}) })).slice(-LOG_ALL_MAX);
   return { items, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0, ...(d && d.paused === true ? { paused: true, pausedAt: Number(d.pausedAt) || 0 } : {}), log, began: (d && Array.isArray(d.began) ? d.began : []).filter(Number.isFinite).slice(-RUNS_PER_HOUR) };
 }
 
@@ -117,8 +117,8 @@ const kindOf = (it) => (it.event ? "event" : Number.isFinite(it.once) && it.self
  * A run kept in the history (the last LOG_MAX of that schedule): { at, id, name, kind, result: ran | skipped | test, why?, outcome? }; a
  * run that started gets its outcome when its job ends (endRun). One for a single time says so and whose it was: it is gone from the list then.
  */
-export function logRun(data, it, result, why = "", now = Date.now()) {
-  data.log = [...(Array.isArray(data.log) ? data.log : []), { at: now, id: String(it.event ? it.event.hook || it.id : it.id), name: it.name, kind: kindOf(it), result, ...(Number.isFinite(it.once) && !it.event ? { once: true, chat: chatOf(it) } : {}), ...(why ? { why: String(why).slice(0, 200) } : {}) }];
+export function logRun(data, it, result, why = "", now = Date.now(), page = false) {
+  data.log = [...(Array.isArray(data.log) ? data.log : []), { at: now, id: String(it.event ? it.event.hook || it.id : it.id), name: it.name, kind: kindOf(it), result, ...(page ? { page: true } : {}), ...(Number.isFinite(it.once) && !it.event ? { once: true, chat: chatOf(it) } : {}), ...(why ? { why: String(why).slice(0, 200) } : {}) }];
   // (Counted apart from the history, which keeps only the last few of each one: runs of the last hour never drop out of the count.)
   if (result === "ran") data.began = [...(Array.isArray(data.began) ? data.began : []), now].slice(-RUNS_PER_HOUR);
   const id = data.log.at(-1).id, over = data.log.filter((e) => e.id === id).length - LOG_MAX;
@@ -222,8 +222,9 @@ export function editSchedule(data, id, { name = "", task = "", spec = null } = {
   return it;
 }
 
-/** What Gloopy is sent for a run the owner started to try a schedule ("Run now"): as a run of it, said to be a try. */
-export function testText(s, now = Date.now()) {
+/** What Gloopy is sent for a run the owner started to try a schedule ("Run now"): as a run of it, said to be a try. `page`: started with a button on one of its pages. */
+export function testText(s, now = Date.now(), page = false) {
+  if (page) return "(“" + s.name + "”, " + whenWords(s) + ": the owner started it now with a button on your page. Do its task now. It is " + whenLocal(now, s.tz) + " now in " + s.tz + ".)\n\n" + s.task;
   return "(Test run of “" + s.name + "”, " + whenWords(s) + ": the owner started it now to try it. Do its task as it would run then. It is " + whenLocal(now, s.tz) + " now in " + s.tz + ".)\n\n" + s.task;
 }
 

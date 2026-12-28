@@ -237,6 +237,8 @@ export const chosenIn = (texts) => [...new Set((Array.isArray(texts) ? texts : [
 // ── WHAT THE PERSON READS, AND WHAT MATE IS TOLD ──
 // The same answer goes to both: Mate hears what to do next, about "the owner"; the person reads only what happened, as "you".
 const FOR_MATE = /^(?:don['’]t|never|use|read|look|try|tell|say|ask|give|go on|then|only then|only if|put|open|wait|do|offer|stop)\b/i;
+/** A turn's own last words when it ended on a card with nothing said ("asked the owner to take over: …"), as the chat list shows them. */
+export const askedWords = (t) => { const s = String(t == null ? "" : t); return /^asked (?:the owner|for a key)\b/.test(s) ? forPerson("A" + s.slice(1)) : s; };
 /** An answer to Mate as the person's chat shows it: said to them, without what is for Mate alone. */
 export function forPerson(text) {
   const parts = String(text == null ? "" : text).split(/(?<=[.!?][”")]?) +(?=[A-Z“])/), kept = parts.filter((p, i) => i === 0 || !FOR_MATE.test(p));

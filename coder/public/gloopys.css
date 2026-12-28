@@ -277,6 +277,7 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-page > .gls-none { margin: 40px 0; text-align: center; }
 .gls-link { border: 0; background: none; padding: 0; font: inherit; color: var(--gl-tx); text-decoration: underline; cursor: pointer; }
 .gls-list { list-style: none; margin: 18px 0 0; padding: 0; }
+.gls-list li[hidden] { display: none; }
 .gls-list li { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--gl-ln); }
 .gls-list li:last-child { border-bottom: 0; }
 .gls-list li > .gls-g { width: 42px; }

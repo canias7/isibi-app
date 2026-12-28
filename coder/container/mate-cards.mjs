@@ -81,9 +81,12 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
     const terms = full.some((f) => chosen(f) && TERMS.test(label(f))), news = full.some((f) => chosen(f) && NEWS.test(label(f)) && !TERMS.test(label(f)));
     return card(kind, { title: passwords ? "Make an account for you?" : "Sign up for this?", at: site + (mail ? ", with " + one(mail.value, 80) : ""), lines: [terms && news ? "You accept their terms, and they’ll send you emails." : terms ? "You accept their terms." : news ? "They’ll send you emails." : ""], no: "Don’t sign up" });
   }
-  if (kind === "account") {
+  // A security setting that is no password (a recovery email, two-step sign-in) reads as a setting does (live test, 2026-12-28); a password has its own card.
+  if (kind === "account" || (kind === "security" && !passwords)) {
     const box = ["checkbox", "switch"].includes(el.role) || el.type === "checkbox", changed = fields.filter((f) => typeof f.was === "string").slice(0, 4).map((f) => label(f) + ": from " + (one(f.was, 60) || "empty") + " to " + (f.kind === "checkbox" ? (f.value ? "On" : "Off") : one(f.value, 60) || "empty") + ".");
     const lines = box && typeof el.on === "boolean" && el.name ? [one(el.name, 80) + ": from " + (el.on ? "On to Off." : "Off to On.")] : changed;
+    // (One that was empty has no "from": what it is now is said, never left out.)
+    if (kind === "security") { const now = full.filter((f) => f.kind !== "checkbox" && f.kind !== "radio").slice(0, 4).map((f) => label(f) + ": " + one(f.value, 80) + "."), l = lines.length ? lines : now.length ? now : el.name ? ["The button “" + one(el.name, 80) + "”."] : []; return l.length ? card("account", { title: lines.length > 1 ? "Change these settings?" : "Change this setting?", at: whose, lines: [...l, "This changes how you sign in."], no: "Don’t change it" }) : null; }
     return lines.length ? card(kind, { title: lines.length > 1 ? "Change these settings?" : "Change this setting?", at: whose, lines, no: "Don’t change it" }) : null;
   }
   if (kind === "share") {

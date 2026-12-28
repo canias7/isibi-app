@@ -57,6 +57,16 @@ export function zoned(y, m, d, h, mi, tz) {
 const plainText = (s, max) => [...visible(String(s == null ? "" : s).replace(/\s+/g, " ")).trim()].slice(0, max).join("");
 /** A task's words: its lines stay. */
 export const taskText = (s) => String(s == null ? "" : s).split(/([\n\t])/).map((l, i) => (i % 2 ? l : visible(l))).join("").trim();
+/**
+ * A TASK A MATE WROTE, IN THE PERSON'S OWN WORDS (live test, 2026-12-28: a card and the Schedule page read "Tell the owner the jacket is back"):
+ * the person reads it there and may change it, and a run gives it to the Mate as their message, so it is said as they would: "Tell me ...".
+ * Only for what a Mate wrote; the owner of something else ("the owner of the flat") stays.
+ */
+export const inTheirWords = (t) => String(t == null ? "" : t)
+  .replace(/\bthe owner['’]s\b/gi, (m) => (m[0] === "T" ? "My" : "my"))
+  .replace(/\bthe owner (has|is|was|says|wants|asks|does|chooses|needs|likes|prefers)\b/gi, (m, v) => "I " + ({ has: "have", is: "am", was: "was", does: "do" }[v.toLowerCase()] || v.toLowerCase().replace(/s$/, "")))
+  .replace(/(^|[.!?:]\s+|\b(?:if|when|that|unless|until|once|what|because|after|before)\s+)the owner (?=can\b|could\b|will\b|would\b|should\b|may\b|must\b|gave\b|asked\b|said\b|wanted\b|chose\b)/gi, "$1I ")
+  .replace(/\bthe owner\b(?!\s+of\b)/gi, "me");
 /** The longest task. One that is longer is refused, never cut: the end of it would be lost without a word. */
 export const TASK_MAX = 2000;
 export const tooLong = (task) => (String(task == null ? "" : task).trim().length > TASK_MAX ? "The task is too long: it can be 2,000 characters, and it has " + String(task).trim().length.toLocaleString("en-US") + "." : "");

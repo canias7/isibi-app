@@ -9,6 +9,7 @@
 .mm-hd { display: flex; align-items: center; gap: 12px; min-height: 40px; } .mm-hd h1 { flex: 1; min-width: 0; margin: 0; font: inherit; font-size: 28px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; } .mm-hd h1:focus { outline: 0; }
 .mm-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 22px 0 8px; } .mm-bar[hidden] { display: none; }
 .mm-sw { display: flex; min-width: 0; padding: 3px; border-radius: 22px; background: var(--mks-top); overflow-x: auto; scrollbar-width: none; } .mm-sw::-webkit-scrollbar { display: none; }
+.mm-sw[hidden] { display: none; }
 .mm-sw button { flex: none; padding: 7px 15px; border: 0; border-radius: 18px; background: none; white-space: nowrap; } :is(.mks-body, .mks-box) .mm-sw button { font-size: 13.5px; font-weight: 600; color: var(--mks-d); }
 :is(.mks-body, .mks-box) .mm-sw button[aria-selected="true"] { background: var(--mks-topon); color: var(--mks-t); box-shadow: 0 1px 4px #0000001f; } .mm-sw button:focus-visible { outline-offset: -2px !important; }
 .mm-sw.is-in { flex: none; align-self: flex-start; margin: 16px 0 2px; }

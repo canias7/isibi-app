@@ -37,6 +37,12 @@ walk("WM2b: with a question of its own open, a Mate waits for you: its bar said 
   assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-qline-a", (l) => l.map((e) => e.textContent)), ["4", "Curry"], "each question has its own answer"); await p.waitForFunction(() => document.querySelector(".gls-head small").textContent === "Ready");
 });
 
+walk("WM2c: while a card for a key is open, a Mate waits for you too, and the list says it asked you (live test, 2026-12-28)", DESK, async (x) => {
+  const { p } = x; await x.make("Juno", "Plan"); x.steps([say("", [call("request_secret", { host: "api.sunny.example", display_name: "Sunny", reason: "For the forecast" }, "k1")]), say("Not saved, then.")]);
+  await x.send("Ask me for the key"); await x.see("Paste your Sunny key"); await p.waitForFunction(() => document.querySelector(".gls-head small").textContent === "Waiting for you");
+  await p.waitForFunction(() => /Asked for a key/.test([...document.querySelectorAll(".gls-bot")].find((b) => b.textContent.includes("Juno")).textContent));
+});
+
 const settings = async (x, page) => { await x.side("="); await x.p.click('[data-gs-page="' + page + '"]'); };
 walk("WM3: Settings, Computer: how it is, and Update, Restart and Reset, each asked first; off, it says so with no buttons", PHONE, async (x) => {
   const { p, r } = x; await settings(x, "computer"); await p.waitForFunction(() => /Not made yet/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
