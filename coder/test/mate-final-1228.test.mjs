@@ -55,3 +55,18 @@ test("FN2 a picture that loads late leaves you at the newest line; scrolled up, 
     r = await late(260, 100); assert.ok(r.there && r.tall === 260); assert.equal(r.top, 100, "left where you scrolled");
   } finally { await x.end(); }
 });
+
+test("FN4: a password that begins with a small word is seen in a file before it leaves; an example is not", async () => {
+  const { secretsAt } = await import("../container/mate-leaving.mjs"), n = (v) => secretsAt("password: " + v).length;
+  for (const v of ["Old-Pedal-4417", "My-Dog-2019", "The-Cat-99", "new-Gate-3310!"]) assert.equal(n(v), 1, v);
+  for (const v of ["your-password-123", "my-password", "the same as before", "in the drawer, box 4", "enter-8-letters", "<password>"]) assert.equal(n(v), 0, v);
+});
+
+test("FN5 a changed schedule's card says its new name and that its task changes, whole", { skip, timeout: 60_000 }, async () => {
+  const x = await matePage(await browser(), {});
+  try {
+    const step = "Change “Morning news” to run every day at 07:30 (America/New_York), until Sun 31 Jan (now named “Early news”) with a new task";
+    await waits(x, "post", { over: { kind: "schedule", card: undefined, sure: undefined, site: "", step, why: "Each run is a message for Robin.", detail: "Tell me the news and the weather." } });
+    await x.p.waitForSelector("#gfGloopyApp .cd-approve"); assert.equal(await x.p.locator("#gfGloopyApp .cd-approve .cd-secret-t").innerText(), step + "?");
+  } finally { await x.end(); }
+});

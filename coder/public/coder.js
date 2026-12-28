@@ -6865,7 +6865,8 @@
           (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time ' + meH() + ' goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
           (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule ' + meH() + '’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
         // (A long command once, in full under the question, not twice: 2026-12-25.)
-        if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail ? step.slice(0, 100).trimEnd() + '…' : step));
+        // (A schedule's is never cut: its new name and what changes are at the end, and nowhere else on the card. 2026-12-28.)
+        if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail && e.kind !== 'schedule' ? step.slice(0, 100).trimEnd() + '…' : step));
       }
       else if (e.type === 'key') {
         // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; Grok Bot's "Use hardware security keys"): a page there asks to
