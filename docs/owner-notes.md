@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: What Mates do without a row on the Permissions page, checked (not live yet)
+
+Tried on the finished build in a real browser, with a made-up account and a scripted AI: schedules, wake-ups, watching, suggestions, web and browser, sending files, reactions, memory, notifications, other Mates and group chats, "Set by you earlier", the safety cards, the Vault and Storage. Three things were wrong and are fixed:
+
+- Removing a watch asked "Delete the watch forever?" without saying which one. The card now has its name, and a watch that isn't there is no longer asked about.
+- When an alert in your own words couldn't be read while it was being set up, it said it would try again by itself. Nothing had been saved, so now it says that nothing was changed and to try again in a minute.
+- A Mate that asked to come back too soon was told the shortest time is 2 minutes. It is 5, and it now says 5.
+
 ## 2026-12-28: Mates' Pages, tried live (not live yet)
 
 Tried with real Grok on a made-up account: a packing list page, ticks that stay after a reload, a comment sent to the Mate, making the page public, deleting it. All of it worked. A comment was answered and the page changed in about 15 seconds, with the ticks kept.

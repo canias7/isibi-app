@@ -347,5 +347,7 @@ export function watchTools({ ask } = {}) {
     const w = r.watch, said = { add: "Watching", edit: "Changed", pause: "Paused", resume: "On again:", remove: "Stopped watching" }[p.ask.action];
     return { code: 0, output: said + " “" + w.name + "”. " + (p.ask.action === "add" || p.ask.action === "edit" ? w.words + (w.every ? ", looked at " + w.every : "") + "." : ""), label: said + " “" + w.name + "”", reply: said.toLowerCase() + " " + line(w) + (p.ask.action === "add" && w.when ? (r.alerted ? "\nIt is so already: you get a message about it by itself, so only say that you watch it." : "\nIt was read once now, and it is not so yet.") : p.ask.action === "add" ? "\nIt was looked at once now, and what is there already counts as seen." : "") };
   }
-  return { names: ["watch"], tools: [WATCH_TOOL], plan, run };
+  /** What it watches now, [{ id, name }], or null when it can't be asked: for the card before one is removed (coder-agent.mjs sureCall). */
+  const list = async () => { const r = await ask({ action: "list" }).catch(() => null); return r && r.ok && Array.isArray(r.watches) ? r.watches : null; };
+  return { names: ["watch"], tools: [WATCH_TOOL], plan, run, list };
 }
