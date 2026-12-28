@@ -4,7 +4,7 @@
 // own tools and its own notes about the owner. This first piece: Gloopy chats, remembers, searches the web, and works on
 // its own computer. Its browser you can watch, schedules and approvals come next.
 import { visible } from "./mate-core.mjs";
-import { LIVE_PARAM } from "./mate-live.mjs";
+import { MATE_PAGE_TOOL, MATE_COMMENTS_TOOL, MATE_DATA_TOOL, MATE_PAGE_TOOL_NAMES } from "./mate-page.mjs";
 import { OPTIONS_TOOL, PAY_MORE, accountsLine } from "./gloopy-buying.mjs";
 import { SHAPES } from "./gloopy-chats.mjs";
 import { utf8Size } from "./memory-files.mjs";
@@ -208,24 +208,6 @@ export const HELPERS_TOOL = Object.freeze({ type: "function", function: {
   }, required: ["tasks"] },
 } });
 
-/**
- * PAGES (owner, 2026-11-09: "lets focus on the tools"; Grok Bot's Pages, "something a Bot builds for you to read, such as a
- * report, a memo, a dashboard, a tracker, or an explainer"): Gloopy writes one HTML file with its file tools and
- * publishes it; the owner gets a card in the chat that opens it. A change is an edit to the file, published again.
- */
-export const PAGE_TOOL = Object.freeze({ type: "function", function: {
-  name: "page",
-  description: "Give the owner a page to read and keep: a report, a comparison, a plan, a tracker, a dashboard, an explainer. First write the page as one HTML file in your work folder's pages folder with your file tools: plain readable HTML with its own <style>; tables for comparisons; charts as inline SVG, or with Chart.js loaded from https://cdn.jsdelivr.net/npm/chart.js; links open in a new tab. A page is at most 512 KB, pictures put in it included. The page cannot load anything from the internet but scripts and styles from cdn.jsdelivr.net, cdnjs.cloudflare.com or unpkg.com, and pictures: put its data in it. action publish: path (the .html file) and title; the owner gets a card in the chat that opens it. To change a page, edit its file and publish again with its id (a new version of the same page). action list: your pages and their ids.",
-  parameters: { type: "object", properties: {
-    action: { type: "string", enum: ["publish", "list"] },
-    path: { type: "string", description: "publish: the page's .html file" },
-    title: { type: "string", description: "publish: the page's title, a few words" },
-    id: { type: "string", description: "publish: the id of a page you published before, to update it (from list)" },
-    note: { type: "string", description: "publish, an update: what changed, in a few words" },
-    live: LIVE_PARAM,
-  }, required: ["action"] },
-} });
-
 /** What a helper has: the file and web tools, nothing that acts on the owner's accounts, and no commands (helpers share Gloopy's computer and run at once). */
 // (web_search too since it became a tool like Claude Code's WebSearch, each search its own Grok call: the owner, 2026-11-14,
 // "start fixing and filling in gaps on those tools". It was Grok's own before, inside each call.)
@@ -247,7 +229,7 @@ export const HELPER_SYSTEM = `You are one of Mate's helpers. Mate, the owner's A
 
 /** The tools Gloopy is offered: Coder's file, command and web tools and its cards, its browser, its sign-in card, its card for paying, its handoff, its schedules, its helpers and its pages; none of Coder's GitHub or environment tools. */
 // (web_search: Claude Code's WebSearch, 2026-11-14, as for the helpers.)
-export const GLOOPY_TOOL_NAMES = Object.freeze(["bash", "read", "write", "edit", "grep", "glob", "web_fetch", "web_search", "browser", "sign_in", "pay", "options", "handoff", "schedule", "webhook", "helpers", "page", "files", "request_secret", "monitor", "stop_job", "ask_user", "todo", "notify", "vault"]);
+export const GLOOPY_TOOL_NAMES = Object.freeze(["bash", "read", "write", "edit", "grep", "glob", "web_fetch", "web_search", "browser", "sign_in", "pay", "options", "handoff", "schedule", "webhook", "helpers", "page", "page_comments", "page_data", "files", "request_secret", "monitor", "stop_job", "ask_user", "todo", "notify", "vault"]);
 /**
  * A KEY FOR ONE SITE'S API (owner, 2026-11-09: "4"; Grok Bot's secret card): Coder's own card, in Gloopy's words: the
  * owner types the key on a private card, it is kept sealed by Coder's Worker, and the Worker adds it to Gloopy's
@@ -283,16 +265,16 @@ const GLOOPY_SECRET_INPUTS = Object.freeze({
 /** NOTIFY AS IT IS FOR A MATE (2026-12-26: Coder's words, a notification on this computer, were untrue in the cloud). */
 const NOTIFY_WHEN = "Use it when the owner asked to be told about something (\"tell me when the price drops\"), at that moment, or for news they would want while away during a long job. Not for the end of your answer: Mate's app tells them when a long job finishes. Keep the message under 200 characters: more is cut off. ";
 const GLOOPY_NOTIFY_WORDS = "Send the owner a notification, on their phone and computers that have notifications on. " + NOTIFY_WHEN + "It is in this chat too. You are not told whether they saw it.";
-const FROM_CODER = CODER_TOOLS.filter((t) => GLOOPY_TOOL_NAMES.includes(t.function.name)).map((t) => (t.function.name === "request_secret" ? { ...t, function: { ...t.function, description: GLOOPY_SECRET_WORDS, parameters: { ...t.function.parameters, properties: GLOOPY_SECRET_INPUTS } } } : t.function.name === "web_fetch" ? fetchFor(t, "use your browser, where the owner is signed in, or a connected app's tool for those instead") : t.function.name === "ask_user" ? GLOOPY_ASK_TOOL : t.function.name === "notify" ? { ...t, function: { ...t.function, description: GLOOPY_NOTIFY_WORDS } } : t));
+const FROM_CODER = CODER_TOOLS.filter((t) => GLOOPY_TOOL_NAMES.includes(t.function.name) && !MATE_PAGE_TOOL_NAMES.includes(t.function.name)).map((t) => (t.function.name === "request_secret" ? { ...t, function: { ...t.function, description: GLOOPY_SECRET_WORDS, parameters: { ...t.function.parameters, properties: GLOOPY_SECRET_INPUTS } } } : t.function.name === "web_fetch" ? fetchFor(t, "use your browser, where the owner is signed in, or a connected app's tool for those instead") : t.function.name === "ask_user" ? GLOOPY_ASK_TOOL : t.function.name === "notify" ? { ...t, function: { ...t.function, description: GLOOPY_NOTIFY_WORDS } } : t));
 const TODO_AT = FROM_CODER.findIndex((t) => t.function.name === "ask_user") + 1;
-export const GLOOPY_TOOLS = Object.freeze([...FROM_CODER.slice(0, TODO_AT), TODO_TOOL, ...FROM_CODER.slice(TODO_AT), BROWSER_TOOL, SIGN_IN_TOOL, PAY_TOOL, OPTIONS_TOOL, HANDOFF_TOOL, SCHEDULE_TOOL, WEBHOOK_TOOL, HELPERS_TOOL, PAGE_TOOL, FILES_TOOL, VAULT_TOOL]);
+export const GLOOPY_TOOLS = Object.freeze([...FROM_CODER.slice(0, TODO_AT), TODO_TOOL, ...FROM_CODER.slice(TODO_AT), BROWSER_TOOL, SIGN_IN_TOOL, PAY_TOOL, OPTIONS_TOOL, HANDOFF_TOOL, SCHEDULE_TOOL, WEBHOOK_TOOL, HELPERS_TOOL, MATE_PAGE_TOOL, MATE_COMMENTS_TOOL, MATE_DATA_TOOL, FILES_TOOL, VAULT_TOOL]);
 /**
  * GLOOPY'S TOOLS HELD BACK UNTIL NEEDED (the owner, 2026-11-15: "yes fix it too", after Coder's "make sure the cost is right
  * ABOUT the tools, only calling them when necessary"): about 3,600 tokens on every call to Grok, for tools most jobs never
  * use. A note names them, and tool_search loads one when Gloopy needs it, as Coder's deferred tools (coder-toolsearch.mjs).
  * The machine gives this list with Gloopy's own jobs (not its helpers'), and runCoder holds them back (its `holdBack`).
  */
-export const GLOOPY_HELD_BACK = Object.freeze(["pay", "options", "vault", "schedule", "webhook", "monitor", "stop_job", "request_secret"]);
+export const GLOOPY_HELD_BACK = Object.freeze(["pay", "options", "vault", "schedule", "webhook", "monitor", "stop_job", "request_secret", ...MATE_PAGE_TOOL_NAMES]);
 /** The tools that need a browser on the machine. */
 export const BROWSER_TOOL_NAMES = Object.freeze(["browser", "sign_in", "pay", "handoff"]);
 /**
@@ -300,7 +282,7 @@ export const BROWSER_TOOL_NAMES = Object.freeze(["browser", "sign_in", "pay", "h
  * webhook, a page, files to send, keys added on the way out; never the whole screen), and with the app's own scheduled tasks, always in
  * Gloopy's folder.
  */
-const HERE_NOT = ["schedule", "webhook", "page", "files", "request_secret", "screen"];
+const HERE_NOT = ["schedule", "webhook", ...MATE_PAGE_TOOL_NAMES, "files", "request_secret", "screen"];
 const HERE_SAID = {
   notify: () => "Send the owner a desktop notification on this computer. " + NOTIFY_WHEN + "It is not shown while the owner is looking at this chat, or when the app's notifications are off; the reply says whether it was shown.",
   browser: (d) => d.replace("on your computer.", "in the Browser pane beside this chat.").replace("saves a picture of the page in your work folder, as evidence for the owner; full: true for the whole page", "a picture of the page as it is now").replace("a file in your work folder, at most 5 MB", "a file in your folder or one the owner allows, its full path or from your folder").replace("What a page downloads goes in files/ in your work folder (at most 25 MB).", "What a page downloads is saved in Downloads in your folder.").replace(/some wait for the owner's OK on a card \([^)]*\)/, "some wait for the owner's OK on a card (their answer is this step's answer)"),
@@ -535,7 +517,7 @@ function gloopyParts({ memFile, memory = "", now = Date.now(), workDir = "", mac
     // for you"): not while their settings say never to share their details.
     permissions && permissions.share === "deny" ? "THE OWNER'S CONTACT INFO: sharing their details is turned off in their settings (Share your details: Never), so you are not given it." : "THE OWNER'S CONTACT INFO (in their Vault; you may see it: use it for the shipping and billing details of what they asked for, and keep it up to date with vault): " + contactsLine(contacts),
     // (Pages, its own schedules, kept files and webhooks are the cloud's: on the person's computer it was told of tools it has not. 2026-12-26.)
-    here ? "" : "YOUR PAGES (page list says more): " + (Array.isArray(pages) && pages.length ? "\n" + pages.slice(0, 30).map((p) => "- " + String(p.id || "") + " · " + String(p.title || "") + " · version " + (Number(p.version) || 1)).join("\n") : "none yet."),
+    here ? "" : "YOUR PAGES (the page tool's list says more; your other Mates' are among them): " + (Array.isArray(pages) && pages.length ? "\n" + pages.slice(0, 30).map((p) => "- " + String(p.id || "") + " · " + String(p.title || "") + " · version " + (Number(p.version) || 1)).join("\n") : "none yet."),
     here ? "" : "YOUR SCHEDULES (approved by the owner; schedule list says more): " + (Array.isArray(schedules) && schedules.length ? "\n" + schedules.slice(0, 20).map((x) => scheduleLine(x)).join("\n") + (schedules.length > 20 ? "\n(and " + (schedules.length - 20) + " more: schedule list)" : "") : "none."),
     // ALL OF IT PAUSED BY THE OWNER (the audit, 2026-11-10): the owner's /pause; only their /resume (or their page) undoes it.
     schedulesPaused && !here ? "YOUR BACKGROUND WORK IS PAUSED by the owner: no schedule, wake-up or webhook call runs until they type /resume. You can still set them up; say that they won't run until then." : "",

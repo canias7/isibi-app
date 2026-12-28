@@ -100,7 +100,7 @@ export async function artifactDataCall(c, h) {
     const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
     if (!a) return done(-1, "The owner was not asked, so nothing was written.", { ran: false });
     const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";
-    if (o === "stop") return { end: "stop" };
+    if (o === "stop" || o === "wait") return { end: o };
     if (o === "said" && typeof h.saidReply === "function") return done(-1, h.saidReply(a), { ran: false });
     if (o !== "go") return done(-1, "The owner said no. Nothing was written.", { ran: false });
   }

@@ -3176,21 +3176,6 @@ export async function toolWsWatch({ url, protocols = [] }, { out = (t) => proces
 }
 
 /**
- * A PAGE GLOOPY PUBLISHES (owner, 2026-11-09; Grok Bot's Pages: "a report, a memo, a dashboard, a tracker, or an
- * explainer"), for the service only (no tool Grok has): the HTML file Gloopy wrote, read as `dev` from inside its
- * folder (never through a link out of it), at most PAGE_MAX.
- */
-export const PAGE_MAX = 512 * 1024;
-export async function toolPageFile({ path }) {
-  const { abs, rel } = await inside(path, { mustExist: true });
-  const st = await stat(abs);
-  if (!st.isFile()) fail(rel + " is not a file");
-  if (!/\.html?$/i.test(abs)) fail("a page is an .html file: write the page as one HTML file (its own <style>, and <script> if it needs one), then publish that");
-  if (st.size > PAGE_MAX) fail(rel + " is " + Math.ceil(st.size / 1024) + " KB; a page is at most " + PAGE_MAX / 1024 + " KB");
-  return JSON.stringify({ path: rel, size: st.size, html: (await readFile(abs)).toString("utf8") });
-}
-
-/**
  * GLOOPY'S FILES (owner, 2026-11-09: "4"; Grok Bot reads "images, audio, video, PDFs, Office documents, CSV, JSON..." you
  * attach, and its files "appear as cards in the conversation"), for the service only (no tool Grok has), run as `dev`:
  * `save_file` puts a file the owner gave into the folder's files/ (never over another: "name (2).pdf"); `send_file`
@@ -3367,7 +3352,7 @@ async function toolWhere({ path, tool } = {}) {
 
 // A WORKFLOW SCRIPT, ONE PASS (Claude Code's Workflow, 2026-11-23; coder-agents.mjs): run here, as `dev`, never in Coder's service.
 async function toolWorkflowStep(args) { return JSON.stringify(await workflowStep(args)); }
-export const TOOLS = { where: toolWhere, page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, file_facts: toolFileFacts, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
+export const TOOLS = { where: toolWhere, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, file_facts: toolFileFacts, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
 
 // Run as a command: node coder-tools.mjs <base64 of {"tool": ..., "args": {...}}>
 // (isMain: the old check, import.meta.url against "file://" + the path, never matched a path with a space, so in the

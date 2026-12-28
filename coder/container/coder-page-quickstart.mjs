@@ -156,7 +156,10 @@ export async function pageTypeCall(c, h, args, done, t) {
   const publicNow = !!(got && got.ok && got.public === true);
   const publicAsk = publicNow && ((typeof h.modeNow === "function" && h.modeNow() === "auto") || !(t.pubOk && t.pubOk.has(id)));
   const ownAsk = pub === true || publicAsk || (!again && firstEach);
-  if (t.rowForced || ownAsk) {
+  const leaving = h.mate && data !== undefined ? await h.mate.leaving([{ name: path.split(/[\\/]/).pop(), data: Buffer.from(JSON.stringify(data, null, 1)), set: (b) => { data = JSON.parse(b.toString("utf8")); } }], (id ? "Publish a new version of the page " + (title ? "“" + title + "”" : id) : "Publish the page “" + (title || type) + "”") + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : "")) : null;
+  if (leaving && leaving.end) return leaving;
+  if (leaving && leaving.no) return done(1, leaving.no);
+  if (!(leaving && leaving.asked) && (t.rowForced || ownAsk)) {
     const name = type ? type.replace(/-/g, " ") : "";
     const what = id ? "Publish a new version of the page " + (title ? "“" + title + "” " : "") + "(" + id + ")" + (path ? " from its data file " + h.plain(path).slice(0, 160) : "") : "Start the " + name + " page “" + (title || name) + "”" + (path ? " from " + h.plain(path).slice(0, 160) : " with the type's sample content");
     const e = await t.card(what + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), ownAsk ? "Coder wants to publish a page from this chat." : t.rowWhy, { review: !t.rowForced });
