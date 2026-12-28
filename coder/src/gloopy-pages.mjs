@@ -266,7 +266,7 @@ async function dbStep(bucket, uid, id, { op, collection, doc, data, query, write
     const bad = batchProblem(writes);
     if (bad) return { error: bad };
     const mem = { all: JSON.parse(JSON.stringify(arguments[3].mem.all)) };
-    for (const [i, w] of writes.entries()) { const r = await dbStep(null, uid, id, { ...w, whole, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
+    for (const [i, w] of writes.entries()) { const r = await dbStep(null, uid, id, { ...w, whole, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + (/nothing was written/i.test(r.error) ? "" : " (nothing was written)") }; }
     arguments[3].mem.all = mem.all;
     return { ok: true, written: writes.length };
   }

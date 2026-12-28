@@ -144,7 +144,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       if (!list.length || list.length > OPTIONS_MAX) return { no: "error: give items: 1 to " + OPTIONS_MAX + " results" };
       const ids = list.map((x) => String((x && x.found) || "")).filter((i) => OPTION_ID.test(i)), known = new Map();
       if (ids.length) { const r = await said({ op: "found", ids }); if (r.error) return { no: "not shown: the results of find_offers can't be read now (" + r.error + "). Try once more, or give each one's url and price yourself." }; for (const o of r.options || []) known.set(o.id, o); }
-      const out = [], texts = read(), unread = [];
+      const out = [], texts = read(), unread = [], offScale = [];
       for (const [i, x] of list.entries()) {
         const f = x && x.found ? known.get(String(x.found)) : null;
         if (x && x.found && !f) return { no: "error: item " + (i + 1) + ": no result of find_offers has the id " + String(x.found).slice(0, 20) };
@@ -156,7 +156,9 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
         const p = r.option.price;
         if (p && !priceRead(texts, p) && !priceOnPage({ name: r.option.name, link: r.option.url }, r.option.site, await pages(), p)) return { no: "error: item " + (i + 1) + " (" + r.option.name + "): its price " + moneyText(p) + " is in nothing you read in this chat. Open its page (or search for it) and give the price it shows, or leave the price out." };
         // (Nor a rating or a number of reviews: left out, and said so.)
-        const o = r.option; if (o.rating && !ratingRead(texts, o.rating, o.of || 5)) { delete o.rating; delete o.of; delete o.reviews; unread.push(i + 1); } else if (o.reviews && !reviewsRead(texts, o.reviews)) { delete o.reviews; unread.push(i + 1); }
+        // (A rating over its scale's top, or under 0, was gone without a word. 2026-12-28.)
+        const o = r.option, given = Number(String(x.rating ?? "").trim().replace(",", ".")); if (given && !o.rating) offScale.push(i + 1);
+        if (o.rating && !ratingRead(texts, o.rating, o.of || 5)) { delete o.rating; delete o.of; delete o.reviews; unread.push(i + 1); } else if (o.reviews && !reviewsRead(texts, o.reviews)) { delete o.reviews; unread.push(i + 1); }
         out.push({ ...o, id: newOptionId() });
       }
       // (A result with no picture gets its own page's, or the one beside its link in a list it was read in: gloopy-shop.mjs photoFor.)
@@ -165,7 +167,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       const pics = new Map((kept.options || []).map((o) => [o.id, o.pic]));
       const title = String(args.title || "").replace(/\s+/g, " ").trim().slice(0, 100), kind = OPTION_KINDS.includes(args.kind) ? args.kind : "other";
       const items = out.map(({ picture: _p, found: _f, ...o }) => ({ ...o, priceText: o.price ? moneyText(o.price) : "", ...(pics.get(o.id) ? { pic: pics.get(o.id) } : {}) }));
-      return { event: { type: "options", id: "op" + newOptionId().slice(1), title, kind, items, at }, shown: out.map(optionLine).map(noId).join("\n"), text: "shown to the owner as rows with Choose, prices as read just now (open the page of the one they choose):\n" + out.map((o) => optionLine(o) + pageOf(o)).join("\n") + (kept.error ? "\n(Their prices could not be kept: read the price again before you buy one.)" : "") + (unread.length ? "\n(Left out, as nothing you read in this chat says it: the rating or its number of reviews for item " + unread.join(", ") + ".)" : "") + "\nDon't list them again in words: say in a sentence or two which you would pick and why. If the owner has already told you to buy the best one, go on." };
+      return { event: { type: "options", id: "op" + newOptionId().slice(1), title, kind, items, at }, shown: out.map(optionLine).map(noId).join("\n"), text: "shown to the owner as rows with Choose, prices as read just now (open the page of the one they choose):\n" + out.map((o) => optionLine(o) + pageOf(o)).join("\n") + (kept.error ? "\n(Their prices could not be kept: read the price again before you buy one.)" : "") + (unread.length ? "\n(Left out, as nothing you read in this chat says it: the rating or its number of reviews for item " + unread.join(", ") + ".)" : "") + (offScale.length ? "\n(Left out: the rating of item " + offScale.join(", ") + " is not on its scale, which is 5 unless rating_of says another top.)" : "") + "\nDon't list them again in words: say in a sentence or two which you would pick and why. If the owner has already told you to buy the best one, go on." };
     },
     async find(args) {
       const r = await said({ op: "find", search: args });

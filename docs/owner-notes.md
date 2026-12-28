@@ -9,13 +9,42 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: a Mate's everyday tools, each one at its limits (not live yet)
+
+Tried in the real app with a scripted AI, a practice shop and practice pages, with every option each tool takes: questions, checklists, helpers, skills, schedules, pages with their comments and saved data, memory, making and messaging Mates, group chats, work for Coder, results to choose from, and paying with discount codes. Most of it held. Found and fixed:
+
+- With "Publish pages" on Ask, a page asked twice, and could go on asking for ever. Now each change asks once, says which page and what, and just reading a page asks nothing.
+- A Mate could make another Mate with its own name. Now that name counts as taken.
+- What you typed in the notes box under an answer was not sent. A question you skipped now reads "Declined", and Submit with nothing chosen tells you to choose or skip.
+- Helpers that failed were listed as finished. Now it says which finished and which didn't, and the Mate is told when a helper's answer was cut.
+- A comment that could not be posted was shown as posted.
+- Places in the chat showed the computer's own file paths, page ids or a raw command. They now show the file's or page's name, or say what was asked in words.
+- A step that failed read as if it was done ("Made a Mate", "Scheduled"). It now reads "Make a Mate", with the error.
+- A schedule's last day shows its year when it isn't this year, and all seven days reads "every day".
+- An emptied checklist no longer leaves a bare title, and the list of Mates says "Needs your OK" while a card waits.
+- A star rating that isn't on its scale is left out, as before, and now the Mate is told.
+
+Discount codes: one thing, several things, a code with no amount, a 60-letter code and codes in other alphabets all show right on the order card, for a Mate in the cloud and on your own computer. A code the shop turns down is not on the card.
+
+## 2026-12-28: a Mate's tools for files, commands, the web, keys and the Vault, tried at their limits (not live yet)
+
+Tried in a real browser with a made-up account, a scripted AI and a practice site: reading, writing, changing and searching files, running commands, watching something and stopping it, sending you files, reading web pages and searching, asking for a key, the Vault, and a note to your phone. Every setting was used at least once, then the limits: huge files, long pages, broken files, wrong addresses, too many at once. Eight short films. Found and fixed:
+
+- A command that writes several files could show Coder's approval card in a Mate's chat, whatever the Permissions page said. Now that page alone decides.
+- A Mate that was watching something very noisy could be woken again and again for minutes after it had ended, using up AI calls. Now it catches up in one go.
+- A command still running could show "stopped" from an older one. Not any more.
+- With changing files on "Ask first", you were asked about changes that could not be made anyway. Now only about those that can. A tiny change says the word beside it: "2 eggs" to "3 eggs".
+- A Mate that got a page that doesn't exist, or a mistyped address, was told to use tools and settings it doesn't have. It is now told what it can do. The same for a key that can't be used.
+- "Done: it says 3 eggs now." was sometimes said twice.
+- Plainer words in the chat: what is running or ended is called by its description, with no numbers or exit codes; a step that failed no longer reads as done ("Fetch", not "Fetched"); a step still going says "Writing", not "Wrote"; a file sent shows its name, not where it is kept; a card asking for a login says "Your login for ...".
+
 ## 2026-12-28: coupons show on the order card (not live yet)
 
 When a Mate finds a discount code on a shop's page it may use it without asking, as before. The order card now shows it on its own line above the total, for example "Coupon WINTER10, −$6.40", and so does the purchase in the list afterwards. A code that needs a sign-up (a newsletter, an account) is not used without asking.
 
-## 2026-12-28: no daily limit for the owner's account (not live yet)
+## 2026-12-28: no daily limit for the owner's account (LIVE)
 
-Chats that run on a person's own computer have a limit of 1,500 AI calls a day, so nobody can run up a huge bill. It is off for the owner's account and stays for everyone else. The calls are still counted.
+Chats that run on a person's own computer have a limit of 1,500 AI calls a day, so nobody can run up a huge bill. It is off for the owner's account and stays for everyone else. The calls are still counted. Put live the same day, together with the version of December 27 (Mates' own Connectors and Skills). The newer work (permissions, Vault, Storage, coupons, schedules and alerts) is not live yet.
 
 ## 2026-12-28: every Mate can make another Mate (not live yet)
 

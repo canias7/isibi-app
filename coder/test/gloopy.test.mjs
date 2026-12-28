@@ -368,7 +368,7 @@ test("GL13 the chat shows a browser step with its own icon, its words while it w
   const ui = pageWords();
   assert.match(ui, / browser: 'M12 3a9 9 0 1 0 0 18/, "the globe icon (owner, 2026-12-12)");
   assert.match(ui, /\.replace\(\/\^Opened\$\/, 'Opening'\)\.replace\(\/\^Looked at\$\/, 'Looking at'\)\.replace\(\/\^Clicked\$\/, 'Clicking'\)/);
-  assert.match(ui, /const said = r && typeof r\.label === 'string' && r\.label \? \(GLOOPY \? noRef\(r\.label\) : r\.label\) : bare;/);
+  assert.match(ui, /const said = r && typeof r\.label === 'string' && r\.label \? \(GLOOPY \? noRef\(cardWords\(r\.label\)\) : r\.label\) : bare;/);
   // (A command's description comes first when it has one: Coder's, merged 2026-11-13.)
   assert.match(ui, /stepIcon\(e\) \+ \(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">' \+ \(said \? '<span class="cd-cmd-said" data-tip="' \+ esc\(said\) \+ '">' \+ esc\(said\) \+ '<\/span>' : \(who \? esc\(who\[0\]\) : ''\) \+ verb\)/);
   assert.match(ui, /browser: \['took', 'browser step', 'browser steps', 'browser step'\]/);
@@ -1098,7 +1098,7 @@ test("GL29 (2026-11-09) schedule times, in the owner's time zone: once (in N min
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "weekday", time: "8:00" }), ["every weekday at 08:00 (Europe/Lisbon)", "Tue 10 Nov, 08:00", "Wed 11 Nov, 08:00"]);
   assert.deepEqual(plan({ time_zone: "America/New_York", every: "day", time: "07:30" }), ["every day at 07:30 (America/New_York)", "Tue 10 Nov, 07:30", "Wed 11 Nov, 07:30"]);
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "week", days: ["thu", "Mon"], time: "18:30" }), ["every Monday and Thursday at 18:30 (Europe/Lisbon)", "Thu 12 Nov, 18:30", "Mon 16 Nov, 18:30"]);
-  assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "month", day: 1, time: "09:00", until: "2027-03-31" }), ["on the 1st of every month at 09:00 (Europe/Lisbon), until Wed 31 Mar", "Tue 1 Dec, 09:00", "Fri 1 Jan, 09:00"]);
+  assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "month", day: 1, time: "09:00", until: "2027-03-31" }), ["on the 1st of every month at 09:00 (Europe/Lisbon), until Wed 31 Mar" + (new Date().getUTCFullYear() === 2027 ? "" : " 2027"), "Tue 1 Dec, 09:00", "Fri 1 Jan, 09:00"]);
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "hours", hours: 3 }), ["every 3 hours", "Tue 10 Nov, 00:30", "Tue 10 Nov, 03:30"]);
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", in_minutes: 30 }), ["once, on Mon 9 Nov at 22:00 (Europe/Lisbon)", "Mon 9 Nov, 22:00", null]);
   assert.deepEqual(plan({ time_zone: "Asia/Tokyo", at: "2026-11-10 09:00" }), ["once, on Tue 10 Nov at 09:00 (Asia/Tokyo)", "Tue 10 Nov, 09:00", null]);
@@ -5411,7 +5411,7 @@ test("GL109 (2026-11-10) the owner: \"all of it\": Mate's helpers get a browser 
   // “Rome population” · …" read as if its name was what it searched for).
   const page = pageWords();
   assert.ok(page.includes("const who = !said && /^h\\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\\n]{1,100}” · /.exec(e.command) : null;"));
-  assert.ok(page.includes("const what = who ? e.command.slice(who[0].length) : e.command;"));
+  assert.ok(page.includes("const what0 = who ? e.command.slice(who[0].length) : e.command, what = GLOOPY && e.tool"));
   assert.ok(page.includes("(who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class=\"cd-cmd-text\">' + seeAll(what.split('\\n')[0]) + '</code>'"));
   // Without a browser, as before (no tab, no browser tool).
   // On the page: the tabs to watch.
@@ -6205,9 +6205,9 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);
   assert.match(css, /\.cd-status-t \{[^}]*text-overflow: ellipsis/);
   // The status line's words, run as the page runs them.
-  const src = ui.slice(ui.indexOf("  function statusLine("), ui.indexOf("  function stepsHTML() {"));
+  const src = ui.slice(ui.indexOf("  const nowVerb = "), ui.indexOf("\n", ui.indexOf("  const nowVerb = ")) + 1) + ui.slice(ui.indexOf("  function statusLine("), ui.indexOf("  function stepsHTML() {"));
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const statusLine = new Function("esc", src + "\nreturn statusLine;")(esc);
+  const statusLine = new Function("esc", "const GLOOPY = true, ownPath = (t) => String(t);\n" + src + "\nreturn statusLine;")(esc);
   const words = (turn, results = {}) => /<span class="cd-status-t">([^<]*)<\/span>/.exec(statusLine(turn, results))[1];
   assert.equal(words([{ type: "text", text: "On it, opening the order form now. Then the rest." }, { type: "bash", id: "x", verb: "Opening", command: "shop.example" }]), "On it, opening the order form now.");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example\nmore" }]), "Opening shop.example");

@@ -342,7 +342,7 @@ test("TK8 the page: in Coder's chat a checklist update doesn't split a run of co
   assert.match(ui, /if \(e\.type === 'todo' && !GLOOPY\) \{ if \(S\.running && i > lastUser && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) liveTodo = todoHTML\(e\); if \(!group\.length\) flush\(\); return; \}/);
   assert.match(ui, /const flush = \(\) => \{\n\s+if \(!group\.length\) \{ if \(plan\) \{ out\.push\(plan\); plan = ''; \} return; \}/);
   assert.match(ui, /\n\s+group = \[\];\n\s+if \(plan\) \{ out\.push\(plan\); plan = ''; \}\n\s+\};/);
-  assert.match(ui, /else if \(e\.type === 'todo'\) \{ if \(S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) return; out\.push\(todoHTML\(e\)\); \}/);
+  assert.match(ui, /else if \(e\.type === 'todo'\) \{ if \(S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) return; const h = todoHTML\(e\); if \(h\) out\.push\(h\); \}/);
   // The checklist itself, as before: ✓ done, • in progress.
   // (batch 8 T5, 2026-12-09: the head folds the list; the item rows are their own function.)
   const iStart = ui.indexOf("const todoItemHTML = (x) =>"), hStart = ui.indexOf("const todoHTML = (e) =>");

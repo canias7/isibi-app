@@ -97,6 +97,7 @@ export async function artifactDataCall(c, h) {
   if (DATA_WRITES.includes(args.action) && !rule("allow") && typeof h.askOwner === "function") {
     const what = args.action === "batch" ? "Apply " + args.writes.length + " writes to the database of the page " + id : (args.action === "delete" ? "Delete " : args.action === "update" || args.action === "str_replace" ? "Update " : "Write ") + args.collection + "/" + args.doc_id + " in the database of the page " + id;
     const cd = { tool: "artifact", hookTool: ARTIFACT_DATA_CC, id: c.id, what, why: "Coder wants to change a page's shared database: everyone who can open the page sees it." };
+    if (h.pageNames && typeof deps.envApi === "function") { let g = null; try { g = await deps.envApi({ action: "artifact", op: "get", id }); } catch { /* by no name */ } const word = { set: "Writes", update: "Changes", str_replace: "Changes", delete: "Removes" }; cd.page = { act: "data", title: (g && g.title) || "", rows: (args.action === "batch" ? args.writes : [{ ...args, op: args.action }]).map((w) => (word[w.op] || "Changes") + " “" + (w.doc_id !== undefined ? w.doc_id : w.doc) + "” in " + w.collection + ".") }; }
     const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
     if (!a) return done(-1, "The owner was not asked, so nothing was written.", { ran: false });
     const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";

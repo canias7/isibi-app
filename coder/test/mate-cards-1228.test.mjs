@@ -46,7 +46,7 @@ test("CA2 only what is known: no stars, terms, email, size, account or \"new\" t
   assert.deepEqual(at("account", form({ name: "Save" }, { label: "Language", value: "French", was: "English" }, { label: "Emails", kind: "checkbox", value: "", was: "On" })).lines, ["Language: from English to French.", "Emails: from On to Off."]);
   assert.deepEqual(C.uploadCard({ site: "a.example", file: { name: "a.txt" } }).lines, ["a.txt"]); assert.equal(C.writeCard({ path: "a.txt", isNew: null }).lines, undefined); assert.deepEqual(C.writeCard({ path: "a.txt", isNew: false }).lines, ["It replaces the file that is there now."]);
   assert.deepEqual([C.sizeWords(0), C.sizeWords(500), C.sizeWords(240_000), C.sizeWords(1_400_000), C.sizeWords(12_000_000)], ["", "500 bytes", "240 KB", "1.4 MB", "12 MB"]);
-  assert.deepEqual([C.editWords("a b", "a c"), C.editWords("a b", "a"), C.editWords("a", "a  "), C.editWords("x", "y", true)], ["Changes “b” to “c”.", "Takes out “b”.", "Changes only its spaces or empty lines.", "Changes “x” to “y” everywhere in it."]);
+  assert.deepEqual([C.editWords("a b", "a c"), C.editWords("a b", "a"), C.editWords("a", "a  "), C.editWords("x", "y", true)], ["Changes “a b” to “a c”.", "Takes out “b”.", "Changes only its spaces or empty lines.", "Changes “x” to “y” everywhere in it."]);
 });
 
 test("CA3 what a site says is cut short and holds no hidden characters; a password or a card number is on no card", async () => {

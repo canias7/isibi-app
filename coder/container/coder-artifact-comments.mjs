@@ -63,8 +63,10 @@ export async function artifactCommentsCall(c, h) {
   // watching a page asks nothing, as Claude Code doesn't ask to read your own artifact. A yes here also covers a reply on a
   // public page, so one call never shows two cards.)
   let rowYes = false;
+  /** What a Mate's card says: the page by its name and the words that go, not the thread's id (pageCard). */
+  const named = async (open = false) => { if (!h.pageNames) return {}; let g = null; try { g = await deps.envApi({ action: "artifact", op: "get", ...(pageRefOf(args.url) || {}) }); } catch { /* by no name */ } return { page: { act: args.action, title: (g && g.title) || "", open: open || !!(g && g.public === true), text: sent.text || "" } }; };
   if (c.rowAsk === true && ["reply", "resolve", "reopen"].includes(args.action) && typeof h.askOwner === "function") {
-    const cd = { tool: "artifact", hookTool: ARTIFACT_COMMENTS_CC, id: c.id, what: { reply: "Reply in comment thread ", resolve: "Resolve comment thread ", reopen: "Reopen comment thread " }[args.action] + args.thread + " on the page " + String(args.url || "").slice(0, 80), why: "Your Permissions page says to ask before Coder uses Page comments." };
+    const cd = { tool: "artifact", hookTool: ARTIFACT_COMMENTS_CC, id: c.id, what: { reply: "Reply in comment thread ", resolve: "Resolve comment thread ", reopen: "Reopen comment thread " }[args.action] + args.thread + " on the page " + String(args.url || "").slice(0, 80), why: "Your Permissions page says to ask before Coder uses Page comments.", ...(await named()) };
     const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
     if (!a) return done(-1, "The owner was not asked, so nothing was posted.", { ran: false });
     const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";
@@ -78,7 +80,7 @@ export async function artifactCommentsCall(c, h) {
   // (A public page: the owner is asked before each reply to a comment on it, 2026-12-01; the server says so with ask: true.)
   if (!r.ok && r.ask === true && args.action === "reply") {
     if (typeof h.askOwner !== "function") return done(-1, "The page is public and the owner could not be asked, so nothing was posted.", { ran: false });
-    const cd = { tool: "artifact", hookTool: ARTIFACT_COMMENTS_CC, id: c.id, what: "Reply to comment thread " + args.thread + " on the public page “" + String(r.title || "") + "”", why: "This page is public: you're asked before each reply to a comment on it." };
+    const cd = { tool: "artifact", hookTool: ARTIFACT_COMMENTS_CC, id: c.id, what: "Reply to comment thread " + args.thread + " on the public page “" + String(r.title || "") + "”", why: "This page is public: you're asked before each reply to a comment on it.", ...(await named(true)) };
     const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
     if (!a) return done(-1, "The owner was not asked, so nothing was posted.", { ran: false });
     const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";
@@ -88,5 +90,7 @@ export async function artifactCommentsCall(c, h) {
     try { r = (await deps.envApi({ ...sent, approved: true })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
   }
   if (!r.ok) return done(1, String(r.error || "error: the comments could not be reached"));
-  return done(0, String(r.text || ""), { label: { reply: "Replied to a comment", resolve: "Resolved a comment", list: "Read comments" }[args.action] || "Page comments" });
+  // (A thread not sent to it: nothing was posted, and the row said "Replied to a comment". 2026-12-28.)
+  const not = (args.action === "reply" || args.action === "resolve") && /Nothing was posted\./.test(String(r.text || ""));
+  return done(0, String(r.text || ""), { label: not ? "Left a comment that wasn’t sent to it" : { reopen: "Opened a comment again", read: "Read a comment", watch: args.url ? "Watching the page" : "Looked at the pages it watches", unwatch: "Stopped watching the page", reply: "Replied to a comment", resolve: "Resolved a comment", list: "Read comments" }[args.action] || "Page comments" });
 }

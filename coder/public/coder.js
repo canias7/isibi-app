@@ -475,7 +475,9 @@
   const askReply = (a) => {
     if (!a || !Array.isArray(a.answers)) return '';
     // A choice is sent with its label as written, "(Recommended)" included, as the reference app sends it (owner, 2026-12-07).
-    const said = a.answers.map((x, k) => x.picked.map((v) => (v === '__other' ? x.other.trim() : String(((a.qs[k] || {}).options || [])[Number(v)] ? a.qs[k].options[Number(v)].label : ''))).filter(Boolean).join(', '));
+    const said = a.answers.map((x, k) => x.picked.map((v) => (v === '__other' ? x.other.trim() : String(((a.qs[k] || {}).options || [])[Number(v)] ? a.qs[k].options[Number(v)].label : ''))).filter(Boolean).join(', '))
+      // (What was typed in the notes box under the picked answer goes with it: it was dropped without a word. 2026-12-28.)
+      .map((w, k) => { const n = String(a.answers[k].notes || '').trim().replace(/\s*\n\s*/g, ' '); return w && n ? w + ' (note: ' + n + ')' : w; });
     if (!said.some(Boolean)) return '';
     if (a.answers.length === 1) return said[0];
     return a.qs.map((q, k) => (q.header || q.text) + ': ' + (said[k] || '(no answer)')).join('\n');
@@ -5325,7 +5327,7 @@
   // WHY A STEP WAS NOT RUN, in one line: its own reason, else the first line of what it reported ("Not run: you said no.").
   function notRunWhy(r, max = 200) {
     const t = typeof (r && r.notRun) === 'string' && r.notRun.trim() ? r.notRun : String((r && r.output) || '');
-    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').replace(/^error: InputValidationError\b.*$/, (x) => (GLOOPY ? me() + ' left something out or mixed it up. It is told, and can try again.' : x)).slice(0, max) : '';
+    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').replace(GLOOPY ? /^error: (InputValidationError\b|Cannot specify both |Grok's web search takes |Invalid URL$).*$/ : /^error: InputValidationError\b.*$/, (x) => (GLOOPY ? me() + ' left something out or mixed it up. It is told, and can try again.' : x)).slice(0, max) : '';
   }
   // (In a Mate's chat the reason has its own line under the step, whole, and the row is the step's: whyLine. 2026-12-25.)
   const whyLine = (r) => { const t = GLOOPY && !(r && typeof r.notRun === 'string' && r.notRun) ? notRunWhy(r, 2000) : ''; return t ? '<div class="cd-notrun">Not run · ' + esc(t) + '</div>' : ''; };
@@ -5595,6 +5597,8 @@
   // (A WebSocket watch's end: how its socket closed, CD385.)
   const wsEnd = (w) => (w.error ? 'could not connect' : w.tooBig ? 'ended: a message over 1 MiB' : 'closed (code ' + esc(String(w.close)) + ')');
   const MONITOR_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? wsEnd(e.ws) : 'ended (exit ' + esc(String(e.code)) + ')'), limit: () => 'reached its deadline', flood: () => 'stopped: too many lines', stopped: () => 'stopped', coder: () => 'stopped' };
+  // (In a Mate's chat, in everyday words, with no exit codes. 2026-12-28.)
+  const MATE_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? 'ended' : e.code ? 'ended, but it didn’t work' : 'ended'), limit: () => 'reached its time limit' };
   // A WORKFLOW RUN IN THE CHAT (2026-11-30, the owner: "mirror the reference app"; its /workflows progress view: "each phase with its
   // agent counts", an agent's status and "each agent's token usage", log() "a message above the phases", "x: Stop the selected
   // agent"): one block a run, folded open while it runs; its name and description, the log lines, a group per phase with its
@@ -5780,20 +5784,24 @@
   }
   function monitorHTML(m) {
     const lines = Array.isArray(m.lines) ? m.lines.filter((l) => typeof l === 'string').slice(-40) : [];
-    const end = m.end && typeof m.end === 'object' ? (MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
+    const end = m.end && typeof m.end === 'object' ? ((GLOOPY && MATE_END[m.end.why]) || MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
     // (EACH EVENT ITS OWN ROW, SHOWING THE LINE IT CAUGHT, 2026-12-09: the reference app's "monitor events show the line caught"
     // and "Monitor event rows … show what each event printed instead of repeating the description". The description stays as
     // the row's tooltip and on the end row; an event's further lines go under its row.)
     const desc = String(m.desc || '');
-    const rows = lines.map((ev) => {
+    const rows = lines.map((line) => {
+      // (The app's own words to the Mate about lines it held back, said for the person. 2026-12-28.)
+      const held = GLOOPY && /^\[(\d+) events suppressed/.exec(line);
+      if (GLOOPY && /^\[Monitor stopped \u2014 too much output/.test(line)) return '';
+      const ev = held ? held[1] + ' more left out' : line;
       const all = noColor(ev).split('\n');
       const k = Math.max(0, all.findIndex((l) => l.trim()));
       const rest = all.slice(k + 1).join('\n');
-      return '<div class="cd-monev-head" data-tip="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>Monitor event</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
+      return '<div class="cd-monev-head" data-tip="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>' + (GLOOPY ? esc(desc || 'Watching') : 'Monitor event') + '</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
         (rest.trim() ? '<pre class="cd-monev-lines">' + esc(rest) + '</pre>' : '');
     }).join('');
     return '<div class="cd-monev">' + rows + (Number(m.dropped) > 0 ? '<div class="cd-monev-more">(' + esc(String(m.dropped)) + ' more left out)</div>' : '') +
-      (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>Monitor</b> · ' + esc(desc) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
+      (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span>' + (GLOOPY ? '<b>' + esc(desc || 'Watching') + '</b>' : '<b>Monitor</b> · ' + esc(desc)) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
   }
   function stepIcon(e) {
     const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : /^phone_/.test(e.tool || '') ? 'phone' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
@@ -5844,9 +5852,13 @@
   // A STEP NOT (YET) RUN SAYS SO IN ITS VERB (the reference app's changelog: "Fixed collapsed tool lines reading "Ran" or "Called"
   // while still asking permission"): one waiting for your yes, or one that never ran, reads "Run …", "Write …", "Edit …",
   // never the past "Ran", "Wrote", "Edited". 2026-11-20.
-  const PRESENT_VERB = { 'Ran': 'Run', 'Wrote': 'Write', 'Edited': 'Edit', 'Fetched': 'Fetch', 'Searched': 'Search', 'Found': 'Find', 'Opened': 'Open', 'Changed': 'Change', 'Used': 'Use', 'Listed': 'List', 'Looked up': 'Look up', 'Looked at': 'Look at', 'Clicked': 'Click', 'Typed': 'Type', 'Typed into': 'Type into', 'Pressed': 'Press', 'Chose': 'Choose', 'Chose in': 'Choose in', 'Scrolled': 'Scroll', 'Went back': 'Go back', 'Hovered': 'Hover', 'Called': 'Call', 'Ran setup': 'Run setup', 'Stopped': 'Stop', 'Sent you a file': 'Send you a file', 'Got a file': 'Get a file' };
+  const PRESENT_VERB = { 'Ran': 'Run', 'Wrote': 'Write', 'Edited': 'Edit', 'Fetched': 'Fetch', 'Searched': 'Search', 'Found': 'Find', 'Opened': 'Open', 'Changed': 'Change', 'Used': 'Use', 'Listed': 'List', 'Looked up': 'Look up', 'Looked at': 'Look at', 'Clicked': 'Click', 'Typed': 'Type', 'Typed into': 'Type into', 'Pressed': 'Press', 'Chose': 'Choose', 'Chose in': 'Choose in', 'Scrolled': 'Scroll', 'Went back': 'Go back', 'Hovered': 'Hover', 'Called': 'Call', 'Ran setup': 'Run setup', 'Stopped': 'Stop', 'Sent you a file': 'Send you a file', 'Got a file': 'Get a file', 'Saved': 'Save', 'Scheduled': 'Schedule', 'Will come back': 'Come back', 'Changed a schedule': 'Change a schedule', 'Paused a schedule': 'Pause a schedule', 'Resumed a schedule': 'Resume a schedule', 'Looked at schedules': 'Look at schedules', 'Started helpers': 'Start helpers', 'Made a Mate': 'Make a Mate', 'Asked Coder': 'Ask Coder', 'Stopped Coder': 'Stop Coder' };
   // (One of these that failed did not stop, send or get anything: "Send you a file ✕ error", never "Sent". 2026-12-26.)
-  const FAILED_VERB = { 'Stopped': 1, 'Sent you a file': 1, 'Got a file': 1 };
+  // A step running now: "Reading", not "Read" (its row, and the line under a Mate's chat, which said "Wrote" while it wrote).
+  const nowVerb = (v) => v.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back');
+  // How a background step ended, beside its row: in a Mate's chat, no "deadline" and no exit codes (2026-12-28).
+  const mateEnd = (l) => (!GLOOPY ? l : /^exit /.test(l) ? 'didn’t work' : l === 'deadline' || l === 'time limit' ? 'time is up' : l);
+  const FAILED_VERB = { 'Stopped': 1, 'Sent you a file': 1, 'Got a file': 1, 'Fetched': 1, 'Changed': 1, 'Saved': 1, 'Scheduled': 1, 'Will come back': 1, 'Changed a schedule': 1, 'Paused a schedule': 1, 'Resumed a schedule': 1, 'Looked at schedules': 1, 'Started helpers': 1, 'Made a Mate': 1, 'Asked Coder': 1, 'Stopped Coder': 1 };
   function presentVerb(v) {
     const s = String(v || '');
     if (PRESENT_VERB[s]) return PRESENT_VERB[s];
@@ -5894,15 +5906,15 @@
     // File and web tools say what they did: Read, Edited, Wrote, Searched… (2026-11-05).
     // (A GitHub connector tool's step: "GitHub · Create pull request", as a connector tool's.)
     const ghVerb = !GLOOPY && GH_STEP[e.tool] ? 'GitHub · ' + (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : '';
-    const verbOwn = e.verb ? (state === 'run' ? e.verb.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back') : notYet || fileFailed ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
+    const verbOwn = e.verb ? (state === 'run' ? nowVerb(e.verb) : notYet || fileFailed ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
     const verb = esc(ghVerb || (state === 'bad' && FAILED_VERB[verbOwn] ? presentVerb(verbOwn) : verbOwn)); // (2026-12-18: the step's own verb is text too.)
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const bare = GLOOPY && state === 'bad' && e.tool === 'browser' && BARE_STEP[e.verb] ? (/^not done: /.test(String((r && r.output) || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[e.verb] : '';
-    const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(r.label) : r.label) : bare;
+    const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
-    const what = who ? e.command.slice(who[0].length) : e.command;
+    const what0 = who ? e.command.slice(who[0].length) : e.command, what = GLOOPY && e.tool && typeof what0 === 'string' ? ownPath(e.tool === 'artifact' ? what0.replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : what0) : what0;
     // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): a command or other tool call reads "Not run ·
     // rejected", a write or an edit "Rejected", in the faint grey of secondary text, with your words beside it when you gave
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
@@ -5916,11 +5928,11 @@
       : GLOOPY && state === 'bad' && /^(?:Couldn’t|Didn’t) /.test(said) ? '' // (Its words say it.)
       : GLOOPY && state === 'bad' && r && /^not done: /.test(String(r.output || '')) ? '<span class="cd-st cd-st-notrun">not done</span>'
       // (The person's own Stop, in a Mate's chat: no error of the step's.)
-      : GLOOPY && state === 'bad' && r && /\(stopped by the owner while it ran\)$/.test(String(r.output || '')) ? '<span class="cd-st cd-st-stopped">stopped</span>'
+      : GLOOPY && state === 'bad' && r && (/\(stopped by the owner while it ran\)$/.test(String(r.output || '')) || (r.code === 137 && r.output === 'error: the tool could not be run')) ? '<span class="cd-st cd-st-stopped">stopped</span>'
       : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" data-tip="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
       : state === 'bad' ? '<span class="cd-st cd-st-bad"' + (r.ran === false && notRunWhy(r) ? ' data-tip="' + esc(notRunWhy(r)) + '"' : '') + '>✕ ' + (r.timedOut ? 'timed out' : autoBlockOf(r) ? 'blocked' : hookBlockOf(r) ? 'blocked by hook' : r.hookDenied === true ? 'denied by hook' : r.denied === true ? 'refused' : r.ran === false ? 'not run' : e.tool ? 'error' : 'exit ' + esc(r.code)) + '</span>' + (r.ran === false && !r.timedOut && !autoBlockOf(r) && !hookBlockOf(r) && r.hookDenied !== true && r.denied !== true ? notRunLine(r) : '')
       : state === 'bg' ? '<span class="cd-st cd-st-bg"><i></i>running</span>'
-      : state === 'bgend' ? (/^(exit|ended)/.test(String((S.bgEnded[r.job] || {}).label || '')) ? '<span class="cd-st cd-st-bad">✕ ' + esc(S.bgEnded[r.job].label) + '</span>' : '<span class="cd-st cd-st-stopped">' + esc((S.bgEnded[r.job] || {}).label || 'stopped') + '</span>')
+      : state === 'bgend' ? (/^(exit|ended)/.test(String((S.bgEnded['#' + r.id] || {}).label || '')) ? '<span class="cd-st cd-st-bad">✕ ' + esc(mateEnd(S.bgEnded['#' + r.id].label)) + '</span>' : '<span class="cd-st cd-st-stopped">' + esc(mateEnd((S.bgEnded['#' + r.id] || {}).label || 'stopped')) + '</span>')
       : state === 'ok' ? '<span class="cd-st cd-st-ok" aria-label="done">✓</span>'
       : state === 'wait' ? '<span class="cd-st cd-st-wait">waiting for you</span>'
       // (Cut off when the chat's machine stopped: no result, said so, and its input shown when opened; as the reference app.)
@@ -5939,11 +5951,11 @@
       (!GLOOPY && e.tool === 'browser' && S.project && S.project.where === 'local' && DESKTOP_DESK ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1" data-bw-url="' + esc(watchUrl(e, what)) + '">Watch</button>' : '') +
       // A COMMAND STILL RUNNING: how long it has run and its timeout (the reference app 2.1.23), its last lines (1.0.48), and a way to
       // move it to the background (the reference app's Ctrl+B): Coder goes on, and is told when it ends.
-      (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
+      (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
       // A HELPER CODER WAITS FOR (2026-12-07; the reference's "Run in background" below a subagent's call, and Ctrl+B): it goes
       // on in the background, Coder goes on, and is told when it ends.
       // (NO "Run in background" ON A SKILL STEP, owner 2026-12-11: that button is only for commands.)
-      (state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
+      (state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
       (e.tool === 'agent' ? helperWtLine(e.id) : '') +
@@ -6221,12 +6233,15 @@
    * A chat from before the stop's mark is read by the reference app's words for it ("Successfully stopped task: <id> …").
    */
   function bgEndsOf(events) {
-    const ends = {};
+    // (A number is used again once its job is gone, so an end is also kept by the step that started that job, `#` and its id: a
+    // command still running showed how an older one of the same number had ended. 2026-12-28.)
+    const ends = {}, by = {}, end = (j, v) => { ends[j] = v; if (by[j]) ends['#' + by[j]] = v; };
     for (const e of events || []) {
-      if (e.type === 'note') { if (e.job && e.end) ends[e.job] = e.end; if (Array.isArray(e.jobs)) for (const j of e.jobs) ends[j] = { ok: false, label: 'stopped' }; }
+      if (e.type === 'note') { if (e.job && e.end) end(e.job, e.end); if (Array.isArray(e.jobs)) for (const j of e.jobs) end(j, { ok: false, label: 'stopped' }); }
+      else if (e.type === 'result' && e.background && e.job) { by[e.job] = e.id; delete ends[e.job]; }
       else if (e.type === 'result') {
         const m = typeof e.stoppedJob === 'string' && e.stoppedJob ? [0, e.stoppedJob] : e.code === 0 ? /^Successfully stopped task: (\S+) \(/.exec(String(e.output || '')) : null;
-        if (m && !ends[m[1]]) ends[m[1]] = { ok: false, label: 'stopped' };
+        if (m && !ends[m[1]]) end(m[1], { ok: false, label: 'stopped' });
       }
     }
     return ends;
@@ -6238,7 +6253,8 @@
     const run = turn.filter((e) => e.type === 'bash' && !results[e.id]).pop();
     const said = turn.filter((e) => e.type === 'text' && typeof e.text === 'string' && e.text.trim()).pop();
     const first = (t) => { const one = String(t).replace(/\s+/g, ' ').trim(); const m = /^(.{8,140}?[.!?…])(\s|$)/.exec(one); return m ? m[1] : one.slice(0, 140); };
-    const step = run ? String(run.verb || 'Working') + (run.command ? ' ' + String(run.command).split('\n')[0].slice(0, 100) : '') : '';
+    // (A Mate's: its own file by its name, as in the row above it. 2026-12-28.)
+    const step = run && !run.verb && run.desc ? 'Working on: ' + String(run.desc).slice(0, 100) : run ? nowVerb(String(run.verb || 'Working')) + (run.command ? ' ' + (GLOOPY ? ownPath(run.command) : String(run.command)).split('\n')[0].slice(0, 100) : '') : '';
     const text = asks ? 'Waiting for you' : said ? first(said.text) : step || 'Thinking'; // (a Mate here asks in the turn)
     return '<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"></span><span class="cd-status-t">' + esc(text) + '</span></div>';
   }
@@ -6439,9 +6455,9 @@
       '<div class="cd-sf-row is-running" data-sf-running="1"><div class="cd-sf-rh"><span class="cd-sf-sh">' + esc(label) + '</span> <span class="cd-sf-runw">Running</span></div>' +
       (!e.tool && runCmd ? '<div class="cd-sf-out"><div class="cd-sf-c">$ ' + esc(runCmd) + '</div></div>' : '') + '</div></div>' : '';
     return '<div class="cd-sf-live' + (open ? ' is-open' : '') + '" role="status"><button type="button" class="cd-sf-livetog" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' +
-      (!e.tool && !e.noBg && S.running && !waiting ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
+      (!e.tool && !e.noBg && S.running && !waiting ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // (A helper Coder waits for keeps its Run in background on the one line too, as before the fold: 2026-12-07, AB10.)
-      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>' + box;
+      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>' + box;
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
     const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = vOpen(k);
@@ -6519,7 +6535,7 @@
     // 22s while the answer that quoted its output streamed under it. Grok writes again only once every call of its round has
     // its result, so a step with Coder's words after it, or while its words stream, has ended, its result still on the way.)
     const movedPast = (i) => !!(S.running && !GLOOPY && (S.drafting || lastSaid > i));
-    const stateOf = (e, i) => { const r = results[e.id]; const end = r && r.background && r.job ? S.bgEnded[r.job] : null; return !r ? (S.running && i > lastUser && !waitingIds.has(e.id) && movedPast(i) ? 'ok' : S.running && i > lastUser ? (waitingIds.has(e.id) ? 'wait' : 'run') : waitingIds.has(e.id) && S.project && S.project.parked && S.project.parked.call === e.id ? 'wait' : 'gone') : end ? (end.ok ? 'ok' : 'bgend') : r.background ? 'bg' : r.code === 0 || r.ok === true ? 'ok' : 'bad'; };
+    const stateOf = (e, i) => { const r = results[e.id]; const end = r && r.background && r.job ? S.bgEnded['#' + r.id] : null; return !r ? (S.running && i > lastUser && !waitingIds.has(e.id) && movedPast(i) ? 'ok' : S.running && i > lastUser ? (waitingIds.has(e.id) ? 'wait' : 'run') : waitingIds.has(e.id) && S.project && S.project.parked && S.project.parked.call === e.id ? 'wait' : 'gone') : end ? (end.ok ? 'ok' : 'bgend') : r.background ? 'bg' : r.code === 0 || r.ok === true ? 'ok' : 'bad'; };
     // Commands in a row (with nothing said between them) are one group.
     let group = [], kidNow = false, liveTodo = '', todoAt = -1;
     // CODER'S CHECKLIST DOESN'T SPLIT A RUN OF COMMANDS (the reference app's task list, the owner, 2026-11-14: "Do all the talk to
@@ -6537,6 +6553,8 @@
     const todoItemHTML = (x) => { const b = todoBlockers(x); return '<div class="cd-todo-i is-' + esc(x.status) + (b ? ' is-blocked' : '') + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + (b ? '<span class="cd-todo-b"> \u203a blocked by ' + esc(b) + '</span>' : '') + '</span></div>'; };
     const todoHTML = (e) => {
       const items = e.items || [];
+      // (An emptied list is none: its title stood alone in a bubble. 2026-12-28.)
+      if (GLOOPY && !items.length) return '';
       if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
       const open = todoOpen(items.length);
       const shown = todoShown(items);
@@ -6704,7 +6722,7 @@
       else if (e.type === 'line') { if (GLS()) out.push(LB.html(e)); }
       else if (GLS() && window.gfLineOver && window.gfLineOver(e)) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
       else if (e.type === 'user' && e.sched && GLS()) out.push('<p class="gls-time">' + esc('Scheduled: ' + e.sched) + '</p>');
-      else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(e.text) : e.text), e.pastes), true)) userPut(out, e, i, '<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(cardWords(e.text)) : e.text), e.pastes), true)) userPut(out, e, i, '<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       // (An answer with no words, 2026-12-25: said so, never an empty bubble.)
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
@@ -6769,7 +6787,9 @@
           const own = later && qs.length > 1 ? (() => { const L = String(later.text || '').split('\n'), at = []; for (const q of qs) { const n = L.findIndex((l, j) => j >= (at.length ? at[at.length - 1] + 1 : 0) && l.startsWith((q.header || q.text) + ': ')); if (n < 0) return null; at.push(n); } return qs.map((q, k) => L.slice(at[k], at[k + 1]).join('\n').slice((q.header || q.text).length + 2).trim()); })() : null;
           const lineAns = (q, k) => {
             if (own) return own[k] && own[k] !== '(no answer)' ? { t: own[k], ok: true } : { t: 'No answer', ok: false };
-            if (later) return { t: String(later.text || '').trim() || 'Answered in the chat', ok: true };
+            // (Skipped: the words Skip sends are no answer, and stood beside each question as one. A message to several stands under them once. 2026-12-28.)
+            if (later && /^I skipped your questions?\. Decide for yourself and go on\.$/.test(String(later.text || '').trim())) return { t: 'Declined', ok: false };
+            if (later) return { t: (qs.length === 1 && String(later.text || '').trim()) || 'Answered in the chat', ok: true };
             if (ans.hook === true) return ans.choice === 'yes' ? { t: 'Answered by your hook', ok: true } : { t: ans.choice === 'stop' ? 'Stopped' : 'Not answered', ok: false };
             if (ans.choice === 'answers' && Array.isArray(ans.picks)) {
               const p = ans.picks[k] || {};
@@ -7088,7 +7108,7 @@
       else if (e.type === 'elicit') out.push(elicitHTML(e, i));
       // (the reference app's "Suggested connectors" card, after a connector search: suggestHTML.)
       else if (e.type === 'connectors_suggest') { if (!GLOOPY) out.push(suggestHTML(e)); }
-      else if (e.type === 'todo') { if (S.events.slice(i + 1).some((x) => x.type === 'todo')) return; out.push(todoHTML(e)); }
+      else if (e.type === 'todo') { if (S.events.slice(i + 1).some((x) => x.type === 'todo')) return; const h = todoHTML(e); if (h) out.push(h); }
       // STOPPED, AND GOING ON FROM THERE (the docs, 2026-11-10; dots' Pause stops the current task, Resume continues it):
       // on Gloopy's last stop, while nothing came after it, a Resume button.
       else if (e.type === 'interrupted') { if (!GLOOPY) { closeTurn(); flush(); out.push(intrHTML(S.events, i)); } }
@@ -11669,7 +11689,7 @@
     // (MATE'S, 2026-12-28: only the box for the key, or a name and a password; how it is sent is Mate's to say, and goes with it unseen.)
     if (typeof GLS === 'function' && GLS() && window.mateAskCard) {
       const hid = (k, v) => '<input type="hidden" id="' + KEY_ID + k + '" value="' + esc(v) + '">', box = (k, ph, type) => '<input id="' + KEY_ID + k + '" class="cd-secret-in" type="' + type + '" placeholder="' + ph + '" aria-label="' + ph + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
-      return window.mateAskCard({ kind: 'keys', title: 'Paste your ' + (e.name ? String(e.name).replace(/\s+(?:api\s+)?key$/i, '') : e.host) + ' key', at: e.reason || '' }, { html: !live ? '' : hid('Name', e.name || '') + hid('Type', basic ? 'basic' : 'token') + hid('Header', header) + hid('Prefix', basic ? 'Bearer' : prefix) + (basic ? box('User', 'Username', 'text') + box('Pass', 'Password', 'password') : box('In', 'Paste the key here', 'password')) + '<p class="gls-ln">It’s kept in your Vault. I never see it.</p><p class="cd-secret-err" role="alert" hidden></p>',
+      return window.mateAskCard({ kind: 'keys', title: basic ? 'Your login for ' + (e.name || e.host) : 'Paste your ' + (e.name ? String(e.name).replace(/\s+(?:api\s+)?key$/i, '') : e.host) + ' key', at: e.reason || '' }, { html: !live ? '' : hid('Name', e.name || '') + hid('Type', basic ? 'basic' : 'token') + hid('Header', header) + hid('Prefix', basic ? 'Bearer' : prefix) + (basic ? box('User', 'Username', 'text') + box('Pass', 'Password', 'password') : box('In', 'Paste the key here', 'password')) + '<p class="gls-ln">It’s kept in your Vault. I never see it.</p><p class="cd-secret-err" role="alert" hidden></p>',
         esc, live, small: 'Needs you', cls: 'gls-key cd-secret-key' + (live ? ' is-live' : ''), btns: live ? '<button type="button" class="cd-secret-no" data-secret-no="' + esc(e.host) + '">Not now</button><button type="button" class="cd-secret-save" data-secret-save="' + esc(e.host) + '" disabled>Save</button>' : '' });
     }
     return '<div class="cd-secret cd-secret-key' + (live ? ' is-live' : '') + '"' + (live ? at : '') + '><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + (GLOOPY ? meH() + ' needs a key for ' : 'Coder needs a secret for ') + esc(e.host) + '</b>' +
@@ -11719,7 +11739,14 @@
     return '<ul class="cd-sec-list" aria-label="Where the possible secrets are">' + hits.map((h) => '<li><code class="cd-sec-at">' + esc(h.file) + ':' + esc(String(Number(h.line) || 0)) + '</code><i>\u00b7</i><span>' + esc(String(h.kind || 'Secret')) + '</span><i>\u00b7</i><code class="cd-sec-val">' + esc(String(h.masked || '')) + '</code>' + (h.commit ? '<i>\u00b7</i><span class="cd-sec-c">commit ' + esc(String(h.commit).slice(0, 7)) + '</span>' : '') + '</li>').join('') + (Number(e.more) > 0 ? '<li class="cd-sec-more">and ' + Number(e.more) + ' more</li>' : '') + '</ul>';
   }
   // (A page's element by its number, from an app before 2026-12-28: "Clicked “e161”" says nothing to anybody.)
-  const noRef = (t) => String(t || '').replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
+  // A FILE OF A MATE'S OWN is named as it is in its folder, a skill's by its name alone: the whole path is its computer's, and says nothing to a person. (2026-12-28.)
+  const ownPath = (t) => String(t || '').replace(/\/(?:[^\s\/“”"]+\/)*\.mate-skills\/[^\/“”"\n]+\//g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/(?=[^\s“”"])/g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/?(?![^\s“”",)])/g, 'its folder');
+  /** The message a card's button sends, as it is shown: a command that writes files by the card's own words, never the command. (What is sent and kept stays. 2026-12-28.) */
+  const cardWords = (t) => {
+    const m = /^([A-Z][^:\n]{1,30}: )([\s\S]+)$/.exec(String(t || '')), flat = (x) => String(x || '').replace(/\s+/g, ' ').trim(), of = m ? flat(m[2]).replace(/…$/, '') : '', c = of && S.events.findLast((x) => x && x.type === 'approval' && x.step && (flat(x.step) === of || (of.length > 60 && flat(x.step).startsWith(of)) || (flat(x.step).length > 60 && of.startsWith(flat(x.step).replace(/…$/, '')))));
+    return !c ? t : m[1] + (c.card && c.card.command && c.card.title ? String(c.card.title).replace(/\?$/, '') : ownPath(m[2]));
+  };
+  const noRef = (t) => ownPath(t).replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
   function permLine(e) {
     const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
     const why = typeof e.why === 'string' ? e.why : '';
@@ -19759,7 +19786,9 @@
     // THE QUESTION CARD: the choices live in S.ask; Submit sends them as your answer (askReply), or, to a card Coder waits on
     // (its pid), to its waiting step (askAnswer).
     const askWaiting = () => { const x = S.ask ? S.events[S.ask.at] : null; return x && x.type === 'question' && x.pid ? x : null; };
-    const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return; S.ask = null; send(t); };
+    const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return askNothing(); S.ask = null; send(t); };
+    // (Submit with nothing chosen did nothing, and said nothing.)
+    const askNothing = () => { const b = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-btns'); if (b && !b.parentElement.querySelector('.cd-ask-none')) b.insertAdjacentHTML('beforebegin', '<p class="cd-secret-err cd-ask-none" role="alert">Choose an answer, or press Skip.</p>'); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
     // (The boxes grow with their words, as the No field's does (tellFit), with the count top-right, red at the limit.)
     const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
@@ -19770,6 +19799,7 @@
       if (!a) return;
       const one = e.currentTarget.closest('.cd-ask-one');
       a.picked = [...one.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked')].map((x) => x.value);
+      { const none = S.root.querySelector('.cd-ask-none'); if (none) none.remove(); }
       // (The preview beside a question with previews follows the option chosen.)
       const pv = one.querySelector('.cd-ask-pv'), q = S.ask && S.ask.qs[Number(one.dataset.q)];
       if (pv && q) pv.outerHTML = askPreviewHTML(q, a.picked);
@@ -20350,6 +20380,7 @@
     on('.cd-secret-key.is-live select', 'change', (e) => { const c = keyOf(e.currentTarget); if (c) keyShow(c); });
     on('[data-secret-no]', 'click', async (e) => {
       const b = e.currentTarget, card = keyOf(b), pid = b.dataset.secretPid || '';
+      if (!pid && GLOOPY) return send('I didn’t give you a key for ' + b.dataset.secretNo + '.');
       if (!pid) return send('I declined the secret for ' + b.dataset.secretNo + '.');
       if (!card || !S.project) return;
       b.disabled = true;
