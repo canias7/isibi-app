@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
 import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
-import { orderItems, itemsShown, itemLink } from "../container/gloopy-shop.mjs";
+import { orderItems, itemsShown, itemLink, couponOf } from "../container/gloopy-shop.mjs";
 import { purchaseAnswer, readPurchases, picAddress } from "../src/gloopy-purchases.mjs";
 import { bucketOf } from "./fixtures/mate-rig.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
@@ -67,6 +67,14 @@ test("BC3 from the tool to the card, in the cloud and on the person's own comput
   // Without the new fields, and with another site's link: the order as before.
   for (const x of [{ name: "Lamp", quantity: 1, price: "$42.00" }, { ...item, link: "https://evil.example/lamp", picture: "http://cdn.example/x.jpg" }]) assert.deepEqual((await job([pay(x), press, say("x")])).last("approval").order.items, [{ name: "Lamp", quantity: 1, price: "$42.00" }]);
 });
+test("BC3c a discount code goes from the tool to the card, in the cloud and on the person's own computer, and into what is kept; none leaves the order as it was", async () => {
+  assert.deepEqual([couponOf({ code: " WINTER10 ", off: "-$6.40" }), couponOf({ code: "A", off: "−€5,00" }), couponOf({ code: "A", off: "($3.00)" }), couponOf({ code: "A", off: "free shipping" }), couponOf({ code: "", off: "$5" }), couponOf(null)], [{ code: "WINTER10", off: "$6.40" }, { code: "A", off: "€5,00" }, { code: "A", off: "$3.00" }, { code: "A" }, null, null]);
+  const item = { name: "Lamp", quantity: 1, price: "$42.00" }, more = { coupon: "WINTER10", coupon_off: "-$6.40" }, want = { code: "WINTER10", off: "$6.40" };
+  assert.deepEqual((await job([pay(item, more), press, say("x")])).last("approval").order.coupon, want); assert.deepEqual((await job([pay(item, more), press, say("x")], { here: true })).last("permission").order.coupon, want);
+  assert.equal("coupon" in (await job([pay(item), press, say("x")])).last("approval").order, false);
+  const b = bucketOf(), r = await ask(b)(start([item], { coupon: { code: "W".repeat(500), off: "$1" } })); assert.equal(r.order.coupon.code.length, 60); assert.equal((await readPurchases(b, "u1")).list[0].coupon.off, "$1");
+  assert.match(GLOOPY_SYSTEM, /discount code the shop itself shows may be used without asking/); assert.match(CHECK_SYSTEM, /putting in or taking out a discount code/);
+});
 test("BC4 a price that went up: its card has the item's page and photo too", async () => {
   const bucket = bucketOf(); await ask(bucket)({ op: "offers", options: [{ id: "oabcdefgh", name: "Lamp", url: LINK, price: { amount: 3000, currency: "USD" }, picture: PHOTO }] });
   const o = (await job([pay({ name: "Lamp", price: "$42.00", picture: PHOTO }), say("x")], { bucket, said: "I choose “Lamp” (option oabcdefgh)" })).last("approval").order; assert.deepEqual([o.was, o.now, o.items[0].link, !!o.items[0].pic, o.items[0].picture], ["$30.00", "$42.00", LINK, true, undefined]);
@@ -97,10 +105,10 @@ const ITEM = { name: "House blend, 12 oz", quantity: 2, price: "$31.00", link: "
 const ORDER = { total: "$31.00", reason: "Two bags of the house blend", items: [ITEM], shipTo: "12 Main St, Austin", payWith: "Visa ending 4242", delivery: "Thursday, free", cancel: "Not shown" };
 const card = (order = {}, more = {}) => ({ type: "approval", id: "ap1", at, step: "Click the button “Place order”", site: "bluehillcoffee.com", url: "https://bluehillcoffee.com/checkout", why: "", order: { ...ORDER, ...order }, ...more });
 const C = "#gfGloopyApp .cd-order ";
-async function open(e, { W = 1280, dark = false, after = [], live = true } = {}) {
+async function open(e, { W = 1280, dark = false, after = [], live = true, said = null } = {}) {
   browser = browser || await require(pw).chromium.launch(); const phone = W < 700;
   const g = gloopys(), x = await oneSite(browser, { dark, gloopy: {}, scale: 2, width: W, height: phone ? 844 : 860, ...(phone ? { on: false } : {}) }), { p } = x; p.setDefaultTimeout(10_000);
-  g.events[MAIN] = [{ type: "user", at, text: e.order.kind === "book" ? "Book a table for 2 at Luca on Friday at 7" : "Buy me the same coffee as last time" }, { type: "text", text: e.order.kind === "book" ? "They have 7:15 PM on Friday." : "I found it. It's still $15.50 a bag." }, e, ...after]; Object.assign(g.chats[0], { turn: 3, pending: live ? { id: "ap1", step: e.step } : null });
+  g.events[MAIN] = [{ type: "user", at, text: said ? said[0] : e.order.kind === "book" ? "Book a table for 2 at Luca on Friday at 7" : "Buy me the same coffee as last time" }, { type: "text", text: said ? said[1] : e.order.kind === "book" ? "They have 7:15 PM on Friday." : "I found it. It's still $15.50 a bag." }, e, ...after]; Object.assign(g.chats[0], { turn: 3, pending: live ? { id: "ap1", step: e.step } : null });
   await g.route(p); await p.route("**/api/coder/gloopy-pic/**", (r) => { const s = DRAWN[/sig(\d)/.exec(r.request().url())[1]]; return s ? r.fulfill({ status: 200, contentType: "image/svg+xml", body: s }) : r.fulfill({ status: 404, body: "no picture" }); });
   await p.evaluate(() => window.GloopyView.attention());
   if (phone) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => { document.querySelector('.gf-tab[data-agent="gloopy"]').click(); if (window.gfPhoneUI) window.dispatchEvent(new CustomEvent("gf:side", { detail: false })); }); } else await p.click('.gf-place[data-place="assistant"]');
@@ -133,6 +141,12 @@ test("BC7 several things: a list, each with its picture, page and price, and the
     assert.deepEqual(await p.$$eval(C + ".mso-items li", (l) => l.map((n) => [n.querySelector(".mso-n").textContent, n.querySelector("b").textContent, (n.querySelector("a") || {}).href || "", n.querySelectorAll("img").length])), [["House blend, 12 oz × 2", "$31.00", ITEM.link, 1], ["Paper filters, size 2, 100 of them", "$6.00", items[1].link, 1], ["Scoop", "$4.00", "", 0]]);
     assert.equal(await p.locator(C + ".mso-pic").count(), 0); assert.equal(await p.getAttribute(C + ".mso-at", "href"), "https://bluehillcoffee.com/"); assert.deepEqual((await x.rows()).at(-1), ["Total", "$41.00"]); assert.match(await x.text(), /^Coffee and what goes with it/); await x.fits(); await x.shot("many"); await x.end();
   }
+});
+test("BC7b a discount code has its own row right over the total, for one thing and for several, and stays once paid", { skip }, async () => {
+  for (const W of [1280, 390, 320]) for (const [order, n] of [[{ items: [{ name: "Trail jacket", price: "$64.00" }], total: "$57.60" }, "coupon"], [{ items: [{ ...ITEM }, { name: "Scoop", price: "$4.00" }], total: "$28.60", reason: "Coffee and a scoop" }, "coupon-many"]]) {
+    const x = await open(card({ ...order, coupon: { code: "WINTER10", off: "$6.40" } }), { W, ...(n === "coupon" ? { said: ["Buy me the trail jacket in medium", "Found it. The shop’s page had a 10% off code, so I used it."] } : {}) }); assert.deepEqual((await x.rows()).slice(-2), [["Coupon WINTER10", "−$6.40"], ["Total", order.total]]); await x.fits(); await x.shot(n); await x.end();
+  }
+  const x = await open(card({ coupon: { code: "<b>X</b>".repeat(7) } }), { W: 320 }); assert.deepEqual((await x.rows()).find((r) => /^Coupon/.test(r[0])), ["Coupon " + "<b>X</b>".repeat(7), "Used"]); await x.fits(); await x.end();
 });
 test("BC8 no photo, one that doesn't load, no link, an order from before: the card starts at the name, and the address opens the shop", { skip }, async () => {
   for (const W of [1280, 390]) { const x = await open(card({ items: [{ ...ITEM, pic: undefined }] }), { W }); assert.equal(await x.p.locator(C + ".mso-pic").count(), 0); assert.equal(await x.p.getAttribute(C + ".mso-at", "href"), ITEM.link); await x.fits(); await x.shot("nophoto"); await x.end(); }

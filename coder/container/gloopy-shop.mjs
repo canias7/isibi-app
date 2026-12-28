@@ -87,6 +87,11 @@ export function sameShop(a, b) {
 }
 
 const TOTAL = /\b(?:order |grand |estimated |cart |booking |trip |new )?total\b(?! (?:savings?|saved|discounts?|items?|points|reviews?|price before))|\b(?:amount|balance) (?:due|to pay)\b|\b(?:amount|price) to pay\b|\bto pay(?: now| today)?\b|\bdue (?:today|now)\b|\b(?:gesamt(?:summe|betrag|preis)?|zu zahlen|totaal|te betalen|totale|importo|total a pagar|total à payer|montant total|suma|итого|összesen|toplam|totalt)\b/i;
+/** The discount code used at a checkout, for the order's card → { code, off? } or null. `off`: what it takes off, with no sign. */
+export function couponOf(c) {
+  const code = String((c && c.code) || "").trim().slice(0, 60), off = String((c && c.off) || "").trim().replace(/^[-−–—]\s*|^\((.*)\)$/g, "$1").slice(0, 40);
+  return code ? { code, ...(/\d/.test(off) ? { off } : {}) } : null;
+}
 const NOT_TOTAL = /sub-?\s?total|zwischensumme|subtotaal|sous-total|before tax|excl|savings?|saved|discount|you save|rewards?|points|over \d+ (?:months|payments)/i;
 /** The totals a page's text names: the amounts beside, or in the two lines after, a word for a total. */
 export function totalsIn(text, currency = "") {

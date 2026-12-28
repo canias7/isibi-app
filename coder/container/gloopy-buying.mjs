@@ -34,6 +34,8 @@ export const PAY_MORE = Object.freeze({
   kind: { type: "string", enum: ["buy", "book"], description: "book for a table, room, trip, ticket or appointment (it may have no total: a free table), else buy" },
   delivery: str("when and how it arrives, or for a booking its date and time, as the page shows it"),
   cancellation: str("the cancellation or return rule, as the page shows it, or \"not shown\"; for a booking say until when it is free, e.g. Free cancellation until Fri, 3:00 PM"),
+  coupon: str("the discount code used, when one was, e.g. WINTER10"),
+  coupon_off: str("what that code takes off, as the page shows it, e.g. $6.40"),
   booked_for: str("for a booking: the name it is under, as the page shows it"),
   account: { type: "string", enum: ["link", "shop"], description: "pay with one of the owner's PAYMENT ACCOUNTS instead of a card: they approve it on its own page first" },
   again: { type: "boolean", description: "true only when the owner asked for another of something they already bought here today" },
@@ -68,7 +70,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
     looked(site) { if (site) seen.add(siteOf(site)); },
     lookedAt: (site) => [...seen].some((s) => sameShop(s, site)),
     /** The order at a checkout, written down → { order } | { no } | { price: { step, was, now, name }, items }. */
-    async start({ moved = false, site, total, currency = "", kind = "buy", what, items, delivery, cancellation, under = "", again = false, priceOk = () => false }) {
+    async start({ moved = false, site, total, currency = "", kind = "buy", what, items, delivery, cancellation, coupon = null, under = "", again = false, priceOk = () => false }) {
       const book = kind === "book";
       if (book && /^free$/i.test(String(total || "").trim())) total = "";
       const t = total ? parseMoney(total, currency) : null;
@@ -78,7 +80,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       else { const bad = freeTrouble(await pageText(), currency); if (bad) return { no: "not done: " + bad + ". Use pay again with that total.", work: true }; }
       // (Its photo from the pages it had open, for an item that came with none: what is known now, never waited for.)
       if (Array.isArray(items) && items.some((x) => !x.picture)) { const l = await pages(); items = items.map((x) => { const photo = x.picture ? "" : photoFor(x, site, l); return photo ? { ...x, photo } : x; }); }
-      const body = { op: "start", site, kind: book ? "book" : "buy", total: t, what, items, delivery, cancel: cancellation, ...(book && under ? { under } : {}), chosen: chosenIn(owner()), again: again === true, byOwner, ...(moved ? { moved: true } : {}) };
+      const body = { op: "start", site, kind: book ? "book" : "buy", total: t, what, items, delivery, cancel: cancellation, ...(coupon ? { coupon } : {}), ...(book && under ? { under } : {}), chosen: chosenIn(owner()), again: again === true, byOwner, ...(moved ? { moved: true } : {}) };
       let r = await said(body);
       if (r.price) {
         const p = r.price, step = ("Buy " + p.name + " on " + site + " for " + p.now + (p.per ? " per " + p.per : "") + " (it was " + p.was + " when you chose it)").slice(0, 300);
@@ -189,4 +191,4 @@ export const lastButton = (name) => { const t = String(name || "").replace(/\s+/
 /** Which of the person's settings an order's last button is under: a booking that costs money is a purchase too (one card asks for both). */
 export const orderRows = (o) => (o.kind === "send" ? ["transfer"] : o.kind === "book" ? ["book", ...(o.money && o.money.amount > 0 ? ["buy"] : [])] : ["buy"]);
 /** The order as the chat's cards show it. */
-export const orderBits = (o) => ({ total: o.total || "", reason: o.what || "", ...(o.kind === "book" ? { kind: "book" } : {}), ...(o.under ? { under: o.under } : {}), ...(o.items ? { items: o.items } : {}), ...(o.shipTo ? { shipTo: o.shipTo } : {}), ...(o.payWith ? { payWith: o.payWith } : {}), ...(o.delivery ? { delivery: o.delivery } : {}), ...(o.cancel ? { cancel: o.cancel } : {}) });
+export const orderBits = (o) => ({ total: o.total || "", reason: o.what || "", ...(o.kind === "book" ? { kind: "book" } : {}), ...(o.under ? { under: o.under } : {}), ...(o.items ? { items: o.items } : {}), ...(o.coupon ? { coupon: o.coupon } : {}), ...(o.shipTo ? { shipTo: o.shipTo } : {}), ...(o.payWith ? { payWith: o.payWith } : {}), ...(o.delivery ? { delivery: o.delivery } : {}), ...(o.cancel ? { cancel: o.cancel } : {}) });

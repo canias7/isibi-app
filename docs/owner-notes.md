@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: coupons show on the order card (not live yet)
+
+When a Mate finds a discount code on a shop's page it may use it without asking, as before. The order card now shows it on its own line above the total, for example "Coupon WINTER10, −$6.40", and so does the purchase in the list afterwards. A code that needs a sign-up (a newsletter, an account) is not used without asking.
+
 ## 2026-12-28: no daily limit for the owner's account (not live yet)
 
 Chats that run on a person's own computer have a limit of 1,500 AI calls a day, so nobody can run up a huge bill. It is off for the owner's account and stays for everyone else. The calls are still counted.

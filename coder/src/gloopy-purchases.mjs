@@ -10,7 +10,7 @@
 import { bodyUpTo } from "./host-cloud.mjs";
 import { visible } from "../container/mate-core.mjs";
 import { readJson, getJson, putJson, updateJson } from "./coder-store.mjs";
-import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, webAddress, itemLink, whenKey, otherWhen, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
+import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, webAddress, itemLink, whenKey, otherWhen, couponOf, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
 
 const keyOf = (uid) => "coder/" + uid + "/gloopy/purchases.json", offersKey = (uid) => "coder/" + uid + "/gloopy/offers.json";
 export const RATES_KEY = "coder-rates/ecb.json", RATES_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
@@ -118,7 +118,7 @@ export async function yesPurchase(bucket, uid, id, total, now = Date.now()) {
   const r = await change(bucket, uid, id, (x) => (x.status === "ready" && x.total && moneyText(x.total) === total ? { ...x, yes: { at: now, sum: sumOf(x), total } } : refused("the order changed since the card was shown")));
   return !r ? refused("there is no such order") : r.error ? r : { ok: true };
 }
-const forMate = (x, now) => ({ ...(yesOk(x, now) ? { yes: true } : x.yes && x.total && x.yes.total !== moneyText(x.total) ? { before: x.yes.total } : {}), id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.under ? { under: x.under } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
+const forMate = (x, now) => ({ ...(yesOk(x, now) ? { yes: true } : x.yes && x.total && x.yes.total !== moneyText(x.total) ? { before: x.yes.total } : {}), id: x.id, status: x.status, kind: x.kind, site: x.site, what: x.what, total: x.total ? moneyText(x.total) : "", money: x.total || null, ...(x.items && x.items.length ? { items: x.items } : {}), ...(x.coupon ? { coupon: x.coupon } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.asked ? { asked: x.asked } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.under ? { under: x.under } : {}), ...(x.placedAt ? { minutes: Math.round((now - x.placedAt) / 60e3) } : {}) });
 async function change(bucket, uid, id, fn) {
   if (!ID.test(String(id || ""))) return null;
   let out = null;
@@ -137,6 +137,7 @@ export async function startPurchase(env, bucket, uid, p, { perms, fetchFn = fetc
   if (!site) return refused("the order has no shop");
   if (!total && kind === "buy") return refused("the order has no total");
   const x0 = { site, shop: line(p.shop, 80) || site, kind, what: line(p.what, 200), items: itemsOf(p.items), total: total || null, delivery: line(p.delivery, 200), cancel: line(p.cancel, 200), chat: line(p.chat, 60) };
+  const coupon = couponOf({ code: line(p.coupon && p.coupon.code, 60), off: line(p.coupon && p.coupon.off, 40) }); if (coupon) x0.coupon = coupon;
   if (!x0.what) return refused("say what is being bought");
   // THE PRICE THEY CHOSE IT AT: the results Mate showed are kept here, so it is the app's number and not Mate's.
   const chosen = (Array.isArray(p.chosen) ? p.chosen : []).filter((i) => OPTION_ID.test(i)).slice(0, 8);
@@ -259,7 +260,7 @@ export async function servePic(env, sig, enc, { fetchFn = fetch } = {}) {
 }
 
 // ── THE PAGE: the list with its dates and totals, what went out this month, the limits; saying how an unsure one went. ──
-const forPage = (x, now) => ({ id: x.id, at: x.placedAt || x.at, status: x.status === "placing" ? (now - x.placedAt > CHECK_MS ? "unsure" : "placing") : x.status, kind: x.kind, site: x.site, shop: x.shop, what: x.what, items: x.items || [], total: x.total ? moneyText(x.total) : "", ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.note ? { note: x.note } : {}), ...(x.chat ? { chat: x.chat } : {}) });
+const forPage = (x, now) => ({ id: x.id, at: x.placedAt || x.at, status: x.status === "placing" ? (now - x.placedAt > CHECK_MS ? "unsure" : "placing") : x.status, kind: x.kind, site: x.site, shop: x.shop, what: x.what, items: x.items || [], total: x.total ? moneyText(x.total) : "", ...(x.coupon ? { coupon: x.coupon } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.note ? { note: x.note } : {}), ...(x.chat ? { chat: x.chat } : {}) });
 export async function purchasesPage(bucket, uid, { fetchFn = fetch, now = Date.now(), zone = "" } = {}) {
   const s = await readPurchases(bucket, uid), l = limitsOf(s), tz = l.tz !== "UTC" ? l.tz : zoneOk(zone) ? zone : "UTC", list = s.list.filter((x) => ["paid", "placing", "failed"].includes(x.status));
   const cur = l.each !== null || l.month !== null || s.limits.currency ? l.currency : (list.filter((x) => x.total).at(-1) || { total: { currency: l.currency } }).total.currency;
