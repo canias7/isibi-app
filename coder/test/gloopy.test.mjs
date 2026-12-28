@@ -2409,7 +2409,7 @@ test("GL55 (2026-11-09) on the page: the card form names the shop, the total and
   // (2026-11-13, as Grok Bot's Vault: a saved card keeps its security code; the form asks for one only when it isn't kept.)
   assert.match(block, /\(use \? \(usedCard && usedCard\.code \? '<p class="cd-secret-p">Its security code is in your Vault\.<\/p>' : cvcBox\)\n/, "a saved card: its security code only when it isn't kept");
   assert.match(block, /<input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time Mate fills it in without asking you<\/span><\/label>/, "ticked, as Grok Bot's");
-  assert.match(block, /const first = saved\.find\(\(c\) => c\.id === e\.use\) \|\| saved\.find\(\(c\) => c\.default\) \|\| saved\[0\];/, "the card Mate named first, else the default");
+  assert.match(block, /const first = e\.use \? saved\.find\(\(c\) => c\.id === e\.use\) : saved\.find\(\(c\) => c\.default\) \|\| saved\[0\];/, "the card Mate named and no other (2026-12-28: never the default in its place); none named, the default");
   assert.match(block, /type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4"/);
   assert.doesNotMatch(block, /\.number\b/, "a card's number is never put in the page (the Worker never sends one)");
   assert.match(ui, /const take = \(sel\) => \{ const b = root\.querySelector\(sel\); const v = b \? b\.value : ''; if \(b\) b\.value = ''; return v; \};/);

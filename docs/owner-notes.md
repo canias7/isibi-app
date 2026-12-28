@@ -34,6 +34,13 @@ Tried on the finished build in a real browser, with a scripted AI and practice s
 - **Where an order ships** is on its card also at a shop that has your card already. Before, that line was left out there.
 - **Moving something to a trash** asks "Move “Harbor loop” to the trash?". Before, the card said "This can't be undone", which was not true. It says that now only when it is known.
 - **The newest card stays in view.** When a picture came into the chat late, the chat slipped up and the card that waited for you was below the edge. Now it stays at the newest line. If you scrolled up, you stay where you are.
+- **A file with a password in it.** On Upload = Allow, a file still asks first when a password is in it. A password that starts with a small word and has a number (like "Old-Pedal-4417") was missed, and the file went out. Now it is seen.
+- **A changed schedule's card says all of the change.** Before, a long one was cut.
+- **A card asked in a group** is in the Mate's own chat at once. Before, it could take 15 seconds. A new job given to Coder shows how it goes at once too, not "Looking…" for up to 20 seconds.
+- **The right card.** When a Mate is to pay with one saved card, that one is chosen on the card form. Before, a card added on another device was not known there, and your default card was chosen instead.
+- **Card forms with plain "Month" and "Year" lists** work. Before, the Mate could not fill them in. When the shop also wants a postal code and your saved card has none, the Mate hears that and fills it in or asks you.
+
+What was tried and was right already: buying from cart to card with Cancel and then Pay, spending limits, saved cards, sending money, booking, deleting, all rows of Your accounts (also a code read from a made-up mailbox, two saved logins, really closing a practice account), uploads and downloads up to their biggest size and one over, all kinds of schedules, and work given to Coder. Also in a scheduled run, for a helper and in a group.
 
 ## 2026-12-28: Mates' Pages, tried live (not live yet)
 
