@@ -127,7 +127,7 @@
       const l = (r.chats || []).filter((x) => x.gloopy && !x.archived); X.known(...l);
       return l.map(entry);
     }
-    /** The one that stands for the main Gloopy here, and may make others: the oldest. */
+    /** The one that stands for the main Gloopy here: the oldest. */
     const first = () => rows().sort((a, b) => (Number(a.gloopy.made) || 0) - (Number(b.gloopy.made) || 0))[0] || null;
 
     // ── MADE, CHANGED, REMOVED ──
@@ -145,7 +145,7 @@
       X.known(p);
       return { id: p.id };
     }
-    /** The ones the first Gloopy was asked to make in its turn (its `new_gloopy` tool): each made and greeted, none opened. */
+    /** The ones a Gloopy was asked to make in its turn (its `new_gloopy` tool): each made and greeted, none opened. */
     async function adds(xs) {
       for (const x of (Array.isArray(xs) ? xs : []).slice(0, 5)) if (x && x.name && !rows().some((p) => p.gloopy.name.toLowerCase() === String(x.name).toLowerCase())) await create({ name: x.name, job: x.job, look: { shape: x.shape || (window.gloopyCritters || ['cat'])[1 + (rows().length % 29)] || 'cat' } });
       told();

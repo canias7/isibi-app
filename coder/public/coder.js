@@ -14402,8 +14402,8 @@
     ghPage.told(id); return true;
   }
   let ghWatch = null;
-  /** The other Gloopys here, told to the first one only: it makes another when asked. */
-  const ghOthers = (p) => { const f = ghPage && ghPage.first(); return f && f.id === p.id ? { others: (S.projects || []).filter((x) => x.gloopy && !x.archived).map((x) => x.gloopy.name) } : {}; };
+  /** The other Gloopys here, told to each one: it makes another when asked. */
+  const ghOthers = () => ({ others: (S.projects || []).filter((x) => x.gloopy && !x.archived).map((x) => x.gloopy.name) });
   /** What Gloopy's turn on this computer is given (container/coder-local.mjs gloopyTurn). */
   const ghTurn = (p, st) => (isGloopyHere(p) ? { gloopy: { ...(st.gloopy && typeof st.gloopy === 'object' ? st.gloopy : {}), ...(p.gloopy && p.gloopy.name ? { self: { name: p.gloopy.name, job: p.gloopy.job || '', ...ghOthers(p), ...(window.gfLocalGroups ? window.gfLocalGroups.selfOf(p, st.gloopy && st.gloopy.permissions) : {}), ...(ghPage && ghPage.runs(p.id) ? { run: true } : {}) } } : {}), ...(window.gfHanded ? { coder: true } : {}) }, ownerZone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })() } : {});
   /** A chat whose history is on another computer (or in a newer app): nothing of it can be shown or shared here. */

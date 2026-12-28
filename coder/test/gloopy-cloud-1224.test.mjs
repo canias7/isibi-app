@@ -97,7 +97,7 @@ test("a new Mate greets first, with no AI call, from its job; the first message 
     const c = (await r.json("gloopy/chats", post({ name: "Rae" }))).project.id; assert.equal(r.events(c)[0].text, "Hi! I'm Rae 👋 Tell me what you need, and I'll get on it.");
   } finally { r.stop(); }
 });
-test("the first Mate makes another when asked in the chat: there at the end of the turn, greeted; the others have no such tool", async () => {
+test("every Mate makes another when asked in the chat: there at the end of the turn, greeted", async () => {
   const r = await rig();
   try {
     await r.go("gloopy"); const call = (args) => say("", [{ id: "g1", type: "function", function: { name: "new_gloopy", arguments: JSON.stringify(args) } }]);
@@ -106,8 +106,9 @@ test("the first Mate makes another when asked in the chat: there at the end of t
     let list = (await r.json("gloopy/chats")).chats; const t = list.find((c) => c.name === "Travel"); assert.ok(t); assert.equal(t.look.shape, "mushroom"); assert.equal(t.job, "Find me cheap flights");
     assert.equal(r.events(t.id)[0].text, "Hi! I'm Travel 👋 I'll find you cheap flights."); assert.ok(r.events(GLOOPY_ID).some((e) => e.label === "Made “Travel”"));
     await r.send(GLOOPY_ID, "again"); await r.until(GLOOPY_ID); assert.equal((await r.json("gloopy/chats")).chats.length, 2, "not twice with one name"); assert.match(JSON.stringify(r.events(GLOOPY_ID)), /There is a Mate named Travel already/);
-    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("I can't.") : call({ name: "Other", job: "Spam" })); await r.send(t.id, "make one"); await r.until(t.id);
-    assert.equal((await r.json("gloopy/chats")).chats.length, 2, "only the first one can");
+    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Made it.") : call({ name: "Other", job: "Read my letters" })); await r.send(t.id, "make one"); await r.until(t.id);
+    list = (await r.json("gloopy/chats")).chats; assert.equal(list.length, 3, "one made by the first Mate can too"); assert.equal(list.find((c) => c.name === "Other").job, "Read my letters");
+    await r.send(t.id, "again"); await r.until(t.id); assert.equal((await r.json("gloopy/chats")).chats.length, 3, "not twice with one name");
   } finally { r.stop(); }
 });
 test("the Schedule page: all the Mates' schedules with whose each is; one made there, moved, changed, switched off; gone with its Mate", async () => {

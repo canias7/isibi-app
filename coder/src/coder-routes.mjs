@@ -5405,7 +5405,7 @@ async function startGloopy(g) {
   const live = livePassNow ? { url: String(env.CODER_PUBLIC_URL).replace(/\/+$/, "") + LIVE_PATH, chat: uid + "/" + id, turn: meta.turn + 1, pass: livePassNow } : null;
   const memory = await textOf(bucket, gloopyNotesKey(uid));
   // (Which Gloopy this is, and its own memory. `news`: another one changed the shared notes since this one's last job.)
-  const self = { name: nameNow(meta, meta.name), job: meta.job || "", ...(id === GLOOPY_ID ? { others: (await gloopyChats(bucket, uid)).filter((c) => c.id !== id).map((c) => c.name || "") } : {}), ...(meta.notesMark && meta.notesMark !== (await markOfText(memory)) ? { news: true } : {}) };
+  const self = { name: nameNow(meta, meta.name), job: meta.job || "", others: (await gloopyChats(bucket, uid)).filter((c) => c.id !== id).map((c) => c.name || ""), ...(meta.notesMark && meta.notesMark !== (await markOfText(memory)) ? { news: true } : {}) };
   const ownMemory = await textOf(bucket, gloopyOwnKey(uid, id));
   // WHAT IT MAY DO WITH THE OTHER MATES (container/mate-social.mjs): the ones it can hand work to, in its group only the members; a
   // routine to suggest only in a message of the person's own. `root`: what set this turn going, for the limit on hand-overs.
@@ -5807,8 +5807,8 @@ async function gloopyState(g) {
     { const mates = (await readPermissions(bucket, uid)).t_mates !== "deny"; await groupTold(bucket, uid, ended, meta.group, ended.name || "Mate", mates ? s.result : { ...s.result, handOvers: [] }); if (!meta.group && mates && s.result.handOvers) await keepHands(bucket, user, ended, ended.name || "Mate", meta.root || id + ":" + meta.turn, s.result.handOvers, await matesOf(bucket, uid)); }
     if (offTask) await tellPaused(env, { uid, chat: id, paused: offTask }, { fetchFn: g.rawFetch, ctx: g.ctx });
     const spoken = (await landLines(bucket, uid, id, MAX_EVENTS).catch(() => 0)) || !!offTask;
-    // (The other Gloopys the owner asked the first one to make: its `new_gloopy` tool.)
-    if (id === GLOOPY_ID && Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
+    // (The other Gloopys the owner asked this one to make: its `new_gloopy` tool, every one's since 2026-12-28.)
+    if (Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
       let n = (await gloopyChats(bucket, uid)).length;
       for (const x of s.result.gloopyAdds.slice(0, 5)) { const f = gloopyFields({ name: x && x.name, job: (x && x.job) || "", look: { shape: SHAPES.includes(x && x.shape) ? x.shape : nextShape(n - 1) } }); if (!f.error && f.set.name && n++ < GLOOPY_CHATS_MAX) await makeGloopy(bucket, uid, f.set, "", n - 1); }
     }

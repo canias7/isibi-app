@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: every Mate can make another Mate (not live yet)
+
+Only the first Mate could make another one when asked; that limit came with the first build and nobody had chosen it. Now any Mate does it when you ask, up to 50 Mates in all, never two with one name.
+
 ## 2026-12-28: Mates' own tools with the real AI, at their limits (not live yet)
 
 Tried with the real AI on practice sites and a made-up account: buying and booking, accounts, the browser and files, and part of the everyday tools (the day's limit of AI calls ended that part early). Found and fixed:

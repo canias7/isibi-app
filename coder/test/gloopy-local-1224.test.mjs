@@ -315,7 +315,7 @@ test("GH19 the same for a command left running, a watch and a helper: no key com
     x = await run(c, [call("helpers", { tasks: [{ name: "Look", task: "Read the file" }] }), call("read", { path: key }, "h1"), say("Reported."), say("ok")]); assert.doesNotMatch(JSON.stringify(x.sent), /KEY-MATERIAL/); assert.ok(x.sent.length >= 3, "the helper ran");
   } finally { c.done(); }
 });
-test("GH20 the first one makes another when asked, never one with a name taken; the others can't", async () => {
+test("GH20 a Mate makes another when asked, never one with a name taken; with no list of the others it has no such tool", async () => {
   const c = computer();
   try {
     let x = await run(c, [call("new_gloopy", { name: "money", job: "x" }, "c2"), call("new_gloopy", { name: "Letters", job: "Watch my letters", shape: "mushroom" }, "c3"), say("ok")], { gloopy: { self: { name: "Money", job: "", others: ["Money"] } } });
