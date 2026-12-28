@@ -12,6 +12,8 @@ import { MATE_PAGE_TOOL, MATE_COMMENTS_TOOL, MATE_DATA_TOOL } from "../container
 import { GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
 import { rig, say } from "./fixtures/mate-rig.mjs";
+import { newTeamId, newPlace } from "../src/team-place.mjs";
+import { shutKey } from "../src/team-shared.mjs";
 
 const U = "u1", OLD = "pold0000001", LINK = "L".repeat(22), CODER = { id: "c1", kind: "coder" };
 const post = async (b, body, side = "mates", uid = U) => { const r = await artifactPages(new Request("https://x/", { method: "POST", body: JSON.stringify(body) }), ENV, b, uid, { side, now: T0 }); return { status: r.status, ...(await r.json()) }; };
@@ -122,4 +124,15 @@ test("PM10 in the cloud: asked before a page is public; Yes makes it public by t
 });
 test("PM11 one code path: the agent and the Worker have no page code of their own for a Mate", () => {
   const src = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8"); assert.doesNotMatch(src("container/coder-agent.mjs"), /pageRequests|PAGES_PER_TURN/); assert.doesNotMatch(src("src/gloopy-pages.mjs"), /export async function (?:keepPages|removePage)/); assert.doesNotMatch(src("src/coder-artifacts.mjs"), /ensureGloopyLink|setGloopyPublic/);
+});
+test("PM12 a team seat's Mate pages go by the team's rules, as Coder's do: a seat that is shut opens none of them, by link or signed address, a page from before included; open again, they are there", async () => {
+  const b = fakeBucket(), at = newPlace(newTeamId()); mate(b, at); oldPages(b, at, [{ id: OLD, title: "Old plan", version: 1, link: LINK, public: true, html: "<h1>Old</h1>" }]); await matePagesReady(b, at);
+  await artifactNow(ENV, b, at, { id: "gloopy-main", kind: "gloopy" }, { op: "publish", html: "<h1>New</h1>", title: "New" }, { now: T0, chat: "gloopy-main" }); const p = (await matePages(b, at)).find((x) => x.title === "New"); assert.ok(p && p.link); await post(b, { share: p.id, public: true }, "mates", at);
+  const links = (await matePages(b, at)).map((x) => x.link); assert.equal(links.length, 2);
+  for (const l of links) assert.equal((await view(b, l, "")).status, 200); const seen = (await view(b, links[0], "")).content;
+  b.set(shutKey(at), { at: T0 });
+  for (const l of links) { assert.equal(await findLink(b, l), null); assert.equal((await view(b, l, "")).status, 404); assert.equal((await view(b, l, at)).status, 404); } assert.equal((await content(b, links[0], seen)).status, 404, "an address given before it was shut");
+  // (The older addresses, of either kind: the route asks placeShut, which is shut with teams off.)
+  for (const kind of ["artifact-page", "gloopy-page"]) assert.notEqual((await handleCoder(new Request("https://x/api/coder/" + kind + "/" + at + "/" + OLD + "?t=9999999999999.x"), { ...ENV, CODER_BUCKET: b }, {}, { authUser: async () => null })).status, 200, kind);
+  b.m.delete(shutKey(at)); assert.equal((await view(b, links[0], "")).status, 200);
 });

@@ -1027,7 +1027,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 :is(#gfApp, .mm-vers) .cd-list-tag.is-pub { color: #adeac4; border-color: #484848; background: #2a332c }
 #gfApp .cd-list-pin { color: #e3af8f; background: #403e35 }
 #gfApp .cd-list-row.is-pinned { background: #34322a }
-:is(#gfApp, .mm-vers) .cd-list-vers { border-left: 2px solid #3d3d3d }
+#gfApp .cd-list-vers { border-left: 2px solid #3d3d3d }
 :is(#gfApp, .mm-vers) .cd-list-ver { color: #b5b5b5 }
 :is(#gfApp, .mm-vers) .cd-list-ver b { color: #e1e1e1 }
 #gfApp .cd-list-chat { color: #ededed }
