@@ -121,6 +121,15 @@ test("MG8: work handed over outside a group goes to the other's own chat, as no 
   } finally { r.stop(); }
 });
 
+test("MG8b: work from the first Mate, whose name is Mate, says so in the other's chat, not the other's own name", { timeout: 60_000 }, async () => {
+  const r = await rig(); try {
+    const { ids } = await made(r);
+    r.answer = (q) => { if (!(q.tools || []).length) return say("{}"); if (q.messages.at(-1).role === "tool") return say("Passed on."); return /another of the owner's Mates: it handed you/.test(JSON.stringify(q.messages)) ? say("Done.") : say("", [call("hand_over", { to: "Rosa", message: "find a soup" }, "h1")]); };
+    await r.send("gloopy-main", "Ask Rosa for a soup"); for (let i = 0; i < 4; i++) await r.settle();
+    assert.equal(r.events(ids[0]).find((e) => e.type === "note" && /^Handed over/.test(e.text)).text, "Handed over by Mate");
+  } finally { r.stop(); }
+});
+
 test("MG9: a routine suggested: a card, never a schedule by itself; one at a time; Add makes it, Dismiss is remembered; Never offers none", { timeout: 60_000 }, async () => {
   const r = await rig(); try {
     const { ids } = await made(r), card = (id) => r.events(id).filter((e) => e.type === "routine"), offer = (name, task) => call("suggest_routine", { name, task, every: "week", days: ["mon"], time: "09:00" }, "r" + name.length);
