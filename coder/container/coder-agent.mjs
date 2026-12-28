@@ -10826,8 +10826,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // A LOGIN THE OWNER SAVED for this site (2026-11-09; Grok Bot's Vault): typed in by Coder's service, with no card,
         // while the owner's settings allow it; if it does not work, the card as below. SEVERAL ACCOUNTS ON ONE SITE
         // (2026-11-12, Grok Bot's hints): the one Gloopy names (login: its username), or the only one; else the card asks.
-        const mine = savedFor(savedLogins, site);
-        const want = String(args.login || "").trim();
+        // (A LOGIN THEY WANT TO TYPE THEMSELVES, 2026-12-28: with one kept for the site, its yes-or-no card came back each time, and there
+        // was no way to give another one: `type_new`, the empty form.)
+        const typeNew = args.type_new === true;
+        const mine = typeNew ? [] : savedFor(savedLogins, site);
+        const want = typeNew ? "" : String(args.login || "").trim();
         const chosen = want ? mine.find((x) => x.username === want || (x.id && x.id === want)) || mine.find((x) => x.nickname && x.nickname.toLowerCase() === want.toLowerCase()) || null : mine.length === 1 ? mine[0] : null;
         // A login named where the owner saved none for this site: the card, as if none was named (found live, 2026-11-12:
         // Gloopy named one from earlier in the chat, and the chat showed a failed step before the card).

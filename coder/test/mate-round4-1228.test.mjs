@@ -181,3 +181,10 @@ test("a comment that wasn't sent to the Mate: said at once, no card first; one t
   b.set(K, { threads: [{ ...th, sent: 5 }] }); t = await turn(b, "u1", A, [call("page_comments", { action: "reply", url: id, thread: th.id, text: "No nuts" })], { permissions: ASK });
   assert.ok(t.card, t.told()); assert.equal(b.json(K).threads[0].replies.length, 0);
 });
+test("a login they want to type themselves: the empty form, though one is saved for the site; never signed in with the saved one", async () => {
+  const { CARDS, turn, call, say } = await import("./fixtures/mate-cards.mjs"), [steps, o] = CARDS.login, args = JSON.parse(steps[0].message.tool_calls[0].function.arguments);
+  const go = async (more, login) => { let saved = 0; const t = await turn([say("", [call("sign_in", { ...args, ...more })]), say("Not said.")], { ...o, permissions: { ...(o.permissions || {}), ...(login ? { login } : {}) }, hub: { signInSaved: async () => { saved++; return { ok: true, title: "In", url: "https://cityelectric.com/" }; } } }); return { e: t.asked[0], saved }; };
+  assert.equal((await go({})).e.one, true, "as it was: a yes or a no for the saved one");
+  for (const login of ["", "allow", "ask"]) { const { e, saved } = await go({ type_new: true }, login); assert.deepEqual([e.type, e.one, e.saved, saved], ["signin", undefined, undefined, 0], login); }
+  assert.equal((await go({}, "allow")).saved, 1);
+});

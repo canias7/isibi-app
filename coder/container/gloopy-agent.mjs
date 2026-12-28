@@ -57,6 +57,7 @@ export const SIGN_IN_TOOL = Object.freeze({ type: "function", function: {
     submit_ref: { type: "string", description: "the sign-in (or code) button's number, when the page has one (otherwise Enter is pressed)" },
     reason: { type: "string", description: "one sentence: why you need to sign in" },
     login: { type: "string", description: "when the owner saved several logins for this site: the username of the one to use (from SAVED LOGINS), chosen by the job and their hints" },
+    type_new: { type: "boolean", description: "true when the owner said they want to type a login themselves, or use one that isn't saved: the card is the empty form, and no saved login is used or offered" },
     new_password_ref: { type: "string", description: "creating an account: the new password field's number, instead of password_ref" },
     current_password_ref: { type: "string", description: "changing the password of an account whose login is saved: with new_password_ref and username, the field that asks for the password they have now (filled in from the owner's Vault; you never see it)" },
     confirm_ref: { type: "string", description: "creating an account: the field that asks for the new password again" },
