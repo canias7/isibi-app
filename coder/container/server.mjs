@@ -8579,7 +8579,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (refs.cvc && !card.cvc) return { ok: false, needCode: true, id: String(card.id || ""), label: String(card.label || "") };
       try {
         const done = await browserHub().fillCard({ site, card: { number: card.number, month: card.month, year: card.year, cvc: card.cvc || "", name: card.name || "", postal: card.postal || "" }, numberRef: refs.number, expRef: refs.exp || "", monthRef: refs.month || "", yearRef: refs.year || "", cvcRef: refs.cvc || "", nameRef: refs.name || "", postalRef: refs.postal || "" });
-        return { ok: true, id: String(card.id || ""), label: String(card.label || ""), title: String(done.title || "").slice(0, 300), url: String(done.url || "").slice(0, 500) };
+        return { ok: true, id: String(card.id || ""), label: String(card.label || ""), title: String(done.title || "").slice(0, 300), url: String(done.url || "").slice(0, 500), ...(Array.isArray(done.empty) && done.empty.length ? { empty: done.empty.slice(0, 2).map(String) } : {}) };
       } catch (e) { return { ok: false, id: String(card.id || ""), label: String(card.label || ""), why: String((e && e.message) || e).slice(0, 300) }; }
     };
     // AN ORDER OR A BOOKING, WRITTEN DOWN AND LOOKED AFTER BY CODER'S WORKER (gloopy-buying.mjs, src/gloopy-purchases.mjs).

@@ -1273,7 +1273,7 @@
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -6865,7 +6865,8 @@
           (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time ' + meH() + ' goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
           (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule ' + meH() + '’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
         // (A long command once, in full under the question, not twice: 2026-12-25.)
-        if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail ? step.slice(0, 100).trimEnd() + '…' : step));
+        // (A schedule's is never cut: its new name and what changes are at the end, and nowhere else on the card. 2026-12-28.)
+        if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail && e.kind !== 'schedule' ? step.slice(0, 100).trimEnd() + '…' : step));
       }
       else if (e.type === 'key') {
         // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; Grok Bot's "Use hardware security keys"): a page there asks to
@@ -6930,7 +6931,10 @@
         const live = cardOpen(i, e);
         const now = new Date(), thisMonth = now.getFullYear() * 12 + now.getMonth();
         const saved = (S.cards || []).filter((c) => Number(c.year) * 12 + Number(c.month) - 1 >= thisMonth);
-        const first = saved.find((c) => c.id === e.use) || saved.find((c) => c.default) || saved[0];
+        // (The card it was asked to use is never swapped for another one: not known here, as one added on another device, the list is read
+        // again, and "Another card" is chosen until then. 2026-12-28.)
+        const first = e.use ? saved.find((c) => c.id === e.use) : saved.find((c) => c.default) || saved[0];
+        if (live && e.use && !first) cardsAgain(e.id);
         // A card the owner wants to type (Gloopy's card "new", 2026-11-13): "Another card" is chosen to start with.
         const use = S.payUse && S.payUse.id === e.id ? S.payUse.use : e.another ? '' : (first ? first.id : '');
         const usedCard = saved.find((c) => c.id === use);
@@ -7361,6 +7365,12 @@
     if (!log || typeof ResizeObserver !== 'function') return;
     if (!S.logRO) S.logRO = new ResizeObserver(() => { const l = S.root && S.root.querySelector('#cdLog'); if (l && !S.jumpShown) { l.scrollTop = l.scrollHeight; jumpSee(); } });
     if (S.logSeen !== log) { S.logRO.disconnect(); S.logRO.observe(log); S.logSeen = log; }
+  }
+  // (A picture that loads after its line was drawn makes the chat longer under you: at the newest words before it, you still are after it, or the next
+  // card waits out of sight. 2026-12-28.)
+  function picStays(e) {
+    const log = S.root && S.root.querySelector('#cdLog'), i = e.target; if (!log || !i || i.tagName !== 'IMG' || !log.contains(i)) return;
+    if (!S.jumpShown || log.scrollHeight - log.scrollTop - log.clientHeight - i.getBoundingClientRect().height < 80) { log.scrollTop = log.scrollHeight; jumpSee(); }
   }
   const jumpHTML = () => (S.phase === 'chat' && S.project ? '<button type="button" class="cd-jump" id="cdJump"' + (S.jumpShown ? '' : ' hidden') + '>↓ Jump to latest</button>' : '');
   const workingHTML = (lastUser) => waitHTML(lastUser);
@@ -11218,7 +11228,15 @@
   /** What of the background list shows: the page is drawn again only when this changed, or every 20 seconds (their times). */
   const bgKey = () => JSON.stringify([bgList().map((b) => [b.id, b.desc, b.command, b.helper, b.agentId, b.model, b.ended]), (S.bgFinished || []).map((b) => b.id), S.bgUntold, lateCards().map((e) => e.pid)]);
   let bgDrawn = 0;
-  document.addEventListener('visibilitychange', () => { if (idleLook() && S.project && !S.running && !bgBusy() && S.bgWatch) { stopBgWatch(); bgTick(); } });
+  /** The Vault's cards read again, once for a card in the chat that names one this page doesn't know. */
+  async function cardsAgain(id) {
+    if (S.cardsFor === id || !S.project || S.project.here) return;
+    S.cardsFor = id; const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/cards');
+    if (r.status === 200 && r.data && Array.isArray(r.data.cards)) { S.cards = r.data.cards; draw(); }
+  }
+  // (Now, not at the next look: back at the page, or back from a group to the Mate's chat under it, whose card had come up to 20 seconds late. 2026-12-28.)
+  const lookNow = () => { if (idleLook() && S.project && !S.running && !bgBusy() && S.bgWatch) { stopBgWatch(); bgTick(); } };
+  document.addEventListener('visibilitychange', lookNow);
   // (noteAt: a line added to an idle chat's history with no turn, such as "Comments are waiting on Page", live test 6.)
   const turnMark = (p) => (p ? Number(p.turn) || 0 : 0) + ':' + (p ? Number(p.saved) || 0 : 0) + ':' + (p ? p.status || '' : '') + ':' + (p ? Number(p.noteAt) || 0 : 0);
   async function bgTick() {
@@ -19660,6 +19678,7 @@
     // (↓ Jump to latest, and the chat's scroll deciding whether it shows: jumpSee. 2026-12-12.)
     on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: CALM() ? 'auto' : 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
     on('#cdLog', 'scroll', () => jumpSee());
+    { const l = root.querySelector('#cdLog'); if (l) l.addEventListener('load', picStays, true); }
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());

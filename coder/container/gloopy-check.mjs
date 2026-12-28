@@ -284,7 +284,7 @@ export function taughtNote(t) {
 export function formWords(fields) {
   // A label's own colon is left out ("Customer name:" read "Customer name:: Test Owner" on the card: live test, 2026-11-10).
   const label = (f) => plain(f.label).replace(/\s*[:：]+$/, "").slice(0, 60) || "Field";
-  return (Array.isArray(fields) ? fields : []).filter((f) => f && plain(f.value)).slice(0, 15).map((f) => label(f) + ": " + plain(f.value).slice(0, 300)).join("\n");
+  return (Array.isArray(fields) ? fields : []).filter((f) => f && plain(f.value)).slice(0, 15).map((f) => label(f) + ": " + plain(f.value).slice(0, f.kind === "textarea" || f.kind === "editable" ? 5001 : 300)).join("\n");
 }
 
 /** What a form changes of what the page came with: a box that was unticked is nowhere in what the form holds (live test, 2026-12-28). */

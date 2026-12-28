@@ -22,6 +22,19 @@ Tried on the finished build in a real browser, with a made-up account and a scri
 - After a Mate left a group or was deleted, everything it had said there showed the name and face of the first Mate. It keeps its own name and face now. (In groups it left before this, it says "A Mate that left".)
 - On a phone, the Permissions page had two lines right above "Watch over each run". There is one now.
 
+## 2026-12-28: the PC keeps the cloud on without a window
+
+The helper that keeps Linux on in Windows assumed one name for it, said "Done" without looking, and left a window that stopped the cloud when closed. It now finds the Linux that is there, opens no window, and says "Done" only when it is really running. Not tried on Windows yet when this was written.
+
+## 2026-12-28: the last check of Mates' permissions, first part (not live yet)
+
+Tried on the finished build in a real browser, with a scripted AI and practice sites. No AI money, nothing bought or posted for real.
+
+- **A long review shows whole on its card.** Before, the card stopped after about 300 letters, so you said yes to words you could not read. Now the card has all of it, with its lines, and scrolls (up to 5,000 letters). The safety check reads all of it too.
+- **Where an order ships** is on its card also at a shop that has your card already. Before, that line was left out there.
+- **Moving something to a trash** asks "Move “Harbor loop” to the trash?". Before, the card said "This can't be undone", which was not true. It says that now only when it is known.
+- **The newest card stays in view.** When a picture came into the chat late, the chat slipped up and the card that waited for you was below the edge. Now it stays at the newest line. If you scrolled up, you stay where you are.
+
 ## 2026-12-28: Mates' Pages, tried live (not live yet)
 
 Tried with real Grok on a made-up account: a packing list page, ticks that stay after a reload, a comment sent to the Mate, making the page public, deleting it. All of it worked. A comment was answered and the page changed in about 15 seconds, with the ticks kept.

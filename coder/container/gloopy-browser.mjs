@@ -815,7 +815,8 @@ export async function serve(dir) {
   // WHAT A FORM HOLDS NOW (the second docs check, 2026-11-10: dots' review "checks who will receive it and what the
   // message contains"; Grok Bot's card shows an action's inputs): the filled-in fields of the form the element is in (or
   // its dialog, or the nearest group of fields around it), for the check and the owner's card. Never a password or a
-  // payment card field, nor one the service filled (a code); each value at most 300 characters, 15 fields in all.
+  // payment card field, nor one the service filled (a code); each value at most 300 characters, 15 fields in all. What is written in a
+  // big box (a review, a comment, a message) comes whole, with its lines, up to 5,000: the card shows what will be posted. (2026-12-28.)
   const FORM_JS = (start, cardSel) => {
     const isField = (n) => (n instanceof HTMLInputElement && !/^(hidden|submit|button|reset|image|password)$/i.test(n.type)) || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement || (n instanceof HTMLElement && n.isContentEditable && !(n.parentElement && n.parentElement.isContentEditable));
     const all = (box) => [...box.querySelectorAll("input, textarea, select, [contenteditable]")];
@@ -825,7 +826,7 @@ export async function serve(dir) {
     for (let n = c.parentElement, i = 0; !box && n && n !== document.body && i < 8; n = n.parentElement, i++) { const f = all(n); if (f.some(isField) && f.length <= 40) box = n; }
     if (!box) return [];
     const out = [];
-    let total = 0;
+    let total = 0, bigs = 0;
     for (const f of all(box).filter(isField)) {
       if (out.length >= 15 || total > 1500) break;
       if (f.matches(cardSel) || f.closest("[data-gloopy-card]")) continue;
@@ -838,17 +839,18 @@ export async function serve(dir) {
       else if (f instanceof HTMLSelectElement) { value = [...f.selectedOptions].map((o) => o.text).join(", "); const d = [...f.options].filter((o) => o.defaultSelected); if (d.length && !d.every((o) => o.selected)) was = d.map((o) => o.text).join(", "); }
       else if (!(f instanceof HTMLInputElement) && !(f instanceof HTMLTextAreaElement)) value = f.innerText;
       else { value = f.value; if (f.defaultValue && f.defaultValue !== f.value) was = f.defaultValue; }
-      value = String(value || "").replace(/\s+/g, " ").trim();
+      const big = f instanceof HTMLTextAreaElement || !(f instanceof HTMLInputElement || f instanceof HTMLSelectElement), most = big && bigs < 10000 ? 5000 : 300;
+      value = big ? String(value || "").replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim() : String(value || "").replace(/\s+/g, " ").trim();
       if (!value && was === undefined) continue;
       // A LABEL AROUND ITS FIELD (live test, 2026-11-13: a country list's label read "Country Australia Austria Belgium …",
       // all of its choices): the label's own words, never its field's.
       const own = (l) => { const k = l.cloneNode(true); k.querySelectorAll("select, input, textarea, button, datalist, [contenteditable]").forEach((n) => n.remove()); return k.textContent; };
       const labels = f.labels ? [...f.labels].map(own).join(" ").replace(/\s+/g, " ").trim() : "";
       const label = String(f.getAttribute("aria-label") || labels || f.getAttribute("placeholder") || f.getAttribute("name") || f.id || f.getAttribute("type") || "field").replace(/\s+/g, " ").trim().slice(0, 60);
-      const v = value.slice(0, 300) + (value.length > 300 ? "…" : "");
+      const v = value.slice(0, most) + (value.length > most ? "…" : "");
       const kind = f instanceof HTMLTextAreaElement ? "textarea" : f instanceof HTMLSelectElement ? "select" : f instanceof HTMLInputElement ? f.type : "editable";
       out.push({ label, value: v, kind, ...(was === undefined ? {} : { was: String(was).replace(/\s+/g, " ").trim().slice(0, 120) }) });
-      total += label.length + v.length;
+      total += label.length + Math.min(v.length, 300); if (big) bigs += v.length;
     }
     return out;
   };
@@ -1006,10 +1008,12 @@ export async function serve(dir) {
     const attrs = [c.getAttribute("name"), c.id, c.getAttribute("data-fieldtype"), c.getAttribute("data-elements-stable-field-name")].join(" ").toLowerCase();
     const words = [c.getAttribute("aria-label"), c.getAttribute("placeholder"), labels].join(" ").toLowerCase();
     const all = attrs + " " + words;
+    // (A list or box that is only called "Month" or "Year", in the form that has the card number: the card's own expiry, on many shops. 2026-12-28.)
+    const byCard = (re) => !!c.form && !/birth|\bdob\b|born|issue|start|from/.test(all) && (re.test(words) || re.test(attrs)) && !!c.form.querySelector('input[autocomplete~="cc-number" i], input[name*="cardnumber" i], input[name*="card-number" i], input[name*="card_number" i], input[name*="ccnumber" i], input[id*="cardnumber" i], input[id*="card-number" i], input[id*="card_number" i]');
     const card = !field ? ""
       : ac.includes("cc-csc") || /cvc|cvv|\bcsc\b|securitycode|security_code|security-code|verification_value|encryptedsecuritycode/.test(attrs) || /\bcvc\b|\bcvv\b|\bcsc\b|card.?security|card.?verification/.test(words) ? "cvc"
-      : ac.includes("cc-exp-month") || /exp\w*.?month|month.?exp/.test(all) ? "month"
-      : ac.includes("cc-exp-year") || /exp\w*.?year|year.?exp/.test(all) ? "year"
+      : ac.includes("cc-exp-month") || /exp\w*.?month|month.?exp/.test(all) || byCard(/(?:^|[\s_-])(?:month|mm)(?:$|[\s_-])/) && !/yy|year/.test(all) ? "month"
+      : ac.includes("cc-exp-year") || /exp\w*.?year|year.?exp/.test(all) || byCard(/(?:^|[\s_-])(?:year|yy|yyyy)(?:$|[\s_-])/) && !/mm|month/.test(all) ? "year"
       : ac.includes("cc-exp") || /exp-?date|expiry|expiration|encryptedexpiry/.test(attrs) || /expir|mm\s*\/\s*yy/.test(words) ? "exp"
       : ac.includes("cc-name") || /cardholder|card.?holder|name.?on.?card|nameoncard/.test(all) ? "name"
       : ac.includes("cc-number") || /cardnumber|card.?number|ccnumber|cc-number|creditcard|encryptedcardnumber/.test(attrs) || /card number|credit or debit card|\b\d{4} \d{4} \d{4} \d{4}\b/.test(words) ? "number"
@@ -1578,7 +1582,9 @@ export async function serve(dir) {
     if (refs.name && c.name) await put(refs.name, String(c.name).slice(0, 100), "", false);
     if (refs.postal && c.postal) await put(refs.postal, String(c.postal).slice(0, 12), "", false);
     await settle();
-    return { ok: true, url: page.url(), title: await titleOf(page), filled: Object.keys(refs) };
+    // (A name or a postal code that the card doesn't have: that box is still empty, and Mate hears so. 2026-12-28.)
+    const empty = ["name", "postal"].filter((k) => refs[k] && !c[k]);
+    return { ok: true, url: page.url(), title: await titleOf(page), filled: Object.keys(refs).filter((k) => !empty.includes(k)), ...(empty.length ? { empty } : {}) };
   };
   // THE LIVE VIEW'S FRAMES (the owner, 2026-11-10: "all of it"; both apps stream the screen): while someone watches,
   // Chromium sends a frame each time the page changes (its screencast), at most one every CAST_GAP_MS (the next comes

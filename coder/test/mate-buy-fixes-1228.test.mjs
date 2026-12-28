@@ -71,6 +71,12 @@ test("BF1c Cancel on the order's card: the card is never asked for, the order is
   // Not now on the box for the card, after Pay: nothing is paid, and the order is over.
   const y = await job([pay(), press, end], { answer: (c) => (c.kind === "card" ? "no" : "yes"), filled: [{}] }); assert.deepEqual(y.kinds, ["step", "card"]); assert.deepEqual(y.clicks, []); assert.equal((await readPurchases(y.state.bucket, "u1")).list.at(-1).status, "cancelled");
 });
+test("BF1e a shop that has their card already: the order's card says where it ships there too, here and in the cloud", async () => {
+  const none = { number_ref: undefined, expiry_ref: undefined, cvc_ref: undefined };
+  const x = await job([pay(none), press, end]); assert.deepEqual(x.kinds, ["step"]); assert.deepEqual([x.cards[0].order.shipTo, x.cards[0].order.total, x.cards[0].order.delivery], ["12 Main St, Austin", "$49.00", "Tuesday"]); assert.deepEqual(x.clicks, ["e9"]);
+  const c = await job([pay(none), press, end], { here: false }); assert.deepEqual(c.asked.map((e) => [e.type, e.order.shipTo]), [["approval", "12 Main St, Austin"]]); assert.deepEqual(c.clicks, []);
+  const n = await job([pay({ ...none, ship_to: undefined }), press, end]); assert.equal(n.cards[0].order.shipTo, undefined, "nothing said, nothing shown");
+});
 test("BF1d in the cloud: the same order, over its turns; their yes is written on the order by their answer alone, for that total and one press", async () => {
   const state = {}, one = await job([pay(), end], { here: false, state }), a = one.asked; assert.deepEqual(a.map((e) => [e.type, e.kind]), [["approval", "order"]]); assert.equal(one.out.approvalRequest.kind, "order"); assert.equal(one.out.cardRequest, undefined);
   const id = one.out.approvalRequest.purchase, b = state.bucket; assert.deepEqual([a[0].order.total, a[0].order.shipTo, a[0].step], ["$49.00", "12 Main St, Austin", "Pay $49.00 on " + SITE]);

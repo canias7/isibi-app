@@ -69,6 +69,8 @@ export function detailsIn(fields) {
   return DETAILS.map((d) => d[0]).filter((w) => got.has(w));
 }
 
+/** "Move Harbor loop to trash", "Move to bin", "Send to trash". */
+const TRASH = /^(?:move|send|put)\b\s*(.*?)\s*\b(?:in)?to\s+(?:the\s+)?(?:trash|(?:recycle\s+|recycling\s+)?bin)$/i;
 /** Something the person has with a site, which a button there cancels, ends or removes. */
 const HELD = /\b(order|booking|reservation|appointment|subscription|membership|trial|plan|ticket|trip|flight|delivery|pickup|return|registration|event|meeting|request)\b/i, NUMBER = /(?:\b(?:order|booking|reservation|confirmation|reference|ref|ticket|subscription)\b\s*(?:number|no\.?|id|code)?\s*[:#]?\s*#?|#)([A-Z0-9][A-Z0-9-]{2,24})\b/gi;
 /**
@@ -77,8 +79,14 @@ const HELD = /\b(order|booking|reservation|appointment|subscription|membership|t
  */
 function cancelCard(about, { site, whose, forever }) {
   const el = about.element || {}, name = one(el.name, 80), said = [name, el.heading, about.heading, el.nearHeading, el.near, about.title].map((x) => one(x, 300)), act = [name, said[1], said[2]].join(" · ");
-  const verb = /\bunsubscribe\b/i.test(act) ? "Unsubscribe" : /\bcancel/i.test(act) ? "Cancel" : /\b(?:delete|discard)/i.test(act) ? "Delete" : /\bremove/i.test(act) ? "Remove" : "";
+  const bin = TRASH.exec(name), verb = bin ? "Move" : /\bunsubscribe\b/i.test(act) ? "Unsubscribe" : /\bcancel/i.test(act) ? "Cancel" : /\b(?:delete|discard)/i.test(act) ? "Delete" : /\bremove/i.test(act) ? "Remove" : "";
   if (!verb) return null;
+  // (To a trash it can come back from: said so, never that it is for good unless that is known.)
+  const own1 = [el.nearHeading, el.heading].map((x) => one(x, 80)).find((x) => x && !/\b(?:trash|bin|sure|delete|remove)\b/i.test(x)) || "";
+  if (bin) { const w = (bin[1] || "").replace(/^(?:this|the|my|your|it|selected)\b\s*/i, "").trim(); return card("delete", { title: w ? "Move “" + w + "” to the trash?" : "Move this to the trash?", at: "On " + whose, lines: [w ? "" : own1, forever ? "This can’t be undone." : ""], yes: "Move it", no: "Don’t move it" }); }
+  // (Its own name stays as it is written: "Delete Hill climb".)
+  const called = /^(?:delete|remove|discard)\s+(?:(?:this|the|my|your)\s+)?((?!(?:this|the|my|your)\s)\S+\s.{1,60})$/i.exec(name);
+  if (called && /[\p{Lu}\d]/u.test(called[1]) && ["Delete", "Remove"].includes(verb) && !HELD.test(called[1])) return card("delete", { title: verb + " “" + called[1].replace(/\s+forever$/i, "") + "”?", at: "On " + whose, lines: [forever ? "This can’t be undone." : ""], yes: verb, no: verb === "Delete" ? "Don’t delete" : "Don’t remove" });
   // (The nearest words first: the button's, the box around it, its row, then the page's title.)
   const noun = verb === "Unsubscribe" ? "" : (said.map((x) => HELD.exec(x)).find(Boolean) || [])[1] || "";
   const named = /^(?:delete|remove|discard)\s+(?:this\s+|the\s+|my\s+|your\s+)?([\p{L}][\p{L}\s-]{1,30})$/iu.exec(name), thing = verb === "Cancel" ? noun : named ? named[1].trim() : "";
@@ -86,7 +94,7 @@ function cancelCard(about, { site, whose, forever }) {
   let id = ""; for (const x of said) { for (const m of x.matchAll(NUMBER)) if (/\d/.test(m[1])) { id = m[1]; break; } if (id) break; }
   const own = [el.nearHeading, el.heading, about.heading].map((x) => one(x, 120)).find((x) => x && !(id && x.includes(id)) && !/\b(?:cancel|unsubscribe|delete|remove|sure|orders|bookings|details)\b/i.test(x)) || "";
   const a = cap(thing.toLowerCase() || noun.toLowerCase() || "it"), line = id ? cap(noun.toLowerCase() || thing.toLowerCase() || "number") + " " + id + (own ? ": " + own : "") + "." : own ? own + (/[.!?]$/.test(own) ? "" : ".") : "";
-  return card("delete", { title: verb + (verb === "Unsubscribe" ? "?" : " this" + (a === "It" ? "?" : " " + a.toLowerCase() + "?")), at: "On " + whose, lines: [line, forever ? "This can’t be undone." : ""], yes: verb === "Cancel" ? "Cancel " + noun.toLowerCase() : verb, no: verb === "Cancel" ? "Don’t cancel" : verb === "Unsubscribe" ? "Don’t unsubscribe" : verb === "Delete" ? "Don’t delete" : "Don’t remove" });
+  return card("delete", { title: verb + (verb === "Unsubscribe" ? "?" : (/[^s]s$/i.test(a) ? " these" : " this") + (a === "It" ? "?" : " " + a.toLowerCase() + "?")), at: "On " + whose, lines: [line, forever ? "This can’t be undone." : ""], yes: verb === "Cancel" ? "Cancel " + noun.toLowerCase() : verb, no: verb === "Cancel" ? "Don’t cancel" : verb === "Unsubscribe" ? "Don’t unsubscribe" : verb === "Delete" ? "Don’t delete" : "Don’t remove" });
 }
 
 const TERMS = /\b(?:terms|conditions|privacy policy|user agreement|terms of (?:use|service))\b/i, NEWS = /\b(?:newsletter|marketing|offers|updates|promotion\w*|news)\b/i;
@@ -108,7 +116,7 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
     for (const f of full) { const l = label(f), m = chosen(f) ? /\b([1-5])\s*(?:out of 5\s*)?stars?\b/i.exec(l) : /\b(?:rating|stars?)\b/i.test(l) ? /^([1-5])(?:\s*(?:\/\s*5|stars?|out of 5))?$/i.exec(String(f.value).trim()) : null; if (m) stars = Number(m[1]); }
     const noun = /\breview/i.test(words) || (long && /\breview/i.test(label(long))) ? "review" : /\breply/i.test(words) ? "reply" : /\bcomment/i.test(words) || (long && /\bcomment/i.test(label(long))) ? "comment" : "";
     if (!long && !noun) return null;
-    return card(kind, { title: "Post this" + (noun ? " " + noun : "") + "?", at: at + (who ? ", as " + one(who, 80) : "") + ". " + (noun === "review" ? "Anyone" : "Other people") + " can see it.", body: ((stars ? "★".repeat(stars) + "☆".repeat(5 - stars) + "\n" : "") + (long ? text(long.value, 600) : "")).trim(), no: "Don’t post" });
+    return card(kind, { title: "Post this" + (noun ? " " + noun : "") + "?", at: at + (who ? ", as " + one(who, 80) : "") + ". " + (noun === "review" ? "Anyone" : "Other people") + " can see it.", body: ((stars ? "★".repeat(stars) + "☆".repeat(5 - stars) + "\n" : "") + (long ? text(long.value, 5000) : "")).trim(), no: "Don’t post" });
   }
   if (kind === "delete") return cancelCard(about, { site, whose, forever });
   if (kind === "close") return card(kind, { title: "Close this account?", at: whose, lines: ["The whole account goes." + (forever ? " This can’t be undone." : "")], no: "Don’t close it" });

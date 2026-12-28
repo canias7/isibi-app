@@ -3492,7 +3492,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (Deleting what can't come back has a card of its own, `sure`: what goes, that it is for good, and a yes for that step alone. mate-sure.mjs.)
   // (And a file with something secret in it, mate-leaving.mjs: `v.leave`, its card, or, beside one of those, its lines on theirs.)
   const sureCardOf = (v, step, site) => { const s = isGone(v) ? foreverCard({ gone: v.gone, maybe: v.forever === "maybe", step, site }) : isMoney(v) ? moneyCard({ who: mateName, money: v.money, step, site, again: v.again }) : null; return s && v.leave ? { ...s, lines: [...s.lines.slice(0, 4), v.leave.title.replace(/^Send (.+)\?$/, "It sends $1."), ...v.leave.lines.filter((l) => !l.startsWith("“Send without") && !l.startsWith("It goes to"))].slice(0, 8) } : s || v.leave; };
-  const cardBits = (v, step = "", site = "") => ({ ...(isGone(v) || isMoney(v) || v.leave ? { sure: sureCardOf(v, step, site) } : {}), ...(typeof v.kind === "string" && v.kind ? { cat: v.kind } : {}), ...(WARNINGS[v.kind] ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
+  const cardBits = (v, step = "", site = "") => ({ ...(isGone(v) || isMoney(v) || v.leave ? { sure: sureCardOf(v, step, site) } : {}), ...(typeof v.kind === "string" && v.kind ? { cat: v.kind } : {}), ...(WARNINGS[v.kind] && (v.kind !== "delete" || v.forever === "yes") ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
   // AUTOMATION WRITES, CHECKED (the docs, 2026-11-10; Grok Bot's Auto Review covers "changes to routines and event
   // triggers"): a repeating schedule or a webhook the owner's settings keep with no card is looked at first: one a page or a
   // file asked for is not set up, and one of the owner's own rules may ask. The look itself never asks (2026-12-25). Answers { d: "allow" | "ask" |
@@ -11025,7 +11025,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
           if (!refs.number) {
             emit({ type: "result", id: c.id, code: 0, output: "Ready to " + (book ? "book" : "order") + ": " + reason + (total ? ", " + total : ""), label: "Ready to " + (book ? "book" : "order") + ": " + reason + (total ? ", " + total : "") });
-            if (deps.order && typeof deps.order.set === "function" && total) deps.order.set({ site, total, reason, ...(items0.length ? { items: itemsSeen || itemsShown(items0, site) } : {}), payWith: "" });
+            // (Where it ships is said on its card here too, at a shop that has their card already. 2026-12-28.)
+            const goes = plain(scrub(String(args.ship_to || ""))).slice(0, 300);
+            if (deps.order && typeof deps.order.set === "function" && total) deps.order.set({ site, total, reason, ...(items0.length ? { items: itemsSeen || itemsShown(items0, site) } : {}), ...(goes ? { shipTo: goes } : {}), payWith: "" });
             reply("written down" + (total ? " with the total " + total : "") + ". Now press the page's last button (it is checked like any " + (book ? "booking" : "purchase") + "), look at what the page says, then use pay with result.");
             continue;
           }
@@ -11076,7 +11078,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (deps.order && typeof deps.order.set === "function") deps.order.set({ ...order, payWith: label });
             emit({ type: "result", id: c.id, code: 0, output: "Filled your saved " + label + " into the payment form on " + site, label: "Filled your saved " + label + " into the payment form on " + site, saved: true });
             emit({ type: "pay", id: "pc" + Math.random().toString(36).slice(2, 10), site, via: via !== site ? via : "", url: String(els.number.url || ""), total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}), fields: Object.keys(refs), filled: true, label });
-            reply("the owner's saved card (" + label + ") was filled into the page's card fields from their Vault; you never see it. Nothing is paid until the order is placed: look at the page; if it shows what the owner asked for and the total (" + total + ") with no error, place the order (that click is checked like any purchase), then use pay with result.");
+            reply("the owner's saved card (" + label + ") was filled into the page's card fields from their Vault; you never see it. " + (Array.isArray(r.empty) && r.empty.length ? "The card has no " + r.empty.map((k) => WHAT[k] || k).join(" and no ") + " kept with it, so that field is still empty: fill it in yourself when the owner's billing address is known, or ask them for it. " : "") + "Nothing is paid until the order is placed: look at the page; if it shows what the owner asked for and the total (" + total + ") with no error, place the order (that click is checked like any purchase), then use pay with result.");
             continue;
           }
           tried = r && r.why ? r.why : "";
