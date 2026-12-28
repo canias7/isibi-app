@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { serve } from "../mobile/trial/server.mjs";
 import { browser } from "../mobile/trial/phones.mjs";
+import { open as vaultOpen, done as vaultDone } from "./fixtures/mate-more-open.mjs";
 let pw = null; try { pw = createRequire(import.meta.url)("playwright"); } catch { /* skipped */ }
 const skip = { skip: !pw && "playwright not installed" };
 async function open(t, to, kind = "ios") {
@@ -38,7 +39,7 @@ test("PK4 Mate settings, opened before Mates' part had loaded, stay open", skip,
   await p.waitForSelector(".cd-gset"); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-gset").count(), 1); assert.equal(new URL(p.url()).pathname, "/gloopy/settings"); await p.click(".cd-set-back >> visible=true"); await p.waitForSelector('.ac-row[data-ac="general"], .ac-row[data-ac="mate-settings"]'); await o.end();
 });
 
-test("PK5 the Vault's New item button ends where the lines under it end", skip, async (t) => {
-  const o = await open(t, "/gloopy"), { p } = o; await p.waitForSelector("#gfGloopyApp #cdIn >> visible=true"); await p.evaluate(() => window.CoderPage.open("mate-settings")); await p.click('[data-gs-page="vault"]');
-  const right = (s) => p.locator(s).first().evaluate((e) => Math.round(e.getBoundingClientRect().right)), page = await right(".cd-vault-head"); assert.equal(await right(".cd-vault-newbtn"), page); await o.end();
+test("PK5 the Vault's New button ends where the lines under it end (its own page since 2026-12-28)", skip, async () => {
+  const x = await vaultOpen({ phone: true, at: "/gloopy/vault" }), { p } = x;
+  try { await p.waitForSelector(".mm-vault .mks-row"); const right = (s) => p.locator(s).first().evaluate((e) => Math.round(e.getBoundingClientRect().right)); assert.equal(await right(".mm-vault [data-new]"), await right(".mm-vault .mks-row")); } finally { await x.end(); await vaultDone(); }
 });

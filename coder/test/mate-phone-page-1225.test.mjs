@@ -104,7 +104,7 @@ test("PP11 Settings on a phone: the whole screen under Back, one part that scrol
     assert.ok(m.box[0] >= 16 && Math.abs(m.box[0] - (m.w - m.box[1])) <= 1, w + " " + JSON.stringify(m)); assert.ok(m.box[2] >= m.bar[3], "under the title"); assert.equal(m.line, "0px"); assert.equal(m.x, 0); assert.ok(m.page > 0 && !m.body, "one part scrolls: the page");
     const seen = (t) => assert.ok(t.on[0] >= t.nav[0] && t.on[1] <= t.nav[1], w + " the chosen tab is in view " + JSON.stringify(t)); seen(m);
     // Scrolled down, a switch keeps the place; another page starts at its top, its tab in view.
-    await p.$eval(".cd-set-page", (e) => { e.scrollTop = 60; }); await p.evaluate(() => document.querySelector('.cd-gset-navb[data-gs-page="vault"]').click()); await p.waitForSelector(".cd-vault"); await p.waitForTimeout(200);
+    await p.$eval(".cd-set-page", (e) => { e.scrollTop = 60; }); await p.evaluate(() => document.querySelector('.cd-gset-navb[data-gs-page="memory"]').click()); await p.waitForSelector("#gls-memory"); await p.waitForTimeout(200);
     const v = await p.evaluate(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; }; return { on: r(".cd-gset-navb.is-on"), nav: r(".cd-gset-nav"), top: document.querySelector(".cd-set-page").scrollTop }; }); seen(v); assert.equal(v.top, 0);
     assert.deepEqual(await misfits(p), FITS); await p.click(".cd-set-back"); await p.waitForSelector(".cd-gset", { state: "detached" }); assert.deepEqual(a.errors, []); await a.ctx.close();
   }

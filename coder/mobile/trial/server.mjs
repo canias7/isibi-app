@@ -2,6 +2,7 @@
 // scripted answers. Lists, chats, skills and Mates are the page tests' stand-ins (coder/test/fixtures); the rest is the Worker's own code over a
 // storage in memory. No secret, no AI call, nothing kept, and it listens on this machine only. How it is used: coder/mobile/README.md.
 //   node trial/server.mjs [port]     to open the page by hand: http://localhost:8137
+import { FILES, VAULT } from "../../test/fixtures/mate-more-open.mjs";
 import http from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
@@ -49,6 +50,7 @@ export function account({ quick = false } = {}) {
     return { ok: true, next: 0, project: { ...c } };
   }
   const state = (c, l, u) => ({ ok: true, running: c.status === "running", events: l.slice(Number(u.searchParams.get("since")) || 0), next: l.length, project: { ...c, now: Date.now() } });
+  const safe = VAULT(), files = FILES(); // (made-up things, the page tests' own)
   let at = null; // (the address asked for now: the stand-in calls this before it waits for anything)
   g.answer = (m, p, b) => {
     const u = at;
@@ -57,8 +59,9 @@ export function account({ quick = false } = {}) {
     if (act === "stop") { c.status = "idle"; return say({ ok: true, project: c }); }
     if (act === "approve") { c.pending = null; return say({ ok: true, project: c, said: b.allow === false || b.decision === "deny" ? "Cancelled the order on coffee.example" : "Allowed: Place the order" }); }
     if (act === "purchases") return say({ ok: true, purchases: [], month: { total: "$0.00", all: true, left: "" }, limits: { currency: "USD", each: { on: false, amount: "" }, month: { on: true, amount: "200" } }, currencies: ["USD", "EUR"] });
-    if (act === "wallets") return say({ ok: true, wallets: [] }); if (/^(logins|signins)$/.test(act)) return say({ ok: true, sites: [], saved: [], logins: [] });
-    if (/^(cards|contacts|sites|rules)$/.test(act)) return say({ ok: true, [act]: [], modes: [], words: {} }); if (act === "secret") return say({ ok: true, secrets: [] }); if (act === "options") return say({ ok: true, options: { monitor: true } });
+    if (act === "wallets") return say({ ok: true, wallets: [] }); if (act === "signins") return say({ ok: true, sites: [], saved: safe.logins });
+    if (act === "storage") return say({ ok: true, items: files, next: 0, changed: false, space: { used: 13314398618, total: 53687091200, at: Date.now() }, chats: { used: 44040192, max: 314572800, near: false } });
+    if (/^(logins|cards|contacts)$/.test(act)) return say({ ok: true, [act]: safe[act] }); if (/^(sites|rules)$/.test(act)) return say({ ok: true, [act]: [], modes: [], words: {} }); if (act === "secret") return say({ ok: true, secrets: safe.secrets }); if (act === "options") return say({ ok: true, options: { monitor: true } });
     return null;
   };
   let handler = null; g.route({ route: (_re, f) => { handler = f; } });

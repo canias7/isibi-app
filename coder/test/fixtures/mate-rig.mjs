@@ -48,12 +48,13 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
     // (A job's own calls go where worker.js sends them: that is where a skill's files come from. 2026-12-26.)
     const toWorker = async (u, o) => { const q = new Request(String(u), { ...o, body: o && o.body ? await new Response(o.body).arrayBuffer() : undefined }); return new URL(q.url).pathname === ENV_PATH ? handleEnvApi(q, r.env) : handleCoder(q, r.env, {}, r.deps); };
     const app = (make) => make({ ...dirs, ...(own ? { home: own } : {}), filesFetch: toWorker, vaultFetch: toWorker, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
-    const m = { app: app(await madeBy()), off: false, async again() { fresh++; m.app = app(await madeBy()); } }, srv = http.createServer((q, s) => (m.off ? q.socket.destroy() : m.app(q, s)));
+    const m = { dirs, app: app(await madeBy()), off: false, async again() { fresh++; m.app = app(await madeBy()); } }, srv = http.createServer((q, s) => (m.off ? q.socket.destroy() : m.app(q, s)));
     await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
     machines.set(name, { srv, m, url: "http://127.0.0.1:" + srv.address().port });
     return machines.get(name);
   };
   const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account); }, async start(m) { r.driverLog.push("start " + m.account); on.add(m.name); const c = await machine(m.name); c.m.off = false; return { url: c.url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account); on.delete(m.name); }, async close(m) { on.delete(m.name); }, async kill(m) { on.delete(m.name); }, async alive(m) { return on.has(m.name); }, async address(m) { return machines.get(m.name).url; }, async list() { return []; }, async renew(m, how) { r.driverLog.push(how + " " + m.account); }, async remove(m) { r.driverLog.push("remove " + m.account); } };
+  r.driver = driver; r.machine = machine;
   r.pool = makePool({ config: checkConfig(over), driver, store: memoryStore(), freeDiskGb: async () => 500, now: () => Date.now() + r.skew, askBusy });
   const door = makeServer({ pool: r.pool, secret: SECRET, started: Date.now() - 5000 });
   await new Promise((ok) => door.listen(0, "127.0.0.1", ok));

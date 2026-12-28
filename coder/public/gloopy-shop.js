@@ -167,7 +167,7 @@
     told(k);
   }
   function told(k) {
-    const n = document.createElement('div'), nm = { link: 'Link', shop: 'Shop Pay' }[k]; n.className = 'msp-toast'; n.setAttribute('role', 'status'); n.textContent = nm ? nm + ' is connected. Mate can use it for your orders.' : 'The payment account wasn’t connected. Try again from Mate’s settings, Vault, Cards.'; document.body.append(n); setTimeout(() => n.remove(), 8000);
+    const n = document.createElement('div'), nm = { link: 'Link', shop: 'Shop Pay' }[k]; n.className = 'msp-toast'; n.setAttribute('role', 'status'); n.textContent = nm ? nm + ' is connected. Mate can use it for your orders.' : 'The payment account wasn’t connected. Try again from the Vault, Cards.'; document.body.append(n); setTimeout(() => n.remove(), 8000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', back); else back();
   window.MateShop = { bare, html, order, payWords, isFor, isFree, words, wire, purchases, wallets, limits, told };

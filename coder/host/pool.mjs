@@ -301,6 +301,15 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
    * the most since it woke is closed, and starts again only when there is room; the others go on.
    */
   const usedGb = (rec) => (driver.usedGb ? driver.usedGb(rec) : 0);
+  /**
+   * How big an account's own Mates' computer's disk is and has grown, for the Storage page (2026-12-28): from this machine's files, so asking never wakes it.
+   * `usedGb` is left out where it can't be known (another driver; one put away before its size was noted).
+   */
+  const spaceOf = (m) => {
+    if (m && m.kind && m.kind !== "gloopy") return {};
+    const diskGb = config.machines.gloopy.diskGb, used = !m ? 0 : m.away && !m.made ? m.away.gb || null : driver.usedGb ? usedGb(m) || null : null;
+    return { space: { diskGb: Math.max(diskGb, (m && m.diskGb) || 0), ...(used === null ? {} : { usedGb: Math.round(used * 1000) / 1000 }) } };
+  };
   async function keepDisk() {
     if ((await freeDiskGb()) >= config.diskHardFloorGb * 2) return;
     const grew = [...lives].filter(([, l]) => l.state === "awake").map(([id, l]) => ({ id, gb: usedGb(data.machines[id]) - (l.diskAt || 0) })).sort((a, b) => b.gb - a.gb)[0];
@@ -456,7 +465,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   return {
     lend, places, disks, eraseAccount,
     get, peek, sweep, start, renew, erase, alone, putBack, toSleep, serveLine, makeRoom,
-    look: (id) => { const l = lives.get(id), m = data.machines[id]; return { state: l ? (l.back ? "back" : l.state) : !m ? "none" : m.away && !m.made ? "away" : "asleep", ...inLine(id), ...(placeOf(id) ? { why: places.has(id) ? "full" : "accounts" } : {}), ...(data.machines[id] && data.machines[id].image && data.machines[id].image !== driver.image() ? { old: true } : {}) }; },
+    look: (id) => { const l = lives.get(id), m = data.machines[id]; return { state: l ? (l.back ? "back" : l.state) : !m ? "none" : m.away && !m.made ? "away" : "asleep", ...inLine(id), ...(placeOf(id) ? { why: places.has(id) ? "full" : "accounts" } : {}), ...spaceOf(m), ...(data.machines[id] && data.machines[id].image && data.machines[id].image !== driver.image() ? { old: true } : {}) }; },
     ids: () => Object.keys(data.machines),
     /** An account's computers, of every kind. */
     idsOf: (who) => Object.values(data.machines).filter((m) => m.account === who).map((m) => m.id),

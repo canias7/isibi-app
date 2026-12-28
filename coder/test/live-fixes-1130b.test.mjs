@@ -142,7 +142,7 @@ test("LF2 finished shells and monitors are kept (newest 50) and listed under Fin
 });
 
 test("LF3 a site card's Always allow is an answer (it was read as none, refusing the site); a parked one keeps it", () => {
-  assert.match(agentSrc, /\|\| \(a\.choice === "forever" && card && card\.keep === true\)\) \? a\.choice : "none"/);
+  assert.match(agentSrc, /\|\| \(a\.choice === "forever" && card && card\.keep === true\)(?: \|\| \(a\.choice === "clean" [^?]*\))?\) \? a\.choice : "none"/);
   assert.deepEqual(P.parkAnswer("permission", { choice: "forever" }), { choice: "forever", comment: "" });
   // The live caller passes addRule, so the card offers it, and its answer saves Browser(domain:…).
   assert.match(agentSrc, /siteRule: \(host\) => browserSiteDecision\(host, ownRules\), addRule,/);

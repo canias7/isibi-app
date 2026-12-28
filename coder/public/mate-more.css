@@ -1,0 +1,45 @@
+/* MATES' MORE (2026-12-28; mate-more.js, mate-storage.js): the sidebar's More, the Vault and Storage. The colours, lines, buttons and windows are the
+   Mates' Skills page's (mate-skills.css), light and dark. */
+/* ── More, in the sidebar ── */
+.gls-nv > .gf-more-wrap { display: flex; flex-direction: column; } .gls-nv .gf-more-chev { margin-inline-start: auto; display: inline-flex; color: var(--gl-dm); transition: transform .15s; } .gls-nv .is-open .gf-more-chev { transform: rotate(180deg); }
+.gls-nv .gf-moremenu { left: 8px; right: 8px; padding: 6px; border-radius: 18px; } .gls-nv .gf-moremenu button { height: 40px; margin: 0; padding: 0 12px; gap: 12px; border-radius: 12px; font-size: 15px; } .gls-nv .gf-moremenu button svg { width: 19px; height: 19px; }
+.gls-nv .gf-more-nav[aria-current="page"], .gls-nv .gf-more-nav[aria-current="page"]:hover { background: var(--gl-on); border-radius: 21px; }
+
+/* ── The page ── */
+.mm-hd { display: flex; align-items: center; gap: 12px; min-height: 40px; } .mm-hd h1 { flex: 1; min-width: 0; margin: 0; font: inherit; font-size: 28px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; } .mm-hd h1:focus { outline: 0; }
+.mm-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 22px 0 8px; } .mm-bar[hidden] { display: none; }
+.mm-sw { display: flex; min-width: 0; padding: 3px; border-radius: 22px; background: var(--mks-top); overflow-x: auto; scrollbar-width: none; } .mm-sw::-webkit-scrollbar { display: none; }
+.mm-sw button { flex: none; padding: 7px 15px; border: 0; border-radius: 18px; background: none; white-space: nowrap; } :is(.mks-body, .mks-box) .mm-sw button { font-size: 13.5px; font-weight: 600; color: var(--mks-d); }
+:is(.mks-body, .mks-box) .mm-sw button[aria-selected="true"] { background: var(--mks-topon); color: var(--mks-t); box-shadow: 0 1px 4px #0000001f; } .mm-sw button:focus-visible { outline-offset: -2px !important; }
+.mm-sw.is-in { flex: none; align-self: flex-start; margin: 16px 0 2px; }
+.mm .mks-row { position: relative; } .mm .mks-ic img { display: block; object-fit: contain; } html[data-theme="dark"] .mm-vault .mks-ic:has(img) { background: #ffffff; }
+.mm-end { display: flex; justify-content: center; padding: 20px 0 4px; } .mm-foot { margin: 20px 2px 0; font-size: 13px; color: var(--mks-d); } .mm-p { margin: 10px 0 0; color: var(--mks-d); }
+.mm .msp-purchases { padding-top: 10px; } .mm .msp-accounts { margin-top: 34px; } .mm .msp-accounts > h3 { margin: 0 0 4px; font: inherit; font-weight: 600; color: var(--mks-t); } .mm :is(.msp-purchases, .msp-accounts) .cd-vault-foot { margin: 20px 2px 0; font-size: 13px; color: var(--mks-d); } .mm .msp-purchases .cd-vault-empty { padding: 44px 16px; font-size: 14px; color: var(--mks-d); }
+
+/* ── New and Edit ── */
+.mks-fd > label > i { font-style: normal; font-weight: 400; color: var(--mks-d); } .mm-two { display: flex; gap: 12px; } .mm-two > .mks-fd { flex: 1; min-width: 0; }
+.mks-box .mks-form > form[hidden], .mks-box [data-csv][hidden], .mks-box [data-photo][hidden], .mks-box [data-file][hidden], .mks-box [data-go][hidden], .mm .mks-new[hidden] { display: none; }
+.mks-box .cd-secret-pw .cd-secret-in { padding-right: 50px; color: var(--mks-t); } .mks-box .cd-secret-eye { right: 6px; color: var(--mks-d); } .mks-box .cd-secret-eye:is(:hover, [aria-pressed="true"]) { background: var(--mks-pick); color: var(--mks-t); }
+.mm-hint { display: block; margin: 8px 4px 0; font-size: 12.5px; color: var(--mks-d); }
+.mm-slide { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; font-weight: 600; cursor: pointer; }
+.mm-side { font-weight: 600; cursor: pointer; } .mks-box label.mks-b { cursor: pointer; font-weight: 600; } .mks-box label.mks-b > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; } .mks-box label.mks-b:focus-visible { outline: 2px solid var(--mks-t); outline-offset: 2px; }
+.mm-csv { list-style: none; margin: 12px 0 0; padding: 0; } .mm-csv li { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--mks-l2); } .mm-csv li > small { flex: none; font-size: 13px; color: var(--mks-d); } .mm-csv .is-no > .mks-t { opacity: .5; }
+
+/* ── Storage ── */
+.mm-space { margin-top: 18px; } .mm-space[hidden] { display: none; } .mm-space p { display: flex; align-items: baseline; gap: 5px; margin: 0; font-size: 15px; color: var(--mks-d); } .mm-space p b { font-size: 20px; font-weight: 700; letter-spacing: -.01em; color: var(--mks-t); } .mm-space small { font-size: 13px; color: var(--mks-d); } .mm-space p > small { margin-inline-start: auto; }
+.mm-space .mm-near { display: block; margin-top: 12px; font-size: 14px; color: var(--mks-t); } .mm-meter { height: 10px; margin: 11px 0 9px; border-radius: 5px; background: var(--mks-top); overflow: hidden; } .mm-meter i { display: block; height: 100%; border-radius: 5px; background: var(--mks-k); } .mm-meter.is-full i { background: var(--mks-red); }
+.mm .mm-th { overflow: hidden; border-radius: 12px; } .mm .mm-th img { width: 100%; height: 100%; object-fit: cover; }
+.mm-who { flex: none; display: grid; place-items: center; width: 28px; color: var(--mks-d); }
+.mm-storage .mks-r { border-color: transparent; background: none; }
+.mm-menu { top: calc(100% - 10px); width: 170px; } .mm-menu.is-up { top: auto; bottom: calc(100% - 10px); } .mks-body .mm-menu .is-bad { color: var(--mks-red); }
+.mm-here { margin-top: 38px; } .mm-here:first-child { margin-top: 0; } .mm-here > h2 { margin: 0; } .mm-here > .mm-p { margin-top: 5px; }
+.mm-see .mks-view { display: grid; place-items: center; } .mm-see video { display: block; max-width: 100%; max-height: 70vh; border-radius: 12px; }
+
+@media (max-width: 760px) {
+  .mm-hd h1 { font-size: 25px; } .mm-bar { flex-direction: column; align-items: stretch; gap: 12px; margin: 16px 0 4px; } .mm-sw { align-self: flex-start; max-width: 100%; } .mm-bar .mks-q { flex: none; height: 40px; }
+  .mks-body .mm-sw button { padding: 8px 10px; font-size: 13.5px; } .mm-sw.is-in { align-self: stretch; } .mm-sw.is-in button { flex: 1; }
+  .mm .mks-row { gap: 8px; } .mm-who { width: 24px; }
+  .mks-box .cd-secret-pw .cd-secret-in { font-size: 16px; }
+}
+@media (max-width: 374px) { .mks-body .mm-sw button { padding: 8px 7px; font-size: 12.5px; } }
+.mm-never { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

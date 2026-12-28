@@ -9,6 +9,7 @@
 // FILES_TOTAL_MAX, and are only ever given out to the owner (signed in) or to that person's running Gloopy job.
 import { placeShut } from "./team-place.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { fitName } from "../container/coder-text.mjs";
 
 /** At most: one file the owner attaches; one Gloopy sends (as its machine reads them); files kept; all of them together. */
@@ -56,7 +57,7 @@ async function getJson(bucket, key, fallback) {
 export async function readFiles(bucket, uid) {
   return cleanList(await getJson(bucket, listKey(uid), []));
 }
-const cleanList = (l) => (Array.isArray(l) ? l : []).filter((x) => x && FILE_ID.test(x.id) && cleanName(x.name) && (x.dir === "in" || x.dir === "out")).map((x) => ({ id: x.id, name: cleanName(x.name), size: Number(x.size) || 0, type: FILE_TYPES[extOf(x.name)], dir: x.dir, at: Number(x.at) || 0 })).slice(0, FILES_MAX);
+const cleanList = (l) => (Array.isArray(l) ? l : []).filter((x) => x && FILE_ID.test(x.id) && cleanName(x.name) && (x.dir === "in" || x.dir === "out")).map((x) => ({ id: x.id, name: cleanName(x.name), size: Number(x.size) || 0, type: FILE_TYPES[extOf(x.name)], dir: x.dir, at: Number(x.at) || 0, ...(GLOOPY_CHAT_ID.test(String(x.chat || "")) ? { chat: x.chat } : {}) })).slice(0, FILES_MAX);
 /** The list changed as it is at that moment (two files at once, from two windows or from Mate and the person, both stay on it. 2026-12-25). */
 const changeFiles = (bucket, uid, fn) => updateJson(bucket, listKey(uid), (l) => fn(cleanList(l)), { fallback: [], tries: 12 });
 
@@ -64,14 +65,14 @@ const changeFiles = (bucket, uid, fn) => updateJson(bucket, listKey(uid), (l) =>
  * A FILE KEPT (the owner's attachment, "in", or one Gloopy sent, "out"): its name checked, its size within its limit;
  * the oldest go past FILES_MAX or FILES_TOTAL_MAX. Answers it, or { error } in the owner's words.
  */
-export async function keepFile(bucket, uid, { name, bytes, dir, max: most = 0 }, now = Date.now()) {
+export async function keepFile(bucket, uid, { name, bytes, dir, max: most = 0, chat = "" }, now = Date.now()) {
   const n = cleanName(name);
   if (!n) return { error: "That kind of file can't be attached: documents, spreadsheets, slides, PDFs, text and data files, pictures, sound, video and zip files can." };
   const size = bytes ? bytes.byteLength : 0;
   const max = most || (dir === "out" ? FILE_OUT_MAX : FILE_IN_MAX); // (`max`: a picture or video it created, gloopy-media.mjs.)
   if (!size) return { error: "That file is empty." };
   if (size > max) return { error: "That file is over " + max / 1048576 + " MB." };
-  const item = { id: "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 12), name: n, size, type: FILE_TYPES[extOf(n)], dir: dir === "out" ? "out" : "in", at: now };
+  const item = { id: "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 12), name: n, size, type: FILE_TYPES[extOf(n)], dir: dir === "out" ? "out" : "in", at: now, ...(GLOOPY_CHAT_ID.test(String(chat || "")) ? { chat } : {}) }; // (`chat`: the Mate whose chat it is in, for Storage; none on those from before 2026-12-28.)
   await bucket.put(fileKey(uid, item.id), bytes, { httpMetadata: { contentType: item.type }, customMetadata: { name: n } });
   let list = [], drop = [];
   await changeFiles(bucket, uid, (was) => {

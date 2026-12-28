@@ -78,7 +78,7 @@ import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
-import { listWork, readWork, bytesOf, zipWork, madeWork } from "./coder-cloudfiles.mjs";
+import { listWork, readWork, bytesOf, zipWork, madeWork, storedWork, removeWork, diskOf } from "./coder-cloudfiles.mjs";
 import { placeOf, OWN_MEMORY_FILE, BROWSER_MOVED } from "./gloopy-chats.mjs";
 import { shieldBox, localGloopySystem, movedNote, movedSaid, samePlace, stillThere } from "./gloopy-local.mjs";
 import { cleanMateSkills, cloudSkillFetcher, findSkill, makeSkillFiles, skillFilesText } from "./mate-skills.mjs";
@@ -10497,10 +10497,13 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (url.pathname === "/files" && req.method === "POST" && !LOCAL) {
         const dir = Number.isInteger(body.slot) && body.slot >= 1 && body.slot <= 99 ? extraDir(root, project, { slot: body.slot }, 0) : projectDir(project);
         // (No folder yet: a chat that has not worked here.)
-        if (await projectDirProblem(dir, root)) return send(200, { ok: true, none: true, files: [], cut: false, hidden: 0 });
+        if (await projectDirProblem(dir, root)) return send(200, { ok: true, none: true, files: [], cut: false, hidden: 0, ...(body.op === "stored" ? { stored: [], disk: await diskOf(root) } : {}) });
         const raw = (b) => { res.writeHead(200, { "content-type": "application/octet-stream", "x-coder-machine": "1" }); res.end(b); };
         if (body.op === "list") return send(200, { ok: true, ...(await listWork(dir)) });
         if (body.op === "read") return send(200, await readWork(dir, body.file));
+        // (The Mates' Storage page, 2026-12-28.)
+        if (body.op === "stored") return send(200, { ok: true, ...(await storedWork(dir)) });
+        if (body.op === "remove") return send(200, await removeWork(dir, body.file));
         if (body.op === "made") return send(200, await madeWork(dir));
         if (body.op === "bytes" || body.op === "zip") { const r = body.op === "zip" ? await zipWork(dir) : await bytesOf(dir, body.file); return r.ok ? raw(r.bytes) : send(409, r); }
         return send(400, { ok: false, why: "unknown look" });

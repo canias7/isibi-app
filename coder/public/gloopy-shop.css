@@ -84,10 +84,6 @@ html[data-theme="dark"] :is(.msp-amt input, .msp-cur) { color-scheme: dark; }
   .msp-end .gls-pill, .msp-btns .gls-pill, .msp-accts .gls-pill { padding: 9px 16px; }
   .msp-amt input, .msp-lims .msp-cur { font-size: 16px; }
 }
-/* (With Purchases there are five tabs: they keep one line, and the search goes under them where there is no room beside.) */
-.cd-vault-bar { flex-wrap: wrap; }
-.cd-vault-tabs { flex-wrap: nowrap; }
-.cd-vault-tab { white-space: nowrap; }
 
 /* ── An order waiting for the person's Pay (2026-12-27): the product's photo over the card's whole width, its name, the shop, the rows. ── */
 #gfGloopyApp.gls .cd-secret.mso { width: 290px; max-width: 100%; padding: 0; overflow: hidden; }

@@ -481,5 +481,5 @@
     if (skill && first) first.then(() => { const w = String(skill).toLowerCase(), s = alive() && !V.at && !V.edit && !pop && (V.skills || []).find((x) => x.name.toLowerCase() === w); if (s) goOpen(s.id); });
     return page;
   }
-  window.MateSkills = { hub, bolded };
+  window.MateSkills = { hub, bolded, ui: { layer, ask, toast } };
 })();

@@ -1236,6 +1236,20 @@ pause below. Coder's cloud chats have a switch of their own.
 - **Skills**: the Mates' own list, apart from Coder's saved skills and plugins; see "The Mates' skills" below. A line each in the Mate's
   context, loaded by name with its own `skill` tool. What a skill says to do still goes through the Mate's permissions and checks.
 
+**More: the Vault and Storage** (2026-12-28). `#glsMore` in `public/gloopys.js` opens a menu with the two pages; at a phone's width they are lines of the
+list's menu (`phone-view.js`). Addresses: `/gloopy/vault` and `/gloopy/storage`.
+
+- **The Vault** (`public/mate-more.js`) uses the same routes as before (`/signins`, `/logins`, `/cards`, `/contacts`, `/secret`, purchases and wallets). Nothing secret
+  is sent to it. Logos come only from `public/logos/`, so no site is asked for its picture. The permission `t_vault` has no row any more but is still checked:
+  Never and Ask hold, and the page says when it is Never.
+- **Storage** (`public/mate-storage.js`, `src/mate-storage.mjs`): `GET projects/gloopy-main/storage?kind=&q=&after=` lists the account's chat files, pages and the
+  cloud computer's files, 60 at a time; `?look=1` reads the computer again; `GET .../storage/file?id=c:<path>` downloads one from it; `POST {"remove": id}` deletes one.
+- **How full:** the host's `/v1/gloopy/status` says `space: {diskGb, usedGb}` for a Mates' computer (`host/pool.mjs spaceOf`). The computer's own count is used
+  instead when it is awake. Kept with its time in `coder/<uid>/gloopy/space.json`. An older host says no `space`: then no number is shown.
+- **The computer's files:** its service answers `/files` with the ops `stored` and `remove` (`container/coder-cloudfiles.mjs`); the newest 3,000 are kept in
+  `coder/<uid>/gloopy/computer-files.json`. A look never wakes the computer; a download or a delete there may.
+- Tests: `test/mate-more-page-1228.test.mjs`, `test/mate-storage-1228.test.mjs`.
+
 **The Mates' skills** (2026-12-26; `src/mate-skills.mjs`). One list for each account (in a team, for each seat): a name, when to use it,
 instructions, and files. Coder's saved skills and plugins are Coder's alone and never reach a Mate; a skill a team shares reaches both.
 - **Kept** in `coder/<uid>/mate-skills.json`, changed with a conditional write. Uses are in `mate-skills-used.json`, apart, so counting never
@@ -1286,7 +1300,7 @@ bank's check, a passkey, card details) is handed over whatever the page says. Th
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
-Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
+Computer; its files and pages in Storage and its keys in the Vault, both under More in the sidebar; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
 
 **What always asks** (2026-12-27; `container/mate-sure.mjs`, tests `mate-sure-1227`). Some steps ask on a card of their own even where the row says Always
 allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn by `mateSureCard`
