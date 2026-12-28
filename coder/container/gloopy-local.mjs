@@ -333,6 +333,8 @@ export function makeGloopyBrowser(ask) {
         const got = await say("cc", { op: "download", id: d.id }, k).catch((e) => ({ why: err(e) }));
         return "Download: " + (got && got.path ? name + " is saved: " + got.path + "." : got && got.going ? name + " is still downloading, into " + got.dir + "." : name + " could not be saved: " + ((got && got.why) || "no answer") + ".");
       } }));
+      // (The app gives the small picture bare; the chat draws only a picture's whole address. No screenshot showed. 2026-12-28.)
+      if (typeof rest.thumb === "string" && /^[A-Za-z0-9+/]+=*$/.test(rest.thumb)) rest.thumb = "data:image/jpeg;base64," + rest.thumb;
       return { ...rest, text, ...(given.length ? { given } : {}) };
     };
     const toolNow = async (name, k, pin = "") => {
