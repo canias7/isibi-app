@@ -9583,7 +9583,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // (The official search services, only while Coder's server has one on: src/gloopy-search.mjs.)
       { const on = gloopy ? body.finders : gHere ? gHere.finders : null, o = gloopy ? gloopyOpts : hereOpts; if (Array.isArray(on) && on.length && o.tools) Object.assign(o, { tools: [...o.tools, FIND_TOOL], holdBack: [...o.holdBack, FIND_TOOL.function.name] }); }
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
-      if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100) });
+      if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100), gloopyName: typeof body.self.name === "string" ? body.self.name.slice(0, 60) : "" });
       // (THE OTHER MATES, a routine to suggest, a reaction or a quote: mate-social.mjs.)
       if (social) { const o = gloopy ? gloopyOpts : hereOpts; Object.assign(o, { social, replied: cleanReply(body.reply), system: o.system + SOCIAL_LINE, tools: [...o.tools, ...social.tools] }); }
       // (CODING HANDED TO CODER, gloopy-coder.mjs: in the cloud asked of the Worker, only when it says this account has Coder's cloud; on
@@ -9624,7 +9624,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       }, false)));
       if (gHere && typeof localServer === "function") Object.assign(hereOpts, kitTools(hereOpts, kits(async (what, b) => { const r = await localServer({ action: "mate_" + what, ask: b }); return r && r.ok !== undefined ? r : null; }, true)));
       // (THE FIRST GLOOPY ON THIS COMPUTER MAKES ANOTHER WHEN ASKED, and the account's skills are its own there too. 2026-12-24.)
-      if (gHere && gHere.others) Object.assign(hereOpts, { tools: [...hereOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...hereOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: gHere.others });
+      if (gHere && gHere.others) Object.assign(hereOpts, { tools: [...hereOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...hereOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: gHere.others, gloopyName: gHere.self ? gHere.self.name : "" });
       if (gHere && skillsOf.length) Object.assign(hereOpts, { tools: [...hereOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: loadSkill });
       if (gloopy && skillsOf.length) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: loadSkill, skillsRoot: skillStore.root });
       // (A SKILL'S SCRIPT ON THE PERSON'S OWN COMPUTER, in its closed box, mate-skill-run.mjs; and an ordinary command never runs one.)
