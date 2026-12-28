@@ -175,7 +175,9 @@
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins', '/plugins/installed': 'plugins', '/plugins/discover': 'plugins', '/plugins/marketplaces': 'plugins', '/plugins/github': 'plugins' };
     const isSet = (h) => Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
-    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (PATHS[h] || '/' + h);
+    // (A desktop app from before a page answers nothing at that page's address, not even its chats: there it keeps the chat's own. 2026-12-28.)
+    const NEWER = ['vault', 'storage'], unknown = (h) => { const D = window.gofartherDesktop; return !!D && NEWER.includes(h) && !(Array.isArray(D.addresses) && D.addresses.includes(PATHS[h])); };
+    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (unknown(h) ? (gl() ? '' : '/') : PATHS[h] || '/' + h);
     // (`how`: 'up', a page under the one that shows, so its arrow is one step back; 'replace', in the place of the one that shows.)
     const setHash = (h, how) => {
       const base = gl() ? '/gloopy' : '/';

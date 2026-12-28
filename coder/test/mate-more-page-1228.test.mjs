@@ -28,6 +28,16 @@ test("More: opens under Permissions with Vault and Storage; keys, Escape and a p
     assert.deepEqual(x.errors, []);
   } finally { await x.end(); }
 });
+test("in the desktop app Vault and Storage have their address only when that version answers there: one from before keeps the chat's, or nothing on the page would reach it", async () => {
+  for (const [addresses, at] of [[undefined, "/gloopy"], [["/vault", "/storage"], S]]) {
+    const x = await open(), { p } = x;
+    try {
+      await p.evaluate((l) => { window.gofartherDesktop = l ? { addresses: l } : {}; }, addresses);
+      await p.click("#glsMore"); await p.click('[role=menuitem]:has-text("Storage")'); await rows(p); assert.equal(await path(p), at);
+      await p.evaluate(() => window.CoderPage.close()); assert.equal(await path(p), "/gloopy"); assert.deepEqual(x.errors, []);
+    } finally { await x.end(); }
+  }
+});
 test("on a phone the two are in the list's menu, and open the pages", async () => {
   const x = await open({ phone: true }), { p } = x;
   try {

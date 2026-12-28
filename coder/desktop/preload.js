@@ -11,7 +11,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/plugins/installed", "/plugins/discover", "/plugins/marketplaces", "/plugins/github", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/team", "/team/people", "/team/person", "/team/usage", "/team/shared", "/team/billing", "/team/settings", "/team/new", "/team/you", "/team-invite", "/messages", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors", "/settings/coder", "/settings/voice", "/settings/help", "/settings/team", "/settings/mate", "/settings/two-step", "/settings/delete-account", "/settings/report", "/team/permissions", "/team/security", "/team/activity"];
+const APP_PATHS = ["/tools", "/permissions", "/vault", "/storage", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/plugins/installed", "/plugins/discover", "/plugins/marketplaces", "/plugins/github", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/team", "/team/people", "/team/person", "/team/usage", "/team/shared", "/team/billing", "/team/settings", "/team/new", "/team/you", "/team-invite", "/messages", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors", "/settings/coder", "/settings/voice", "/settings/help", "/settings/team", "/settings/mate", "/settings/two-step", "/settings/delete-account", "/settings/report", "/team/permissions", "/team/security", "/team/activity"];
 const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
@@ -22,6 +22,8 @@ const appAddress = (loc) => {
   } catch { return false; }
 };
 if (process.isMainFrame !== false && appAddress(typeof location === "undefined" ? null : location)) contextBridge.exposeInMainWorld("gofartherDesktop", {
+  // The addresses this version answers at: the page gives a newer page of its own no address here, or nothing on it would reach the app (2026-12-28).
+  addresses: [...APP_PATHS],
   route: {
     start: (o) => ipcRenderer.invoke("route:start", { url: String((o && o.url) || ""), ticket: String((o && o.ticket) || "") }),
     stop: () => ipcRenderer.invoke("route:stop"),
