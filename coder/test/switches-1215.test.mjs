@@ -133,14 +133,12 @@ const SHOT = process.env.SWITCH_SHOT || "";
 const shot = async (p, n, el) => { if (!SHOT) return; mkdirSync(SHOT, { recursive: true }); await p.waitForTimeout(200); await (el || p).screenshot({ path: join(SHOT, n) }); };
 
 // ── The rule in the code: every checkbox written into the page is a switch, or one of the named tick boxes. ──
-// The tick boxes kept on purpose (2026-12-15): paused Gloopy's Vault confirmations, and the question cards. A connector's
+// The tick boxes kept on purpose (2026-12-15): the question cards. (A Mate's sign-in and card forms have switches since 2026-12-28.) A connector's
 // parts, imports and the feedback report's "Add the conversation" became switches the same day (owner: "on and off switch
 // better"). The question cards went back to checkboxes the same day (owner: "the questions dont need switches lol, it was for
 // the settings"): the answers you pick in a question are choices, not settings. Since the same afternoon they are drawn as
 // round markers like the single-answer card (owner: "bro like this"), still checkboxes underneath (SW1b).
 const TICK_BOXES = [
-  [/id="cdSignSave"/, "Mate's sign-in card: save this sign-in to the Vault, a one-off confirmation (paused)"],
-  [/id="cdPaySave"/, "Mate's payment card: save this card to the Vault, a one-off confirmation (paused)"],
   [/name = 'cdq' \+ i/, "Coder's question card with several answers: choices you pick in an answer, not a setting"],
   [/name="rcq' \+ k/, "Remote Control's copy of the question card with several answers: choices, not a setting"],
   [/class="cd-el-pick"><input type="checkbox"/, "a connector's question with several answers: choices, not a setting"],

@@ -23,7 +23,7 @@ export function foreverCard({ gone = "", maybe = false, step = "", site = "" }) 
   };
 }
 /** What Mate is told of such a card. */
-export const SURE_WHY = Object.freeze({ delete: "deleting something for good always asks", install: "installing a program from a place that isn't known always asks", money: "sending money asks", secrets: "a file with a password or a key in it always asks before it leaves" });
+export const SURE_WHY = Object.freeze({ delete: "deleting something for good always asks", install: "installing a program from a place that isn't known always asks", money: "sending money asks", secrets: "a file with a password or a key in it always asks before it leaves", certificate: "skipping the check that a site is really that site always asks" });
 
 // ── COMMANDS ──
 // Outside services by their own programs: none of these has a trash. [the words of the command, what goes]
@@ -157,3 +157,86 @@ export function toolForever(name, args, { convo = [], lists = {} } = {}) {
   const kind = { schedule: "the schedule", webhook: "the web address", watch: "the watch" }[name], called = it ? one(it.name, 80) : namedIn(convo, id) || one(a.name, 80);
   return { gone: kind + (called ? " “" + called + "”" : ""), maybe: false, step: "Remove " + kind + (called ? " “" + called + "”" : "") };
 }
+
+// ── A SITE'S CERTIFICATE NOT CHECKED (2026-12-28) ──
+// `curl -k`, `git -c http.sslVerify=false` and the like: nobody can tell any more whether it is really that site, or who reads along. Asked
+// about whatever the rows say, unless the address is the machine itself. Read from the command's own words, without AI.
+const OFF = /^(?:false|0|no|off|none)$/i, SELF = /^(?:localhost|[\w-]+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?)$/i;
+/** What a script says to skip it, in the languages one is written in. */
+const SKIPS = /\bverify\s*=\s*False\b|\bverify_ssl\s*=\s*False\b|\bcheck_hostname\s*=\s*False\b|\bCERT_NONE\b|\b_create_unverified_context\b|\bssl\s*=\s*False\b|\brejectUnauthorized\s*['"]?\s*:\s*false\b|\bstrictSSL\s*['"]?\s*:\s*false\b|NODE_TLS_REJECT_UNAUTHORIZED['"\]]*\s*=\s*['"]?0|\bInsecureSkipVerify\s*:\s*true\b|\bVERIFY_NONE\b|\bSSL_VERIFYPEER\b[^\n;]{0,12}\b(?:false|0)\b|\bverify_peer['"]?\s*=>\s*false\b|\bignoreHTTPSErrors\s*:\s*true\b|\bdanger_accept_invalid_certs\s*\(\s*true/i;
+const PS_SKIPS = /(?:^|\s)-SkipCertificateCheck\b(?!:\$false)|\bServerCertificateValidationCallback\s*=\s*(?:\[[^\]]*\]\s*)?\{?\s*(?:param\([^)]*\)\s*)?(?:return\s+)?\$true|\bTrustAllCertsPolicy\b/i;
+/** The settings that keep it off from then on, as a file holds them. */
+const KEEPS = /^\s*(?:insecure|(?:strict-ssl|enableStrictSsl|sslverify|check[-_]certificate|ssl_verify)\s*[=:]\s*["']?(?:false|0|no|off)|trusted-host\s*=)/im;
+const ENV_OFF = (w) => { const m = /^([A-Za-z_]\w*)=(.*)$/s.exec(w); if (!m) return false; const [, k, v] = m; return /^(?:NODE_TLS_REJECT_UNAUTHORIZED|PYTHONHTTPSVERIFY|(?:npm|pnpm|yarn)_config_strict_ssl|YARN_ENABLE_STRICT_SSL|CONDA_SSL_VERIFY)$/i.test(k) ? OFF.test(v) : /^(?:GIT_SSL_NO_VERIFY|PIP_TRUSTED_HOST|UV_INSECURE_HOST|GOINSECURE)$/i.test(k) ? !!v && !OFF.test(v) : false; };
+const RUNS_CODE = /^(?:python[\d.]*|pypy3?|node|deno|bun|tsx|ts-node|ruby|php|perl|go|lua|osascript|Rscript|ipython)$/i, SCRIPT_FILE = /\.(?:py|m?js|cjs|ts|rb|php|pl|go|sh|bash|zsh|ps1)$/i, KEEPS_FILE = /(?:^|[\\/])(?:\.curlrc|_curlrc|\.wgetrc|wgetrc|\.npmrc|\.yarnrc(?:\.ya?ml)?|\.gitconfig|pip\.conf|pip\.ini|\.condarc)$|[\\/]\.git[\\/]config$/i;
+const CURL_VALUE = "oHdXuAeFbcmTwxrKyYzEQCDhPtU";
+const NETS = /^(?:curl|wget2?|git|npm|npx|pnpm|yarn|bun|pip[\d.]*|pipx|uv|conda|mamba|go|cargo|gem|https?|xh)$/i;
+const hostIn = (u) => { const m = /^(?:git\+)?(?:[a-z][\w+.-]*:\/\/)?(?:[^@/\s]*@)?(\[[^\]]*\]|[^/:?#\s]+)/i.exec(String(u)); return m ? m[1].toLowerCase() : ""; };
+const addresses = (text) => (String(text).match(/\b(?:https?|wss?|ftp|git|ssh):\/\/[^\s'"`<>|;)\\,]+/gi) || []);
+
+/**
+ * Whether a command skips the check of a site's certificate: { sites } (the sites named; none: any site) or null. `wrote(name)`: what this
+ * chat wrote in a script of that name, when it is known.
+ */
+export function certOff(name, command, { wrote = () => "" } = {}) {
+  const cmd = String(command || ""); if (!cmd.trim()) return null;
+  const sites = new Set(); let hit = false;
+  /** One place that skips it, with the addresses it is for; an address that can't be told counts as any site. */
+  const found = (urls, unknown = false) => { const hosts = urls.map(hostIn).filter(Boolean), out = hosts.filter((h) => !SELF.test(h) && !/[$`{(]/.test(h)); if (hosts.length && !unknown && hosts.every((h) => SELF.test(h))) return; hit = true; for (const h of out) sites.add(h); };
+  if (name === "powershell") {
+    if (PS_SKIPS.test(cmd) || SKIPS.test(cmd) || /\bcurl(?:\.exe)?(?=\s)[^|;\n]*\s(?:-[a-zA-Z]*k|--insecure)(?=\s|$)|\bwget(?:\.exe)?\s[^|;\n]*--no-check-certificate\b|\$env:(?:NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["']?0|GIT_SSL_NO_VERIFY\s*=\s*["']?(?:1|true))|\bsslVerify[= ]\s*["']?false\b|\bstrict-ssl[= ]\s*false\b|--trusted-host\b/i.test(cmd)) found(addresses(cmd));
+    return hit ? { sites: [...sites] } : null;
+  }
+  let r; try { r = parseShell(cmd); } catch { return null; }
+  const all = [...r.commands, ...r.hidden].map((c) => { const raw = (c.words || []).map((x) => x.text), w = unwrapped(c.words || []) || []; return { c, raw, prog: w[0] ? progName(w[0].text) : "", args: w.slice(1).map((x) => x.text) }; });
+  const urlsAll = addresses(cmd), bare = (args) => args.filter((a) => !a.startsWith("-") && (a.includes("://") || !SCRIPT_FILE.test(a)) && (/^[a-z][\w+.-]*:\/\//i.test(a) || /^(?:localhost|[\w-]+(?:\.[\w-]+)+|\[[^\]]+\])(?=[:/?]|$)/i.test(a) || /[$`]/.test(a)));
+  const lasting = () => found(urlsAll, all.some((x) => NETS.test(x.prog) && !bare(x.args).length));
+  for (const { c, raw, prog, args } of all) {
+    const text = args.join("\n"), takes = (i, re) => i > 0 && re.test(args[i - 1]);
+    const opt = (re, value = OFF) => args.some((a, i) => { const m = /^([^=]+)=(.*)$/s.exec(a); return m && re.test(m[1]) ? value.test(m[2]) : re.test(a) && value.test(args[i + 1] || ""); });
+    // Said in front of a command, or kept for all that follow.
+    const envs = raw.filter(ENV_OFF);
+    if (envs.length && !["echo", "printf", "grep", "rg"].includes(prog)) { if (!prog || ["export", "declare", "typeset", "setenv", "set"].includes(prog)) lasting(); else { const host = envs.map((w) => (/^(?:PIP_TRUSTED_HOST|UV_INSECURE_HOST|GOINSECURE)=(.*)$/i.exec(w) || [])[1]).filter(Boolean); const f = args.find((a) => SCRIPT_FILE.test(a)); found(host.length ? host : [...bare(args), ...addresses(text), ...(f ? addresses(wrote(f)) : [])]); } }
+    if (prog === "curl") {
+      const near = (i) => i > 0 && /^-[a-zA-Z#0-9]*$/.test(args[i - 1]) && CURL_VALUE.includes(args[i - 1].slice(-1)) && args[i - 1].length > 1;
+      const k = args.some((a, i) => { if (near(i)) return false; if (/^--(?:proxy-|doh-)?insecure$/.test(a)) return true; if (!/^-[a-zA-Z#0-9]/.test(a) || a.startsWith("--")) return false; for (const x of a.slice(1)) { if (x === "k") return true; if (CURL_VALUE.includes(x)) return false; } return false; });
+      if (k) found(bare(args.filter((a, i) => !near(i) && !takes(i, /^--(?:output|header|data[\w-]*|user|user-agent|referer|form|cookie|cookie-jar|proxy|cacert|cert|key|resolve|connect-to|write-out|upload-file)$/))));
+    } else if (/^wget2?$/.test(prog)) { if (args.includes("--no-check-certificate") || opt(/^--check-certificate$/) || args.some((a) => /^check_certificate\s*=\s*(?:off|no|false|0)$/i.test(a))) found(bare(args.filter((a, i) => !takes(i, /^-[OoPeUa]$/) && !/^check_/.test(a)))); }
+    else if (/^(?:https?|xh|xhs)$/.test(prog)) { if (opt(/^--verify$/)) found(bare(args)); }
+    else if (prog === "git") {
+      const key = /^http\.(?:(.+)\.)?sslverify$/i, one1 = args.map((a) => /^(http\.(?:.+\.)?sslverify)=(.*)$/i.exec(a)).find((m) => m && OFF.test(m[2])), at = args.findIndex((a) => key.test(a));
+      if (one1) { const site = (key.exec(one1[1]) || [])[1]; found(site ? [site] : bare(args.filter((a) => !/sslverify/i.test(a)))); }
+      else if (at >= 0 && OFF.test(args[at + 1] || "") && args.includes("config")) found(key.exec(args[at])[1] ? [key.exec(args[at])[1]] : []);
+    } else if (/^(?:pip[\d.]*|pipx|uv|uvx|poetry)$/.test(prog) || (RUNS_CODE.test(prog) && args[0] === "-m" && /^pip/.test(args[1] || ""))) {
+      const hosts = args.flatMap((a, i) => { const m = /^--(?:trusted-host|allow-insecure-host)(?:=(.*))?$/.exec(a); return m ? [m[1] || args[i + 1] || ""] : /(?:^|\.)trusted-host$/.test(a) && args.includes("set") ? [args[i + 1] || ""] : []; });
+      if (hosts.length) found(hosts);
+    } else if (/^(?:npm|npx|pnpm|pnpx|yarn|bun)$/.test(prog)) { if (args.some((a) => /^--no-strict-ssl$/i.test(a)) || opt(/^(?:--)?(?:strict-ssl|enableStrictSsl)$/i)) found(addresses(text)); }
+    else if (/^(?:conda|mamba)$/.test(prog)) { if (args.includes("--insecure") || args.includes("-k") || opt(/^ssl_verify$/)) found(addresses(text)); }
+    else if (prog === "aria2c") { if (opt(/^--check-certificate$/)) found(bare(args)); }
+    else if (prog === "aws") { if (args.includes("--no-verify-ssl")) found(addresses(text)); }
+    else if (/^(?:docker|podman|skopeo|buildah|helm|kubectl|oc|rclone|composer|apt|apt-get|gh|mvn|cargo|lftp)$/.test(prog)) { if (args.some((a) => /^--(?:src-|dest-)?tls-verify=false$|^--insecure-skip-tls-verify(?:=true)?$|^--no-check-certificate$|::Verify-(?:Peer|Host)=(?:false|0|no)$|^-Dmaven\.wagon\.http\.ssl\.insecure=true$|ssl:verify-certificate\s*(?:=\s*)?(?:no|false|off)/i.test(a))) found(addresses(text)); }
+    // A script in the line itself, or one this chat wrote before.
+    if (RUNS_CODE.test(prog)) {
+      const inline = [args.filter((a, i) => takes(i, /^-{1,2}(?:c|e|r|p|pe|eval|print)$/)).join("\n"), ...(c.redirects || []).map((x) => x.body || "")].join("\n"), file = args.find((a) => SCRIPT_FILE.test(a) && !a.startsWith("-"));
+      const code = inline.trim() ? inline : file ? String(wrote(file) || "") : "";
+      if (SKIPS.test(code)) found([...addresses(code), ...bare(args.filter((a) => a !== file && a.length < 500 && !/\s/.test(a)))]);
+    } else if (/^(?:ba|z|da|k)?sh$|^(?:source|\.)$/.test(prog) || /^\.{0,2}\//.test(raw[0] || "")) { const f = [raw[0], ...args].find((a) => a && SCRIPT_FILE.test(a)), code = f && wrote !== NOT_AGAIN ? String(wrote(f) || "") : ""; if (code) { const x = SCRIPT_FILE.test(f) && !/sh$/.test(f) ? (SKIPS.test(code) ? { sites: addresses(code).map(hostIn) } : null) : certOff("bash", code, { wrote: NOT_AGAIN }); if (x && !(x.sites.length && x.sites.every((h) => SELF.test(h)))) { hit = true; x.sites.forEach((h) => sites.add(h)); } } }
+    // Kept in a program's own settings file.
+    for (const x of c.redirects || []) if (x.target && !/^</.test(x.op) && KEEPS_FILE.test(x.target.text) && KEEPS.test([...args, ...(c.redirects || []).map((y) => y.body || "")].join("\n").replace(/\\n/g, "\n"))) found([]);
+    if (prog === "tee" && args.some((a) => KEEPS_FILE.test(a)) && KEEPS.test(all.flatMap((x) => [...x.args, ...(x.c.redirects || []).map((y) => y.body || "")]).join("\n"))) found([]);
+  }
+  return hit ? { sites: [...sites] } : null;
+}
+const NOT_AGAIN = () => "";
+
+/** Its card: which site, and what it means, in plain words. */
+export function certCard({ sites = [], line = "" }) {
+  const l = [...new Set(sites.map((s) => one(s, 80)))], where = l.length === 1 ? l[0] : l.length ? l.slice(0, -1).slice(0, 3).join(", ") + (l.length > 4 ? " and " + (l.length - 3) + " more" : " and " + l[l.length - 1]) : "";
+  return {
+    kind: "certificate", title: "Go on without checking " + (where ? "that this is really " + where : "that sites are who they say they are") + "?",
+    lines: ["This command skips the safety check of " + (l.length === 1 ? "the site’s" : "each site’s") + " certificate. Someone in between could read or change what is sent and what comes back.", ...(line ? [one(line, 300)] : [])],
+    yes: "Go on without it", no: "Don’t do it",
+  };
+}
+/** The same, as one more line on another card for the same command. */
+export const certLine = (c) => "It also skips the check that " + (c.sites.length === 1 ? one(c.sites[0], 80) + " is really that site." : "the sites are really those sites.");

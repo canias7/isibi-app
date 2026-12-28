@@ -52,6 +52,8 @@ export const CONFIRM_ACTIONS = Object.freeze(["open", "click", "type", "press", 
  * downloading at once (one bigger is stopped); a step waits for one it started up to DOWNLOAD_WAIT_MS.
  */
 export const DOWNLOAD_MAX = 25 * 1024 * 1024, DOWNLOAD_WAIT_MS = 20_000;
+/** What Mate is told of a file over it: it is a limit, so it doesn't go and get the file with a command instead (live test, 2026-12-28). */
+export const TOO_BIG = "it is over the " + DOWNLOAD_MAX / 1048576 + " MB a download may be. This is a limit, not a fault. Don't get the file another way (a command, another link, in parts): tell the owner it is too big for you to download, and give them the page it is on";
 /** UPLOADS (fix 3): a file from Gloopy's work folder, at most this big (as a file Gloopy sends the owner). */
 export const UPLOAD_MAX = 5 * 1024 * 1024;
 /** How long a file made ready to upload waits for the owner's OK on a card. */
@@ -65,6 +67,52 @@ export const SHOT_FILE_MAX = 8 * 1024 * 1024;
 const STAGED_RE = /^u[0-9a-f]{12}$/;
 /** The most one `type` step puts in a field (it goes in at once; before 2026-12-25 what was past 5,000 was left out, unsaid). */
 export const TYPE_MAX = 50_000;
+// ── A DATE OR A TIME IN PLAIN WRITING, FOR A BOX THAT TAKES ONLY ITS OWN FORM (2026-12-28) ──
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const FORMS = { date: "a date as 2027-03-05 (year-month-day)", month: "a month as 2027-03 (year-month)", week: "a week as 2027-W09", time: "a time as 14:30", "datetime-local": "a date and time as 2027-03-05T14:30" };
+const two = (n) => String(n).padStart(2, "0");
+const monthNo = (w) => { const x = String(w).toLowerCase().replace(/\.$/, ""); return x.length < 3 ? 0 : MONTHS.findIndex((m) => m.startsWith(x === "sept" ? "sep" : x)) + 1; };
+/** The day a text says, by the page's language and what stands at the box: { y, m, d }, or { twice: [two days] } when it could be either, or null. */
+function dayIn(text, { lang = "", hint = "" } = {}) {
+  const t = String(text).trim().replace(/^(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\.?,?\s+/i, "").replace(/\s+/g, " "), real = (y, m, d) => { const x = new Date(Date.UTC(y, m - 1, d)); return y >= 1000 && x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? { y, m, d } : null; };
+  let k = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t); if (k) return real(+k[1], +k[2], +k[3]);
+  k = /^([a-z]{3,9}\.?) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})$/i.exec(t); if (k && monthNo(k[1])) return real(+k[3], monthNo(k[1]), +k[2]);
+  k = /^(\d{1,2})(?:st|nd|rd|th)?[ -](?:of )?([a-z]{3,9}\.?),?[ -](\d{4})$/i.exec(t); if (k && monthNo(k[2])) return real(+k[3], monthNo(k[2]), +k[1]);
+  k = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$/.exec(t); if (!k) return null;
+  const a = +k[1], b = +k[3], y = +k[4], monthFirst = real(y, a, b), dayFirst = real(y, b, a), l = String(lang).toLowerCase();
+  if (!monthFirst || !dayFirst || a === b) return monthFirst || dayFirst;
+  if (/\bm{1,2}\s*[-/.]\s*d{1,2}\b/i.test(hint)) return monthFirst;
+  if (k[2] === "." || /\bd{1,2}\s*[-/.]\s*m{1,2}\b/i.test(hint)) return dayFirst;
+  // (Only the United States write the month first. "en" alone says nothing about it, and Canada writes both.)
+  if (/^(?:en|es)-(?:us|pr)$/.test(l)) return monthFirst;
+  return !l || /^en(?:-ca)?$|^(?:ja|ko|zh|hu)\b/.test(l) ? { twice: [monthFirst, dayFirst] } : dayFirst;
+}
+/** The time a text says: "14:30", or "". */
+function timeIn(text) {
+  const t = String(text).trim().toLowerCase().replace(/\s+/g, " "); if (t === "noon" || t === "midday") return "12:00"; if (t === "midnight") return "00:00";
+  const k = /^(\d{1,2})(?:[:.](\d{2})(?::(\d{2}))?)? ?([ap])?\.?(?:m\.?)?$/.exec(t); if (!k || (!k[2] && !k[4]) || (!k[4] && /m/.test(t))) return "";
+  let h = +k[1]; if (k[4]) { if (h < 1 || h > 12) return ""; h = (h % 12) + (k[4] === "p" ? 12 : 0); }
+  return h > 23 || +(k[2] || 0) > 59 || +(k[3] || 0) > 59 ? "" : two(h) + ":" + (k[2] || "00") + (k[3] ? ":" + k[3] : "");
+}
+/** What to put in a date, time, month, week or date-and-time box for a plainly written one: { value }, or { error } saying which form it takes. */
+export function boxValue(kind, text, page = {}) {
+  const form = FORMS[kind], t = String(text == null ? "" : text).trim(); if (!form || !t) return { value: String(text == null ? "" : text) };
+  const no = (why = "") => ({ error: (why || "“" + t.slice(0, 60) + "” is not one this box can take") + ". This box takes " + form + ". Nothing was typed." });
+  const iso = (d) => d.y + "-" + two(d.m) + "-" + two(d.d), either = (d) => no("“" + t.slice(0, 60) + "” could be " + d.twice.map((x) => MONTHS[x.m - 1].replace(/^./, (c) => c.toUpperCase()) + " " + x.d + ", " + x.y).join(" or "));
+  if (kind === "time") { const v = timeIn(t); return v ? { value: v } : no(); }
+  if (kind === "week" && /^\d{4}-W\d{2}$/.test(t)) return { value: t };
+  if (kind === "month") { const k = /^(\d{4})[-/.](\d{1,2})$/.exec(t), n = /^(\d{1,2})[-/.](\d{4})$/.exec(t), w = /^([a-z]{3,9}\.?),? (\d{4})$/i.exec(t), y = k ? k[1] : n ? n[2] : w ? w[2] : "", m = k ? +k[2] : n ? +n[1] : w ? monthNo(w[1]) : 0; if (y) return m >= 1 && m <= 12 ? { value: y + "-" + two(m) } : no(); }
+  if (kind === "datetime-local") {
+    const k = /^(.*?\d{4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})(?:T|,? at |,? )(.+)$/i.exec(t) , parts = /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})(?:T|,? at |,? )(.+)$/i.exec(t) || k; if (!parts) return no();
+    const d = dayIn(parts[1], page), v = timeIn(parts[2]); return d && d.twice ? either(d) : d && v ? { value: iso(d) + "T" + v } : no();
+  }
+  const d = dayIn(t, page); if (!d) return no(); if (d.twice) return either(d);
+  if (kind === "date") return { value: iso(d) };
+  if (kind === "month") return { value: iso(d).slice(0, 7) };
+  // (The week its Thursday is in.)
+  const x = new Date(Date.UTC(d.y, d.m - 1, d.d)); x.setUTCDate(x.getUTCDate() + 4 - (x.getUTCDay() || 7)); return { value: x.getUTCFullYear() + "-W" + two(Math.ceil(((x - Date.UTC(x.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7)) };
+}
+
 /** A file's name from a site or a folder, safe to save: no folders, no hidden characters, no leading dot. */
 export function fileNameOf(raw, fallback = "download") {
   const s = String(raw == null ? "" : raw).replace(/[\p{Cf}\p{Cc}]/gu, "").replace(/[\/\\]/g, "_").replace(/^[\s.]+/, "").trim();
@@ -511,11 +559,11 @@ export async function serve(dir) {
       const timer = setInterval(() => { if (!over && sizeNow() > DOWNLOAD_MAX) { over = true; d.cancel().catch(() => {}); } }, 250);
       try {
         const failure = await d.failure();
-        if (over) { dl.notes.push(quote(name) + " was stopped: downloads are at most " + DOWNLOAD_MAX / 1048576 + " MB" + (dl.going.size > 1 ? " at once: download the files one at a time" : "")); return; }
+        if (over) { dl.notes.push(quote(name) + " was stopped: " + (dl.going.size > 1 ? "downloads are at most " + DOWNLOAD_MAX / 1048576 + " MB at once: download the files one at a time" : TOO_BIG)); return; }
         if (failure) { dl.notes.push(quote(name) + " did not download (" + String(failure).slice(0, 100) + ")"); return; }
         const path = await d.path();
         const size = (await stat(path)).size;
-        if (size > DOWNLOAD_MAX) { dl.notes.push(quote(name) + " was not kept: downloads are at most " + DOWNLOAD_MAX / 1048576 + " MB"); await d.delete().catch(() => {}); return; }
+        if (size > DOWNLOAD_MAX) { dl.notes.push(quote(name) + " was not kept: " + TOO_BIG); await d.delete().catch(() => {}); return; }
         dl.ready.push({ name, size, path, d });
       } catch { dl.notes.push(quote(name) + " did not download"); } finally { clearInterval(timer); dl.going.delete(job); }
     })();
@@ -936,7 +984,9 @@ export async function serve(dir) {
     const f = c.form || c.closest("form, " + dialog), box = c.closest(dialog) || f, one = (x) => String(x || "").replace(/\s+/g, " ").trim().slice(0, 120);
     const passwords = f ? [...f.querySelectorAll("input[type=password]")].slice(0, 5).map((p) => one(p.getAttribute("aria-label") || (p.labels && p.labels[0] && p.labels[0].textContent) || p.getAttribute("placeholder") || p.getAttribute("name") || p.id)) : [];
     const heading = box ? one(box.getAttribute("aria-label") || (box.querySelector("h1, h2, h3, legend, [role=heading]") || {}).textContent) : "";
-    return { ...(passwords.length ? { passwords } : {}), ...(heading ? { heading } : {}) };
+    // (A button in a row or a box of its own, "Cancel order" beside order 4417: what that row says. 2026-12-28.)
+    const row = c.closest("li, tr, article, section, [class*=order i], [class*=booking i], [class*=reservation i]"), near = row && row !== document.body && row.textContent.length < 3000 ? one(row.innerText) : "", nearHeading = near ? one((row.querySelector("h2, h3, h4, [role=heading]") || {}).textContent) : "";
+    return { ...(passwords.length ? { passwords } : {}), ...(heading ? { heading } : {}), ...(near ? { near } : {}), ...(nearHeading ? { nearHeading } : {}) };
   };
   const aroundOf = async (ref, L = L0) => { try { return await (ref ? target(ref, L) : L.page.locator(":focus").first()).evaluate(AROUND_JS, null, { timeout: 1000 }); } catch { return {}; } };
   const ABOUT_JS = (n) => {
@@ -1001,6 +1051,11 @@ export async function serve(dir) {
     else if (ask.action === "type") {
       if (el.password) throw new Error(PASSWORD_REFUSED);
       if (["number", "cvc", "exp"].includes(el.card)) throw new Error(CARD_REFUSED);
+      if (FORMS[el.type] && ask.text.trim()) {
+        const at = await target_(ask.ref).evaluate((n) => { const c = n instanceof HTMLLabelElement && n.control ? n.control : n, l = c.closest("[lang]"), by = String(c.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean).map((x) => (document.getElementById(x) || {}).textContent || ""); return { lang: (l && l.getAttribute("lang")) || "", hint: [...(c.labels || [])].map((x) => x.textContent).concat(by, c.getAttribute("placeholder") || "", c.getAttribute("aria-label") || "", c.getAttribute("title") || "").join(" ").slice(0, 500) }; }, null, { timeout: 2000 }).catch(() => ({}));
+        const v = boxValue(el.type, ask.text, at); if (v.error) throw new Error(v.error);
+        if (v.value !== ask.text) { L.notes.push("Typed as " + v.value + ": the form this box takes."); ask = { ...ask, text: v.value }; }
+      }
       await target_(ask.ref).fill(ask.text, { timeout: 8000 });
       const got = await target_(ask.ref).evaluate((n) => { const c = n instanceof HTMLLabelElement && n.control ? n.control : n; return "value" in c ? String(c.value) : null; }, null, { timeout: 2000 }).catch(() => null);
       if (got !== null && got.length < ask.text.length && ask.text.startsWith(got)) L.notes.push(got ? "The field took only the first " + got.length.toLocaleString("en-US") + " of the " + ask.text.length.toLocaleString("en-US") + " characters: that is the most it holds." : "The field kept nothing of what was typed.");
@@ -1815,7 +1870,7 @@ export async function signOutOf(ctx, page, x) {
 /** Downloads in a browser's answer: the finished ones ({ name, size, data }) and what became of the others (words). */
 function handed(r) {
   const downloads = (Array.isArray(r && r.downloads) ? r.downloads : []).filter((f) => f && typeof f.data === "string").map((f) => ({ name: fileNameOf(f.name), size: Number(f.size) || 0, data: f.data }));
-  const notes = (Array.isArray(r && r.downloadNotes) ? r.downloadNotes : []).filter((x) => typeof x === "string").map((x) => x.slice(0, 300)).slice(0, 10);
+  const notes = (Array.isArray(r && r.downloadNotes) ? r.downloadNotes : []).filter((x) => typeof x === "string").map((x) => x.slice(0, 400)).slice(0, 10);
   return { ...(downloads.length ? { downloads } : {}), ...(notes.length ? { downloadNotes: notes } : {}) };
 }
 

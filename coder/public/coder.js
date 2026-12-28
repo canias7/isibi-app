@@ -921,7 +921,7 @@
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
       r = await (init && init.progress ? sendFile : fetch)(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : typeof SIGN_BACK !== 'undefined' && SIGN_BACK && /^\/connectors/.test(path) ? { 'x-gf-app': 'desktop' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
-    } catch (e) { return { status: 0, data: { error: (GLOOPY ? 'Mate' : 'Coder') + ' could not be reached. Check your connection.' } }; }
+    } catch (e) { return { status: 0, data: { error: (GLOOPY ? me() : 'Coder') + ' could not be reached. Check your connection.' } }; }
     if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
     // (Mate's live view asks by `look`: its server may answer with one look instead, read as any answer below.)
@@ -1296,6 +1296,10 @@
   }
   const spokenText = (t) => (MV ? MV.shown(t) : t);
   const GLS = () => !!(GL && S.many);
+  // THE OPEN ONE'S OWN NAME, wherever the app says who does something in its chat (2026-12-28): `me` as it is, `meH` for HTML; `meSay` puts it into the
+  // app's own sentences that say Mate. What is in quotes is somebody's words and stays, and so does "a Mate", "your Mate" or "Mate settings".
+  const me = () => (GLS() ? GL.name() : 'Mate'), meH = () => esc(me());
+  const meSay = (t) => (GLS() ? String(t == null ? '' : t).replace(/“[^”]*”|"[^"\n]*"|`[^`]*`|(\b(?:an?|your|this|that|the|other|another|which|no|new|first|main|each|every|one)\s+)?\bMate\b(?!\s+settings\b)/gi, (x, a) => (/^Mate$/.test(x) && !a ? me() : x)) : t);
   // (Replies, reactions, hand-overs and suggested routines in a Mate's chat: mate-touch.js, 2026-12-25.)
   const MM = () => (GLS() ? GL.marks : null), userPut = (out, e, i, h) => (MM() ? MM().user(out, e, i, h) : out.push(h));
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '', outcome: () => '' };
@@ -4263,9 +4267,9 @@
       if (e.type === 'notify' ? info.decides !== false : ask && info.actions !== false) showLocal({ id, title: ask ? name + ' needs you' : name, body: String(e.text || e.what || (Array.isArray(e.lines) && e.lines[0]) || e.path || e.url || 'Open the chat to answer.').slice(0, 200) });
       return;
     }
-    if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? 'Mate' : 'Coder · ' + name, body: e.text });
-    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Mate' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Mate' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
-    else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Mate needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
+    if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? me() : 'Coder · ' + name, body: e.text });
+    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? me() : 'Coder') + '\'s plan is ready' : (GLOOPY ? me() : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
+    else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? me() + ' needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
   }
   // WHICH NOTIFICATIONS ARE ON, asked again until the server says (2026-12-22: asked once as the app opened; with the server away
   // at that moment, notifications switched off in Settings showed until the app was opened again).
@@ -4896,7 +4900,7 @@
     // chat has come; the next ones wait behind it. mateView.)
     if (GLOOPY && !S.project && S.opening && (text || pics.length)) {
       const w = S.sendAfterOpen, m = { text: text || '(see the picture)', pics, attach: [] };
-      if (w && w.mate) { if (pics.length) { S.error = 'Mate is still working: send pictures once it is done.'; return draw(); } w.mate.queue.push(m); }
+      if (w && w.mate) { if (pics.length) { S.error = me() + ' is still working: send pictures once it is done.'; return draw(); } w.mate.queue.push(m); }
       else S.sendAfterOpen = { id: S.opening, text, opts, mate: { ...m, at: Date.now(), queue: [] } };
       boxEmpty(); S.pics = [];
       return draw(true);
@@ -4924,7 +4928,7 @@
     const replyTo = MM() && !(opts && opts.card) ? MM().replyOf() : null;
     if (S.running || parkedWait || onWay) {
       // (GLOOPY'S QUEUE is Coder's: kept with its chat on the Worker, read by its running job, the rest sent when it ends. 2026-12-01.)
-      if (GLOOPY && (pics.length || att.length || !text || replyTo)) { S.error = replyTo && text ? 'Mate is still working: send your reply once it is done, or take the quote off.' : att.length ? 'Mate is still working: send files once it is done.' : 'Mate is still working: send pictures once it is done.'; return draw(); }
+      if (GLOOPY && (pics.length || att.length || !text || replyTo)) { S.error = replyTo && text ? me() + ' is still working: send your reply once it is done, or take the quote off.' : att.length ? me() + ' is still working: send files once it is done.' : me() + ' is still working: send pictures once it is done.'; return draw(); }
       if (pics.length || comments.length || att.length || !text) { S.error = parkedWait ? 'Coder is waiting for your answer on its card: send pictures or line comments once it is done.' : S.ending ? 'Coder is saving to the branch: send pictures or line comments in a second, once it is saved.' : att.length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures or line comments once it is done.'; return draw(); }
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
       S.queueSending = true; S.queueText = text; S.error = '';
@@ -5167,7 +5171,7 @@
     // AFTER ERRORS THE PAGE ASKS LESS OFTEN (the audit), and says so after a few.
     if (r.status !== 200) {
       S.fails = (S.fails || 0) + 1;
-      if (S.fails === 5) { S.events = S.events.concat([{ at: Date.now(), type: 'error', text: GLOOPY ? "Mate's computer is not answering. Still trying…" : "Coder is not answering. Still trying…" }]); draw(true); }
+      if (S.fails === 5) { S.events = S.events.concat([{ at: Date.now(), type: 'error', text: GLOOPY ? me() + "'s computer is not answering. Still trying…" : "Coder is not answering. Still trying…" }]); draw(true); }
       if (S.running) S.poll = setTimeout(tick, Math.min(POLL_MS * Math.pow(2, S.fails), 30000));
       return false;
     }
@@ -5321,7 +5325,7 @@
   // WHY A STEP WAS NOT RUN, in one line: its own reason, else the first line of what it reported ("Not run: you said no.").
   function notRunWhy(r, max = 200) {
     const t = typeof (r && r.notRun) === 'string' && r.notRun.trim() ? r.notRun : String((r && r.output) || '');
-    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').replace(/^error: InputValidationError\b.*$/, GLOOPY ? 'Mate left something out or mixed it up. It is told, and can try again.' : '$&').slice(0, max) : '';
+    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').replace(/^error: InputValidationError\b.*$/, (x) => (GLOOPY ? me() + ' left something out or mixed it up. It is told, and can try again.' : x)).slice(0, max) : '';
   }
   // (In a Mate's chat the reason has its own line under the step, whole, and the row is the step's: whyLine. 2026-12-25.)
   const whyLine = (r) => { const t = GLOOPY && !(r && typeof r.notRun === 'string' && r.notRun) ? notRunWhy(r, 2000) : ''; return t ? '<div class="cd-notrun">Not run · ' + esc(t) + '</div>' : ''; };
@@ -6127,15 +6131,15 @@
   function hoScreen() {
     const w = S.web;
     if (!S.webOK) return '';
-    if (w && w.shot && !w.paused) return '<div class="cd-ho-screen"><img id="cdHoImg" src="' + w.shot + '" alt="Mate’s browser, live"></div>';
-    const why = !w ? 'Connecting…' : w.paused ? '' : w.asleep ? 'Mate’s computer is asleep: take over to wake it.' : w.off ? 'Mate’s browser isn’t open.' : w.error ? String(w.error) : 'Connecting…';
+    if (w && w.shot && !w.paused) return '<div class="cd-ho-screen"><img id="cdHoImg" src="' + w.shot + '" alt="' + meH() + '’s browser, live"></div>';
+    const why = !w ? 'Connecting…' : w.paused ? '' : w.asleep ? me() + '’s computer is asleep: take over to wake it.' : w.off ? me() + '’s browser isn’t open.' : w.error ? meSay(w.error) : 'Connecting…';
     return '<div class="cd-ho-screen is-empty">' + (w && w.paused ? '<button type="button" class="cd-card-no" data-ho-resume="1">Show the screen</button>' : '<span>' + esc(why) + '</span>') + '</div>';
   }
   // THE RESULT, SHOWN (owner, 2026-11-12: "yes build all four"; Grok Bot attaches screenshots of the result to its
   // answer): the pictures of the pages Gloopy's browser ended on, under its answer, as large as the chat allows.
   function resultPics(e) {
     const list = e && Array.isArray(e.shots) ? e.shots.filter((u) => typeof u === 'string' && u.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(u)).slice(0, 2) : [];
-    return list.length ? '<div class="cd-result-pics">' + list.map((u) => '<img src="' + u + '" alt="The page Mate’s browser ended on" loading="lazy">').join('') + '</div>' : '';
+    return list.length ? '<div class="cd-result-pics">' + list.map((u) => '<img src="' + u + '" alt="The page ' + meH() + '’s browser ended on" loading="lazy">').join('') + '</div>' : '';
   }
   /** The small copies of the pictures a step opened: only JPEG data URLs, as Coder's machine makes them. */
   function stepPics(r, shown = null) {
@@ -6496,8 +6500,8 @@
     const cardLeft = (i, e) => { const k = S.events.findIndex((x, j) => j > i && x && x.type === 'permission' && x.order && x.order.reason === e.order.reason && x.site === e.site && (x.kind === 'step' || (x.kind === 'card' && S.events.some((y) => y && y.type === 'permanswer' && y.pid === x.pid && y.choice === 'no')))); return k > 0 && S.events[k].kind === 'card'; };
     const filledLine = (i, e) => {
       const f = e.filled === true ? { ok: true } : S.events.slice(i + 1).find((x) => x.type === 'filled' && x.id === e.id);
-      return !f ? '' : f.ok ? '<p class="cd-filled is-ok">' + ICON.check + 'Filled into the page. Secret values were never shown to Mate.</p>'
-        : '<p class="cd-filled is-no">Could not fill into the page' + (f.why ? ': ' + esc(f.why) : '') + '. Nothing you typed was shown to Mate.</p>';
+      return !f ? '' : f.ok ? '<p class="cd-filled is-ok">' + ICON.check + 'Filled into the page. Secret values were never shown to ' + meH() + '.</p>'
+        : '<p class="cd-filled is-no">Could not fill into the page' + (f.why ? ': ' + esc(f.why) : '') + '. Nothing you typed was shown to ' + meH() + '.</p>';
     };
     const until = (i, e) => (cardOpen(i, e) && Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '');
     const gone = (i, e) => { const x = !S.events.slice(i + 1).some((y) => y.type === 'user') && expiredOf(i, e); return x ? '<p class="cd-card-expired">' + esc(x.text || 'Expired.') + '</p>' : ''; };
@@ -6712,7 +6716,7 @@
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       // (About its computer, the same line as before: said once in the chat.)
       else if (GLOOPY && e.once && S.events.slice(0, i).some((x) => x && x.once && x.text === e.text)) return;
-      else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + (GLOOPY && e.lost && !S.running && !S.sending && i === S.events.length - 1 ? ' ' + lostButton(i) : '') + '</div>');
+      else if (e.type === 'error') out.push('<div class="cd-err">' + esc(meSay(noColor(e.text))) + (GLOOPY && e.lost && !S.running && !S.sending && i === S.events.length - 1 ? ' ' + lostButton(i) : '') + '</div>');
       // (the reference app's plugin and skill cards: coder-plugins.js, 2026-11-23.)
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
       // (THE ROLE PICKER IS GONE since 2026-12-22: an old chat's says what was picked, in words, or nothing.)
@@ -6829,7 +6833,7 @@
         const live = cardOpen(i, e), o = e.order, SHOP = window.MateShop;
         const after = orderAfter(i), done = after.find((x) => SHOP.isFor(x, o, e.site));
                 out.push(SHOP.order(o, { site: e.site, why: e.why, rule: e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '',
-          said: until(i, e) + gone(i, e) + orderEnd(o, done, !live && after.some((x) => x.type === 'user' && /^(Denied: |Cancelled the (?:order|booking)|Not now: paying )/.test(String(x.text || '')))) + (live && S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : ''),
+          said: until(i, e) + gone(i, e) + orderEnd(o, done, !live && after.some((x) => x.type === 'user' && /^(Denied: |Cancelled the (?:order|booking)|Not now: paying )/.test(String(x.text || '')))) + (live && S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : ''),
           btns: live ? '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + SHOP.payWords(o) + '</button><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">Cancel</button>' : '' }));
       }
       else if (e.type === 'approval') {
@@ -6843,23 +6847,23 @@
         // (A connector tool's card, 2026-11-13: Always allow sets that tool to Always allow on the Connectors page; none for a
         // tool its server asks about every time.)
         // (THE APP'S OWN WORDS FOR THIS STEP, 2026-12-28, container/mate-cards.mjs: a yes or a no.)
-        if (GLS() && e.card && typeof e.card === 'object' && window.mateAskCard) { const c = e.card, b = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>'; out.push(window.mateAskCard(c, { esc, live, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '', btns: live ? b('deny', String(c.no || 'Not now').slice(0, 40), 'cd-card-no') + b('once', String(c.yes || 'Allow').slice(0, 40), 'cd-card-yes') : '' })); return; }
+        if (GLS() && e.card && typeof e.card === 'object' && window.mateAskCard) { const c = e.card, b = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>'; out.push(window.mateAskCard(c, { esc, live, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '', btns: live ? b('deny', String(c.no || 'Not now').slice(0, 40), 'cd-card-no') + b('once', String(c.yes || 'Allow').slice(0, 40), 'cd-card-yes') : '' })); return; }
         const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
         // WHAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, container/mate-sure.mjs): its own words, and a yes or a no for that one step.
-        if (e.sure && typeof e.sure === 'object') { out.push(window.mateSureCard(e, { esc, see: seeAll, live, foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + (c === 'yes' ? 'once' : c === 'clean' ? 'clean' : 'deny') + '" data-card="' + esc(e.id) + '">' + label + '</button>' })); return; }
+        if (e.sure && typeof e.sure === 'object') { out.push(window.mateSureCard(e, { esc, see: seeAll, live, foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + (c === 'yes' ? 'once' : c === 'clean' ? 'clean' : 'deny') + '" data-card="' + esc(e.id) + '">' + label + '</button>' })); return; }
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
-        out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Mate wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
+        out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + meH() + ' wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +
-          (e.warn ? '<p class="cd-card-warn">' + esc(e.warn) + '</p>' : '') +
-          (e.why ? '<p class="cd-secret-why">' + esc(e.why) + '</p>' : '') +
+          (e.warn ? '<p class="cd-card-warn">' + esc(meSay(e.warn)) + '</p>' : '') +
+          (e.why ? '<p class="cd-secret-why">' + esc(meSay(e.why)) + '</p>' : '') +
           (e.bySite ? '<p class="cd-card-rule">Your setting for ' + esc(e.bySite) + ' says to ask first.</p>' : e.byRule ? '<p class="cd-card-rule">One of your rules says to ask first.</p>' : '') +
           // A NEW SCHEDULE (2026-11-09): its task, and no "Always allow" (each schedule is its own OK).
           // What a request sends, or what the form holds (the second docs check, 2026-11-10: Grok Bot's card shows the inputs).
           ((e.request || e.form) && e.detail ? '<span class="cd-secret-l">What it sends</span><pre class="cd-envchange-pre cd-approve-body">' + esc(e.detail) + '</pre>' : e.detail ? '<p class="cd-secret-p">' + esc(e.detail) + '</p>' : '') +
           until(i, e) + gone(i, e) +
           // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
-          (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time Mate goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
-          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule Mate’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
+          (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time ' + meH() + ' goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
+          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule ' + meH() + '’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
         // (A long command once, in full under the question, not twice: 2026-12-25.)
         if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail ? step.slice(0, 100).trimEnd() + '…' : step));
       }
@@ -6869,9 +6873,9 @@
         // that page's request, for that site only. Asked each time; elsewhere, the card says where your key works.
         const live = cardOpen(i, e);
         const site = esc(e.site || 'the site');
-        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '';
+        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '';
         out.push('<div class="cd-secret cd-signin cd-keycard"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Use your security key for ' + site + '</b>' +
-          '<p class="cd-secret-p">' + site + ' asks Mate’s browser to sign in with a security key. ' + (DESKTOP_KEY ? 'With your key plugged into this computer, choose “Use my security key”, then touch it. It signs in for Mate on ' + site + ' only.' : 'Your key works from the Go Farther app on your Mac or Windows computer, plugged into it: open this chat there.') + '</p>' + until(i, e) + gone(i, e) +
+          '<p class="cd-secret-p">' + site + ' asks ' + meH() + '’s browser to sign in with a security key. ' + (DESKTOP_KEY ? 'With your key plugged into this computer, choose “Use my security key”, then touch it. It signs in for ' + meH() + ' on ' + site + ' only.' : 'Your key works from the Go Farther app on your Mac or Windows computer, plugged into it: open this chat there.') + '</p>' + until(i, e) + gone(i, e) +
           (live ? msg + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-key-skip="' + esc(e.id) + '">Not now</button>' + (DESKTOP_KEY ? '<button type="button" class="cd-card-yes" data-key-use="' + esc(e.id) + '">Use my security key</button>' : '') + '</div>' : '') + '</div>');
       }
       else if (e.type === 'signin') {
@@ -6887,26 +6891,26 @@
         // card's `saved: true` is the site's newest).
         const choices = Array.isArray(e.saved) ? e.saved.filter((l) => l && typeof l === 'object').slice(0, 10)
           : e.saved ? (S.logins || []).filter((l) => l.site === e.site).slice(-1) : [];
-        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '';
+        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '';
         // (ONE LOGIN KEPT FOR IT, AND THE ROW ON ASK, 2026-12-28: a yes or a no; the form is for the others.)
         if (e.one && GLS() && choices.length === 1 && window.mateAskCard) {
-          const l = choices[0]; out.push(window.mateAskCard({ kind: 'login', title: 'Sign in to ' + String(e.site || 'the site') + '?', at: l.username ? 'As ' + l.username : '', lines: ['With the login you saved. I never see the password.'] }, { esc, live, foot: until(i, e) + gone(i, e) + filledLine(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '',
+          const l = choices[0]; out.push(window.mateAskCard({ kind: 'login', title: 'Sign in to ' + String(e.site || 'the site') + '?', at: l.username ? 'As ' + l.username : '', lines: ['With the login you saved. I never see the password.'] }, { esc, live, foot: until(i, e) + gone(i, e) + filledLine(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
             btns: live ? '<button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Don’t sign in</button><button type="button" class="cd-card-yes" data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Allow</button>' : '' })); return;
         }
-        const take = '<button type="button" class="cd-card-no" data-signin-take="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + ' data-tip="Open Mate’s browser and do it yourself there">Take over</button>';
+        const take = '<button type="button" class="cd-card-no" data-signin-take="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + ' data-tip="Open ' + meH() + '’s browser and do it yourself there">Take over</button>';
         if (e.code) out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Enter the code for ' + site + '</b>' + warn +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-          '<p class="cd-secret-p">Type the code ' + site + ' sent you (by text message, email or an app). It goes straight into Mate’s browser; Mate never sees it.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
+          '<p class="cd-secret-p">Type the code ' + site + ' sent you (by text message, email or an app). It goes straight into ' + meH() + '’s browser; ' + meH() + ' never sees it.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
           (live ? '<label class="cd-secret-l" for="cdSignCode">Code</label><input id="cdSignCode" class="cd-secret-in cd-sign-code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="16">' + msg +
             '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Not now</button>' + take + '<button type="button" class="cd-card-yes" data-signin-code="' + esc(e.id) + '" disabled>Enter code</button></div>' : '') + '</div>');
         else out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Sign in to ' + site + '</b>' + warn +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-          '<p class="cd-secret-p">What you type goes straight into Mate’s browser on ' + esc(e.site || 'the site') + '. Mate never sees it, and it’s saved to your Vault unless you untick the box below.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
+          '<p class="cd-secret-p">What you type goes straight into ' + meH() + '’s browser on ' + esc(e.site || 'the site') + '. ' + meH() + ' never sees it, and it’s saved to your Vault unless you turn that off below.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
           (live ? (choices.length ? choices.map((l) => '<button type="button" class="cd-card-yes cd-sign-saved" data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : '') + '</button>').join('') + '<p class="cd-sign-or">or type it</p>' : '') +
             (e.user ? '<label class="cd-secret-l" for="cdSignUser">' + esc(e.user) + '</label><input id="cdSignUser" class="cd-secret-in" type="text" name="gf-private-user"' + PM_OFF + '>' : '') +
             '<label class="cd-secret-l" for="cdSignPass">Password</label>' + secretField('cdSignPass') +
             // SAVE FOR NEXT TIME (2026-11-09; Grok Bot's Vault, dots' "Save to Passwords"): kept sealed only if signing in works.
-            '<label class="cd-sign-save"><input type="checkbox" id="cdSignSave" checked> Save to your Vault, so Mate can sign in to ' + esc(e.site || 'the site') + ' for you next time</label>' +
+            '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so ' + meH() + ' can sign in to ' + esc(e.site || 'the site') + ' for you next time</span></label>' +
             msg +
             '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Not now</button>' + take + '<button type="button" class="cd-card-yes" data-signin="' + esc(e.id) + '" disabled>Sign in</button></div>' : '') + '</div>');
       }
@@ -6915,7 +6919,7 @@
         // saved in Vault fills in at checkout without asking you each time"): no form; the card says which, and that it went in.
         out.push('<div class="cd-secret cd-pay is-filled"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">Pay ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + '</b>' +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e) +
-          '<p class="cd-secret-p">Mate filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + ', from your Vault. Nothing is paid until the order is placed.</p>' + filledLine(i, e) + '</div>');
+          '<p class="cd-secret-p">' + meH() + ' filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + ', from your Vault. Nothing is paid until the order is placed.</p>' + filledLine(i, e) + '</div>');
       }
       else if (e.type === 'pay') {
         // PAYING AT A CHECKOUT (Gloopy, 2026-11-09: "can we try both"; Grok Bot's card form and Vault, dots' asking before a
@@ -6935,7 +6939,7 @@
         const cvcBox = has('cvc') ? box('cdPayCvc', 'Security code', 'type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC"') : '';
         out.push('<div class="cd-secret cd-pay"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">' + (e.brief ? 'Add your card to finish paying ' + esc(e.total || '') : 'Pay ' + esc(e.total || '')) + ' on ' + esc(e.site || 'the site') + '</b>' +
           (e.brief ? '' : (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e)) +
-          (e.brief ? '<p class="cd-secret-p">It goes straight into the page. Mate never sees it, and then places the order.</p>' : '<p class="cd-secret-p">Your card goes straight into the payment form in Mate’s browser on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. Mate never sees it. Nothing is paid until Mate places the order.</p>') + until(i, e) + gone(i, e) + filledLine(i, e) +
+          (e.brief ? '<p class="cd-secret-p">It goes straight into the page. ' + meH() + ' never sees it, and then places the order.</p>' : '<p class="cd-secret-p">Your card goes straight into the payment form in ' + meH() + '’s browser on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. ' + meH() + ' never sees it. Nothing is paid until ' + meH() + ' places the order.</p>') + until(i, e) + gone(i, e) + filledLine(i, e) +
           (live ? (saved.length ? '<div class="cd-pay-pick">' + saved.map((c) => '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="' + esc(c.id) + '" data-pay-for="' + esc(e.id) + '"' + (use === c.id ? ' checked' : '') + '> ' + (c.nickname ? esc(c.nickname) + ' · ' : '') + esc(c.brand) + ' ending ' + esc(c.last4) + (c.default ? ' <em>Default</em>' : '') + ' <small>' + esc(String(c.month).padStart(2, '0') + '/' + String(c.year).slice(-2)) + '</small></label>').join('') + '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="" data-pay-for="' + esc(e.id) + '"' + (use ? '' : ' checked') + '> Another card</label></div>' : '') +
             (use ? (usedCard && usedCard.code ? '<p class="cd-secret-p">Its security code is in your Vault.</p>' : cvcBox)
               : box('cdPayNumber', 'Card number', 'type="text" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234"') +
@@ -6943,9 +6947,9 @@
                 (has('name') ? box('cdPayName', 'Name on card', 'type="text" autocomplete="cc-name"') : '') +
                 (has('postal') ? box('cdPayPostal', 'Billing postal code', 'type="text" autocomplete="postal-code"') : '') +
                 // SAVE TO THE VAULT (Grok Bot's "Securely save to Bot's vault"): kept sealed once it went in, with its
-                // security code; next time it fills in without this form. Untick it to give the card this once.
-                '<label class="cd-sign-save"><input type="checkbox" id="cdPaySave" checked> Save to your Vault, so next time Mate fills it in without asking you</label>') +
-            (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') +
+                // security code; next time it fills in without this form. Turned off, the card is given this once.
+                '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time ' + meH() + ' fills it in without asking you</span></label>') +
+            (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') +
             '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-pay-skip="' + esc(e.id) + '">Not now</button><button type="button" class="cd-card-yes" data-pay="' + esc(e.id) + '">Fill in card</button></div>' : '') + '</div>');
       }
       // (Results to choose from, a purchase's receipt, a payment account's approval: gloopy-shop.js.)
@@ -6976,11 +6980,11 @@
         const key = S.hookKey && S.hookKey.id === e.id ? S.hookKey.key : '';
         out.push('<div class="cd-secret cd-hook"><div class="cd-secret-icon">' + ICON.hook + '</div><b class="cd-secret-t">Webhook: ' + esc(e.name || '') + '</b>' +
           (e.task ? '<p class="cd-secret-why">' + esc(e.task) + '</p>' : '') +
-          '<p class="cd-secret-p">Mate does this task whenever a service calls this address with its key. Paste both into that service.</p>' +
+          '<p class="cd-secret-p">' + meH() + ' does this task whenever a service calls this address with its key. Paste both into that service.</p>' +
           '<span class="cd-secret-l">Address</span><code class="cd-hook-v">' + esc(e.url || '') + '</code>' +
           '<span class="cd-secret-l">Key</span>' + (key ? '<code class="cd-hook-v">' + esc(key) + '</code>' : '<button type="button" class="cd-card-no cd-hook-show" data-hook-key="' + esc(e.id) + '">Show key</button>') +
           '<p class="cd-hook-how">Send the key as the header <code>Authorization: Bearer &lt;key&gt;</code>. For a GitHub webhook: the address as the Payload URL, content type application/json, and the key as the Secret.</p>' +
-          (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '</div>');
+          (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '</div>');
       }
       else if (e.type === 'signins') {
         // WHERE GLOOPY'S BROWSER IS SIGNED IN (the audit, 2026-11-10), as /signins showed it: Sign out for each site (its
@@ -7016,7 +7020,7 @@
           // Each one's task too, as Grok Bot's routine shows its Instruction; Edit starts the words in the box, Delete asks first.
           (d.items.length ? d.items.map((x) => '<div class="cd-sched-row' + (x.paused ? ' is-paused' : '') + '"><div class="cd-sched-t"><b>' + esc(x.name) + '</b><small>' + esc(x.when) + (x.paused ? ' · Paused' : x.nextLocal ? ' · Next: ' + esc(x.nextLocal) : '') + '</small>' + (x.task ? '<span class="cd-sched-task">' + esc(x.task) + '</span>' : '') + '</div>' +
             (newest ? '<div class="cd-sched-btns"><button type="button" class="cd-card-no cd-sched-btn" data-sched-run="' + esc(x.id) + '"' + (S.running ? ' disabled' : '') + '>Run now</button><button type="button" class="cd-card-no cd-sched-btn" data-sched-' + (x.paused ? 'resume' : 'pause') + '="' + esc(x.id) + '">' + (x.paused ? 'Resume' : 'Pause') + '</button><button type="button" class="cd-card-no cd-sched-btn" data-sched-edit="' + esc(x.name) + '">Edit</button><button type="button" class="cd-card-no cd-sched-btn cd-sched-del" data-sched-remove="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Delete</button></div>' : '') + '</div>').join('')
-            : '<p class="cd-sched-none">No schedules yet. Ask Mate to do something every day or week.</p>') +
+            : '<p class="cd-sched-none">No schedules yet. Ask ' + meH() + ' to do something every day or week.</p>') +
           // RECENT RUNS, each with how it went (Grok Bot's run history: Running, Succeeded or Failed, with the reason).
           (d.log.length ? '<div class="cd-sched-log"><small>Recent runs</small>' + d.log.slice(-6).reverse().map((l) => '<div>' + esc(when(l.at)) + ' · ' + esc(l.name) + ' · ' + runWords(l, d.log) + '</div>').join('') + '</div>' : '') +
           (newest && S.schedMsg ? '<p class="cd-secret-err">' + esc(S.schedMsg) + '</p>' : '') + '</div>');
@@ -7060,19 +7064,19 @@
         // I'm done and Take over): Gloopy's browser, live, right here (a QR code can be scanned from it); "I'm done" when the
         // step is done without taking over; "Take over" to use the browser yourself.
         const live = cardOpen(i, e);
-        if (GLS() && window.mateAskCard) { out.push(window.mateAskCard({ kind: 'handoff', title: 'Do this step for me?', at: e.site ? 'On ' + e.site : '', lines: [String(e.task || '').trim().replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', String(e.reason || '')] }, { esc, live, small: 'Needs you', foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '',
+        if (GLS() && window.mateAskCard) { out.push(window.mateAskCard({ kind: 'handoff', title: 'Do this step for me?', at: e.site ? 'On ' + e.site : '', lines: [String(e.task || '').trim().replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', String(e.reason || '')] }, { esc, live, small: 'Needs you', foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
           btns: live ? '<button type="button" class="cd-card-no" data-handoff-skip="' + esc(e.id) + '">Not now</button><button type="button" class="cd-card-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Open the browser</button>' : '' })); return; }
-        out.push('<div class="cd-secret cd-handoff"><div class="cd-secret-icon">' + ICON.web.replace('width="16" height="16"', 'width="26" height="26"') + '</div><b class="cd-secret-t">Mate needs you in its browser</b>' +
+        out.push('<div class="cd-secret cd-handoff"><div class="cd-secret-icon">' + ICON.web.replace('width="16" height="16"', 'width="26" height="26"') + '</div><b class="cd-secret-t">' + meH() + ' needs you in its browser</b>' +
           '<p class="cd-secret-how">' + esc(e.task || '') + (e.site ? ' · <code>' + esc(e.site) + '</code>' : '') + '</p>' +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
           (live ? hoScreen() : '') +
-          '<p class="cd-secret-p">Do only this step, then choose “I’m done”. To use Mate’s browser yourself, take over. Mate sees the page again after.</p>' + until(i, e) + gone(i, e) +
-          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-handoff-skip="' + esc(e.id) + '">Skip</button><button type="button" class="cd-card-no" data-handoff-done="' + esc(e.id) + '">I’m done</button><button type="button" class="cd-card-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Take over</button></div>' : '') + '</div>');
+          '<p class="cd-secret-p">Do only this step, then choose “I’m done”. To use ' + meH() + '’s browser yourself, take over. ' + meH() + ' sees the page again after.</p>' + until(i, e) + gone(i, e) +
+          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-handoff-skip="' + esc(e.id) + '">Skip</button><button type="button" class="cd-card-no" data-handoff-done="' + esc(e.id) + '">I’m done</button><button type="button" class="cd-card-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Take over</button></div>' : '') + '</div>');
       }
       // (THE NEW PASSWORD, 2026-12-28: hidden until the person asks for it; it comes from their Vault then, and is on this page only.)
       else if (e.type === 'password') {
         const shown = S.pwShown && S.pwShown.id === e.id ? S.pwShown.password : '';
-        if (window.mateAskCard) out.push(window.mateAskCard({ kind: 'password', title: String(e.site || ''), at: String(e.username || '') }, { html: '<p class="gls-pw' + (shown ? '' : ' is-hid') + '" aria-label="' + (shown ? 'Password' : 'Password, hidden') + '">' + (shown ? esc(shown) : '••••••••••••••••') + '</p>', esc, live: true, small: 'Password changed', err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '',
+        if (window.mateAskCard) out.push(window.mateAskCard({ kind: 'password', title: String(e.site || ''), at: String(e.username || '') }, { html: '<p class="gls-pw' + (shown ? '' : ' is-hid') + '" aria-label="' + (shown ? 'Password' : 'Password, hidden') + '">' + (shown ? esc(shown) : '••••••••••••••••') + '</p>', esc, live: true, small: 'Password changed', err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
           btns: '<button type="button" class="cd-card-yes" data-pw-show="' + esc(e.id) + '">' + (shown ? 'Hide password' : 'Show password') + '</button><button type="button" class="cd-card-no" data-pw-copy="' + esc(e.id) + '">Copy</button>' }));
       }
       else if (e.type === 'secret') out.push(keyCardHTML(e, i));
@@ -7099,7 +7103,7 @@
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
       else if (e.type === 'note' && e.wait === true) { if (waitLineHTML() && i > lastUser) out.push('<div class="cd-localnote wl-note">' + esc(e.text) + '</div>'); }
-      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>' + (GLOOPY && turnStopped(e) ? hereUndoHTML(i) : ''));
+      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(meSay(noColor(e.text))) + '</div>' + (GLOOPY && turnStopped(e) ? hereUndoHTML(i) : ''));
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
       else if (e.type === 'startup') return;
@@ -7119,7 +7123,7 @@
       // RENAMED CHAT, the reference app's "Renamed session" step.
       else if (e.type === 'renamed') out.push('<div class="cd-localnote cd-renamed"><b>Renamed chat</b> · This chat is now named “' + esc(e.text) + '”' + (e.by === 'plan' ? ', after its approved plan' : '') + '.</div>');
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
-      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + esc(GLS() ? GL.name() : 'Mate') + ' paused this task</b><p>' + esc(String(e.why || 'Something in it looked wrong.').replace(/^Mate\b/, () => (GLS() ? GL.name() : 'Mate'))) + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell ' + esc(GLS() ? GL.name() : 'Mate') + ' how to carry on, or leave it.</p></div>');
+      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + meH() + ' paused this task</b><p>' + esc(meSay(e.why || 'Something in it looked wrong.')) + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell ' + meH() + ' how to carry on, or leave it.</p></div>');
     });
     lastFlush = true;
     closeTurn();
@@ -7490,7 +7494,7 @@
     // (REWIND WORKING, OR WAITING FOR CODER'S END: a short grey line, audit I65 and M-b-24.)
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
-    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Mate' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
+    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? meH() : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
       // (A LOCAL CHAT'S OWN, 2026-12-22: every message, command and "!" command that waits, the same grey line. Before, only the
       // "!" commands showed: a message typed while Coder works left the box and was nowhere until Coder read it.)
       (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting(), ...nlWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
@@ -7529,7 +7533,7 @@
       // WHAT GLOOPY MAY DO (the owner, 2026-11-10: "all of it"): its settings, your rules and your sites, in one place.
       (S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' + ICON.sliders + 'Settings</button>' : '') +
       // GLOOPY'S COMPUTER (2026-12-24): a small icon at the far right, as Coder's own; its panel opens only on a click.
-      (S.project && S.screenOK ? '<span class="cd-head-sp" aria-hidden="true"></span><button type="button" class="cd-hbtn cd-term-btn cd-pc-btn' + (scrOn() ? ' is-sel' : '') + '" id="cdPc" aria-label="Mate’s computer" data-tip="Mate’s computer" aria-pressed="' + scrOn() + '">' + PC_IC + '</button>' : '') +
+      (S.project && S.screenOK ? '<span class="cd-head-sp" aria-hidden="true"></span><button type="button" class="cd-hbtn cd-term-btn cd-pc-btn' + (scrOn() ? ' is-sel' : '') + '" id="cdPc" aria-label="' + meH() + '’s computer" data-tip="' + meH() + '’s computer" aria-pressed="' + scrOn() + '">' + PC_IC + '</button>' : '') +
     '</div>' + (S.view ? viewHTML() : '');
   }
   // A PICTURE SHOWN INLINE UNDER ITS FILE CARD (SendUserFile's display "render", 2026-11-24; the reference app's render opens the file
@@ -7764,12 +7768,12 @@
     if (S.screenOK) return ''; // (its computer's own icon and panel instead: scrHTML)
     const w = S.web, open = !!(w && !w.card);
     const live = S.running || !!(w && (w.working || w.control || (w.shot && !w.asleep && !w.off)));
-    return '<button type="button" class="cd-bb' + (live ? ' is-live' : '') + (open ? ' is-open' : '') + '" id="cdWeb" aria-label="Mate’s browser" aria-pressed="' + (open ? 'true' : 'false') + '">' +
+    return '<button type="button" class="cd-bb' + (live ? ' is-live' : '') + (open ? ' is-open' : '') + '" id="cdWeb" aria-label="' + meH() + '’s browser" aria-pressed="' + (open ? 'true' : 'false') + '">' +
       '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span></button>';
   }
   function gloopyWinHTML() {
     if (S.screenOK) return '';
-    return '<div class="cd-bw cd-bw-gl' + (GW.big ? ' is-big' : '') + (S.web.control ? ' is-you' : '') + '" id="cdWebWin" role="dialog" aria-label="Mate’s browser">' + webHTML() + '</div>';
+    return '<div class="cd-bw cd-bw-gl' + (GW.big ? ' is-big' : '') + (S.web.control ? ' is-you' : '') + '" id="cdWebWin" role="dialog" aria-label="' + meH() + '’s browser">' + webHTML() + '</div>';
   }
   // GLOOPY'S COMPUTER, THE WHOLE SCREEN (2026-12-24, container/gloopy-screen.mjs), where its machine has one: a panel at the
   // right instead of the round button and its window. Its title, Live, full screen and close at the top; the screen in the
@@ -7832,10 +7836,10 @@
   function scrHTML() {
     const w = S.web, busy = w.working || S.running, ho = webHandoff();
     const tag = w.paused ? ['', 'Paused'] : w.control ? ['is-you', 'You have control'] : w.asleep ? ['', 'Asleep'] : w.off || w.none || !w.shot ? ['', w.off || w.none || w.error ? 'Off' : 'Opening…'] : ['is-work', 'Live'];
-    const empty = w.none ? 'Mate’s computer has no screen to show.' : w.asleep ? (S.running ? 'Mate’s computer is waking up.' : 'Mate’s computer is asleep. It wakes when Mate works, or when you take control.')
-      : w.off ? 'The screen is off. It comes on when Mate uses it, or when you take control.' : !w.shot ? (w.error ? 'The screen could not be shown: ' + w.error : 'Opening…') : '';
-    const pic = '<div class="cd-scr-pic' + (w.control ? ' is-you' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Mate’s screen: click to use it, type to type into it"' : '') + '>' +
-        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="Mate’s screen" draggable="false">') + '</div>';
+    const empty = w.none ? me() + '’s computer has no screen to show.' : w.asleep ? (S.running ? me() + '’s computer is waking up.' : me() + '’s computer is asleep. It wakes when ' + me() + ' works, or when you take control.')
+      : w.off ? 'The screen is off. It comes on when ' + me() + ' uses it, or when you take control.' : !w.shot ? (w.error ? 'The screen could not be shown: ' + meSay(w.error) : 'Opening…') : '';
+    const pic = '<div class="cd-scr-pic' + (w.control ? ' is-you' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="' + meH() + '’s screen: click to use it, type to type into it"' : '') + '>' +
+        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="' + meH() + '’s screen" draggable="false">') + '</div>';
     const asks = (w.control && w.chooser ? '<div class="cd-scr-ask"><span>The page asks for a file.</span><label class="cd-web-pick">Choose a file<input type="file" id="cdWebFile" hidden></label></div>' : '') +
         (w.control && w.key ? '<div class="cd-scr-ask"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') +
         '';
@@ -7848,7 +7852,7 @@
           '<button type="button" id="cdPcMin" aria-label="Hide">' + PHU().ic('min', 19, 2.1) + '</button><button type="button" id="cdPcOff" aria-label="Turn off">' + PHU().ic('x', 17, 2.1) + '</button></div>' +
         '<div class="ph-win-c"><div class="ph-win-bar"><span class="ph-win-d" aria-hidden="true"><i></i><i></i><i></i></span><span class="ph-win-a">' + esc(addr) + '</span>' +
           (w.paused ? '<button type="button" id="cdWebResume">Refresh</button>' : '') + '<button type="button" class="is-main" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>Take control</button></div>' +
-          (w.rest || empty ? '<div class="cd-scr-pic" id="cdWebScreen"><p class="cd-web-empty">' + esc(w.rest ? name + '’s computer is off. It comes on when ' + name + ' uses it, or when you take control.' : empty) + '</p></div>' : pic) + '</div>' + (w.msg ? '<p class="ph-cap" role="status">' + esc(w.msg) + '</p>' : '') + '</aside>';
+          (w.rest || empty ? '<div class="cd-scr-pic" id="cdWebScreen"><p class="cd-web-empty">' + esc(w.rest ? name + '’s computer is off. It comes on when ' + name + ' uses it, or when you take control.' : empty) + '</p></div>' : pic) + '</div>' + (w.msg ? '<p class="ph-cap" role="status">' + esc(meSay(w.msg)) + '</p>' : '') + '</aside>';
     }
     if (PHU()) {
       const say = w.msg || (w.control && ho ? ho.task : phDoing()), name = GLS() ? GL.name() : 'Mate';
@@ -7866,7 +7870,7 @@
         (w.control && ho ? '<p class="cd-scr-msg">' + esc(ho.task) + '</p>' : '') +
         (w.control ? '<button type="button" class="cd-scr-take" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
           : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + (busy ? ' data-tip="This stops what ' + (GLS() ? esc(GL.name()) : 'Mate') + ' is doing"' : '') + '>' + (busy && !GLS() ? 'Stop and take control' : 'Take control') + '</button>') +
-        (w.msg ? '<p class="cd-scr-msg" role="status">' + esc(w.msg) + '</p>' : '') + '</div></aside>';
+        (w.msg ? '<p class="cd-scr-msg" role="status">' + esc(meSay(w.msg)) + '</p>' : '') + '</div></aside>';
   }
   const gbKeep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
   function gbPlace() {
@@ -7893,12 +7897,12 @@
   if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (GLOOPY) { gbPlace(); gwPlace(); } });
   function webHTML() {
     const w = S.web;
-    const st = w.control ? ['is-you', 'You have control'] : w.working || S.running ? ['is-work', 'Mate is using it'] : w.asleep ? ['', 'Asleep'] : w.off ? ['', 'Closed'] : ['', 'Mate isn’t using it'];
+    const st = w.control ? ['is-you', 'You have control'] : w.working || S.running ? ['is-work', me() + ' is using it'] : w.asleep ? ['', 'Asleep'] : w.off ? ['', 'Closed'] : ['', me() + ' isn’t using it'];
     const host = (() => { try { return w.url && /^https?:/.test(w.url) ? new URL(w.url).host : ''; } catch (e) { return ''; } })();
-    const empty = w.none ? 'Mate’s browser isn’t on this computer.'
-      : w.asleep ? (S.running ? 'Mate’s computer is waking up. Its browser shows here once Mate opens it.' : 'Mate’s computer is asleep. Its browser opens when Mate uses it, or when you take over.')
-      : w.off ? 'Mate’s browser is closed. It opens when Mate uses it, or when you take over.'
-      : !w.shot ? (w.error ? 'The browser could not be shown: ' + w.error : 'Opening…') : '';
+    const empty = w.none ? me() + '’s browser isn’t on this computer.'
+      : w.asleep ? (S.running ? me() + '’s computer is waking up. Its browser shows here once ' + me() + ' opens it.' : me() + '’s computer is asleep. Its browser opens when ' + me() + ' uses it, or when you take over.')
+      : w.off ? me() + '’s browser is closed. It opens when ' + me() + ' uses it, or when you take over.'
+      : !w.shot ? (w.error ? 'The browser could not be shown: ' + meSay(w.error) : 'Opening…') : '';
     const ho = webHandoff();
     // (Coder's window's title bar, 2026-11-30: the globe and Browser, Live or You are driving, then Gloopy's own pieces,
     // Take over or Hand back, ⤢ and ✕.)
@@ -7906,7 +7910,7 @@
     return '<div class="cd-web cd-bw-web" id="cdWebPanel">' +
       '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st ' + tag[0] + '" data-tip="' + esc(st[1]) + '"><i></i>' + tag[1] + '</span>' +
         // ITS HELPERS' OWN TABS (2026-11-10: several browsers at once), while they browse: Gloopy's page, or a helper's.
-        (w.lanes && w.lanes.length && !w.control ? '<span class="cd-web-lanes" role="group" aria-label="Whose tab">' + [{ id: 0, title: '' }, ...w.lanes].map((x) => '<button type="button" class="cd-web-lane" data-web-lane="' + x.id + '" aria-pressed="' + ((w.lane || 0) === x.id ? 'true' : 'false') + '"' + (x.title ? ' data-tip="' + esc(x.title) + '"' : '') + '>' + (x.id ? 'Helper ' + x.id : 'Mate') + '</button>').join('') + '</span>' : '') +
+        (w.lanes && w.lanes.length && !w.control ? '<span class="cd-web-lanes" role="group" aria-label="Whose tab">' + [{ id: 0, title: '' }, ...w.lanes].map((x) => '<button type="button" class="cd-web-lane" data-web-lane="' + x.id + '" aria-pressed="' + ((w.lane || 0) === x.id ? 'true' : 'false') + '"' + (x.title ? ' data-tip="' + esc(x.title) + '"' : '') + '>' + (x.id ? 'Helper ' + x.id : meH()) + '</button>').join('') + '</span>' : '') +
         // THROUGH YOUR COMPUTER (2026-11-11): while its new connections go through the owner's computer.
         (w.route === 'desktop' && !w.lane ? '<span class="cd-web-route" data-tip="Sites see your computer’s internet connection">Through your computer</span>' : '') +
         '<span class="cd-web-addr" id="cdWebAddr" data-tip="' + esc(w.url || '') + '">' + esc(w.title || '') + (host ? ' · ' + esc(host) : '') + '</span>' +
@@ -7920,12 +7924,12 @@
       // and address bar, and a terminal): Gloopy's tabs and its terminal, then the address row, as a browser has them.
       (w.lane ? '' : webTabsHTML(w)) +
       (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class="cd-web-tools cd-web-nav cd-web-ro"><button type="button" disabled aria-label="Back">‹</button><button type="button" disabled aria-label="Forward">›</button><button type="button" disabled aria-label="Reload">↻</button><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(w.url || '') ? ICON.lock.replace('width="26" height="26"', 'width="12" height="12"') : 'ⓘ') + '</span><span class="cd-web-full" id="cdWebFull" data-tip="' + esc(w.url || '') + '">' + esc(w.url || '') + '</span></div>') +
-      (S.webTerm && !w.lane ? webTermHTML(w) : '<div class="cd-web-screen' + (w.control ? ' is-you' : '') + (w.marking ? ' is-marking' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Mate’s browser: click to use it, type to type into it"' : '') + '>' +
+      (S.webTerm && !w.lane ? webTermHTML(w) : '<div class="cd-web-screen' + (w.control ? ' is-you' : '') + (w.marking ? ' is-marking' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="' + meH() + '’s browser: click to use it, type to type into it"' : '') + '>' +
         // WHERE GLOOPY JUST ACTED (the second docs check, 2026-11-10: Grok Bot's preview shows "clicks, typing,
         // navigation"): a mark over the element of its last step, for a while.
-        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<span class="cd-web-pic"><img id="cdWebImg" src="' + esc(w.shot) + '" alt="Mate’s browser" draggable="false"><i class="cd-web-mark" id="cdWebMark"' + webMarkStyle(w) + '></i><i class="cd-web-sel" id="cdWebSel"' + webSelStyle(w) + '></i></span>') + '</div>') +
+        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<span class="cd-web-pic"><img id="cdWebImg" src="' + esc(w.shot) + '" alt="' + meH() + '’s browser" draggable="false"><i class="cd-web-mark" id="cdWebMark"' + webMarkStyle(w) + '></i><i class="cd-web-sel" id="cdWebSel"' + webSelStyle(w) + '></i></span>') + '</div>') +
       // WHAT ABOUT THE PART YOU MARKED: your note, sent to Gloopy with what that part shows.
-      (w.marking ? '<div class="cd-web-tools cd-web-note">' + (w.sel ? '<input id="cdWebNote" class="cd-web-in" type="text" placeholder="What about this part?" autocomplete="off" value="' + esc(S.webNote || '') + '"><button type="button" class="cd-web-go" id="cdWebNoteSend">Send to Mate</button>' : '<span>Drag over the part of the page you mean.</span>') + '</div>' : '') +
+      (w.marking ? '<div class="cd-web-tools cd-web-note">' + (w.sel ? '<input id="cdWebNote" class="cd-web-in" type="text" placeholder="What about this part?" autocomplete="off" value="' + esc(S.webNote || '') + '"><button type="button" class="cd-web-go" id="cdWebNoteSend">Send to ' + meH() + '</button>' : '<span>Drag over the part of the page you mean.</span>') + '</div>' : '') +
       (w.control && !S.webTerm ? '<div class="cd-web-tools"><input id="cdWebType" class="cd-web-in" type="text" placeholder="Type into the page" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webBox || '') + '">' +
         '<button type="button" id="cdWebSend">Type</button><button type="button" data-web-key="Enter">Enter</button><button type="button" data-web-key="Tab">Tab</button><button type="button" data-web-key="Backspace" aria-label="Backspace">⌫</button>' +
         '<button type="button" data-web-scroll="-600" aria-label="Scroll up">↑</button><button type="button" data-web-scroll="600" aria-label="Scroll down">↓</button></div>' +
@@ -7934,9 +7938,9 @@
         // YOUR SECURITY KEY (2026-11-11), when the page asks for one: signed in the Go Farther app, or not now.
         (w.key ? '<div class="cd-web-tools cd-web-file cd-web-key"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') : '') +
       // TEACH A TASK (Grok Bot's): do it once while you have control, then name it; Gloopy writes it down as a how-to.
-      (w.control && w.taught ? '<div class="cd-web-tools cd-web-note"><input id="cdWebTaskName" class="cd-web-in" type="text" placeholder="What should Mate call this task?" autocomplete="off" maxlength="80" value="' + esc(S.webTask || '') + '"><button type="button" class="cd-web-go" id="cdWebTaskSend">Send to Mate</button><button type="button" id="cdWebTaskDrop">Discard</button></div>' : '') +
-      '<div class="cd-web-foot">' + (w.lane && !w.control ? '<p>Helper ' + w.lane + '’s own tab: you can watch it. Mate’s page is the one you can take over.</p></div></div>' : '') + (w.lane && !w.control ? '' : (w.msg ? '<p class="cd-web-err">' + esc(w.msg) + '</p>' : w.control && w.teaching ? '<p>Teaching Mate: do the task, then press Done. ' + w.teaching.steps + ' step' + (w.teaching.steps === 1 ? '' : 's') + ' so far' + (w.teaching.full ? ' (that’s the most it keeps)' : '') + '. Passwords and card details aren’t kept.</p>' : w.control && w.taught ? '<p>' + w.taught.steps.filter((x) => !/^On https?:/.test(x)).length + ' steps written down. Name the task to send them to Mate.</p>' : w.control ? '<p>Click on the page to use it. ' + (ho ? 'Do only this: ' + esc(ho.task) + (/[.!?…]$/.test(ho.task) ? '' : '.') : 'Mate sees the page again when you hand it back.') + '</p>' : w.working || S.running ? '<p id="cdWebDid">' + (w.last ? 'Mate: ' + esc(w.last.did) : 'You’re watching Mate work.') + '</p>' : '<p>Take over to use Mate’s browser yourself, then hand it back.</p>') +
-        (w.control && !ho && !w.taught ? (w.teaching ? '<button type="button" class="cd-card-no" id="cdWebTeachOff">Done teaching</button>' : '<button type="button" class="cd-card-no" id="cdWebTeachOn">Teach Mate</button>') : '') +
+      (w.control && w.taught ? '<div class="cd-web-tools cd-web-note"><input id="cdWebTaskName" class="cd-web-in" type="text" placeholder="What should ' + meH() + ' call this task?" autocomplete="off" maxlength="80" value="' + esc(S.webTask || '') + '"><button type="button" class="cd-web-go" id="cdWebTaskSend">Send to ' + meH() + '</button><button type="button" id="cdWebTaskDrop">Discard</button></div>' : '') +
+      '<div class="cd-web-foot">' + (w.lane && !w.control ? '<p>Helper ' + w.lane + '’s own tab: you can watch it. ' + meH() + '’s page is the one you can take over.</p></div></div>' : '') + (w.lane && !w.control ? '' : (w.msg ? '<p class="cd-web-err">' + esc(meSay(w.msg)) + '</p>' : w.control && w.teaching ? '<p>Teaching ' + meH() + ': do the task, then press Done. ' + w.teaching.steps + ' step' + (w.teaching.steps === 1 ? '' : 's') + ' so far' + (w.teaching.full ? ' (that’s the most it keeps)' : '') + '. Passwords and card details aren’t kept.</p>' : w.control && w.taught ? '<p>' + w.taught.steps.filter((x) => !/^On https?:/.test(x)).length + ' steps written down. Name the task to send them to ' + meH() + '.</p>' : w.control ? '<p>Click on the page to use it. ' + (ho ? 'Do only this: ' + esc(ho.task) + (/[.!?…]$/.test(ho.task) ? '' : '.') : meH() + ' sees the page again when you hand it back.') + '</p>' : w.working || S.running ? '<p id="cdWebDid">' + (w.last ? meH() + ': ' + esc(w.last.did) : 'You’re watching ' + meH() + ' work.') + '</p>' : '<p>Take over to use ' + meH() + '’s browser yourself, then hand it back.</p>') +
+        (w.control && !ho && !w.taught ? (w.teaching ? '<button type="button" class="cd-card-no" id="cdWebTeachOff">Done teaching</button>' : '<button type="button" class="cd-card-no" id="cdWebTeachOn">Teach ' + meH() + '</button>') : '') +
         (w.control ? '<button type="button" class="cd-card-yes" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
           // TAKING OVER WHILE GLOOPY WORKS stops it first (one press: Stop, then Take over).
           : '<button type="button" class="cd-card-yes" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>' + (w.working || S.running ? 'Stop and take over' : 'Take over') + '</button>') +
@@ -7957,7 +7961,7 @@
     const list = w.tabs && w.tabs.length ? w.tabs : [{ id: 0, title: w.title || '', url: w.url || '', on: true }];
     const many = list.length > 1;
     const host = (u) => { try { return /^https?:/.test(u) ? new URL(u).host.replace(/^www\./, '') : ''; } catch (e) { return ''; } };
-    return '<div class="cd-web-tabs" role="tablist" aria-label="Mate’s tabs">' + list.map((x) => {
+    return '<div class="cd-web-tabs" role="tablist" aria-label="' + meH() + '’s tabs">' + list.map((x) => {
       const on = x.on && !S.webTerm;
       const name = x.title || host(x.url) || 'New tab';
       return '<span class="cd-web-tabwrap' + (on ? ' is-on' : '') + '"><button type="button" class="cd-web-tab" role="tab" data-web-tab="' + x.id + '" aria-selected="' + (on ? 'true' : 'false') + '" data-tip="' + esc(x.url || name) + '"><i aria-hidden="true">' + esc((host(x.url) || name || '·').slice(0, 1).toUpperCase()) + '</i><span>' + esc(name) + '</span></button>' +
@@ -7976,8 +7980,8 @@
     const line = (who, cmd, r) => '<div class="cd-term-cmd"><span class="cd-term-who">' + who + '</span><span class="cd-term-p">$</span> ' + esc(cmd) + '</div>' +
       (r ? '<pre class="cd-term-out' + (Number(r.code) && Number(r.code) !== 0 ? ' is-bad' : '') + '">' + esc(String(r.output || '').slice(-4000)) + (r.timedOut ? '\n[stopped after a minute]' : '') + '</pre>' : '<pre class="cd-term-out is-run">…</pre>');
     const body = its.map((e) => line('gloopy', e.command.split('\n').slice(0, 6).join('\n'), results[e.id])).join('') + (S.webRan || []).map((x) => line('you', x.command, x.done ? x : null)).join('');
-    return '<div class="cd-web-term" id="cdWebTerm" role="log" aria-label="Mate’s terminal">' + (body || '<p class="cd-term-none">Mate hasn’t run a command in this chat yet.' + (w.control ? ' Run one below.' : '') + '</p>') + '</div>' +
-      (w.control ? '<div class="cd-web-tools cd-web-cmd"><span class="cd-term-p" aria-hidden="true">$</span><input id="cdWebCmd" class="cd-web-in" type="text" placeholder="A command for Mate’s computer" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webCmd || '') + '"' + (S.webRunning ? ' disabled' : '') + '><button type="button" id="cdWebRun"' + (S.webRunning ? ' disabled' : '') + '>' + (S.webRunning ? 'Running…' : 'Run') + '</button></div>' : '<div class="cd-web-tools cd-web-ro"><span>Take over to run a command of your own.</span></div>');
+    return '<div class="cd-web-term" id="cdWebTerm" role="log" aria-label="' + meH() + '’s terminal">' + (body || '<p class="cd-term-none">' + meH() + ' hasn’t run a command in this chat yet.' + (w.control ? ' Run one below.' : '') + '</p>') + '</div>' +
+      (w.control ? '<div class="cd-web-tools cd-web-cmd"><span class="cd-term-p" aria-hidden="true">$</span><input id="cdWebCmd" class="cd-web-in" type="text" placeholder="A command for ' + meH() + '’s computer" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webCmd || '') + '"' + (S.webRunning ? ' disabled' : '') + '><button type="button" id="cdWebRun"' + (S.webRunning ? ' disabled' : '') + '>' + (S.webRunning ? 'Running…' : 'Run') + '</button></div>' : '<div class="cd-web-tools cd-web-ro"><span>Take over to run a command of your own.</span></div>');
   }
   // The box you are marking, over the picture.
   function webSelStyle(w) {
@@ -8053,7 +8057,7 @@
       const mk = S.root.querySelector('#cdWebMark');
       if (mk) { const st = webMarkStyle(w); if (st === ' hidden') mk.hidden = true; else { mk.hidden = false; mk.setAttribute('style', st.replace(/^ style="|"$/g, '')); } }
       const did = S.root.querySelector('#cdWebDid');
-      if (did) did.textContent = w.last ? 'Mate: ' + w.last.did : 'You’re watching Mate work.';
+      if (did) did.textContent = w.last ? me() + ': ' + w.last.did : 'You’re watching ' + me() + ' work.';
       const full = S.root.querySelector('#cdWebFull');
       if (full && full.textContent !== (w.url || '')) { full.textContent = w.url || ''; setTip(full, w.url || ''); }
       const box = S.root.querySelector('#cdWebUrl');
@@ -8095,7 +8099,7 @@
       if ((ctrl && ctrl.signal.aborted) || (w.lane || 0) !== asked) next = 0;
       else if (streamed) next = WEB_NEXT_MS;
       else if (r) {
-        if (r.status === 200) { webTake_(r.data); if (live && !w.lane) next = WEB_NEXT_MS; } else w.error = (r.data && r.data.error) || 'Mate’s computer could not be reached.';
+        if (r.status === 200) { webTake_(r.data); if (live && !w.lane) next = WEB_NEXT_MS; } else w.error = (r.data && r.data.error) || me() + '’s computer could not be reached.';
         webPaint(b);
       }
     }
@@ -8159,11 +8163,11 @@
     // and you take over once its turn has ended (it ends at its next step).
     const stopped = !!S.running;
     if (S.running || w.working) {
-      w.msg = 'Stopping Mate…'; draw();
+      w.msg = 'Stopping ' + me() + '…'; draw();
       await stop();
       for (let i = 0; i < 60 && S.running && S.web === w; i++) await new Promise((ok) => setTimeout(ok, 500));
       if (S.web !== w) return;
-      if (S.running) { w.msg = 'Mate is still finishing a step. Try again in a moment.'; return draw(); }
+      if (S.running) { w.msg = me() + ' is still finishing a step. Try again in a moment.'; return draw(); }
     }
     const b = webShape();
     w.msg = 'Taking over…'; webPaint(b);
@@ -8173,7 +8177,7 @@
     const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone(), ...(stopped ? { stopped: true } : {}) }) });
     webQuiet(false);
     if (S.web !== w) return;
-    w.msg = r.status === 200 && !(r.data && r.data.error) ? '' : (r.data && r.data.error) || 'Mate’s browser could not be taken over.';
+    w.msg = r.status === 200 && !(r.data && r.data.error) ? '' : (r.data && r.data.error) || me() + '’s browser could not be taken over.';
     if (r.status === 200) webTake_(r.data);
     draw();
     const sc = S.root && S.root.querySelector('#cdWebScreen');
@@ -8223,7 +8227,7 @@
       const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ input: scrOn() ? { ...input, view: 'screen' } : input }) });
       if (S.web !== w) return;
       if (r.status === 200 && !(r.data && r.data.error)) { w.msg = ''; webTake_(r.data); }
-      else { w.msg = (r.data && r.data.error) || 'That did not reach Mate’s browser.'; if (r.status === 409) w.control = false; }
+      else { w.msg = (r.data && r.data.error) || 'That did not reach ' + me() + '’s browser.'; if (r.status === 409) w.control = false; }
       webPaint(b);
     });
   }
@@ -8235,7 +8239,7 @@
       const b = webShape();
       const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ key }) });
       if (S.web !== w) return;
-      w.msg = r.status === 200 && r.data && (r.data.ok || r.data.skipped) ? '' : String((r.data && (r.data.why || r.data.error)) || 'Your key’s answer didn’t reach Mate’s browser.');
+      w.msg = r.status === 200 && r.data && (r.data.ok || r.data.skipped) ? '' : String((r.data && (r.data.why || r.data.error)) || 'Your key’s answer didn’t reach ' + me() + '’s browser.');
       w.key = null;
       webPaint(b); webTick();
     });
@@ -11649,10 +11653,10 @@
       return window.mateAskCard({ kind: 'keys', title: 'Paste your ' + (e.name ? String(e.name).replace(/\s+(?:api\s+)?key$/i, '') : e.host) + ' key', at: e.reason || '' }, { html: !live ? '' : hid('Name', e.name || '') + hid('Type', basic ? 'basic' : 'token') + hid('Header', header) + hid('Prefix', basic ? 'Bearer' : prefix) + (basic ? box('User', 'Username', 'text') + box('Pass', 'Password', 'password') : box('In', 'Paste the key here', 'password')) + '<p class="gls-ln">It’s kept in your Vault. I never see it.</p><p class="cd-secret-err" role="alert" hidden></p>',
         esc, live, small: 'Needs you', cls: 'gls-key cd-secret-key' + (live ? ' is-live' : ''), btns: live ? '<button type="button" class="cd-secret-no" data-secret-no="' + esc(e.host) + '">Not now</button><button type="button" class="cd-secret-save" data-secret-save="' + esc(e.host) + '" disabled>Save</button>' : '' });
     }
-    return '<div class="cd-secret cd-secret-key' + (live ? ' is-live' : '') + '"' + (live ? at : '') + '><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + (GLOOPY ? 'Mate needs a key for ' : 'Coder needs a secret for ') + esc(e.host) + '</b>' +
+    return '<div class="cd-secret cd-secret-key' + (live ? ' is-live' : '') + '"' + (live ? at : '') + '><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + (GLOOPY ? meH() + ' needs a key for ' : 'Coder needs a secret for ') + esc(e.host) + '</b>' +
       (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
       '<p class="cd-secret-how">Sent as <code>' + esc(keySentAs(basic, header, prefix)) + '</code></p>' +
-      (GLOOPY ? '<p class="cd-secret-p">It’s kept sealed for Mate and only sent to ' + esc(e.host) + ': it is added to Mate’s requests to ' + esc(e.host) + ' after they leave its computer, so Mate never sees it.</p>'
+      (GLOOPY ? '<p class="cd-secret-p">It’s kept sealed for ' + meH() + ' and only sent to ' + esc(e.host) + ': it is added to ' + meH() + '’s requests to ' + esc(e.host) + ' after they leave its computer, so ' + meH() + ' never sees it.</p>'
         : '<p class="cd-secret-p">This secret is saved on the environment of this chat: every chat that uses it can reach ' + esc(e.host) + ' with it. It\'s kept secure: Coder never sees it, and it\'s only sent to ' + esc(e.host) + '.</p>') +
       (live ? field('Name', 'Name (optional)', text('Name', e.name, 60)) +
         field('Type', 'Secret type', '<select id="' + KEY_ID + 'Type" class="cd-secret-in"><option value="token"' + (basic ? '' : ' selected') + '>Token</option><option value="basic"' + (basic ? ' selected' : '') + '>Username and password</option></select>') +
@@ -13358,7 +13362,7 @@
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
-          (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Mate' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
+          (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? meH() : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
           : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>')))) +
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
@@ -14249,8 +14253,8 @@
   const mateFolder = (f) => !!f && !!GH.folder && (f === GH.folder || GH.was.includes(f));
   const isGloopyHere = (p) => !!(p && p.where === 'local' && mateFolder(p.folder));
   /** Who the open chat is with: its name in the box and on its cards. */
-  const whoName = () => (GLOOPY || isGloopyHere(S.project) ? 'Mate' : 'Coder');
-  const forWho = (t) => (whoName() === 'Coder' ? t : String(t).replace(/\bCoder\b/g, 'Mate'));
+  const whoName = () => (GLOOPY ? me() : isGloopyHere(S.project) ? (S.project && S.project.name) || 'Mate' : 'Coder');
+  const forWho = (t) => (whoName() === 'Coder' ? t : String(t).replace(/\bCoder\b/g, () => whoName()));
   /** A folder, short: "~/Documents/Taxes". */
   const homeShort = (d) => { const h = GH.label.startsWith('~') && GH.folder.endsWith(GH.label.slice(1)) ? GH.folder.slice(0, GH.folder.length - GH.label.length + 1) : ''; return h && String(d).startsWith(h) ? '~' + String(d).slice(h.length) : String(d); };
   /**
@@ -16092,7 +16096,7 @@
   function ltNotifyAck(run, e) {
     const info = S.pushInfo || { decides: true, actions: true };
     const why = notifyVerdict({ decides: schedTellOf(run.id) === 'off' ? false : info.decides, localOn: localNotifyOn(), viewing: ltViewing(run.id), desktop: !!DESKTOP_APP, canShow: 'Notification' in window, permission: 'Notification' in window ? Notification.permission : 'default' });
-    const shown = !why && showLocal({ id: run.id, title: GLOOPY ? 'Mate' : (isGloopyChat(run.id) ? '' : 'Coder · ') + ltName(run), body: e.text });
+    const shown = !why && showLocal({ id: run.id, title: GLOOPY ? ltName(run) || me() : (isGloopyChat(run.id) ? '' : 'Coder · ') + ltName(run), body: e.text });
     ltCall(run.id, 'POST', '/answer', { pid: e.nid, choice: 'notified', localSent: !!shown, ...(shown ? {} : { disabledReason: why || 'no_transport' }) }).catch(() => null);
   }
   // (A TURN OF AN OLDER AGENT THAT WAITS ON ITS ROLE PICKER, 2026-12-22: no card shows any more, so it is told at once that nothing
@@ -16502,7 +16506,7 @@
     if (upto || resume) call('/pages', { method: 'POST', body: JSON.stringify({ turnStarted: id, ...(upto ? { noticesUpto: upto } : {}), ...(resume ? { own: true } : {}) }) }).catch(() => null);
   }
   // (The plan's own notice in place of the red line when that is what the line is about; else the red line. plans.js, 2026-12-25.)
-  function planOrErrorHTML() { const s = (window.gfPlan ? window.gfPlan.strip(S.error || '') : null) || (window.gfTeam && !S.error && window.gfTeam.strip()) || null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : ''; }
+  function planOrErrorHTML() { const s = (window.gfPlan ? window.gfPlan.strip(S.error || '') : null) || (window.gfTeam && !S.error && window.gfTeam.strip()) || null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(meSay(S.error)) + '</div>' : ''; }
   // (A SCHEDULED TASK WHOSE ACCOUNT CAN'T START ANYTHING NOW: its History says so, and it runs once when it can again.)
   async function planHeld(run) { const st = window.gfPlan ? await window.gfPlan.stoppedNow().catch(() => null) : null; if (!st) return; window.gfPlan.hold(run.name); throw new Error('Paused: ' + st.words + ' It runs once when it can again.'); }
   async function ltBgTurn(id, o) {
@@ -20172,7 +20176,7 @@
       const was = S.webTerm; S.webTerm = false;
       const t = (w.tabs || []).find((x) => x.id === id);
       if (w.control && id && t && !t.on) { webInput({ kind: 'tab', id }); return draw(); }
-      if (!w.control && id && t && !t.on && !was) { const b = webShape(); w.msg = 'Take over to switch Mate’s tabs.'; return webPaint(b); }
+      if (!w.control && id && t && !t.on && !was) { const b = webShape(); w.msg = 'Take over to switch ' + me() + '’s tabs.'; return webPaint(b); }
       draw();
     });
     on('[data-web-tabx]', 'click', (e) => { const w = S.web; if (w && w.control) { S.webTerm = false; webInput({ kind: 'closetab', id: Number(e.currentTarget.dataset.webTabx) }); } });
@@ -20186,7 +20190,7 @@
       S.webRan = [...(S.webRan || []), ran].slice(-30); S.webCmd = ''; S.webRunning = true; draw();
       const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ command }) });
       S.webRunning = false;
-      Object.assign(ran, r.status === 200 && r.data ? { done: true, code: r.data.code, output: String(r.data.output || ''), timedOut: r.data.timedOut === true } : { done: true, code: 1, output: (r.data && r.data.error) || 'Mate’s computer could not be reached.' });
+      Object.assign(ran, r.status === 200 && r.data ? { done: true, code: r.data.code, output: String(r.data.output || ''), timedOut: r.data.timedOut === true } : { done: true, code: 1, output: (r.data && r.data.error) || me() + '’s computer could not be reached.' });
       if (r.status === 409 && S.web) S.web.control = false;
       draw();
     };

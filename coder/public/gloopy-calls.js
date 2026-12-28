@@ -44,7 +44,8 @@
       if (low) box.scrollTop = box.scrollHeight;
     }
     const hold = (el, top) => { const l = el.querySelector('.gls-line-words'); if (l && !l.closest('details')) l.scrollTop = top; };
-    const words = (x) => (x.lines || []).map((l) => (l.who === 'keys' ? '<p class="is-keys">Pressed ' + esc(l.text) + '</p>' : '<p><b>' + esc(l.who === 'mate' ? 'Mate' : l.who === 'them' ? x.title : l.who) + '</b> ' + esc(l.text) + '</p>')).join('');
+    const mateName = () => { const p = window.GloopyView && window.GloopyView._state && window.GloopyView._state.project; return (p && p.name) || 'Mate'; };
+    const words = (x) => (x.lines || []).map((l) => (l.who === 'keys' ? '<p class="is-keys">Pressed ' + esc(l.text) + '</p>' : '<p><b>' + esc(l.who === 'mate' ? mateName() : l.who === 'them' ? x.title : l.who) + '</b> ' + esc(l.text) + '</p>')).join('');
     const btn = (what, label, kind, u) => '<button type="button" class="' + kind + '" data-line-do="' + what + '"' + (u.busy ? ' disabled' : '') + '>' + label + '</button>';
     function inside(e) {
       const x = seen.get(e.line), u = uiOf(e.line), isCall = e.kind !== 'meeting', title = (x && x.title) || e.title || (isCall ? 'Phone call' : 'Meeting');

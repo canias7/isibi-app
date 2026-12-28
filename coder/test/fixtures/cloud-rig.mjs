@@ -43,7 +43,7 @@ export async function rig({ real = false, remote, app = null, github = null, liv
   const machine = async (name, kind) => {
     if (machines.has(name)) return machines.get(name);
     const chats = new Map(), all = [];
-    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const made = createApp({ previewOnly: (port) => port === r.previewPort, ...(app || {}), ...(remote ? { remote } : {}), ...(live ? { liveFetch: live(r) } : {}), root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), proxyDir: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: real ? null : async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } }), x = await listen(made); x.app = made; chats.set(id, x); all.push(x); } return chats.get(id); };
+    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const made = createApp({ previewOnly: (port) => port === r.previewPort, ...(app || {}), ...(remote ? { remote } : {}), ...(live ? { liveFetch: live(r) } : {}), root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), proxyDir: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: real ? null : async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } }), x = await listen(made); x.app = made; x.chat = id; chats.set(id, x); all.push(x); } return chats.get(id); };
     const front = await listen(async (req, res) => {
       const bits = []; for await (const c of req) bits.push(c); const body = Buffer.concat(bits), out = (st, d) => { res.writeHead(st, { "content-type": "application/json" }); res.end(JSON.stringify(d)); };
       const m = /^\/c\/([a-z0-9-]+)(\/.*)$/.exec(req.url);
@@ -59,7 +59,12 @@ export async function rig({ real = false, remote, app = null, github = null, liv
       if (/event-stream/.test(a.headers.get("content-type") || "")) { res.writeHead(a.status, { "content-type": "text/event-stream" }); res.on("close", () => a.body.cancel().catch(() => {})); try { for await (const p of a.body) res.write(p); } catch { /* the page went away */ } return res.end(); }
       res.writeHead(a.status, { "content-type": a.headers.get("content-type") || "application/json" }); res.end(Buffer.from(await a.arrayBuffer().catch(() => new ArrayBuffer(0))));
     });
-    machines.set(name, { url: front.url, stop: () => { for (const x of [...all, front]) { if (x.app) x.app.closeAll(); x.s.closeAllConnections(); x.s.close(); } } });
+    machines.set(name, { url: front.url, stop: () => { for (const x of [...all, front]) {
+      const end = () => { x.s.closeAllConnections(); x.s.close(); };
+      if (!x.app) { end(); continue; }
+      // (A turn that waits on a card nobody answers looks for the answer for as long as it is let: stopped first, or the test's process never exits. 2026-12-28.)
+      x.app.closeAll(); fetch(x.url + "/stop?project=" + x.chat, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: x.chat }) }).then((a) => a.text()).catch(() => {}).finally(end);
+    } } });
     return machines.get(name);
   };
   const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account + " " + m.kind); }, async start(m) { r.driverLog.push("start " + m.account + " " + m.kind); return { url: (await machine(m.name, m.kind)).url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account + " " + m.kind); return true; }, async kill() {}, async remove(m) { r.driverLog.push("remove " + m.account + " " + m.kind); }, async list() { return []; }, async alive() { return true; } };
