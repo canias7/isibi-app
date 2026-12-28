@@ -93,7 +93,7 @@
   window.mateAskCard = function (c, { esc, live, foot = '', err = '', warn = '', small = 'Needs your OK', btns = '', cls = '', html = '' }) {
     const cut = (t, n) => { const s = String(t == null ? '' : t); return s.length > n ? s.slice(0, n - 1) + '…' : s; }, lines = (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string' && l).slice(0, 6);
     return '<div class="cd-secret cd-approve gls-ok gls-ask' + (c.kind === 'post' ? ' is-post' : '') + (cls ? ' ' + cls : '') + '" role="group" aria-label="' + esc(small) + '"><small>' + esc(small) + '</small><b class="cd-secret-t">' + esc(cut(c.title, 160)) + '</b>' +
-      (c.at ? '<p class="gls-at">' + esc(cut(c.at, 200)) + '</p>' : '') + lines.map((t) => '<p class="gls-ln">' + esc(cut(t, 300)) + '</p>').join('') + (c.body ? '<p class="gls-said" tabindex="0">' + esc(cut(c.body, 620)) + '</p>' : '') +
+      (c.at ? '<p class="gls-at">' + esc(cut(c.at, 200)) + '</p>' : '') + lines.map((t) => '<p class="gls-ln">' + esc(cut(t, 300)) + '</p>').join('') + (c.body ? '<p class="gls-said" tabindex="0">' + esc(cut(c.body, 5010)) + '</p>' : '') +
       (c.command ? '<details class="gls-cmd"' + (cmdOpen.has(String(c.command)) ? ' open' : '') + '><summary>Show the command</summary><pre tabindex="0">' + esc(cut(c.command, 1600)) + '</pre></details>' : '') + html + warn + foot +
       (live && err ? '<p class="cd-secret-err" role="alert">' + esc(err) + '</p>' : '') + (btns ? '<div class="cd-secret-btns">' + btns + '</div>' : '') + '</div>';
   };

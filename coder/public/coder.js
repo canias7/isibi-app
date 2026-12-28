@@ -7361,6 +7361,12 @@
     if (!S.logRO) S.logRO = new ResizeObserver(() => { const l = S.root && S.root.querySelector('#cdLog'); if (l && !S.jumpShown) { l.scrollTop = l.scrollHeight; jumpSee(); } });
     if (S.logSeen !== log) { S.logRO.disconnect(); S.logRO.observe(log); S.logSeen = log; }
   }
+  // (A picture that loads after its line was drawn makes the chat longer under you: at the newest words before it, you still are after it, or the next
+  // card waits out of sight. 2026-12-28.)
+  function picStays(e) {
+    const log = S.root && S.root.querySelector('#cdLog'), i = e.target; if (!log || !i || i.tagName !== 'IMG' || !log.contains(i)) return;
+    if (!S.jumpShown || log.scrollHeight - log.scrollTop - log.clientHeight - i.getBoundingClientRect().height < 80) { log.scrollTop = log.scrollHeight; jumpSee(); }
+  }
   const jumpHTML = () => (S.phase === 'chat' && S.project ? '<button type="button" class="cd-jump" id="cdJump"' + (S.jumpShown ? '' : ' hidden') + '>↓ Jump to latest</button>' : '');
   const workingHTML = (lastUser) => waitHTML(lastUser);
   // A STEP RUNNING BEFORE CODER'S FIRST WORDS: its short description (or what it runs), live, with its seconds.
@@ -19659,6 +19665,7 @@
     // (↓ Jump to latest, and the chat's scroll deciding whether it shows: jumpSee. 2026-12-12.)
     on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: CALM() ? 'auto' : 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
     on('#cdLog', 'scroll', () => jumpSee());
+    { const l = root.querySelector('#cdLog'); if (l) l.addEventListener('load', picStays, true); }
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());

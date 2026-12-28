@@ -108,7 +108,7 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
     for (const f of full) { const l = label(f), m = chosen(f) ? /\b([1-5])\s*(?:out of 5\s*)?stars?\b/i.exec(l) : /\b(?:rating|stars?)\b/i.test(l) ? /^([1-5])(?:\s*(?:\/\s*5|stars?|out of 5))?$/i.exec(String(f.value).trim()) : null; if (m) stars = Number(m[1]); }
     const noun = /\breview/i.test(words) || (long && /\breview/i.test(label(long))) ? "review" : /\breply/i.test(words) ? "reply" : /\bcomment/i.test(words) || (long && /\bcomment/i.test(label(long))) ? "comment" : "";
     if (!long && !noun) return null;
-    return card(kind, { title: "Post this" + (noun ? " " + noun : "") + "?", at: at + (who ? ", as " + one(who, 80) : "") + ". " + (noun === "review" ? "Anyone" : "Other people") + " can see it.", body: ((stars ? "★".repeat(stars) + "☆".repeat(5 - stars) + "\n" : "") + (long ? text(long.value, 600) : "")).trim(), no: "Don’t post" });
+    return card(kind, { title: "Post this" + (noun ? " " + noun : "") + "?", at: at + (who ? ", as " + one(who, 80) : "") + ". " + (noun === "review" ? "Anyone" : "Other people") + " can see it.", body: ((stars ? "★".repeat(stars) + "☆".repeat(5 - stars) + "\n" : "") + (long ? text(long.value, 5000) : "")).trim(), no: "Don’t post" });
   }
   if (kind === "delete") return cancelCard(about, { site, whose, forever });
   if (kind === "close") return card(kind, { title: "Close this account?", at: whose, lines: ["The whole account goes." + (forever ? " This can’t be undone." : "")], no: "Don’t close it" });
