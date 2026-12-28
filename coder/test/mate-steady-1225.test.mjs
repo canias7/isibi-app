@@ -94,7 +94,7 @@ on("MS7 an address that can't be read is not there, with no error; too much is r
 on("MS8 two rows of the Permissions page changed at the same moment both hold", async (r) => {
   const set = (o) => r.json(M + "permissions", { method: "POST", body: { set: o } });
   await Promise.all([set({ buy: "deny" }), set({ send: "ask" }), set({ t_bash: "deny" }), set({ delete: "ask" })]);
-  const p = (await r.json(M + "permissions")).permissions; assert.deepEqual([p.buy, p.send, p.t_bash, p.delete, p.book], ["deny", "ask", "deny", "ask", "allow"]);
+  const p = (await r.json(M + "permissions")).permissions; assert.deepEqual([p.buy, p.send, p.t_bash, p.delete, p.book], ["deny", "ask", "deny", "ask", "ask"]);
 });
 
 test("MS9 a single key, or an address that does something when it is opened, is looked at like a click while a row is not on Always allow", async () => {
@@ -109,7 +109,7 @@ test("MS9 a single key, or an address that does something when it is opened, is 
     return [acted.length, checks, !!out.approvalRequest];
   };
   for (const act of [{ action: "press", key: "Shift+3" }, { action: "open", url: "https://mail.example/delete?id=4" }]) {
-    assert.deepEqual(await go(act, { delete: "deny" }), [0, 1, false]); assert.deepEqual(await go(act, { delete: "ask" }), [0, 1, true]); assert.deepEqual(await go(act, {}), [1, 0, false], "all on Always allow: no question, and none looked at");
+    assert.deepEqual(await go(act, { delete: "deny" }), [0, 1, false]); assert.deepEqual(await go(act, { delete: "ask" }), [0, 1, true]); assert.deepEqual(await go(act, { buy: "allow", book: "allow", delete: "allow" }), [1, 0, false], "all on Always allow: no question, and none looked at");
   }
 });
 

@@ -22,7 +22,7 @@ const use = (name, args, id) => say("", [call(name, args, id)]);
 async function job(steps, deps = {}, opts = {}) {
   const events = [], asked = []; let i = 0;
   const out = await runCoder({ exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), ...deps, send: async (req) => { if (deps.send && !(req.tools || []).some((t) => t.function)) return deps.send(req); if (String(req.messages[0].content).startsWith(CHECK_SYSTEM)) return say(JSON.stringify({ decision: "allow", why: "fine", kind: "none" })); asked.push(req); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; } },
-    { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...opts });
+    { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow" }, ...opts });
   return { out, events, asked, reply: (id = "t1") => String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content), step: (id = "t1") => events.find((e) => e.type === "result" && e.id === id), last: (t) => events.filter((e) => e.type === t).at(-1) };
 }
 
