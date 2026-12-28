@@ -367,6 +367,16 @@ test("GH24 the page changed while it works here: its next step goes by the new c
   } finally { await r.close(); c.done(); }
 });
 
+test("GH24b the choices on Coder's own Permissions page are not a Mate's: no second card for a schedule, and a Never there stops nothing here", async () => {
+  const c = computer(); let i = 0; const steps = [call("glob", { pattern: "*" }, "g1"), call("create_scheduled_task", { taskId: "morning", prompt: "look", cronExpression: "0 9 * * 1-5" }, "s1"), say("ok")], seen = [];
+  const r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux", gloopy: { dirs: [], guard: [] }, send: async (q) => { if (!(q.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); seen.push(q); return steps[Math.min(i++, 2)]; } });
+  try {
+    await r.call("POST", "/turn", { project: "gloopy-here1", text: "do it", messages: [], mode: "auto", gloopy: { permissions: { schedule: "ask" } }, rules: {}, toolsPage: { glob: "deny", "auto:glob": "deny", createscheduledtask: "ask", "auto:createscheduledtask": "ask" } });
+    const cards = []; for (let k = 0; k < 400; k++) { const st = (await r.call("GET", "/state?project=gloopy-here1&since=0")).body; const p = st.events.filter((e) => e.type === "permission" && !cards.includes(e.pid)); for (const e of p) { cards.push(e.pid); await r.call("POST", "/answer", { project: "gloopy-here1", pid: e.pid, choice: "yes" }); } if (st.result) break; await sleep(20); }
+    assert.equal(cards.length, 1); assert.doesNotMatch(seen.at(-1).messages.filter((m) => m.role === "tool")[0].content, /denied|Never/);
+  } finally { await r.close(); c.done(); }
+});
+
 test("GH25 Files outside its folder, the page's row: Always allow never asks, Never stays in its own folder, and the never list holds whatever it says", async () => {
   const c = computer(), f = join(c.taxes, "2025.txt"), P = (t_outside) => ({ gloopy: { permissions: { t_outside } }, answers: () => ({ choice: "yes" }) });
   try {
