@@ -29,6 +29,13 @@ walk("WM2: another Mate at work shows it is done soon after, while this one is o
   r.open(); await r.settle(); await p.waitForFunction(() => /Found one/.test([...document.querySelectorAll(".gls-bot")].find((b) => b.textContent.includes("Travel")).textContent), null, { timeout: 18000 });
 });
 
+walk("WM2b: with a question of its own open, a Mate waits for you: its bar said Ready", DESK, async (x) => {
+  const { p } = x; await x.make("Juno", "Plan"); x.steps([say("", [call("ask_user", { questions: [{ question: "How many people?", header: "Guests", options: [{ label: "2" }, { label: "4" }] }] }, "q1")]), say("For four, then.")]);
+  await x.send("Plan a dinner"); await x.see("How many people?"); await p.waitForFunction(() => document.querySelector(".gls-head small").textContent === "Waiting for you");
+  assert.match(await p.innerText('.gls-bot:has-text("Juno")'), /Has a question for you/);
+  await x.send("4"); await x.see("For four, then."); await p.waitForFunction(() => document.querySelector(".gls-head small").textContent === "Ready");
+});
+
 const settings = async (x, page) => { await x.side("="); await x.p.click('[data-gs-page="' + page + '"]'); };
 walk("WM3: Settings, Computer: how it is, and Update, Restart and Reset, each asked first; off, it says so with no buttons", PHONE, async (x) => {
   const { p, r } = x; await settings(x, "computer"); await p.waitForFunction(() => /Not made yet/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
